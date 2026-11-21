@@ -1,0 +1,27 @@
+{
+  "name": "free-sidekick",
+  "version": "0.3.0",
+  "description": "Zero-cost subagents: delegate long logs, raw terminal output, large source files, screenshots and public docs to free open models (DeepSeek, Nemotron, GPT-OSS, Qwen) instead of paid native subagents.",
+  "author": {
+    "name": "Minions (Side-Kicks)"
+  },
+  "keywords": ["subagents", "free", "delegation", "mcp", "logs", "cost"],
+  "network": {
+    "hosts": [
+      "oai.endpoints.kepler.ai.cloud.ovh.net",
+      "integrate.api.nvidia.com",
+      "api.groq.com",
+      "openrouter.ai",
+      "api.github.com",
+      "github.com",
+      "raw.githubusercontent.com"
+    ]
+  },
+  "mcpServers": {
+    "free-sidekick": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/free-sidekick.mjs", "serve"]
+    }
+  }
+}

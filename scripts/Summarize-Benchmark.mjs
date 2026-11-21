@@ -28,6 +28,7 @@ async function workerUsage(results,historyPath) {
       if(receipt.attempts && receipt.attempts.length>=turn.attempts.length) turn.attempts=receipt.attempts;
       if(receipt.attempts && receipt.status!=='running') turn.hasDetails=true;
       if(receipt.attemptCount!==null) turn.count=Math.max(turn.count??0,receipt.attemptCount);
+      if(!turn.finished || receipt.status!=='running') turn.status=receipt.status;
       if(receipt.status!=='running') turn.finished=true;
       turns.set(key,turn);
     }
@@ -64,7 +65,9 @@ async function workerUsage(results,historyPath) {
     }
     if(incomplete) turnsWithIncompleteUsage++;
   }
-  return {observedTurns:turns.size,reportedInputTokens,reportedOutputTokens,turnsWithIncompleteUsage,unmatchedCalls};
+  const outcomes=Object.create(null);
+  for(const {status} of turns.values()) outcomes[status]=(outcomes[status]??0)+1;
+  return {observedTurns:turns.size,outcomes,reportedInputTokens,reportedOutputTokens,turnsWithIncompleteUsage,unmatchedCalls};
 }
 
 function attachReceipts(call,content,id) {

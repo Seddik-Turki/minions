@@ -12,6 +12,10 @@ process.env.SIDEKICK_GROQ_FREE_KEY='synthetic-groq';
 process.env.SIDEKICK_NVIDIA_FREE_KEY='synthetic-nvidia';
 delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 process.env.SIDEKICK_ROUTES='';
+// Tests stub direct providers; keep the anonymous OVH route out of ranking.
+process.env.SIDEKICK_OVH_ANONYMOUS='0';
+// A real OpenCode install must not be used by tests.
+process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
 test('a catalog model runs only on explicit assignment and can receive a verified review',async t=>{
@@ -260,10 +264,12 @@ test('an oversized input preserves retry timing for remaining limited models',as
   const args={task:'Review supplied context',nativeFallback:false};
   const exact=await worker.delegate({...args,onlyRoute:'groq'});
   assert.equal(exact.attempts[0].reason,'context_too_large');
+  assert.equal(exact.reasonCode,'context_too_large');
   assert.match(exact.reason,/smaller excerpts/);
   assert.equal(exact.retryAt,undefined);
   const mixed=await worker.delegate({...args,prefer:'groq'});
   assert.equal(mixed.status,'unavailable');
+  assert.equal(mixed.reasonCode,'retry_after_reset');
   assert.equal(mixed.attempts[0].reason,'context_too_large');
   assert.equal(Date.parse(mixed.retryAt),now+83000);
 });
@@ -588,6 +594,7 @@ test('session usage retains observed Groq quota on 429 without inventing missing
   const jobs=createJobs(worker.delegate);
   assert.deepEqual(jobs.session_usage().rateLimits,[]);
   const headers={'x-ratelimit-remaining-requests':'0','x-ratelimit-limit-requests':'1000',
+    'x-ratelimit-reset-requests':'2m59.56s','x-ratelimit-reset-tokens':'7.66s',
     'x-ratelimit-remaining-tokens':'123','x-ratelimit-limit-tokens':'unknown'};
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url).includes('api.groq.com')) return Response.json({}, {status:429,headers});
@@ -599,8 +606,9 @@ test('session usage retains observed Groq quota on 429 without inventing missing
   const [snapshot]=jobs.session_usage().rateLimits;
   assert.equal(jobs.session_usage().rateLimits.length,1);
   assert.equal(snapshot.model,result.attempts[0].model);
-  assert.deepEqual(snapshot.requestsPerDay,{limit:1000,remaining:0});
-  assert.deepEqual(snapshot.tokensPerMinute,{remaining:123});
+  const observed=Date.parse(snapshot.observedAt);
+  assert.deepEqual(snapshot.requestsPerDay,{limit:1000,remaining:0,resetAt:new Date(observed+179560).toISOString()});
+  assert.deepEqual(snapshot.tokensPerMinute,{remaining:123,resetAt:new Date(observed+7660).toISOString()});
   assert.ok(Number.isFinite(Date.parse(snapshot.observedAt)));
 });
 test('session usage includes failed answers, preserves partial counts and ignores replay',async t=>{
@@ -738,11 +746,18 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
       return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
     }
     const call={id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}};
-    return Response.json({model,usage:{prompt_tokens:12,completion_tokens:4},choices:[{message:{role:'assistant',tool_calls:[call]}}]});
+    return Response.json({model,usage:{prompt_tokens:12,completion_tokens:4},choices:[{message:{role:'assistant',tool_calls:[call]}}]},
+      {headers:{'x-ratelimit-remaining-tokens':'7600'}});
   });
   const handle=jobs.spawn({task:'Read the example file',files:[file],onlyRoute:'groq'});
   await pending.promise;
+  const live=jobs.session_usage();
+  assert.equal(live.rateLimits[0].tokensPerMinute.remaining,7600);
+  assert.equal(live.activeWorkers.length,1);
+  assert.equal(live.activeWorkers[0].delegationId,handle.delegationId);
+  assert.equal(live.activeWorkers[0].activeRoute.model,live.rateLimits[0].model);
   const result=await jobs.cancel(handle);
+  assert.deepEqual(jobs.session_usage().activeWorkers,[]);
   assert.equal(result.status,'cancelled');
   assert.equal(result.attempts.length,1);
   const [attempt]=result.attempts;
@@ -754,6 +769,25 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   assert.equal(attempt.outputTokens,4);
   assert.equal(attempt.usageComplete,false);
   assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,incompleteResponses:0});
+});
+test('parallel duplicate reads retain full evidence once and reply to each tool call',async t=>{
+  const worker=await import('./worker.mjs?fixture=repeat-read');
+  const file='repeated-source.txt';
+  await writeFile(path.join(root,file),('source evidence '.repeat(8)+'\n').repeat(30));
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    if(!results.length) {
+      const tool_calls=['first','second'].map(id=>({id,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}));
+      return Response.json({model,choices:[{message:{role:'assistant',tool_calls}}]});
+    }
+    assert.match(results[0].content,/source evidence/);
+    assert.equal(results[1].tool_call_id,'second');
+    assert.match(results[1].content,/Identical output to earlier tool call first/);
+    return Response.json({model,choices:[{message:{role:'assistant',content:'verified'}}]});
+  });
+  const result=await worker.delegate({task:'Read the evidence',files:[file],onlyRoute:'nemotron'});
+  assert.equal(result.answer,'verified');
 });
 test('small files support a dependent second read in the same delegation',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
@@ -844,6 +878,8 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
   const retry=await delegate({task:'Find the error',terminalOutput:'E451',prefer:'groq'});
   assert.equal(retry.attempts[0].error,'cooldown');
   await writeFile(path.join(root,'large.cjs'),'// comment\n'.repeat(35000)+'module.exports = 52;');
+  // Earlier tests share this memory file, so measure the change this test causes.
+  const sourceBefore=(await catalog()).find(r=>r.id==='nemotron').performance.source.completed;
   const large=await delegate({task:'Summarize',files:['large.cjs'],prefer:'nemotron'});
   assert.match(large.answer,/module.exports/);
   assert.ok(large.answer.length<10000);
@@ -864,7 +900,7 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
   assert.equal((await visionWorker.delegate({task:'Colors?',requires:['vision']})).status,'needs_input');
   const saved=await readFile(path.join(visionDir,'memory'),'utf8');
   assert.doesNotMatch(saved,/base64|synthetic-groq|panel.png/);
-  assert.equal((await catalog()).find(r=>r.id==='nemotron').performance.source.completed,1);
+  assert.equal((await catalog()).find(r=>r.id==='nemotron').performance.source.completed,Math.min(sourceBefore+1,20));
 });
 test('background workers expose completed results and support cancellation',async()=>{
   const jobs=createJobs(async(args,{signal,delegationId,onRoute})=>{
@@ -928,6 +964,37 @@ test('parallel jobs share load and an overlapping success preserves a provider c
   } finally {process.env.SIDEKICK_GROQ_FREE_KEY=key;}
 });
 
+test('a follow-up can reuse the actual served model after failover and recover if it becomes unavailable',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'reuse-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=reuse-model');
+  const jobs=createJobs(worker.delegate);
+  const requests=[];
+  let rejectModel=worker.routes.find(r=>r.id==='groq').model;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    requests.push(model);
+    if(model===rejectModel) return Response.json({}, {status:400});
+    return Response.json({model,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  const first=await jobs.delegate({task:'Reply done',prefer:'groq',nativeFallback:false});
+  assert.notEqual(first.served.model,rejectModel);
+  assert.equal(requests[0],rejectModel);
+  const question={delegationId:first.delegationId,afterTurn:1,task:'Explain',reuseModel:true};
+  requests.length=0;
+  rejectModel=null;
+  const second=await jobs.wait(jobs.follow_up(question));
+  assert.deepEqual(requests,[first.served.model]);
+  assert.deepEqual(jobs.follow_up(question),second);
+  assert.throws(()=>jobs.follow_up({...question,reuseModel:false}),/latest completed/);
+  rejectModel=first.served.model;
+  requests.length=0;
+  const third=await jobs.wait(jobs.follow_up({...question,afterTurn:2}));
+  assert.equal(requests[0],first.served.model);
+  assert.equal(third.status,'completed');
+  assert.notEqual(third.served.model,first.served.model);
+});
 test('a follow-up retains scope, accepts a retry once and isolates stale cancellation',async()=>{
   const calls=[];
   let release;
@@ -954,6 +1021,29 @@ test('a follow-up retains scope, accepts a retry once and isolates stale cancell
   assert.deepEqual(calls[1].options.context,{originalTask:initial.task,previousQuestion:initial.task,previousAnswer:first.answer});
 });
 
+test('wait retrieves an exact prior receipt while another turn is active and bounds retained history',async()=>{
+  const release=Promise.withResolvers();
+  let calls=0;
+  const jobs=createJobs(async(args,{delegationId,turn})=>{
+    calls++;
+    if(turn===2) await release.promise;
+    return {delegationId,status:'completed',answer:'answer '+turn,attempts:[{model:'worker-'+turn}]};
+  });
+  const first=await jobs.delegate({task:'initial',requestKey:'prior-turn',compact:true});
+  let handle=jobs.follow_up({delegationId:first.delegationId,afterTurn:1,task:'next'});
+  const exact=await jobs.wait({...first,compact:false});
+  assert.deepEqual(exact.attempts,[{model:'worker-1'}]);
+  assert.equal((await jobs.wait({delegationId:first.delegationId,timeoutMs:0})).status,'running');
+  release.resolve();
+  for(let turn=2;turn<=11;turn++) {
+    assert.equal((await jobs.wait(handle)).turn,turn);
+    if(turn<11) handle=jobs.follow_up({delegationId:first.delegationId,afterTurn:turn,task:'next'});
+  }
+  assert.deepEqual(await jobs.wait({...first,compact:true}),first);
+  assert.equal((await jobs.wait({...handle,turn:3})).answer,'answer 3');
+  for(const turn of [2,12]) await assert.rejects(jobs.wait({...handle,turn}),/turn is unavailable/);
+  assert.equal(calls,11);
+});
 test('keyed first-turn retries share work before and after completion and follow-up',async()=>{
   let calls=0, release;
   const gate=new Promise(resolve=>{release=resolve;});
@@ -989,6 +1079,8 @@ test('project fallback policy takes precedence and can tighten a retained native
   const args={task:'Review an unsupported modality',requires:['not-implemented'],nativeFallback:true};
   const handoff=await delegate(args);
   assert.equal(handoff.status,'native_fallback');
+  assert.equal(handoff.fallbackPolicy,'unset');
+  assert.equal(handoff.reasonCode,'capability_mismatch');
   assert.equal(await reportedPolicy(),'unset');
   try {
     await writeFile(file,'FreeOnly');
@@ -1039,4 +1131,36 @@ test('checked answers influence task-specific selection and revisions count once
   await worker.reviewAnswer({...review,verdict:'accepted'});
   assert.equal((await worker.delegate(task)).served.model,a.served.model);
   await assert.rejects(worker.reviewAnswer({...review,turn:2}),/No completed/);
+});
+
+test('anonymous OVH routes need no key, send no Authorization header and appear in the roster',async t=>{
+  const original=globalThis.fetch;
+  const previous={memory:process.env.SIDEKICK_MEMORY,ovh:process.env.SIDEKICK_OVH_ANONYMOUS};
+  t.after(()=>{globalThis.fetch=original;process.env.SIDEKICK_MEMORY=previous.memory;process.env.SIDEKICK_OVH_ANONYMOUS=previous.ovh;});
+  process.env.SIDEKICK_MEMORY=path.join(root,'ovh-anonymous-memory');
+  process.env.SIDEKICK_OVH_ANONYMOUS='1';
+  const seen=[];
+  globalThis.fetch=async(url,opts)=>{
+    const body=JSON.parse(opts.body);
+    seen.push({url:String(url),headers:opts.headers,model:body.model});
+    const msg=body.messages.at(-1);
+    const answer=body.tools && msg.role!=='tool'
+      ?{role:'assistant',tool_calls:[{id:'c',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]}
+      :{role:'assistant',content:'E777 on line 2'};
+    return Response.json({model:body.model,choices:[{message:answer}],usage:{prompt_tokens:3,completion_tokens:2}});
+  };
+  const worker=await import('./worker.mjs?fixture=ovh-anonymous');
+  const deepseek=(await worker.catalog()).find(r=>r.id==='deepseek');
+  assert.equal(deepseek.enabled,true);
+  assert.equal(deepseek.transport,'direct');
+  const result=await worker.delegate({task:'Find the error',terminalOutput:'start\nE777 failed',onlyRoute:'deepseek'});
+  assert.equal(result.status,'completed');
+  assert.equal(result.served.model,'DeepSeek-V4.1-Flash-1017');
+  assert.ok(seen.length>0 && seen.every(r=>r.url.startsWith('https://oai.endpoints.kepler.ai.cloud.ovh.net/') && !('Authorization' in r.headers)));
+  const roster=await worker.modelRoster();
+  assert.match(roster,/deepseek = DeepSeek V4\.1 Flash/);
+  process.env.SIDEKICK_OVH_ANONYMOUS='0';
+// A real OpenCode install must not be used by tests.
+process.env.SIDEKICK_OPENCODE_CLI='0';
+  assert.equal((await worker.catalog()).find(r=>r.id==='deepseek').enabled,false);
 });

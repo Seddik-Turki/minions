@@ -1,25 +1,80 @@
-import {readFile, realpath, stat, mkdir, appendFile} from 'node:fs/promises';
+import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter} from './discovery.mjs';
+import {runCliWorker, findOpenCode} from './cli-worker.mjs';
 const exec = promisify(execFile);
 const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 const activeRoutes = new Map();
+// A single odd Retry-After (OVH has sent ~40 days) must not silently retire a model.
+const maxCooldownMs = 6 * 3600000;
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  signal?.throwIfAborted();
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, {once: true});
+});
+const envMs = (name, fallback) => {
+  const value = Number(process.env[name]);
+  return Number.isSafeInteger(value) && value > 0 ? value : fallback;
+};
 const localCooldowns = new Map();
 export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
-const endpoints = {
-  openrouter: {url:'https://openrouter.ai/api/v1/chat/completions', key:'SIDEKICK_OPENROUTER_FREE_KEY'},
-  groq: {url:'https://api.groq.com/openai/v1/chat/completions', key:'SIDEKICK_GROQ_FREE_KEY'},
-  nvidia: {url:'https://integrate.api.nvidia.com/v1/chat/completions', key:'SIDEKICK_NVIDIA_FREE_KEY'}
-};
+// Direct providers come from providers.json, so adding a free provider is a data change.
+// Anonymous providers send no key, which guarantees their zero-cost tier; they are opt-in.
+export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8'));
+const endpoints = Object.fromEntries(providers.map(p => [p.id, {...p, key: p.keyEnv}]));
+function directAvailable(platform) {
+  const endpoint=endpoints[platform];
+  if(!endpoint) return false;
+  if(endpoint.anonymous) return process.env[endpoint.optInEnv]==='1';
+  return Boolean(process.env[endpoint.key]) && (!endpoint.accountEnv || /^[\w-]+$/.test(process.env[endpoint.accountEnv]??''));
+}
+// A provider may report the served model with an owner prefix or without the :free suffix.
+// Anything else means the provider substituted a different model.
+function servedModelMatches(endpoint,route,served) {
+  const name=String(served??'').replace(/^models\//,'');
+  if(name===route.model || name===route.servedModel) return true;
+  if(endpoint.servedModelMatch!=='basename') return false;
+  const base=value=>value.split('/').pop().replace(/:free$/,'').toLowerCase();
+  return base(name)===base(route.model);
+}// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
+let openCodeBin;
+function cliAvailable(platform) {
+  const endpoint=endpoints[platform];
+  if(!endpoint?.cli || process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return false;
+  openCodeBin??=findOpenCode();
+  return Boolean(openCodeBin);
+}
+async function workCli(route,task,input,receipt,signal,context,onUsage) {
+  if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
+  const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
+  const result=await runCliWorker({model:route.model,task:question,items:input.items,signal});
+  receipt.requests++;
+  receipt.tools.push(...result.tools);
+  receipt.inputTokens+=result.inputTokens;
+  receipt.outputTokens+=result.outputTokens;
+  onUsage?.(route.platform,route.model,result.inputTokens,result.outputTokens);
+  if(result.unexpectedTools) receipt.unexpectedTools=true;
+  return result.answer;
+}function directUrl(endpoint) {
+  return endpoint.accountEnv ? endpoint.url.replace('{account}',process.env[endpoint.accountEnv]) : endpoint.url;
+}
+// Confidential work goes only to providers whose free tier is documented not to train on inputs.
+function noTraining(route) {
+  return route.transport==='direct' && endpoints[route.platform]?.trainsOnData===false;
+}
 async function observations() {
   try { return (await readFile(memory,'utf8')).trim().split('\n').flatMap(line => {
     try { return [JSON.parse(line)]; } catch { return []; }
-  }); } catch (e) { if (e.code !== 'ENOENT') throw e; return []; }
+  }); } catch (e) {
+    // History only tunes ranking; an unreadable file must not take every tool down.
+    if (e.code !== 'ENOENT') process.stderr.write(`free-sidekick: routing history unreadable (${e.code ?? e.message}); continuing without it\n`);
+    return [];
+  }
 }
 export async function catalog(routeList=routes) {
   const entries=await observations();
@@ -47,10 +102,14 @@ export async function catalog(routeList=routes) {
     // Old receipts treated FreeLLMAPI's gateway-wide reset estimate as a provider reset.
     const localReset = localCooldowns.get(route.id);
     let cooldownUntil = localReset > Date.now() ? localReset : 0;
+    // `free-sidekick reset <route>` (e.g. after granting a provider consent) clears earlier cooldowns.
+    const resetAt = Date.parse(history.findLast(e => e.kind === 'cooldown_reset')?.time ?? '') || 0;
     for (const attempt of history) {
       if (!Number.isFinite(attempt.cooldown) || !Number.isFinite(new Date(attempt.cooldown).getTime())) continue;
+      if (Date.parse(attempt.time) <= resetAt) continue;
       const legacy = !attempt.cooldownBasis && route.tier === 'anonymous' && attempt.requests >= 2;
-      const until = legacy ? Date.parse(attempt.time) + 60000 : attempt.cooldown;
+      // Re-check at least every few hours, even after a provider asks for weeks.
+      const until = legacy ? Date.parse(attempt.time) + 60000 : Math.min(attempt.cooldown, Date.parse(attempt.time) + maxCooldownMs);
       if (until > Date.now()) cooldownUntil = Math.max(cooldownUntil, until);
     }
     const performance={};
@@ -69,9 +128,9 @@ export async function catalog(routeList=routes) {
         reviewed:reviews.length,accepted:reviews.filter(v=>v==='accepted').length,
         meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
     }
-    const directKey=Boolean(endpoints[route.platform] && process.env[endpoints[route.platform].key]);
+    const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
-    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:enabled.includes(route.id), lastAttempt,
+    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
       ...(lastObservedQuota?{lastObservedQuota}:{}),
@@ -98,6 +157,7 @@ export async function capabilityReport({view='full'}={}) {
       if(route.lastAttemptVerdict) lastResult.verdict=route.lastAttemptVerdict;
     }
     models.push({id:route.id,model:route.model,tier:route.tier,capabilities:route.effectiveCapabilities,
+      ...(route.card?{card:route.card}:{}),...(route.fits?{bestFor:route.fits}:{}),
       ...(route.lastAnswerReview?{lastAnswerReview:route.lastAnswerReview}:{}),
       ...(route.lastObservedQuota?{lastObservedQuota:route.lastObservedQuota}:{}),
       status:cooling?'cooldown':'ready_to_try',lastResult,...(cooling?{retryAt:new Date(route.cooldownUntil).toISOString()}:{})});
@@ -105,6 +165,30 @@ export async function capabilityReport({view='full'}={}) {
   }
   return {observedAt:new Date(now).toISOString(),configuredProviders:groups.size,enabledRoutes:enabled.length,
     readyRoutes,fallbackPolicy:await projectFallbackPolicy(),providers:Array.from(groups,([provider,models])=>({provider,models}))};
+}
+// A compact line per enabled model, read by the parent in the delegate tool description.
+// Kept short because hosts resend tool descriptions on every turn.
+export async function modelRoster({compact=false}={}) {
+  if(compact) {
+    // One short token per model: id(speed,fit[,vision]). Details live in the skill's MODELS.md.
+    const horizon=Date.now()+3600000;
+    const ready=(await catalog()).filter(route=>route.enabled && !(route.cooldownUntil>horizon));
+    if(!ready.length) return 'No free model is available right now.';
+    const tag=route=>[route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
+    return 'Models (prefer=id): '+ready.map(route=>`${route.id}(${tag(route)})`).join(' ');
+  }
+  const all=(await catalog()).filter(route=>route.enabled);
+  if(!all.length) return 'No free model is configured yet. Run `free-sidekick doctor` for setup steps.';
+  // Routes cooling down for more than an hour are not useful this session.
+  const horizon=Date.now()+3600000;
+  const enabled=all.filter(route=>!(route.cooldownUntil>horizon));
+  if(!enabled.length) return 'Every free model is rate-limited for now; capabilities lists retry times.';
+  return 'Free models now: '+enabled.map(route=>{
+    const card=route.card??{};
+    const fit=route.fits?.length?', best for '+route.fits.join('/'):'';
+    const vision=route.effectiveCapabilities.includes('vision')?', vision':'';
+    return `${route.id} = ${card.name??route.model} (${card.speed??'?'}${vision}${fit}): ${card.summary??''}`.trim();
+  }).join(' | ');
 }
 export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
@@ -117,6 +201,13 @@ export async function reviewAnswer({delegationId,turn,verdict}) {
   const previous=history.findLast(e=>e.kind==='answer_review');
   if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
   return {delegationId,turn,model:route.model,taskKind,verdict};
+}
+export async function resetCooldown(routeId) {
+  const route=routes.find(r=>r.id===routeId);
+  if(!route) throw Error('Unknown route ID: '+routeId);
+  localCooldowns.delete(route.id);
+  await record(route,{kind:'cooldown_reset'});
+  return {route:route.id,model:route.model,reset:true};
 }
 export async function remember({model,capability,supported,source}) {
   const catalogSource=`https://openrouter.ai/api/v1/models/${model}/endpoints`;
@@ -132,6 +223,12 @@ async function record(route, details) {
   await mkdir(path.dirname(memory),{recursive:true});
   await appendFile(memory,JSON.stringify({time:new Date().toISOString(),route:route.profile,model:route.model,...details})+'\n');
 }
+// Routing history is advisory. A locked, full or read-only history file must never
+// turn a finished worker answer into a failed delegation.
+async function recordQuietly(route, details) {
+  try { await record(route, details); }
+  catch (error) { process.stderr.write(`free-sidekick: could not save routing history (${error.code ?? error.message})\n`); }
+}
 const fn = (name,description,properties,required) => ({type:'function',function:{name,description,parameters:{type:'object',properties,required,additionalProperties:false}}});
 const str = {type:'string'};
 const proposeLineTool=fn('propose_line_edit','Return one replacement for a numbered source line. Copy the original line exactly, including indentation. The parent reviews the change.',{file:str,line:{type:'integer',minimum:1},before:str,after:str},['file','line','before','after']);
@@ -144,6 +241,29 @@ const functions = [
   fn('read_file','Read up to 80 numbered lines. Supply a one-based column to read a 1024-character window on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
   fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits start with file:line:column.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
+function permittedRelativePath(rel) {
+  return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
+}
+
+export async function listWorkspace({directory='.',query=''}={}) {
+  if(typeof directory!=='string' || path.isAbsolute(directory) || directory.includes(':') || typeof query!=='string' || query.length>200) throw Error('Expected a relative directory and a filename query');
+  const root=await realpath(process.env.SIDEKICK_ROOT);
+  const resolved=await realpath(path.resolve(root,directory));
+  const rel=path.relative(root,resolved);
+  if(!permittedRelativePath(rel)) throw Error('Directory outside permitted source scope');
+  const entries=[];
+  const term=query.toLowerCase();
+  for await(const entry of await opendir(resolved)) {
+    if(!entry.name.toLowerCase().includes(term) || (!entry.isFile() && !entry.isDirectory())) continue;
+    const relative=path.join(rel,entry.name);
+    if(!permittedRelativePath(relative)) continue;
+    if(entries.length===100) return {entries:entries.sort(comparePaths),truncated:true};
+    entries.push({path:relative.split(path.sep).join('/'),type:entry.isDirectory()?'directory':'file'});
+  }
+  return {entries:entries.sort(comparePaths),truncated:false};
+}
+const comparePaths=(a,b)=>a.path.localeCompare(b.path);
+
 async function snapshot(files,images) {
   const root = await realpath(process.env.SIDEKICK_ROOT);
   const items = new Map();
@@ -153,7 +273,7 @@ async function snapshot(files,images) {
     if (typeof file !== 'string' || path.isAbsolute(file) || file.includes(':')) throw Error('Expected a relative workspace file');
     const resolved = await realpath(path.resolve(root,file));
     const rel = path.relative(root,resolved);
-    if (rel.startsWith('..'+path.sep) || path.isAbsolute(rel) || rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) || /\.(?:pem|key|dpapi|pfx|db)$/i.test(rel)) throw Error('File outside permitted source scope');
+    if (!permittedRelativePath(rel)) throw Error('File outside permitted source scope');
     const info = await stat(resolved);
     total+=info.size;
     if (!info.isFile() || info.size>16*1024*1024 || total>32*1024*1024) throw Error('Maximum input is 16 MiB per file and 32 MiB total');
@@ -393,9 +513,10 @@ function retryDeadline(header,now) {
   if(/^\d+(?:\.\d+)?$/.test(header)) deadline=now+Math.ceil(Number(header)*1000);
   else if(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(header)) deadline=Date.parse(header);
   if(!Number.isFinite(new Date(deadline).getTime())) return null;
-  return Math.max(now+1000,deadline);
+  return Math.min(now+maxCooldownMs,Math.max(now+1000,deadline));
 }
 function groqRateLimits(headers) {
+  const now=Date.now();
   const windows={};
   for(const [suffix,window] of [['requests','requestsPerDay'],['tokens','tokensPerMinute']]) {
     const counts={};
@@ -403,11 +524,18 @@ function groqRateLimits(headers) {
       const raw=headers.get('x-ratelimit-'+field+'-'+suffix);
       if(raw!==null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw))) counts[field]=Number(raw);
     }
+    const duration=headers.get('x-ratelimit-reset-'+suffix);
+    const parts=duration && /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/.exec(duration);
+    if(parts) {
+      const [,hours=0,minutes=0,seconds=0,milliseconds=0]=parts;
+      const reset=new Date(now+Math.ceil(hours*3600000+minutes*60000+seconds*1000+Number(milliseconds)));
+      if(Number.isFinite(reset.getTime())) counts.resetAt=reset.toISOString();
+    }
     if(Object.keys(counts).length) windows[window]=counts;
   }
-  if(Object.keys(windows).length) return {observedAt:new Date().toISOString(),...windows};
+  if(Object.keys(windows).length) return {observedAt:new Date(now).toISOString(),...windows};
 }
-async function work(route,task,input,receipt,signal,context,onUsage) {
+async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits) {
   const {items,pictures}=input;
   const visionOnly=pictures.length>0 && !items.size;
   const selfContained=!pictures.length && !items.size;
@@ -440,28 +568,37 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
-  if(direct && route.platform==='openrouter' && !route.model.endsWith(':free')) throw Error('Expected an explicit free OpenRouter model');
+  if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
   const gateway=direct?null:new URL(process.env.SIDEKICK_GATEWAY);
+  const priorOutputs=new Map();
   if (gateway && (gateway.protocol!=='http:' || gateway.hostname!=='127.0.0.1')) throw Error('Expected loopback FreeLLMAPI');
-  for(let round=0;round<5;round++){
+  // Large or multi-file inputs often need several reads before the answer round.
+  const rounds=Math.min(12,envMs('SIDEKICK_WORKER_ROUNDS',8));
+  let forceFinal=false;
+  for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
     const reset=localCooldowns.get(route.id);
     if(reset>Date.now()) {
       throw Object.assign(Error('A parallel worker observed a cooldown'),{reason:'cooldown',cooldown:reset,cooldownBasis:'parallel-worker'});
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
-    const finalRound=!input.editFiles && receipt.tools.length>0 && (!allowFollowUpTools || round===4);
+    const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'};
-    const r=await fetch(direct?.url ?? new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY),'X-FreeLLM-Cache':'off'},
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(visionOnly || selfContained || finalRound ? {} : {tools:roundTools}),...(readyForEdit?{tool_choice:'required'}:{}),max_tokens:1000,stream:false})});
-    if(direct && route.platform==='groq') {
+    const r=await fetch(direct ? directUrl(direct) : new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
+      headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
+      // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
+      // without them many models write tool-call markup as plain text.
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+    if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
-      if(quota) receipt.rateLimits=quota;
+      if(quota) {
+        receipt.rateLimits=quota;
+        onRateLimits?.(route.platform,route.model,quota);
+      }
     }
     if(!r.ok) {
       const error=Error((direct?'Provider':'Gateway')+' HTTP '+r.status);
@@ -472,8 +609,19 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
         // Provider messages and generated tool arguments can quote the input.
         if(['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)) receipt.providerCode=code;
       }
-      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
+      if(direct && r.status!==429 && r.status<500 && !receipt.providerCode) {
+        // Keep only a machine-readable code; provider messages can quote the input.
+        const code=(await r.clone().json().catch(()=>null))?.error?.code;
+        if(typeof code==='string' && /^[a-z_]{3,40}$/.test(code)) receipt.providerCode=code;
+      }      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
       if(receipt.providerCode==='context_length_exceeded') error.reason='context_too_large';
+      if(receipt.providerCode==='consent_required') {
+        // The account owner must approve this model's upstream providers once; retrying sooner cannot help.
+        error.reason='consent_required';
+        error.message=`Provider consent required for ${route.model}; approve it once in the ${direct.label} dashboard (${direct.signup}).`;
+        error.cooldown=Date.now()+maxCooldownMs;
+        error.cooldownBasis='consent-required';
+      }
       if (r.status===404) {
         const now=Date.now();
         const previous=route.lastAttempt;
@@ -482,7 +630,7 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
         error.recheckMs=recentMiss ? Math.min(3600000,2*previousDelay) : 120000;
         error.cooldown=now+error.recheckMs;
         error.cooldownBasis='model-recheck';
-      } else if ([401,402,403].includes(r.status) || r.status>=500) {
+      } else if (([401,402,403].includes(r.status) && error.reason!=='consent_required') || r.status>=500) {
         error.cooldown=Date.now()+(r.status>=500?30000:120000);
         error.cooldownBasis='provider-recheck';
       }
@@ -499,7 +647,8 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
     }
     if(!direct && r.headers.get('x-routed-via')!==route.platform+'/'+route.model) throw Error('Gateway route receipt mismatch');
     const body=await r.json(), m=body.choices?.[0]?.message;
-    if(direct && body.model!==route.model) throw Error('Provider model receipt mismatch');
+    // Some providers prefix the served model ID (e.g. models/...). Anything else is a substitution.
+    if(direct && !servedModelMatches(direct,route,body.model)) throw Error('Provider model receipt mismatch');
     receipt.requests++;
     const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     const inputTokens=tokenCount(body.usage?.prompt_tokens);
@@ -511,11 +660,22 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
     if(!m?.tool_calls?.length){
       if(input.editFiles) throw Error('Worker returned no verified line edit');
       if((!visionOnly && !selfContained && !receipt.tools.length) || typeof m?.content!=='string' || !m.content.trim()) throw Error('Worker returned no tool-backed answer');
-      if(/<\s*(?:[｜|]DSML[｜|]|tool_call\b|function_call\b)/i.test(m.content) || body.choices[0].finish_reason==='length') throw Error('Incomplete worker answer');
+      if(/<\s*(?:[｜|]DSML[｜|]|tool_call\b|function_call\b)/i.test(m.content)) {
+        // Text-form tool call: ask once for a plain answer from the evidence already gathered.
+        if(forceFinal || round===rounds-1) throw Error('Incomplete worker answer');
+        forceFinal=true;
+        continue;
+      }
+      if(body.choices[0].finish_reason==='length') {
+        if(m.content.trim().length<200) throw Error('Incomplete worker answer');
+        receipt.truncated=true;
+        return m.content.trimEnd()+'\n\n[Answer truncated at the worker output limit; ask a narrower follow_up for the rest.]';
+      }
       return m.content;
     }
     if(m.tool_calls.length>8) throw Error('Worker tool-call limit exceeded');
-    messages.push(m);
+    // Some providers (Cloudflare) reject a null content on replayed tool-call messages.
+    messages.push({...m,content:m.content??''});
     for(const call of m.tool_calls.slice(0,8)){
       let result;
       try {
@@ -548,6 +708,11 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
         if(/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
       }
       catch(e){result='Tool error: '+e.message;}
+      if(result.length>=1024) {
+        const earlier=priorOutputs.get(result);
+        if(earlier) result='Identical output to earlier tool call '+earlier+'. Use the full result already in this conversation.';
+        else priorOutputs.set(result,call.id);
+      }
       messages.push({role:'tool',tool_call_id:call.id,content:result});
     }
   }
@@ -566,11 +731,12 @@ async function projectFallbackPolicy() {
 export async function applyFallbackPolicy(result) {
   if (result.status !== 'native_fallback') return result;
   const policy=await projectFallbackPolicy();
-  if (policy==='AllowNative' || policy==='unset') return result;
+  if (policy==='AllowNative' || policy==='unset') return {...result,fallbackPolicy:policy,
+    fallbackReason:'The host may launch a native child if the user permits host-plan usage.'};
   return {...result,status:'unavailable',fallbackPolicy:policy,
     fallbackReason:policy==='FreeOnly'?'Project requires free workers':'Unable to verify project fallback policy'};
 }
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,name='sidekick'}, {signal,onAttempt,onRoute,onUsage,context,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
   if(onlyRoute!==undefined && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
@@ -627,9 +793,12 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       `Configure and verify the FreeLLMAPI profile ${selected.profile} to enable route ${onlyRoute}.`;
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason,attempts};
   }
-  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)));
+  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)) &&
+    (!confidential || noTraining(r)));
+  const previousRoute=previousModel && candidates.find(r=>r.platform===previousModel.provider && r.model===previousModel.model);
+  const preferredRoute=previousRoute?.id??prefer;
   function rank(a,b) {
-    if(a.id===prefer || b.id===prefer) return Number(b.id===prefer)-Number(a.id===prefer);
+    if(a.id===preferredRoute || b.id===preferredRoute) return Number(b.id===preferredRoute)-Number(a.id===preferredRoute);
     const difference=score(b)-score(a);
     if(difference) return difference;
     const left=a.performance[taskKind],right=b.performance[taskKind];
@@ -655,11 +824,35 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // eligible vendor first, keeping sibling models available for fallback.
     return Number(limitedProviders.has(a.platform))-Number(limitedProviders.has(b.platform)) || rank(a,b);
   }
-  while(remaining.length){
+  // The whole failover chain must finish inside the host's tool timeout (Codex: 360 s),
+  // otherwise the parent sees a transport error instead of a usable status.
+  const budgetEnd=Date.now()+envMs('SIDEKICK_DELEGATE_BUDGET_MS',240000);
+  let waitedForReset=false;
+  while(true){
+    if(!remaining.length) {
+      // Every route only briefly rate-limited (per-minute windows): wait once instead of giving up.
+      const now=Date.now();
+      const resets=attempts.map(a=>a.until || a.cooldown).filter(time=>time>now);
+      const earliest=Math.min(...resets);
+      const shortWait=!waitedForReset && attempts.length>0 && resets.length===attempts.length &&
+        earliest-now<=envMs('SIDEKICK_MAX_RESET_WAIT_MS',20000) && earliest<budgetEnd-10000;
+      if(!shortWait) break;
+      waitedForReset=true;
+      await pause(earliest-now+250,signal);
+      remaining.push(...candidates);
+      continue;
+    }
     // A sibling may have received a limit while this job was reading files or trying another route.
     const current=await catalog(routeList);
     const r=remaining.sort(compareRemaining).shift();
-    const currentRoute=current.find(route=>route.id===r.id);
+    if(Date.now()>budgetEnd-5000) {
+      for(const route of [r,...remaining.splice(0)]) {
+        const skipped={route:route.profile,model:route.model,error:'time_budget'};
+        attempts.push(skipped);onAttempt?.(skipped);
+      }
+      break;
+    }
+    const currentRoute=current.find(route=>route.id===r.id) ?? r;
     const until=currentRoute.cooldownUntil;
     if(until>Date.now()){
       const skipped={route:r.profile,model:r.model,error:'cooldown',until};
@@ -670,14 +863,21 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,usageComplete:true,tools:[]};
     const start=Date.now();
     let answer;
-    const deadline=AbortSignal.timeout(45000);
+    const deadline=AbortSignal.timeout(Math.max(5000,Math.min(45000,budgetEnd-start)));
     const routeSignal=signal?AbortSignal.any([signal,deadline]):deadline;
     onRoute?.({provider:r.platform,model:r.model,startedAt:new Date(start).toISOString()});
     activeRoutes.set(r.id,(activeRoutes.get(r.id)||0)+1);
-    try {answer=await work(currentRoute,task,items,receipt,routeSignal,context,onUsage);}
+    try {
+      await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
+      answer=currentRoute.transport==='cli'
+        ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
+        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits);
+    }
     catch(e){
       if(signal?.aborted) {
         onAttempt?.({...receipt,reason:'cancelled',elapsedMs:Date.now()-start,usageComplete:false});
+        await recordQuietly(r,{kind:'route_cancelled',delegationId,turn,name,platform:r.platform,
+          inputTokens:receipt.inputTokens,outputTokens:receipt.outputTokens});
         signal.throwIfAborted();
       }
       receipt.error=e.message;
@@ -696,19 +896,42 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     receipt.elapsedMs=Date.now()-start;
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
     const {targetedFiles,proposedEdit,...observation}=receipt;
-    await record(r,observation); attempts.push(receipt); onAttempt?.(receipt);
+    await recordQuietly(r,observation); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
-      const sourceLines=taskKind==='terminal'?citedLogLines(answer,items.items):[];
+      let sourceLines=[];
+      // Excerpts are a convenience; never lose a finished answer over them.
+      try { if(taskKind==='terminal') sourceLines=citedLogLines(answer,items.items); } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;
   const resets=attempts.map(a=>a.until || a.cooldown).filter(time=>time>Date.now());
-  const reason=!candidates.length?'No eligible free route':sizedOut===attempts.length?
-    'Input exceeds every eligible route limit. Retry with a shorter task or smaller excerpts.':'Free routes exhausted';
   const canRetryAfterReset=resets.length>0 && resets.length+sizedOut===attempts.length;
-  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reason,...(onlyRoute?{onlyRoute}:{}),...(canRetryAfterReset?{retryAt:new Date(Math.min(...resets)).toISOString()}:{}),attempts});
+  let reasonCode='routes_exhausted',reason='Free routes exhausted';
+  if(!candidates.length) {
+    const enabled=configured.filter(r=>r.enabled);
+    if(!enabled.length) {
+      reasonCode='no_routes_configured';
+      reason='Configure a free provider key or verify a free gateway profile.';
+    } else if(enabled.every(r=>excluded.has(r.model))) {
+      reasonCode='all_models_excluded';
+      reason='The assignment excludes every enabled free model.';
+    } else {
+      reasonCode=confidential && enabled.some(r=>!noTraining(r)) ? 'no_confidential_route' : 'capability_mismatch';
+      reason='No eligible free model supports the required combination: '+[...required].join(', ');
+    }
+  } else if(attempts.some(a=>a.error==='time_budget')) {
+    reasonCode='time_budget';
+    reason='The free routes did not answer within the delegation time budget. Retry, narrow the task, or use spawn and wait.';
+  } else if(sizedOut===attempts.length) {
+    reasonCode='context_too_large';
+    reason='Input exceeds every eligible route limit. Retry with a shorter task or smaller excerpts.';
+  } else if(canRetryAfterReset) {
+    reasonCode='retry_after_reset';
+    reason=`${resets.length} eligible route(s) report a cooldown; ${sizedOut} rejected the input size. Retry at the earliest observed reset.`;
+  }
+  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(onlyRoute?{onlyRoute}:{}),...(canRetryAfterReset?{retryAt:new Date(Math.min(...resets)).toISOString()}:{}),attempts});
 }
 
 

@@ -8,6 +8,11 @@ export function createJobs(run=delegate) {
   const jobs=new Map();
   const usageByModel=new Map();
   const rateLimits=new Map();
+  function onRateLimits(provider,model,quota) {
+    const key=provider+'/'+model;
+    const last=rateLimits.get(key);
+    if(!last || quota.observedAt>=last.observedAt) rateLimits.set(key,{provider,model,...quota});
+  }
   function onUsage(provider,model,inputTokens,outputTokens) {
     const key=provider+'/'+model;
     const row=usageByModel.get(key) ?? {provider,model,responses:0,inputTokens:0,outputTokens:0,incompleteResponses:0};
@@ -40,7 +45,7 @@ export function createJobs(run=delegate) {
     }
     return selected.map(job=>formatResult(view(job),compact));
   }
-  function start(args,previous,question,proposeEdit=args.proposeEdit??false) {
+  function start(args,previous,question,proposeEdit=args.proposeEdit??false,reuseModel=false) {
     if([...jobs.values()].filter(j=>!j.result).length>=8) throw Error('Eight workers are active. Wait for a worker before spawning another.');
     if(!previous && jobs.size>=128) {
       const victim=[...jobs.values()].find(j=>j.result);
@@ -49,7 +54,8 @@ export function createJobs(run=delegate) {
     }
     if(previous) clearTimeout(previous.expiry);
     const job={id:previous?.id ?? randomUUID(),turn:(previous?.turn ?? 0)+1,name:args.name || 'sidekick',
-      args,question,proposeEdit,activeRoute:null,attempts:[],controller:new AbortController()};
+      args,question,proposeEdit,reuseModel,activeRoute:null,routeListeners:new Set(),attempts:[],controller:new AbortController()};
+    if(previous) job.priorResults=[...(previous.priorResults??[]).slice(-7),previous.result];
     // Keep the first turn's result available for a replay even after a follow-up.
     if(previous && args.requestKey) job.first=previous.first || previous;
     const context=previous ? {originalTask:args.task,previousQuestion:previous.question,previousAnswer:previous.result.answer.slice(0,6000)} : undefined;
@@ -59,17 +65,13 @@ export function createJobs(run=delegate) {
     if(previous && (proposeEdit || args.proposeEdit)) assignment.proposeEdit=proposeEdit;
     if(previous && !proposeEdit) delete assignment.editFile;
     job.done=Promise.resolve().then(()=>run(assignment,{
-      delegationId:job.id,turn:job.turn,context,signal:job.controller.signal,onUsage,
+      delegationId:job.id,turn:job.turn,context,previousModel:reuseModel?previous?.result.served:undefined,signal:job.controller.signal,onUsage,onRateLimits,
       onAttempt:attempt=>{
         job.attempts.push(attempt);
-        if(attempt.rateLimits) {
-          const key=attempt.platform+'/'+attempt.model;
-          const last=rateLimits.get(key);
-          if(!last || attempt.rateLimits.observedAt>=last.observedAt) {
-            rateLimits.set(key,{provider:attempt.platform,model:attempt.model,...attempt.rateLimits});
-          }
-        }
-      },onRoute:route=>{job.activeRoute=route;}
+      },onRoute:route=>{
+        job.activeRoute=route;
+        if(route) for(const listener of job.routeListeners) listener(route);
+      }
     })).then(result=>({...result,turn:job.turn}),error=>({
       delegationId:job.id,turn:job.turn,name:job.name,status:job.controller.signal.aborted?'cancelled':'failed',reason:error.message,attempts:job.attempts
     })).then(result=>{
@@ -98,33 +100,59 @@ export function createJobs(run=delegate) {
       const models=Array.from(usageByModel.values(),row=>({...row}));
       const total={responses:0,inputTokens:0,outputTokens:0,incompleteResponses:0};
       for(const row of models) for(const field of Object.keys(total)) total[field]+=row[field];
-      return {scope:'current_mcp_process',total,models,rateLimits:Array.from(rateLimits.values())};
+      const activeWorkers=[...jobs.values()].filter(job=>!job.result).map(job=>({
+        delegationId:job.id,turn:job.turn,name:job.name,activeRoute:job.activeRoute
+      }));
+      return {scope:'current_mcp_process',total,models,activeWorkers,rateLimits:Array.from(rateLimits.values())};
     },
     spawn({compact,...args}) {return formatResult(view(initial(args)),compact);},
-    async delegate({compact,...args}) {
-      const result=await initial(args).done;
-      if(result.status==='failed') throw Error(result.reason);
-      return formatResult(result,compact);
+    async delegate({compact,...args},onRoute) {
+      const job=initial(args);
+      try {
+        if(onRoute && !job.result) {
+          job.routeListeners.add(onRoute);
+          if(job.activeRoute) onRoute(job.activeRoute);
+        }
+        const result=await job.done;
+        if(result.status==='failed') throw Error(result.reason);
+        return formatResult(result,compact);
+      } finally {
+        job.routeListeners.delete(onRoute);
+      }
     },
-    follow_up({delegationId,afterTurn,task,proposeEdit=false}) {
+    follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false}) {
       const previous=lookup(delegationId);
       if(typeof task!=='string' || !task.trim() || task.length>6000) throw Error('Expected a follow-up question of 1–6000 characters');
       if(!Number.isSafeInteger(afterTurn) || afterTurn<1) throw Error('Supply the turn number from the completed result');
       if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
+      if(typeof reuseModel!=='boolean') throw Error('Expected a boolean reuseModel');
       // Replaying the same request after a lost response must not spend another call.
-      if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit) return view(previous);
+      if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit && previous.reuseModel===reuseModel) return view(previous);
       if(previous.turn!==afterTurn || previous.result?.status!=='completed') throw Error('Follow up on the latest completed turn');
-      return view(start(previous.args,previous,task,proposeEdit));
+      return view(start(previous.args,previous,task,proposeEdit,reuseModel));
     },
-    async wait({delegationId,timeoutMs=10000,compact}) {
-      const [result]=await waitForAny([lookup(delegationId)],timeoutMs,compact);
+    async wait({delegationId,turn,timeoutMs=50000,compact}) {
+      const current=lookup(delegationId);
+      let selected=current;
+      if(turn!==undefined && turn!==current.turn) {
+        if(!Number.isSafeInteger(turn) || turn<1) throw Error('Supply a positive turn number');
+        const previous=current.priorResults?.find(result=>result.turn===turn) ??
+          (turn===1?current.first?.result:undefined);
+        if(!previous) throw Error('Requested worker turn is unavailable');
+        selected={result:previous};
+      }
+      const [result]=await waitForAny([selected],timeoutMs,compact);
       return result;
     },
-    async wait_many({delegationIds,timeoutMs=10000,compact}) {
+    // Block up to 50 s by default: LongBench runs showed hosts polling twice per delegation at 10 s.
+    async wait_many({delegationIds,timeoutMs=50000,compact}) {
       if(!Array.isArray(delegationIds) || delegationIds.length<1 || delegationIds.length>8 || new Set(delegationIds).size!==delegationIds.length) {
         throw Error('Supply one to eight distinct sidekick IDs');
       }
       return waitForAny(delegationIds.map(lookup),timeoutMs,compact);
+    },
+    cancelAll() {
+      for(const job of jobs.values()) if(!job.result) job.controller.abort(Error('Host disconnected'));
     },
     async cancel({delegationId,turn}) {
       const job=lookup(delegationId);

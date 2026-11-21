@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" width="880" height="400" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">One long Codex session, after free sidekicks took over the reading</title>
+  <desc id="d">Measured in one Codex Desktop thread (9 to 21 November 2026), comparing the days before and after free workers were used, as a percentage of the before level. Large raw dumps entering the context: 8 percent of before. Paid input tokens per task: 46 percent. Raw tool output per request: 53 percent. Context fill rate (compactions per request): 51 percent.</desc>
+  <style>
+    .bg { fill: #fcfcfb; }
+    .ink { fill: #0b0b0b; }
+    .ink2 { fill: #52514e; }
+    .grid { stroke: #d9d8d3; }
+    .base { stroke: #52514e; }
+    .bar { fill: #2a78d6; }
+    .ghost { fill: #e8e7e2; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #1a1a19; }
+      .ink { fill: #f0efec; }
+      .ink2 { fill: #c3c2b7; }
+      .grid { stroke: #3a3a37; }
+      .base { stroke: #c3c2b7; }
+      .bar { fill: #3987e5; }
+      .ghost { fill: #2c2c2a; }
+    }
+  </style>
+  <rect class="bg" width="880" height="400" rx="12"/>
+  <text class="ink" x="32" y="46" font-size="22" font-weight="600">One long Codex session, before vs. after free sidekicks</text>
+  <text class="ink2" x="32" y="72" font-size="14">After, as a share of before (lower is better). 5,183 requests before, 5,920 after, same thread.</text>
+
+  <!-- plot area: x from 300 (0%) to 820 (100%) -->
+  <g font-size="14">
+    <line class="grid" x1="430" y1="100" x2="430" y2="340" stroke-width="1"/>
+    <line class="grid" x1="560" y1="100" x2="560" y2="340" stroke-width="1"/>
+    <line class="grid" x1="690" y1="100" x2="690" y2="340" stroke-width="1"/>
+    <line class="base" x1="820" y1="96" x2="820" y2="344" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <text class="ink2" x="820" y="362" text-anchor="middle" font-size="12">100% = before</text>
+    <text class="ink2" x="300" y="362" text-anchor="middle" font-size="12">0%</text>
+    <text class="ink2" x="560" y="362" text-anchor="middle" font-size="12">50%</text>
+
+    <!-- rows: ghost bar = 100%, blue bar = after -->
+    <text class="ink" x="284" y="128" text-anchor="end">Large raw dumps in context</text>
+    <rect class="ghost" x="300" y="112" width="520" height="24" rx="4"/>
+    <rect class="bar" x="300" y="112" width="42" height="24" rx="4"/>
+    <text class="ink" x="352" y="129" font-weight="600">8%  (−92%)</text>
+
+    <text class="ink" x="284" y="188" text-anchor="end">Paid input per task</text>
+    <rect class="ghost" x="300" y="172" width="520" height="24" rx="4"/>
+    <rect class="bar" x="300" y="172" width="239" height="24" rx="4"/>
+    <text class="ink" x="549" y="189" font-weight="600">46%  (−54%)</text>
+
+    <text class="ink" x="284" y="248" text-anchor="end">Context fill rate</text>
+    <rect class="ghost" x="300" y="232" width="520" height="24" rx="4"/>
+    <rect class="bar" x="300" y="232" width="265" height="24" rx="4"/>
+    <text class="ink" x="575" y="249" font-weight="600">51%  (compactions 2× rarer)</text>
+
+    <text class="ink" x="284" y="308" text-anchor="end">Raw tool output per request</text>
+    <rect class="ghost" x="300" y="292" width="520" height="24" rx="4"/>
+    <rect class="bar" x="300" y="292" width="276" height="24" rx="4"/>
+    <text class="ink" x="586" y="309" font-weight="600">53%  (−47%)</text>
+  </g>
+  <text class="ink2" x="32" y="386" font-size="12">Observational before/after in one thread, not a controlled trial; more, smaller tasks after the switch also lower per-task cost. Method: bench/LONG-SESSION.md</text>
+</svg>
