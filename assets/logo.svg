@@ -1,39 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
-  <title id="t">Side-Kicks: a small helper robot holding a magnifying glass over a scroll of logs</title>
-  <!-- Original artwork: a round teal helper bot reading logs. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">Kick, the Side-Kicks mascot: a cheerful round mint helper with both arms raised</title>
+  <!-- Original character artwork for Side-Kicks. -->
   <defs>
-    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3fc1a8"/>
-      <stop offset="1" stop-color="#1f8f7b"/>
-    </linearGradient>
+    <radialGradient id="body" cx="40%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#7ff0d4"/>
+      <stop offset="0.55" stop-color="#2fc9a6"/>
+      <stop offset="1" stop-color="#139a82"/>
+    </radialGradient>
+    <radialGradient id="belly" cx="50%" cy="35%" r="65%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#e6fff8" stop-opacity="0.35"/>
+    </radialGradient>
+    <radialGradient id="eye" cx="45%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8eef5"/>
+    </radialGradient>
+    <radialGradient id="spark" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff6c9"/>
+      <stop offset="1" stop-color="#ffb703"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0b3b33" flood-opacity="0.25"/>
+    </filter>
   </defs>
-  <circle cx="128" cy="128" r="124" fill="#14213d"/>
-  <!-- scroll of log lines -->
-  <g transform="translate(40 150) rotate(-8)">
-    <rect width="104" height="70" rx="8" fill="#f4f1e8"/>
-    <rect x="12" y="14" width="64" height="6" rx="3" fill="#b9b4a6"/>
-    <rect x="12" y="28" width="78" height="6" rx="3" fill="#b9b4a6"/>
-    <rect x="12" y="42" width="52" height="6" rx="3" fill="#e4572e"/>
-    <rect x="12" y="56" width="70" height="6" rx="3" fill="#b9b4a6"/>
+
+  <!-- ground shadow -->
+  <ellipse cx="256" cy="466" rx="128" ry="18" fill="#0b3b33" opacity="0.18"/>
+
+  <!-- raised arms (behind body) -->
+  <g stroke="#1aa98d" stroke-width="30" stroke-linecap="round" fill="none">
+    <path d="M150 280 Q100 220 92 150"/>
+    <path d="M362 280 Q412 220 420 150"/>
   </g>
-  <!-- antenna -->
-  <line x1="150" y1="44" x2="150" y2="66" stroke="#9fe7d8" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="150" cy="40" r="9" fill="#ffd166"/>
-  <!-- head/body: rounded square, not a capsule -->
-  <rect x="96" y="64" width="108" height="96" rx="30" fill="url(#body)"/>
-  <!-- visor with two eyes -->
-  <rect x="110" y="86" width="80" height="40" rx="18" fill="#0d1b2a"/>
-  <circle cx="134" cy="106" r="8" fill="#9fe7d8"/>
-  <circle cx="166" cy="106" r="8" fill="#9fe7d8"/>
-  <circle cx="137" cy="103" r="2.5" fill="#ffffff"/>
-  <circle cx="169" cy="103" r="2.5" fill="#ffffff"/>
-  <!-- smile -->
-  <path d="M136 138 Q150 148 164 138" fill="none" stroke="#0d1b2a" stroke-width="5" stroke-linecap="round"/>
-  <!-- arm holding a magnifier over the scroll -->
-  <path d="M100 134 Q78 146 80 168" fill="none" stroke="#1f8f7b" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="84" cy="182" r="20" fill="#ffffff" fill-opacity="0.25" stroke="#ffd166" stroke-width="7"/>
-  <line x1="98" y1="196" x2="112" y2="212" stroke="#ffd166" stroke-width="8" stroke-linecap="round"/>
+  <!-- mitts -->
+  <g fill="#dffbf3" stroke="#139a82" stroke-width="5">
+    <circle cx="90" cy="134" r="30"/>
+    <circle cx="422" cy="134" r="30"/>
+  </g>
+  <g fill="#dffbf3" stroke="#139a82" stroke-width="4">
+    <ellipse cx="66" cy="118" rx="11" ry="15" transform="rotate(-30 66 118)"/>
+    <ellipse cx="446" cy="118" rx="11" ry="15" transform="rotate(30 446 118)"/>
+  </g>
+
+  <!-- antenna + spark -->
+  <path d="M256 110 Q262 82 250 60" stroke="#139a82" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <circle cx="250" cy="52" r="18" fill="url(#spark)"/>
+  <g stroke="#ffb703" stroke-width="5" stroke-linecap="round">
+    <line x1="250" y1="16" x2="250" y2="26"/>
+    <line x1="218" y1="32" x2="225" y2="39"/>
+    <line x1="282" y1="32" x2="275" y2="39"/>
+  </g>
+
+  <!-- body: soft rounded bean -->
+  <path d="M256 104
+           C 350 104 392 178 392 270
+           C 392 372 336 444 256 444
+           C 176 444 120 372 120 270
+           C 120 178 162 104 256 104 Z" fill="url(#body)" filter="url(#soft)"/>
+  <!-- belly -->
+  <ellipse cx="256" cy="352" rx="88" ry="70" fill="url(#belly)"/>
+  <!-- belly badge: a tiny document with a check -->
+  <g transform="translate(232 322)">
+    <rect width="48" height="58" rx="8" fill="#ffffff" stroke="#139a82" stroke-width="4"/>
+    <line x1="10" y1="16" x2="38" y2="16" stroke="#9bd9cb" stroke-width="5" stroke-linecap="round"/>
+    <line x1="10" y1="28" x2="30" y2="28" stroke="#9bd9cb" stroke-width="5" stroke-linecap="round"/>
+    <path d="M12 42 l8 8 l16 -16" fill="none" stroke="#ff6b6b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- eyes: two big separate eyes, no goggles -->
+  <g>
+    <ellipse cx="208" cy="226" rx="38" ry="44" fill="url(#eye)" stroke="#0f6e60" stroke-width="4"/>
+    <ellipse cx="304" cy="226" rx="38" ry="44" fill="url(#eye)" stroke="#0f6e60" stroke-width="4"/>
+    <circle cx="214" cy="234" r="20" fill="#1d3557"/>
+    <circle cx="298" cy="234" r="20" fill="#1d3557"/>
+    <circle cx="221" cy="225" r="7" fill="#ffffff"/>
+    <circle cx="305" cy="225" r="7" fill="#ffffff"/>
+    <circle cx="208" cy="243" r="3" fill="#ffffff" opacity="0.8"/>
+    <circle cx="292" cy="243" r="3" fill="#ffffff" opacity="0.8"/>
+  </g>
+  <!-- cheeks -->
+  <ellipse cx="168" cy="282" rx="18" ry="11" fill="#ff5d8f" opacity="0.75"/>
+  <ellipse cx="344" cy="282" rx="18" ry="11" fill="#ff5d8f" opacity="0.75"/>
+  <!-- open happy mouth -->
+  <path d="M220 284 Q256 326 292 284 Z" fill="#7a1f3d"/>
+  <path d="M234 300 Q256 316 278 300 Q256 308 234 300 Z" fill="#ff8fa3"/>
+
   <!-- feet -->
-  <rect x="116" y="158" width="22" height="16" rx="7" fill="#1f8f7b"/>
-  <rect x="162" y="158" width="22" height="16" rx="7" fill="#1f8f7b"/>
+  <g fill="#118573">
+    <ellipse cx="210" cy="446" rx="30" ry="14"/>
+    <ellipse cx="302" cy="446" rx="30" ry="14"/>
+  </g>
 </svg>
