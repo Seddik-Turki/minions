@@ -1,39 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
   <title id="t">Same accuracy, sometimes better, with free sidekicks</title>
-  <desc id="d">Tasks or questions solved, without and with Side-Kicks. SWE-bench hard, Claude Opus 5.5: 5 of 6 without, 6 of 6 with. LongBench v2, Claude Opus 5.5: 6 of 12 without, 7 of 12 with. LongBench v2, Codex Sol 6.2: 7 of 12 without, 8 of 12 with. SWE-bench easy, Claude: 6 of 6 both. SWE-bench easy, Codex: 5 of 6 both.</desc>
+  <desc id="d">Share solved without and with Side-Kicks. SWE-bench hard, Claude Opus 5.5: 5 of 6 to 6 of 6. LongBench v2, Claude Opus 5.5: 6 to 7 of 12. LongBench v2, Codex Sol 6.2: 7 to 8 of 12. SWE-bench easy, Claude: 6 of 6 both. SWE-bench easy, Codex: 5 of 6 both. Never lower.</desc>
   <style>
-    .bg { fill: #fcfcfb; } .ink { fill: #0b0b0b; } .ink2 { fill: #52514e; }
-    .without { fill: #b8b6ae; } .with { fill: #2a78d6; }
+    .bg { fill: #f7f8fa; } .ink { fill: #0b0d12; } .ink2 { fill: #5b6170; } .grid { stroke: #e4e6eb; }
+    .before { fill: #b9bec8; } .after { fill: #2a78d6; } .gap { stroke: #2a78d6; }
+    .pill { fill: #dff7f1; } .pilltext { fill: #0b7a66; } .tie { fill: #eceef2; } .tietext { fill: #5b6170; }
     @media (prefers-color-scheme: dark) {
-      .bg { fill: #1a1a19; } .ink { fill: #f0efec; } .ink2 { fill: #c3c2b7; }
-      .without { fill: #5d5c57; } .with { fill: #3987e5; }
+      .bg { fill: #0d1117; } .ink { fill: #f0f3f6; } .ink2 { fill: #9aa4b2; } .grid { stroke: #222a35; }
+      .before { fill: #5b6474; } .after { fill: #4c95ec; } .gap { stroke: #4c95ec; }
+      .pill { fill: #0f3b34; } .pilltext { fill: #3fe0c0; } .tie { fill: #1c232d; } .tietext { fill: #9aa4b2; }
     }
   </style>
-  <rect class="bg" width="880" height="300" rx="12"/>
-  <text class="ink" x="32" y="44" font-size="22" font-weight="600">Same accuracy, sometimes better</text>
-  <text class="ink2" x="32" y="68" font-size="14">Share solved, without vs. with Side-Kicks (best sidekick arm). Never lower in any comparison.</text>
-  <!-- legend -->
-  <rect class="without" x="560" y="84" width="14" height="14" rx="3"/><text class="ink2" x="580" y="96" font-size="13">without</text>
-  <rect class="with" x="650" y="84" width="14" height="14" rx="3"/><text class="ink2" x="670" y="96" font-size="13">with Side-Kicks</text>
-  <!-- x scale: 300 = 0%, 820 = 100% -->
-  <g font-size="14">
-    <text class="ink" x="284" y="126" text-anchor="end">SWE-bench hard · Claude</text>
-    <rect class="without" x="300" y="112" width="433" height="12" rx="3"/>
-    <rect class="with" x="300" y="126" width="520" height="12" rx="3"/>
-    <text class="ink2" x="740" y="122" font-size="12">5/6</text>
-
-    <text class="ink" x="284" y="176" text-anchor="end">LongBench v2 · Claude</text>
-    <rect class="without" x="300" y="162" width="260" height="12" rx="3"/>
-    <rect class="with" x="300" y="176" width="303" height="12" rx="3"/>
-    <text class="ink2" x="567" y="172" font-size="12">6/12</text>
-    <text class="ink" x="610" y="187" font-size="12" font-weight="600">7/12</text>
-
-    <text class="ink" x="284" y="226" text-anchor="end">LongBench v2 · Codex</text>
-    <rect class="without" x="300" y="212" width="303" height="12" rx="3"/>
-    <rect class="with" x="300" y="226" width="347" height="12" rx="3"/>
-    <text class="ink2" x="610" y="222" font-size="12">7/12</text>
-    <text class="ink" x="654" y="237" font-size="12" font-weight="600">8/12</text>
+  <rect class="bg" width="880" height="340" rx="16"/>
+  <text class="ink" x="32" y="46" font-size="22" font-weight="700">Same accuracy, sometimes better</text>
+  <text class="ink2" x="32" y="70" font-size="14">Share of tasks solved, without → with Side-Kicks. Never lower in any comparison.</text>
+  <g font-size="12" transform="translate(640 22)">
+    <circle class="before" cx="6" cy="4" r="6"/><text class="ink2" x="16" y="8">without</text>
+    <circle class="after" cx="80" cy="4" r="6"/><text class="ink2" x="90" y="8">with Side-Kicks</text>
   </g>
-  <text class="ink" x="826" y="137" font-size="12" font-weight="600">6/6</text>
-  <text class="ink2" x="32" y="280" font-size="12">Also tied on SWE-bench easy (Claude 6/6, Codex 5/6). One run per task; small samples. Details: bench/SUMMARY.md, bench/longbench/SUMMARY.md</text>
+
+  <!-- x scale: 300 = 40%, 760 = 100% (7.667 px per point) -->
+  <g font-size="11">
+    <line class="grid" x1="300" y1="92" x2="300" y2="290"/><text class="ink2" x="300" y="308" text-anchor="middle">40%</text>
+    <line class="grid" x1="453" y1="92" x2="453" y2="290"/><text class="ink2" x="453" y="308" text-anchor="middle">60%</text>
+    <line class="grid" x1="607" y1="92" x2="607" y2="290"/><text class="ink2" x="607" y="308" text-anchor="middle">80%</text>
+    <line class="grid" x1="760" y1="92" x2="760" y2="290"/><text class="ink2" x="760" y="308" text-anchor="middle">100%</text>
+  </g>
+
+  <g font-size="14">
+    <text class="ink" x="284" y="118" text-anchor="end">SWE-bench hard · Claude</text>
+    <line class="gap" x1="632" y1="113" x2="760" y2="113" stroke-width="4" stroke-linecap="round"/>
+    <circle class="before" cx="632" cy="113" r="8"/><circle class="after" cx="760" cy="113" r="9"/>
+    <rect class="pill" x="784" y="102" width="56" height="22" rx="11"/><text class="pilltext" x="812" y="118" text-anchor="middle" font-size="12" font-weight="700">+1 ✓</text>
+
+    <text class="ink" x="284" y="158" text-anchor="end">LongBench v2 · Claude</text>
+    <line class="gap" x1="377" y1="153" x2="441" y2="153" stroke-width="4" stroke-linecap="round"/>
+    <circle class="before" cx="377" cy="153" r="8"/><circle class="after" cx="441" cy="153" r="9"/>
+    <rect class="pill" x="784" y="142" width="56" height="22" rx="11"/><text class="pilltext" x="812" y="158" text-anchor="middle" font-size="12" font-weight="700">+1 ✓</text>
+
+    <text class="ink" x="284" y="198" text-anchor="end">LongBench v2 · Codex</text>
+    <line class="gap" x1="441" y1="193" x2="505" y2="193" stroke-width="4" stroke-linecap="round"/>
+    <circle class="before" cx="441" cy="193" r="8"/><circle class="after" cx="505" cy="193" r="9"/>
+    <rect class="pill" x="784" y="182" width="56" height="22" rx="11"/><text class="pilltext" x="812" y="198" text-anchor="middle" font-size="12" font-weight="700">+1 ✓</text>
+
+    <text class="ink" x="284" y="238" text-anchor="end">SWE-bench easy · Claude</text>
+    <circle class="after" cx="760" cy="233" r="9"/><circle class="before" cx="760" cy="233" r="4"/>
+    <rect class="tie" x="784" y="222" width="56" height="22" rx="11"/><text class="tietext" x="812" y="238" text-anchor="middle" font-size="12">tie</text>
+
+    <text class="ink" x="284" y="278" text-anchor="end">SWE-bench easy · Codex</text>
+    <circle class="after" cx="632" cy="273" r="9"/><circle class="before" cx="632" cy="273" r="4"/>
+    <rect class="tie" x="784" y="262" width="56" height="22" rx="11"/><text class="tietext" x="812" y="278" text-anchor="middle" font-size="12">tie</text>
+  </g>
+  <text class="ink2" x="32" y="330" font-size="11">Claude Opus 5.5 and Codex Sol 6.2 · best sidekick arm vs. none · one run per task, small samples · bench/SUMMARY.md, bench/longbench/SUMMARY.md</text>
 </svg>
