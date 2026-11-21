@@ -1,0 +1,123 @@
+[
+  {
+    "id": "deepseek",
+    "profile": "sidekick-ovh-ds",
+    "platform": "ovh",
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "tier": "anonymous",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "source": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/deepseek-v4-1-flash-1017/",
+    "fits": [
+      "source"
+    ]
+  },
+  {
+    "id": "cohere",
+    "profile": "sidekick-or-cohere",
+    "platform": "openrouter",
+    "model": "cohere/north-mini-code:free",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "source": "https://openrouter.ai/cohere/north-mini-code:free/pricing",
+    "fits": [
+      "source"
+    ]
+  },
+  {
+    "tier": "anonymous",
+    "platform": "ovh",
+    "id": "qwen",
+    "source": "https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/qwen-3-6-27b/",
+    "profile": "sidekick-ovh-qwen",
+    "capabilities": [
+      "text",
+      "code",
+      "tools",
+      "vision"
+    ],
+    "model": "Qwen3.6-27B",
+    "fits": [
+      "image"
+    ]
+  },
+  {
+    "id": "nemotron",
+    "profile": "nemotron",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "platform": "nvidia",
+    "transport": "direct",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+    "id": "groq",
+    "profile": "groq",
+    "model": "openai/gpt-oss-120b",
+    "platform": "groq",
+    "transport": "direct",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://console.groq.com/docs/model/openai/gpt-oss-120b"
+  },
+  {
+    "id": "groq-vision",
+    "profile": "groq-vision",
+    "model": "qwen/qwen3.8-27b",
+    "platform": "groq",
+    "transport": "direct",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools",
+      "vision"
+    ],
+    "fits": [
+      "image"
+    ],
+    "source": "https://console.groq.com/docs/vision"
+  },
+  {
+    "id": "flint",
+    "profile": "sidekick-or-flint",
+    "platform": "openrouter",
+    "model": "recursive/flint-v1.0:free",
+    "tier": "free-model",
+    "capabilities": ["text", "tools"],
+    "source": "https://openrouter.ai/recursive/flint-v1.0:free"
+  },
+  {
+    "id": "laguna",
+    "profile": "laguna",
+    "platform": "nvidia",
+    "transport": "direct",
+    "model": "poolside/laguna-xs-2.1",
+    "tier": "free-account",
+    "capabilities": ["text", "code", "tools"],
+    "fits": ["source"],
+    "source": "https://build.nvidia.com/poolside/laguna-xs-2.1"
+  }
+]

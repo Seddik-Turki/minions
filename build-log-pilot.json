@@ -1,0 +1,101 @@
+{
+  "fixture": "demo/asset-build.log",
+  "date": "2026-11-20",
+  "arms": {
+    "native": {
+      "durationMs": 29857,
+      "hostInputTokens": 169188,
+      "hostOutputTokens": 648,
+      "answer": "Based on the `asset-build.log` file, here are the findings:\n\n## 1. First Unrecovered Failure\n**Line 8**: `asset-manifest failed with exit code 2`\n\nThis is the first failure that was not recovered from (the cache restore failure at line 2 was recovered at lines 3-4).\n\n## 2. Underlying Missing File\n**Line 7**: `manifest input missing: assets/icons/pause.svg`\n\nThis missing file caused the asset-manifest step to fail.\n\n## 3. Later Stage Prevented\n**Line 10**: `package-web skipped: prerequisite asset-manifest failed`\n\nThe package-web stage was skipped because its prerequisite (asset-manifest) had failed.",
+      "calls": [
+        {
+          "insideNativeChild": false,
+          "tool": "Agent"
+        },
+        {
+          "insideNativeChild": false,
+          "tool": "SendMessage"
+        },
+        {
+          "insideNativeChild": false,
+          "tool": "SendMessage"
+        },
+        {
+          "insideNativeChild": true,
+          "tool": "Read"
+        },
+        {
+          "insideNativeChild": false,
+          "tool": "SendMessage"
+        },
+        {
+          "insideNativeChild": false,
+          "tool": "Read"
+        },
+        {
+          "insideNativeChild": false,
+          "tool": "Read"
+        }
+      ],
+      "workerAttempts": []
+    },
+    "free": {
+      "durationMs": 17038,
+      "hostInputTokens": 47718,
+      "hostOutputTokens": 373,
+      "answer": "**Answer (via free-sidekick → nvidia/nemotron-3-ultra):**\n\n- **First unrecovered failure:** `asset-manifest failed with exit code 2` — **line 8**\n- **Underlying missing file:** `assets/icons/pause.svg` — **line 7** (`manifest input missing: assets/icons/pause.svg`)\n- **Later stage prevented:** `package-web` — **line 10** (`package-web skipped: prerequisite asset-manifest failed`)",
+      "calls": [
+        {
+          "insideNativeChild": false,
+          "tool": "mcp__free-sidekick__delegate"
+        }
+      ],
+      "workerAttempts": [
+        {
+          "platform": "ovh",
+          "model": "DeepSeek-V4.1-Flash-1017",
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageComplete": true,
+          "tools": [],
+          "reason": "rate_limited"
+        },
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "inputTokens": 381,
+          "outputTokens": 59,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "reason": "request_rejected"
+        },
+        {
+          "platform": "openrouter",
+          "model": "cohere/north-mini-code:free",
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageComplete": true,
+          "tools": [],
+          "reason": "model_unavailable"
+        },
+        {
+          "platform": "nvidia",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1166,
+          "outputTokens": 421,
+          "usageComplete": true,
+          "tools": [
+            "overview"
+          ],
+          "reason": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,122 @@
+[
+  {
+    "run": "20261120T185250Z-retry-delay-free-79a6e369722d44278ea21eaef847c313\\sidekick-controlled-free.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "**Answer (from nvidia/nemotron-3-ultra-550b-a55b):**\n\nFor `scheduleRetry(callback, 25)`, the default timer (`setTimeout`) receives **25,000 milliseconds (25 seconds)** instead of the requested 25 ms.\n\n**Why:**  \nIn `retry.cjs:4`, `delayMs` (25 ms) is passed through `delayMicroseconds`, which in `units.cjs:2` multiplies by 1000 to convert milliseconds → microseconds. The result (25,000) is then handed to `setTimeout`, which expects **milliseconds**, so it waits 25 seconds.\n\n**One-line fix:**  \nRemove the `delayMicroseconds` call in `retry.cjs:4`:\n\n```diff\n-  return schedule(callback, delayMicroseconds(delayMs));\n+  return schedule(callback, delayMs);\n```\n\n**Evidence:**\n- `retry.cjs:4` — `schedule(callback, delayMicroseconds(delayMs))`\n- `units.cjs:2` — `return milliseconds * 1000;`",
+        "durationMs": 23402,
+        "inputTokens": 48020,
+        "outputTokens": 404,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "mcp__free-sidekick__delegate",
+            "insideChild": false,
+            "workerReceipts": [
+              {
+                "delegationId": "5f2c658c-78fd-4e36-ae45-66de5c761d1a",
+                "turn": 1,
+                "status": "completed",
+                "served": {
+                  "provider": "nvidia",
+                  "model": "nvidia/nemotron-3-ultra-550b-a55b"
+                },
+                "attemptCount": 2,
+                "attempts": [
+                  {
+                    "model": "DeepSeek-V4.1-Flash-1017",
+                    "provider": "ovh",
+                    "reason": "rate_limited",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                    "provider": "nvidia",
+                    "reason": null,
+                    "inputTokens": 2062,
+                    "outputTokens": 714,
+                    "usageComplete": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": "20261120T185351Z-retry-delay-direct-411a90f90dd4469eba9e09df5e17489c\\sidekick-controlled-direct.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "**Answer:**\n\nThe default timer (`setTimeout`) receives **25,000 milliseconds (25 seconds)** instead of the requested 25 milliseconds.\n\n**Why:** In `retry.cjs:4`, `scheduleRetry` passes `delayMicroseconds(delayMs)` to `setTimeout`. The `delayMicroseconds` function in `units.cjs:2` multiplies by 1000 (converting ms → μs), so `25` becomes `25,000`. But `setTimeout` expects **milliseconds**, not microseconds.\n\n**One-line fix:** In `retry.cjs:4`, remove the `delayMicroseconds` call and pass `delayMs` directly:\n\n```diff\n-  return schedule(callback, delayMicroseconds(delayMs));\n+  return schedule(callback, delayMs);\n```\n\nThis restores the requested 25 ms delay.",
+        "durationMs": 16749,
+        "inputTokens": 71315,
+        "outputTokens": 670,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "Read",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": "20261120T185410Z-retry-delay-native-963cdd9a421f4768b21d9af0014c6535\\sidekick-controlled-native.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "Based on the agent's reading of both files:\n\n**retry.cjs** (line 4):\n```javascript\nreturn schedule(callback, delayMicroseconds(delayMs));\n```\n\n**units.cjs** (line 2):\n```javascript\nreturn milliseconds * 1000;\n```\n\n**Answer:**\n\n- **What delay the default timer receives:** **25,000 milliseconds (25 seconds)** — not the requested 25 ms.\n\n- **Why:** `scheduleRetry(callback, 25)` passes `delayMs = 25` to `delayMicroseconds()`, which multiplies by 1000 (converting ms → μs), yielding 25,000. But `setTimeout` (the default `schedule`) expects **milliseconds**, so it waits 25 seconds instead of 25 ms.\n\n- **One-line fix:** In **units.cjs line 2**, change:\n  ```javascript\n  return milliseconds * 1000;\n  ```\n  to:\n  ```javascript\n  return milliseconds;\n  ```\n  (Or rename the function to `delayMilliseconds` and drop the conversion — the function name is misleading since it returns ms, not μs.)",
+        "durationMs": 48244,
+        "inputTokens": 96721,
+        "outputTokens": 767,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "Agent",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          },
+          {
+            "tool": "SendMessage",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          },
+          {
+            "tool": "SendMessage",
+            "insideChild": false
+          }
+        ]
+      },
+      {
+        "status": "success",
+        "answer": "The agent's second response is a duplicate — I already have the full content and have provided the answer above.",
+        "durationMs": 2185,
+        "inputTokens": 25353,
+        "outputTokens": 75,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": []
+      }
+    ]
+  }
+]

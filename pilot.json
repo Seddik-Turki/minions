@@ -1,0 +1,201 @@
+{
+  "date": "2026-11-20",
+  "fixture": "demo/units.cjs",
+  "arms": {
+    "native": {
+      "startUtc": "2026-11-20 16:50:26",
+      "endUtc": "2026-11-20 16:50:59",
+      "firstFinalMs": 23737,
+      "answer": "Based on reading `units.cjs` directly:\n\n**Function:** `delayMicroseconds` (line 1)\n\n**Unit returned:** Microseconds (implied by function name and calculation)\n\n**Multiplier:** 1000 (line 2: `return milliseconds * 1000;`)\n\nThe function takes a `milliseconds` parameter and multiplies it by 1000 to convert to microseconds, then returns that value. The module exports this function at line 4.",
+      "calls": [
+        {
+          "tool": "Agent",
+          "insideNativeChild": false
+        },
+        {
+          "tool": "SendMessage",
+          "insideNativeChild": false
+        },
+        {
+          "tool": "Read",
+          "insideNativeChild": true
+        },
+        {
+          "tool": "SendMessage",
+          "insideNativeChild": false
+        },
+        {
+          "tool": "Glob",
+          "insideNativeChild": false
+        },
+        {
+          "tool": "Read",
+          "insideNativeChild": false
+        }
+      ],
+      "requests": [
+        {
+          "created_at": "2026-11-20 16:50:34",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 20808,
+          "output_tokens": 122,
+          "latency_ms": 4726
+        },
+        {
+          "created_at": "2026-11-20 16:50:36",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21142,
+          "output_tokens": 33,
+          "latency_ms": 2057
+        },
+        {
+          "created_at": "2026-11-20 16:50:36",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 1242,
+          "output_tokens": 87,
+          "latency_ms": 2118
+        },
+        {
+          "created_at": "2026-11-20 16:50:39",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21238,
+          "output_tokens": 53,
+          "latency_ms": 2783
+        },
+        {
+          "created_at": "2026-11-20 16:50:41",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21351,
+          "output_tokens": 51,
+          "latency_ms": 1857
+        },
+        {
+          "created_at": "2026-11-20 16:50:43",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21362,
+          "output_tokens": 36,
+          "latency_ms": 2497
+        },
+        {
+          "created_at": "2026-11-20 16:50:51",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 1337,
+          "output_tokens": 214,
+          "latency_ms": 14389
+        },
+        {
+          "created_at": "2026-11-20 16:50:52",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21422,
+          "output_tokens": 192,
+          "latency_ms": 8674
+        },
+        {
+          "created_at": "2026-11-20 16:50:55",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21976,
+          "output_tokens": 110,
+          "latency_ms": 2386
+        },
+        {
+          "created_at": "2026-11-20 16:50:56",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 1443,
+          "output_tokens": 139,
+          "latency_ms": 3652
+        },
+        {
+          "created_at": "2026-11-20 16:50:59",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 22432,
+          "output_tokens": 51,
+          "latency_ms": 2466
+        }
+      ]
+    },
+    "free": {
+      "startUtc": "2026-11-20 16:52:15",
+      "endUtc": "2026-11-20 16:52:32",
+      "firstFinalMs": 15774,
+      "answer": "The free-sidekick delegation completed via **DeepSeek-V4.1-Flash-1017**.\n\n**Answer:**\n`delayMicroseconds` returns **microseconds** — it multiplies the input by **1000**.\n\n- **Line 2:** `return milliseconds * 1000;` — the multiplier is `1000` (ms → µs)\n- **Line 1:** the parameter is named `milliseconds`, while the function name says `Microseconds`, so the naming is inconsistent with the name (the value returned is the microsecond equivalent of the millisecond argument)\n- **Line 4:** exported as `{delayMicroseconds}`",
+      "calls": [
+        {
+          "tool": "mcp__free-sidekick__delegate",
+          "insideNativeChild": false
+        }
+      ],
+      "requests": [
+        {
+          "created_at": "2026-11-20 16:52:23",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 20802,
+          "output_tokens": 109,
+          "latency_ms": 5591
+        },
+        {
+          "created_at": "2026-11-20 16:52:24",
+          "platform": "ovh",
+          "model_id": "DeepSeek-V4.1-Flash-1017",
+          "input_tokens": 523,
+          "output_tokens": 85,
+          "latency_ms": 736
+        },
+        {
+          "created_at": "2026-11-20 16:52:25",
+          "platform": "ovh",
+          "model_id": "DeepSeek-V4.1-Flash-1017",
+          "input_tokens": 287,
+          "output_tokens": 231,
+          "latency_ms": 1529
+        },
+        {
+          "created_at": "2026-11-20 16:52:32",
+          "platform": "nvidia",
+          "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "input_tokens": 21017,
+          "output_tokens": 178,
+          "latency_ms": 7031
+        }
+      ]
+    }
+  },
+  "signedInCodex": [
+    {
+      "status": "completed",
+      "answer": "**Findings from `units.cjs`:**\n\n- **Return unit:** microseconds — the function is named `delayMicroseconds` (`units.cjs:1`) and the returned value is a converted microsecond count.\n- **Multiplier:** `1000` — applied to the input (`units.cjs:2`).\n- **Evidence line:** `units.cjs:2` — `return milliseconds * 1000;`\n\nNote: the parameter is named `milliseconds`, and multiplying milliseconds by 1000 yields microseconds, so the name and multiplication are consistent with the microsecond return unit. Export is at `units.cjs:4` (`module.exports = {delayMicroseconds}`).",
+      "attempts": [
+        {
+          "route": "sidekick-ovh-ds",
+          "model": "DeepSeek-V4.1-Flash-1017",
+          "requests": 2,
+          "inputTokens": 725,
+          "outputTokens": 300,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "elapsedMs": 3860
+        }
+      ]
+    }
+  ],
+  "codexFallbackReceipt": [
+    {
+      "status": "native_fallback",
+      "reason": "No eligible free route",
+      "attempts": []
+    }
+  ]
+}
