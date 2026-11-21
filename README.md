@@ -7,6 +7,14 @@
 <p align="center"><em>Your agent thinks. Its sidekicks read. The reading is free.</em></p>
 
 <p align="center">
+  <img alt="Works with Claude Code" src="https://img.shields.io/badge/Claude_Code-plugin_%2B_MCP-111111?style=flat-square">
+  <img alt="Works with Codex" src="https://img.shields.io/badge/Codex-MCP-111111?style=flat-square">
+  <img alt="20+ free model routes" src="https://img.shields.io/badge/free_routes-20%2B-111111?style=flat-square">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-111111?style=flat-square">
+  <img alt="67 tests incl. fault injection" src="https://img.shields.io/badge/tests-67_passing-111111?style=flat-square">
+</p>
+
+<p align="center">
   Free subagents for <b>Claude Code</b> and <b>Codex</b>: free open models read the long logs, test output, big files and screenshots, and hand your paid model a short answer with line citations.
 </p>
 
