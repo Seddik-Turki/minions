@@ -8,6 +8,7 @@ const dir=await mkdtemp(path.join(tmpdir(),'free-sidekick-'));
 // This fixture exercises only its private gateway, regardless of the calling shell.
 delete process.env.SIDEKICK_GROQ_FREE_KEY;
 delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
+delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 Object.assign(process.env,{SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'events'),SIDEKICK_ROUTES:'deepseek,cohere'});
 const {delegate,catalog,routes,remember}=await import('./worker.mjs');
 await writeFile(path.join(dir,'units.cjs'),'module.exports = 12345;');
@@ -41,6 +42,13 @@ test('429 falls through to a tool-using free worker, records its evidence and ho
   await remember({model:'cohere',capability:'code',supported:false,source:routes[1].source});
   process.env.SIDEKICK_ROUTES='cohere';
   assert.equal((await delegate({...input,requires:['code']})).status,'native_fallback');
+  await remember({model:'cohere',capability:'tools',supported:false,source:routes[1].source});
+  for(const evidence of [{files:['units.cjs']},{terminalOutput:'captured output'},{publicDocs:['https://github.com/openai/codex']}]) {
+    const mismatch=await delegate({task:'Read the evidence',onlyRoute:'cohere',requires:['text'],...evidence});
+    assert.deepEqual(mismatch.missingCapabilities,['tools']);
+    assert.deepEqual(mismatch.attempts,[]);
+  }
+  assert.equal(calls,3);
   await assert.rejects(remember({model:'cohere',capability:'vision',supported:true,source:'https://invalid.example/'}),/official/);
   paid=true;process.env.SIDEKICK_ROUTES='qwen';
   assert.match((await delegate(input)).attempts[0].error,/zero-cost/);

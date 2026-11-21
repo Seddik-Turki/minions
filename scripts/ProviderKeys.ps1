@@ -2,7 +2,8 @@ function Get-SidekickKeyFile([string]$Provider) {
     Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "FreeSidekick/keys/$Provider.dpapi"
 }
 function Import-SidekickKeys {
-    foreach ($provider in 'Nvidia','Groq') {
+    if (!$IsWindows) { return }
+    foreach ($provider in 'Nvidia','Groq','OpenRouter') {
         $variable = 'SIDEKICK_' + $provider.ToUpperInvariant() + '_FREE_KEY'
         $file = Get-SidekickKeyFile $provider
         if (![Environment]::GetEnvironmentVariable($variable) -and (Test-Path -LiteralPath $file)) {

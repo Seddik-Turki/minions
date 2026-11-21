@@ -4,12 +4,15 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
+import {discoverOpenRouter} from './discovery.mjs';
 const exec = promisify(execFile);
+const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 const activeRoutes = new Map();
 const localCooldowns = new Map();
 export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 const endpoints = {
+  openrouter: {url:'https://openrouter.ai/api/v1/chat/completions', key:'SIDEKICK_OPENROUTER_FREE_KEY'},
   groq: {url:'https://api.groq.com/openai/v1/chat/completions', key:'SIDEKICK_GROQ_FREE_KEY'},
   nvidia: {url:'https://integrate.api.nvidia.com/v1/chat/completions', key:'SIDEKICK_NVIDIA_FREE_KEY'}
 };
@@ -18,14 +21,25 @@ async function observations() {
     try { return [JSON.parse(line)]; } catch { return []; }
   }); } catch (e) { if (e.code !== 'ENOENT') throw e; return []; }
 }
-export async function catalog() {
+export async function catalog(routeList=routes) {
   const entries=await observations();
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
-  return routes.map(route => {
+  return routeList.map(route => {
     const history = entries.filter(e => e.route === route.profile && e.model === route.model);
+    // Earlier releases recorded successful edit proposals under the input modality.
+    // The tool receipt identifies those turns, including later reviews of them.
+    const oldEdits=new Set(history.filter(e=>e.delegationId && !e.kind && e.taskKind!=='edit' && e.tools?.includes('propose_line_edit'))
+      .map(e=>e.delegationId+'/'+(e.turn??1)));
+    for(const event of history) {
+      if(oldEdits.has(event.delegationId+'/'+(event.turn??1))) event.taskKind='edit';
+    }
     const notes=new Map(history.filter(e=>e.kind==='capability').map(note=>[note.capability,note]));
     const effectiveCapabilities=route.capabilities.filter(capability=>notes.get(capability)?.supported!==false);
     const attempts=history.filter(e=>!e.kind);
+    let lastObservedQuota;
+    for(const {rateLimits} of attempts) {
+      if(rateLimits?.observedAt && (!lastObservedQuota || rateLimits.observedAt>=lastObservedQuota.observedAt)) lastObservedQuota=rateLimits;
+    }
     const lastAttempt = attempts.at(-1);
     const latestReview=history.findLast(e=>e.kind==='answer_review');
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
@@ -40,7 +54,7 @@ export async function catalog() {
       if (until > Date.now()) cooldownUntil = Math.max(cooldownUntil, until);
     }
     const performance={};
-    for (const kind of ['text','source','terminal','image']) {
+    for (const kind of ['text','source','terminal','image','edit']) {
       const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
@@ -55,9 +69,12 @@ export async function catalog() {
         reviewed:reviews.length,accepted:reviews.filter(v=>v==='accepted').length,
         meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
     }
-    return {...route, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:route.transport==='direct' ? Boolean(process.env[endpoints[route.platform].key]) : enabled.includes(route.id), lastAttempt,
+    const directKey=Boolean(endpoints[route.platform] && process.env[endpoints[route.platform].key]);
+    const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
+    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:enabled.includes(route.id), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
+      ...(lastObservedQuota?{lastObservedQuota}:{}),
       observedTools:[...new Set(history.flatMap(e => e.tools || []))]};
   });
 }
@@ -82,6 +99,7 @@ export async function capabilityReport({view='full'}={}) {
     }
     models.push({id:route.id,model:route.model,tier:route.tier,capabilities:route.effectiveCapabilities,
       ...(route.lastAnswerReview?{lastAnswerReview:route.lastAnswerReview}:{}),
+      ...(route.lastObservedQuota?{lastObservedQuota:route.lastObservedQuota}:{}),
       status:cooling?'cooldown':'ready_to_try',lastResult,...(cooling?{retryAt:new Date(route.cooldownUntil).toISOString()}:{})});
     groups.set(route.platform,models);
   }
@@ -92,14 +110,18 @@ export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
   const history=(await observations()).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
   const receipt=history.findLast(e=>!e.kind && !e.error && e.requests>0 && e.taskKind);
-  const route=receipt && routes.find(r=>r.profile===receipt.route && r.model===receipt.model);
+  const route=receipt && (routes.find(r=>r.profile===receipt.route && r.model===receipt.model) ??
+    (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{profile:receipt.route,model:receipt.model}:null));
   if(!route) throw Error('No completed worker receipt for this delegation and turn');
+  const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
   const previous=history.findLast(e=>e.kind==='answer_review');
-  if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind:receipt.taskKind,verdict});
-  return {delegationId,turn,model:route.model,taskKind:receipt.taskKind,verdict};
+  if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
+  return {delegationId,turn,model:route.model,taskKind,verdict};
 }
 export async function remember({model,capability,supported,source}) {
-  const route=routes.find(r=>r.id===model);
+  const catalogSource=`https://openrouter.ai/api/v1/models/${model}/endpoints`;
+  const route=routes.find(r=>r.id===model || (r.platform==='openrouter' && r.model===model)) ??
+    (freeModelId.test(model) && source===catalogSource?{model,profile:model,source:catalogSource}:null);
   if(!route || typeof capability!=='string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(capability) || typeof supported!=='boolean') throw Error('Invalid capability note');
   const url=new URL(source);
   if(url.protocol!=='https:' || url.origin!==new URL(route.source).origin || url.username || url.password || url.search || url.hash) throw Error('Use an official provider documentation URL');
@@ -112,6 +134,7 @@ async function record(route, details) {
 }
 const fn = (name,description,properties,required) => ({type:'function',function:{name,description,parameters:{type:'object',properties,required,additionalProperties:false}}});
 const str = {type:'string'};
+const proposeLineTool=fn('propose_line_edit','Return one replacement for a numbered source line. Copy the original line exactly, including indentation. The parent reviews the change.',{file:str,line:{type:'integer',minimum:1},before:str,after:str},['file','line','before','after']);
 const jsonFile=/\.(?:json|jsonl|ndjson)$/i;
 const checkJsonTool=fn('check_json','Validate a complete supplied JSON file or every nonblank JSONL/NDJSON record locally. Returns the first parser error with its location when available.',{file:str},['file']);
 const jsFile=/\.[cm]?js$/i;
@@ -404,11 +427,20 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
     items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. Cite filenames and line numbers.':
     'For a single small file, call read_file first. Batch independent tool calls.';
-  const syntaxHint=hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'';
+  let editTool;
+  if(input.editFiles) {
+    editTool=structuredClone(proposeLineTool);
+    editTool.function.parameters.properties.file={type:'string',enum:[...input.editFiles]};
+    availableTools.push(editTool);
+    allowFollowUpTools=true;
+  }
+  const syntaxHint=(hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
+    (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
+  if(direct && route.platform==='openrouter' && !route.model.endsWith(':free')) throw Error('Expected an explicit free OpenRouter model');
   const gateway=direct?null:new URL(process.env.SIDEKICK_GATEWAY);
   if (gateway && (gateway.protocol!=='http:' || gateway.hostname!=='127.0.0.1')) throw Error('Expected loopback FreeLLMAPI');
   for(let round=0;round<5;round++){
@@ -418,12 +450,15 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
       throw Object.assign(Error('A parallel worker observed a cooldown'),{reason:'cooldown',cooldown:reset,cooldownBasis:'parallel-worker'});
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
-    const finalRound=receipt.tools.length>0 && (!allowFollowUpTools || round===4);
-    const roundTools=smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    const finalRound=!input.editFiles && receipt.tools.length>0 && (!allowFollowUpTools || round===4);
+    const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
+      (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
+    const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'};
     const r=await fetch(direct?.url ?? new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY),'X-FreeLLM-Cache':'off'},
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(visionOnly || selfContained || finalRound ? {} : {tools:roundTools}),max_tokens:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(visionOnly || selfContained || finalRound ? {} : {tools:roundTools}),...(readyForEdit?{tool_choice:'required'}:{}),max_tokens:1000,stream:false})});
     if(direct && route.platform==='groq') {
       const quota=groqRateLimits(r.headers);
       if(quota) receipt.rateLimits=quota;
@@ -474,6 +509,7 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
     if(inputTokens===null || outputTokens===null) receipt.usageComplete=false;
     onUsage?.(route.platform,route.model,inputTokens,outputTokens);
     if(!m?.tool_calls?.length){
+      if(input.editFiles) throw Error('Worker returned no verified line edit');
       if((!visionOnly && !selfContained && !receipt.tools.length) || typeof m?.content!=='string' || !m.content.trim()) throw Error('Worker returned no tool-backed answer');
       if(/<\s*(?:[｜|]DSML[｜|]|tool_call\b|function_call\b)/i.test(m.content) || body.choices[0].finish_reason==='length') throw Error('Incomplete worker answer');
       return m.content;
@@ -483,8 +519,32 @@ async function work(route,task,input,receipt,signal,context,onUsage) {
     for(const call of m.tool_calls.slice(0,8)){
       let result;
       try {
-        result=await tool(call.function.name,JSON.parse(call.function.arguments),items,input.lineStarts);
+        const args=JSON.parse(call.function.arguments);
+        if(call.function.name==='propose_line_edit' && input.editFiles) {
+          const {file,before,after}=args;
+          const line=typeof args.line==='string' && /^[1-9]\d*$/.test(args.line)?Number(args.line):args.line;
+          if(!input.editFiles.has(file)) throw Error('Choose an allowed edit file: '+JSON.stringify([...input.editFiles]));
+          if(!receipt.targetedFiles?.includes(file)) throw Error('Read the supplied local source file first');
+          if(!Number.isSafeInteger(line) || line<1) throw Error('Set line to the one-based source line number');
+          if(typeof before!=='string' || typeof after!=='string') throw Error('Include both before and after as strings');
+          if(before===after) throw Error('The replacement equals the original. Provide the changed source line');
+          if(before.length>4096 || after.length>4096 || /[\r\n\0]/.test(after)) throw Error('Supply a single replacement line up to 4096 characters without newline or null characters');
+          const original=items.get(file).split(/\r\n|\n|\r/)[line-1];
+          if(original===undefined) throw Error('Line number exceeds the source length');
+          if(original!==before) {
+            const hint=original.length<=4096?' Expected before: '+JSON.stringify(original):' Source line exceeds the edit length limit';
+            throw Error('Original line differs from the source snapshot.'+hint);
+          }
+          receipt.tools.push(call.function.name);
+          receipt.proposedEdit={file,line,before,after};
+          return `Proposed replacement for ${file}:${line}`;
+        }
+        result=await tool(call.function.name,args,items,input.lineStarts);
         receipt.tools.push(call.function.name);
+        if(items.has(args.file)) {
+          receipt.targetedFiles??=[];
+          if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
+        }
         if(/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
       }
       catch(e){result='Tool error: '+e.message;}
@@ -510,18 +570,34 @@ export async function applyFallbackPolicy(result) {
   return {...result,status:'unavailable',fallbackPolicy:policy,
     fallbackReason:policy==='FreeOnly'?'Project requires free workers':'Unable to verify project fallback policy'};
 }
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=['text','tools'],prefer,onlyRoute,nativeFallback=true,name='sidekick'}, {signal,onAttempt,onRoute,onUsage,context,turn=1,delegationId=randomUUID()}={}) {
-  if(onlyRoute!==undefined && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,name='sidekick'}, {signal,onAttempt,onRoute,onUsage,context,turn=1,delegationId=randomUUID()}={}) {
+  const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
+  if(onlyRoute!==undefined && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
+  if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))
+    throw Error('Supply excludeModels as an array of served model IDs');
+  const excluded=new Set(excludeModels);
+  if((catalogModel && excluded.has(onlyRoute)) || routes.some(r=>(r.id===prefer || r.id===onlyRoute) && excluded.has(r.model))) throw Error('Selected route uses an excluded model');
   if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!/^[a-zA-Z0-9_-]{1,48}$/.test(name)) throw Error('Invalid delegation arguments');
   if(!Array.isArray(images)||images.length>3||typeof terminalOutput!=='string'||terminalOutput.length>250000) throw Error('Invalid image list or terminal output');
   images=[...new Set([...images,...files.filter(f=>typeof f==='string' && /\.(png|jpe?g)$/i.test(f))])];
   if(images.length>3) throw Error('Maximum three images');
   files=files.filter(f=>!images.includes(f));
+  if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
+  if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {
+    throw Error('Use editFile with proposeEdit and a local source path listed in files');
+  }
+  const editFiles=proposeEdit?new Set(editFile===undefined?files.filter(file=>!isLog(file) && file!=='<terminal>'):[editFile]):null;
+  if(editFiles && !editFiles.size) return {delegationId,name,status:'needs_input',reason:'Supply a local text source file for the proposed edit',attempts:[]};
   if(!Array.isArray(publicDocs) || publicDocs.length>3) throw Error('Supply at most three public document URLs');
   const docs=new Map(publicDocs.map(source=>[source,publicDocumentUrl(source)]));
-  const taskKind=images.length?'image':terminalOutput || files.some(isLog)?'terminal':files.length || docs.size?'source':'text';
-  if(images.length) requires=[...requires,'vision'];
+  const taskKind=proposeEdit?'edit':images.length?'image':terminalOutput || files.some(isLog)?'terminal':files.length || docs.size?'source':'text';
+  // Input types determine which features the provider request actually uses.
+  // A caller may add requirements, but cannot waive the input's requirements.
+  const required=new Set(['text',...requires]);
+  if(proposeEdit) required.add('code');
+  if(files.length || docs.size || terminalOutput) required.add('tools');
+  if(images.length) required.add('vision');
   signal?.throwIfAborted();
   const attempts=[];
   function score(r) {
@@ -530,14 +606,28 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const quality=4*(2*p.accepted-p.reviewed)/(p.reviewed+4);
     return (r.fits?.includes(taskKind)?2:0)+4*(p.completed+1)/(p.attempts+2)+quality-3*(activeRoutes.get(r.id)||0);
   }
-  const configured=await catalog();
+  let routeList=routes;
+  if(catalogModel) {
+    const unavailable=reason=>({delegationId,name,onlyRoute,status:'unavailable',reason,attempts});
+    if(!process.env.SIDEKICK_OPENROUTER_FREE_KEY) return unavailable('Set SIDEKICK_OPENROUTER_FREE_KEY to use a catalog model directly');
+    let discovered;
+    try {discovered=await discoverOpenRouter(onlyRoute,signal);}
+    catch(error) {signal?.throwIfAborted();return unavailable(error.message);}
+    signal?.throwIfAborted();
+    const candidate=discovered.models[0];
+    if(!candidate) return unavailable(discovered.lookupErrors[0]?.error??'No published free tool-capable endpoint found for this model');
+    const known=routes.find(r=>r.id===candidate.route);
+    routeList=[{...known,id:onlyRoute,profile:known?.profile??onlyRoute,model:onlyRoute,platform:'openrouter',transport:'direct',tier:'free-model',
+      capabilities:known?.capabilities??['text','tools',...(candidate.inputModalities.includes('image')?['vision']:[])],source:candidate.source}];
+  }
+  const configured=await catalog(routeList);
   const selected=onlyRoute?configured.find(r=>r.id===onlyRoute):null;
   if(selected && !selected.enabled) {
     const reason=selected.transport==='direct'?`Set the free-provider key for ${selected.platform} to enable route ${onlyRoute}.`:
       `Configure and verify the FreeLLMAPI profile ${selected.profile} to enable route ${onlyRoute}.`;
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason,attempts};
   }
-  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && requires.every(c=>r.effectiveCapabilities.includes(c)));
+  const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)));
   function rank(a,b) {
     if(a.id===prefer || b.id===prefer) return Number(b.id===prefer)-Number(a.id===prefer);
     const difference=score(b)-score(a);
@@ -549,12 +639,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     return {delegationId,name,status:'needs_input',reason:'No eligible worker supports open-ended web discovery. If the supplied publicDocs cover the question, retry with the same URLs and remove web from requires. The harness fetches those documents.',attempts};
   }
   if(selected && !candidates.length) {
-    const missingCapabilities=[...new Set(requires.filter(c=>!selected.effectiveCapabilities.includes(c)))];
+    const missingCapabilities=[...required].filter(c=>!selected.effectiveCapabilities.includes(c));
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'capability_mismatch',missingCapabilities,
       reason:`Route ${onlyRoute} lacks required capabilities: ${missingCapabilities.join(', ')}.`,attempts};
   }
   if(candidates.length && requires.includes('vision') && !images.length) return {delegationId,name,status:'needs_input',reason:'Supply the original PNG or JPEG path in images',attempts};
   const items=candidates.length ? await snapshot(files,images) : null;
+  if(items) items.editFiles=editFiles;
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
   const remaining=[...candidates];
@@ -566,7 +657,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   }
   while(remaining.length){
     // A sibling may have received a limit while this job was reading files or trying another route.
-    const current=await catalog();
+    const current=await catalog(routeList);
     const r=remaining.sort(compareRemaining).shift();
     const currentRoute=current.find(route=>route.id===r.id);
     const until=currentRoute.cooldownUntil;
@@ -585,7 +676,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     activeRoutes.set(r.id,(activeRoutes.get(r.id)||0)+1);
     try {answer=await work(currentRoute,task,items,receipt,routeSignal,context,onUsage);}
     catch(e){
-      signal?.throwIfAborted();
+      if(signal?.aborted) {
+        onAttempt?.({...receipt,reason:'cancelled',elapsedMs:Date.now()-start,usageComplete:false});
+        signal.throwIfAborted();
+      }
       receipt.error=e.message;
       receipt.reason=e.reason || (e.name==='TimeoutError'?'timeout':'worker_error');
       if(receipt.reason==='rate_limited') limitedProviders.add(r.platform);
@@ -600,11 +694,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       onRoute?.(null);
     }
     receipt.elapsedMs=Date.now()-start;
-    await record(r,receipt); attempts.push(receipt); onAttempt?.(receipt);
+    // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
+    const {targetedFiles,proposedEdit,...observation}=receipt;
+    await record(r,observation); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
       const sourceLines=taskKind==='terminal'?citedLogLines(answer,items.items):[];
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(sourceLines.length?{sourceLines}:{}),attempts};
+        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

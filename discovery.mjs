@@ -1,0 +1,40 @@
+import {readFile} from 'node:fs/promises';
+
+const catalogUrl='https://openrouter.ai/api/v1/models';
+const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
+
+function freeInference(pricing) {
+  const zero=value=>value===0 || (typeof value==='string' && /^0(?:\.0+)?$/.test(value));
+  return zero(pricing?.prompt) && zero(pricing?.completion) &&
+    Object.entries(pricing).every(([key,value])=>key==='discount' || value==null || zero(value));
+}
+
+async function metadata(url,signal) {
+  const timeout=AbortSignal.timeout(10000);
+  const response=await fetch(url,{redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout});
+  if(!response.ok) throw Error('Catalog HTTP '+response.status);
+  return (await response.json()).data;
+}
+
+export async function discoverOpenRouter(onlyModel,signal) {
+  const inventory=await metadata(catalogUrl,signal);
+  if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
+  const candidates=inventory.filter(m=>(onlyModel===undefined || m.id===onlyModel) && typeof m.id==='string' && /^[\w.-]+\/[\w.-]+:free$/.test(m.id) &&
+    m.supported_parameters?.includes('tools') && freeInference(m.pricing));
+  const models=[],lookupErrors=[];
+  async function inspect(model) {
+    try {
+      const url=catalogUrl+'/'+model.id+'/endpoints';
+      const detail=await metadata(url,signal);
+      if(!Array.isArray(detail?.endpoints)) throw Error('Expected endpoint list');
+      const endpoints=detail.endpoints.filter(e=>e.supported_parameters?.includes('tools') && freeInference(e.pricing));
+      if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
+        inputModalities:model.architecture?.input_modalities??[],contextLength:model.context_length??null,
+        providers:endpoints.map(e=>e.provider_name),source:url});
+    } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
+  }
+  for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
+  models.sort((a,b)=>a.model.localeCompare(b.model));
+  lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
+  return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
+}

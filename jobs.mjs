@@ -40,7 +40,7 @@ export function createJobs(run=delegate) {
     }
     return selected.map(job=>formatResult(view(job),compact));
   }
-  function start(args,previous,question) {
+  function start(args,previous,question,proposeEdit=args.proposeEdit??false) {
     if([...jobs.values()].filter(j=>!j.result).length>=8) throw Error('Eight workers are active. Wait for a worker before spawning another.');
     if(!previous && jobs.size>=128) {
       const victim=[...jobs.values()].find(j=>j.result);
@@ -49,12 +49,16 @@ export function createJobs(run=delegate) {
     }
     if(previous) clearTimeout(previous.expiry);
     const job={id:previous?.id ?? randomUUID(),turn:(previous?.turn ?? 0)+1,name:args.name || 'sidekick',
-      args,question,activeRoute:null,attempts:[],controller:new AbortController()};
+      args,question,proposeEdit,activeRoute:null,attempts:[],controller:new AbortController()};
     // Keep the first turn's result available for a replay even after a follow-up.
     if(previous && args.requestKey) job.first=previous.first || previous;
     const context=previous ? {originalTask:args.task,previousQuestion:previous.question,previousAnswer:previous.result.answer.slice(0,6000)} : undefined;
+    if(previous?.result.proposedEdit) context.previousProposedEdit=previous.result.proposedEdit;
     jobs.set(job.id,job);
-    job.done=Promise.resolve().then(()=>run({...args,task:question},{
+    const assignment={...args,task:question};
+    if(previous && (proposeEdit || args.proposeEdit)) assignment.proposeEdit=proposeEdit;
+    if(previous && !proposeEdit) delete assignment.editFile;
+    job.done=Promise.resolve().then(()=>run(assignment,{
       delegationId:job.id,turn:job.turn,context,signal:job.controller.signal,onUsage,
       onAttempt:attempt=>{
         job.attempts.push(attempt);
@@ -102,14 +106,15 @@ export function createJobs(run=delegate) {
       if(result.status==='failed') throw Error(result.reason);
       return formatResult(result,compact);
     },
-    follow_up({delegationId,afterTurn,task}) {
+    follow_up({delegationId,afterTurn,task,proposeEdit=false}) {
       const previous=lookup(delegationId);
       if(typeof task!=='string' || !task.trim() || task.length>6000) throw Error('Expected a follow-up question of 1–6000 characters');
       if(!Number.isSafeInteger(afterTurn) || afterTurn<1) throw Error('Supply the turn number from the completed result');
+      if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
       // Replaying the same request after a lost response must not spend another call.
-      if(previous.turn===afterTurn+1 && previous.question===task) return view(previous);
+      if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit) return view(previous);
       if(previous.turn!==afterTurn || previous.result?.status!=='completed') throw Error('Follow up on the latest completed turn');
-      return view(start(previous.args,previous,task));
+      return view(start(previous.args,previous,task,proposeEdit));
     },
     async wait({delegationId,timeoutMs=10000,compact}) {
       const [result]=await waitForAny([lookup(delegationId)],timeoutMs,compact);

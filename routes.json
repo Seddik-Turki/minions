@@ -17,6 +17,7 @@
   },
   {
     "id": "cohere",
+    "transport": "direct-or-gateway",
     "profile": "sidekick-or-cohere",
     "platform": "openrouter",
     "model": "cohere/north-mini-code:free",
@@ -102,6 +103,7 @@
   },
   {
     "id": "flint",
+    "transport": "direct-or-gateway",
     "profile": "sidekick-or-flint",
     "platform": "openrouter",
     "model": "recursive/flint-v1.0:free",

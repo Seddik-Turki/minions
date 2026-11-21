@@ -1,0 +1,177 @@
+[
+  {
+    "run": "20261120T192138Z-retry-edit-free-6314b7128265402fa6e98439cdef4d24\\sidekick-controlled-free.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\"file\":\"retry.cjs\",\"line\":4,\"before\":\"  return schedule(callback, delayMicroseconds(delayMs));\",\"after\":\"  return schedule(callback, delayMs);\"}",
+        "durationMs": 15128,
+        "inputTokens": 48658,
+        "outputTokens": 202,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "mcp__free-sidekick__delegate",
+            "insideChild": false,
+            "workerReceipts": [
+              {
+                "delegationId": "758ddf01-e7fd-4925-930d-84c7efcdb0f9",
+                "turn": 1,
+                "status": "completed",
+                "proposedEdit": {
+                  "file": "retry.cjs",
+                  "line": 4,
+                  "before": "  return schedule(callback, delayMicroseconds(delayMs));",
+                  "after": "  return schedule(callback, delayMs);"
+                },
+                "served": {
+                  "provider": "nvidia",
+                  "model": "nvidia/nemotron-3-ultra-550b-a55b"
+                },
+                "attemptCount": 3,
+                "attempts": [
+                  {
+                    "model": "DeepSeek-V4.1-Flash-1017",
+                    "provider": "ovh",
+                    "reason": "rate_limited",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "cohere/north-mini-code:free",
+                    "provider": "openrouter",
+                    "reason": "model_unavailable",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                    "provider": "nvidia",
+                    "reason": null,
+                    "inputTokens": 1840,
+                    "outputTokens": 437,
+                    "usageComplete": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 1,
+      "reportedInputTokens": 1840,
+      "reportedOutputTokens": 437,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  },
+  {
+    "run": "20261120T192156Z-retry-edit-direct-c1399b9f029446698c38e80ff528d1a0\\sidekick-controlled-direct.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\n  \"file\": \"retry.cjs\",\n  \"line\": 4,\n  \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\",\n  \"after\": \"  return schedule(callback, delayMs);\"\n}",
+        "durationMs": 18706,
+        "inputTokens": 72188,
+        "outputTokens": 615,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "Read",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": false
+          }
+        ]
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 0,
+      "reportedInputTokens": 0,
+      "reportedOutputTokens": 0,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  },
+  {
+    "run": "20261120T192234Z-retry-edit-native-0b3c8a7405c5484f9ae15d27554bb634\\sidekick-controlled-native.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\"file\": \"retry.cjs\", \"line\": 4, \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\", \"after\": \"  return schedule(callback, delayMs);\"}",
+        "durationMs": 19875,
+        "inputTokens": 172889,
+        "outputTokens": 780,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": [
+          {
+            "tool": "Agent",
+            "insideChild": false
+          },
+          {
+            "tool": "SendMessage",
+            "insideChild": false
+          },
+          {
+            "tool": "SendMessage",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          },
+          {
+            "tool": "Agent",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          },
+          {
+            "tool": "SendMessage",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          },
+          {
+            "tool": "Read",
+            "insideChild": false
+          },
+          {
+            "tool": "Read",
+            "insideChild": true
+          }
+        ]
+      },
+      {
+        "status": "success",
+        "answer": "{\"file\": \"retry.cjs\", \"line\": 4, \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\", \"after\": \"  return schedule(callback, delayMs);\"}",
+        "durationMs": 2600,
+        "inputTokens": 25960,
+        "outputTokens": 203,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "calls": []
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 0,
+      "reportedInputTokens": 0,
+      "reportedOutputTokens": 0,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  }
+]

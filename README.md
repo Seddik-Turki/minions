@@ -6,6 +6,8 @@ Claude Code and Codex can hand a screenshot, build log or large source file to a
 
 ## How much parent usage did it save?
 
+For two small files already available to the caller, a Codex parent given numbered source directly produced the correct edit in 13,026 tokens. Free Sidekick produced the same edit in 111,078 host tokens plus 20,112 worker tokens across two delegations. The run that spawned a native child used 200,820 host tokens. Each was a single run on the same fixture. [Codex comparison](BENCHMARK.md#codex-edit-comparison)
+
 On a two-file retry bug, one Free Sidekick run used 48,424 host tokens, compared with 71,985 for two direct parent reads and 97,488 for a native subagent. The free worker used another 2,776 tokens. Both Sidekick and direct reading produced a fix that preserved the conversion helper. Direct reading finished in 16.7 seconds and Sidekick in 23.4 seconds. On an 11-line build log, direct reading used fewer tokens and scored higher. These were single runs per arm. [Retry answers and receipts](retry-delay-pilot.json) · [Build-log comparison](BENCHMARK.md#direct-parent-read-versus-free-delegation)
 
 On one four-line JavaScript task, Claude Code used **67.1% fewer host tokens through its first final answer** with Free Sidekick. Both answers identified the unit, multiplier and source line. The native run took 23.7 seconds and the Sidekick run took 15.8 seconds. The gateway served NVIDIA Nemotron as the parent for both runs. Both used free inference, so the measured dollar savings were zero. This single pair leaves performance on larger edits and subscription-limit savings open. [Pilot measurements](BENCHMARK.md) · [Request ledger and answers](pilot.json)
@@ -18,9 +20,19 @@ Install Node.js 22+ and PowerShell 7.4+. From PowerShell, point the installer at
 ./scripts/Install-Project.ps1 -Workspace 'C:\path\to\project' -Providers Nvidia,Groq
 ```
 
-Enter the keys at the masked prompts. You can specify either provider alone. On Windows, Sidekick saves them encrypted for the current Windows user outside your project. Subsequent projects can reuse these keys. For environment-based deployment, set `SIDEKICK_NVIDIA_FREE_KEY` or `SIDEKICK_GROQ_FREE_KEY` before starting the host. Supply a key for the NVIDIA Build free development endpoint or a Groq organization on the Free plan. A Groq key alone does not expose its billing tier to this client. The provider account controls charges. [NVIDIA development endpoint](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) · [Groq free-plan rate limits](https://console.groq.com/docs/rate-limits)
+Enter the keys at the masked prompts. Choose any subset of `Nvidia`, `Groq`, and `OpenRouter`. On Windows, Sidekick saves keys encrypted for the current Windows user outside your project. Subsequent projects can reuse them. For environment-based deployment, set the corresponding `SIDEKICK_NVIDIA_FREE_KEY`, `SIDEKICK_GROQ_FREE_KEY`, or `SIDEKICK_OPENROUTER_FREE_KEY` before starting the host. Supply a key for the NVIDIA Build free development endpoint or a Groq organization on the Free plan. A Groq key alone does not expose its billing tier to this client. The provider account controls charges. [NVIDIA development endpoint](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b) · [Groq free-plan rate limits](https://console.groq.com/docs/rate-limits)
 
 Open the workspace in a fresh Claude Code or Codex session and accept the host's normal project trust and tool approvals. The installer registers the same MCP worker in both hosts, installs the skill and adds a short delegation instruction to AGENTS.md and CLAUDE.md. It preserves surrounding project instructions. Host policy and user cost preferences still govern delegation.
+
+On macOS or Linux, export your free-provider key in the shell that launches the host. With PowerShell 7.4+ and Node.js 22+ available, run the installer from that shell. For example, with `SIDEKICK_GROQ_FREE_KEY` already exported:
+
+```sh
+pwsh -NoProfile -File ./scripts/Install-Project.ps1 -Workspace "/path/to/project" -Providers Groq -FallbackPolicy FreeOnly
+cd "/path/to/project"
+codex
+```
+
+Use `claude` from the same directory for Claude Code. The generated Codex registration forwards the configured provider and gateway environment variables by name. Key values stay out of the registration. Rerunning the installer upgrades its earlier managed registration.
 
 A direct-key installation works from a checkout without the local session archive. The installer lists direct routes when their key is present. To check actual availability, run a small synthetic delegation with a specific `onlyRoute` and inspect the served model. For an existing local gateway launcher, set `SIDEKICK_ROUTER_SCRIPT` before installation or pass its path with `-RouterScript`.
 
@@ -30,9 +42,23 @@ To check NVIDIA specifically, run `./scripts/Start-Worker.ps1 -Workspace . -Prob
 
 Completed probes record an answer review in the workspace's `.sidekick/observations.ndjson`. The `capabilities` summary shows the verdict on the model's latest result. A successful probe counts as one checked terminal task in route history. A provider error has no answer to score.
 
-The existing local FreeLLMAPI adapter also supplies anonymous OVH DeepSeek, OVH Qwen and an explicit OpenRouter free route when available. Key-only installations talk directly to NVIDIA and Groq. For a separate local FreeLLMAPI service, use `FREELLMAPI_URL`, `FREELLMAPI_ADMIN_TOKEN` and `FREELLMAPI_API_KEY`. The gateway adapter verifies single-model profile membership and served-route headers.
+With an OpenRouter key, Sidekick sends one pinned `:free` model per request to OpenRouter. Probe it with `-ProbeRoute flint`. Availability depends on serving endpoints for that exact model. Without a direct key, the same route IDs can use their existing verified FreeLLMAPI profiles. The gateway also supports anonymous OVH DeepSeek and OVH Qwen. For a separate local gateway, use `FREELLMAPI_URL`, `FREELLMAPI_ADMIN_TOKEN` and `FREELLMAPI_API_KEY`. The adapter verifies single-model profile membership and served-route headers. [OpenRouter free variants](https://openrouter.ai/docs/guides/routing/model-variants/free)
 
 ## What to delegate
+
+To discover additional OpenRouter candidates, ask the parent to call `discover_openrouter`, or run `node scripts/Discover-OpenRouter.mjs`. It checks public model and endpoint metadata for explicit free variants with tool support and zero listed prices. A matching `route` is a Sidekick route ID. A null route identifies a candidate for integration. The report includes a timestamp, source URLs and individual lookup failures. Testing live tool execution requires a separate probe.
+
+To test a discovered model before registering it, run `./scripts/Start-Worker.ps1 -Workspace . -ProbeOpenRouterModel 'publisher/model:free'` with your direct OpenRouter key. Use the exact model ID from discovery. The probe checks its current endpoint listing, sends a synthetic terminal marker, and verifies the served model, successful read and returned marker. The candidate exists only for that probe process. The receipt records the result in workspace history.
+
+The parent can also pass a discovered model's full ID as `onlyRoute` to `delegate` or `spawn`. This runs the assignment with the normal worker tools using the direct OpenRouter key. Each assignment rechecks the free endpoint listing, including on follow-up. Catalog-only models are eligible for this explicit selection and stay outside automatic routing.
+
+For a one-line fix, pass the workspace-relative source paths in `files` and set `proposeEdit: true`. The worker inspects the source and returns `proposedEdit` with the file, one-based line number, original text and replacement. The harness checks the original text against the supplied snapshot. The parent verifies that the current line still matches, reviews the change and tests it before accepting it. Compact results include the proposal.
+
+Use `follow_up` on the completed turn to ask why the change works. The worker receives the previous proposal's original and replacement lines alongside the question and reopens the authorized files. To request a revised edit, set `proposeEdit: true` on that follow-up.
+
+When the target is known, set `editFile` to its exact path in `files`. For example, a worker can inspect both `quota.cjs` and `text.cjs` while proposing a replacement only in `quota.cjs`. The same restriction applies to revised proposals on that delegation.
+
+After checking a proposal, use `review_answer` on its turn. The router uses edit completions and verdicts when choosing a model for the next edit. A follow-up that explains source code contributes to the model's source-reading history. The full `capabilities` report exposes both under `performance.edit` and `performance.source`.
 
 In Claude Code, you can request the worker explicitly with `/free-sidekick Delegate this question to a free worker: Which missing asset blocked packaging in asset-build.log? Cite the line.` This invocation produced a completed worker receipt in the demo. Claude also answered the same log question using its own Glob and Read tools in a plain-language run. Check the tool trace for a completed delegation before attributing an answer or savings to a free worker.
 
@@ -47,6 +73,10 @@ Use `delegate` for one blocking assignment. Give an initial assignment a unique 
 
 ## Routing and results
 
+After restarting a host, ask for the `capabilities` summary to read `lastObservedQuota` for each enabled route with saved quota headers. Report the timestamp with each count. Daily requests and per-minute tokens are separate limits. The summary reads workspace history without contacting the provider.
+
+For a cross-file diagnosis, inspect `attempts[].targetedFiles` in the full receipt. It lists distinct supplied inputs explicitly named by successful worker tool calls, in first-use order. An overview can target a file without reading every line. An unscoped search contributes no filename. The local routing-history file stores tool names and omits these paths.
+
 Log receipts can include `sourceLines` alongside the worker answer. Use these snapshot excerpts to verify quotations and timestamps. Cite the supplied path and line, such as `build.log:7`, when comparing files. For a single log or terminal capture, “line 7” also works. Both receipt formats include up to six distinct cited records in answer order. Each excerpt starts at the beginning of the record and flags truncation after 300 characters.
 
 For routine answers, pass `compact: true` to `delegate`, `wait` or `wait_many`. A successful receipt includes the answer, served model and number of attempts. Use `wait` with the same delegation ID before starting a follow-up to retrieve that turn’s full receipt without another provider call. Failures retain their diagnostics in both formats.
@@ -54,6 +84,8 @@ For routine answers, pass `compact: true` to `delegate`, `wait` or `wait_many`. 
 For questions about a specific passage, include a GitHub line anchor such as `#L121-L122` in the file URL in `publicDocs`. The harness downloads the document under the normal size limit, then exposes only the selected lines to the worker. Reads, searches and overview samples retain the original line numbers.
 
 Use `onlyRoute` for a model-specific assignment or live check. Its value is a route ID from `capabilities`, such as `groq` or `nemotron`. If the route fails, the parent receives its attempts and any known retry time. Use `prefer` when substitutions are acceptable.
+
+For an independent second opinion, start a new delegation with the original evidence and a fresh request key. Pass the first answer's `served.model` in `excludeModels` and set `nativeFallback: false` for a free-only retry. The router applies exact model-ID exclusions throughout failover.
 
 The NVIDIA development key also enables `laguna` for text and coding tasks. Poolside Laguna XS 2.1 read both retry fixtures, identified the incorrect timer conversion and proposed a caller-side fix in 2.35 seconds on one live assignment. Use `-ProbeRoute laguna` for a fresh tool-use check. [NVIDIA model card](https://build.nvidia.com/poolside/laguna-xs-2.1/modelcard)
 
@@ -96,7 +128,7 @@ A fresh read-only Codex CLI session was tested against an isolated patched gatew
 After deploying the patch to the regular local gateway, a second fresh Codex session used the same process-scoped settings for a different question about `path.sep`. The prompt supplied a document URL and requested two exact lines. Codex chose `delegate`. Its completed receipt identified `nvidia/nemotron-3-ultra-550b-a55b` and the worker calls `search_text` and `read_file`. The parent cited lines 598 and 599, both independently checked against the [pinned source](https://github.com/nodejs/node/blob/v22.14.0/doc/api/path.md#L598-L599).
 
 ```powershell
-node --test worker.test.mjs routing.test.mjs
+node --test worker.test.mjs routing.test.mjs benchmark.test.mjs
 ```
 
 The included tests cover free-route verification, capability filtering, model switching, key isolation, multimodal request construction, large files and worker cancellation. The earlier [pilot report](BENCHMARK.md) is a separate milestone.
