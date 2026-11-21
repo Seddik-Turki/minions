@@ -4,14 +4,102 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
+import {discoverOpenRouter} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');
 process.env.SIDEKICK_GROQ_FREE_KEY='synthetic-groq';
 process.env.SIDEKICK_NVIDIA_FREE_KEY='synthetic-nvidia';
+delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 process.env.SIDEKICK_ROUTES='';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('a catalog model runs only on explicit assignment and can receive a verified review',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');
+  t.after(()=>{delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=explicit-candidate');
+  const model='fixture/coder:free';
+  const args={task:'Read the marker',terminalOutput:'verified sample',onlyRoute:model};
+  const pricing={prompt:'0',completion:'0'};
+  let selectable=true;
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(url.endsWith('/models')) return Response.json({data:[{id:model,pricing,supported_parameters:['tools']}]});
+    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:selectable?[{provider_name:'fixture',pricing,supported_parameters:['tools']}]:[]}});
+    const body=JSON.parse(opts.body);
+    assert.equal(body.model,model);
+    requests++;
+    const message=body.messages.length===2?{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'verified sample'};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:12,completion_tokens:2}});
+  });
+  assert.equal((await worker.delegate(args)).status,'unavailable');
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
+  const result=await worker.delegate(args);
+  assert.deepEqual(result.served,{provider:'openrouter',model});
+  assert.deepEqual(result.attempts[0].tools,['read_file']);
+  assert.equal((await worker.reviewAnswer({delegationId:result.delegationId,turn:1,verdict:'accepted'})).model,model);
+  assert.ok(!(await worker.catalog()).some(r=>r.model===model));
+  const note={model,capability:'tools',source:'https://openrouter.ai/api/v1/models/'+model+'/endpoints'};
+  await worker.remember({...note,supported:false});
+  assert.deepEqual((await worker.delegate(args)).missingCapabilities,['tools']);
+  await worker.remember({...note,supported:true});
+  selectable=false;
+  assert.equal((await worker.delegate(args)).status,'unavailable');
+  assert.equal(requests,2);
+});
+test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
+  const pricing={prompt:'0',completion:'0'};
+  const base={pricing,supported_parameters:['tools']};
+  const ids=['recursive/flint-v1.0:free','example/fee:free','example/chat:free','example/error:free','example/paid'];
+  const visited=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.headers,undefined);
+    visited.push(url);
+    if(url.endsWith('/models')) return Response.json({data:ids.map(id=>({...base,id}))});
+    if(url.includes('example/error')) return Response.json({}, {status:503});
+    const endpoint={...base,provider_name:'fixture'};
+    if(url.includes('example/chat')) endpoint.supported_parameters=[];
+    if(url.includes('example/fee')) endpoint.pricing={...pricing,request:'0.001'};
+    return Response.json({data:{endpoints:[endpoint]}});
+  });
+  const report=await discoverOpenRouter();
+  assert.deepEqual(report.models.map(m=>m.route),['flint']);
+  assert.equal(report.catalogCandidates,4);
+  assert.equal(visited.length,5);
+  assert.deepEqual(report.lookupErrors,[{model:'example/error:free',error:'Catalog HTTP 503'}]);
+});
+test('an OpenRouter key enables the pinned free models directly and the gateway remains available without it',async t=>{
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture-openrouter';
+  const previousRoutes=process.env.SIDEKICK_ROUTES;
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'openrouter-memory');
+  t.after(()=>{
+    delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+    process.env.SIDEKICK_ROUTES=previousRoutes;
+    process.env.SIDEKICK_MEMORY=previousMemory;
+  });
+  const worker=await import('./worker.mjs?fixture=openrouter');
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    requests++;
+    const {model,models,messages}=JSON.parse(options.body);
+    assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
+    assert.equal(model,'recursive/flint-v1.0:free');
+    assert.equal(models,undefined);
+    assert.equal(options.headers.Authorization,'Bearer fixture-openrouter');
+    const message=messages.length===2?{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'Marker is ABC'};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await worker.delegate({task:'Read the marker',terminalOutput:'ABC',onlyRoute:'flint'});
+  assert.equal(result.served.provider,'openrouter');
+  assert.deepEqual(result.attempts[0].tools,['read_file']);
+  assert.equal(requests,2);
+  delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+  assert.equal((await worker.catalog()).find(r=>r.id==='flint').enabled,false);
+  process.env.SIDEKICK_ROUTES='flint';
+  assert.equal((await worker.catalog()).find(r=>r.id==='flint').transport,'gateway');
+});
 test('GitHub line links preserve source coordinates and limit all document tools to the range',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'doc-range-memory');
@@ -121,6 +209,22 @@ test('an exact route never substitutes another worker or hands off to a native a
   await assert.rejects(worker.delegate({...args,onlyRoute:'missing'}),/Unknown onlyRoute/);
   await assert.rejects(worker.delegate({...args,prefer:'nemotron'}),/different routes/);
 });
+test('a free second opinion omits the earlier model throughout failover',async t=>{
+  const worker=await import('./worker.mjs?fixture=second-opinion');
+  const earlier=worker.routes.find(r=>r.id==='laguna').model;
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    calls.push(model);
+    return Response.json({}, {status:400});
+  });
+  const args={task:'Independently check the answer',excludeModels:[earlier],nativeFallback:false};
+  const result=await worker.delegate(args);
+  assert.equal(result.status,'unavailable');
+  assert.ok(calls.length>=2);
+  assert.ok(!calls.includes(earlier));
+  await assert.rejects(worker.delegate({...args,onlyRoute:'laguna'}),/excluded model/);
+});
 test('Groq rejection receipts retain the round and recognized code without provider text',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'rejection-memory');
@@ -181,6 +285,10 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
     {...success,turn:2,kind:'answer_review',verdict:'accepted'}
   ];
   const checkedAt=new Date(until-180000).toISOString();
+  const quota={observedAt:observed,tokensPerMinute:{limit:8000,remaining:7250}};
+  events[0].rateLimits=quota;
+  events.push({route:route.profile,model:route.model,time:observed,error:'Provider HTTP 429',reason:'rate_limited',
+    rateLimits:{observedAt:checkedAt,tokensPerMinute:{remaining:100}}});
   events.unshift({route:route.profile,model:route.model,time:checkedAt,delegationId:'earlier',turn:1,taskKind:'terminal',requests:2},
     {route:route.profile,model:route.model,time:checkedAt,delegationId:'earlier',turn:1,taskKind:'terminal',kind:'answer_review',verdict:'accepted'});
   await writeFile(process.env.SIDEKICK_MEMORY,events.map(e=>JSON.stringify(e)+'\n').join(''));
@@ -189,6 +297,8 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
   assert.equal(summary.enabledRoutes,4);
   assert.equal(summary.readyRoutes,3);
   const models=summary.providers.find(p=>p.provider==='groq').models;
+  assert.deepEqual(models.find(m=>m.id===route.id).lastObservedQuota,quota);
+  assert.equal(models.find(m=>m.id===sibling.id).lastObservedQuota,undefined);
   assert.deepEqual(models.find(m=>m.id===sibling.id).capabilities,sibling.capabilities.filter(c=>c!=='vision'));
   const visionTask={task:'Inspect the screenshot',requires:['vision'],onlyRoute:sibling.id};
   const mismatch=await worker.delegate(visionTask);
@@ -516,6 +626,135 @@ test('session usage includes failed answers, preserves partial counts and ignore
   assert.equal(models[0].inputTokens,7);
   assert.equal(models[1].outputTokens,2);
 });
+test('editFile lets a worker inspect a helper but confines its proposals to the caller',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'scoped-edit');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=scoped-edit');
+  const files=['quota.cjs','text.cjs'];
+  for(const file of files) await writeFile(path.join(root,file),await readFile(new URL('./demo/'+file,import.meta.url)));
+  const args={task:'Fix the quota check',files,proposeEdit:true,editFile:files[0],onlyRoute:'groq'};
+  await assert.rejects(worker.delegate({...args,editFile:'unknown.cjs'}),/local source path/);
+  let round=0;
+  const call=(id,name,args)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    const properties=tools.find(t=>t.function.name==='propose_line_edit').function.parameters.properties;
+    assert.deepEqual(properties.file.enum,[files[0]]);
+    assert.deepEqual(properties.before,{type:'string'});
+    assert.deepEqual(properties.after,{type:'string'});
+    let calls;
+    if(round===0) calls=files.map(file=>call(file,'read_file',{file}));
+    if(round===1) {
+      assert.ok(messages.at(-1).content.includes('Array.from(text)'));
+      calls=[call('bad','propose_line_edit',{file:files[1],line:2,before:'  return Array.from(text).length;',after:'  return 0;'})];
+    }
+    if(round===2) {
+      assert.match(messages.at(-1).content,/allowed edit file/);
+      calls=[call('ok','propose_line_edit',{file:files[0],line:4,before:'  return countCodePoints(message) <= byteLimit;',after:'  return Buffer.byteLength(message) <= byteLimit;'})];
+    }
+    round++;
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:calls}}]});
+  });
+  const result=await worker.delegate(args);
+  assert.equal(result.proposedEdit.file,files[0]);
+  assert.equal(round,3);
+});
+test('a compact edit proposal matches the original line and leaves the workspace intact',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'edit-history');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=edit');
+  const file='retry.cjs';
+  const source=await readFile(new URL('./demo/retry.cjs',import.meta.url),'utf8');
+  await writeFile(path.join(root,file),source);
+  const before=source.split(/\r?\n/)[3];
+  const after='  return schedule(callback, delayMs);';
+  const calls=[
+    ['read_file',{file}],
+    ['propose_line_edit',{file,line:4,before:'wrong original',after}],
+    ['propose_line_edit',{file,line:4,before,after}]
+  ];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    const request=JSON.parse(messages[1].content);
+    if(request.task==='Explain the proposed change') {
+      assert.deepEqual(request.previousTurn.previousProposedEdit,{file,line:4,before,after});
+      assert.ok(!tools?.some(t=>t.function.name==='propose_line_edit'));
+      const message=messages.length===2
+        ? {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]}
+        : {role:'assistant',content:'Passing delayMs preserves milliseconds.'};
+      return Response.json({model,choices:[{message}]});
+    }
+    assert.ok(tools.some(t=>t.function.name==='propose_line_edit'));
+    if(calls.length===1) assert.match(messages.at(-1).content,/differs from the source/);
+    const [name,args]=calls.shift();
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[{id:name,type:'function',function:{name,arguments:JSON.stringify(args)}}]}}]});
+  });
+  const jobs=createJobs(worker.delegate);
+  const result=await jobs.delegate({task:'Fix the timer units',proposeEdit:true,editFile:file,onlyRoute:'groq',files:[file],compact:true});
+  assert.deepEqual(result.proposedEdit,{file,line:4,before,after});
+  const question={delegationId:result.delegationId,afterTurn:1,task:'Explain the proposed change'};
+  const explanation=await jobs.wait(jobs.follow_up(question));
+  assert.equal(explanation.answer,'Passing delayMs preserves milliseconds.');
+  assert.deepEqual(jobs.follow_up(question),explanation);
+  assert.throws(()=>jobs.follow_up({...question,proposeEdit:true}),/latest completed/);
+  calls.push(['read_file',{file}],['propose_line_edit',{file,line:4,before:'wrong original',after}],['propose_line_edit',{file,line:4,before,after}]);
+  const revision=await jobs.wait(jobs.follow_up({delegationId:result.delegationId,afterTurn:2,task:'Propose the caller change again',proposeEdit:true}));
+  assert.deepEqual(revision.proposedEdit,result.proposedEdit);
+  const review={delegationId:result.delegationId,turn:1,verdict:'accepted'};
+  assert.equal((await worker.reviewAnswer(review)).taskKind,'edit');
+  const history=await readFile(process.env.SIDEKICK_MEMORY,'utf8');
+  const events=history.trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(events.find(e=>e.turn===1 && !e.kind).taskKind,'edit');
+  for(const event of events.filter(e=>e.turn===1)) event.taskKind='source';
+  await writeFile(process.env.SIDEKICK_MEMORY,events.map(e=>JSON.stringify(e)+'\n').join(''));
+  const metrics=(await worker.catalog()).find(r=>r.id==='groq').performance;
+  assert.equal(metrics.edit.completed,2);
+  assert.equal(metrics.edit.accepted,1);
+  assert.equal(metrics.source.completed,1);
+  assert.equal(metrics.source.reviewed,0);
+  assert.equal((await worker.reviewAnswer(review)).taskKind,'edit');
+  calls.push(['read_file',{file}],['propose_line_edit',{file,line:4,before:'wrong original',after}],['propose_line_edit',{file,line:4,before,after}]);
+  const routed=await jobs.delegate({task:'Fix the timer units',proposeEdit:true,files:[file],nativeFallback:false});
+  assert.equal(routed.served.model,result.served.model);
+  assert.equal(routed.attempts.length,1);
+  assert.equal(await readFile(path.join(root,file),'utf8'),source);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/return schedule|retry\.cjs/);
+});
+test('cancellation retains tool evidence and usage from acknowledged responses',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'cancelled-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=cancelled-usage');
+  const jobs=createJobs(worker.delegate);
+  const pending=Promise.withResolvers();
+  const file='cancel-input.txt';
+  await writeFile(path.join(root,file),'example');
+  t.mock.method(globalThis,'fetch',async(url,{body,signal})=>{
+    const {messages,model}=JSON.parse(body);
+    if(messages.some(message=>message.role==='tool')) {
+      pending.resolve();
+      return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    }
+    const call={id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}};
+    return Response.json({model,usage:{prompt_tokens:12,completion_tokens:4},choices:[{message:{role:'assistant',tool_calls:[call]}}]});
+  });
+  const handle=jobs.spawn({task:'Read the example file',files:[file],onlyRoute:'groq'});
+  await pending.promise;
+  const result=await jobs.cancel(handle);
+  assert.equal(result.status,'cancelled');
+  assert.equal(result.attempts.length,1);
+  const [attempt]=result.attempts;
+  assert.equal(attempt.reason,'cancelled');
+  assert.deepEqual(attempt.tools,['read_file']);
+  assert.deepEqual(attempt.targetedFiles,[file]);
+  assert.equal(attempt.requests,1);
+  assert.equal(attempt.inputTokens,12);
+  assert.equal(attempt.outputTokens,4);
+  assert.equal(attempt.usageComplete,false);
+  assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,incompleteResponses:0});
+});
 test('small files support a dependent second read in the same delegation',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'import-memory');
@@ -538,6 +777,8 @@ test('small files support a dependent second read in the same delegation',async 
   const result=await worker.delegate({task:'Resolve the exported unit.',files:['caller.mjs','constant.mjs'],nativeFallback:false});
   assert.match(result.answer,/1: export const units = 'milliseconds'/);
   assert.deepEqual(result.attempts.at(-1).tools,['read_file','read_file']);
+  assert.deepEqual(result.attempts.at(-1).targetedFiles,['caller.mjs','constant.mjs']);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/caller\.mjs|constant\.mjs|targetedFiles/);
 });
 test('a 429 tries a different vendor first and retains a working sibling model',async t=>{
   const oldMemory=process.env.SIDEKICK_MEMORY;
@@ -612,9 +853,14 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
   const visionDir=await mkdtemp(path.join(tmpdir(),'sidekick-vision-'));
   process.env.SIDEKICK_MEMORY=path.join(visionDir,'memory');
   const visionWorker=await import('./worker.mjs?fixture=vision');
+  const visionRoute=visionWorker.routes.find(r=>r.id==='groq-vision');
+  await visionWorker.remember({model:visionRoute.id,capability:'tools',supported:false,source:visionRoute.source});
   const visual=await visionWorker.delegate({task:'Colors?',files:['panel.png']});
   assert.equal(visual.served.model,'qwen/qwen3.8-27b');
   assert.ok(requests.at(-1).body.messages[1].content[1].image_url.url.startsWith('data:image/png;base64,'));
+  assert.equal(requests.at(-1).body.tools,undefined);
+  const mixed=await visionWorker.delegate({task:'Compare the image and log',images:['panel.png'],terminalOutput:'sample',onlyRoute:visionRoute.id});
+  assert.deepEqual(mixed.missingCapabilities,['tools']);
   assert.equal((await visionWorker.delegate({task:'Colors?',requires:['vision']})).status,'needs_input');
   const saved=await readFile(path.join(visionDir,'memory'),'utf8');
   assert.doesNotMatch(saved,/base64|synthetic-groq|panel.png/);

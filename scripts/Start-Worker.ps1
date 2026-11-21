@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 param([Parameter(Mandatory)][string]$Workspace, [string]$RouterScript, [switch]$Configure, [switch]$Probe,
-    [ValidateNotNullOrEmpty()][string]$ProbeRoute)
+    [ValidateNotNullOrEmpty()][string]$ProbeRoute, [ValidateNotNullOrEmpty()][string]$ProbeOpenRouterModel)
 $ErrorActionPreference = 'Stop'
 $package = Split-Path $PSScriptRoot
 if ($Configure -and ($Probe -or $ProbeRoute)) { throw 'Use configuration and probing separately.' }
@@ -9,9 +9,16 @@ if (!$RouterScript) { $RouterScript = Join-Path $package 'session-artifacts/work
 
 . (Join-Path $PSScriptRoot 'ProviderKeys.ps1')
 Import-SidekickKeys
+if ($ProbeOpenRouterModel) {
+    if ($Configure -or $Probe -or $ProbeRoute) { throw 'Select a single probe mode' }
+    $env:SIDEKICK_ROOT=(Resolve-Path -LiteralPath $Workspace).Path
+    if (!$env:SIDEKICK_MEMORY) { $env:SIDEKICK_MEMORY=Join-Path $env:SIDEKICK_ROOT '.sidekick/observations.ndjson' }
+    & node (Join-Path $package 'server.mjs') --probe-openrouter $ProbeOpenRouterModel
+    exit $LASTEXITCODE
+}
 $routeCatalog = Get-Content -Raw -LiteralPath (Join-Path $package 'routes.json') | ConvertFrom-Json
 $direct = @(foreach ($entry in $routeCatalog) {
-    if ($entry.transport -eq 'direct') {
+    if ($entry.transport -in 'direct','direct-or-gateway') {
         $keyVariable = 'SIDEKICK_' + $entry.platform.ToUpperInvariant() + '_FREE_KEY'
         if ([Environment]::GetEnvironmentVariable($keyVariable)) { $entry.id }
     }
@@ -70,7 +77,7 @@ try {
     if ($Configure -and !$direct.Count) { throw }
     [Console]::Error.WriteLine('FreeLLMAPI setup failed. Direct providers with configured keys remain available to try.')
 }
-if ($Configure -and !($direct.Count + $ready.Count)) { throw 'Supply a free provider key with -Providers Groq or -Providers Nvidia, or configure FreeLLMAPI.' }
+if ($Configure -and !($direct.Count + $ready.Count)) { throw 'Supply a free provider key with -Providers Groq, Nvidia or OpenRouter, or configure FreeLLMAPI.' }
 if ($Configure) {
     if ($ready.Count) { Write-Output "Verified gateway profiles: $($ready -join ', ')" }
     if ($direct.Count) { Write-Output "Direct routes with configured keys: $($direct -join ', '). Provider requests and billing tier were not tested." }

@@ -1,0 +1,212 @@
+[
+  {
+    "run": "retry-edit-direct-68db84a7-0d10-4653-ba07-19255d80f6a6\\trace.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\"file\": \"retry.cjs\", \"line\": 4, \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\", \"after\": \"  return schedule(callback, delayMs);\"}",
+        "durationMs": null,
+        "inputTokens": 200271,
+        "outputTokens": 549,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "reasoningOutputTokens": 508,
+        "calls": [
+          {
+            "tool": "spawn_agent"
+          },
+          {
+            "tool": "wait"
+          }
+        ]
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 0,
+      "reportedInputTokens": 0,
+      "reportedOutputTokens": 0,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  },
+  {
+    "run": "retry-edit-free-0f1c5b5c-6414-420f-8b9e-23953400de28\\trace.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\"file\": \"retry.cjs\", \"line\": 4, \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\", \"after\": \"  return schedule(callback, delayMs);\"}",
+        "durationMs": null,
+        "inputTokens": 110423,
+        "outputTokens": 655,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "reasoningOutputTokens": 614,
+        "calls": [
+          {
+            "tool": "mcp__free-sidekick__delegate",
+            "workerReceipts": [
+              {
+                "delegationId": "a55055ad-5321-4edb-b4fd-f99256496cfc",
+                "turn": 1,
+                "status": "completed",
+                "proposedEdit": {
+                  "file": "retry.cjs",
+                  "line": 1,
+                  "before": "const { delayMicroseconds } = require('./units.cjs');",
+                  "after": "const { delayMicroseconds } = require('./units.cjs'); // FULL CONTENTS -- retry.cjs [1] const { delayMicroseconds } = require('./units.cjs'); [2] (blank) [3] function scheduleRetry(callback, delayMs, schedule = setTimeout) { [4]   return schedule(callback, delayMicroseconds(delayMs)); [5] } [6] (blank) [7] module.exports = { scheduleRetry }; [8] (blank) -- units.cjs [1] function delayMicroseconds(milliseconds) { [2]   return milliseconds * 1000; [3] } [4] module.exports = {delayMicroseconds}"
+                },
+                "served": {
+                  "provider": "groq",
+                  "model": "qwen/qwen3.8-27b"
+                },
+                "attemptCount": 5,
+                "attempts": [
+                  {
+                    "model": "DeepSeek-V4.1-Flash-1017",
+                    "provider": "ovh",
+                    "reason": "rate_limited",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "cohere/north-mini-code:free",
+                    "provider": "openrouter",
+                    "reason": "model_unavailable",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                    "provider": "nvidia",
+                    "reason": "worker_error",
+                    "inputTokens": 6649,
+                    "outputTokens": 982,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "openai/gpt-oss-120b",
+                    "provider": "groq",
+                    "reason": "request_rejected",
+                    "inputTokens": 1244,
+                    "outputTokens": 81,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "qwen/qwen3.8-27b",
+                    "provider": "groq",
+                    "reason": null,
+                    "inputTokens": 2438,
+                    "outputTokens": 501,
+                    "usageComplete": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "tool": "mcp__free-sidekick__delegate",
+            "workerReceipts": [
+              {
+                "delegationId": "b699523f-fe60-4dfe-aba1-df5d9945b29d",
+                "turn": 1,
+                "status": "completed",
+                "proposedEdit": {
+                  "file": "retry.cjs",
+                  "line": 4,
+                  "before": "  return schedule(callback, delayMicroseconds(delayMs));",
+                  "after": "  return schedule(callback, delayMs);"
+                },
+                "served": {
+                  "provider": "nvidia",
+                  "model": "poolside/laguna-xs-2.1"
+                },
+                "attemptCount": 3,
+                "attempts": [
+                  {
+                    "model": "qwen/qwen3.8-27b",
+                    "provider": "groq",
+                    "reason": "worker_error",
+                    "inputTokens": 4720,
+                    "outputTokens": 325,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "Qwen3.6-27B",
+                    "provider": "ovh",
+                    "reason": "rate_limited",
+                    "inputTokens": 0,
+                    "outputTokens": 0,
+                    "usageComplete": true
+                  },
+                  {
+                    "model": "poolside/laguna-xs-2.1",
+                    "provider": "nvidia",
+                    "reason": null,
+                    "inputTokens": 2816,
+                    "outputTokens": 356,
+                    "usageComplete": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 2,
+      "reportedInputTokens": 17867,
+      "reportedOutputTokens": 2245,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  },
+  {
+    "run": "retry-edit-inline-41edd7dc-0055-41a7-b1f3-9fbca45c001a\\trace.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\"file\": \"retry.cjs\", \"line\": 3, \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\", \"after\": \"  return schedule(callback, delayMs);\"}",
+        "durationMs": null,
+        "inputTokens": 12565,
+        "outputTokens": 477,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "reasoningOutputTokens": 435,
+        "calls": []
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 0,
+      "reportedInputTokens": 0,
+      "reportedOutputTokens": 0,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  },
+  {
+    "run": "retry-edit-inline-numbered-57ce232f-8489-440b-a1fe-44dcc9a02c87\\trace.jsonl",
+    "results": [
+      {
+        "status": "success",
+        "answer": "{\n  \"file\": \"retry.cjs\",\n  \"line\": 4,\n  \"before\": \"  return schedule(callback, delayMicroseconds(delayMs));\",\n  \"after\": \"  return schedule(callback, delayMs);\"\n}",
+        "durationMs": null,
+        "inputTokens": 12621,
+        "outputTokens": 405,
+        "cacheReadTokens": 0,
+        "cacheCreationTokens": 0,
+        "reasoningOutputTokens": 361,
+        "calls": []
+      }
+    ],
+    "workerUsage": {
+      "observedTurns": 0,
+      "reportedInputTokens": 0,
+      "reportedOutputTokens": 0,
+      "turnsWithIncompleteUsage": 0,
+      "unmatchedCalls": 0
+    }
+  }
+]

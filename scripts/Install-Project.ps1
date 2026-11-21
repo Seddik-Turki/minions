@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-param([string]$Workspace=(Get-Location).Path, [string]$RouterScript, [ValidateSet('Nvidia','Groq')][string[]]$Providers,
+param([string]$Workspace=(Get-Location).Path, [string]$RouterScript, [ValidateSet('Nvidia','Groq','OpenRouter')][string[]]$Providers,
     [ValidateSet('FreeOnly','AllowNative')][string]$FallbackPolicy)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'ProviderKeys.ps1')
@@ -22,7 +22,12 @@ $config.mcpServers['free-sidekick']=$server
 $tomlFile=Join-Path $root '.codex/config.toml'
 $marker='[mcp_servers.free-sidekick]'
 $toml=if(Test-Path -LiteralPath $tomlFile){Get-Content -Raw -LiteralPath $tomlFile}else{''}
-$block=@($marker, ('command = '+(ConvertTo-Json $exe -Compress)), ('args = '+(ConvertTo-Json -InputObject $argv -Compress)), 'startup_timeout_sec = 35','tool_timeout_sec = 360','[mcp_servers.free-sidekick.env]',('SIDEKICK_MEMORY = '+(ConvertTo-Json $memory -Compress))) -join [Environment]::NewLine
+$oldBlock=@($marker, ('command = '+(ConvertTo-Json $exe -Compress)), ('args = '+(ConvertTo-Json -InputObject $argv -Compress)), 'startup_timeout_sec = 35','tool_timeout_sec = 360','[mcp_servers.free-sidekick.env]',('SIDEKICK_MEMORY = '+(ConvertTo-Json $memory -Compress))) -join [Environment]::NewLine
+$forwardKeys='env_vars = ["SIDEKICK_NVIDIA_FREE_KEY", "SIDEKICK_GROQ_FREE_KEY", "FREELLMAPI_URL", "FREELLMAPI_ADMIN_TOKEN", "FREELLMAPI_API_KEY"]'
+$previousBlock=$oldBlock.Replace('startup_timeout_sec = 35',$forwardKeys+[Environment]::NewLine+'startup_timeout_sec = 35')
+$block=$previousBlock.Replace('"SIDEKICK_GROQ_FREE_KEY",','"SIDEKICK_GROQ_FREE_KEY", "SIDEKICK_OPENROUTER_FREE_KEY",')
+$upgradeToml=$toml -and ($toml.Contains($oldBlock) -or $toml.Contains($previousBlock))
+if ($upgradeToml) { $toml=$toml.Replace($oldBlock,$block).Replace($previousBlock,$block) }
 if ($toml -match '(?m)^\s*\[mcp_servers\.(?:"free-sidekick"|free-sidekick)\]' -and !$toml.Contains($block)) { throw 'Existing Codex registration differs' }
 $source=Join-Path $package 'skills/free-sidekick/SKILL.md'
 $targets=@('.claude/skills/free-sidekick','.agents/skills/free-sidekick')
@@ -37,6 +42,7 @@ foreach ($target in $targets) {
 if ($LASTEXITCODE -ne 0) { throw 'Sidekick provider setup failed' }
 New-Item -ItemType Directory -Force (Join-Path $root '.codex') | Out-Null
 if (!$toml.Contains($block)) { Add-Content -LiteralPath $tomlFile -Value ([Environment]::NewLine+$block) }
+elseif ($upgradeToml) { [IO.File]::WriteAllText($tomlFile,$toml) }
 ConvertTo-Json $config -Depth 12 | Set-Content -LiteralPath $mcp
 foreach($target in $targets){
     $dir=New-Item -ItemType Directory -Force (Join-Path $root $target)

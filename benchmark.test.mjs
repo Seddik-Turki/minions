@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+test('Codex transcripts retain a completed worker and an interrupted follow-up',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-codex-benchmark-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'trace.jsonl');
+  const item={id:'item_1',type:'mcp_tool_call',server:'free-sidekick',tool:'delegate'};
+  const receipt={delegationId:'worker',turn:1,status:'completed',attempts:[{inputTokens:5,outputTokens:3,usageComplete:true}]};
+  const events=[
+    {type:'turn.started'},{type:'item.started',item},
+    {type:'item.completed',item:{...item,result:{content:[{type:'text',text:JSON.stringify(receipt)}]}}},
+    {type:'item.completed',item:{type:'agent_message',text:'verified'}},
+    {type:'turn.completed',usage:{input_tokens:30,cached_input_tokens:20,output_tokens:5,reasoning_output_tokens:2}},
+    {type:'turn.started'},{type:'item.started',item:{...item,tool:'follow_up'}},{type:'turn.failed'}
+  ];
+  await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
+  const [completed,failed]=report.results;
+  assert.equal(completed.answer,'verified');
+  assert.equal(completed.cacheReadTokens,20);
+  assert.equal(completed.calls.length,1);
+  assert.equal(failed.status,'failed');
+  assert.equal(failed.answer,null);
+  assert.deepEqual(report.workerUsage,{observedTurns:1,reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
+});
+
+test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-benchmark-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'trace.jsonl');
+  const events=[];
+  function exchange(tool,receipt) {
+    const id=String(events.length);
+    events.push({type:'assistant',message:{content:[{type:'tool_use',id,name:'mcp__free-sidekick__'+tool}]}});
+    events.push({type:'user',message:{content:[{type:'tool_result',tool_use_id:id,content:JSON.stringify(receipt)}]}});
+  }
+  const handle={delegationId:'worker',turn:1};
+  const first={...handle,status:'running',attempts:[{reason:'rate_limited',inputTokens:8,outputTokens:3,usageComplete:true}]};
+  exchange('spawn',first);
+  exchange('wait_many',{workers:[first]});
+  const proposedEdit={file:'retry.cjs',line:4,before:'  return old();',after:'  return fixed();'};
+  exchange('wait',{...handle,status:'completed',attemptCount:2,proposedEdit});
+  events.push({type:'result',subtype:'success'});
+  exchange('wait',{...handle,status:'completed',attempts:[...first.attempts,{inputTokens:5,outputTokens:2,usageComplete:true}]});
+  exchange('follow_up',{...handle,turn:2,status:'cancelled',attempts:[{inputTokens:4,outputTokens:1,usageComplete:false}]});
+  exchange('delegate',{delegationId:'compact-only',turn:1,status:'completed',attemptCount:1});
+  exchange('delegate',{});
+  events.push({type:'result',subtype:'success'});
+  await writeFile(file,events.map(event=>JSON.stringify(event)).join('\n'));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
+  assert.deepEqual(report.results[0].calls.at(-1).workerReceipts[0].proposedEdit,proposedEdit);
+  assert.deepEqual(report.workerUsage,{observedTurns:3,reportedInputTokens:17,reportedOutputTokens:6,turnsWithIncompleteUsage:2,unmatchedCalls:1});
+});
+
+test('partial Codex report recovers compact receipts only for matching finished worker turns',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-partial-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'trace.jsonl'),history=join(dir,'history.ndjson');
+  const receipt={delegationId:'known',turn:2,status:'completed',attemptCount:1};
+  const item={id:'item_1',type:'mcp_tool_call',server:'free-sidekick',tool:'wait',result:{content:[{type:'text',text:JSON.stringify(receipt)}]}};
+  const events=[{type:'turn.started'},{type:'item.completed',item},{type:'item.started',item:{...item,id:'pending',tool:'delegate'}}];
+  await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
+  const row={delegationId:'known',turn:2,model:'fixture',inputTokens:13,outputTokens:7,usageComplete:true};
+  await writeFile(history,[row,{...row,turn:1},{...row,delegationId:'other'},{...row,kind:'answer_review'}].map(e=>JSON.stringify(e)).join('\n'));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const [report]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial','--worker-history',history,file],{encoding:'utf8'}));
+  assert.equal(report.results[0].status,'incomplete');
+  assert.equal(report.results[0].answer,null);
+  assert.equal(report.results[0].inputTokens,null);
+  assert.deepEqual(report.workerUsage,{observedTurns:1,reportedInputTokens:13,reportedOutputTokens:7,turnsWithIncompleteUsage:0,unmatchedCalls:1});
+});
