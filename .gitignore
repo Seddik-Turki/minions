@@ -12,3 +12,30 @@ node_modules/
 /session-artifacts/
 /.codex/config.toml
 /.mcp.json
+/.env
+
+# Downloaded video transcripts used for research (third-party content)
+/research/yt-digests/
+/research/yt-results/
+/research/yt-merge-parts/
+/research/yt-merged.md
+
+# Benchmark checkouts and results
+/bench/cache/
+/bench/runs/
+/bench/swebench-verified.json
+/bench/logs/
+/bench/*.json.log
+
+# Benchmark data and outputs (third-party content, large)
+/bench/predictions/
+/bench/longbench/data.jsonl
+/bench/longbench/subset.jsonl
+/bench/longbench/runs/
+/bench/longbench/lb.log
+/bench/*.subset.json
+/bench/gold.*.json
+/bench/test-specs-hard.json
+/bench/logs/
+/.env*
+/research/yt-merged.md

@@ -1,0 +1,435 @@
+#!/usr/bin/env node
+// free-sidekick: zero-cost subagents for Claude Code and Codex.
+// One Node entry point replaces the PowerShell launcher, so a host only needs `node` on PATH.
+//
+//   free-sidekick serve   [--workspace DIR]            MCP server on stdio (what hosts launch)
+//   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
+//   free-sidekick keys set <provider> [--account ID]  Save a free-tier key (encrypted per Windows user)
+//   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
+//   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, copyFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {parseEnv} from 'node:util';
+
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const binPath = fileURLToPath(import.meta.url);
+const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
+const keyed = providerCatalog.filter(p => p.keyEnv);
+// File names for saved keys; the first three match the earlier PowerShell installer.
+const legacyNames = {nvidia: 'Nvidia', groq: 'Groq', openrouter: 'OpenRouter'};
+const providers = Object.fromEntries(keyed.map(p => [p.id, legacyNames[p.id] ?? p.id[0].toUpperCase() + p.id.slice(1)]));
+const providerById = Object.fromEntries(providerCatalog.map(p => [p.id, p]));
+const keyVariable = id => providerById[id].keyEnv;
+const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEnv, p.accountEnv, p.optInEnv]).filter(Boolean),
+  'SIDEKICK_CONFIDENTIAL', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
+// Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
+// it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
+function loadEnvFile() {
+  const file = process.env.SIDEKICK_ENV_FILE || path.join(packageRoot, '.env');
+  if (!existsSync(file)) return;
+  let values;
+  try { values = parseEnv(readFileSync(file, 'utf8')); }
+  catch { console.error(`free-sidekick: could not parse ${file}`); return; }
+  for (const p of providerCatalog) {
+    for (const name of [p.keyEnv, ...(p.aliasEnv ?? [])].filter(Boolean)) {
+      if (values[name] && !process.env[p.keyEnv]) process.env[p.keyEnv] = values[name].trim();
+    }
+    for (const name of [p.accountEnv, ...(p.accountAliasEnv ?? [])].filter(Boolean))
+      if (p.accountEnv && values[name] && !process.env[p.accountEnv]) process.env[p.accountEnv] = values[name].trim();
+  }
+}
+// Non-secret settings (e.g. a Cloudflare account ID) live beside the history file.
+const settingsFile = () => path.join(os.homedir(), '.free-sidekick', 'settings.json');
+function loadSettings() {
+  try {
+    for (const [name, value] of Object.entries(JSON.parse(readFileSync(settingsFile(), 'utf8'))))
+      if (/^SIDEKICK_[A-Z_]+$/.test(name) && typeof value === 'string' && !process.env[name]) process.env[name] = value;
+  } catch {}
+}
+function saveSetting(name, value) {
+  let settings = {};
+  try { settings = JSON.parse(readFileSync(settingsFile(), 'utf8')); } catch {}
+  settings[name] = value;
+  atomicWrite(settingsFile(), JSON.stringify(settings, null, 2) + '\n');
+}
+const isWindows = process.platform === 'win32';
+const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+function parseArgs(argv) {
+  const options = {_: []};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) { options._.push(arg); continue; }
+    const [name, inline] = arg.slice(2).split(/=(.*)/s);
+    options[name] = inline ?? (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true);
+  }
+  return options;
+}
+function fail(message) { console.error('free-sidekick: ' + message); process.exit(1); }
+function atomicWrite(file, text, mode) {
+  mkdirSync(path.dirname(file), {recursive: true});
+  const temp = `${file}.${randomUUID()}.tmp`;
+  writeFileSync(temp, text, mode ? {mode} : undefined);
+  renameSync(temp, file);
+}
+function workspaceFrom(options) {
+  const dir = options.workspace || process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  if (!existsSync(dir)) fail(`Workspace not found: ${dir}`);
+  return path.resolve(dir);
+}
+
+// ---------- Keys ----------
+const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'FreeSidekick', 'keys');
+const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
+
+// Fills missing SIDEKICK_*_FREE_KEY variables from the per-user store. Never prints key values.
+function loadSavedKeys() {
+  const missing = Object.keys(providers).filter(id => !process.env[keyVariable(id)]);
+  if (!missing.length) return;
+  if (isWindows) {
+    const files = missing.map(id => [id, path.join(windowsKeyDir(), providers[id] + '.dpapi')]).filter(([, file]) => existsSync(file));
+    if (!files.length || !existsSync(windowsPowerShell)) return;
+    // DPAPI (CurrentUser) files written by ConvertFrom-SecureString; Windows PowerShell 5.1 ships with Windows.
+    const script = `$ErrorActionPreference='Stop'; $out=@{}; foreach($pair in $env:SIDEKICK_KEY_FILES.Split('|')){ $id,$file=$pair.Split('>',2);
+      $s=Get-Content -Raw -LiteralPath $file | ConvertTo-SecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);
+      try{ $out[$id]=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
+      [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
+      env: {...process.env, SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}, encoding: 'utf8', timeout: 20000, windowsHide: true});
+    if (result.status !== 0) { console.error('free-sidekick: could not decrypt saved keys for this Windows user.'); return; }
+    try { for (const [id, value] of Object.entries(JSON.parse(result.stdout || '{}'))) if (value) process.env[keyVariable(id)] = value; }
+    catch { console.error('free-sidekick: saved key store is unreadable.'); }
+  } else if (existsSync(posixKeyFile())) {
+    try {
+      const saved = JSON.parse(readFileSync(posixKeyFile(), 'utf8'));
+      for (const id of missing) if (saved[id]) process.env[keyVariable(id)] = saved[id];
+    } catch { console.error('free-sidekick: saved key store is unreadable.'); }
+  }
+}
+
+async function readHidden(prompt) {
+  if (!process.stdin.isTTY) {
+    let data = '';
+    for await (const chunk of process.stdin) data += chunk;
+    return data.trim();
+  }
+  process.stdout.write(prompt);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  process.stdin.setEncoding('utf8');
+  return new Promise(resolve => {
+    let value = '';
+    process.stdin.on('data', function onData(ch) {
+      if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+        process.stdin.setRawMode(false); process.stdin.pause(); process.stdin.off('data', onData);
+        process.stdout.write('\n'); resolve(value.trim());
+      } else if (ch === '\u0003') { process.stdout.write('\n'); process.exit(130); }
+      else if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+      else value += ch;
+    });
+  });
+}
+
+async function setKey(id, options = {}) {
+  if (!providers[id]) fail(`Unknown provider "${id}". Use one of: ${Object.keys(providers).join(', ')}`);
+  const accountEnv = providerById[id].accountEnv;
+  if (accountEnv) {
+    const account = options.account || process.env[accountEnv];
+    if (!account || !/^[\w-]+$/.test(account)) fail(`${providerById[id].label} also needs your account ID: free-sidekick keys set ${id} --account <id>`);
+    saveSetting(accountEnv, account);
+  }
+  if (providerById[id].signup) console.log(`Create a free key at ${providerById[id].signup}`);
+  if (isWindows) {
+    const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
+    mkdirSync(path.dirname(file), {recursive: true});
+    // Read-Host -AsSecureString keeps the key out of this process and of shell history.
+    const script = `$ErrorActionPreference='Stop'; $s=Read-Host 'Enter your ${providers[id]} free-tier key (free account, billing disabled)' -AsSecureString;
+      if(!$s.Length){ throw 'No key entered' }; $t=$env:SIDEKICK_KEY_FILE+'.tmp'; $s | ConvertFrom-SecureString | Set-Content -LiteralPath $t -NoNewline;
+      Move-Item -LiteralPath $t -Destination $env:SIDEKICK_KEY_FILE -Force`;
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: 'inherit', env: {...process.env, SIDEKICK_KEY_FILE: file}});
+    if (result.status !== 0) fail('Key was not saved.');
+    console.log(`Saved ${providers[id]} key, encrypted for this Windows user.`);
+  } else {
+    const value = await readHidden(`Enter your ${providers[id]} free-tier key: `);
+    if (!value) fail('No key entered.');
+    const file = posixKeyFile();
+    let saved = {};
+    try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+    saved[id] = value;
+    atomicWrite(file, JSON.stringify(saved), 0o600);
+    chmodSync(file, 0o600);
+    console.log(`Saved ${providers[id]} key to ${file} (readable only by you).`);
+  }
+}
+
+// ---------- Optional FreeLLMAPI gateway ----------
+// Enables gateway routes only when a profile is pinned to exactly that free model.
+async function verifyGatewayRoutes() {
+  const {FREELLMAPI_URL: url, FREELLMAPI_ADMIN_TOKEN: admin, FREELLMAPI_API_KEY: key} = process.env;
+  if (!url) return;
+  const base = new URL(url);
+  if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1') { console.error('free-sidekick: FREELLMAPI_URL must be a loopback http URL; gateway ignored.'); return; }
+  if (!admin || !key) { console.error('free-sidekick: FREELLMAPI_ADMIN_TOKEN and FREELLMAPI_API_KEY are required for the gateway.'); return; }
+  const get = async endpoint => {
+    const response = await fetch(new URL('/api/' + endpoint, base), {headers: {Authorization: 'Bearer ' + admin}, redirect: 'error', signal: AbortSignal.timeout(8000)});
+    if (!response.ok) throw Error(`HTTP ${response.status}`);
+    return response.json();
+  };
+  try {
+    const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
+    const [keys, profiles, models] = await Promise.all([get('keys'), get('profiles'), get('models')]);
+    const ready = [];
+    for (const route of routes) {
+      if (route.transport === 'direct') continue;
+      const pool = keys.filter(k => k.enabled && k.platform === route.platform);
+      if (!pool.length || pool.some(k => k.baseUrl || (route.platform === 'ovh' && !k.keyless))) continue;
+      const rows = models.filter(m => m.enabled && m.platform === route.platform && m.modelId === route.model);
+      const profile = profiles.find(p => p.name === route.profile);
+      if (rows.length !== 1 || !profile || profile.auto_include_new_models || profile.routing_strategy !== 'priority') continue;
+      const members = (await get(`profiles/${profile.id}/models`)).filter(m => m.enabled);
+      if (members.length === 1 && members[0].model_db_id === rows[0].id) ready.push(route.id);
+    }
+    process.env.SIDEKICK_ROUTES = ready.join(',');
+    process.env.SIDEKICK_GATEWAY = base.origin;
+    process.env.SIDEKICK_KEY = key;
+    process.env.SIDEKICK_AUTH_CHECK = 'Bearer ' + admin;
+  } catch (error) {
+    console.error(`free-sidekick: FreeLLMAPI gateway unavailable (${error.message}); direct providers remain available.`);
+  }
+  delete process.env.FREELLMAPI_ADMIN_TOKEN;
+}
+
+async function prepareEnvironment(options) {
+  const workspace = workspaceFrom(options);
+  process.env.SIDEKICK_ROOT = workspace;
+  if (!process.env.SIDEKICK_MEMORY) {
+    // Keep an existing per-project history; otherwise share route quality history across projects.
+    const local = path.join(workspace, '.sidekick', 'observations.ndjson');
+    process.env.SIDEKICK_MEMORY = existsSync(local) ? local : path.join(os.homedir(), '.free-sidekick', 'observations.ndjson');
+  }
+  loadSettings();
+  loadEnvFile();
+  loadSavedKeys();
+  await verifyGatewayRoutes();
+  return workspace;
+}
+
+// ---------- Host registration ----------
+const START = '<!-- free-sidekick:start -->', END = '<!-- free-sidekick:end -->';
+const instruction = `${START}
+free-sidekick gives you zero-cost subagents (free open models). For read-only investigation (long logs, raw terminal output, large source files, screenshots, public docs) call the free-sidekick \`delegate\` tool (or \`spawn\` + \`wait_many\` for parallel work) instead of a native subagent, then verify the evidence it cites. Answer small files already in context yourself. Follow the free-sidekick skill. Use native fallback only when the user's cost preference allows it.
+${END}`;
+
+function upsertManagedBlock(file, block) {
+  const current = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const eol = current.includes('\r\n') ? '\r\n' : '\n';
+  const normalized = block.replace(/\n/g, eol);
+  const start = current.indexOf(START), end = current.indexOf(END);
+  const next = start >= 0 && end > start
+    ? current.slice(0, start) + normalized + current.slice(end + END.length)
+    : current + (current && !current.endsWith(eol) ? eol : '') + (current ? eol : '') + normalized + eol;
+  if (next !== current) atomicWrite(file, next);
+}
+
+function writeClaudeProject(workspace, server) {
+  const file = path.join(workspace, '.mcp.json');
+  let config = {};
+  if (existsSync(file)) {
+    try { config = JSON.parse(readFileSync(file, 'utf8')); } catch { fail(`${file} is not valid JSON; fix it and rerun install.`); }
+  }
+  config.mcpServers = {...config.mcpServers, 'free-sidekick': {type: 'stdio', ...server}};
+  atomicWrite(file, JSON.stringify(config, null, 2) + '\n');
+  return file;
+}
+
+function writeCodexConfig(file, server) {
+  const current = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const lines = current.split(/\r?\n/);
+  const kept = [];
+  let skipping = false;
+  for (const line of lines) {
+    if (/^\s*#\s*free-sidekick:(start|end)/.test(line)) continue;
+    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
+    if (header) skipping = /^mcp_servers\.(?:free-sidekick|"free-sidekick")(?:\.|$)/.test(header[1].trim());
+    if (!skipping) kept.push(line);
+  }
+  while (kept.length && !kept.at(-1).trim()) kept.pop();
+  const toml = v => JSON.stringify(v);
+  const block = ['# free-sidekick:start (managed by `free-sidekick install`)',
+    '[mcp_servers.free-sidekick]',
+    `command = ${toml(server.command)}`,
+    `args = [${server.args.map(toml).join(', ')}]`,
+    `env_vars = [${forwardedVariables.map(toml).join(', ')}]`,
+    'startup_timeout_sec = 30',
+    'tool_timeout_sec = 360',
+    '# free-sidekick:end'];
+  atomicWrite(file, [...kept, ...(kept.length ? [''] : []), ...block, ''].join('\n'));
+  return file;
+}
+
+function installSkill(dir) {
+  const target = path.join(dir, 'free-sidekick', 'SKILL.md');
+  if (existsSync(target) && !/^---\s*\r?\nname:\s*free-sidekick\b/.test(readFileSync(target, 'utf8'))) {
+    console.warn(`Skipped ${target}: it contains a different skill.`);
+    return null;
+  }
+  mkdirSync(path.dirname(target), {recursive: true});
+  for (const file of ['SKILL.md', 'MODELS.md', 'REFERENCE.md'])
+    copyFileSync(path.join(packageRoot, 'skills', 'free-sidekick', file), path.join(path.dirname(target), file));
+  return target;
+}
+
+async function install(options) {
+  const scope = options.scope || 'project';
+  if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
+  const hosts = String(options.host || 'claude,codex').split(',').map(h => h.trim().toLowerCase());
+  const written = [];
+  if (scope === 'project') {
+    const workspace = workspaceFrom(options);
+    const server = {command: 'node', args: [binPath, 'serve', '--workspace', workspace]};
+    if (hosts.includes('claude')) {
+      written.push(writeClaudeProject(workspace, server), installSkill(path.join(workspace, '.claude', 'skills')));
+      upsertManagedBlock(path.join(workspace, 'CLAUDE.md'), instruction); written.push(path.join(workspace, 'CLAUDE.md'));
+    }
+    if (hosts.includes('codex')) {
+      written.push(writeCodexConfig(path.join(workspace, '.codex', 'config.toml'), server), installSkill(path.join(workspace, '.agents', 'skills')));
+      upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
+    }
+    if (options.fallback) {
+      if (!['FreeOnly', 'AllowNative'].includes(options.fallback)) fail('--fallback must be FreeOnly or AllowNative');
+      atomicWrite(path.join(workspace, '.sidekick', 'fallback-policy'), options.fallback);
+    }
+  } else {
+    // User scope: every project. Codex gets a global server; Claude Code uses the plugin.
+    const server = {command: 'node', args: [binPath, 'serve']};
+    const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+    if (hosts.includes('codex')) {
+      written.push(writeCodexConfig(path.join(codexHome, 'config.toml'), server), installSkill(path.join(os.homedir(), '.agents', 'skills')));
+      upsertManagedBlock(path.join(codexHome, 'AGENTS.md'), instruction); written.push(path.join(codexHome, 'AGENTS.md'));
+    }
+    if (hosts.includes('claude')) {
+      console.log('Claude Code (all projects): install the plugin instead:');
+      console.log('  /plugin marketplace add <this repository URL or local path>');
+      console.log('  /plugin install free-sidekick@free-sidekick');
+    }
+  }
+  for (const file of written.filter(Boolean)) console.log('wrote ' + file);
+  console.log('\nRestart Claude Code / Codex in that folder, then run `free-sidekick doctor` to check providers.');
+}
+
+// ---------- Model reference for the skill ----------
+// Generated from routes.json + providers.json so the parent's guide never drifts from the router.
+function modelsMarkdown() {
+  const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
+  const access = p => p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `free key \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
+  const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
+  const rows = routes.map(r => {
+    const p = providerById[r.platform] ?? {label: r.platform};
+    const c = r.card ?? {};
+    return `| \`${r.id}\` | ${c.name ?? r.model} | ${p.label} | ${(r.fits ?? []).join(', ') || 'general'} | ${r.capabilities.includes('vision') ? 'yes' : 'no'} | ${c.speed ?? '?'} | ${c.summary ?? ''} | ${c.cautions ?? ''} |`;
+  });
+  const providerRows = providerCatalog.map(p => `| ${p.label} | ${access(p)} | ${training(p)} | ${p.freeTier ?? ''} |`);
+  return `<!-- Generated by \`free-sidekick models --write\` from routes.json and providers.json. Do not edit by hand. -->
+# Free models
+
+Only models whose provider is configured appear in the \`delegate\` tool description; \`capabilities\` (view \`summary\`) shows live status and cooldowns. Pass a route ID as \`prefer\` (soft) or \`onlyRoute\` (strict).
+
+| Route | Model | Provider | Best for | Vision | Speed | Strengths | Cautions |
+|---|---|---|---|---|---|---|---|
+${rows.join('\n')}
+
+## Choosing a worker
+
+| Task | First choice | Why |
+|---|---|---|
+| Huge log or terminal capture | \`cerebras-gptoss\`, \`groq\`, \`uno-gptoss\`, \`cf-gptoss\` | Fastest models; one reverse search usually finds the last error. |
+| Cross-file bug, unfamiliar code | \`nemotron\`, \`oc-deepseek\`, \`cerebras-qwen\`, \`cf-glm\` | Stronger models follow imports and cite both files. |
+| One-line fix (\`proposeEdit\`) | \`codestral\`, \`nemotron\`, \`laguna\` | Coding models with reliable structured edits; verify before applying. |
+| Screenshot or UI | \`groq-vision\`, \`gemini-lite\`, \`glm-vision\` | Vision-capable; the router picks one automatically when \`images\` is set. |
+| Private or proprietary input | set \`confidential: true\` | Restricts to providers documented not to train on inputs (fewer models). |
+| Important answer | two \`spawn\`s on different models, or \`excludeModels\` for a second opinion | Free models can misquote numbers or timestamps. |
+
+## Providers
+
+| Provider | Access | Trains on free-tier inputs | Free tier |
+|---|---|---|---|
+${providerRows.join('\n')}
+`;
+}
+
+// ---------- Diagnostics ----------
+async function doctor(options) {
+  const workspace = await prepareEnvironment(options);
+  const major = Number(process.versions.node.split('.')[0]);
+  const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
+  console.log(`free-sidekick doctor · workspace ${workspace}\n`);
+  line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
+  for (const p of keyed) {
+    const ready = Boolean(process.env[p.keyEnv]) && (!p.accountEnv || Boolean(process.env[p.accountEnv]));
+    line(ready || null, `${p.label}: ${ready ? 'key found' : `optional, free-sidekick keys set ${p.id}${p.accountEnv ? ' --account <id>' : ''}  (${p.signup})`}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);
+  }
+  if (process.env.SIDEKICK_OVH_ANONYMOUS !== '1') line(null, 'OVH keyless routes off (opt in with SIDEKICK_OVH_ANONYMOUS=1; OVH currently allows very few anonymous requests)');
+  else {
+    try {
+      const response = await fetch('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models', {signal: AbortSignal.timeout(10000)});
+      line(response.ok, `OVH anonymous endpoint ${response.ok ? 'reachable' : 'HTTP ' + response.status}`);
+    } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
+  }
+  const {capabilityReport} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  const report = await capabilityReport({view: 'summary'});
+  line(report.enabledRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try`);
+  for (const {provider, models} of report.providers) for (const m of models)
+    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}`);
+  const registered = (file, test) => existsSync(file) && test(readFileSync(file, 'utf8'));
+  line(registered(path.join(workspace, '.mcp.json'), t => t.includes('free-sidekick') && t.includes('"node"')) || null,
+    'Claude Code project registration (.mcp.json)' + (existsSync(path.join(workspace, '.mcp.json')) ? '' : ', or use the plugin'));
+  line(registered(path.join(workspace, '.codex', 'config.toml'), t => t.includes('[mcp_servers.free-sidekick]') && t.includes('command = "node"')) ||
+    registered(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), t => t.includes('[mcp_servers.free-sidekick]')) || null,
+    'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
+  console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
+}
+
+// ---------- Entry ----------
+const [command = 'serve', ...rest] = process.argv.slice(2);
+const options = parseArgs(rest);
+switch (command) {
+  case 'serve':
+    await prepareEnvironment(options);
+    process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
+    await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
+    break;
+  case 'probe':
+    await prepareEnvironment(options);
+    process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
+      ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
+    await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
+    break;
+  case 'install': await install(options); break;
+  case 'reset': {
+    // Clear a route's recorded cooldown, e.g. after granting a provider consent or adding credit.
+    if (!options._.length) fail('Usage: free-sidekick reset <route> [<route> ...]');
+    await prepareEnvironment(options);
+    const {resetCooldown} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+    for (const id of options._) console.log(JSON.stringify(await resetCooldown(id)));
+    break;
+  }
+  case 'models': {
+    const text = modelsMarkdown();
+    if (options.write) { atomicWrite(path.join(packageRoot, 'skills', 'free-sidekick', 'MODELS.md'), text); console.log('wrote skills/free-sidekick/MODELS.md'); }
+    else process.stdout.write(text);
+    break;
+  }
+  case 'doctor': await doctor(options); break;
+  case 'keys':
+    if (options._[0] !== 'set' || !options._[1]) fail(`Usage: free-sidekick keys set ${Object.keys(providers).join('|')}`);
+    await setKey(options._[1].toLowerCase(), options);
+    break;
+  case 'help': case '--help': case '-h':
+    console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    break;
+  default: fail(`Unknown command "${command}". Try: free-sidekick help`);
+}

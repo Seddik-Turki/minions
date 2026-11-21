@@ -1,0 +1,45 @@
+{
+  "name": "free-sidekick",
+  "version": "0.3.0",
+  "description": "Zero-cost subagents for Claude Code and Codex: delegate logs, terminal output, large files and screenshots to free open models.",
+  "type": "module",
+  "bin": {
+    "free-sidekick": "bin/free-sidekick.mjs"
+  },
+  "files": [
+    "bin/",
+    "skills/",
+    ".claude-plugin/",
+    "server.mjs",
+    "worker.mjs",
+    "jobs.mjs",
+    "cli-worker.mjs",
+    "discovery.mjs",
+    "public-docs.mjs",
+    "routes.json",
+    "providers.json",
+    "assets/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs",
+    "doctor": "node bin/free-sidekick.mjs doctor"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "mcp",
+    "subagents",
+    "free",
+    "llm",
+    "agents"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seddik-degla-ai/side-kicks.git"
+  },
+  "homepage": "https://github.com/seddik-degla-ai/side-kicks"
+}

@@ -1,0 +1,275 @@
+// Fault injection: failures in a free provider, the history file or the protocol
+// stream must never stall or break the host (Claude Code / Codex) session.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {mkdtemp, writeFile, mkdir} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+const root = await mkdtemp(path.join(tmpdir(), 'sidekick-resilience-'));
+Object.assign(process.env, {SIDEKICK_ROOT: root, SIDEKICK_ROUTES: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0',
+  SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia'});
+delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+await writeFile(path.join(root, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
+const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
+let fixture = 0;
+async function freshWorker(memoryName) {
+  process.env.SIDEKICK_MEMORY = path.join(root, memoryName);
+  return import('./worker.mjs?resilience=' + (++fixture));
+}
+// A provider that answers correctly: one read_file call, then a cited answer.
+function goodReply(body) {
+  const last = body.messages.at(-1);
+  const message = body.tools && last.role !== 'tool'
+    ? {role: 'assistant', tool_calls: [{id: 'c1', type: 'function', function: {name: 'read_file', arguments: JSON.stringify({file: 'build.log'})}}]}
+    : {role: 'assistant', content: 'build.log:2 ERROR E42 disk full'};
+  return Response.json({model: body.model, choices: [{message, finish_reason: 'stop'}], usage: {prompt_tokens: 3, completion_tokens: 2}});
+}
+function withFetch(t, impl) {
+  const original = globalThis.fetch;
+  globalThis.fetch = impl;
+  t.after(() => { globalThis.fetch = original; });
+}
+
+test('a provider returning HTML or broken tool calls fails over to the next model', async t => {
+  const worker = await freshWorker('broken-provider');
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (String(url).includes('groq')) {
+      if (body.tools && body.messages.at(-1).role !== 'tool')
+        return Response.json({model: body.model, choices: [{message: {role: 'assistant', tool_calls: [{id: 'x', type: 'function', function: {name: 'read_file', arguments: '{not json'}}]}}]});
+      return new Response('<html>Bad gateway</html>', {status: 200, headers: {'content-type': 'text/html'}});
+    }
+    return goodReply(body);
+  });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], prefer: 'groq', nativeFallback: false});
+  assert.equal(result.status, 'completed');
+  assert.equal(result.served.provider, 'nvidia');
+  assert.equal(result.attempts[0].reason, 'worker_error');
+});
+
+test('an unreadable history file does not fail a delegation', async t => {
+  const dir = path.join(root, 'history-is-a-directory');
+  await mkdir(dir);
+  process.env.SIDEKICK_MEMORY = dir; // appendFile/readFile on a directory both fail
+  const worker = await import('./worker.mjs?resilience=history-dir');
+  withFetch(t, async (url, opts) => goodReply(JSON.parse(opts.body)));
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], nativeFallback: false});
+  assert.equal(result.status, 'completed');
+  assert.match(result.answer, /E42/);
+  assert.ok((await worker.modelRoster()).startsWith('Free models now:'));
+});
+
+test('a weeks-long Retry-After is capped so the model is re-checked within hours', async t => {
+  const worker = await freshWorker('long-retry');
+  withFetch(t, async (url, opts) => String(url).includes('groq')
+    ? Response.json({}, {status: 429, headers: {'Retry-After': '3486163'}})
+    : goodReply(JSON.parse(opts.body)));
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], prefer: 'groq', nativeFallback: false});
+  assert.equal(result.status, 'completed');
+  const limited = result.attempts.find(a => a.reason === 'rate_limited');
+  assert.ok(limited.cooldown - Date.now() <= 6 * 3600000 + 1000, 'cooldown capped at six hours');
+});
+
+test('when every model is briefly rate-limited the worker waits once and retries', async t => {
+  const worker = await freshWorker('short-reset');
+  let rejected = 0;
+  withFetch(t, async (url, opts) => {
+    if (rejected < 4) { rejected++; return Response.json({}, {status: 429, headers: {'Retry-After': '1'}}); }
+    return goodReply(JSON.parse(opts.body));
+  });
+  const started = Date.now();
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], nativeFallback: false});
+  assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
+  assert.ok(Date.now() - started < 15000);
+});
+
+test('hanging providers end within the time budget with a clear status', async t => {
+  const worker = await freshWorker('budget');
+  process.env.SIDEKICK_DELEGATE_BUDGET_MS = '6000';
+  t.after(() => { delete process.env.SIDEKICK_DELEGATE_BUDGET_MS; });
+  withFetch(t, (url, opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason), {once: true})));
+  const started = Date.now();
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], nativeFallback: false});
+  assert.ok(Date.now() - started < 12000, 'returned promptly');
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.reasonCode, 'time_budget');
+});
+
+test('the MCP stream stays valid: errors keep their id, garbage is rejected, stray logs go to stderr', async () => {
+  const mock = path.join(root, 'noisy-provider.mjs');
+  await writeFile(mock, `globalThis.fetch=async(url,options)=>{
+    console.log('provider noise that must not reach stdout');
+    const body=JSON.parse(options.body);
+    return Response.json({model:body.model,choices:[{message:{role:'assistant',content:'done'}}]});
+  };`);
+  const lines = [
+    'this is not json',
+    JSON.stringify({jsonrpc: '2.0', id: 7, method: 'initialize'}), // missing params throws inside the handler
+    JSON.stringify({jsonrpc: '2.0', id: 8, method: 'tools/call', params: {name: 'delegate', arguments: {task: 'Reply done', nativeFallback: false}}}),
+    JSON.stringify({jsonrpc: '2.0', id: 9, method: 'ping'})
+  ];
+  const stdout = execFileSync(process.execPath, ['--import', pathToFileURL(mock).href, server], {
+    input: lines.join('\n') + '\n', encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
+    env: {...process.env, SIDEKICK_MEMORY: path.join(root, 'stream-memory')}});
+  const messages = stdout.trim().split('\n').map(line => JSON.parse(line)); // every stdout line is JSON-RPC
+  assert.equal(messages.find(m => m.id === null).error.code, -32700);
+  assert.equal(messages.find(m => m.id === 7).error.code, -32603);
+  assert.equal(JSON.parse(messages.find(m => m.id === 8).result.content[0].text).status, 'completed');
+  assert.deepEqual(messages.find(m => m.id === 9).result, {});
+});
+
+test('confidential work only reaches providers documented not to train on inputs', async t => {
+  const worker = await freshWorker('confidential');
+  const urls = [];
+  withFetch(t, async (url, opts) => { urls.push(String(url)); return goodReply(JSON.parse(opts.body)); });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], confidential: true, nativeFallback: false});
+  assert.equal(result.status, 'completed');
+  assert.equal(result.served.provider, 'groq');
+  assert.ok(urls.every(u => u.startsWith('https://api.groq.com/')));
+  process.env.SIDEKICK_GROQ_FREE_KEY = '';
+  t.after(() => { process.env.SIDEKICK_GROQ_FREE_KEY = 'synthetic-groq'; });
+  const none = await worker.delegate({task: 'First error?', files: ['build.log'], confidential: true, nativeFallback: false});
+  assert.equal(none.status, 'unavailable');
+  assert.equal(none.reasonCode, 'no_confidential_route');
+});
+
+test('account-scoped providers need their account ID and build the request URL from it', async t => {
+  const worker = await freshWorker('cloudflare');
+  t.after(() => { delete process.env.SIDEKICK_CLOUDFLARE_FREE_KEY; delete process.env.SIDEKICK_CLOUDFLARE_ACCOUNT_ID; });
+  process.env.SIDEKICK_CLOUDFLARE_FREE_KEY = 'synthetic-cf';
+  assert.equal((await worker.catalog()).find(r => r.id === 'cf-gptoss').enabled, false, 'no account ID yet');
+  process.env.SIDEKICK_CLOUDFLARE_ACCOUNT_ID = 'abc123';
+  const urls = [];
+  withFetch(t, async (url, opts) => { urls.push({url: String(url), auth: opts.headers.Authorization}); return goodReply(JSON.parse(opts.body)); });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'cf-gptoss'});
+  assert.equal(result.status, 'completed');
+  assert.equal(urls[0].url, 'https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1/chat/completions');
+  assert.equal(urls[0].auth, 'Bearer synthetic-cf');
+});
+test('a consent-gated free model is reported clearly and not retried for hours; a renamed model still passes', async t => {
+  const worker = await freshWorker('consent');
+  process.env.SIDEKICK_UNOROUTER_FREE_KEY = 'synthetic-uno';
+  t.after(() => { delete process.env.SIDEKICK_UNOROUTER_FREE_KEY; });
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (body.model === 'minimax-m3.1-flash:free')
+      return Response.json({error: {code: 'consent_required', message: 'needs your consent'}}, {status: 403});
+    // UnoRouter reports owner/name without the :free suffix.
+    const reply = await goodReply(body).json();
+    return Response.json({...reply, model: 'openai/gpt-oss-120b'});
+  });
+  const gated = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'uno-minimax'});
+  assert.equal(gated.status, 'unavailable');
+  assert.equal(gated.attempts[0].reason, 'consent_required');
+  assert.match(gated.attempts[0].error, /approve it once/);
+  assert.ok(gated.attempts[0].cooldown - Date.now() > 5 * 3600000);
+  const renamed = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'uno-gptoss'});
+  assert.equal(renamed.status, 'completed');
+});
+
+test('a provider that substitutes a different model is rejected', async t => {
+  const worker = await freshWorker('substitution');
+  process.env.SIDEKICK_UNOROUTER_FREE_KEY = 'synthetic-uno';
+  t.after(() => { delete process.env.SIDEKICK_UNOROUTER_FREE_KEY; });
+  withFetch(t, async (url, opts) => {
+    const reply = await goodReply(JSON.parse(opts.body)).json();
+    return Response.json({...reply, model: 'some-paid/other-model'});
+  });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'uno-gptoss'});
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.attempts[0].error, /receipt mismatch/);
+});
+test('the answer round keeps tool definitions with tool_choice none and recovers from text-form tool calls', async t => {
+  const worker = await freshWorker('text-tool-call');
+  const bodies = [];
+  let markupSent = false;
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    if (!String(url).includes('nvidia')) return Response.json({}, {status: 503});
+    const last = body.messages.at(-1);
+    if (body.tool_choice !== 'none' && last.role !== 'tool')
+      return goodReply(body);
+    if (!markupSent) { // A model that ignores the instruction and writes a tool call as text.
+      markupSent = true;
+      return Response.json({model: body.model, choices: [{message: {role: 'assistant', content: '<tool_call>{"name":"read_file"}</tool_call>'}, finish_reason: 'stop'}]});
+    }
+    return Response.json({model: body.model, choices: [{message: {role: 'assistant', content: 'build.log:2 ERROR E42 disk full'}, finish_reason: 'stop'}]});
+  });
+  process.env.SIDEKICK_WORKER_ROUNDS = '3';
+  t.after(() => { delete process.env.SIDEKICK_WORKER_ROUNDS; });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log', 'build.log'], onlyRoute: 'nemotron'});
+  assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
+  assert.match(result.answer, /E42/);
+  const answerRounds = bodies.filter(b => b.tool_choice === 'none');
+  assert.ok(answerRounds.length >= 1);
+  assert.ok(answerRounds.every(b => Array.isArray(b.tools) && b.max_tokens > 1000));
+});
+test('the OpenCode worker runs standalone in a folder with only the authorized inputs and a deny-all config', async t => {
+  const fakeDir = path.join(root, 'fake-opencode');
+  await mkdir(fakeDir, {recursive: true});
+  const report = path.join(fakeDir, 'report.json');
+  // Fake CLI: records what it was given, then emits OpenCode-style JSON events.
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+const args=process.argv.slice(2);
+const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
+writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), cwd: process.cwd(), cfg}));
+const e=o=>console.log(JSON.stringify(o));
+e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',tokens:{input:10,output:2}}});
+e({type:'step_start'}); e({type:'text',part:{text:'build.log:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',tokens:{input:5,output:3}}});`);
+  const bin = path.join(fakeDir, 'fake.mjs');
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  await writeFile(path.join(root, 'secret-notes.txt'), 'do not send');
+  const worker = await freshWorker('opencode-cli');
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
+  assert.match(result.answer, /E42/);
+  const seen = JSON.parse(await (await import('node:fs/promises')).readFile(report, 'utf8'));
+  assert.ok(seen.args.includes('--standalone'), 'private server so our config applies');
+  assert.equal(seen.args[seen.args.indexOf('--agent') + 1], 'sidekick');
+  assert.deepEqual(seen.files.sort(), ['build.log', 'opencode.json'], 'only authorized inputs are copied');
+  assert.equal(seen.cfg.permission.bash, 'deny');
+  assert.equal(seen.cfg.permission.external_directory, 'deny');
+  assert.equal(seen.cfg.agent.sidekick.tools.bash, false);
+  assert.equal(seen.cfg.agent.sidekick.tools.execute, false);
+  assert.equal((await import('node:fs')).existsSync(seen.cwd), false, 'temporary folder removed');
+  assert.equal(result.attempts.at(-1).inputTokens, 15);
+});
+test('replayed tool-call messages carry string content, and tool_choice is omitted where unsupported', async t => {
+  const worker = await freshWorker('message-shape');
+  process.env.SIDEKICK_COHERE_FREE_KEY = 'synthetic-cohere';
+  t.after(() => { delete process.env.SIDEKICK_COHERE_FREE_KEY; });
+  const bodies = [];
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    bodies.push(body);
+    const last = body.messages.at(-1);
+    const message = last.role !== 'tool'
+      ? {role: 'assistant', content: null, tool_calls: [{id: 'c1', type: 'function', function: {name: 'read_file', arguments: JSON.stringify({file: 'build.log'})}}]}
+      : {role: 'assistant', content: 'build.log:2 ERROR E42 disk full'};
+    return Response.json({model: body.model, choices: [{message, finish_reason: 'stop'}]});
+  });
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'cohere-command'});
+  assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
+  const replayed = bodies.at(-1).messages.find(m => m.role === 'assistant' && m.tool_calls);
+  assert.equal(replayed.content, '');
+  assert.ok(bodies.every(b => !('tool_choice' in b)), 'Cohere rejects tool_choice');
+});
+test('reset clears a recorded cooldown such as a consent wait', async t => {
+  const worker = await freshWorker('reset-cooldown');
+  process.env.SIDEKICK_UNOROUTER_FREE_KEY = 'synthetic-uno';
+  t.after(() => { delete process.env.SIDEKICK_UNOROUTER_FREE_KEY; });
+  withFetch(t, async () => Response.json({error: {code: 'consent_required'}}, {status: 403}));
+  await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'uno-minimax'});
+  const before = (await worker.catalog()).find(r => r.id === 'uno-minimax').cooldownUntil;
+  assert.ok(before > Date.now() + 3600000);
+  await new Promise(r => setTimeout(r, 5));
+  await worker.resetCooldown('uno-minimax');
+  assert.equal((await worker.catalog()).find(r => r.id === 'uno-minimax').cooldownUntil, 0);
+  await assert.rejects(worker.resetCooldown('no-such-route'), /Unknown route/);
+});

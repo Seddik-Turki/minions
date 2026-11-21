@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn, execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {mkdtemp, writeFile, readFile, mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+// Synthetic keys stop the CLI from reading the developer's saved keys.
+const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia',
+  SIDEKICK_OPENROUTER_FREE_KEY: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0', FREELLMAPI_URL: '',
+  // Never read the developer's real .env or saved settings in tests.
+  SIDEKICK_ENV_FILE: path.join(tmpdir(), 'free-sidekick-no-such.env')};
+
+function rpc(child, message) {
+  return new Promise((resolve, reject) => {
+    let buffer = '';
+    const onData = chunk => {
+      buffer += chunk;
+      for (const line of buffer.split('\n')) {
+        try { const parsed = JSON.parse(line); if (parsed.id === message.id) { child.stdout.off('data', onData); resolve(parsed); } } catch {}
+      }
+    };
+    child.stdout.on('data', onData);
+    child.once('error', reject);
+    child.stdin.write(JSON.stringify(message) + '\n');
+  });
+}
+
+test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-'));
+  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
+    env: {...env, SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
+  child.stdout.setEncoding('utf8');
+  t.after(() => child.kill());
+  const init = await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+  assert.equal(init.result.serverInfo.name, 'free-sidekick');
+  const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
+  // Hosts resend tool definitions on every request: the default surface must stay small.
+  assert.deepEqual(list.result.tools.map(tool => tool.name), ['delegate', 'wait_many', 'follow_up', 'review_answer']);
+  assert.ok(JSON.stringify(list.result).length < 4000, 'lean tool list stays under ~1K tokens');
+  const delegate = list.result.tools.find(tool => tool.name === 'delegate');
+  assert.match(delegate.description, /Use instead of a native subagent/);
+  assert.match(delegate.description, /nemotron\(slow,source\)/);
+  assert.match(delegate.description, /groq\(fast,terminal\)/);
+  assert.doesNotMatch(delegate.description, /(^| )deepseek\(/, 'OVH disabled in this test');
+  // Hidden tools still answer when called by name.
+  const summary = await rpc(child, {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'capabilities', arguments: {view: 'summary'}}});
+  const report = JSON.parse(summary.result.content[0].text);
+  const nvidia = report.providers.find(p => p.provider === 'nvidia');
+  assert.equal(nvidia.models.find(m => m.id === 'nemotron').card.speed, 'slow');
+});
+
+test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
+  await mkdir(path.join(workspace, '.codex'));
+  await writeFile(path.join(workspace, '.codex', 'config.toml'), [
+    'model = "gpt-5"', '', '[mcp_servers.free-sidekick]', 'command = "C:\\\\gone\\\\pwsh.exe"', 'args = []',
+    '[mcp_servers.free-sidekick.env]', 'SIDEKICK_MEMORY = "x"', '', '[mcp_servers.other]', 'command = "other"', ''].join('\n'));
+  await writeFile(path.join(workspace, 'CLAUDE.md'), '# Project rules\n\nKeep this.\n');
+  await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({mcpServers: {other: {command: 'x'}}}));
+  for (let run = 0; run < 2; run++) execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--fallback', 'FreeOnly'], {env});
+  const mcp = JSON.parse(await readFile(path.join(workspace, '.mcp.json'), 'utf8'));
+  assert.equal(mcp.mcpServers.other.command, 'x');
+  assert.equal(mcp.mcpServers['free-sidekick'].command, 'node');
+  assert.deepEqual(mcp.mcpServers['free-sidekick'].args.slice(1), ['serve', '--workspace', workspace]);
+  const toml = await readFile(path.join(workspace, '.codex', 'config.toml'), 'utf8');
+  assert.equal(toml.match(/\[mcp_servers\.free-sidekick\]/g).length, 1);
+  assert.doesNotMatch(toml, /pwsh|SIDEKICK_MEMORY = "x"/);
+  assert.match(toml, /model = "gpt-5"/);
+  assert.match(toml, /\[mcp_servers\.other\]\ncommand = "other"/);
+  assert.match(toml, /command = "node"/);
+  const claude = await readFile(path.join(workspace, 'CLAUDE.md'), 'utf8');
+  assert.match(claude, /^# Project rules\n\nKeep this\./);
+  assert.equal(claude.match(/free-sidekick:start/g).length, 1);
+  assert.match(await readFile(path.join(workspace, '.agents', 'skills', 'free-sidekick', 'SKILL.md'), 'utf8'), /^---\s*\r?\nname: free-sidekick/);
+  assert.equal(await readFile(path.join(workspace, '.sidekick', 'fallback-policy'), 'utf8'), 'FreeOnly');
+});
+
+test('the generated model reference matches routes.json and providers.json', () => {
+  const generated = execFileSync(process.execPath, [bin, 'models'], {env, encoding: 'utf8'});
+  const committed = readFileSync(fileURLToPath(new URL('./skills/free-sidekick/MODELS.md', import.meta.url)), 'utf8');
+  assert.equal(committed.replace(/\r\n/g, '\n'), generated.replace(/\r\n/g, '\n'), 'run: node bin/free-sidekick.mjs models --write');
+});
+test('SIDEKICK_TOOLS=full exposes the complete tool set with long descriptions', async t => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-full-'));
+  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
+    env: {...env, SIDEKICK_TOOLS: 'full', SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
+  child.stdout.setEncoding('utf8');
+  t.after(() => child.kill());
+  await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+  const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
+  assert.equal(list.result.tools.length, 13);
+  assert.match(list.result.tools.find(tool => tool.name === 'delegate').description, /nemotron = Nemotron 3 Ultra 550B/);
+});
+test('lean delegate with background returns a worker ID immediately and results are compact', async t => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-bg-'));
+  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
+    env: {...env, SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
+  child.stdout.setEncoding('utf8');
+  t.after(() => child.kill());
+  await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+  const started = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'delegate', arguments: {task: 'Say hi', background: true, nativeFallback: false}}});
+  const job = JSON.parse(started.result.content[0].text);
+  assert.equal(job.status, 'running');
+  assert.ok(job.delegationId);
+  const waited = await rpc(child, {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'wait_many', arguments: {delegationIds: [job.delegationId], timeoutMs: 30000}}});
+  const [result] = JSON.parse(waited.result.content[0].text).workers;
+  assert.notEqual(result.status, 'running');
+});

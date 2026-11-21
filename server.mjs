@@ -1,17 +1,21 @@
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer} from './worker.mjs';
+import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter} from './discovery.mjs';
+import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
+let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const resources=[
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
-  {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'}
+  {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
+  {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
+  {uri:'skill://free-sidekick/REFERENCE.md',name:'Free sidekick reference: inputs, receipts, status codes',mimeType:'text/markdown'}
 ];
 const compact={type:'boolean',description:'Omit detailed attempts on success. Retrieve them later with wait on the same ID.'};
 const tools=[
-  {name:'delegate',description:'Use proactively for independent source-file summaries, terminal diagnosis and screenshot questions. The worker chooses a capable free model and retries other eligible providers. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
+  {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
     images:{type:'array',maxItems:3,items:{type:'string'},description:'Relative PNG or JPEG paths. Selects a vision model automatically.'}, terminalOutput:{type:'string',maxLength:250000,description:'Raw captured terminal output. For long runs pass a log path in files.'},
     publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
@@ -20,24 +24,57 @@ const tools=[
     proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
     editFile:{type:'string',description:'Optional single edit target for proposeEdit. Use a path listed in files. Other supplied files remain available for inspection.'},
     excludeModels:{type:'array',items:{type:'string'},description:'For a second opinion, exclude exact served.model IDs from earlier answers.'},
-    prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute:{type:'string',description:'Require an exact configured route ID or a discovered OpenRouter publisher/model:free ID with a direct key. Disables other routes and native fallback.'},nativeFallback:{type:'boolean',default:true}
+    prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute:{type:'string',description:'Require an exact configured route ID or a discovered OpenRouter publisher/model:free ID with a direct key. Disables other routes and native fallback.'},nativeFallback:{type:'boolean',default:true},confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
   },additionalProperties:false}},
   {name:'remember_capability',description:'Save a sourced model capability observation. Negative notes filter future matches. Positive notes cannot enable tools absent from the harness.',inputSchema:{type:'object',required:['model','capability','supported','source'],properties:{model:{type:'string'},capability:{type:'string'},supported:{type:'boolean'},source:{type:'string'}}}},
   {name:'capabilities',description:'For provider counts, configured models and known cooldowns, request the summary. Full view includes capability sources, reviews and observed tool usage. Ready to try means enabled with no known cooldown.',inputSchema:{type:'object',properties:{view:{type:'string',enum:['summary','full'],default:'full'}},additionalProperties:false}}
 ];
 const handle={type:'string',description:'ID returned by delegate or spawn'};
 tools.push(
+  {name:'list_workspace',description:'List immediate filenames and subdirectories locally, optionally filtering by a filename substring. Pass selected authorized paths to delegate in files. Returns at most 100 entries.',inputSchema:{type:'object',additionalProperties:false,properties:{directory:{type:'string',default:'.'},query:{type:'string',maxLength:200}}}},
+  {name:'discover_docs',description:'Find readable document paths in one public GitHub repository. All space-separated query terms must appear in the path. Pass returned commit URLs to delegate in publicDocs.',inputSchema:{type:'object',required:['repository'],additionalProperties:false,properties:{repository:{type:'string'},query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:10,default:3}}}},
   {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
-  {name:'session_usage',description:'Show worker token usage for this MCP process and the latest observed Groq tokens-per-minute and requests-per-day quota headers by model, with timestamps.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+  {name:'session_usage',description:'List active workers and their current routes, worker tokens for this MCP process, and the latest observed Groq daily request and per-minute token quotas by model.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
   {name:'review_answer',description:'Record an independently checked answer as accepted or incorrect. Identify its delegation and turn. A revised verdict replaces the earlier one in route scoring.',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{delegationId:handle,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}},
   {name:'spawn',description:'Start an independent free worker and return its ID immediately. Use for parallel work while the parent continues.',inputSchema:tools[0].inputSchema},
-  {name:'wait',description:'Get a worker result or progress. timeoutMs 0 polls the active provider and model plus completed route attempts.',inputSchema:{type:'object',required:['delegationId'],properties:{compact,delegationId:handle,timeoutMs:{type:'integer',minimum:0,maximum:60000}}}},
+  {name:'wait',description:'Get the latest result or progress. Pass turn to retrieve that exact retained result, including full attempts after a follow-up. timeoutMs 0 polls immediately.',inputSchema:{type:'object',required:['delegationId'],properties:{compact,delegationId:handle,turn:{type:'integer',minimum:1},timeoutMs:{type:'integer',minimum:0,maximum:60000}}}},
   {name:'wait_many',description:'Wait for any of up to eight parallel workers to finish. Returns every requested status in input order. Pass only still-running IDs on the next wait. timeoutMs 0 polls immediately.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{compact,delegationIds:{type:'array',items:handle,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000}}}},
-  {name:'follow_up',description:'Ask a related question within the original file and cost scope. The worker sees the previous answer and proposed edit. Defaults to an explanation. Set proposeEdit to request a replacement line this turn.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{delegationId:handle,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:tools[0].inputSchema.properties.proposeEdit}}},
+  {name:'follow_up',description:'Ask a related question within the original file and cost scope. The worker sees the previous answer and proposed edit. Defaults to an explanation. Set proposeEdit to request a replacement line this turn.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{delegationId:handle,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:tools[0].inputSchema.properties.proposeEdit,reuseModel:{type:'boolean',description:'Prefer the provider and model that answered the previous turn, including after failover. Original exact-route and cost restrictions still apply.'}}}},
   {name:'cancel',description:'Stop a worker by ID.',inputSchema:{type:'object',required:['delegationId'],properties:{delegationId:handle,turn:{type:'integer',minimum:1}}}}
 );
+// Hosts resend every tool definition on every model request, so the default surface is small:
+// four tools with short schemas (~1K tokens instead of ~4K). SIDEKICK_TOOLS=full exposes all 13.
+// Hidden tools still work when called by name.
+const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative paths the worker should read (logs, source).'};
+const id={type:'string'};
+const leanTools=[
+  {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
+    task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,
+    terminalOutput:{type:'string',maxLength:250000,description:'Short raw capture; save long output to a file and pass it in files.'},
+    images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
+    publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
+    background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
+    prefer:{type:'string',description:'Route ID to try first.'},
+    confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
+    proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
+    requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},
+  {name:'wait_many',description:'Results or status of background workers.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{
+    delegationIds:{type:'array',items:id,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000},compact:{type:'boolean',description:'false = full receipt.'}}}},
+  {name:'follow_up',description:'Ask a related question on the same inputs.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{
+    delegationId:id,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:{type:'boolean'}}}},
+  {name:'review_answer',description:'After checking an answer against source, record accepted or incorrect (tunes routing).',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{
+    delegationId:id,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}}
+];
+const lean=process.env.SIDEKICK_TOOLS!=='full';
 async function respond(msg){
   if(msg.id===undefined) return;
+  if(lean && msg.method==='tools/call' && msg.params?.arguments) {
+    const args=msg.params.arguments;
+    // Lean surface: compact receipts by default, and delegate+background stands in for spawn.
+    if(['delegate','wait_many','follow_up','spawn','wait'].includes(msg.params.name) && args.compact===undefined) args.compact=true;
+    if(msg.params.name==='delegate' && args.background) { delete args.background; msg.params.name='spawn'; }
+    else if(msg.params.name==='delegate') delete args.background;
+  }
   let result;
   switch(msg.method){
     case 'initialize': result={protocolVersion:['2025-11-25','2025-06-18','2025-03-26','2024-11-05'].includes(msg.params.protocolVersion)?msg.params.protocolVersion:'2025-06-18',instructions:'Use delegate for independent file, image and terminal investigations. Send narrow tasks and relative input paths. Use follow_up with the returned ID and turn for a related question. Inspect attempts for provider failures. capabilities exposes per-task completion history.',capabilities:{tools:{},resources:{}},serverInfo:{name:'free-sidekick',version:'0.2.0'}};break;
@@ -48,21 +85,40 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===msg.params?.uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
-        : await readFile(new URL('./skills/free-sidekick/SKILL.md',import.meta.url),'utf8');
+        : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
       break;
     }
-    case 'tools/list':result={tools};break;
+    case 'tools/list':{
+      if(lean){
+        const roster=await modelRoster({compact:true});
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Free subagent: a free open model reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
+      } else {
+        const roster=await modelRoster();
+        result={tools:tools.map(tool=>['delegate','spawn'].includes(tool.name)?{...tool,description:tool.description+' '+roster}:tool)};
+      }
+      break;
+    }
     case 'tools/call':{
       try{
         let value;
-        if(msg.params.name==='delegate') value=await jobs.delegate(msg.params.arguments);
+        if(msg.params.name==='delegate') {
+          const token=msg.params._meta?.progressToken;
+          let progress=0;
+          const notify=typeof token==='string' || Number.isInteger(token)
+            ? route=>notifySink({jsonrpc:'2.0',method:'notifications/progress',params:{
+                progressToken:token,progress:++progress,message:`Trying ${route.provider} / ${route.model}`}})
+            : undefined;
+          value=await jobs.delegate(msg.params.arguments,notify);
+        }
         else if(msg.params.name==='wait_many') value={workers:await Promise.all((await jobs.wait_many(msg.params.arguments)).map(applyFallbackPolicy))};
         else if(['spawn','follow_up','wait','cancel','session_usage'].includes(msg.params.name)) value=await jobs[msg.params.name](msg.params.arguments);
         else if(msg.params.name==='remember_capability') value=await remember(msg.params.arguments);
         else if(msg.params.name==='review_answer') value=await reviewAnswer(msg.params.arguments);
         else if(msg.params.name==='capabilities') value=await capabilityReport(msg.params.arguments);
         else if(msg.params.name==='discover_openrouter') value=await discoverOpenRouter();
+        else if(msg.params.name==='discover_docs') value=await discoverDocs(msg.params.arguments);
+        else if(msg.params.name==='list_workspace') value=await listWorkspace(msg.params.arguments);
         else throw Error('Unknown tool');
         result={content:[{type:'text',text:JSON.stringify(await applyFallbackPolicy(value))}]};
       }catch(e){result={isError:true,content:[{type:'text',text:e.message}]};}
@@ -76,7 +132,7 @@ async function runProbe(onlyRoute) {
   const code=randomUUID();
   const result=await delegate({task:'Read the terminal capture and return the verification code exactly.',
     terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute});
-  const verified=result.status==='completed' && result.answer.includes(code) && result.attempts.at(-1)?.tools.includes('read_file');
+  const verified=result.status==='completed' && result.answer.includes(code) && result.attempts.at(-1)?.tools.some(tool=>['read_file','read'].includes(tool));
   const review=result.status==='completed'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})
     : null;
@@ -95,9 +151,42 @@ if(process.argv[2]==='--probe-openrouter'){
 }else if(process.argv[2]==='--probe'){
   await runProbe(process.argv[3]);
 }else{
-  readline.createInterface({input:process.stdin,crlfDelay:Infinity}).on('line',async line=>{
-    try{const response=await respond(JSON.parse(line));if(response) console.log(JSON.stringify(response));}
-    catch{console.log(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}}));}
+  // stdout carries JSON-RPC only. Anything else printed there corrupts the host's stream,
+  // so route ordinary logging to stderr for the life of the server.
+  const send=message=>{ try { process.stdout.write(JSON.stringify(message)+'\n'); } catch {} };
+  console.log=console.info=console.debug=console.warn=(...args)=>process.stderr.write(args.map(String).join(' ')+'\n');
+  notifySink=send;
+  // A crash removes every sidekick tool from the host for the rest of its session.
+  // Log unexpected failures and keep serving.
+  process.on('uncaughtException',error=>process.stderr.write(`free-sidekick: unexpected error: ${error?.stack ?? error}\n`));
+  process.on('unhandledRejection',error=>process.stderr.write(`free-sidekick: unhandled rejection: ${error?.stack ?? error}\n`));
+  process.stdout.on('error',()=>process.exit(0)); // Host closed the pipe.
+  const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
+  let pending=0, closed=false;
+  input.on('line',async line=>{
+    if(!line.trim()) return;
+    let msg;
+    try { msg=JSON.parse(line); }
+    catch { return send({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}); }
+    pending++;
+    try {
+      const response=await respond(msg);
+      if(response) send(response);
+    } catch(error) {
+      // Always answer with the request's id, or the host waits until its own timeout.
+      if(msg?.id!==undefined) send({jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Internal error: '+(error?.message ?? String(error))}});
+    } finally {
+      pending--;
+      if(closed && !pending) process.exit(0);
+    }
+  });
+  input.on('close',()=>{
+    // Input ended: answer requests already received, then exit so no orphan
+    // process keeps spending free quota. Background workers nobody can wait on stop now.
+    closed=true;
+    if(!pending) { jobs.cancelAll(); setTimeout(()=>process.exit(0),500).unref(); return; }
+    setTimeout(()=>{ jobs.cancelAll(); setTimeout(()=>process.exit(0),1000).unref(); },
+      Number(process.env.SIDEKICK_CLOSE_GRACE_MS)||120000).unref();
   });
 }
 

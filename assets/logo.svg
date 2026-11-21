@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Side-Kicks: a small helper robot holding a magnifying glass over a scroll of logs</title>
+  <!-- Original artwork: a round teal helper bot reading logs. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fc1a8"/>
+      <stop offset="1" stop-color="#1f8f7b"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="#14213d"/>
+  <!-- scroll of log lines -->
+  <g transform="translate(40 150) rotate(-8)">
+    <rect width="104" height="70" rx="8" fill="#f4f1e8"/>
+    <rect x="12" y="14" width="64" height="6" rx="3" fill="#b9b4a6"/>
+    <rect x="12" y="28" width="78" height="6" rx="3" fill="#b9b4a6"/>
+    <rect x="12" y="42" width="52" height="6" rx="3" fill="#e4572e"/>
+    <rect x="12" y="56" width="70" height="6" rx="3" fill="#b9b4a6"/>
+  </g>
+  <!-- antenna -->
+  <line x1="150" y1="44" x2="150" y2="66" stroke="#9fe7d8" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="150" cy="40" r="9" fill="#ffd166"/>
+  <!-- head/body: rounded square, not a capsule -->
+  <rect x="96" y="64" width="108" height="96" rx="30" fill="url(#body)"/>
+  <!-- visor with two eyes -->
+  <rect x="110" y="86" width="80" height="40" rx="18" fill="#0d1b2a"/>
+  <circle cx="134" cy="106" r="8" fill="#9fe7d8"/>
+  <circle cx="166" cy="106" r="8" fill="#9fe7d8"/>
+  <circle cx="137" cy="103" r="2.5" fill="#ffffff"/>
+  <circle cx="169" cy="103" r="2.5" fill="#ffffff"/>
+  <!-- smile -->
+  <path d="M136 138 Q150 148 164 138" fill="none" stroke="#0d1b2a" stroke-width="5" stroke-linecap="round"/>
+  <!-- arm holding a magnifier over the scroll -->
+  <path d="M100 134 Q78 146 80 168" fill="none" stroke="#1f8f7b" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="84" cy="182" r="20" fill="#ffffff" fill-opacity="0.25" stroke="#ffd166" stroke-width="7"/>
+  <line x1="98" y1="196" x2="112" y2="212" stroke="#ffd166" stroke-width="8" stroke-linecap="round"/>
+  <!-- feet -->
+  <rect x="116" y="158" width="22" height="16" rx="7" fill="#1f8f7b"/>
+  <rect x="162" y="158" width="22" height="16" rx="7" fill="#1f8f7b"/>
+</svg>

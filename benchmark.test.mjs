@@ -28,7 +28,7 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
   assert.equal(completed.calls.length,1);
   assert.equal(failed.status,'failed');
   assert.equal(failed.answer,null);
-  assert.deepEqual(report.workerUsage,{observedTurns:1,reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
+  assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
 });
 
 test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
@@ -51,13 +51,14 @@ test('benchmark totals count attempts once across polls, replays and follow-ups'
   exchange('wait',{...handle,status:'completed',attempts:[...first.attempts,{inputTokens:5,outputTokens:2,usageComplete:true}]});
   exchange('follow_up',{...handle,turn:2,status:'cancelled',attempts:[{inputTokens:4,outputTokens:1,usageComplete:false}]});
   exchange('delegate',{delegationId:'compact-only',turn:1,status:'completed',attemptCount:1});
+  exchange('wait_many',{workers:[first,{delegationId:'exhausted',turn:1,status:'native_fallback',attempts:[]}]});
   exchange('delegate',{});
   events.push({type:'result',subtype:'success'});
   await writeFile(file,events.map(event=>JSON.stringify(event)).join('\n'));
   const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
   assert.deepEqual(report.results[0].calls.at(-1).workerReceipts[0].proposedEdit,proposedEdit);
-  assert.deepEqual(report.workerUsage,{observedTurns:3,reportedInputTokens:17,reportedOutputTokens:6,turnsWithIncompleteUsage:2,unmatchedCalls:1});
+  assert.deepEqual(report.workerUsage,{observedTurns:4,outcomes:{completed:2,cancelled:1,native_fallback:1},reportedInputTokens:17,reportedOutputTokens:6,turnsWithIncompleteUsage:2,unmatchedCalls:1});
 });
 
 test('partial Codex report recovers compact receipts only for matching finished worker turns',async t=>{
@@ -75,5 +76,5 @@ test('partial Codex report recovers compact receipts only for matching finished 
   assert.equal(report.results[0].status,'incomplete');
   assert.equal(report.results[0].answer,null);
   assert.equal(report.results[0].inputTokens,null);
-  assert.deepEqual(report.workerUsage,{observedTurns:1,reportedInputTokens:13,reportedOutputTokens:7,turnsWithIncompleteUsage:0,unmatchedCalls:1});
+  assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:13,reportedOutputTokens:7,turnsWithIncompleteUsage:0,unmatchedCalls:1});
 });

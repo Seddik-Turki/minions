@@ -1,6 +1,7 @@
 [
   {
     "id": "deepseek",
+    "transport": "direct-or-gateway",
     "profile": "sidekick-ovh-ds",
     "platform": "ovh",
     "model": "DeepSeek-V4.1-Flash-1017",
@@ -13,7 +14,13 @@
     "source": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/deepseek-v4-1-flash-1017/",
     "fits": [
       "source"
-    ]
+    ],
+    "card": {
+      "name": "DeepSeek V4.1 Flash",
+      "summary": "Strong code reading and cross-file reasoning.",
+      "cautions": "Opt-in keyless route; OVH allows very few anonymous requests.",
+      "speed": "medium"
+    }
   },
   {
     "id": "cohere",
@@ -30,24 +37,60 @@
     "source": "https://openrouter.ai/cohere/north-mini-code:free/pricing",
     "fits": [
       "source"
-    ]
+    ],
+    "card": {
+      "name": "Cohere North Mini Code",
+      "summary": "Small code model.",
+      "cautions": "OpenRouter often lists no serving endpoint; shares 50 free requests/day.",
+      "speed": "fast"
+    }
   },
   {
-    "tier": "anonymous",
-    "platform": "ovh",
     "id": "qwen",
-    "source": "https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/qwen-3-6-27b/",
+    "transport": "direct-or-gateway",
     "profile": "sidekick-ovh-qwen",
+    "platform": "ovh",
+    "model": "Qwen3.6-27B",
+    "tier": "anonymous",
     "capabilities": [
       "text",
       "code",
       "tools",
       "vision"
     ],
-    "model": "Qwen3.6-27B",
+    "source": "https://www.ovhcloud.com/en-gb/public-cloud/ai-endpoints/catalog/qwen-3-6-27b/",
     "fits": [
       "image"
-    ]
+    ],
+    "card": {
+      "name": "Qwen 3.6 27B",
+      "summary": "Screenshots plus code.",
+      "cautions": "Opt-in keyless route; OVH allows very few anonymous requests.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "ovh-gptoss",
+    "transport": "direct-or-gateway",
+    "profile": "sidekick-ovh-gptoss",
+    "platform": "ovh",
+    "model": "gpt-oss-120b",
+    "tier": "anonymous",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "source": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
+    "fits": [
+      "terminal"
+    ],
+    "card": {
+      "name": "GPT-OSS 120B (OVH)",
+      "summary": "Log and terminal triage.",
+      "cautions": "Opt-in keyless route; OVH allows very few anonymous requests.",
+      "speed": "medium"
+    }
   },
   {
     "id": "nemotron",
@@ -64,7 +107,13 @@
     "fits": [
       "source"
     ],
-    "source": "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b"
+    "source": "https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b",
+    "card": {
+      "name": "Nemotron 3 Ultra 550B",
+      "summary": "Largest free worker; most reliable tool use and edits in pilots.",
+      "cautions": "Slower; needs a free NVIDIA Build key.",
+      "speed": "slow"
+    }
   },
   {
     "id": "groq",
@@ -81,7 +130,13 @@
     "fits": [
       "terminal"
     ],
-    "source": "https://console.groq.com/docs/model/openai/gpt-oss-120b"
+    "source": "https://console.groq.com/docs/model/openai/gpt-oss-120b",
+    "card": {
+      "name": "GPT-OSS 120B (Groq)",
+      "summary": "Fastest worker; best for big logs and terminal output.",
+      "cautions": "8k tokens/min; once misquoted a timestamp, so check sourceLines.",
+      "speed": "fast"
+    }
   },
   {
     "id": "groq-vision",
@@ -99,7 +154,13 @@
     "fits": [
       "image"
     ],
-    "source": "https://console.groq.com/docs/vision"
+    "source": "https://console.groq.com/docs/vision",
+    "card": {
+      "name": "Qwen 3.8 27B (Groq)",
+      "summary": "Fast screenshot and UI questions.",
+      "cautions": "8k tokens/min.",
+      "speed": "fast"
+    }
   },
   {
     "id": "flint",
@@ -108,8 +169,17 @@
     "platform": "openrouter",
     "model": "recursive/flint-v1.0:free",
     "tier": "free-model",
-    "capabilities": ["text", "tools"],
-    "source": "https://openrouter.ai/recursive/flint-v1.0:free"
+    "capabilities": [
+      "text",
+      "tools"
+    ],
+    "source": "https://openrouter.ai/recursive/flint-v1.0:free",
+    "card": {
+      "name": "Recursive Flint",
+      "summary": "General text worker.",
+      "cautions": "Shares OpenRouter’s 50 free requests/day. Verified with tools on 2026-11-21.",
+      "speed": "medium"
+    }
   },
   {
     "id": "laguna",
@@ -118,8 +188,362 @@
     "transport": "direct",
     "model": "poolside/laguna-xs-2.1",
     "tier": "free-account",
-    "capabilities": ["text", "code", "tools"],
-    "fits": ["source"],
-    "source": "https://build.nvidia.com/poolside/laguna-xs-2.1"
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://build.nvidia.com/poolside/laguna-xs-2.1",
+    "card": {
+      "name": "Poolside Laguna XS 2.1",
+      "summary": "Fast coding model; good one-line edit proposals.",
+      "cautions": "Contradicted itself once; get a second opinion on numbers.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "gemini-flash",
+    "profile": "sidekick-gemini-flash",
+    "platform": "gemini",
+    "transport": "direct",
+    "model": "gemini-3.5-flash",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools",
+      "vision"
+    ],
+    "fits": [
+      "source",
+      "image"
+    ],
+    "source": "https://aistudio.google.com/docs/pricing",
+    "card": {
+      "name": "Gemini 3.5 Flash",
+      "summary": "Strong all-rounder with long context; reads code, logs and screenshots.",
+      "cautions": "Free tier trains on inputs and is often overloaded (503s, 30-45 s replies); 3.6-3.8 Flash were unavailable on 2026-11-21.",
+      "speed": "slow"
+    }
+  },
+  {
+    "id": "gemini-lite",
+    "profile": "sidekick-gemini-lite",
+    "platform": "gemini",
+    "transport": "direct",
+    "model": "gemini-3.5-flash-lite",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools",
+      "vision"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://aistudio.google.com/docs/pricing",
+    "card": {
+      "name": "Gemini 3.5 Flash-Lite",
+      "summary": "Cheapest Gemini quota; quick log and terminal triage.",
+      "cautions": "Free tier trains on inputs. Verified with tools on 2026-11-21 (1.4 s); capacity varies.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "glm-flash",
+    "profile": "sidekick-zai-glm-flash",
+    "platform": "zai",
+    "transport": "direct",
+    "model": "glm-4.7-flash",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://docs.z.ai/guides/overview/pricing",
+    "card": {
+      "name": "GLM-4.7 Flash",
+      "summary": "Agentic coding model priced at $0.",
+      "cautions": "Often overloaded on the free pool (code 1305). glm-45-flash is the fallback.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "glm-vision",
+    "profile": "sidekick-zai-glm-vision",
+    "platform": "zai",
+    "transport": "direct",
+    "model": "glm-4.6v-flash",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "tools",
+      "vision"
+    ],
+    "fits": [
+      "image"
+    ],
+    "source": "https://docs.z.ai/guides/overview/pricing",
+    "card": {
+      "name": "GLM-4.6V Flash",
+      "summary": "Free vision model for screenshots and UI.",
+      "cautions": "Often overloaded on the free pool (code 1305).",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "cf-gptoss",
+    "profile": "sidekick-cf-gptoss",
+    "platform": "cloudflare",
+    "transport": "direct",
+    "model": "@cf/openai/gpt-oss-120b",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "card": {
+      "name": "GPT-OSS 120B (Cloudflare)",
+      "summary": "Daily free allowance beside Groq for logs and terminal output.",
+      "cautions": "Shares 10K Neurons/day across Cloudflare models. Verified with tools 2026-11-21.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "uno-gptoss",
+    "profile": "sidekick-uno-gptoss",
+    "platform": "unorouter",
+    "transport": "direct",
+    "model": "gpt-oss-120b:free",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://unorouter.com",
+    "card": {
+      "name": "GPT-OSS 120B (UnoRouter)",
+      "summary": "Fast log and terminal triage; spare quota beside Groq.",
+      "cautions": "Shares UnoRouter’s 50 free calls/day.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "uno-minimax",
+    "profile": "sidekick-uno-minimax",
+    "platform": "unorouter",
+    "transport": "direct",
+    "model": "minimax-m3.1-flash:free",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "source": "https://unorouter.com",
+    "card": {
+      "name": "MiniMax M3.1 Flash (UnoRouter)",
+      "summary": "Extra general-purpose fallback.",
+      "cautions": "Slow on the free pool (about 45 s per request); shares 50 calls/day.",
+      "speed": "slow"
+    }
+  },
+  {
+    "id": "oc-deepseek",
+    "profile": "sidekick-oc-deepseek",
+    "platform": "opencode",
+    "transport": "cli",
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://opencode.ai/docs/zen",
+    "card": {
+      "name": "DeepSeek V4.1 Flash (OpenCode)",
+      "summary": "Strong code reading and cross-file reasoning; no key needed.",
+      "cautions": "Runs the OpenCode CLI locked down in a temp folder (about 15 s start-up). Free model may log or train on inputs.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "oc-nemotron",
+    "profile": "sidekick-oc-nemotron",
+    "platform": "opencode",
+    "transport": "cli",
+    "model": "opencode/nemotron-3.5-lightning-free",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://opencode.ai/docs/zen",
+    "card": {
+      "name": "Nemotron 3.5 Lightning (OpenCode)",
+      "summary": "Fast general worker through OpenCode; no key needed.",
+      "cautions": "OpenCode CLI start-up adds about 15 s. Not yet probed.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "codestral",
+    "profile": "sidekick-mistral-codestral",
+    "platform": "mistral",
+    "transport": "direct",
+    "model": "codestral-latest",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://docs.mistral.ai/getting-started/models/",
+    "card": {
+      "name": "Codestral (Mistral)",
+      "summary": "Dedicated coding model; fast (~0.3 s) code reading and one-line fixes.",
+      "cautions": "Free plan trains on inputs; tight per-minute limit.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "cerebras-gptoss",
+    "profile": "sidekick-cerebras-gptoss",
+    "platform": "cerebras",
+    "transport": "direct",
+    "model": "gpt-oss-120b",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "terminal"
+    ],
+    "source": "https://inference-docs.cerebras.ai/models/overview",
+    "card": {
+      "name": "GPT-OSS 120B (Cerebras)",
+      "summary": "Very fast inference; big logs and terminal output.",
+      "cautions": "5 requests/min, 2,400/day, 1M tokens/day.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "cerebras-qwen",
+    "profile": "sidekick-cerebras-qwen",
+    "platform": "cerebras",
+    "transport": "direct",
+    "model": "qwen-3.8-27b",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://inference-docs.cerebras.ai/models/overview",
+    "card": {
+      "name": "Qwen 3.8 27B (Cerebras)",
+      "summary": "Very fast code reading.",
+      "cautions": "5 requests/min shared per model; 1M tokens/day.",
+      "speed": "fast"
+    }
+  },
+  {
+    "id": "glm-45-flash",
+    "profile": "sidekick-zai-glm45",
+    "platform": "zai",
+    "transport": "direct",
+    "model": "glm-4.5-flash",
+    "tier": "free-model",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://docs.z.ai/guides/overview/pricing",
+    "card": {
+      "name": "GLM-4.5 Flash (Z.ai)",
+      "summary": "Free agentic model; verified with tools.",
+      "cautions": "Rate limits unpublished; about 4 s per call.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "cf-glm",
+    "profile": "sidekick-cf-glm",
+    "platform": "cloudflare",
+    "transport": "direct",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "tier": "free-account",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "fits": [
+      "source"
+    ],
+    "source": "https://developers.cloudflare.com/workers-ai/models/",
+    "card": {
+      "name": "GLM-4.7 Flash (Cloudflare)",
+      "summary": "Agentic coding model on the daily free allowance.",
+      "cautions": "Shares 10K Neurons/day; about 5 s per call.",
+      "speed": "medium"
+    }
+  },
+  {
+    "id": "cohere-command",
+    "profile": "sidekick-cohere-command",
+    "platform": "cohere-direct",
+    "transport": "direct",
+    "model": "command-a-plus-05-2026",
+    "tier": "trial",
+    "capabilities": [
+      "text",
+      "code",
+      "tools"
+    ],
+    "source": "https://docs.cohere.com/docs/models",
+    "card": {
+      "name": "Command A Plus (Cohere)",
+      "summary": "Strong reasoning and long documents.",
+      "cautions": "Trial key: 1,000 calls/month total, no commercial use. Use sparingly.",
+      "speed": "medium"
+    }
   }
 ]

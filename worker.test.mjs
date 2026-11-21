@@ -4,13 +4,50 @@ import http from 'node:http';
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 const dir=await mkdtemp(path.join(tmpdir(),'free-sidekick-'));
+// Tests stub direct providers; keep the anonymous OVH route out of ranking.
+process.env.SIDEKICK_OVH_ANONYMOUS='0';
+// A real OpenCode install must not be used by tests.
+process.env.SIDEKICK_OPENCODE_CLI='0';
+test('MCP reports route changes before the final answer only when the caller requests progress',async()=>{
+  const mock=path.join(dir,'progress-provider.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,options)=>{
+    if(url.includes('api.groq.com')) return Response.json({}, {status:429});
+    const {model}=JSON.parse(options.body);
+    return Response.json({model,choices:[{message:{role:'assistant',content:'done'}}]});
+  };`);
+  const request={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',
+    arguments:{task:'Reply done',prefer:'groq',nativeFallback:false}}};
+  function exchange(token) {
+    const params={...request.params,_meta:{progressToken:token}};
+    const input=JSON.stringify({...request,params})+'\n';
+    const output=execFileSync(process.execPath,['--import',pathToFileURL(mock).href,fileURLToPath(new URL('./server.mjs',import.meta.url))],{
+      input,encoding:'utf8',env:{...process.env,SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'progress-'+String(token)),
+        SIDEKICK_ROUTES:'',SIDEKICK_GROQ_FREE_KEY:'fixture',SIDEKICK_NVIDIA_FREE_KEY:'fixture',SIDEKICK_OPENROUTER_FREE_KEY:''}
+    });
+    return output.trim().split('\n').map(line=>JSON.parse(line));
+  }
+  const events=exchange(0);
+  assert.deepEqual(events.slice(0,-1).map(e=>[e.method,e.params.progressToken,e.params.progress]),[
+    ['notifications/progress',0,1],['notifications/progress',0,2]]);
+  assert.match(events[0].params.message,/groq/);
+  assert.match(events[1].params.message,/nvidia/);
+  assert.equal(JSON.parse(events.at(-1).result.content[0].text).served.provider,'nvidia');
+  assert.equal(exchange(undefined).length,1);
+});
 // This fixture exercises only its private gateway, regardless of the calling shell.
 delete process.env.SIDEKICK_GROQ_FREE_KEY;
 delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
 delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 Object.assign(process.env,{SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'events'),SIDEKICK_ROUTES:'deepseek,cohere'});
-const {delegate,catalog,routes,remember}=await import('./worker.mjs');
+const {delegate,catalog,routes,remember,listWorkspace}=await import('./worker.mjs');
+test('workspace discovery returns eligible names and enforces the snapshot boundary',async()=>{
+  for(const name of ['sample-visible.js','.sample-private','sample-private.key','secret.sample']) await writeFile(path.join(dir,name),'fixture');
+  assert.deepEqual(await listWorkspace({query:'SAMPLE'}),{entries:[{path:'sample-visible.js',type:'file'}],truncated:false});
+  await assert.rejects(listWorkspace({directory:'..'}),/outside permitted source scope/);
+});
 await writeFile(path.join(dir,'units.cjs'),'module.exports = 12345;');
 test('429 falls through to a tool-using free worker, records its evidence and honors free-only fallback',async t=>{
   let paid=false, calls=0;
