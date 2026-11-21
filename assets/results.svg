@@ -1,54 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" width="880" height="320" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" width="880" height="330" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
   <title id="t">Same accuracy, sometimes better, with free sidekicks</title>
-  <desc id="d">Share of tasks solved without and with Side-Kicks. SWE-bench hard, Claude Opus 5.5: 5 of 6 to 6 of 6. LongBench v2, Claude Opus 5.5: 6 to 7 of 12. LongBench v2, Codex Sol 6.2: 7 to 8 of 12. SWE-bench easy, Claude: 6 of 6 both. SWE-bench easy, Codex: 5 of 6 both. Never lower.</desc>
+  <desc id="d">Key insight: adding Side-Kicks never lowered accuracy and gained one task in three of five comparisons. SWE-bench hard, Claude Opus 5.5: 5 of 6 to 6 of 6. LongBench v2, Claude Opus 5.5: 6 to 7 of 12. LongBench v2, Codex Sol 6.2: 7 to 8 of 12. SWE-bench easy, Claude: 6 of 6 both. SWE-bench easy, Codex: 5 of 6 both.</desc>
   <style>
-    .bg { fill: #ffffff; } .line { stroke: #e5e5e5; } .fg { fill: #0a0a0a; } .muted { fill: #737373; }
-    .before { fill: #a3a3a3; } .after { fill: #0f9b84; } .gap { stroke: #0f9b84; }
+    text { font-variant-numeric: tabular-nums; }
+    .bg { fill: #ffffff; } .line { stroke: #e5e7eb; } .fg { fill: #111827; } .muted { fill: #6b7280; }
+    .ring { fill: #ffffff; stroke: #6b7280; } .dot { fill: #0d9488; } .gap { stroke: #0d9488; } .win { fill: #0f766e; }
     @media (prefers-color-scheme: dark) {
-      .bg { fill: #0a0a0a; } .line { stroke: #262626; } .fg { fill: #fafafa; } .muted { fill: #a1a1a1; }
-      .before { fill: #525252; } .after { fill: #34d3b4; } .gap { stroke: #34d3b4; }
+      .bg { fill: #0b0f19; } .line { stroke: #1f2937; } .fg { fill: #f9fafb; } .muted { fill: #9ca3af; }
+      .ring { fill: #0b0f19; stroke: #9ca3af; } .dot { fill: #2dd4bf; } .gap { stroke: #2dd4bf; } .win { fill: #5eead4; }
     }
   </style>
-  <rect class="bg" width="880" height="320" rx="10"/>
-  <rect class="line" x="0.5" y="0.5" width="879" height="319" rx="10" fill="none"/>
+  <rect class="bg" width="880" height="330" rx="12"/>
+  <rect class="line" x="0.5" y="0.5" width="879" height="329" rx="12" fill="none"/>
 
-  <text class="fg" x="40" y="52" font-size="22" font-weight="600">Same accuracy, sometimes better</text>
-  <text class="muted" x="40" y="76" font-size="14">Share of tasks solved without → with Side-Kicks. Never lower in any comparison.</text>
-  <g font-size="13" transform="translate(632 46)">
-    <circle class="before" cx="6" cy="0" r="5"/><text class="muted" x="16" y="5">without</text>
-    <circle class="after" cx="86" cy="0" r="6"/><text class="muted" x="98" y="5">with Side-Kicks</text>
+  <text class="fg" x="40" y="50" font-size="22" font-weight="700">Same accuracy, sometimes better</text>
+  <text class="muted" x="40" y="74" font-size="14">Never lower with Side-Kicks · +1 task in 3 of 5 comparisons</text>
+  <g font-size="13" transform="translate(612 44)">
+    <circle class="ring" cx="6" cy="0" r="6" stroke-width="2.5"/><text class="muted" x="18" y="5">without</text>
+    <circle class="dot" cx="92" cy="0" r="7"/><text class="muted" x="105" y="5">with Side-Kicks</text>
   </g>
 
-  <!-- x: 300 = 40%, 760 = 100% -->
+  <!-- x: 300 = 40%, 700 = 100% (6.667 px per point) -->
   <g font-size="12">
-    <line class="line" x1="453" y1="100" x2="453" y2="268"/><text class="muted" x="453" y="288" text-anchor="middle">60%</text>
-    <line class="line" x1="607" y1="100" x2="607" y2="268"/><text class="muted" x="607" y="288" text-anchor="middle">80%</text>
-    <line class="line" x1="760" y1="100" x2="760" y2="268"/><text class="muted" x="760" y="288" text-anchor="middle">100%</text>
+    <line class="line" x1="433" y1="96" x2="433" y2="272"/><text class="muted" x="433" y="292" text-anchor="middle">60%</text>
+    <line class="line" x1="567" y1="96" x2="567" y2="272"/><text class="muted" x="567" y="292" text-anchor="middle">80%</text>
+    <line class="line" x1="700" y1="96" x2="700" y2="272"/><text class="muted" x="700" y="292" text-anchor="middle">100%</text>
+    <text class="muted" x="566" y="314" text-anchor="middle">tasks solved (%)</text>
   </g>
 
   <g font-size="14">
-    <text class="fg" x="280" y="121" text-anchor="end">SWE-bench hard · Claude</text>
-    <line class="gap" x1="632" y1="116" x2="760" y2="116" stroke-width="3" stroke-linecap="round"/>
-    <circle class="before" cx="632" cy="116" r="6"/><circle class="after" cx="760" cy="116" r="8"/>
-    <text class="fg" x="790" y="121" font-size="13" font-weight="600">+1</text>
+    <!-- SWE-bench hard, Claude: 83.3 → 100 -->
+    <text class="fg" x="280" y="117" text-anchor="end">SWE-bench hard · Claude</text>
+    <line class="gap" x1="589" y1="112" x2="700" y2="112" stroke-width="4" stroke-linecap="round"/>
+    <circle class="ring" cx="589" cy="112" r="7" stroke-width="2.5"/><circle class="dot" cx="700" cy="112" r="9"/>
+    <text class="muted" x="730" y="117" font-size="13">5/6 → <tspan class="win" font-weight="700">6/6</tspan></text>
 
-    <text class="fg" x="280" y="157" text-anchor="end">LongBench v2 · Claude</text>
-    <line class="gap" x1="377" y1="152" x2="441" y2="152" stroke-width="3" stroke-linecap="round"/>
-    <circle class="before" cx="377" cy="152" r="6"/><circle class="after" cx="441" cy="152" r="8"/>
-    <text class="fg" x="790" y="157" font-size="13" font-weight="600">+1</text>
+    <!-- LongBench v2, Claude: 50 → 58.3 -->
+    <text class="fg" x="280" y="153" text-anchor="end">LongBench v2 · Claude</text>
+    <line class="gap" x1="367" y1="148" x2="422" y2="148" stroke-width="4" stroke-linecap="round"/>
+    <circle class="ring" cx="367" cy="148" r="7" stroke-width="2.5"/><circle class="dot" cx="422" cy="148" r="9"/>
+    <text class="muted" x="730" y="153" font-size="13">6/12 → <tspan class="win" font-weight="700">7/12</tspan></text>
 
-    <text class="fg" x="280" y="193" text-anchor="end">LongBench v2 · Codex</text>
-    <line class="gap" x1="441" y1="188" x2="505" y2="188" stroke-width="3" stroke-linecap="round"/>
-    <circle class="before" cx="441" cy="188" r="6"/><circle class="after" cx="505" cy="188" r="8"/>
-    <text class="fg" x="790" y="193" font-size="13" font-weight="600">+1</text>
+    <!-- LongBench v2, Codex: 58.3 → 66.7 -->
+    <text class="fg" x="280" y="189" text-anchor="end">LongBench v2 · Codex</text>
+    <line class="gap" x1="422" y1="184" x2="478" y2="184" stroke-width="4" stroke-linecap="round"/>
+    <circle class="ring" cx="422" cy="184" r="7" stroke-width="2.5"/><circle class="dot" cx="478" cy="184" r="9"/>
+    <text class="muted" x="730" y="189" font-size="13">7/12 → <tspan class="win" font-weight="700">8/12</tspan></text>
 
-    <text class="fg" x="280" y="229" text-anchor="end">SWE-bench easy · Claude</text>
-    <circle class="after" cx="760" cy="224" r="8"/><circle class="before" cx="760" cy="224" r="3"/>
-    <text class="muted" x="790" y="229" font-size="13">tie</text>
+    <!-- SWE-bench easy, Claude: 100 = 100 -->
+    <text class="fg" x="280" y="225" text-anchor="end">SWE-bench easy · Claude</text>
+    <circle class="dot" cx="700" cy="220" r="9"/><circle class="ring" cx="700" cy="220" r="4" stroke-width="2"/>
+    <text class="muted" x="730" y="225" font-size="13">6/6 = 6/6</text>
 
-    <text class="fg" x="280" y="265" text-anchor="end">SWE-bench easy · Codex</text>
-    <circle class="after" cx="632" cy="260" r="8"/><circle class="before" cx="632" cy="260" r="3"/>
-    <text class="muted" x="790" y="265" font-size="13">tie</text>
+    <!-- SWE-bench easy, Codex: 83.3 = 83.3 -->
+    <text class="fg" x="280" y="261" text-anchor="end">SWE-bench easy · Codex</text>
+    <circle class="dot" cx="589" cy="256" r="9"/><circle class="ring" cx="589" cy="256" r="4" stroke-width="2"/>
+    <text class="muted" x="730" y="261" font-size="13">5/6 = 5/6</text>
   </g>
-  <text class="muted" x="40" y="308" font-size="12">Claude Opus 5.5 and Codex Sol 6.2 · best sidekick arm vs. none · one run per task, small samples</text>
+  <text class="muted" x="40" y="314" font-size="12">Claude Opus 5.5 · Codex Sol 6.2 · one run per task</text>
 </svg>

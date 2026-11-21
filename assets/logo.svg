@@ -1,126 +1,99 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
-  <title id="t">Side-Kicks app icon: Kick, a cheerful yellow helper with arms raised, teal neckerchief and tool belt</title>
-  <!-- Original character artwork for Side-Kicks. -->
+  <title id="t">Side-Kicks app icon: Kick, a cheerful yellow helper waving both arms, wearing a teal neckerchief</title>
+  <!-- Original character artwork for Side-Kicks.
+       Palette tokens: tile #312e81/#1e1b4b, yellow #ffd23f, yellow-shade #f0a500, teal #14b8a6, ink #1f1a3a, white #ffffff.
+       One outline weight (10) for the silhouette, 6 for inner details; cel shading (one shade + one highlight). -->
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0.6" y2="1">
-      <stop offset="0" stop-color="#3b3a8f"/>
-      <stop offset="1" stop-color="#14123d"/>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3730a3"/>
+      <stop offset="1" stop-color="#1e1b4b"/>
     </linearGradient>
-    <radialGradient id="body" cx="38%" cy="28%" r="80%">
-      <stop offset="0" stop-color="#fff3a3"/>
-      <stop offset="0.35" stop-color="#ffd93d"/>
-      <stop offset="0.8" stop-color="#f5b30b"/>
-      <stop offset="1" stop-color="#d98e04"/>
-    </radialGradient>
-    <linearGradient id="arm" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffe066"/>
-      <stop offset="1" stop-color="#f2ad0a"/>
-    </linearGradient>
-    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2dd4bf"/>
-      <stop offset="1" stop-color="#0f9488"/>
-    </linearGradient>
-    <radialGradient id="iris" cx="45%" cy="40%" r="60%">
-      <stop offset="0" stop-color="#4f7cff"/>
-      <stop offset="1" stop-color="#1e2a78"/>
-    </radialGradient>
-    <radialGradient id="spark" cx="50%" cy="45%" r="55%">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#7dd3fc"/>
-    </radialGradient>
     <clipPath id="clip"><rect width="512" height="512" rx="112"/></clipPath>
     <clipPath id="bodyClip">
-      <path d="M256 92 C 352 92 392 178 392 270 C 392 372 336 440 256 440 C 176 440 120 372 120 270 C 120 178 160 92 256 92 Z"/>
+      <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z"/>
     </clipPath>
   </defs>
 
   <g clip-path="url(#clip)">
     <rect width="512" height="512" fill="url(#tile)"/>
-    <!-- soft light behind the character -->
-    <circle cx="256" cy="250" r="190" fill="#6d6af0" opacity="0.18"/>
-    <!-- sparkles -->
-    <g fill="#ffe066">
-      <path d="M80 112 l6 15 l15 6 l-15 6 l-6 15 l-6 -15 l-15 -6 l15 -6 z"/>
-      <path d="M430 86 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4 z" opacity="0.8"/>
+    <!-- three soft stars -->
+    <g fill="#ffd23f">
+      <path d="M78 104 l7 17 l17 7 l-17 7 l-7 17 l-7 -17 l-17 -7 l17 -7 z"/>
+      <path d="M432 74 l5 12 l12 5 l-12 5 l-5 12 l-5 -12 l-12 -5 l12 -5 z" opacity="0.8"/>
+      <circle cx="452" cy="300" r="5" opacity="0.6"/>
+      <circle cx="60" cy="330" r="4" opacity="0.5"/>
     </g>
+    <!-- floor shadow -->
+    <ellipse cx="256" cy="458" rx="124" ry="14" fill="#0d0b2a" opacity="0.55"/>
 
-    <!-- ground shadow -->
-    <ellipse cx="256" cy="464" rx="120" ry="13" fill="#000000" opacity="0.35"/>
-
-    <!-- arms raised (behind body) -->
-    <g fill="none" stroke-linecap="round">
-      <path d="M150 290 Q102 228 96 160" stroke="#8a5a00" stroke-width="40"/>
-      <path d="M362 290 Q410 228 416 160" stroke="#8a5a00" stroke-width="40"/>
-      <path d="M150 290 Q102 228 96 160" stroke="url(#arm)" stroke-width="28"/>
-      <path d="M362 290 Q410 228 416 160" stroke="url(#arm)" stroke-width="28"/>
+    <!-- arms: waving up, outline then fill -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M152 276 Q104 222 98 150" stroke="#1f1a3a" stroke-width="44"/>
+      <path d="M360 276 Q408 222 414 150" stroke="#1f1a3a" stroke-width="44"/>
+      <path d="M152 276 Q104 222 98 150" stroke="#ffd23f" stroke-width="24"/>
+      <path d="M360 276 Q408 222 414 150" stroke="#ffd23f" stroke-width="24"/>
     </g>
     <!-- teal mittens -->
-    <g stroke="#0b5f57" stroke-width="6">
-      <circle cx="94" cy="142" r="28" fill="url(#teal)"/>
-      <circle cx="418" cy="142" r="28" fill="url(#teal)"/>
-      <ellipse cx="70" cy="128" rx="10" ry="14" transform="rotate(-35 70 128)" fill="url(#teal)"/>
-      <ellipse cx="442" cy="128" rx="10" ry="14" transform="rotate(35 442 128)" fill="url(#teal)"/>
+    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="10" stroke-linejoin="round">
+      <path d="M72 140 a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0 z"/>
+      <path d="M388 140 a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0 z"/>
+    </g>
+    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="8">
+      <ellipse cx="70" cy="114" rx="10" ry="14" transform="rotate(-35 70 114)"/>
+      <ellipse cx="442" cy="114" rx="10" ry="14" transform="rotate(35 442 114)"/>
     </g>
 
-    <!-- antenna with a little signal -->
-    <path d="M256 96 Q266 70 256 48" fill="none" stroke="#8a5a00" stroke-width="7" stroke-linecap="round"/>
-    <circle cx="256" cy="42" r="13" fill="url(#spark)" stroke="#0b5f57" stroke-width="4"/>
-    <path d="M232 26 Q222 42 232 58 M280 26 Q290 42 280 58" fill="none" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
-
-    <!-- boots -->
-    <g stroke="#0b5f57" stroke-width="6">
-      <path d="M182 438 q0 -22 30 -22 q30 0 30 22 z" fill="url(#teal)"/>
-      <path d="M270 438 q0 -22 30 -22 q30 0 30 22 z" fill="url(#teal)"/>
+    <!-- feet -->
+    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="10" stroke-linejoin="round">
+      <path d="M178 446 q0 -26 34 -26 q34 0 34 26 z"/>
+      <path d="M266 446 q0 -26 34 -26 q34 0 34 26 z"/>
     </g>
 
-    <!-- body -->
-    <path d="M256 92 C 352 92 392 178 392 270 C 392 372 336 440 256 440 C 176 440 120 372 120 270 C 120 178 160 92 256 92 Z" fill="url(#body)" stroke="#8a5a00" stroke-width="7"/>
+    <!-- antenna -->
+    <path d="M256 88 Q266 62 254 40" fill="none" stroke="#1f1a3a" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="254" cy="36" r="14" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8"/>
+
+    <!-- body: flat fill + one cel shade + one highlight -->
+    <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z" fill="#ffd23f"/>
     <g clip-path="url(#bodyClip)">
-      <!-- core shadow on the right, rim light on the left -->
-      <path d="M392 150 C 360 260 330 380 220 446 L 400 446 Z" fill="#c97c00" opacity="0.28"/>
-      <path d="M140 200 C 128 260 134 330 168 388" fill="none" stroke="#fff6bf" stroke-width="10" stroke-linecap="round" opacity="0.6"/>
-      <!-- tool belt -->
-      <rect x="110" y="368" width="300" height="26" fill="#11756c"/>
-      <rect x="110" y="368" width="300" height="5" fill="#2dd4bf" opacity="0.6"/>
+      <path d="M396 160 C 372 280 330 390 208 440 L 410 440 Z" fill="#f0a500"/>
+      <path d="M170 136 Q196 108 238 102" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.85"/>
     </g>
-    <!-- belt buckle + magnifier pouch -->
-    <rect x="240" y="366" width="32" height="30" rx="7" fill="#ffe066" stroke="#0b5f57" stroke-width="5"/>
-    <circle cx="318" cy="384" r="13" fill="#e0f7ff" fill-opacity="0.6" stroke="#0b5f57" stroke-width="5"/>
-    <line x1="327" y1="393" x2="338" y2="404" stroke="#0b5f57" stroke-width="6" stroke-linecap="round"/>
+    <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z" fill="none" stroke="#1f1a3a" stroke-width="10"/>
 
-    <!-- gloss on the head -->
-    <path d="M196 128 Q228 108 266 110" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.7"/>
-    <circle cx="180" cy="150" r="7" fill="#ffffff" opacity="0.7"/>
-
+    <!-- eyes: big, separate, no goggles -->
+    <g fill="#ffffff" stroke="#1f1a3a" stroke-width="8">
+      <ellipse cx="206" cy="206" rx="40" ry="46"/>
+      <ellipse cx="306" cy="206" rx="40" ry="46"/>
+    </g>
+    <g fill="#1f1a3a">
+      <ellipse cx="214" cy="216" rx="20" ry="23"/>
+      <ellipse cx="298" cy="216" rx="20" ry="23"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="222" cy="205" r="8"/>
+      <circle cx="306" cy="205" r="8"/>
+      <circle cx="208" cy="228" r="3.5"/>
+      <circle cx="292" cy="228" r="3.5"/>
+    </g>
     <!-- eyebrows -->
-    <path d="M178 160 Q204 146 228 158" fill="none" stroke="#8a5a00" stroke-width="7" stroke-linecap="round"/>
-    <path d="M284 158 Q308 146 334 160" fill="none" stroke="#8a5a00" stroke-width="7" stroke-linecap="round"/>
-
-    <!-- eyes: two big separate eyes -->
-    <g stroke="#8a5a00" stroke-width="6">
-      <ellipse cx="208" cy="214" rx="36" ry="40" fill="#ffffff"/>
-      <ellipse cx="304" cy="214" rx="36" ry="40" fill="#ffffff"/>
+    <g fill="none" stroke="#1f1a3a" stroke-width="8" stroke-linecap="round">
+      <path d="M174 146 Q200 132 226 144"/>
+      <path d="M286 144 Q312 132 338 146"/>
     </g>
-    <circle cx="214" cy="222" r="21" fill="url(#iris)"/>
-    <circle cx="298" cy="222" r="21" fill="url(#iris)"/>
-    <circle cx="214" cy="224" r="10" fill="#0b1033"/>
-    <circle cx="298" cy="224" r="10" fill="#0b1033"/>
-    <circle cx="222" cy="213" r="7" fill="#ffffff"/>
-    <circle cx="306" cy="213" r="7" fill="#ffffff"/>
-    <circle cx="207" cy="232" r="3" fill="#ffffff" opacity="0.85"/>
-    <circle cx="291" cy="232" r="3" fill="#ffffff" opacity="0.85"/>
 
     <!-- cheeks -->
-    <ellipse cx="166" cy="268" rx="17" ry="10" fill="#ff7a59" opacity="0.55"/>
-    <ellipse cx="346" cy="268" rx="17" ry="10" fill="#ff7a59" opacity="0.55"/>
-
-    <!-- big happy grin -->
-    <path d="M206 264 Q256 330 306 264 Z" fill="#5a1530" stroke="#8a5a00" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M216 268 L296 268 L292 280 Q256 286 220 280 Z" fill="#ffffff"/>
-    <path d="M232 296 Q256 316 280 296 Q256 306 232 296 Z" fill="#ff8aa8"/>
+    <g fill="#ff8a5b" opacity="0.7">
+      <ellipse cx="160" cy="262" rx="16" ry="10"/>
+      <ellipse cx="352" cy="262" rx="16" ry="10"/>
+    </g>
+    <!-- grin -->
+    <path d="M206 258 Q256 326 306 258 Z" fill="#1f1a3a" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M214 262 L298 262 Q294 276 286 280 L226 280 Q218 276 214 262 Z" fill="#ffffff"/>
+    <path d="M232 296 Q256 312 280 296 Q256 304 232 296 Z" fill="#ff6b8b"/>
 
     <!-- teal neckerchief -->
-    <path d="M168 318 Q256 350 344 318 L 334 340 Q256 368 178 340 Z" fill="url(#teal)" stroke="#0b5f57" stroke-width="5" stroke-linejoin="round"/>
-    <path d="M300 336 L 330 372 L 296 360 Z" fill="url(#teal)" stroke="#0b5f57" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M166 320 Q256 352 346 320 L 338 346 Q256 374 174 346 Z" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M296 344 L 328 384 L 290 370 Z" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
   </g>
 </svg>

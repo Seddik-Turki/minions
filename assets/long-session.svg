@@ -2,15 +2,16 @@
   <title id="t">One long Codex session: paid input per task fell 54% after free sidekicks took over the reading</title>
   <desc id="d">Measured in one Codex Desktop thread, 9 to 21 November 2026, 11,103 model requests. Paid input per task: 5.2 million tokens before, 2.4 million after, minus 54 percent. Large raw dumps in context: 42.1 per 1,000 requests before, 3.5 after, minus 92 percent. Requests between compactions: 216 before, 423 after. Raw tool output per request: 3.2 KB before, 1.7 KB after, minus 47 percent.</desc>
   <style>
-    .bg { fill: #ffffff; } .line { stroke: #e5e5e5; } .fg { fill: #0a0a0a; } .muted { fill: #737373; }
-    .brand { fill: #0f9b84; } .before { fill: #e5e5e5; } .after { fill: #0f9b84; }
+    text { font-variant-numeric: tabular-nums; }
+    .bg { fill: #ffffff; } .line { stroke: #e5e7eb; } .fg { fill: #111827; } .muted { fill: #6b7280; }
+    .brand { fill: #0f766e; } .before { fill: #e5e7eb; } .after { fill: #0d9488; }
     @media (prefers-color-scheme: dark) {
-      .bg { fill: #0a0a0a; } .line { stroke: #262626; } .fg { fill: #fafafa; } .muted { fill: #a1a1a1; }
-      .brand { fill: #34d3b4; } .before { fill: #262626; } .after { fill: #34d3b4; }
+      .bg { fill: #0b0f19; } .line { stroke: #1f2937; } .fg { fill: #f9fafb; } .muted { fill: #9ca3af; }
+      .brand { fill: #5eead4; } .before { fill: #1f2937; } .after { fill: #2dd4bf; }
     }
   </style>
-  <rect class="bg" width="880" height="360" rx="10"/>
-  <rect class="line" x="0.5" y="0.5" width="879" height="359" rx="10" fill="none"/>
+  <rect class="bg" width="880" height="360" rx="12"/>
+  <rect class="line" x="0.5" y="0.5" width="879" height="359" rx="12" fill="none"/>
 
   <!-- lead metric -->
   <text class="muted" x="40" y="52" font-size="14">One long Codex session · 12 days · 11,103 requests</text>
