@@ -55,15 +55,15 @@ Requires Node.js 22+ and at least one free provider key (NVIDIA Build and Groq t
 **Claude Code, every project (plugin)**
 
 ```text
-/plugin marketplace add seddik-degla-ai/side-kicks
+/plugin marketplace add seddik-degla-ai/minions
 /plugin install free-sidekick@free-sidekick
 ```
 
 **Claude Code or Codex, one project**
 
 ```sh
-git clone https://github.com/seddik-degla-ai/side-kicks.git
-cd side-kicks
+git clone https://github.com/seddik-degla-ai/minions.git
+cd minions
 node bin/free-sidekick.mjs install --workspace /path/to/your/project
 ```
 
