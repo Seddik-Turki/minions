@@ -1,0 +1,11 @@
+09:41:00 build started for web-client
+09:41:01 cache restore failed: temporary connection timeout
+09:41:02 retrying cache restore
+09:41:03 cache restore succeeded
+09:41:04 typescript finished with exit code 0
+09:41:05 assembling asset manifest
+09:41:06 manifest input missing: assets/icons/pause.svg
+09:41:06 asset-manifest failed with exit code 2
+09:41:07 styles finished with exit code 0
+09:41:08 package-web skipped: prerequisite asset-manifest failed
+09:41:09 build finished with exit code 1

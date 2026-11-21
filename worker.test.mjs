@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {mkdtemp,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+const dir=await mkdtemp(path.join(tmpdir(),'free-sidekick-'));
+// This fixture exercises only its private gateway, regardless of the calling shell.
+delete process.env.SIDEKICK_GROQ_FREE_KEY;
+delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
+Object.assign(process.env,{SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:path.join(dir,'events'),SIDEKICK_ROUTES:'deepseek,cohere'});
+const {delegate,catalog,routes,remember}=await import('./worker.mjs');
+await writeFile(path.join(dir,'units.cjs'),'module.exports = 12345;');
+test('429 falls through to a tool-using free worker, records its evidence and honors free-only fallback',async t=>{
+  let paid=false, calls=0;
+  const server=http.createServer(async(req,res)=>{
+    const reply=(body,status=200,headers={})=>{res.writeHead(status,{'Content-Type':'application/json',...headers});res.end(JSON.stringify(body));};
+    if(req.url==='/api/profiles')return reply(routes.map((r,i)=>({id:i,name:r.profile,routing_strategy:'priority',auto_include_new_models:false})));
+    if(req.url==='/api/keys')return reply(routes.map(r=>({platform:r.platform,enabled:true,keyless:!paid})));
+    if(req.url.startsWith('/api/profiles/')){const r=routes[Number(req.url.split('/')[3])];return reply([{model_id:r.model,platform:r.platform,enabled:true}]);}
+    let data=''; for await(const part of req)data+=part;
+    const input=JSON.parse(data);calls++;
+    if(input.model==='auto:'+routes[0].profile)return reply({error:{code:'rate_limit_exceeded'}},429,{'retry-after':'60'});
+    const first=input.messages.length===2;
+    const m=first?{role:'assistant',content:null,tool_calls:[{id:'one',type:'function',function:{name:'check_js',arguments:'{"file":"units.cjs"}'}}]}:{role:'assistant',content:input.messages.at(-1).content};
+    reply({choices:[{message:m}],usage:{prompt_tokens:5,completion_tokens:4}},200,{'X-Routed-Via':routes[1].platform+'/'+routes[1].model});
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+  process.env.SIDEKICK_GATEWAY='http://127.0.0.1:'+server.address().port;
+  const input={task:'Check the syntax.',files:['units.cjs']};
+  const result=await delegate(input);
+  assert.equal(result.answer,'Syntax check passed');
+  assert.equal(calls,3);
+  assert.equal(result.attempts[0].error,'Gateway HTTP 429');
+  assert.equal(result.attempts[1].inputTokens,10);
+  assert.deepEqual((await catalog())[1].observedTools,['check_js']);
+  assert.equal((await delegate({...input,requires:['vision']})).status,'native_fallback');
+  assert.equal((await delegate({...input,requires:['vision'],nativeFallback:false})).status,'unavailable');
+  assert.equal(calls,3);
+  await assert.rejects(delegate({...input,files:[path.resolve(dir,'units.cjs')]}),/relative/);
+  await remember({model:'cohere',capability:'code',supported:false,source:routes[1].source});
+  process.env.SIDEKICK_ROUTES='cohere';
+  assert.equal((await delegate({...input,requires:['code']})).status,'native_fallback');
+  await assert.rejects(remember({model:'cohere',capability:'vision',supported:true,source:'https://invalid.example/'}),/official/);
+  paid=true;process.env.SIDEKICK_ROUTES='qwen';
+  assert.match((await delegate(input)).attempts[0].error,/zero-cost/);
+  assert.equal(calls,3);
+});
+

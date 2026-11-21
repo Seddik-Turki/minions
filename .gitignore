@@ -1,0 +1,14 @@
+# Generated, machine-specific demo registrations and observations
+demo/.codex/
+demo/.claude/
+demo/.agents/
+demo/.sidekick/
+demo/.mcp.json
+demo/AGENTS.md
+demo/CLAUDE.md
+.sidekick/
+*.dpapi
+node_modules/
+/session-artifacts/
+/.codex/config.toml
+/.mcp.json

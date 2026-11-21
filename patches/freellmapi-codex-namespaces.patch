@@ -1,0 +1,239 @@
+--- a/server/src/routes/responses.ts
++++ b/server/src/routes/responses.ts
+@@ -107,6 +107,7 @@
+ 
+ const functionCallItemSchema = z.object({
+   type: z.literal('function_call'),
++  namespace: z.string().optional(),
+   call_id: z.string(),
+   name: z.string(),
+   arguments: z.string(),
+@@ -225,7 +226,7 @@
+   fusion: fusionConfigSchema.optional(),
+   tool_choice: z.union([
+     z.enum(['none', 'auto', 'required']),
+-    z.object({ type: z.literal('function'), name: z.string() }).passthrough(),
++    z.object({ type: z.literal('function'), name: z.string(), namespace: z.string().optional() }).passthrough(),
+   ]).optional(),
+   parallel_tool_calls: z.boolean().nullable().optional(),
+   // Extended sampling params, validated the same way as /chat/completions.
+@@ -393,7 +394,7 @@
+         toolCalls.push({
+           id: fc.call_id,
+           type: 'function',
+-          function: { name: fc.name, arguments: fc.arguments },
++          function: { name: chatName(fc), arguments: fc.arguments },
+         });
+         j++;
+       }
+@@ -463,7 +464,7 @@
+         toolCalls.push({
+           id: fc.call_id,
+           type: 'function',
+-          function: { name: fc.name, arguments: fc.arguments },
++          function: { name: chatName(fc), arguments: fc.arguments },
+         });
+         j++;
+       }
+@@ -488,13 +489,33 @@
+   return [...systemMessages, ...messages];
+ }
+ 
+-export function toChatTools(tools?: ResponsesRequest['tools']): ChatToolDefinition[] | undefined {
++type FunctionIdentity = { name: string; namespace?: string };
++type NamespaceMap = Map<string, FunctionIdentity>;
++
++function chatName({ name, namespace }: FunctionIdentity): string {
++  if (!namespace) return name;
++  const digest = crypto.createHash('sha256').update(JSON.stringify([namespace, name])).digest('hex').slice(0, 24);
++  return name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 39) + '_' + digest;
++}
++
++export function toChatTools(tools?: ResponsesRequest['tools'], identities: NamespaceMap = new Map()): ChatToolDefinition[] | undefined {
+   if (!tools?.length) return undefined;
+-  // Forward only function tools — chat-completions upstreams reject other
+-  // Responses-API tool types (web_search, local_shell, etc.). Codex sends those
+-  // extras alongside its function tools (shell/exec, apply_patch); dropping them
+-  // keeps the request valid without losing the tools that actually do the work.
+-  const fns = tools.filter((t): t is typeof t & { name: string } => t.type === 'function' && typeof t.name === 'string');
++  const fns = [];
++  const used = new Set(tools.filter(t => t.type === 'function').map(t => t.name));
++  for (const tool of tools) {
++    if (tool.type === 'function' && tool.name) fns.push({ ...tool, name: tool.name });
++    if (tool.type !== 'namespace' || !tool.name || !Array.isArray(tool.tools)) continue;
++    for (const entry of tool.tools) {
++      const child = responsesToolSchema.safeParse(entry);
++      if (!child.success || child.data.type !== 'function' || !child.data.name) continue;
++      const identity = { namespace: tool.name, name: child.data.name };
++      const name = chatName(identity);
++      if (used.has(name)) throw new Error('Duplicate namespaced tool alias');
++      used.add(name);
++      identities.set(name, identity);
++      fns.push({ ...child.data, name });
++    }
++  }
+   if (!fns.length) return undefined;
+   return fns.map((t) => ({
+     type: 'function',
+@@ -510,7 +531,7 @@
+ export function toChatToolChoice(tc?: ResponsesRequest['tool_choice']): ChatToolChoice | undefined {
+   if (!tc) return undefined;
+   if (typeof tc === 'string') return tc;
+-  return { type: 'function', function: { name: tc.name } };
++  return { type: 'function', function: { name: chatName(tc) } };
+ }
+ 
+ function requestDeclaresToolUse(req: ResponsesRequest): boolean {
+@@ -529,6 +550,7 @@
+ }
+ 
+ export function buildResponseObject(opts: {
++  identities?: NamespaceMap;
+   id: string;
+   model: string;
+   text: string;
+@@ -555,7 +577,7 @@
+       type: 'function_call',
+       id: newId('fc'),
+       call_id: tc.id,
+-      name: tc.function.name,
++      ...(opts.identities?.get(tc.function.name) ?? { name: tc.function.name }),
+       arguments: tc.function.arguments,
+       status: 'completed',
+     });
+@@ -589,7 +611,7 @@
+  * Preserve the portable routing summary in the standard string-valued
+  * `metadata` map instead; the chat surface keeps its richer fields unchanged.
+  */
+-function buildFusionResponseObject(id: string, result: FusionResult): Record<string, unknown> {
++function buildFusionResponseObject(id: string, result: FusionResult, identities: NamespaceMap): Record<string, unknown> {
+   const fusionResponse = result.response as FusionResult['response'] & {
+     _fusion?: unknown;
+     x_fusion?: unknown;
+@@ -598,6 +620,7 @@
+   const usage = fusionResponse.usage;
+   const response = buildResponseObject({
+     id,
++    identities,
+     model: FUSION_MODEL_ID,
+     text: contentToString(message?.content ?? ''),
+     toolCalls: message?.tool_calls ?? [],
+@@ -739,7 +762,10 @@
+ 
+   const stream = reqData.stream ?? false;
+   let messages = toChatMessages(reqData);
+-  const tools = toChatTools(reqData.tools);
++  const identities: NamespaceMap = new Map();
++  let tools: ChatToolDefinition[] | undefined;
++  try { tools = toChatTools(reqData.tools, identities); }
++  catch { res.status(400).json({ error: { type: 'invalid_request_error', message: 'Duplicate tool name' } }); return; }
+   // name → parameter schema, for repairing double-encoded tool arguments on
+   // the way back out (see lib/tool-args.ts).
+   const toolSchemas = toolSchemaMap(tools);
+@@ -987,7 +1013,7 @@
+         });
+         enforceFusionResponseFormat(result, samplingParams.response_format);
+         res.setHeader('X-Routed-Via', safeHeaderValue(result.routedVia));
+-        res.json(buildFusionResponseObject(responseId, result));
++        res.json(buildFusionResponseObject(responseId, result, identities));
+       } catch (err: any) {
+         if (err instanceof FusionError) {
+           res.status(err.status).json({
+@@ -1102,7 +1128,7 @@
+       // output verdict after judge deltas have already reached the client: a
+       // failed verdict could not retract the partial answer. Non-streaming
+       // Fusion is checked above before the response is committed.
+-      const responseObject = buildFusionResponseObject(responseId, result) as any;
++      const responseObject = buildFusionResponseObject(responseId, result, identities) as any;
+       const outputs = Array.isArray(responseObject.output) ? responseObject.output : [];
+       const messageOutput = outputs.find((item: any) => item?.type === 'message');
+       const finalText = typeof responseObject.output_text === 'string' ? responseObject.output_text : '';
+@@ -1430,7 +1456,7 @@
+                 toolAcc.set(idx, acc);
+                 sse('response.output_item.added', {
+                   output_index: acc.outputIndex,
+-                  item: { id: acc.itemId, type: 'function_call', status: 'in_progress', call_id: acc.callId, name: acc.name, arguments: '' },
++                  item: { id: acc.itemId, type: 'function_call', status: 'in_progress', call_id: acc.callId, ...(identities.get(acc.name) ?? { name: acc.name }), arguments: '' },
+                 });
+               }
+               const argFrag = tc.function?.arguments ?? '';
+@@ -1470,7 +1496,7 @@
+                 toolAcc.set(idx, acc);
+                 sse('response.output_item.added', {
+                   output_index: acc.outputIndex,
+-                  item: { id: acc.itemId, type: 'function_call', status: 'in_progress', call_id: acc.callId, name: acc.name, arguments: '' },
++                  item: { id: acc.itemId, type: 'function_call', status: 'in_progress', call_id: acc.callId, ...(identities.get(acc.name) ?? { name: acc.name }), arguments: '' },
+                 });
+               }
+             } else if (msgItemId === null) {
+@@ -1535,14 +1561,14 @@
+           for (const acc of toolAcc.values()) {
+             const repairedArgs = repairToolArguments(acc.args, toolSchemas.get(acc.name));
+             sse('response.function_call_arguments.done', { item_id: acc.itemId, output_index: acc.outputIndex, arguments: repairedArgs });
+-            sse('response.output_item.done', { output_index: acc.outputIndex, item: { id: acc.itemId, type: 'function_call', status: 'completed', call_id: acc.callId, name: acc.name, arguments: repairedArgs } });
++            sse('response.output_item.done', { output_index: acc.outputIndex, item: { id: acc.itemId, type: 'function_call', status: 'completed', call_id: acc.callId, ...(identities.get(acc.name) ?? { name: acc.name }), arguments: repairedArgs } });
+             finalToolCalls.push({ id: acc.callId, type: 'function', function: { name: acc.name, arguments: repairedArgs } });
+           }
+ 
+           const inputTokens = upstreamUsage?.prompt_tokens ?? estimatedInputTokens;
+           const outputTokens = upstreamUsage?.completion_tokens ?? totalOutputTokens;
+           const finalResponse = buildResponseObject({
+-            id: responseId, model: route.modelId, text: msgText,
++            identities, id: responseId, model: route.modelId, text: msgText,
+             toolCalls: finalToolCalls, promptTokens: inputTokens, completionTokens: outputTokens,
+             reasoningTokens: upstreamUsage?.completion_tokens_details?.reasoning_tokens ?? totalReasoningTokens,
+             incompleteReason: incomplete,
+@@ -1689,7 +1715,7 @@
+       res.setHeader('X-Routed-Via', routedViaValue(route.platform, route.modelId));
+       setFallbackHeaders(res, attempt, attemptLog);
+       res.json(buildResponseObject({
+-        id: responseId, model: route.modelId, text, toolCalls,
++        identities, id: responseId, model: route.modelId, text, toolCalls,
+         promptTokens, completionTokens, reasoningTokens,
+         cachedTokens: result.usage?.prompt_tokens_details?.cached_tokens,
+         incompleteReason: incompleteReason(result.choices[0]?.finish_reason),
+--- a/server/src/__tests__/routes/responses-tool-args-repair.test.ts
++++ b/server/src/__tests__/routes/responses-tool-args-repair.test.ts
+@@ -82,6 +82,42 @@
+     getDb().prepare('DELETE FROM rate_limit_cooldowns').run();
+   });
+ 
++
++  it('round-trips a namespace through streaming and a subsequent tool result', async () => {
++    const name = 'delegate';
++    const namespace = 'mcp__free_sidekick';
++    const child = { type: 'function', name, parameters: { type: 'object', properties: {} } };
++    const tools = [child, { type: 'namespace', name: namespace, tools: [child] }];
++    let alias = '';
++    streamChatCompletion.mockImplementationOnce(async function* (_key, _messages, _model, opts) {
++      const names = opts.tools.map((t: any) => t.function.name);
++      expect(names).toHaveLength(2);
++      expect(names).toContain(name);
++      alias = names.find((n: string) => n !== name);
++      expect(alias).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
++      yield { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_ns', function: { name: alias, arguments: '{}' } }] } }] };
++    });
++    const response = await post(app, '/v1/responses', { input: 'delegate', tools, stream: true }, key);
++    expect(response.status).toBe(200);
++    const events = response.raw.split('\n').filter(line => line.startsWith('data: {')).map(line => JSON.parse(line.slice(6)));
++    const call = { name, namespace, call_id: 'call_ns', type: 'function_call' };
++    for (const event of ['response.output_item.added', 'response.output_item.done']) {
++      expect(events.find(e => e.type === event && e.item.type === 'function_call')?.item).toMatchObject(call);
++    }
++    const completed = events.find(e => e.type === 'response.completed').response.output[0];
++    expect(completed).toMatchObject(call);
++    chatCompletion.mockImplementationOnce(async (_key, messages, _model, opts) => {
++      expect(messages.find((m: any) => m.tool_calls)?.tool_calls[0].function.name).toBe(alias);
++      expect(messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'call_ns' });
++      expect(opts.tool_choice.function.name).toBe(alias);
++      return { choices: [{ message: { role: 'assistant', tool_calls: [{ id: 'call_ns2', type: 'function', function: { name: alias, arguments: '{}' } }] } }] };
++    });
++    const replay = await post(app, '/v1/responses', { tools, tool_choice: { type: 'function', name, namespace },
++      input: [completed, { type: 'function_call_output', call_id: 'call_ns', output: 'done' }] }, key);
++    expect(replay.status).toBe(200);
++    expect(replay.body.output[0]).toMatchObject({ name, namespace, call_id: 'call_ns2' });
++  });
++
+   it('stream: repairs the arguments in function_call_arguments.done and the final response', async () => {
+     streamChatCompletion.mockReturnValueOnce(brokenToolCallStream());
+ 

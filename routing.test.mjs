@@ -1,0 +1,796 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {createJobs} from './jobs.mjs';
+const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
+process.env.SIDEKICK_ROOT=root;
+process.env.SIDEKICK_MEMORY=path.join(root,'memory');
+process.env.SIDEKICK_GROQ_FREE_KEY='synthetic-groq';
+process.env.SIDEKICK_NVIDIA_FREE_KEY='synthetic-nvidia';
+process.env.SIDEKICK_ROUTES='';
+// Use a fresh module instance so it picks up this fixture's memory path.
+const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('GitHub line links preserve source coordinates and limit all document tools to the range',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'doc-range-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=doc-range');
+  const base='https://github.com/example/docs/blob/main/guide.md';
+  const file=base+'#L3-L4';
+  const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
+  const second=raw+'#L2';
+  let downloads=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url)===raw) {
+      downloads++;
+      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\nuse --brief\r\noutside\r\n');
+    }
+    const {model,messages}=JSON.parse(opts.body);
+    const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
+      ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
+      : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Check the linked lines',publicDocs:[file,second],nativeFallback:false};
+  const result=await worker.delegate(args);
+  const [overview,read,column,search,outside,secondRead]=JSON.parse(result.answer);
+  assert.deepEqual(JSON.parse(overview).landmarks,['3: class Example']);
+  assert.equal(read,'3: class Example\n4: use --brief');
+  assert.equal(JSON.parse(column).text,'--brief');
+  assert.ok(search.startsWith(file+':4:5 '));
+  assert.equal(outside,'No matches');
+  assert.equal(secondRead,'2: revision 1');
+  assert.equal(downloads,1);
+  const refreshed=await worker.delegate(args);
+  assert.equal(JSON.parse(refreshed.answer).at(-1),'2: revision 2');
+  assert.equal(downloads,2);
+  await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
+  await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
+});
+test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old receipts',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const now=Date.UTC(2026,10,20,12);
+  t.mock.method(Date,'now',()=>now);
+  let status,header;
+  t.mock.method(globalThis,'fetch',async()=>new Response(null,{status,headers:header?{'retry-after':header}:{}}));
+  const cases=[
+    [429,'2.5',2500],[429,'0',1000],[429,null,60000],[429,'1e9',60000],
+    [429,'9'.repeat(32),60000],[429,new Date(now-60000).toUTCString(),1000],
+    [503,new Date(now+90000).toUTCString(),90000],[503,'bad',30000]
+  ];
+  for(const [i,entry] of cases.entries()){
+    [status,header]=entry;
+    process.env.SIDEKICK_MEMORY=path.join(root,'retry-header-'+i);
+    const worker=await import('./worker.mjs?fixture=retry-header-'+i);
+    const route=worker.routes.find(r=>r.id==='groq');
+    await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({route:route.profile,model:route.model,cooldown:1e20})+'\n');
+    const result=await worker.delegate({task:'Reply done',onlyRoute:'groq'});
+    assert.equal(Date.parse(result.retryAt)-now,entry[2],String(header));
+    assert.equal(result.attempts[0].cooldownBasis,[60000,30000].includes(entry[2])?'provider-recheck':'retry-after');
+  }
+});
+test('repeated missing-model responses back off across restarts and reset after success',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'missing-model-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  let now=Date.now(),missing=true;
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    return missing ? Response.json({}, {status:404}) : Response.json({model,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  const args={task:'Reply done',onlyRoute:'groq'};
+  for(const delay of [120000,240000,480000,960000,1920000,3600000,3600000]){
+    const worker=await import('./worker.mjs?missing='+now);
+    const result=await worker.delegate(args);
+    assert.equal(result.attempts[0].recheckMs,delay);
+    assert.equal(Date.parse(result.retryAt),now+delay);
+    assert.equal((await worker.delegate(args)).attempts[0].error,'cooldown');
+    now+=delay+1;
+  }
+  const worker=await import('./worker.mjs?missing=recovery');
+  missing=false;
+  assert.equal((await worker.delegate(args)).status,'completed');
+  missing=true;
+  assert.equal((await worker.delegate(args)).attempts[0].recheckMs,120000);
+});
+test('an exact route never substitutes another worker or hands off to a native agent',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'exact-route-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=exact-route');
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push(JSON.parse(opts.body).model);
+    return Response.json({}, {status:429,headers:{'retry-after':'60'}});
+  });
+  const args={task:'Check this route',onlyRoute:'groq',nativeFallback:true};
+  const first=await worker.delegate(args);
+  assert.equal(first.status,'unavailable');
+  assert.equal(first.onlyRoute,'groq');
+  assert.equal(first.attempts[0].reason,'rate_limited');
+  const retry=await worker.delegate(args);
+  assert.ok(retry.retryAt);
+  assert.equal(retry.attempts[0].error,'cooldown');
+  assert.deepEqual(calls,[worker.routes.find(r=>r.id==='groq').model]);
+  await assert.rejects(worker.delegate({...args,onlyRoute:'missing'}),/Unknown onlyRoute/);
+  await assert.rejects(worker.delegate({...args,prefer:'nemotron'}),/different routes/);
+});
+test('Groq rejection receipts retain the round and recognized code without provider text',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'rejection-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=rejection');
+  let code='tool_use_failed';
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') return Response.json({error:{code,message:'private fixture text'}},{status:400});
+    const message={role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Read the capture',terminalOutput:'failed',onlyRoute:'groq'};
+  const first=(await worker.delegate(args)).attempts[0];
+  assert.equal(first.failedRound,2);
+  assert.equal(first.providerCode,code);
+  code='private fixture text';
+  assert.equal((await worker.delegate(args)).attempts[0].providerCode,undefined);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/private fixture text/);
+});
+test('an oversized input preserves retry timing for remaining limited models',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'context-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=context');
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(JSON.parse(opts.body).model==='openai/gpt-oss-120b')
+      return Response.json({error:{code:'context_length_exceeded'}},{status:400});
+    return new Response(null,{status:429,headers:{'retry-after':'83'}});
+  });
+  const args={task:'Review supplied context',nativeFallback:false};
+  const exact=await worker.delegate({...args,onlyRoute:'groq'});
+  assert.equal(exact.attempts[0].reason,'context_too_large');
+  assert.match(exact.reason,/smaller excerpts/);
+  assert.equal(exact.retryAt,undefined);
+  const mixed=await worker.delegate({...args,prefer:'groq'});
+  assert.equal(mixed.status,'unavailable');
+  assert.equal(mixed.attempts[0].reason,'context_too_large');
+  assert.equal(Date.parse(mixed.retryAt),now+83000);
+});
+test('provider summary groups sibling routes and preserves per-model cooldowns',async t=>{
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'summary-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=summary');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const until=Date.now()+60000;
+  const sibling=worker.routes.find(r=>r.id==='groq-vision');
+  const observed=new Date(until-120000).toISOString();
+  const success={route:sibling.profile,model:sibling.model,delegationId:'checked',time:observed,turn:1};
+  const events=[
+    {route:route.profile,model:route.model,time:observed,cooldown:until,error:'Gateway HTTP 429',reason:'rate_limited'},
+    {...success,requests:2,tools:['read_file']},
+    {...success,kind:'capability',capability:'vision',supported:false},
+    {...success,kind:'answer_review',verdict:'incorrect'},
+    {...success,turn:2,kind:'answer_review',verdict:'accepted'}
+  ];
+  const checkedAt=new Date(until-180000).toISOString();
+  events.unshift({route:route.profile,model:route.model,time:checkedAt,delegationId:'earlier',turn:1,taskKind:'terminal',requests:2},
+    {route:route.profile,model:route.model,time:checkedAt,delegationId:'earlier',turn:1,taskKind:'terminal',kind:'answer_review',verdict:'accepted'});
+  await writeFile(process.env.SIDEKICK_MEMORY,events.map(e=>JSON.stringify(e)+'\n').join(''));
+  const summary=await worker.capabilityReport({view:'summary'});
+  assert.equal(summary.configuredProviders,2);
+  assert.equal(summary.enabledRoutes,4);
+  assert.equal(summary.readyRoutes,3);
+  const models=summary.providers.find(p=>p.provider==='groq').models;
+  assert.deepEqual(models.find(m=>m.id===sibling.id).capabilities,sibling.capabilities.filter(c=>c!=='vision'));
+  const visionTask={task:'Inspect the screenshot',requires:['vision'],onlyRoute:sibling.id};
+  const mismatch=await worker.delegate(visionTask);
+  assert.equal(mismatch.status,'unavailable');
+  assert.equal(mismatch.reasonCode,'capability_mismatch');
+  assert.deepEqual(mismatch.missingCapabilities,['vision']);
+  assert.deepEqual(mismatch.attempts,[]);
+  await worker.remember({model:sibling.id,capability:'vision',supported:true,source:sibling.source});
+  assert.equal((await worker.delegate(visionTask)).status,'needs_input');
+  const updated=await worker.capabilityReport({view:'summary'});
+  assert.ok(updated.providers.flatMap(p=>p.models).find(m=>m.id===sibling.id).capabilities.includes('vision'));
+  assert.equal(models.find(m=>m.id==='groq').retryAt,new Date(until).toISOString());
+  assert.equal(models.find(m=>m.id==='groq-vision').status,'ready_to_try');
+  assert.deepEqual(models.find(m=>m.id==='groq-vision').lastResult,{at:observed,status:'completed',toolCalls:1,verdict:'incorrect'});
+  assert.equal(models.find(m=>m.id==='groq').lastResult.reason,'rate_limited');
+  assert.deepEqual(models.find(m=>m.id==='groq').lastAnswerReview,{at:checkedAt,taskKind:'terminal',verdict:'accepted'});
+  assert.equal(models.find(m=>m.id==='groq').lastResult.verdict,undefined);
+  assert.equal(summary.providers.find(p=>p.provider==='nvidia').models[0].lastResult,null);
+  await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({...events.find(e=>e.cooldown),cooldown:Date.now()-1}));
+  const expired=(await worker.capabilityReport({view:'summary'})).providers.find(p=>p.provider==='groq').models.find(m=>m.id==='groq');
+  assert.equal(expired.status,'ready_to_try');
+  assert.equal(expired.lastResult.status,'failed');
+  assert.deepEqual(await worker.capabilityReport(),await worker.catalog());
+});
+test('JSON validation reports an unsampled syntax error and physical JSONL record lines',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'json-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=json-check');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    let message={role:'assistant',content:last.content};
+    if(last.role==='user'){
+      assert.ok(tools.some(t=>t.function.name==='check_json'));
+      assert.ok(!tools.some(t=>t.function.name==='check_js'));
+      const file=JSON.parse(last.content).files[0];
+      message={role:'assistant',tool_calls:[{id:'parse',type:'function',function:{name:'check_json',arguments:JSON.stringify({file})}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  async function validate(file,contents){
+    await writeFile(path.join(root,file),contents);
+    const result=await worker.delegate({task:'Validate the syntax',files:[file],nativeFallback:false});
+    return JSON.parse(result.answer);
+  }
+  const error=await validate('config.json','{\r\n'+' '.repeat(64)+'\r\n'.repeat(4000)+'"key" 4}');
+  assert.deepEqual([error.valid,error.line,error.column],[false,4002,7]);
+  const badRecord=await validate('records.ndjson','{"n":1}\r\n\r\ninvalid\n');
+  assert.equal(badRecord.line,3);
+  assert.equal(badRecord.valid,false);
+  const good=await validate('records.jsonl','null\n\nfalse\n');
+  assert.deepEqual(good,{file:'records.jsonl',valid:true,records:2});
+});
+test('compact receipts can be expanded without repeating a delegation',async()=>{
+  let runs=0;
+  const jobs=createJobs(async(args,{delegationId})=>{
+    runs++;
+    return {delegationId,status:'completed',answer:'done',served:{provider:'mock',model:'fixture'},attempts:[{requests:2}]};
+  });
+  const args={task:'Test',requestKey:'compact'};
+  const brief=await jobs.delegate({...args,compact:true});
+  assert.equal(brief.attemptCount,1);
+  assert.equal(brief.attempts,undefined);
+  const full=await jobs.wait({delegationId:brief.delegationId});
+  assert.equal(full.attempts[0].requests,2);
+  assert.deepEqual(await jobs.delegate(args),full);
+  assert.deepEqual(await jobs.wait_many({delegationIds:[brief.delegationId],compact:true}),[brief]);
+  assert.equal(runs,1);
+});
+test('group wait returns on first completion and leaves other workers running',async()=>{
+  const finish=new Map();
+  const jobs=createJobs(({name},{delegationId})=>new Promise(resolve=>{
+    finish.set(name,()=>resolve({delegationId,name,status:'completed',answer:name}));
+  }));
+  const ids=['slow','fast'].map(name=>jobs.spawn({name}).delegationId);
+  await Promise.resolve();
+  const pending=jobs.wait_many({delegationIds:ids,timeoutMs:60000});
+  finish.get('fast')();
+  const first=await pending;
+  assert.deepEqual(first.map(j=>j.status),['running','completed']);
+  assert.equal(first[1].answer,'fast');
+  assert.deepEqual((await jobs.wait_many({delegationIds:ids,timeoutMs:0})).map(j=>j.delegationId),ids);
+  await assert.rejects(jobs.wait_many({delegationIds:[ids[0],ids[0]]}),/distinct/);
+  finish.get('slow')();
+  assert.equal((await jobs.wait({delegationId:ids[0]})).answer,'slow');
+});
+test('public GitHub docs are bounded, fetched once per turn and searchable by their original URL',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'docs-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=docs');
+  const source='https://github.com/example/docs/blob/main/guide.md';
+  let downloads=0,oversized=false;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url)==='https://api.github.com/repos/example/docs/readme'){
+      const content=Buffer.from('Guide\nUse the --brief option.');
+      assert.equal(opts.credentials,'omit');
+      return Response.json({html_url:'https://github.com/example/docs/blob/trunk/docs/README.rst',
+        encoding:'base64',size:content.length,content:content.toString('base64')});
+    }
+    if(String(url)==='https://raw.githubusercontent.com/example/docs/main/guide.md'){
+      downloads++;
+      assert.equal(opts.redirect,'error');
+      assert.equal(opts.headers,undefined);
+      return new Response(oversized?'x'.repeat(512*1024+1):'Guide\nUse the --brief option.');
+    }
+    const {model,messages}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    const message=last.role==='tool'?{role:'assistant',content:last.content}
+      :{role:'assistant',tool_calls:[{id:'doc',type:'function',function:{name:'search_text',arguments:'{"text":"--brief"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Cite the brief option.',publicDocs:[source],nativeFallback:false};
+  const discovery=await worker.delegate({...args,requires:['web']});
+  assert.equal(discovery.status,'needs_input');
+  assert.match(discovery.reason,/remove web from requires/);
+  assert.equal(downloads,0);
+  const result=await worker.delegate(args);
+  assert.ok(result.answer.startsWith(source+':2:9 '));
+  assert.equal(downloads,1);
+  const readme=await worker.delegate({...args,publicDocs:['https://github.com/example/docs/']});
+  assert.ok(readme.answer.startsWith('https://github.com/example/docs/blob/trunk/docs/README.rst:2:9 '));
+  await assert.rejects(worker.delegate({...args,publicDocs:[source.replace('github.com','example.org')]}),/Expected a public GitHub/);
+  oversized=true;
+  await assert.rejects(worker.delegate(args),/512 KiB/);
+});
+test('a file-scoped search can reach matches hidden by the cross-file hit limit',async t=>{
+  await writeFile(path.join(root,'noisy.log'),'error retried\n'.repeat(30));
+  await writeFile(path.join(root,'target.log'),'ok\nfinal error');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    let message;
+    if(results.length) message={role:'assistant',content:JSON.stringify(results.map(r=>r.content))};
+    else {
+      const schema=tools.find(t=>t.function.name==='search_text').function.parameters;
+      assert.ok(!tools.some(t=>['check_js','check_json'].includes(t.function.name)));
+      assert.equal(schema.properties.file.type,'string');
+      message={role:'assistant',tool_calls:[undefined,'target.log','other.log'].map((file,i)=>({
+        id:String(i),type:'function',function:{name:'search_text',arguments:JSON.stringify({text:'error',file})}
+      }))};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Locate the final error',files:['noisy.log','target.log'],onlyRoute:'groq'});
+  const [all,scoped,unknown]=JSON.parse(result.answer);
+  assert.equal(all.split('\n').length,30);
+  assert.doesNotMatch(all,/target\.log/);
+  assert.equal(scoped,'target.log:2:7 final error');
+  assert.match(unknown,/File was not supplied/);
+});
+test('scoped log searches continue from the first omitted match in either direction',async t=>{
+  const file='retry-history.log';
+  let reverse=false;
+  await writeFile(path.join(root,file),'error retried\n'.repeat(30)+'ready\nfinal error');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    const args={text:'error',file,reverse};
+    if(results.length===1) {
+      assert.ok(tools.some(t=>t.function.name==='search_text'));
+      const [,line]=results[0].content.match(/\[Continue search_text at line (\d+)\]$/);
+      args.line=Number(line);
+      assert.equal(args.line,reverse?1:32);
+      if(reverse) assert.equal(results[0].content.split('\n')[0],'retry-history.log:32:7 final error');
+    }
+    const message=results.length===2?{role:'assistant',content:results.at(-1).content}:
+      {role:'assistant',tool_calls:[{id:'search'+results.length,type:'function',function:{name:'search_text',arguments:JSON.stringify(args)}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Find the last error',files:[file],onlyRoute:'groq'});
+  assert.equal(result.answer,'retry-history.log:32:7 final error');
+  reverse=true;
+  const backwards=await delegate({task:'Read matches newest first',files:[file],onlyRoute:'groq'});
+  assert.equal(backwards.answer,'retry-history.log:1:1 error retried');
+});
+test('syntax checks honor the .js module mode and use the inspected snapshot',async t=>{
+  const file='legacy.js';
+  const source='with (context) { log(value); }';
+  await writeFile(path.join(root,file),source);
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    let message;
+    if(results.length) message={role:'assistant',content:JSON.stringify(results.map(m=>m.content))};
+    else {
+      await writeFile(path.join(root,file),'const broken = ;');
+      const calls=[['read_file',{file}],['check_js',{file,mode:'commonjs'}],['check_js',{file,mode:'module'}]];
+      message={role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Check the source in both modes',files:[file],onlyRoute:'groq'});
+  const [read,commonjs,module]=JSON.parse(result.answer);
+  assert.equal(read,'1: '+source);
+  assert.equal(commonjs,'Syntax check passed');
+  assert.match(module,/Strict mode code may not include a with statement/i);
+});
+test('compact log receipts carry original records even when a worker misquotes a timestamp',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'Line **2**: 09:41:10 package skipped. See line 2 and line 99.'}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await createJobs(delegate).delegate({task:'Quote the skipped stage',terminalOutput:'start\r09:41:08 package skipped',onlyRoute:'groq',compact:true});
+  assert.equal(result.status,'completed');
+  assert.match(result.answer,/09:41:10/);
+  assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
+});
+test('named citations resolve to the supplied log even when line numbers coincide',async t=>{
+  const files=['build[1].log','compile.log'];
+  await Promise.all(files.map((file,i)=>writeFile(path.join(root,file),'start\nrecord '+i)));
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'See line 1, other/compile.log:1, `compile.log:2:1` and (build[1].log:2).'}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"record"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[{file:'compile.log',line:2,text:'record 1'},{file:'build[1].log',line:2,text:'record 0'}]);
+});
+test('numbered reads report the first omitted position and permit the next tool call',async t=>{
+  const file='paged.txt';
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    const args={file};
+    if(results.length===1) {
+      const page=results[0].content;
+      assert.ok(page.length<=10000);
+      const [,line,column]=page.match(/\[Continue read_file at line (\d+)(?:, column (\d+))?\]$/);
+      args.line=Number(line);
+      if(column) args.column=Number(column);
+      assert.ok(tools.some(t=>t.function.name==='read_file'));
+    }
+    const message=results.length===2?{role:'assistant',content:results.at(-1).content}:
+      {role:'assistant',tool_calls:[{id:'read'+results.length,type:'function',function:{name:'read_file',arguments:JSON.stringify(args)}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Read the rest',files:[file],onlyRoute:'groq'};
+  await writeFile(path.join(root,file),'one\n'.repeat(80)+'end');
+  assert.equal((await delegate(args)).answer,'81: end');
+  await writeFile(path.join(root,file),'x'.repeat(9897)+'remainder'+'!'.repeat(110));
+  const tail=JSON.parse((await delegate(args)).answer);
+  assert.equal(tail.column,9898);
+  assert.equal(tail.text,'remainder'+'!'.repeat(110));
+});
+test('a search position leads to consecutive reads deep inside a long line',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'column-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=columns');
+  const file='generated.txt';
+  await writeFile(path.join(root,file),'prefix\r\n'+'x'.repeat(15000)+'MARK'+'y'.repeat(1020)+'value=73');
+  const pages=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    let name='search_text',args={text:'MARK'};
+    if(results.length) {
+      const [,line,column]=results[0].content.match(/generated\.txt:(\d+):(\d+)/);
+      name='read_file';
+      const page=results.length>1?JSON.parse(results.at(-1).content):null;
+      if(page) pages.push(page);
+      args={file,line:Number(line),column:page?page.nextColumn:Number(column)};
+    }
+    const message=args.column===null ? {role:'assistant',content:pages.at(-1).text}
+      : {role:'assistant',tool_calls:[{id:'step'+results.length,type:'function',function:{name,arguments:JSON.stringify(args)}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await worker.delegate({task:'Find the value after MARK.',files:[file],nativeFallback:false});
+  assert.equal(result.answer,'value=73');
+  assert.equal(pages[0].column,15001);
+  assert.equal(pages[0].text.length,1024);
+  assert.equal(pages[1].column,16025);
+  assert.equal(pages[1].nextColumn,null);
+});
+test('session usage retains observed Groq quota on 429 without inventing missing limits',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'quota-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=quota');
+  const jobs=createJobs(worker.delegate);
+  assert.deepEqual(jobs.session_usage().rateLimits,[]);
+  const headers={'x-ratelimit-remaining-requests':'0','x-ratelimit-limit-requests':'1000',
+    'x-ratelimit-remaining-tokens':'123','x-ratelimit-limit-tokens':'unknown'};
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url).includes('api.groq.com')) return Response.json({}, {status:429,headers});
+    const {model}=JSON.parse(opts.body);
+    return Response.json({model,choices:[{message:{role:'assistant',content:'done'}}]}, {headers});
+  });
+  const result=await jobs.delegate({task:'Reply done',prefer:'groq',nativeFallback:false});
+  assert.equal(result.served.provider,'nvidia');
+  const [snapshot]=jobs.session_usage().rateLimits;
+  assert.equal(jobs.session_usage().rateLimits.length,1);
+  assert.equal(snapshot.model,result.attempts[0].model);
+  assert.deepEqual(snapshot.requestsPerDay,{limit:1000,remaining:0});
+  assert.deepEqual(snapshot.tokensPerMinute,{remaining:123});
+  assert.ok(Number.isFinite(Date.parse(snapshot.observedAt)));
+});
+test('session usage includes failed answers, preserves partial counts and ignores replay',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'usage-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=usage');
+  const jobs=createJobs(worker.delegate);
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    const first=model===worker.routes.find(r=>r.id==='groq').model;
+    return Response.json({model,usage:first?{prompt_tokens:7}:{prompt_tokens:3,completion_tokens:2},
+      choices:[{message:{role:'assistant',content:first?'':'done'}}]});
+  });
+  const args={task:'Reply done',prefer:'groq',nativeFallback:false,requestKey:'usage-check'};
+  const result=await jobs.delegate(args);
+  assert.equal(result.status,'completed');
+  assert.equal(result.attempts[0].usageComplete,false);
+  await jobs.delegate(args);
+  const {total,models}=jobs.session_usage();
+  assert.deepEqual(total,{responses:2,inputTokens:10,outputTokens:2,incompleteResponses:1});
+  assert.equal(models.length,2);
+  assert.equal(models[0].inputTokens,7);
+  assert.equal(models[1].outputTokens,2);
+});
+test('small files support a dependent second read in the same delegation',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'import-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  await writeFile(path.join(root,'caller.mjs'),"export {units} from './constant.mjs';");
+  await writeFile(path.join(root,'constant.mjs'),"export const units = 'milliseconds';");
+  const worker=await import('./worker.mjs?fixture=follow-import');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    const evidence=messages.filter(m=>m.role==='tool');
+    let message;
+    if(evidence.length<2 && tools?.some(t=>t.function.name==='read_file')){
+      const file=evidence.length ? evidence[0].content.match(/'\.\/(.+?)'/)[1] : 'caller.mjs';
+      message={role:'assistant',tool_calls:[{id:file,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+    }else{
+      message={role:'assistant',content:evidence.at(-1)?.content || 'Missing evidence'};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await worker.delegate({task:'Resolve the exported unit.',files:['caller.mjs','constant.mjs'],nativeFallback:false});
+  assert.match(result.answer,/1: export const units = 'milliseconds'/);
+  assert.deepEqual(result.attempts.at(-1).tools,['read_file','read_file']);
+});
+test('a 429 tries a different vendor first and retains a working sibling model',async t=>{
+  const oldMemory=process.env.SIDEKICK_MEMORY;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=oldMemory;});
+  process.env.SIDEKICK_MEMORY=path.join(root,'vendor-fallback');
+  const worker=await import('./worker.mjs?fixture=vendor-fallback');
+  const siblings=worker.routes.filter(r=>r.platform==='groq');
+  const [first,sibling]=siblings;
+  const alternates=worker.routes.filter(r=>r.platform==='nvidia').map(r=>r.model);
+  // A successful history would otherwise rank the sibling ahead of NVIDIA.
+  await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({route:sibling.profile,model:sibling.model,taskKind:'text',elapsedMs:10})+'\n');
+  const order=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    order.push(model);
+    if(model===first.model)return Response.json({}, {status:429,headers:{'retry-after':'60'}});
+    if(alternates.includes(model))return Response.json({}, {status:503});
+    return Response.json({model,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  const result=await worker.delegate({task:'Reply done',prefer:first.id,nativeFallback:false});
+  assert.deepEqual(order,[first.model,...alternates,sibling.model]);
+  assert.equal(result.served.model,sibling.model);
+  assert.equal((await worker.catalog()).find(r=>r.id===sibling.id).cooldownUntil,0);
+});
+test('log searches preserve overwritten progress frames and expose distant errors',async t=>{
+  const capture='start\r\nprogress\r'+'x'.repeat(14000)+' ERR\x1b[31mOR\x1b[0m E451 missing map\rdone';
+  await writeFile(path.join(root,'build.log'),capture);
+  const worker=await import('./worker.mjs?fixture=log-search');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:messages.at(-1).content}
+      : {role:'assistant',tool_calls:[{id:'search',type:'function',function:{name:'search_text',arguments:'{"text":"ERROR"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await worker.delegate({task:'Find ERROR',terminalOutput:capture,files:['build.log'],nativeFallback:false});
+  for(const file of ['build.log','<terminal>']) assert.ok(result.answer.includes(file+':3:14002 '));
+  assert.equal(result.answer.match(/ERROR E451 missing map/g)?.length,2);
+  assert.ok(result.answer.length<700);
+});
+test('key-only routing, cooldown, vision input, large source and compact receipts',async t=>{
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  const requests=[];
+  let rejectGroq=true;
+  globalThis.fetch=async(url,opts)=>{
+    const body=JSON.parse(opts.body);
+    requests.push({url:String(url),body});
+    const groq=String(url).startsWith('https://api.groq.com/');
+    assert.equal(opts.headers.Authorization,'Bearer '+(groq?'synthetic-groq':'synthetic-nvidia'));
+    if(rejectGroq && groq) return Response.json({}, {status:429,headers:{'Retry-After':'120'}});
+    const msg=body.messages.at(-1);
+    const tools=body.tools && msg.role!=='tool';
+    const answer=tools?{role:'assistant',tool_calls:[{id:'call',type:'function',function:{name:'overview',arguments:JSON.stringify({file:JSON.parse(msg.content).files[0]})}}]}:{role:'assistant',content:msg.role==='tool'?msg.content:'red and blue'};
+    return Response.json({model:body.model,choices:[{message:answer}],usage:{prompt_tokens:5,completion_tokens:4}});
+  };
+  // For terminal work, skip the other Groq model after the first rejection as well.
+  const r=await delegate({task:'Identify the error',terminalOutput:'compile started\nE451 missing map'});
+  assert.equal(r.served.provider,'nvidia');
+  assert.equal(r.switched,true);
+  assert.equal(r.attempts[0].reason,'rate_limited');
+  assert.match(r.answer,/E451/);
+  const retry=await delegate({task:'Find the error',terminalOutput:'E451',prefer:'groq'});
+  assert.equal(retry.attempts[0].error,'cooldown');
+  await writeFile(path.join(root,'large.cjs'),'// comment\n'.repeat(35000)+'module.exports = 52;');
+  const large=await delegate({task:'Summarize',files:['large.cjs'],prefer:'nemotron'});
+  assert.match(large.answer,/module.exports/);
+  assert.ok(large.answer.length<10000);
+  rejectGroq=false;
+  await writeFile(path.join(root,'panel.png'),Buffer.from('89504e470d0a1a0a','hex'));
+  // Clear the process's synthetic 429 by using a separate, untouched vision route history.
+  const visionDir=await mkdtemp(path.join(tmpdir(),'sidekick-vision-'));
+  process.env.SIDEKICK_MEMORY=path.join(visionDir,'memory');
+  const visionWorker=await import('./worker.mjs?fixture=vision');
+  const visual=await visionWorker.delegate({task:'Colors?',files:['panel.png']});
+  assert.equal(visual.served.model,'qwen/qwen3.8-27b');
+  assert.ok(requests.at(-1).body.messages[1].content[1].image_url.url.startsWith('data:image/png;base64,'));
+  assert.equal((await visionWorker.delegate({task:'Colors?',requires:['vision']})).status,'needs_input');
+  const saved=await readFile(path.join(visionDir,'memory'),'utf8');
+  assert.doesNotMatch(saved,/base64|synthetic-groq|panel.png/);
+  assert.equal((await catalog()).find(r=>r.id==='nemotron').performance.source.completed,1);
+});
+test('background workers expose completed results and support cancellation',async()=>{
+  const jobs=createJobs(async(args,{signal,delegationId,onRoute})=>{
+    onRoute({provider:'fixture',model:'worker'});
+    if(args.name==='slow')await new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    return {delegationId,status:'completed',answer:'done'};
+  });
+  const fast=jobs.spawn({name:'fast'});
+  assert.equal((await jobs.wait(fast)).answer,'done');
+  const slow=jobs.spawn({name:'slow'});
+  await Promise.resolve();
+  const progress=await jobs.wait({...slow,timeoutMs:0});
+  assert.equal(progress.status,'running');
+  assert.deepEqual(progress.activeRoute,{provider:'fixture',model:'worker'});
+  assert.equal((await jobs.cancel(slow)).status,'cancelled');
+});
+
+test('parallel jobs share load and an overlapping success preserves a provider cooldown', async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'sidekick-parallel-'));
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(dir,'events');
+  const worker=await import('./worker.mjs?fixture=parallel');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const original=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  let enter, release;
+  const started=new Promise(resolve=>{enter=resolve;});
+  const gate=new Promise(resolve=>{release=resolve;});
+  const nvidia='nvidia/nemotron-3-ultra-550b-a55b';
+  let calls=0;
+  globalThis.fetch=async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    calls++;
+    if(calls===1){enter();await gate;}
+    else if(model===nvidia) return Response.json({}, {status:429,headers:{'Retry-After':'120'}});
+    return Response.json({model,choices:[{message:{content:'done'}}]});
+  };
+  const task={task:'Return done'};
+  const first=worker.delegate(task);
+  await started;
+  try {
+    const parallel=await worker.delegate(task);
+    assert.equal(parallel.served.provider,'groq');
+    const limited=await worker.delegate({...task,prefer:'nemotron'});
+    assert.equal(limited.attempts[0].reason,'rate_limited');
+  } finally {release();}
+  assert.equal((await first).served.provider,'nvidia');
+  const route=(await worker.catalog()).find(r=>r.model===nvidia);
+  assert.equal(route.activeJobs,0);
+  assert.equal(route.lastAttempt.error,undefined);
+  assert.ok(route.cooldownUntil>Date.now());
+  const key=process.env.SIDEKICK_GROQ_FREE_KEY;
+  delete process.env.SIDEKICK_GROQ_FREE_KEY;
+  try {
+    const before=calls;
+    const held=await worker.delegate({...task,onlyRoute:'nemotron',nativeFallback:false});
+    assert.equal(held.status,'unavailable');
+    assert.equal(Date.parse(held.retryAt),route.cooldownUntil);
+    assert.equal(before,calls);
+    assert.equal((await worker.delegate({...task,nativeFallback:false})).served.model,'poolside/laguna-xs-2.1');
+  } finally {process.env.SIDEKICK_GROQ_FREE_KEY=key;}
+});
+
+test('a follow-up retains scope, accepts a retry once and isolates stale cancellation',async()=>{
+  const calls=[];
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const jobs=createJobs(async(args,options)=>{
+    calls.push({args,options});
+    if(options.turn===2) await gate;
+    return {delegationId:options.delegationId,status:'completed',answer:'answer '+options.turn};
+  });
+  const initial={task:'Read the return value',files:['demo/units.cjs'],nativeFallback:false};
+  const first=await jobs.delegate(initial);
+  const next={delegationId:first.delegationId,afterTurn:first.turn,task:'Which input unit?'};
+  const pending=jobs.follow_up(next);
+  assert.equal(pending.turn,2);
+  assert.equal(jobs.follow_up(next).turn,2);
+  await assert.rejects(jobs.cancel({...pending,turn:1}),/turn changed/);
+  assert.throws(()=>jobs.follow_up({...next,task:'Something else'}),/latest completed/);
+  release();
+  const second=await jobs.wait(pending);
+  assert.equal(second.answer,'answer 2');
+  assert.deepEqual(jobs.follow_up(next),second);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].args,{...initial,task:next.task});
+  assert.deepEqual(calls[1].options.context,{originalTask:initial.task,previousQuestion:initial.task,previousAnswer:first.answer});
+});
+
+test('keyed first-turn retries share work before and after completion and follow-up',async()=>{
+  let calls=0, release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  const jobs=createJobs(async(args,{delegationId,turn})=>{
+    calls++;
+    await gate;
+    return {delegationId,status:'completed',answer:'answer '+turn};
+  });
+  const input={requestKey:'log-job-1',task:'Find the first error',nativeFallback:false};
+  const handle=jobs.spawn(input);
+  const pending=jobs.delegate({nativeFallback:false,task:input.task,requestKey:input.requestKey});
+  assert.deepEqual(jobs.spawn({...input}),handle);
+  assert.throws(()=>jobs.spawn({...input,nativeFallback:true}),/different assignment/);
+  release();
+  const first=await pending;
+  assert.equal(calls,1);
+  const next=jobs.follow_up({delegationId:first.delegationId,afterTurn:1,task:'Which line?'});
+  assert.equal((await jobs.wait(next)).answer,'answer 2');
+  assert.deepEqual(await jobs.delegate(input),first);
+  assert.equal(calls,2);
+  const fresh=await jobs.delegate({...input,requestKey:'log-job-2'});
+  assert.notEqual(fresh.delegationId,first.delegationId);
+  assert.equal(calls,3);
+});
+
+test('project fallback policy takes precedence and can tighten a retained native handoff',async()=>{
+  const {applyFallbackPolicy,capabilityReport}=await import('./worker.mjs');
+  const reportedPolicy=async()=>(await capabilityReport({view:'summary'})).fallbackPolicy;
+  const {mkdir,rm}=await import('node:fs/promises');
+  const directory=path.join(root,'.sidekick');
+  const file=path.join(directory,'fallback-policy');
+  await mkdir(directory,{recursive:true});
+  const args={task:'Review an unsupported modality',requires:['not-implemented'],nativeFallback:true};
+  const handoff=await delegate(args);
+  assert.equal(handoff.status,'native_fallback');
+  assert.equal(await reportedPolicy(),'unset');
+  try {
+    await writeFile(file,'FreeOnly');
+    assert.equal(await reportedPolicy(),'FreeOnly');
+    assert.equal((await delegate(args)).fallbackPolicy,'FreeOnly');
+    const replay=await applyFallbackPolicy(handoff);
+    assert.equal(replay.status,'unavailable');
+    assert.equal(replay.delegationId,handoff.delegationId);
+    await writeFile(file,'unknown');
+    assert.equal(await reportedPolicy(),'invalid');
+    assert.equal((await delegate(args)).fallbackPolicy,'invalid');
+    await writeFile(file,'AllowNative');
+    assert.equal(await reportedPolicy(),'AllowNative');
+    assert.equal((await delegate(args)).status,'native_fallback');
+    assert.equal((await delegate({...args,nativeFallback:false})).status,'unavailable');
+  } finally {await rm(file,{force:true});}
+});
+
+test('checked answers influence task-specific selection and revisions count once',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'sidekick-reviews-'));
+  const env={...process.env};
+  const original=globalThis.fetch;
+  t.after(()=>{
+    process.env.SIDEKICK_MEMORY=env.SIDEKICK_MEMORY;
+    process.env.SIDEKICK_NVIDIA_FREE_KEY=env.SIDEKICK_NVIDIA_FREE_KEY;
+    globalThis.fetch=original;
+  });
+  process.env.SIDEKICK_MEMORY=path.join(directory,'memory');
+  delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
+  const worker=await import('./worker.mjs?fixture=reviews');
+  globalThis.fetch=async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    return Response.json({model,choices:[{message:{content:'fixture answer'}}]});
+  };
+  const task={task:'Answer this self-contained question'};
+  const a=await worker.delegate({...task,prefer:'groq'});
+  const b=await worker.delegate({...task,prefer:'groq-vision'});
+  const review={delegationId:a.delegationId,turn:1,verdict:'incorrect'};
+  await worker.reviewAnswer(review);
+  await worker.reviewAnswer(review);
+  const metrics=(await worker.catalog()).find(r=>r.id==='groq');
+  assert.equal(metrics.performance.text.reviewed,1);
+  assert.equal(metrics.performance.text.accepted,0);
+  assert.equal(metrics.performance.text.attempts,1);
+  assert.equal(metrics.performance.image.reviewed,0);
+  assert.equal(metrics.lastAttempt.delegationId,a.delegationId);
+  assert.equal((await worker.delegate(task)).served.model,b.served.model);
+  await worker.reviewAnswer({...review,verdict:'accepted'});
+  assert.equal((await worker.delegate(task)).served.model,a.served.model);
+  await assert.rejects(worker.reviewAnswer({...review,turn:2}),/No completed/);
+});
