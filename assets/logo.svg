@@ -3,8 +3,8 @@
   <!-- Original artwork for Side-Kicks. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#26315f"/>
-      <stop offset="1" stop-color="#0c1230"/>
+      <stop offset="0" stop-color="#27272a"/>
+      <stop offset="1" stop-color="#09090b"/>
     </linearGradient>
     <radialGradient id="glow" cx="50%" cy="58%" r="45%">
       <stop offset="0" stop-color="#3fe0c0" stop-opacity="0.35"/>
@@ -28,15 +28,13 @@
 
   <g clip-path="url(#clip)">
     <rect width="512" height="512" fill="url(#tile)"/>
-    <circle cx="256" cy="300" r="230" fill="url(#glow)"/>
-    <path d="M0 0 H512 V140 Q256 220 0 120 Z" fill="#ffffff" opacity="0.05"/>
-    <g fill="#ffd166">
+    <path d="M0 0 H512 V140 Q256 220 0 120 Z" fill="#ffffff" opacity="0.035"/>
+    <g fill="#fbbf24" opacity="0.9">
       <path d="M86 120 l6 16 l16 6 l-16 6 l-6 16 l-6 -16 l-16 -6 l16 -6 z"/>
       <path d="M420 92 l4 11 l11 4 l-11 4 l-4 11 l-4 -11 l-11 -4 l11 -4 z" opacity="0.85"/>
-      <path d="M444 300 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 z" opacity="0.7"/>
     </g>
 
-    <ellipse cx="256" cy="452" rx="118" ry="16" fill="#000000" opacity="0.3"/>
+    <ellipse cx="256" cy="452" rx="118" ry="14" fill="#000000" opacity="0.45"/>
 
     <!-- arms: dark outline under a mint stroke -->
     <g fill="none" stroke-linecap="round">
