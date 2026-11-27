@@ -34,14 +34,25 @@ if(process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && antigravityBinary()) {
     transport:'cli',tier:'personal-free',capabilities:['text','tools'],source:'https://antigravity.google/docs/plans'});
 }
 export let ollamaSetupError;
-if (process.env.SIDEKICK_OLLAMA_MODEL) {
-  const model = process.env.SIDEKICK_OLLAMA_MODEL;
+const selectedLocalModel = process.env.SIDEKICK_OLLAMA_MODEL;
+let localInspection, nextLocalCheck=0;
+async function registerLocalModel(model) {
   try {
     const capabilities = await inspectLocalModel(model);
     endpoints.ollama = {label:'Ollama', url:ollamaBase+'/v1/chat/completions', anonymous:true, trainsOnData:false, toolChoice:false};
     routes.push({id:'ollama', profile:'ollama', platform:'ollama', transport:'direct', model, tier:'local', capabilities, source:ollamaBase+'/api/show'});
+    ollamaSetupError=undefined;
   } catch (error) { ollamaSetupError = error.message; }
 }
+async function refreshLocalRoute(force=false) {
+  if (!selectedLocalModel || endpoints.ollama) return;
+  if (!localInspection && (force || Date.now()>=nextLocalCheck)) {
+    nextLocalCheck=Date.now()+30000;
+    localInspection=registerLocalModel(selectedLocalModel).finally(()=>{localInspection=undefined;});
+  }
+  await localInspection;
+}
+await refreshLocalRoute();
 function directAvailable(platform) {
   if (platform === 'ollama') return Boolean(endpoints.ollama);
   const endpoint=endpoints[platform];
@@ -786,6 +797,7 @@ function automaticOpenRouterRoutes() {
 }
 
 export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+  if (!onlyRoute || onlyRoute==='ollama') await refreshLocalRoute(onlyRoute==='ollama');
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
   if(onlyRoute==='ollama' && !endpoints.ollama) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason:ollamaSetupError ?? 'Select an installed local model with free-sidekick local use <model:tag>.',attempts:[]};
   if(onlyRoute!==undefined && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
