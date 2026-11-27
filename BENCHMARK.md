@@ -169,3 +169,18 @@ Two fresh sessions used Claude Opus 5.5, the same synthetic file and the same to
 | Host turns | 3 | 4 |
 
 The native session used Grep and Read. The delegated session used the worker, Grep and answer review. The worker used another 17,163 tokens across seven chat requests. The delegated arm used 34% more host tokens. Most of the difference was cache creation input. With one run per arm and uncontrolled cache warmth, this measures neither a billing difference nor a universal size threshold. Sparse error records with known keywords allow native search to return a small result even from a large file.
+
+## Following a request across three logs
+
+Two fresh Claude Opus 5.5 sessions traced tenant `orchid` through three synthetic 700-line files. The question supplied the tenant and filenames. The other identifiers came from the records. Before the runs, a search verified the answer key: `requests.log:415` maps orchid to request `r807a`, `dispatch.log:329` maps the request to job `j4080`, and `deliveries.log:461` and `:633` record a west timeout followed by delivery to east with acknowledgement `ac771`. Both arms had the same tools and permissions and scored 4/4, one point per correctly cited hop.
+
+| Host usage | Native search | Minions + NVIDIA |
+|---|---:|---:|
+| Input outside cache | 8 | 8 |
+| Cache creation input | 89,191 | 90,137 |
+| Cache read input | 201,781 | 203,346 |
+| Output | 501 | 830 |
+| Total host tokens | 291,481 | 294,321 |
+| Host turns | 4 | 4 |
+
+The native parent used three successive Grep calls as each identifier became known. The delegated parent made one delegation, checked the returned identifiers with one Grep and recorded one review. NVIDIA used 17,981 tokens across five requests. In this single pair, delegation saved two parent searches but introduced a delegation and a review, leaving the host turn count equal. The 2,840-token difference (0.97% more for delegation) does not establish an advantage for either method across runs.
