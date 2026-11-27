@@ -90,7 +90,14 @@ test('hanging providers end within the time budget with a clear status', async t
   const worker = await freshWorker('budget');
   process.env.SIDEKICK_DELEGATE_BUDGET_MS = '6000';
   t.after(() => { delete process.env.SIDEKICK_DELEGATE_BUDGET_MS; });
-  withFetch(t, (url, opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason), {once: true})));
+  withFetch(t, (url, opts) => new Promise((_, reject) => {
+    // Like a pending network socket, keep Node alive until the request aborts.
+    const pending = setTimeout(() => reject(new Error('Mock provider missed its deadline')), 15000);
+    opts.signal.addEventListener('abort', () => {
+      clearTimeout(pending);
+      reject(opts.signal.reason);
+    }, {once: true});
+  }));
   const started = Date.now();
   const result = await worker.delegate({task: 'First error?', files: ['build.log'], nativeFallback: false});
   assert.ok(Date.now() - started < 12000, 'returned promptly');

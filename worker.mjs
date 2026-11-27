@@ -925,7 +925,14 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         earliest-now<=envMs('SIDEKICK_MAX_RESET_WAIT_MS',20000) && earliest<budgetEnd-10000;
       if(!shortWait) break;
       waitedForReset=true;
-      await pause(earliest-now+250,signal);
+      // Retry-After is a wall-clock deadline. A system clock adjustment can
+      // leave it in the future when the elapsed-time timer first wakes.
+      const waitLimit=performance.now()+Math.min(envMs('SIDEKICK_MAX_RESET_WAIT_MS',20000),budgetEnd-now-10000)+250;
+      let delay=earliest-now;
+      while(delay>0 && performance.now()<waitLimit) {
+        await pause(Math.min(delay+250,waitLimit-performance.now()),signal);
+        delay=earliest-Date.now();
+      }
       remaining.push(...candidates);
       continue;
     }
