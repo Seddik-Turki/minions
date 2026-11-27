@@ -42,6 +42,7 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   assert.deepEqual(list.result.tools.map(tool => tool.name), ['delegate', 'wait_many', 'follow_up', 'review_answer']);
   assert.ok(JSON.stringify(list.result).length < 4000, 'lean tool list stays under ~1K tokens');
   const delegate = list.result.tools.find(tool => tool.name === 'delegate');
+  assert.equal(delegate.inputSchema.properties.compact.type,'boolean');
   assert.match(delegate.description, /Use instead of a native subagent/);
   assert.match(delegate.description, /nemotron\(slow,source\)/);
   assert.match(delegate.description, /groq\(fast,terminal\)/);
