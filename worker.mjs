@@ -1,3 +1,4 @@
+import {observations} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -121,17 +122,8 @@ function directUrl(endpoint) {
 function noTraining(route) {
   return route.transport==='direct' && endpoints[route.platform]?.trainsOnData===false;
 }
-async function observations() {
-  try { return (await readFile(memory,'utf8')).trim().split('\n').flatMap(line => {
-    try { return [JSON.parse(line)]; } catch { return []; }
-  }); } catch (e) {
-    // History only tunes ranking; an unreadable file must not take every tool down.
-    if (e.code !== 'ENOENT') process.stderr.write(`free-sidekick: routing history unreadable (${e.code ?? e.message}); continuing without it\n`);
-    return [];
-  }
-}
 export async function catalog(routeList=routes) {
-  const entries=await observations();
+  const entries=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
   return routeList.map(route => {
     const history = entries.filter(e => e.route === route.profile && e.model === route.model);
@@ -246,7 +238,7 @@ export async function modelRoster({compact=false}={}) {
 }
 export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
-  const history=(await observations()).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
+  const history=(await observations(memory)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
   const receipt=history.findLast(e=>!e.kind && !e.error && e.requests>0 && e.taskKind);
   const route=receipt && (routes.find(r=>r.profile===receipt.route && r.model===receipt.model) ??
     (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{profile:receipt.route,model:receipt.model}:null));

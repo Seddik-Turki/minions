@@ -17,6 +17,8 @@ Put free-tier keys in the checkout's `.env` (ignored by git). Recognised names:
 | `COHERE_API_KEY` | Cohere (trial) | Command A Plus |
 | `UNOROUTER_API_KEY` | UnoRouter | `:free` models |
 
+Run `node bin/free-sidekick.mjs account status groq --workspace /path/to/project` to read the last Groq limits saved for each model. Each observation includes its timestamp and the request or token windows Groq supplied. These snapshots can age as other clients use the account or windows reset. The command works offline and returns `quota_unknown` before the first observation.
+
 Run `node bin/free-sidekick.mjs keys login openrouter` and open the printed authorization link on the same computer. Once you approve, Minions exchanges the single-use code and saves the key in its existing user credential store. An explicitly configured environment key takes precedence. This uses your existing account quota. [OpenRouter browser authorization](https://openrouter.ai/docs/guides/overview/auth/oauth)
 
 Run `node bin/free-sidekick.mjs discover openrouter` to list free models with tool-capable, zero-price endpoints. This command needs no key and uses no inference quota. With a direct OpenRouter free key configured, test a returned model ID with `node bin/free-sidekick.mjs probe <publisher/model:free>`.

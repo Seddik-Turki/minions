@@ -111,6 +111,26 @@ test('lean delegate with background returns a worker ID immediately and results 
   const [result] = JSON.parse(waited.result.content[0].text).workers;
   assert.notEqual(result.status, 'running');
 });
+test('Groq status reads the newest saved limits per model without inference',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-groq-status-'));
+  try {
+    const dir=path.join(home,'.sidekick');
+    await mkdir(dir);
+    const offline=path.join(home,'offline.mjs');
+    await writeFile(offline,"globalThis.fetch=()=>{process.exit(90);};");
+    const childEnv={...env,NODE_OPTIONS:'--import='+pathToFileURL(offline).href,HOME:home,USERPROFILE:home};
+    delete childEnv.SIDEKICK_MEMORY;
+    const status=()=>JSON.parse(execFileSync(process.execPath,[bin,'account','status','groq','--workspace',home],{env:childEnv}));
+    assert.equal(status().state,'quota_unknown');
+    const entry=(platform,day,remaining)=>({platform,model:'fixture',rateLimits:{
+      observedAt:'2026-01-0'+day+'T00:00:00.000Z',requestsPerDay:{remaining}}});
+    const rows=[entry('groq',2,3),entry('groq',1,9),entry('other',3,20)];
+    await writeFile(path.join(dir,'observations.ndjson'),'null\ninvalid\n'+rows.map(row=>JSON.stringify(row)).join('\n'));
+    const result=status();
+    assert.equal(result.state,'last_observed');
+    assert.deepEqual(result.models,[{model:'fixture',...rows[0].rateLimits}]);
+  } finally {await rm(home,{recursive:true,force:true});}
+});
 test('account disable persists for only the selected workspace and wins over a launch opt-in', async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'sidekick-account-home-'));
   const chosen=path.join(home,'chosen'), other=path.join(home,'other');
