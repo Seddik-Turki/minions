@@ -195,26 +195,34 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
       const child=new EventEmitter();
       child.stdout=new PassThrough();
       child.stdin=new Writable({write(chunk,encoding,done){
-        const {id}=JSON.parse(chunk);
-        const result=id===2?{account:{type:'chatgpt',planType:'free'}}:
-          id===3?{ordinaryUsageAllowed:process.env.TEST_QUOTA==='yes'}:{};
-        if(id) queueMicrotask(()=>child.stdout.write(JSON.stringify({id,result})+'\\n'));
+        const {id,params,result}=JSON.parse(chunk);
+        const emit=msg=>queueMicrotask(()=>child.stdout.write(JSON.stringify(msg)+'\\n'));
+        const call=(id,name)=>emit({id,method:'item/tool/call',params:{threadId:'thread',tool:'read_input',arguments:{name}}});
+        if(id===1) emit({id,result:{}});
+        if(id===2) emit({id,result:{account:{type:'chatgpt',planType:'free'}}});
+        if(id===3) emit({id,result:{ordinaryUsageAllowed:process.env.TEST_QUOTA==='yes'}});
+        if(id===4) {
+          assert.equal(process.env.TEST_QUOTA,'yes');
+          assert.deepEqual(params.environments,[]);
+          assert.equal(params.approvalPolicy,'never');
+          assert.equal(params.allowProviderModelFallback,false);
+          assert.deepEqual(params.dynamicTools.map(t=>t.name),['read_input']);
+          emit({id,result:{thread:{id:'thread'}}});
+        }
+        if(id===5) call(80,'../unlisted.txt');
+        if(id===80) {
+          assert.deepEqual(result,{success:false,contentItems:[{type:'inputText',text:'Input unavailable.'}]});
+          call(81,'mission.txt');
+        }
+        if(id===81) {
+          assert.equal(result.success,true);
+          emit({method:'item/completed',params:{threadId:'thread',item:{type:'agentMessage',text:result.contentItems[0].text}}});
+          emit({method:'turn/completed',params:{threadId:'thread',turn:{status:'completed'}}});
+        }
         done();
       }});
       child.kill=()=>{child.stdout.end();child.emit('close',0);};
       return child;
-    };
-    cp.spawnSync=(command,args,opts)=>{
-      assert.equal(process.env.TEST_QUOTA,'yes');
-      assert.equal(command,'codex');
-      assert.equal(opts.env.CODEX_HOME,home);
-      assert.equal(opts.env.OPENAI_API_KEY,undefined);
-      assert.ok(args.includes('--ignore-user-config'));
-      assert.equal(args[args.indexOf('--sandbox')+1],'read-only');
-      const marker=fs.readFileSync(path.join(opts.cwd,'mission.txt'),'utf8').trim();
-      assert.ok(!args.join(' ').includes(marker));
-      fs.writeFileSync(args[args.indexOf('--output-last-message')+1],marker);
-      return {status:0};
     };
     syncBuiltinESMExports();
   `);
