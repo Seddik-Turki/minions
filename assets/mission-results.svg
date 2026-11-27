@@ -1,1 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="327" viewBox="0 0 960 327" role="img" aria-labelledby="t d"><title id="t">Host tokens per mission</title><desc id="d">Two Claude Code pilots. Native child versus Side-Kicks, lower is better. Both plots start at zero and use the same scale.</desc><rect width="960" height="327" rx="10" fill="#fbf6e8"/><g font-family="Segoe UI,Arial,sans-serif" fill="#17283c"><text x="27" y="42" font-size="29" font-weight="750">Host tokens per mission</text><text x="27" y="73" font-size="18">Claude Code pilots · input + output · lower is better</text><path d="M28 94h904M480 112v186" stroke="#c8beaa"/><g transform="translate(27 0)"><text y="134" font-size="24" font-weight="750">Build-log diagnosis</text><text y="162" font-size="17">Same score · 3/3 each</text><text y="197" font-size="16">Native child</text><rect y="205" width="305" height="15" fill="#556577"/><text x="313" y="219" font-size="17" font-weight="700">169,836</text><text y="255" font-size="16">Side-Kicks</text><rect y="263" width="86.36422784333122" height="15" fill="#ad3b1d"/><text x="94.36422784333122" y="277" font-size="17" font-weight="700">48,091</text></g><g transform="translate(504 0)"><text y="134" font-size="24" font-weight="750">Two-file timer bug</text><text y="162" font-size="17">Helper intact? Native: no · Side-Kicks: yes</text><text y="197" font-size="16">Native child</text><rect y="205" width="175.073835935844" height="15" fill="#556577"/><text x="183.073835935844" y="219" font-size="17" font-weight="700">97,488</text><text y="255" font-size="16">Side-Kicks</text><rect y="263" width="86.96224593136908" height="15" fill="#ad3b1d"/><text x="94.96224593136908" y="277" font-size="17" font-weight="700">48,424</text></g><text x="27" y="311" font-size="15">One run per arm. Worker usage and direct-read comparison below.</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="442" viewBox="0 0 900 442" role="img" aria-labelledby="title description">
+  <title id="title">Host tokens per mission</title>
+  <desc id="description">Two matched Claude Code pilots, one run per arm. Build log: 169,836 native and 48,091 Side-Kicks, both scored 3/3. Timer bug: 97,488 native and 48,424 Side-Kicks. Only Side-Kicks preserved the helper among these two arms.</desc>
+  <defs>
+    <pattern id="ink" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".85" fill="#101a29" opacity=".38"/>
+    </pattern>
+    <pattern id="paper" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1.25" fill="#d49647" opacity=".38"/>
+    </pattern>
+  </defs>
+  <rect width="900" height="442" fill="#fff2d4"/>
+  <path d="M0 0h125L0 108zM900 442H789l111-105z" fill="url(#paper)"/>
+  <rect x="10" y="10" width="880" height="422" rx="3" fill="none" stroke="#232c38" stroke-width="3"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#18283b">
+    <text x="39" y="61" font-family="Georgia,serif" font-weight="bold" font-style="italic" font-size="42">Host tokens per mission</text>
+    <text x="41" y="87" font-size="18">Claude Code pilots · input + output · one run per arm</text>
+    <g transform="translate(690 28) rotate(-4 80 26)">
+      <path d="M2 6h161l-8 20 8 19H2z" fill="#19273b"/>
+      <path d="M0 1h160l-8 19 8 19H0z" fill="#ffcf4b" stroke="#1e2937" stroke-width="2"/>
+      <text x="12" y="26" font-size="15" font-weight="800">LOWER IS BETTER</text>
+    </g>
+    <g transform="translate(40 111)">
+      <path d="M0 0H820" stroke="#706654" stroke-dasharray="6 5"/>
+      <text y="34" font-size="24" font-weight="750">Build-log diagnosis</text>
+      <text y="60" font-size="18">Both scored 3/3</text>
+      <text x="0" y="92" font-size="17" font-weight="600">Native child</text>
+      <rect x="116" y="77" width="470.00" height="18" rx="2" fill="#344866" stroke="#202534" stroke-width="2"/>
+      <rect x="116" y="77" width="470.00" height="18" rx="2" fill="url(#ink)"/>
+      <text x="596" y="92" font-size="17" font-weight="700">169,836</text>
+      <text x="0" y="124" font-size="17" font-weight="600">Side-Kicks</text>
+      <rect x="116" y="109" width="133.09" height="18" rx="2" fill="#e9572f" stroke="#202534" stroke-width="2"/>
+      <rect x="116" y="109" width="133.09" height="18" rx="2" fill="url(#ink)"/>
+      <text x="259.09000000000003" y="124" font-size="17" font-weight="700">48,091</text>
+      <g transform="translate(708 73) rotate(-5)">
+        <path d="M0 0l91 1-4 48-85-1z" fill="#ffcf4b" stroke="#202534" stroke-width="2.5"/>
+        <text x="44" y="33" text-anchor="middle" font-size="29" font-family="Georgia,serif" font-weight="bold">−72%</text>
+      </g>
+    </g>
+    <g transform="translate(40 264)">
+      <path d="M0 0H820" stroke="#706654" stroke-dasharray="6 5"/>
+      <text y="34" font-size="24" font-weight="750">Two-file timer bug</text>
+      <text y="60" font-size="18">Only the Side-Kicks fix preserved the helper</text>
+      <text x="0" y="92" font-size="17" font-weight="600">Native child</text>
+      <rect x="116" y="77" width="269.79" height="18" rx="2" fill="#344866" stroke="#202534" stroke-width="2"/>
+      <rect x="116" y="77" width="269.79" height="18" rx="2" fill="url(#ink)"/>
+      <text x="395.79" y="92" font-size="17" font-weight="700">97,488</text>
+      <text x="0" y="124" font-size="17" font-weight="600">Side-Kicks</text>
+      <rect x="116" y="109" width="134.01" height="18" rx="2" fill="#e9572f" stroke="#202534" stroke-width="2"/>
+      <rect x="116" y="109" width="134.01" height="18" rx="2" fill="url(#ink)"/>
+      <text x="260.01" y="124" font-size="17" font-weight="700">48,424</text>
+      <g transform="translate(708 73) rotate(-5)">
+        <path d="M0 0l91 1-4 48-85-1z" fill="#ffcf4b" stroke="#202534" stroke-width="2.5"/>
+        <text x="44" y="33" text-anchor="middle" font-size="29" font-family="Georgia,serif" font-weight="bold">−50%</text>
+      </g>
+    </g>
+  </g>
+</svg>
