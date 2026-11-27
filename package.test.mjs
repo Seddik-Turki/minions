@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp,readFile,rm,access} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +12,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
   const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
+    await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,scripts:{probe:'free-sidekick serve'}}));
     npm(['install','--offline','--ignore-scripts','--no-audit','--no-fund','--prefix',dir,path.join(dir,packed.filename)],dir);
     const installed=path.join(dir,'node_modules','free-sidekick');
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
@@ -25,7 +26,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
-    const reply=JSON.parse(execFileSync(process.execPath,[path.join(installed,manifest.bin['free-sidekick']),'serve','--workspace',dir],
+    const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
     assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});
   } finally {await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
