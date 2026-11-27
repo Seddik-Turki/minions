@@ -773,13 +773,17 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   throw Error('Worker round budget reached');
 }
 async function projectFallbackPolicy() {
-  try {
-    const file=path.join(process.env.SIDEKICK_ROOT,'.sidekick','fallback-policy');
-    const value=(await readFile(file,'utf8')).trim();
-    return ['FreeOnly','AllowNative'].includes(value)?value:'invalid';
-  } catch (error) {
-    return error.code==='ENOENT'?'unset':'invalid';
+  const files=[path.join(process.env.SIDEKICK_ROOT??process.cwd(),'.sidekick','fallback-policy'),
+    path.join(os.homedir(),'.free-sidekick','fallback-policy')];
+  for(const file of files) {
+    try {
+      const value=(await readFile(file,'utf8')).trim();
+      return ['FreeOnly','AllowNative'].includes(value)?value:'invalid';
+    } catch (error) {
+      if(error.code!=='ENOENT') return 'invalid';
+    }
   }
+  return 'unset';
 }
 // Recheck at delivery because a retained job can outlive a policy change.
 export async function applyFallbackPolicy(result) {
@@ -788,7 +792,7 @@ export async function applyFallbackPolicy(result) {
   if (policy==='AllowNative' || policy==='unset') return {...result,fallbackPolicy:policy,
     fallbackReason:'The host may launch a native child if the user permits host-plan usage.'};
   return {...result,status:'unavailable',fallbackPolicy:policy,
-    fallbackReason:policy==='FreeOnly'?'Project requires free workers':'Unable to verify project fallback policy'};
+    fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify project fallback policy'};
 }
 function openRouterRoute(candidate) {
   const known=routes.find(route=>route.id===candidate.route);
