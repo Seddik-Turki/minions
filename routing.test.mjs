@@ -18,7 +18,7 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
-test('a catalog model runs only on explicit assignment and can receive a verified review',async t=>{
+test('catalog models support explicit assignment and opt-in automatic selection',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');
   t.after(()=>{delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;process.env.SIDEKICK_MEMORY=previousMemory;});
@@ -51,6 +51,17 @@ test('a catalog model runs only on explicit assignment and can receive a verifie
   selectable=false;
   assert.equal((await worker.delegate(args)).status,'unavailable');
   assert.equal(requests,2);
+  selectable=true;
+  const before=process.env.SIDEKICK_OPENROUTER_DISCOVERY;
+  t.after(()=>{if(before===undefined) delete process.env.SIDEKICK_OPENROUTER_DISCOVERY; else process.env.SIDEKICK_OPENROUTER_DISCOVERY=before;});
+  const automatic={task:args.task,terminalOutput:args.terminalOutput,excludeModels:worker.routes.map(r=>r.model),nativeFallback:false};
+  process.env.SIDEKICK_OPENROUTER_DISCOVERY='0';
+  assert.equal((await worker.delegate(automatic)).status,'unavailable');
+  process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
+  assert.equal((await worker.delegate(automatic)).served.model,model);
+  selectable=false;
+  assert.equal((await worker.delegate(automatic)).served.model,model);
+  assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
 });
 test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
   const pricing={prompt:'0',completion:'0'};

@@ -273,3 +273,46 @@ test('reset clears a recorded cooldown such as a consent wait', async t => {
   assert.equal((await worker.catalog()).find(r => r.id === 'uno-minimax').cooldownUntil, 0);
   await assert.rejects(worker.resetCooldown('no-such-route'), /Unknown route/);
 });
+test('a selected Ollama worker stays on loopback, reads evidence and rejects a cloud alias', async t => {
+  const tag = 'fixture:local';
+  const old = process.env.SIDEKICK_OLLAMA_MODEL;
+  process.env.SIDEKICK_OLLAMA_MODEL = tag;
+  t.after(() => { if (old === undefined) delete process.env.SIDEKICK_OLLAMA_MODEL; else process.env.SIDEKICK_OLLAMA_MODEL = old; });
+  let remote = false;
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const {pathname,origin} = new URL(url);
+    assert.equal(origin, 'http://127.0.0.1:11434');
+    assert.equal(options.redirect, 'error');
+    if (pathname === '/api/show') return Response.json({
+      capabilities:['completion','tools'], model_info:{'general.parameter_count':1500000000},
+      ...(remote ? {remote_host:'https://example.invalid'} : {})
+    });
+    assert.equal(pathname, '/v1/chat/completions');
+    assert.equal(new Headers(options.headers).has('authorization'), false);
+    const {model,messages} = JSON.parse(options.body);
+    calls++;
+    const evidence = messages.find(m => m.role === 'tool');
+    const message = evidence ? {role:'assistant',content:evidence.content} : {role:'assistant',tool_calls:[{
+      id:'capture',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}
+    }]};
+    return Response.json({model,choices:[{message,finish_reason:evidence?'stop':'tool_calls'}], usage:{prompt_tokens:10,completion_tokens:5}});
+  });
+  const worker = await freshWorker('ollama');
+  const args = {task:'Read the code',terminalOutput:'code 777',onlyRoute:'ollama',confidential:true};
+  const result = await worker.delegate(args);
+  assert.equal(result.served?.model, tag);
+  assert.match(result.answer, /777/);
+  remote = true;
+  const refused = await worker.delegate(args);
+  assert.equal(refused.status,'unavailable');
+  assert.equal(calls,2);
+});
+
+test('Antigravity rejects missing reads and handles depleted plan quota',async()=>{
+  const {parseAccountRun}=await import('./bin/antigravity-worker.mjs');
+  const result=JSON.stringify({event:'result',result:{status:'SUCCESS',response:'unverified'}});
+  assert.throws(()=>parseAccountRun(result,'',true,true),/no verified file read/);
+  const limited=JSON.stringify({event:'result',result:{status:'ERROR',error:'RESOURCE_EXHAUSTED'}});
+  assert.throws(()=>parseAccountRun(limited,'',false,true),e=>e.reason==='rate_limited' && e.cooldown>Date.now());
+});

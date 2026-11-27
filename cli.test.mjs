@@ -110,3 +110,67 @@ test('lean delegate with background returns a worker ID immediately and results 
   const [result] = JSON.parse(waited.result.content[0].text).workers;
   assert.notEqual(result.status, 'running');
 });
+test('account disable persists for only the selected workspace and wins over a launch opt-in', async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'sidekick-account-home-'));
+  const chosen=path.join(home,'chosen'), other=path.join(home,'other');
+  await Promise.all([mkdir(chosen),mkdir(other)]);
+  const isolated={...env,HOME:home,USERPROFILE:home,SIDEKICK_ANTIGRAVITY_FREE:'1'};
+  const run=(args)=>execFileSync(process.execPath,[bin,...args],{env:isolated,encoding:'utf8'});
+  assert.match(run(['account','disable','antigravity','--workspace',chosen]),/Disabled Antigravity/);
+  const {createHash}=await import('node:crypto');
+  const preference=(ws)=>path.join(home,'.free-sidekick','workspaces',createHash('sha256').update(process.platform==='win32'?ws.toLowerCase():ws).digest('hex'),'antigravity');
+  assert.equal((await readFile(preference(chosen),'utf8')).trim(),'0');
+  await assert.rejects(readFile(preference(other)),{code:'ENOENT'});
+  assert.doesNotMatch(run(['doctor','--workspace',chosen]),/antigravity-flash/);
+});
+
+test('Codex worker readiness requires a Free ChatGPT profile and omits account identity',async()=>{
+  const {describeCodexAccount}=await import('./bin/codex-account.mjs');
+  assert.equal(describeCodexAccount(null).state,'login_required');
+  const account={type:'chatgpt',planType:'free',email:'example@invalid.test'};
+  assert.deepEqual(describeCodexAccount(account),{provider:'codex',state:'free_account_ready',freePlanVerified:true});
+  for(const other of [{...account,planType:'business'},{...account,planType:'unknown'},{type:'apiKey'},{type:'gcp'},{}]) {
+    assert.equal(describeCodexAccount(other).freePlanVerified,false);
+  }
+});
+
+test('Codex worker availability uses the backend included-usage decision',async()=>{
+  const {describeIncludedUsage}=await import('./bin/codex-account.mjs');
+  const status={provider:'codex',freePlanVerified:true};
+  const snapshot={primary:{usedPercent:0,windowDurationMins:300,resetsAt:1}};
+  assert.equal(describeIncludedUsage(status,{ordinaryUsageAllowed:false,rateLimits:snapshot}).state,'included_usage_unavailable');
+  assert.equal(describeIncludedUsage(status,{rateLimits:snapshot}).state,'quota_unknown');
+  const ready=describeIncludedUsage(status,{ordinaryUsageAllowed:true,rateLimits:snapshot,accountId:'private'});
+  assert.equal(ready.state,'free_account_ready');
+  assert.deepEqual(ready.windows,snapshot);
+  assert.equal(ready.accountId,undefined);
+});
+
+test('OpenRouter browser login binds its callback and exchanges the matching PKCE verifier',async t=>{
+  const {authorizeOpenRouter}=await import('./bin/openrouter-auth.mjs');
+  const {createHash}=await import('node:crypto');
+  const localFetch=globalThis.fetch;
+  let authorize;
+  const link=new Promise(resolve=>{authorize=resolve;});
+  let challenge;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(url,'https://openrouter.ai/api/v1/auth/keys');
+    assert.equal(options.redirect,'error');
+    const body=JSON.parse(options.body);
+    assert.equal(body.code,'synthetic-code');
+    assert.equal(body.code_challenge_method,'S256');
+    assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),challenge);
+    return Response.json({key:'sk-or-fixture'});
+  });
+  const issued=authorizeOpenRouter(authorize);
+  const auth=new URL(await link);
+  assert.equal(auth.origin,'https://openrouter.ai');
+  challenge=auth.searchParams.get('code_challenge');
+  const callback=new URL(auth.searchParams.get('callback_url'));
+  assert.equal(callback.hostname,'127.0.0.1');
+  callback.searchParams.set('code','synthetic-code');
+  assert.equal((await localFetch(callback)).status,400);
+  callback.searchParams.set('state',auth.searchParams.get('state'));
+  assert.equal((await localFetch(callback)).status,200);
+  assert.equal(await issued,'sk-or-fixture');
+});

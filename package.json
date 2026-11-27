@@ -14,6 +14,7 @@
     "worker.mjs",
     "jobs.mjs",
     "cli-worker.mjs",
+    "ollama.mjs",
     "discovery.mjs",
     "public-docs.mjs",
     "routes.json",
