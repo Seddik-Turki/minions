@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, writeFile, readFile, mkdir} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 // Synthetic keys stop the CLI from reading the developer's saved keys.
@@ -173,4 +173,61 @@ test('OpenRouter browser login binds its callback and exchanges the matching PKC
   callback.searchParams.set('state',auth.searchParams.get('state'));
   assert.equal((await localFetch(callback)).status,200);
   assert.equal(await issued,'sk-or-fixture');
+});
+
+test('Codex probe gates inference on included Free usage and isolates the subprocess',async()=>{
+  const fixture=await mkdtemp(path.join(tmpdir(),'minions-codex-test-'));
+  const preload=path.join(fixture,'mock-codex.mjs');
+  await writeFile(preload,`
+    import assert from 'node:assert/strict';
+    import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {EventEmitter} from 'node:events';
+    import {PassThrough,Writable} from 'node:stream';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    const home=process.env.TEST_CODEX_WORKER_HOME;
+    cp.spawn=(command,args,opts)=>{
+      assert.equal(command,'codex');
+      assert.ok(args.includes('app-server'));
+      assert.equal(opts.env.CODEX_HOME,home);
+      assert.equal(opts.env.OPENAI_API_KEY,undefined);
+      const child=new EventEmitter();
+      child.stdout=new PassThrough();
+      child.stdin=new Writable({write(chunk,encoding,done){
+        const {id}=JSON.parse(chunk);
+        const result=id===2?{account:{type:'chatgpt',planType:'free'}}:
+          id===3?{ordinaryUsageAllowed:process.env.TEST_QUOTA==='yes'}:{};
+        if(id) queueMicrotask(()=>child.stdout.write(JSON.stringify({id,result})+'\\n'));
+        done();
+      }});
+      child.kill=()=>{child.stdout.end();child.emit('close',0);};
+      return child;
+    };
+    cp.spawnSync=(command,args,opts)=>{
+      assert.equal(process.env.TEST_QUOTA,'yes');
+      assert.equal(command,'codex');
+      assert.equal(opts.env.CODEX_HOME,home);
+      assert.equal(opts.env.OPENAI_API_KEY,undefined);
+      assert.ok(args.includes('--ignore-user-config'));
+      assert.equal(args[args.indexOf('--sandbox')+1],'read-only');
+      const marker=fs.readFileSync(path.join(opts.cwd,'mission.txt'),'utf8').trim();
+      assert.ok(!args.join(' ').includes(marker));
+      fs.writeFileSync(args[args.indexOf('--output-last-message')+1],marker);
+      return {status:0};
+    };
+    syncBuiltinESMExports();
+  `);
+  const accountHome=process.platform==='win32'?fixture:path.join(fixture,'.local','share');
+  const testEnv={...process.env,HOME:fixture,USERPROFILE:fixture,LOCALAPPDATA:fixture,CODEX_HOME:path.join(fixture,'main'),
+    TEST_CODEX_WORKER_HOME:path.join(accountHome,'FreeSidekick','codex-worker'),OPENAI_API_KEY:'synthetic-paid-key'};
+  const {spawnSync}=await import('node:child_process');
+  try {
+    for(const [quota,state] of [['no','included_usage_unavailable'],['yes','probe_passed']]){
+      const result=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,bin,'account','probe','codex'],
+        {env:{...testEnv,TEST_QUOTA:quota},encoding:'utf8',timeout:10000});
+      assert.equal(result.status,quota==='yes'?0:1,result.stderr);
+      assert.equal(JSON.parse(result.stdout).state,state);
+    }
+  } finally {await rm(fixture,{recursive:true,force:true});}
 });

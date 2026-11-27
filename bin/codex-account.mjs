@@ -3,6 +3,8 @@ import {mkdirSync,realpathSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {accountEnvironment} from './account-env.mjs';
 
 const fileCredentials = ['-c','cli_auth_credentials_store="file"'];
@@ -81,5 +83,26 @@ export async function codexWorkerStatus() {
     lines.close();
     child.stdin.end();
     child.kill();
+  }
+}
+
+export async function probeCodexWorker() {
+  const status=await codexWorkerStatus();
+  if(status.state!=='free_account_ready') return {...status,verified:false};
+  const env=workerEnvironment();
+  const dir=await mkdtemp(join(os.tmpdir(),'sidekick-codex-probe-'));
+  try {
+    const marker=randomUUID();
+    await writeFile(join(dir,'mission.txt'),marker+'\n',{mode:0o600});
+    const answer=join(dir,'answer.txt');
+    const run=spawnSync('codex',[...fileCredentials,'-a','never','exec','--ignore-user-config',
+      '-c','model_provider="openai"','--ephemeral','--skip-git-repo-check','--sandbox','read-only',
+      '--output-last-message',answer,'Read mission.txt in the current directory and return only the UUID in that file.'],
+      {env,cwd:dir,windowsHide:true,timeout:90000,stdio:'ignore'});
+    if(run.error || run.status!==0) return {...status,state:run.error?.code==='ETIMEDOUT'?'timed_out':'probe_failed',verified:false};
+    const verified=(await readFile(answer,'utf8').catch(()=>'')).trim()===marker;
+    return {...status,state:verified?'probe_passed':'probe_failed',verified};
+  } finally {
+    await rm(dir,{recursive:true,force:true});
   }
 }
