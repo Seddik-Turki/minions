@@ -212,7 +212,7 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
         if(id===5) call(80,'../unlisted.txt');
         if(id===80) {
           assert.deepEqual(result,{success:false,contentItems:[{type:'inputText',text:'Input unavailable.'}]});
-          call(81,'mission.txt');
+          call(81,process.env.TEST_INPUT_NAME || 'mission.txt');
         }
         if(id===81) {
           assert.equal(result.success,true);
@@ -246,6 +246,12 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
     assert.deepEqual(result.served,{provider:'codex',model:'fixture-model'});
     assert.match(result.answer,/sample from delegated file/);
     assert.deepEqual(result.attempts[0].tools,['read_input']);
+    const probe=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,bin,'probe','codex-free','--workspace',fixture],
+      {env:{...testEnv,TEST_INPUT_NAME:'<terminal>',TEST_QUOTA:'yes',SIDEKICK_MEMORY:path.join(fixture,'history'),SIDEKICK_CODEX_FREE_MODEL:'fixture-model',SIDEKICK_ENV_FILE:path.join(fixture,'missing.env')},encoding:'utf8',timeout:10000});
+    const proof=JSON.parse(probe.stdout);
+    assert.deepEqual(proof.attempts.at(-1).tools,['read_input']);
+    assert.equal(proof.verified,true);
+    assert.equal(probe.status,0,probe.stderr);
   } finally {await rm(fixture,{recursive:true,force:true});}
 });
 
