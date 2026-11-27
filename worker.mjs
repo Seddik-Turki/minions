@@ -666,17 +666,15 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(!r.ok) {
       const error=Error((direct?'Provider':'Gateway')+' HTTP '+r.status);
       receipt.failedRound=round+1;
-      if(direct && route.platform==='groq' && r.status===400) {
-        const detail=await r.json().catch(()=>null);
-        const code=detail?.error?.code;
-        // Provider messages and generated tool arguments can quote the input.
-        if(['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)) receipt.providerCode=code;
+      if(direct && r.status!==429 && r.status<500) {
+        // Messages and generated tool arguments can echo input. Keep only a provider code.
+        const code=(await r.json().catch(()=>null))?.error?.code;
+        const recognized=route.platform==='groq' && r.status===400
+          ? ['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)
+          : typeof code==='string' && /^[a-z_]{3,40}$/.test(code);
+        if(recognized) receipt.providerCode=code;
       }
-      if(direct && r.status!==429 && r.status<500 && !receipt.providerCode) {
-        // Keep only a machine-readable code; provider messages can quote the input.
-        const code=(await r.clone().json().catch(()=>null))?.error?.code;
-        if(typeof code==='string' && /^[a-z_]{3,40}$/.test(code)) receipt.providerCode=code;
-      }      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
+      error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
       if(receipt.providerCode==='context_length_exceeded') error.reason='context_too_large';
       if(receipt.providerCode==='consent_required') {
         // The account owner must approve this model's upstream providers once; retrying sooner cannot help.

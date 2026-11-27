@@ -265,8 +265,12 @@ test('Groq rejection receipts retain the round and recognized code without provi
   const first=(await worker.delegate(args)).attempts[0];
   assert.equal(first.failedRound,2);
   assert.equal(first.providerCode,code);
-  code='private fixture text';
-  assert.equal((await worker.delegate(args)).attempts[0].providerCode,undefined);
+  code='unlisted_fixture_code';
+  const unknown=(await worker.delegate(args)).attempts[0];
+  assert.equal(unknown.providerCode,undefined);
+  assert.equal(unknown.reason,'request_rejected');
+  assert.equal(unknown.error,'Provider HTTP 400');
+  assert.doesNotMatch(JSON.stringify([first,unknown]),/private fixture text|unlisted_fixture_code/);
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/private fixture text/);
 });
 test('an oversized input preserves retry timing for remaining limited models',async t=>{
