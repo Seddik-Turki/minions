@@ -1,20 +1,21 @@
-<p align="center"><img src="assets/logo.svg" width="96" height="96" alt="Kick, the yellow Side-Kicks scout"></p>
+<p align="center"><img src="assets/mission-banner.png" width="960" alt="Side-Kicks. A parallel crew for Claude Code and Codex."></p>
 
-<h1 align="center">Side-Kicks</h1>
+**Give your coding agent a crew.** Claude Code or Codex assigns independent missions to free workers, keeps working, and collects short answers with evidence. A sidekick can trace a failure, check a screenshot, or follow a function across files. The main agent decides what matters and makes the change.
 
-<p align="center"><strong>Free research subagents for Claude Code and Codex.</strong></p>
+![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
-Give your coding agent a long build log and ask which test failed first. Side-Kicks hands the reading to a free model and brings back the cause with a file and line number. Your main agent checks the evidence and writes the fix.
+**72% fewer host tokens with the same build-log score. 50% fewer on the timer bug, with a fix that preserved the helper.** One run per arm on each task. The bars count host-reported input and output tokens. Free workers used another 2,027 tokens on the log and 2,776 on the retry bug. On the retry task a direct parent read also preserved the helper, using 71,985 host tokens. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 
-[Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Benchmarks](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
+[Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
-## 🔎 Try it on a failing build
+## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
 
-Save the output in your workspace, then ask Claude Code or Codex:
+> The build failed after the timer change. Send one sidekick to find the first error in the build log and another to trace the timer units. While they work, check the caller. Bring back the lines that explain the failure.
 
-> Use a sidekick to read `test-logs/run-7.log`. Which test failed first, and what changed? Cite the line.
+The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
-A worker can search the log, read nearby lines, and return a short finding. The same workflow works for source files, screenshots, and public GitHub docs. The parent keeps control of shell commands and edits. If a free route hits a limit, Side-Kicks tries another eligible model.
+This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
+
 
 ## Quickstart
 
@@ -44,6 +45,8 @@ Put a free-tier key such as `GROQ_API_KEY` in the Side-Kicks checkout's `.env`. 
 ## What the benchmarks show
 
 **Large outputs are the use case.** In one long Codex thread, large tool dumps fell from 42 to 3.5 per 1,000 requests after free workers were introduced. That thread used a separate runner and the tasks changed over time. The audit documents the measurement and its limits. [Long-session audit](bench/LONG-SESSION.md)
+
+![One long Codex thread using a separate free-worker runner: 92% fewer large dumps and 423 requests between compactions, up from 216.](assets/long-session.svg)
 
 **For short lookups, direct search can cost less.** On 12 LongBench questions, Codex answered 7 correctly using direct search and 8 with explicit Side-Kicks delegation. The latter used more parent tokens. On the SWE-bench subset Claude made zero worker calls, even when prompted to delegate. [LongBench results](bench/longbench/SUMMARY.md) · [SWE-bench results](bench/SUMMARY.md)
 
