@@ -132,3 +132,21 @@ The same command accepts Codex `exec --json` output. Each completed Codex turn c
 Each transcript's `workerUsage` adds the reported worker input and output tokens across distinct delegation turns, including failed attempts. Repeated polls and replayed results count once. A detailed receipt can supply usage missing from an earlier compact receipt. `turnsWithIncompleteUsage` counts turns with missing details, partial usage or work still running at the end of the trace. `unmatchedCalls` counts recorded worker calls without a recognizable receipt. Interpret the sums as observed usage when either count is positive. These fields cover only what the worker reports to the parent.
 
 Allow the anonymous quota to reset between repeated free runs. Check each stream for the tool invocation and check the child result against the source before scoring. The runtime logs worker tokens separately. The [pilot receipt](pilot.json) includes per-request gateway counts and the measurement windows so the totals can be recomputed.
+
+## Direct read versus delegation on a 480-line log
+
+Two fresh Claude Code sessions used the same parent model (`claude-opus-5-5`), working directory, installed Minions plugin, and synthetic log. Each session was asked to identify the first unrecovered error, the blocked stage, and the skipped stage, with a line reference for each. The log contained an earlier cache timeout that recovered. Each arm ran once.
+
+| Host-reported usage | Direct read | Delegate to NVIDIA |
+|---|---:|---:|
+| Input tokens outside cache | 4 | 8 |
+| Cache creation input tokens | 93,337 | 88,882 |
+| Cache read input tokens | 29,453 | 199,410 |
+| Output tokens | 318 | 985 |
+| Total host tokens | 123,112 | 289,285 |
+| Host turns | 2 | 4 |
+| Correct findings with citations | 3/3 | 3/3 |
+
+Both hosts identified the missing `glyph-0e1aa16b.svg` on line 369, the blocked release on line 370, and the skipped `publish-web` on line 371. The direct transcript contained one `Read`. The delegated transcript contained one `delegate`, a parent `Read` to check the evidence, and an attempted `review_answer` that lacked permission. NVIDIA Nemotron made four chat requests and used another 6,622 input and 635 output tokens.
+
+Delegation increased host token volume by 135% in this pair. Most of the difference came from cached input across extra host turns. The counts establish neither a dollar cost nor a weekly-limit impact. The review permission and one run per arm limit generalization.
