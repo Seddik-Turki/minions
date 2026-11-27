@@ -385,3 +385,33 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
     assert.deepEqual(summary.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:1});
   } finally {await rm(home,{recursive:true,force:true});}
 });
+
+test('connect and probe honor explicit local model configuration before saved settings',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'sidekick-precedence-'));
+  try {
+    const config=path.join(home,'workers.env'),log=path.join(home,'models'),mock=path.join(home,'mock.mjs');
+    await mkdir(path.join(home,'.free-sidekick'));
+    await writeFile(path.join(home,'.free-sidekick','settings.json'),JSON.stringify({SIDEKICK_OLLAMA_MODEL:'saved:1',SIDEKICK_OPENROUTER_DISCOVERY:'1'}));
+    await writeFile(config,'SIDEKICK_OLLAMA_MODEL=file:1\nSIDEKICK_OPENROUTER_DISCOVERY=0\n');
+    await writeFile(mock,`
+      import {appendFileSync} from 'node:fs';
+      globalThis.fetch=async (url,options)=>{
+        if(String(url).endsWith('/api/show')) appendFileSync(process.env.TEST_LOG,process.env.SIDEKICK_OPENROUTER_DISCOVERY+'/'+JSON.parse(options.body).model+'\\n');
+        return new Response(null,{status:404});
+      };
+    `);
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_ENV_FILE:config,TEST_LOG:log,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+    delete childEnv.SIDEKICK_OLLAMA_MODEL;
+    delete childEnv.SIDEKICK_OPENROUTER_DISCOVERY;
+    const {spawnSync}=await import('node:child_process');
+    for(const args of [['probe','ollama'],['connect','local']]){
+      for(const [override,expected] of [[{},'file:1'],[{SIDEKICK_OLLAMA_MODEL:'shell:1'},'shell:1']]){
+        await writeFile(log,'');
+        const run=spawnSync(process.execPath,[bin,...args,'--workspace',home],{env:{...childEnv,...override},encoding:'utf8'});
+        assert.equal(run.status,1);
+        assert.deepEqual([...new Set((await readFile(log,'utf8')).trim().split('\n'))],['0/'+expected]);
+      }
+    }
+  } finally {await rm(home,{recursive:true,force:true});}
+});

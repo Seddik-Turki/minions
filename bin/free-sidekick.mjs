@@ -38,7 +38,7 @@ function loadEnvFile() {
   try { values = parseEnv(readFileSync(file, 'utf8')); }
   catch { console.error(`free-sidekick: could not parse ${file}`); return; }
   if (values.SIDEKICK_CODEX_FREE_MODEL && !process.env.SIDEKICK_CODEX_FREE_MODEL) process.env.SIDEKICK_CODEX_FREE_MODEL=values.SIDEKICK_CODEX_FREE_MODEL.trim();
-  if (values.SIDEKICK_OPENROUTER_DISCOVERY==='1' && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
+  if (['0','1'].includes(values.SIDEKICK_OPENROUTER_DISCOVERY) && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY=values.SIDEKICK_OPENROUTER_DISCOVERY;
   if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
   if (values.SIDEKICK_OLLAMA_MODEL && !process.env.SIDEKICK_OLLAMA_MODEL) process.env.SIDEKICK_OLLAMA_MODEL = values.SIDEKICK_OLLAMA_MODEL.trim();
   for (const p of providerCatalog) {
@@ -224,8 +224,8 @@ async function prepareEnvironment(options) {
     const local = path.join(workspace, '.sidekick', 'observations.ndjson');
     process.env.SIDEKICK_MEMORY = existsSync(local) ? local : path.join(os.homedir(), '.free-sidekick', 'observations.ndjson');
   }
-  loadSettings();
   loadEnvFile();
+  loadSettings();
   const preference = antigravityPreference(workspace);
   if (existsSync(preference)) {
     process.env.SIDEKICK_ANTIGRAVITY_FREE = readFileSync(preference, 'utf8').trim() === '1' ? '1' : '0';
@@ -432,7 +432,7 @@ switch (command) {
     const mode=options._[0]??'auto';
     if (!['auto','local','openrouter'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
-    loadSettings();loadEnvFile();loadSavedKeys();
+    loadEnvFile();loadSettings();loadSavedKeys();
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
       const {authorizeOpenRouter}=await import('./openrouter-auth.mjs');
       const key=await authorizeOpenRouter(url=>console.log('Approve Minions in your browser within five minutes.\n'+url));
