@@ -534,7 +534,7 @@ test('compact log receipts carry original records even when a worker misquotes a
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'Line **2**: 09:41:10 package skipped. See line 2 and line 99.'}
+      ? {role:'assistant',content:'Line **2**: 09:41:10 package skipped. See line 2 and line 99. The traceback mentions File "auth.py", line 1.'}
       : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
@@ -542,6 +542,20 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.equal(result.status,'completed');
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
+});
+test('compact source receipts quote cited local code with original line numbers',async t=>{
+  const file='delay[1].js';
+  await writeFile(path.join(root,file),'// milliseconds\r\nreturn timeout * 1000;\r\n');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'The helper divides by 1000 (delay[1].js:2). See also line 2 and line 98.'}
+      : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await createJobs(delegate).delegate({task:'Check the unit conversion',files:[file],onlyRoute:'groq',compact:true});
+  assert.equal(result.status,'completed');
+  assert.deepEqual(result.sourceLines,[{file,line:2,text:'return timeout * 1000;'}]);
 });
 test('named citations resolve to the supplied log even when line numbers coincide',async t=>{
   const files=['build[1].log','compile.log'];

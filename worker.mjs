@@ -407,22 +407,26 @@ async function addPublicDocuments(input,docs,signal) {
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
-function citedLogLines(answer,items) {
-  const logs=[...items.keys()].filter(file=>file==='<terminal>' || isLog(file));
-  if(!logs.length) return [];
+function citedSourceLines(answer,items,files) {
+  if(!files.length) return [];
   const references=[];
-  for(const file of logs) {
+  for(const file of files) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const pattern=new RegExp('(?:^|[\\s(\u0060\\[\\x22\\x27])'+literal+':(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
   }
-  if(items.size===1) {
-    for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) references.push({file:logs[0],line:Number(m[1]),offset:m.index});
+  if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
+    for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
+      // A traceback can cite a source file's line number inside a log.
+      const prefix=answer.slice(Math.max(0,m.index-128),m.index);
+      if(/[\w.-]+\.\w+["'\x60]?[,]?\s+(?:at\s+)?$/i.test(prefix)) continue;
+      references.push({file:files[0],line:Number(m[1]),offset:m.index});
+    }
   }
   const excerpts=[];
   const records=new Map();
   for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
-    if(!records.has(file)) records.set(file,items.get(file).split('\n'));
+    if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
     const lines=records.get(file);
     if(line<1 || line>lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[line-1];
@@ -989,7 +993,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     if(answer) {
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
-      try { if(taskKind==='terminal') sourceLines=citedLogLines(answer,items.items); } catch {}
+      try { if(taskKind==='terminal' || taskKind==='source') {
+        const sources=terminalOutput?[...files,'<terminal>']:files;
+        sourceLines=citedSourceLines(answer,items.items,sources);
+      } } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
     }
