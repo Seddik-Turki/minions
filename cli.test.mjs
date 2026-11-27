@@ -422,7 +422,10 @@ test('connect preserves an existing fallback choice and defaults only new projec
     const isolated={...childEnv,CODEX_HOME:path.join(home,'user-codex')};
     const globalConnect=host=>execFileSync(process.execPath,[bin,'connect','--scope','user','--host',host],
       {cwd:home,env:isolated,encoding:'utf8'});
-    assert.match(globalConnect('claude'),/"registered": false/);
+    const pluginInstructions=globalConnect('claude');
+    assert.match(pluginInstructions,/"registered": false/);
+    assert.match(pluginInstructions,/\/plugin marketplace add seddik-degla-ai\/minions\s/);
+    assert.match(pluginInstructions,/\/plugin install free-sidekick@free-sidekick\s/);
     assert.equal(await readFile(path.join(home,'.free-sidekick','fallback-policy'),'utf8'),'FreeOnly');
     assert.match(globalConnect('codex'),/"registered": true/);
     assert.match(await readFile(path.join(isolated.CODEX_HOME,'config.toml'),'utf8'),/mcp_servers\.free-sidekick/);

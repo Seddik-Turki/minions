@@ -32,6 +32,8 @@ Run these commands inside Claude Code:
 /plugin install free-sidekick@free-sidekick
 ```
 
+If Claude Code cannot authenticate to GitHub, open it in a clean local Minions checkout and use `/plugin marketplace add .` for the first command. Then run the same plugin install command.
+
 For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
 
 ### Project install for Codex or Claude Code
