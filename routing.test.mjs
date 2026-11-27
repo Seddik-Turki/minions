@@ -263,6 +263,8 @@ test('Groq rejection receipts retain the round and recognized code without provi
   });
   const args={task:'Read the capture',terminalOutput:'failed',onlyRoute:'groq'};
   const first=(await worker.delegate(args)).attempts[0];
+  assert.equal(first.httpAttempts,2);
+  assert.equal(first.requests,1);
   assert.equal(first.failedRound,2);
   assert.equal(first.providerCode,code);
   code='unlisted_fixture_code';
