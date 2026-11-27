@@ -422,10 +422,10 @@ switch (command) {
     break;
   case 'providers': {
     if(options._.join(' ')!=='refresh') fail('Usage: free-sidekick providers refresh');
-    const {providerInventory}=await import('../discovery.mjs');
+    const {providerInventory,accessCounts}=await import('../discovery.mjs');
     const {report,file}=await providerInventory({force:true});
     console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
-      candidates:report.models.length,added:report.added,removed:report.removed,file},null,2));
+      candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,file},null,2));
     break;
   }
   case 'connect': {

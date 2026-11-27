@@ -33,6 +33,8 @@ OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key 
 
 Ask the host agent to find free workers. It can read `sidekick://providers/free` over MCP for candidate providers and their documentation links. The first read fetches the public catalog. Later reads reuse the user-wide snapshot for 24 hours. If a refresh fails, the resource reports the last observation time and marks the result stale.
 
+The CLI and MCP summaries include `byAccess` counts for catalog entries. `free_variant` identifies an explicit OpenRouter free variant. `paid_subscription` marks products with documented subscription requirements, and `local_runtime` identifies local inference. Listings without reviewed access terms are `unverified`. A free variant still needs a working account, quota, and tool-use probe.
+
 For an immediate model-level comparison, run `node bin/free-sidekick.mjs providers refresh`. The agent checks official access terms and probes supported routes before recommending one. Each new host project can reuse the same provider settings, credentials and inventory.
 
 ## Local Ollama worker
