@@ -427,9 +427,15 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   const mock=path.join(home,'mock.mjs'), log=path.join(home,'requests');
   await writeFile(mock,`
     import {appendFileSync} from 'node:fs';
-    globalThis.fetch=async(url)=>{
+    let calls=0;
+    globalThis.fetch=async(url,options)=>{
       appendFileSync(process.env.TEST_LOG,String(url)+'\\n');
       if(String(url).endsWith('/api/show')) return Response.json({capabilities:['tools'],model_info:{'general.parameter_count':1000}});
+      if(++calls<=2 && String(url).endsWith('/v1/chat/completions')) {
+        const {model}=JSON.parse(options.body);
+        const message=calls===1?{role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'synthetic marker'};
+        return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+      }
       return new Response(null,{status:503});
     };
   `);
@@ -443,7 +449,13 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.equal(delegate.inputSchema.properties.onlyRoute.type,'string');
   const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
     task:'Read the marker',terminalOutput:'synthetic marker',onlyRoute:'ollama'}}});
-  assert.equal(JSON.parse(reply.result.content[0].text).status,'unavailable');
+  const first=JSON.parse(reply.result.content[0].text);
+  assert.equal(first.status,'completed');
+  const next=await rpc(child,{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'follow_up',arguments:{
+    delegationId:first.delegationId,afterTurn:1,task:'Check the marker again'}}});
+  const handle=JSON.parse(next.result.content[0].text);
+  const waited=await rpc(child,{jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'wait_many',arguments:{delegationIds:[handle.delegationId]}}});
+  assert.equal(JSON.parse(waited.result.content[0].text).workers[0].status,'unavailable');
   const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>new URL(s));
   assert.ok(urls.some(u=>u.pathname==='/v1/chat/completions'));
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
