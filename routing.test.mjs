@@ -102,6 +102,7 @@ test('an OpenRouter key enables the pinned free models directly and the gateway 
     assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
     assert.equal(model,'recursive/flint-v1.0:free');
     assert.equal(models,undefined);
+    assert.deepEqual(JSON.parse(options.body).provider.max_price,{prompt:0,completion:0,request:0,image:0});
     assert.equal(options.headers.Authorization,'Bearer fixture-openrouter');
     const message=messages.length===2?{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'Marker is ABC'};
     return Response.json({model,choices:[{message}]});

@@ -588,6 +588,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
   if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
+  const pricing=direct && route.platform==='openrouter' ? {provider:{max_price:{prompt:0,completion:0,request:0,image:0}}} : {};
   const gateway=direct?null:new URL(process.env.SIDEKICK_GATEWAY);
   const priorOutputs=new Map();
   if (gateway && (gateway.protocol!=='http:' || gateway.hostname!=='127.0.0.1')) throw Error('Expected loopback FreeLLMAPI');
@@ -619,7 +620,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {

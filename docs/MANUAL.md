@@ -31,6 +31,10 @@ OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key 
 
 Run `node bin/free-sidekick.mjs local list` to discover installed models, then `node bin/free-sidekick.mjs local use <model:tag>` to save your selection. Use `local off` to clear the saved preference. Alternatively, set `SIDEKICK_OLLAMA_MODEL` to the exact tag of an installed tool-capable model, for example `qwen2.5:1.5b`, in the checkout's `.env` or launch environment. Start Ollama on its default loopback port and restart the MCP session. Run `node bin/free-sidekick.mjs doctor` to inspect availability and `node bin/free-sidekick.mjs probe ollama` to verify a real tool call. Route ID `ollama` uses local compute and has no provider token charge. The worker checks for local weights and tool support. Stopping Ollama makes ordinary delegations eligible for failover to other configured routes.
 
+## Grok Build account check
+
+Run `node bin/free-sidekick.mjs account status grok`. It calls the installed CLI’s `grok usage --json` without sending a model prompt. On the Windows shell route, `interactive_usage_required` means you can view your plan and allowance with `/usage` inside Grok. Team-managed limits and unknown responses leave the free plan unverified. Grok delegation is pending.
+
 ## Separate Codex Free login
 
 Run `node bin/free-sidekick.mjs account login codex` to open the official device sign-in for a dedicated worker profile. Choose the personal Free account you want to use. Side-Kicks gives the CLI a separate `CODEX_HOME` and file credential store, and excludes API keys from its environment. The parent keeps its own login.
