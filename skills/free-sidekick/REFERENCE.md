@@ -22,7 +22,7 @@ Read this only when you need a detail the short skill does not cover.
 
 ## Receipts and status
 - Results are compact by default (answer, served model, attempt count). Set `compact: false` on `delegate` or `wait_many` for the full receipt. For HTTP workers, `httpAttempts` counts chat requests attempted, including failed rounds. The existing `requests` count tracks model responses accepted for usage accounting. CLI workers and older receipts can omit `httpAttempts`. Use provider-reported limits to check remaining quota.
-- `sourceLines` quote the cited log records; check quotes and timestamps against them.
+- `sourceLines` quote cited lines from the supplied logs, local source files and public documents. For GitHub line-range inputs, line numbers refer to the original document. Compare each claim with the quoted text.
 - `review_answer` with `accepted`/`incorrect` after you verified an answer improves future routing.
 - With `SIDEKICK_TOOLS=full`: `capabilities` (models, cooldowns, history), `session_usage` (worker tokens, quota headers), `cancel`, `list_workspace`, `discover_openrouter`, `remember_capability`.
 
