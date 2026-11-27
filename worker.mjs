@@ -95,7 +95,23 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   onUsage?.(route.platform,route.model,result.inputTokens,result.outputTokens);
   if(result.unexpectedTools) receipt.unexpectedTools=true;
   return result.answer;
-}function directUrl(endpoint) {
+}
+const probeReads={
+  opencode:['read','grep'],
+  antigravity:['view_file','read_file'],
+  codex:['read_input']
+};
+export function verifiedProbe(result,code) {
+  const last=result.attempts?.at(-1);
+  if(result.status!=='completed' || !result.answer?.includes(code) || !last || last.unexpectedTools) return false;
+  const provider=result.served?.provider;
+  if(last.platform!==provider || last.model!==result.served?.model) return false;
+  const reads=probeReads[provider]??['read_file','search_text'];
+  const auxiliary=provider==='opencode'?['glob','list']:probeReads[provider]?[]:['overview'];
+  return Array.isArray(last.tools) && last.tools.some(tool=>reads.includes(tool)) &&
+    last.tools.every(tool=>reads.includes(tool) || auxiliary.includes(tool));
+}
+function directUrl(endpoint) {
   return endpoint.accountEnv ? endpoint.url.replace('{account}',process.env[endpoint.accountEnv]) : endpoint.url;
 }
 // Confidential work goes only to providers whose free tier is documented not to train on inputs.

@@ -92,3 +92,15 @@ test('429 falls through to a tool-using free worker, records its evidence and ho
   assert.equal(calls,3);
 });
 
+
+test('probe proof requires a matching answer and a read from the worker that served it',async()=>{
+  const {verifiedProbe}=await import('./worker.mjs');
+  const proof=(provider,tools,extras={})=>({status:'completed',served:{provider,model:'example'},answer:'marker-42',
+    attempts:[{platform:provider,model:'example',tools,...extras}]});
+  for(const [provider,tools] of [['antigravity',['view_file']],['codex',['read_input']],['opencode',['glob','grep']],['groq',['search_text']]])
+    assert.equal(verifiedProbe(proof(provider,tools),'marker-42'),true);
+  for(const receipt of [proof('codex',[]),proof('groq',['overview']),proof('groq',['read_input']),proof('opencode',['read','bash']),
+    proof('opencode',['read'],{unexpectedTools:true}),proof('codex',['read_input'],{model:'different'})])
+    assert.equal(verifiedProbe(receipt,'marker-42'),false);
+  assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
+});

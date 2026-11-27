@@ -1,7 +1,7 @@
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
+import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
@@ -134,7 +134,7 @@ async function runProbe(onlyRoute) {
   const code=randomUUID();
   const result=await delegate({task:'Read the terminal capture and return the verification code exactly.',
     terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute});
-  const verified=result.status==='completed' && result.answer.includes(code) && result.attempts.at(-1)?.tools.some(tool=>['read_file','read'].includes(tool));
+  const verified=verifiedProbe(result,code);
   const review=result.status==='completed'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})
     : null;
