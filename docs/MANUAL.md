@@ -63,7 +63,7 @@ Use `node bin/free-sidekick.mjs account status antigravity` to check the officia
 |---|---|
 | `delegate` | Hands a read-only question to a free model. Inputs: `files`, `terminalOutput`, `images`, `publicDocs`. Options: `background`, `prefer` (route ID), `confidential`, `proposeEdit`. |
 | `wait_many` | Collects background workers (blocks up to 50 s). `compact: false` returns the full receipt. |
-| `follow_up` | Related question on the same inputs. |
+| `follow_up` | Related question using the original inputs, previous answer and original routing restrictions. An unpinned assignment can switch providers. To change privacy or require a different route, start a new delegation. |
 | `review_answer` | Records whether a checked answer was right; routing learns from it. |
 
 `SIDEKICK_TOOLS=full` adds `capabilities`, `session_usage`, `cancel`, `list_workspace`, `discover_docs`, `discover_openrouter`, `remember_capability`, `spawn`, `wait`.

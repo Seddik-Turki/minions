@@ -1019,6 +1019,9 @@ test('a follow-up retains scope, accepts a retry once and isolates stale cancell
   const initial={task:'Read the return value',files:['demo/units.cjs'],nativeFallback:false};
   const first=await jobs.delegate(initial);
   const next={delegationId:first.delegationId,afterTurn:first.turn,task:'Which input unit?'};
+  for(const change of [{onlyRoute:'ollama'},{confidential:true},{nativeFallback:true},{excludeModels:['old']}])
+    assert.throws(()=>jobs.follow_up({...next,...change}),/Start a new delegation/);
+  assert.equal(calls.length,1);
   const pending=jobs.follow_up(next);
   assert.equal(pending.turn,2);
   assert.equal(jobs.follow_up(next).turn,2);
@@ -1028,6 +1031,7 @@ test('a follow-up retains scope, accepts a retry once and isolates stale cancell
   const second=await jobs.wait(pending);
   assert.equal(second.answer,'answer 2');
   assert.deepEqual(jobs.follow_up(next),second);
+  assert.throws(()=>jobs.follow_up({...next,onlyRoute:'ollama'}),/Start a new delegation/);
   assert.equal(calls.length,2);
   assert.deepEqual(calls[1].args,{...initial,task:next.task});
   assert.deepEqual(calls[1].options.context,{originalTask:initial.task,previousQuestion:initial.task,previousAnswer:first.answer});

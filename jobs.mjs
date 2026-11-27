@@ -120,8 +120,12 @@ export function createJobs(run=delegate) {
         job.routeListeners.delete(onRoute);
       }
     },
-    follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false}) {
+    follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false,...requested}) {
       const previous=lookup(delegationId);
+      for(const field of ['onlyRoute','confidential','nativeFallback','excludeModels']) {
+        if(Object.hasOwn(requested,field) && !isDeepStrictEqual(requested[field],previous.args[field]))
+          throw Error('A follow-up inherits '+field+' from the original assignment. Start a new delegation to change it.');
+      }
       if(typeof task!=='string' || !task.trim() || task.length>6000) throw Error('Expected a follow-up question of 1–6000 characters');
       if(!Number.isSafeInteger(afterTurn) || afterTurn<1) throw Error('Supply the turn number from the completed result');
       if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
