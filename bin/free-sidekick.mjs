@@ -28,7 +28,7 @@ const providers = Object.fromEntries(keyed.map(p => [p.id, legacyNames[p.id] ?? 
 const providerById = Object.fromEntries(providerCatalog.map(p => [p.id, p]));
 const keyVariable = id => providerById[id].keyEnv;
 const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEnv, p.accountEnv, p.optInEnv]).filter(Boolean),
-  'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_OPENROUTER_DISCOVERY', 'SIDEKICK_OLLAMA_MODEL', 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
+  'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_CODEX_FREE_MODEL', 'SIDEKICK_OPENROUTER_DISCOVERY', 'SIDEKICK_OLLAMA_MODEL', 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
 // Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
 // it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
 function loadEnvFile() {
@@ -37,6 +37,7 @@ function loadEnvFile() {
   let values;
   try { values = parseEnv(readFileSync(file, 'utf8')); }
   catch { console.error(`free-sidekick: could not parse ${file}`); return; }
+  if (values.SIDEKICK_CODEX_FREE_MODEL && !process.env.SIDEKICK_CODEX_FREE_MODEL) process.env.SIDEKICK_CODEX_FREE_MODEL=values.SIDEKICK_CODEX_FREE_MODEL.trim();
   if (values.SIDEKICK_OPENROUTER_DISCOVERY==='1' && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
   if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
   if (values.SIDEKICK_OLLAMA_MODEL && !process.env.SIDEKICK_OLLAMA_MODEL) process.env.SIDEKICK_OLLAMA_MODEL = values.SIDEKICK_OLLAMA_MODEL.trim();

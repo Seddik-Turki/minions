@@ -50,17 +50,20 @@ export function describeIncludedUsage(status, report) {
   return {...status,state,ordinaryUsageAllowed:allowed,windows};
 }
 
-async function codexSession(probe) {
+async function codexSession(job) {
   const env=workerEnvironment();
-  const cwd=probe?await mkdtemp(join(os.tmpdir(),'sidekick-codex-probe-')):env.CODEX_HOME;
+  const cwd=job?await mkdtemp(join(os.tmpdir(),'sidekick-codex-probe-')):env.CODEX_HOME;
   const child=spawn('codex',[...fileCredentials,'app-server'],{env,cwd,windowsHide:true,stdio:['pipe','pipe','ignore']});
   const lines=readline.createInterface({input:child.stdout});
-  const marker=randomUUID();
-  const inputs=new Map([['mission.txt',marker]]);
+  const inputs=job?.items;
+  const signal=job?.signal;
+  const abort=()=>child.kill();
+  signal?.addEventListener('abort',abort,{once:true});
   let timer;
   try {
     return await new Promise((resolve,reject)=>{
-      timer=setTimeout(()=>reject(Error('Codex worker timed out')),probe?90000:15000);
+      signal?.throwIfAborted();
+      timer=setTimeout(()=>reject(Error('Codex worker timed out')),job?90000:15000);
       child.once('close',()=>reject(Error('Codex worker exited before completion')));
       child.once('error',reject);
       child.stdin.on('error',reject);
@@ -73,7 +76,7 @@ async function codexSession(probe) {
         if(msg.method==='item/tool/call' && msg.id!=null) {
           const p=msg.params;
           const name=p?.arguments?.name;
-          const success=probe && !!threadId && p?.threadId===threadId && p.tool==='read_input' && inputs.has(name);
+          const success=!!job && !!threadId && p?.threadId===threadId && p.tool==='read_input' && inputs.has(name);
           if(success) read=true;
           send({id:msg.id,result:{success,contentItems:[{type:'inputText',text:success?inputs.get(name):'Input unavailable.'}]}});
           return;
@@ -88,32 +91,46 @@ async function codexSession(probe) {
           send({id:3,method:'account/rateLimits/read',params:{}});
         } else if(msg.id===3) {
           status=describeIncludedUsage(status,msg.result);
-          if(!probe || status.state!=='free_account_ready') {resolve(status);return;}
-          send({id:4,method:'thread/start',params:{cwd,ephemeral:true,modelProvider:'openai',allowProviderModelFallback:false,
+          if(!job || status.state!=='free_account_ready') {resolve(status);return;}
+          send({id:4,method:'thread/start',params:{cwd,ephemeral:true,...(job.model?{model:job.model}:{}),modelProvider:'openai',config:{web_search:'disabled','features.multi_agent':false,'features.multi_agent_v2':false},allowProviderModelFallback:false,
             sandbox:'read-only',approvalPolicy:'never',environments:[],selectedCapabilityRoots:[],runtimeWorkspaceRoots:[],
             dynamicTools:[{type:'function',name:'read_input',description:'Read a supplied input by exact name.',
               inputSchema:{type:'object',properties:{name:{type:'string'}},required:['name'],additionalProperties:false}}]}});
         } else if(msg.id===4) {
           threadId=msg.result?.thread?.id;
           if(!threadId) {reject(Error('Codex did not create a worker thread'));return;}
-          send({id:5,method:'turn/start',params:{threadId,input:[{type:'text',text:'Use read_input to read mission.txt and return only its UUID.'}]}});
+          if(job.model && msg.result.model!==job.model) {reject(Error('Codex returned a different model'));return;}
+          send({id:5,method:'turn/start',params:{threadId,input:[{type:'text',text:JSON.stringify({task:job.task,inputs:[...inputs.keys()],instruction:'Use read_input for supplied evidence and cite the input name.'})}]}});
         } else if(threadId && msg.params?.threadId===threadId) {
           if(msg.method==='item/completed' && msg.params.item?.type==='agentMessage') answer=msg.params.item.text;
           if(msg.method==='turn/completed') {
-            const verified=msg.params.turn?.status==='completed' && read && answer?.trim()===marker;
-            resolve({...status,state:verified?'probe_passed':'probe_failed',verified:!!verified});
+            const verified=msg.params.turn?.status==='completed' && (!inputs.size || read) && !!answer?.trim();
+            resolve({...status,state:verified?'completed':'worker_failed',answer,tools:read?['read_input']:[]});
           }
         }
       });
       send({id:1,method:'initialize',params:{clientInfo:{name:'free-sidekick',version:'0.3.0'},capabilities:{experimentalApi:true}}});
     });
   } finally {
+    signal?.removeEventListener('abort',abort);
     clearTimeout(timer);
     lines.close();
     child.stdin.end();
     child.kill();
-    if(probe) await rm(cwd,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+    if(job) await rm(cwd,{recursive:true,force:true,maxRetries:3,retryDelay:100});
   }
 }
 export function codexWorkerStatus() {return codexSession(false);}
-export async function probeCodexWorker() {return {verified:false,...await codexSession(true)};}
+export async function probeCodexWorker() {
+  const marker=randomUUID();
+  const {answer,tools,...status}=await codexSession({items:new Map([['mission.txt',marker]]),task:'Return only the UUID from mission.txt.'});
+  if(!['completed','worker_failed'].includes(status.state)) return {...status,verified:false};
+  const verified=status.state==='completed' && answer?.trim()===marker;
+  return {...status,state:verified?'probe_passed':'probe_failed',verified};
+}
+export async function runCodexWorker(job) {
+  const result=await codexSession(job);
+  if(result.state!=='completed') throw Object.assign(Error('Codex Free worker: '+result.state),
+    result.state==='included_usage_unavailable'?{reason:'rate_limited',cooldown:Date.now()+60000,cooldownBasis:'provider-recheck'}:{});
+  return {answer:result.answer,tools:result.tools,inputTokens:null,outputTokens:null};
+}
