@@ -1,99 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
-  <title id="t">Side-Kicks app icon: Kick, a cheerful yellow helper waving both arms, wearing a teal neckerchief</title>
-  <!-- Original character artwork for Side-Kicks.
-       Palette tokens: tile #312e81/#1e1b4b, yellow #ffd23f, yellow-shade #f0a500, teal #14b8a6, ink #1f1a3a, white #ffffff.
-       One outline weight (10) for the silhouette, 6 for inner details; cel shading (one shade + one highlight). -->
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3730a3"/>
-      <stop offset="1" stop-color="#1e1b4b"/>
-    </linearGradient>
-    <clipPath id="clip"><rect width="512" height="512" rx="112"/></clipPath>
-    <clipPath id="bodyClip">
-      <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z"/>
-    </clipPath>
-  </defs>
-
-  <g clip-path="url(#clip)">
-    <rect width="512" height="512" fill="url(#tile)"/>
-    <!-- three soft stars -->
-    <g fill="#ffd23f">
-      <path d="M78 104 l7 17 l17 7 l-17 7 l-7 17 l-7 -17 l-17 -7 l17 -7 z"/>
-      <path d="M432 74 l5 12 l12 5 l-12 5 l-5 12 l-5 -12 l-12 -5 l12 -5 z" opacity="0.8"/>
-      <circle cx="452" cy="300" r="5" opacity="0.6"/>
-      <circle cx="60" cy="330" r="4" opacity="0.5"/>
-    </g>
-    <!-- floor shadow -->
-    <ellipse cx="256" cy="458" rx="124" ry="14" fill="#0d0b2a" opacity="0.55"/>
-
-    <!-- arms: waving up, outline then fill -->
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M152 276 Q104 222 98 150" stroke="#1f1a3a" stroke-width="44"/>
-      <path d="M360 276 Q408 222 414 150" stroke="#1f1a3a" stroke-width="44"/>
-      <path d="M152 276 Q104 222 98 150" stroke="#ffd23f" stroke-width="24"/>
-      <path d="M360 276 Q408 222 414 150" stroke="#ffd23f" stroke-width="24"/>
-    </g>
-    <!-- teal mittens -->
-    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="10" stroke-linejoin="round">
-      <path d="M72 140 a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0 z"/>
-      <path d="M388 140 a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0 z"/>
-    </g>
-    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="8">
-      <ellipse cx="70" cy="114" rx="10" ry="14" transform="rotate(-35 70 114)"/>
-      <ellipse cx="442" cy="114" rx="10" ry="14" transform="rotate(35 442 114)"/>
-    </g>
-
-    <!-- feet -->
-    <g fill="#14b8a6" stroke="#1f1a3a" stroke-width="10" stroke-linejoin="round">
-      <path d="M178 446 q0 -26 34 -26 q34 0 34 26 z"/>
-      <path d="M266 446 q0 -26 34 -26 q34 0 34 26 z"/>
-    </g>
-
-    <!-- antenna -->
-    <path d="M256 88 Q266 62 254 40" fill="none" stroke="#1f1a3a" stroke-width="10" stroke-linecap="round"/>
-    <circle cx="254" cy="36" r="14" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8"/>
-
-    <!-- body: flat fill + one cel shade + one highlight -->
-    <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z" fill="#ffd23f"/>
-    <g clip-path="url(#bodyClip)">
-      <path d="M396 160 C 372 280 330 390 208 440 L 410 440 Z" fill="#f0a500"/>
-      <path d="M170 136 Q196 108 238 102" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.85"/>
-    </g>
-    <path d="M256 84 C 350 84 396 168 396 262 C 396 364 340 432 256 432 C 172 432 116 364 116 262 C 116 168 162 84 256 84 Z" fill="none" stroke="#1f1a3a" stroke-width="10"/>
-
-    <!-- eyes: big, separate, no goggles -->
-    <g fill="#ffffff" stroke="#1f1a3a" stroke-width="8">
-      <ellipse cx="206" cy="206" rx="40" ry="46"/>
-      <ellipse cx="306" cy="206" rx="40" ry="46"/>
-    </g>
-    <g fill="#1f1a3a">
-      <ellipse cx="214" cy="216" rx="20" ry="23"/>
-      <ellipse cx="298" cy="216" rx="20" ry="23"/>
-    </g>
-    <g fill="#ffffff">
-      <circle cx="222" cy="205" r="8"/>
-      <circle cx="306" cy="205" r="8"/>
-      <circle cx="208" cy="228" r="3.5"/>
-      <circle cx="292" cy="228" r="3.5"/>
-    </g>
-    <!-- eyebrows -->
-    <g fill="none" stroke="#1f1a3a" stroke-width="8" stroke-linecap="round">
-      <path d="M174 146 Q200 132 226 144"/>
-      <path d="M286 144 Q312 132 338 146"/>
-    </g>
-
-    <!-- cheeks -->
-    <g fill="#ff8a5b" opacity="0.7">
-      <ellipse cx="160" cy="262" rx="16" ry="10"/>
-      <ellipse cx="352" cy="262" rx="16" ry="10"/>
-    </g>
-    <!-- grin -->
-    <path d="M206 258 Q256 326 306 258 Z" fill="#1f1a3a" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
-    <path d="M214 262 L298 262 Q294 276 286 280 L226 280 Q218 276 214 262 Z" fill="#ffffff"/>
-    <path d="M232 296 Q256 312 280 296 Q256 304 232 296 Z" fill="#ff6b8b"/>
-
-    <!-- teal neckerchief -->
-    <path d="M166 320 Q256 352 346 320 L 338 346 Q256 374 174 346 Z" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
-    <path d="M296 344 L 328 384 L 290 370 Z" fill="#14b8a6" stroke="#1f1a3a" stroke-width="8" stroke-linejoin="round"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="kick"><title id="kick">Kick, a yellow field scout looking through binoculars</title>
+<rect x="1" y="1" width="126" height="126" rx="32" fill="#172d2a" stroke="#466059" stroke-width="2"/>
+<defs><clipPath id="tile"><rect x="2" y="2" width="124" height="124" rx="31"/></clipPath></defs><g clip-path="url(#tile)">
+<path d="M20 128v-11c0-17 17-28 43-28s46 11 46 28v11" fill="#70c5a7"/>
+<path d="M30 67c0-27 11-44 35-44 23 0 37 15 37 41v12c0 19-16 32-36 32-22 0-36-13-36-32z" fill="#ffd14f"/>
+<path d="M53 27c3-9 9-12 16-13l-5 11" fill="#ffd14f"/>
+<path d="M61 89q7 6 14-1" fill="none" stroke="#58391c" stroke-width="4" stroke-linecap="round"/>
+<path d="M22 60h84v11H22z" fill="#a47834"/>
+<path d="M31 60q3-12 15-13h34q14 0 17 13l-12 6H41z" fill="#37544d"/>
+<path d="M48 64q17-10 33 0" stroke="#132824" stroke-width="10" fill="none"/>
+<g stroke="#132824" stroke-width="7" fill="#b7ecda"><circle cx="45" cy="66" r="16"/><circle cx="84" cy="66" r="16"/></g>
+<g fill="#19372f"><circle cx="50" cy="67" r="6"/><circle cx="89" cy="67" r="6"/></g>
+<path d="m34 114 12-3 15 16H43z" fill="#368675"/>
+</g></svg>
