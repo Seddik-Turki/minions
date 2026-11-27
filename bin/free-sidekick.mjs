@@ -216,14 +216,16 @@ async function verifyGatewayRoutes() {
   delete process.env.FREELLMAPI_ADMIN_TOKEN;
 }
 
+function historyPath(workspace) {
+  if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
+  const local=path.join(workspace,'.sidekick','observations.ndjson');
+  return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
+}
+
 async function prepareEnvironment(options) {
   const workspace = workspaceFrom(options);
   process.env.SIDEKICK_ROOT = workspace;
-  if (!process.env.SIDEKICK_MEMORY) {
-    // Keep an existing per-project history; otherwise share route quality history across projects.
-    const local = path.join(workspace, '.sidekick', 'observations.ndjson');
-    process.env.SIDEKICK_MEMORY = existsSync(local) ? local : path.join(os.homedir(), '.free-sidekick', 'observations.ndjson');
-  }
+  process.env.SIDEKICK_MEMORY = historyPath(workspace);
   loadEnvFile();
   loadSettings();
   const preference = antigravityPreference(workspace);
@@ -534,6 +536,17 @@ switch (command) {
   }
   case 'account': {
     const [action, provider] = options._;
+    if (provider==='groq' && action==='status') {
+      const {observations}=await import('./history.mjs');
+      const latest=new Map();
+      for(const {platform,model,rateLimits} of await observations(historyPath(workspaceFrom(options)))) {
+        if(platform!=='groq' || !model || !rateLimits?.observedAt) continue;
+        if(!latest.has(model) || rateLimits.observedAt>=latest.get(model).observedAt) latest.set(model,rateLimits);
+      }
+      const models=Array.from(latest,([model,limits])=>({model,...limits}));
+      console.log(JSON.stringify({provider,state:models.length?'last_observed':'quota_unknown',models},null,2));
+      break;
+    }
     if (provider === 'grok' && action === 'status') {
       const {grokAccountStatus}=await import('./grok-account.mjs');
       const status=grokAccountStatus();
@@ -638,6 +651,7 @@ switch (command) {
     await setKey(options._[1].toLowerCase(), options);
     break;
   case 'help': case '--help': case '-h':
+    console.log('free-sidekick account status groq [--workspace DIR]   Show last observed rate limits');
     console.log('free-sidekick connect [local|openrouter] [--workspace DIR]   Verify a worker and reuse its setup\nfree-sidekick providers refresh   Update the free-model candidate list');
     console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     break;
