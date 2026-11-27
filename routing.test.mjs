@@ -158,6 +158,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
 test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old receipts',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  // This fixture freezes wall time to inspect Retry-After parsing. The
+  // resilience suite exercises waiting with a running clock.
+  const previousWait=process.env.SIDEKICK_MAX_RESET_WAIT_MS;
+  process.env.SIDEKICK_MAX_RESET_WAIT_MS='1';
+  t.after(()=>{
+    if(previousWait===undefined) delete process.env.SIDEKICK_MAX_RESET_WAIT_MS;
+    else process.env.SIDEKICK_MAX_RESET_WAIT_MS=previousWait;
+  });
   const now=Date.UTC(2026,10,20,12);
   t.mock.method(Date,'now',()=>now);
   let status,header;
