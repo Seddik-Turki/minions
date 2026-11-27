@@ -454,21 +454,44 @@ switch (command) {
     if(mode!=='openrouter' && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
     let routes=[null];
     if(mode==='local') routes=['ollama'];
-    if(mode==='openrouter') {
+    const hosted=mode==='openrouter';
+    const deadline=Date.now()+90000;
+    let cap=3;
+    if(hosted) {
+      const {openRouterStatus}=await import('./openrouter-auth.mjs');
+      const quota=await openRouterStatus(env.SIDEKICK_OPENROUTER_FREE_KEY);
+      if(quota.state==='invalid_key') fail('OpenRouter rejected the configured key.');
+      if(quota.utcDayRequests) cap=Math.min(cap,Math.floor(quota.utcDayRequests.remaining/2));
+      if(!cap) fail('OpenRouter has fewer than two free requests left today. One tool-use probe needs two.');
       const {discoverOpenRouter}=await import('../discovery.mjs');
-      routes=(await discoverOpenRouter()).models.map(m=>m.model);
+      const inventory=await discoverOpenRouter(options.model,AbortSignal.timeout(20000));
+      const priority=m=>m.model===env.SIDEKICK_OPENROUTER_LAST_MODEL?2:m.route?1:0;
+      routes=inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model);
+      env.SIDEKICK_WORKER_ROUNDS='2';
+      env.SIDEKICK_MAX_RESET_WAIT_MS='1';
+      if(!routes.length) fail(inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.');
     }
     let receipt;
-    for(const route of routes) {
+    const tried=[];
+    for(const route of hosted?routes.slice(0,cap):routes) {
+      const timeout=hosted?Math.min(45000,deadline-Date.now()):300000;
+      if(hosted && timeout<5000) break;
       const run=spawnSync(process.execPath,[binPath,'probe',...(route?[route]:[]),'--workspace',workspace],
-        {env,encoding:'utf8',windowsHide:true,timeout:300000,maxBuffer:4*1024*1024});
-      if(run.status!==0) continue;
-      const result=JSON.parse(run.stdout.trim());
-      if(result.verified) {receipt=result;break;}
+        {env,encoding:'utf8',windowsHide:true,timeout,maxBuffer:4*1024*1024});
+      let result;
+      try {result=JSON.parse(run.stdout?.trim().split(/\r?\n/).at(-1));} catch {}
+      if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider &&
+        (!hosted || (result.served.model===route && result.served.provider==='openrouter'))) {receipt=result;break;}
+      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.attempts?.at(-1)?.reason??(result?'unverified':'invalid_probe_output')});
     }
+    if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
+      ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt) fail('No worker passed the read test. Try connect local, connect openrouter, or doctor for provider details.');
     if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
-    if(mode==='openrouter') saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
+    if(hosted) {
+      saveSetting('SIDEKICK_OPENROUTER_LAST_MODEL',receipt.served.model);
+      saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
+    }
     if(options.workspace) {
       const policy=path.join(workspace,'.sidekick','fallback-policy');
       const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');

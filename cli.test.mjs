@@ -313,3 +313,47 @@ test('connect preserves an existing fallback choice and defaults only new projec
     assert.equal(await readFile(policy,'utf8'),'AllowNative');
   } finally {await rm(home,{recursive:true,force:true});}
 });
+
+test('OpenRouter onboarding respects quota and prioritizes verified and configured models',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-onboarding-'));
+  try {
+    const mock=path.join(home,'mock.mjs');
+    await writeFile(mock,`
+      import cp from 'node:child_process';
+      import {syncBuiltinESMExports} from 'node:module';
+      import {appendFileSync} from 'node:fs';
+      const base={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+      globalThis.fetch=async url=>{
+        if(url.endsWith('/key')) return Response.json({data:{free_model_daily_requests:{used:0,remaining:Number(process.env.TEST_LEFT),limit:50}}});
+        if(url.endsWith('/models')) return Response.json({data:['aaa/a:free','bbb/b:free','ccc/c:free','ddd/d:free','recursive/flint-v1.0:free'].map(id=>({...base,id}))});
+        return Response.json({data:{endpoints:[base]}});
+      };
+      const orig=cp.spawnSync;
+      cp.spawnSync=(bin,args,opts)=>{
+        if(args[1]!=='probe') return orig(bin,args,opts);
+        const model=args[2];
+        if(opts.env.SIDEKICK_WORKER_ROUNDS!=='2' || opts.timeout>45000) throw Error('missing budget');
+        appendFileSync(process.env.TEST_LOG,model+'\\n');
+        return {status:0,stdout:model===process.env.TEST_PASS?JSON.stringify({verified:true,served:{provider:'openrouter',model}}):'invalid response'};
+      };
+      syncBuiltinESMExports();
+    `);
+    const log=path.join(home,'calls');
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_OPENROUTER_FREE_KEY:'fixture',
+      SIDEKICK_OPENROUTER_LAST_MODEL:'ddd/d:free',TEST_LOG:log,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+    const {spawnSync}=await import('node:child_process');
+    const run=(remaining,pass='')=>spawnSync(process.execPath,[bin,'connect','openrouter'],{env:{...childEnv,TEST_LEFT:String(remaining),TEST_PASS:pass},encoding:'utf8'});
+    assert.equal(run(1).status,1);
+    await assert.rejects(readFile(log),{code:'ENOENT'});
+    const limited=run(4);
+    assert.match(limited.stderr,/"untried":3/);
+    assert.deepEqual((await readFile(log,'utf8')).trim().split('\n'),['ddd/d:free','recursive/flint-v1.0:free']);
+    await writeFile(log,'');
+    const capped=run(50);
+    assert.match(capped.stderr,/"untried":2/);
+    assert.match(capped.stderr,/invalid_probe_output/);
+    const success=run(50,'recursive/flint-v1.0:free');
+    assert.equal(success.status,0,success.stderr);
+    assert.equal(JSON.parse(success.stdout).worker.model,'recursive/flint-v1.0:free');
+  } finally {await rm(home,{recursive:true,force:true});}
+});
