@@ -450,6 +450,13 @@ switch (command) {
   }
   case 'account': {
     const [action, provider] = options._;
+    if (provider === 'grok' && action === 'status') {
+      const {grokAccountStatus}=await import('./grok-account.mjs');
+      const status=grokAccountStatus();
+      console.log(JSON.stringify(status,null,2));
+      if (!status.freePlanVerified) process.exitCode=1;
+      break;
+    }
     if (provider === 'openrouter' && action === 'status') {
       loadEnvFile();
       loadSavedKeys(['openrouter']);
