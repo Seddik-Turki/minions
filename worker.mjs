@@ -5,6 +5,8 @@ import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter} from './discovery.mjs';
+import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
+import {inspectLocalModel, ollamaBase} from './ollama.mjs';
 import {runCliWorker, findOpenCode} from './cli-worker.mjs';
 const exec = promisify(execFile);
 const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
@@ -27,7 +29,21 @@ const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-side
 // Anonymous providers send no key, which guarantees their zero-cost tier; they are opt-in.
 export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8'));
 const endpoints = Object.fromEntries(providers.map(p => [p.id, {...p, key: p.keyEnv}]));
+if(process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && antigravityBinary()) {
+  routes.push({id:'antigravity-flash',profile:'antigravity-flash',model:'gemini-3.8-flash-low',platform:'antigravity',
+    transport:'cli',tier:'personal-free',capabilities:['text','tools'],source:'https://antigravity.google/docs/plans'});
+}
+export let ollamaSetupError;
+if (process.env.SIDEKICK_OLLAMA_MODEL) {
+  const model = process.env.SIDEKICK_OLLAMA_MODEL;
+  try {
+    const capabilities = await inspectLocalModel(model);
+    endpoints.ollama = {label:'Ollama', url:ollamaBase+'/v1/chat/completions', anonymous:true, trainsOnData:false, toolChoice:false};
+    routes.push({id:'ollama', profile:'ollama', platform:'ollama', transport:'direct', model, tier:'local', capabilities, source:ollamaBase+'/api/show'});
+  } catch (error) { ollamaSetupError = error.message; }
+}
 function directAvailable(platform) {
+  if (platform === 'ollama') return Boolean(endpoints.ollama);
   const endpoint=endpoints[platform];
   if(!endpoint) return false;
   if(endpoint.anonymous) return process.env[endpoint.optInEnv]==='1';
@@ -44,6 +60,7 @@ function servedModelMatches(endpoint,route,served) {
 }// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
 let openCodeBin;
 function cliAvailable(platform) {
+  if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
   const endpoint=endpoints[platform];
   if(!endpoint?.cli || process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return false;
   openCodeBin??=findOpenCode();
@@ -52,7 +69,9 @@ function cliAvailable(platform) {
 async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
-  const result=await runCliWorker({model:route.model,task:question,items:input.items,signal});
+  const runner=route.platform==='antigravity'?runAccountWorker:runCliWorker;
+  const result=await runner({model:route.model,task:question,items:input.items,signal});
+  if(result.inputTokens===null || result.outputTokens===null) receipt.usageComplete=false;
   receipt.requests++;
   receipt.tools.push(...result.tools);
   receipt.inputTokens+=result.inputTokens;
@@ -582,17 +601,25 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       throw Object.assign(Error('A parallel worker observed a cooldown'),{reason:'cooldown',cooldown:reset,cooldownBasis:'parallel-worker'});
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
+    if(route.platform==='ollama') await inspectLocalModel(route.model,signal);
     const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'};
+    if(route.platform==='ollama' && !pictures.length) {
+      const prompt=[task];
+      if(filenames.length) prompt.push('Available file: '+filenames.join(', '));
+      if(context) prompt.push('Previous exchange: '+JSON.stringify(context));
+      if(!round && filenames.length===1 && !large && !hasJson) prompt.push('First call the read_file function with '+JSON.stringify({file:filenames[0]})+' to get the data.');
+      messages[1]={role:'user',content:prompt.join('\n')};
+    }
     const r=await fetch(direct ? directUrl(direct) : new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -736,8 +763,30 @@ export async function applyFallbackPolicy(result) {
   return {...result,status:'unavailable',fallbackPolicy:policy,
     fallbackReason:policy==='FreeOnly'?'Project requires free workers':'Unable to verify project fallback policy'};
 }
+function openRouterRoute(candidate) {
+  const known=routes.find(route=>route.id===candidate.route);
+  return {...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
+    platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,
+    capabilities:known?.capabilities??['text','tools',...(candidate.inputModalities.includes('image')?['vision']:[])]};
+}
+
+// Concurrent delegations share one bounded metadata lookup. A catalog outage
+// leaves the configured routes available and can be retried after a minute.
+let inventoryRequest, refreshAfter=0;
+function automaticOpenRouterRoutes() {
+  if (!inventoryRequest || Date.now()>=refreshAfter) {
+    refreshAfter=Date.now()+300000;
+    inventoryRequest=discoverOpenRouter(undefined,AbortSignal.timeout(5000)).then(report=>{
+      if(report.lookupErrors.length) refreshAfter=Date.now()+60000;
+      return report.models.filter(model=>!model.route).map(openRouterRoute);
+    }).catch(()=>{refreshAfter=Date.now()+60000;return [];});
+  }
+  return inventoryRequest;
+}
+
 export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
+  if(onlyRoute==='ollama' && !endpoints.ollama) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason:ollamaSetupError ?? 'Select an installed local model with free-sidekick local use <model:tag>.',attempts:[]};
   if(onlyRoute!==undefined && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
   if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))
@@ -782,9 +831,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     signal?.throwIfAborted();
     const candidate=discovered.models[0];
     if(!candidate) return unavailable(discovered.lookupErrors[0]?.error??'No published free tool-capable endpoint found for this model');
-    const known=routes.find(r=>r.id===candidate.route);
-    routeList=[{...known,id:onlyRoute,profile:known?.profile??onlyRoute,model:onlyRoute,platform:'openrouter',transport:'direct',tier:'free-model',
-      capabilities:known?.capabilities??['text','tools',...(candidate.inputModalities.includes('image')?['vision']:[])],source:candidate.source}];
+    routeList=[openRouterRoute(candidate)];
+  } else if (!onlyRoute && !confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
+    routeList=[...routes,...await automaticOpenRouterRoutes()];
+    signal?.throwIfAborted();
   }
   const configured=await catalog(routeList);
   const selected=onlyRoute?configured.find(r=>r.id===onlyRoute):null;

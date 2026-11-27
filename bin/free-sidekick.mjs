@@ -4,12 +4,15 @@
 //
 //   free-sidekick serve   [--workspace DIR]            MCP server on stdio (what hosts launch)
 //   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-//   free-sidekick keys set <provider> [--account ID]  Save a free-tier key (encrypted per Windows user)
+//   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
+//   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
+//   free-sidekick local [list|use <model:tag>|off]     Select a local tool-capable Ollama worker
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
+//   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
 import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, copyFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -25,7 +28,7 @@ const providers = Object.fromEntries(keyed.map(p => [p.id, legacyNames[p.id] ?? 
 const providerById = Object.fromEntries(providerCatalog.map(p => [p.id, p]));
 const keyVariable = id => providerById[id].keyEnv;
 const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEnv, p.accountEnv, p.optInEnv]).filter(Boolean),
-  'SIDEKICK_CONFIDENTIAL', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
+  'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_OPENROUTER_DISCOVERY', 'SIDEKICK_OLLAMA_MODEL', 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
 // Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
 // it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
 function loadEnvFile() {
@@ -34,6 +37,9 @@ function loadEnvFile() {
   let values;
   try { values = parseEnv(readFileSync(file, 'utf8')); }
   catch { console.error(`free-sidekick: could not parse ${file}`); return; }
+  if (values.SIDEKICK_OPENROUTER_DISCOVERY==='1' && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
+  if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
+  if (values.SIDEKICK_OLLAMA_MODEL && !process.env.SIDEKICK_OLLAMA_MODEL) process.env.SIDEKICK_OLLAMA_MODEL = values.SIDEKICK_OLLAMA_MODEL.trim();
   for (const p of providerCatalog) {
     for (const name of [p.keyEnv, ...(p.aliasEnv ?? [])].filter(Boolean)) {
       if (values[name] && !process.env[p.keyEnv]) process.env[p.keyEnv] = values[name].trim();
@@ -76,6 +82,11 @@ function atomicWrite(file, text, mode) {
   writeFileSync(temp, text, mode ? {mode} : undefined);
   renameSync(temp, file);
 }
+function antigravityPreference(workspace) {
+  const identity = isWindows ? workspace.toLowerCase() : workspace;
+  const key = createHash('sha256').update(identity).digest('hex');
+  return path.join(os.homedir(), '.free-sidekick', 'workspaces', key, 'antigravity');
+}
 function workspaceFrom(options) {
   const dir = options.workspace || process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   if (!existsSync(dir)) fail(`Workspace not found: ${dir}`);
@@ -87,8 +98,8 @@ const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.h
 const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
 
 // Fills missing SIDEKICK_*_FREE_KEY variables from the per-user store. Never prints key values.
-function loadSavedKeys() {
-  const missing = Object.keys(providers).filter(id => !process.env[keyVariable(id)]);
+function loadSavedKeys(ids = Object.keys(providers)) {
+  const missing = ids.filter(id => !process.env[keyVariable(id)]);
   if (!missing.length) return;
   if (isWindows) {
     const files = missing.map(id => [id, path.join(windowsKeyDir(), providers[id] + '.dpapi')]).filter(([, file]) => existsSync(file));
@@ -134,7 +145,7 @@ async function readHidden(prompt) {
   });
 }
 
-async function setKey(id, options = {}) {
+async function setKey(id, options = {}, issuedKey) {
   if (!providers[id]) fail(`Unknown provider "${id}". Use one of: ${Object.keys(providers).join(', ')}`);
   const accountEnv = providerById[id].accountEnv;
   if (accountEnv) {
@@ -142,19 +153,20 @@ async function setKey(id, options = {}) {
     if (!account || !/^[\w-]+$/.test(account)) fail(`${providerById[id].label} also needs your account ID: free-sidekick keys set ${id} --account <id>`);
     saveSetting(accountEnv, account);
   }
-  if (providerById[id].signup) console.log(`Create a free key at ${providerById[id].signup}`);
+  if (!issuedKey && providerById[id].signup) console.log(`Create a free key at ${providerById[id].signup}`);
   if (isWindows) {
     const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
     mkdirSync(path.dirname(file), {recursive: true});
     // Read-Host -AsSecureString keeps the key out of this process and of shell history.
-    const script = `$ErrorActionPreference='Stop'; $s=Read-Host 'Enter your ${providers[id]} free-tier key (free account, billing disabled)' -AsSecureString;
+    const readSecret = issuedKey ? 'ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force' : `Read-Host 'Enter your ${providers[id]} free-tier key (free account, billing disabled)' -AsSecureString`;
+    const script = `$ErrorActionPreference='Stop'; $s=${readSecret};
       if(!$s.Length){ throw 'No key entered' }; $t=$env:SIDEKICK_KEY_FILE+'.tmp'; $s | ConvertFrom-SecureString | Set-Content -LiteralPath $t -NoNewline;
       Move-Item -LiteralPath $t -Destination $env:SIDEKICK_KEY_FILE -Force`;
-    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: 'inherit', env: {...process.env, SIDEKICK_KEY_FILE: file}});
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: {...process.env, SIDEKICK_KEY_FILE: file}});
     if (result.status !== 0) fail('Key was not saved.');
     console.log(`Saved ${providers[id]} key, encrypted for this Windows user.`);
   } else {
-    const value = await readHidden(`Enter your ${providers[id]} free-tier key: `);
+    const value = issuedKey ?? await readHidden(`Enter your ${providers[id]} free-tier key: `);
     if (!value) fail('No key entered.');
     const file = posixKeyFile();
     let saved = {};
@@ -213,6 +225,10 @@ async function prepareEnvironment(options) {
   }
   loadSettings();
   loadEnvFile();
+  const preference = antigravityPreference(workspace);
+  if (existsSync(preference)) {
+    process.env.SIDEKICK_ANTIGRAVITY_FREE = readFileSync(preference, 'utf8').trim() === '1' ? '1' : '0';
+  }
   loadSavedKeys();
   await verifyGatewayRoutes();
   return workspace;
@@ -379,7 +395,8 @@ async function doctor(options) {
       line(response.ok, `OVH anonymous endpoint ${response.ok ? 'reachable' : 'HTTP ' + response.status}`);
     } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
   }
-  const {capabilityReport} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  const {capabilityReport, ollamaSetupError} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  if (ollamaSetupError) line(false, 'Local Ollama worker: ' + ollamaSetupError);
   const report = await capabilityReport({view: 'summary'});
   line(report.enabledRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try`);
   for (const {provider, models} of report.providers) for (const m of models)
@@ -402,6 +419,14 @@ switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'discover': {
+    if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
+    const {discoverOpenRouter} = await import('../discovery.mjs');
+    const inventory = await discoverOpenRouter();
+    console.log(JSON.stringify(inventory, null, 2));
+    if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
+    break;
+  }
   case 'probe':
     await prepareEnvironment(options);
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
@@ -423,13 +448,102 @@ switch (command) {
     else process.stdout.write(text);
     break;
   }
+  case 'account': {
+    const [action, provider] = options._;
+    if (provider === 'openrouter' && action === 'status') {
+      loadEnvFile();
+      loadSavedKeys(['openrouter']);
+      const {openRouterStatus}=await import('./openrouter-auth.mjs');
+      const status=await openRouterStatus(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
+      console.log(JSON.stringify(status,null,2));
+      if (status.state!=='available') process.exitCode=1;
+      break;
+    }
+    if (provider === 'codex') {
+      const {loginCodexWorker,codexWorkerStatus}=await import('./codex-account.mjs');
+      if(action==='login') process.exitCode=loginCodexWorker();
+      else if(action==='status') {
+        const status=await codexWorkerStatus();
+        console.log(JSON.stringify(status,null,2));
+        if(status.state!=='free_account_ready') process.exitCode=1;
+      } else fail('Usage: free-sidekick account login|status codex');
+      break;
+    }
+    if (provider !== 'antigravity' || !['status','probe','enable','disable'].includes(action)) fail('Usage: free-sidekick account status|probe|enable|disable antigravity');
+    const {accountEnvironment} = await import('./account-env.mjs');
+    const {antigravityBinary, runAccountWorker} = await import('./antigravity-worker.mjs');
+    const workspace = workspaceFrom(options);
+    if (action === 'disable') {
+      atomicWrite(antigravityPreference(workspace), '0\n');
+      console.log('Disabled Antigravity for '+workspace+'. Restart the host to apply.');
+      break;
+    }
+    const binary = antigravityBinary();
+    if (!binary) { console.log(JSON.stringify({provider,state:'not_installed'})); process.exitCode=1; break; }
+    const env = accountEnvironment();
+    if (action === 'probe' || action === 'enable') {
+      if (options['personal-free'] !== true) fail('Confirm the signed-in account is personal Free with --personal-free.');
+      const marker = randomUUID();
+      if (action === 'enable' && options.model) fail('Enable verifies the antigravity-flash model. Use probe for other models.');
+      const model = options.model || 'gemini-3.8-flash-low';
+      const run = await runAccountWorker({model,task:'Read mission.txt. Return the reference code exactly and cite mission.txt:2.',
+        items:new Map([['mission.txt','Synthetic mission\nReference code: '+marker+'\n']])});
+      const verified = run.answer.includes(marker) && run.answer.includes('mission.txt:2');
+      console.log(JSON.stringify({provider,requestedModel:model,verified,tools:run.tools,inputTokens:run.inputTokens,outputTokens:run.outputTokens},null,2));
+      if (!verified) process.exitCode=1;
+      else if (action === 'enable') {
+        atomicWrite(antigravityPreference(workspace), '1\n');
+        console.log('Enabled antigravity-flash for '+workspace+'. Restart the host to apply.');
+      }
+      break;
+    }
+    const run = spawnSync(binary, ['models'], {cwd:os.tmpdir(),env,windowsHide:true,
+      encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:20000,maxBuffer:512*1024});
+    let state;
+    if (run.error?.code === 'ENOENT') state = 'not_installed';
+    else if (run.error?.code === 'ETIMEDOUT') state = 'timed_out';
+    else if (run.status === 0 && run.stdout?.trim()) state = 'model_list_available';
+    else if (/please sign in|authentication required|not logged in/i.test((run.stderr || '')+(run.stdout || ''))) state = 'login_required';
+    else state = 'unavailable';
+    console.log(JSON.stringify({provider:'antigravity',state,freePlanVerified:false},null,2));
+    if (state !== 'model_list_available') process.exitCode = 1;
+    break;
+  }
+  case 'local': {
+    const {ollamaBase, inspectLocalModel} = await import('../ollama.mjs');
+    const [action, model] = options._;
+    if (action === 'off') {
+      saveSetting('SIDEKICK_OLLAMA_MODEL', '');
+      console.log('Cleared the saved local model. Restart the MCP session. Environment overrides still apply.');
+    } else if (action === 'use' && model) {
+      await inspectLocalModel(model);
+      saveSetting('SIDEKICK_OLLAMA_MODEL', model);
+      console.log('Selected local model ' + model + '. Restart the MCP session or run: free-sidekick probe ollama');
+    } else if (action === 'list' || !action) {
+      const response = await fetch(ollamaBase + '/api/tags', {redirect:'error', signal:AbortSignal.timeout(5000)});
+      if (!response.ok) throw Error('Ollama inventory returned HTTP ' + response.status);
+      for (const entry of (await response.json()).models) {
+        try {
+          const capabilities = await inspectLocalModel(entry.name);
+          console.log(entry.name + '  ' + capabilities.join(', '));
+        } catch (error) { console.log(entry.name + '  unavailable: ' + error.message); }
+      }
+    } else throw Error('Use local list, local use <model:tag>, or local off');
+    break;
+  }
   case 'doctor': await doctor(options); break;
   case 'keys':
+    if (options._.join(' ') === 'login openrouter') {
+      const {authorizeOpenRouter} = await import('./openrouter-auth.mjs');
+      const key = await authorizeOpenRouter(url => console.log('Authorize Minions in your browser within five minutes.\n'+url));
+      await setKey('openrouter', options, key);
+      break;
+    }
     if (options._[0] !== 'set' || !options._[1]) fail(`Usage: free-sidekick keys set ${Object.keys(providers).join('|')}`);
     await setKey(options._[1].toLowerCase(), options);
     break;
   case 'help': case '--help': case '-h':
-    console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     break;
   default: fail(`Unknown command "${command}". Try: free-sidekick help`);
 }

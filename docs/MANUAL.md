@@ -17,7 +17,29 @@ Put free-tier keys in the checkout's `.env` (ignored by git). Recognised names:
 | `COHERE_API_KEY` | Cohere (trial) | Command A Plus |
 | `UNOROUTER_API_KEY` | UnoRouter | `:free` models |
 
+Run `node bin/free-sidekick.mjs keys login openrouter` and open the printed authorization link on the same computer. Once you approve, Minions exchanges the single-use code and saves the key in its existing user credential store. An explicitly configured environment key takes precedence. This uses your existing account quota. [OpenRouter browser authorization](https://openrouter.ai/docs/guides/overview/auth/oauth)
+
+Run `node bin/free-sidekick.mjs discover openrouter` to list free models with tool-capable, zero-price endpoints. This command needs no key and uses no inference quota. With a direct OpenRouter free key configured, test a returned model ID with `node bin/free-sidekick.mjs probe <publisher/model:free>`.
+
+Check the configured account's daily request count with `node bin/free-sidekick.mjs account status openrouter`. This reads provider metadata without running a model. A tool-using delegation can consume several requests.
+
+To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the direct OpenRouter free key and restart the host. Minions shares one catalog lookup across workers for five minutes. Configured routes stay available during a catalog outage. Confidential tasks skip discovery.
+
 OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
+
+## Local Ollama worker
+
+Run `node bin/free-sidekick.mjs local list` to discover installed models, then `node bin/free-sidekick.mjs local use <model:tag>` to save your selection. Use `local off` to clear the saved preference. Alternatively, set `SIDEKICK_OLLAMA_MODEL` to the exact tag of an installed tool-capable model, for example `qwen2.5:1.5b`, in the checkout's `.env` or launch environment. Start Ollama on its default loopback port and restart the MCP session. Run `node bin/free-sidekick.mjs doctor` to inspect availability and `node bin/free-sidekick.mjs probe ollama` to verify a real tool call. Route ID `ollama` uses local compute and has no provider token charge. The worker checks for local weights and tool support. Stopping Ollama makes ordinary delegations eligible for failover to other configured routes.
+
+## Separate Codex Free login
+
+Run `node bin/free-sidekick.mjs account login codex` to open the official device sign-in for a dedicated worker profile. Choose the personal Free account you want to use. Side-Kicks gives the CLI a separate `CODEX_HOME` and file credential store, and excludes API keys from its environment. The parent keeps its own login.
+
+Run `node bin/free-sidekick.mjs account status codex` to check the profile without sending a prompt. It reports `free_account_ready` when the local Codex account API identifies a Free ChatGPT account and explicitly permits ordinary included usage. The response shows reported usage windows with reset times in Unix seconds. A denied allowance returns `included_usage_unavailable`; a missing allowance returns `quota_unknown`. A reset timestamp alone cannot authorize a run. The status output omits email and credentials. These commands prepare the worker identity; MCP routing for this account is pending.
+
+## Personal Free Antigravity worker
+
+Use `node bin/free-sidekick.mjs account status antigravity` to check the official CLI's model list without running a prompt. A fresh install returns `login_required`. Open `agy` interactively and choose the intended personal account. The check returns `model_list_available` once the CLI can list models. Billing tier and remaining quota require separate verification. After confirming that the signed-in account is personal Free, run `node bin/free-sidekick.mjs account probe antigravity --personal-free` for a synthetic tool-use check. To verify and activate the default model in one step, run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace /path/to/project`. A successful probe saves the preference for that workspace under your user profile. Restart the host. Use `account disable antigravity --workspace /path/to/project` to turn it off. The workspace choice takes precedence over the environment. Alternatively, for workspaces without a saved preference, set `SIDEKICK_ANTIGRAVITY_FREE=1` in the launch environment or Side-Kicks checkout .env and restart the host. Route ID `antigravity-flash` requests Gemini Flash through the CLI with AI-credit fallback disabled on each run. It stages the supplied text in a temporary workspace. Auth and quota belong to the signed-in CLI account. A quota error allows eligible free routes to take over. Restart the host after changing the route preference. [Google CLI setup](https://antigravity.google/docs/cli/tutorial) · [Plan details](https://antigravity.google/docs/plans)
 
 ## Tools your agent gets
 
