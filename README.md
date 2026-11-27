@@ -19,7 +19,7 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 ## Quickstart
 
-You'll need Node.js 22+ and access to a free inference route. Workers use the provider's free quota. Your main Claude Code or Codex session uses its usual plan.
+You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
 ### Claude Code plugin
 
@@ -37,10 +37,19 @@ For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path i
 ```sh
 git clone https://github.com/seddik-degla-ai/minions.git
 cd minions
-node bin/free-sidekick.mjs install --workspace /path/to/your/project
+node bin/free-sidekick.mjs install --workspace /path/to/your/project --fallback FreeOnly
 ```
 
-Put a free-tier key such as `GROQ_API_KEY` in the Side-Kicks checkout's `.env`. From that checkout, run `node bin/free-sidekick.mjs doctor --workspace /path/to/your/project`, then start the host in your project.
+With `FreeOnly`, Minions reports when its workers are unavailable. Choose a worker from the checkout before starting the host.
+
+| Worker | How to connect |
+| --- | --- |
+| OpenCode | With the OpenCode CLI installed, Minions detects its built-in free routes automatically. |
+| OpenRouter | Run `node bin/free-sidekick.mjs keys login openrouter` and approve the browser request. Check the remaining daily requests with `node bin/free-sidekick.mjs account status openrouter`. |
+| Ollama | Run `node bin/free-sidekick.mjs local list`, then `node bin/free-sidekick.mjs local use <model:tag>` with an installed model that supports tools. |
+| Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace /path/to/your/project`. |
+
+For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace /path/to/your/project` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
 
 ## What the benchmarks show
 
