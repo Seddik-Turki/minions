@@ -278,12 +278,14 @@ test('a selected Ollama worker stays on loopback, reads evidence and rejects a c
   const old = process.env.SIDEKICK_OLLAMA_MODEL;
   process.env.SIDEKICK_OLLAMA_MODEL = tag;
   t.after(() => { if (old === undefined) delete process.env.SIDEKICK_OLLAMA_MODEL; else process.env.SIDEKICK_OLLAMA_MODEL = old; });
+  let starting = true;
   let remote = false;
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const {pathname,origin} = new URL(url);
     assert.equal(origin, 'http://127.0.0.1:11434');
     assert.equal(options.redirect, 'error');
+    if (pathname === '/api/show' && starting) return new Response(null,{status:503});
     if (pathname === '/api/show') return Response.json({
       capabilities:['completion','tools'], model_info:{'general.parameter_count':1500000000},
       ...(remote ? {remote_host:'https://example.invalid'} : {})
@@ -299,6 +301,8 @@ test('a selected Ollama worker stays on loopback, reads evidence and rejects a c
     return Response.json({model,choices:[{message,finish_reason:evidence?'stop':'tool_calls'}], usage:{prompt_tokens:10,completion_tokens:5}});
   });
   const worker = await freshWorker('ollama');
+  assert.ok(!worker.routes.some(r=>r.id==='ollama'));
+  starting=false;
   const args = {task:'Read the code',terminalOutput:'code 777',onlyRoute:'ollama',confidential:true};
   const result = await worker.delegate(args);
   assert.equal(result.served?.model, tag);
