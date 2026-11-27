@@ -49,7 +49,7 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-export async function runCliWorker({model, task, items, signal, timeoutMs = 120000}) {
+export async function runCliWorker({model, task, items, signal, onStepUsage, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-'));
@@ -89,8 +89,12 @@ export async function runCliWorker({model, task, items, signal, timeoutMs = 1200
             receipt.tools.push(event.part.tool);
             if (!['read', 'glob', 'grep', 'list'].includes(event.part.tool)) receipt.unexpectedTools = true;
           } else if (event.type === 'step_finish') {
-            receipt.inputTokens += Number(event.part?.tokens?.input) || 0;
-            receipt.outputTokens += Number(event.part?.tokens?.output) || 0;
+            const tokens=event.part?.tokens;
+            const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
+            const output=Number.isSafeInteger(tokens?.output) && tokens.output>=0 ? tokens.output : null;
+            onStepUsage?.(input,output);
+            receipt.inputTokens=input===null || receipt.inputTokens===null ? null : receipt.inputTokens+input;
+            receipt.outputTokens=output===null || receipt.outputTokens===null ? null : receipt.outputTokens+output;
             if (event.part?.reason === 'stop') receipt.texts = stepTexts;
           } else if (event.type === 'error') providerError = event.error;
         }

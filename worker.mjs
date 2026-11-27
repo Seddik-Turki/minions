@@ -86,13 +86,16 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
   const runner={antigravity:runAccountWorker,codex:runCodexWorker}[route.platform]??runCliWorker;
-  const result=await runner({model:route.model,task:question,items:input.items,signal});
-  if(result.inputTokens===null || result.outputTokens===null) receipt.usageComplete=false;
-  receipt.requests++;
+  function recordUsage(input,output) {
+    receipt.requests++;
+    receipt.inputTokens+=input??0;
+    receipt.outputTokens+=output??0;
+    if(input===null || output===null) receipt.usageComplete=false;
+    onUsage?.(route.platform,route.model,input,output);
+  }
+  const result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage});
+  if(runner!==runCliWorker) recordUsage(result.inputTokens,result.outputTokens);
   receipt.tools.push(...result.tools);
-  receipt.inputTokens+=result.inputTokens;
-  receipt.outputTokens+=result.outputTokens;
-  onUsage?.(route.platform,route.model,result.inputTokens,result.outputTokens);
   if(result.unexpectedTools) receipt.unexpectedTools=true;
   return result.answer;
 }

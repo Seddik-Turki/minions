@@ -218,8 +218,9 @@ const args=process.argv.slice(2);
 const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
 writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), cwd: process.cwd(), cfg}));
 const e=o=>console.log(JSON.stringify(o));
-e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',tokens:{input:10,output:2}}});
-e({type:'step_start'}); e({type:'text',part:{text:'build.log:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',tokens:{input:5,output:3}}});`);
+e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2}}});
+if(args.at(-1).includes('fail after step')) {e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
+e({type:'step_start'}); e({type:'text',part:{text:'build.log:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',tokens:{input:5,output:3}}});}`);
   const bin = path.join(fakeDir, 'fake.mjs');
   process.env.SIDEKICK_OPENCODE_BIN = bin;
   process.env.SIDEKICK_OPENCODE_CLI = '1';
@@ -239,6 +240,16 @@ e({type:'step_start'}); e({type:'text',part:{text:'build.log:2 ERROR E42 disk fu
   assert.equal(seen.cfg.agent.sidekick.tools.execute, false);
   assert.equal((await import('node:fs')).existsSync(seen.cwd), false, 'temporary folder removed');
   assert.equal(result.attempts.at(-1).inputTokens, 15);
+  const {createJobs}=await import('./jobs.mjs');
+  const jobs=createJobs(worker.delegate);
+  const args={task:'First error? partial usage',files:['build.log'],onlyRoute:'oc-deepseek'};
+  const partial=await jobs.delegate(args);
+  assert.equal(partial.attempts[0].usageComplete,false);
+  assert.deepEqual(jobs.session_usage().total,{responses:2,inputTokens:15,outputTokens:3,incompleteResponses:1});
+  const failed=await jobs.delegate({...args,task:'partial usage; fail after step'});
+  assert.equal(failed.status,'unavailable');
+  assert.equal(failed.attempts[0].inputTokens,10);
+  assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
 });
 test('replayed tool-call messages carry string content, and tool_choice is omitted where unsupported', async t => {
   const worker = await freshWorker('message-shape');
