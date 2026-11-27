@@ -359,9 +359,10 @@ async function install(options) {
       upsertManagedBlock(path.join(codexHome, 'AGENTS.md'), instruction); written.push(path.join(codexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {
-      console.log('Claude Code (all projects): install the plugin instead:');
-      console.log('  /plugin marketplace add <this repository URL or local path>');
+      console.log('For all projects, run these commands inside Claude Code:');
+      console.log('  /plugin marketplace add seddik-degla-ai/minions');
       console.log('  /plugin install free-sidekick@free-sidekick');
+      console.log('If GitHub authentication is unavailable, open Claude Code in a clean Minions checkout and use /plugin marketplace add . for the first command.');
     }
   }
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
