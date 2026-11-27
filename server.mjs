@@ -15,7 +15,7 @@ const resources=[
   {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/REFERENCE.md',name:'Free sidekick reference: inputs, receipts, status codes',mimeType:'text/markdown'}
 ];
-const compact={type:'boolean',description:'Omit detailed attempts on success. Retrieve them later with wait on the same ID.'};
+const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
 const onlyRoute={type:'string',description:'Require exactly this worker route (ollama for local inference) or an explicit OpenRouter publisher/model:free. Disables worker failover and native fallback.'};
 const tools=[
   {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
@@ -52,7 +52,7 @@ const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspa
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
-    task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,
+    task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,compact,
     terminalOutput:{type:'string',maxLength:250000,description:'Short raw capture; save long output to a file and pass it in files.'},
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
@@ -62,7 +62,7 @@ const leanTools=[
     proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},
   {name:'wait_many',description:'Results or status of background workers.',inputSchema:{type:'object',required:['delegationIds'],additionalProperties:false,properties:{
-    delegationIds:{type:'array',items:id,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000},compact:{type:'boolean',description:'false = full receipt.'}}}},
+    delegationIds:{type:'array',items:id,minItems:1,maxItems:8,uniqueItems:true},timeoutMs:{type:'integer',minimum:0,maximum:60000},compact}}},
   {name:'follow_up',description:'Ask a related question on the same inputs.',inputSchema:{type:'object',required:['delegationId','afterTurn','task'],additionalProperties:false,properties:{
     delegationId:id,afterTurn:{type:'integer',minimum:1},task:{type:'string',minLength:1,maxLength:6000},proposeEdit:{type:'boolean'}}}},
   {name:'review_answer',description:'After checking an answer against source, record accepted or incorrect (tunes routing).',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{
