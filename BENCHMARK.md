@@ -154,3 +154,18 @@ Delegation increased host token volume by 135% in this pair. Most of the differe
 A fresh delegated replay used the same fixture, parent prompt, route and permissions, with revised source-verification guidance in a temporary plugin copy. The receipt supplied exact source text for all three requested lines. The worker also claimed there were no earlier retries, which conflicted with the cache retry and recovery on lines 42–43. The parent read the log, caught that error, and scored 3/3. Its attempted review still lacked permission. The host used 301,419 tokens (8 uncached input, 61,586 cache creation, 237,849 cache reads, 976 output) over four turns. The worker used another 12,914. This replay showed no reduction in turns or token volume. The transcript does not establish that the host loaded the revised skill text. The three excerpts verify individual events; they cannot establish what happened earlier in the log.
 
 An explicit invocation of `/free-sidekick:free-sidekick` on the same fixture confirmed that Claude received the revised instructions. The temporary plugin's skill hash matched the checkout, and the Claude transcript contained the revised excerpt guidance in the model request. The parent cited the three exact findings and made a single six-line `Read` starting at line 40 to check the earlier cache recovery. That read did not overlap the three cited findings. The worker review succeeded. The result scored 3/3 in four host turns, with 366,984 host tokens (8 uncached input, 92,026 cache creation, 273,950 cache reads, 1,000 output) and 12,411 worker tokens. This run explicitly invoked the skill and allowed `review_answer`; those two changes prevent attributing a token difference to either one alone. The direct-read baseline remained the lowest-volume run on this fixture.
+
+## Native search versus delegation on a 5,000-line log
+
+Two fresh sessions used Claude Opus 5.5, the same synthetic file and the same tool permissions, including native search, read, delegation and answer review. The prompt assigned a different method to each arm and used the same question. Both scored 3/3: the missing asset on line 3676, blocked bundle on line 3677 and skipped publish-preview on line 3678. An earlier cache timeout and recovery appeared on lines 914–915.
+
+| Host usage | Native search | Minions + NVIDIA |
+|---|---:|---:|
+| Input outside cache | 6 | 8 |
+| Cache creation input | 5,627 | 84,701 |
+| Cache read input | 245,824 | 252,212 |
+| Output | 582 | 872 |
+| Total host tokens | 252,039 | 337,793 |
+| Host turns | 3 | 4 |
+
+The native session used Grep and Read. The delegated session used the worker, Grep and answer review. The worker used another 17,163 tokens across seven chat requests. The delegated arm used 34% more host tokens. Most of the difference was cache creation input. With one run per arm and uncontrolled cache warmth, this measures neither a billing difference nor a universal size threshold. Sparse error records with known keywords allow native search to return a small result even from a large file.
