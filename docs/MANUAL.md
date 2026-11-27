@@ -1,5 +1,7 @@
 # Side-Kicks manual
 
+Reinstalling updates skill files that still match the version Minions installed. It preserves locally edited files and differing files from older installations that have no recorded version. The installer prints the path of each preserved file so you can merge updates from the package’s `skills/free-sidekick/` directory.
+
 ## Keys
 
 Put free-tier keys in the checkout's `.env` (ignored by git). Recognised names:

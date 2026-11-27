@@ -80,6 +80,38 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   assert.equal(await readFile(path.join(workspace, '.sidekick', 'fallback-policy'), 'utf8'), 'FreeOnly');
 });
 
+test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
+  const workspace=await mkdtemp(path.join(tmpdir(),'minions-skill-upgrade-'));
+  try {
+    const dir=path.join(workspace,'.agents','skills','free-sidekick');
+    const skill=path.join(dir,'SKILL.md'), ref=path.join(dir,'REFERENCE.md');
+    const install=()=>execFileSync(process.execPath,[bin,'install','--host','codex','--workspace',workspace],{env,stdio:'pipe'});
+    await mkdir(dir,{recursive:true});
+    const foreign='---\nname: free-sidekick-custom\n---\nPersonal guide\n';
+    await writeFile(skill,foreign);
+    install();
+    assert.equal(await readFile(skill,'utf8'),foreign);
+    await assert.rejects(readFile(ref),{code:'ENOENT'});
+    await rm(skill);
+    await writeFile(ref,'Custom legacy reference');
+    install();
+    assert.equal(await readFile(ref,'utf8'),'Custom legacy reference');
+    const stock=await readFile(skill,'utf8');
+    const local=stock+'\nLocal changes\n';
+    await writeFile(skill,local);
+    const manifest=path.join(dir,'.minions-installed.json');
+    const hashes=JSON.parse(await readFile(manifest,'utf8'));
+    const old='Earlier managed model guide\n';
+    const {createHash}=await import('node:crypto');
+    hashes['MODELS.md']=createHash('sha256').update(old).digest('hex');
+    await writeFile(manifest,JSON.stringify(hashes));
+    await writeFile(path.join(dir,'MODELS.md'),old);
+    install();
+    assert.equal(await readFile(skill,'utf8'),local);
+    assert.equal(await readFile(ref,'utf8'),'Custom legacy reference');
+    assert.equal(await readFile(path.join(dir,'MODELS.md'),'utf8'),await readFile(new URL('./skills/free-sidekick/MODELS.md',import.meta.url),'utf8'));
+  } finally {await rm(workspace,{recursive:true,force:true});}
+});
 test('the generated model reference matches routes.json and providers.json', () => {
   const generated = execFileSync(process.execPath, [bin, 'models'], {env, encoding: 'utf8'});
   const committed = readFileSync(fileURLToPath(new URL('./skills/free-sidekick/MODELS.md', import.meta.url)), 'utf8');

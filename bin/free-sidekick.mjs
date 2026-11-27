@@ -10,7 +10,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, copyFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -292,13 +292,31 @@ function writeCodexConfig(file, server) {
 
 function installSkill(dir) {
   const target = path.join(dir, 'free-sidekick', 'SKILL.md');
-  if (existsSync(target) && !/^---\s*\r?\nname:\s*free-sidekick\b/.test(readFileSync(target, 'utf8'))) {
+  if (existsSync(target) && !/^---\s*\r?\nname:[ \t]*free-sidekick[ \t]*\r?\n/.test(readFileSync(target, 'utf8'))) {
     console.warn(`Skipped ${target}: it contains a different skill.`);
     return null;
   }
-  mkdirSync(path.dirname(target), {recursive: true});
-  for (const file of ['SKILL.md', 'MODELS.md', 'REFERENCE.md'])
-    copyFileSync(path.join(packageRoot, 'skills', 'free-sidekick', file), path.join(path.dirname(target), file));
+  const folder=path.dirname(target);
+  const manifest=path.join(folder,'.minions-installed.json');
+  let hashes={};
+  if(existsSync(manifest)) {
+    try { hashes=JSON.parse(readFileSync(manifest,'utf8')); } catch {}
+    if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
+  }
+  const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
+  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md']) {
+    const destination=path.join(folder,file);
+    const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
+    const nextHash=digest(next);
+    const current=existsSync(destination)?digest(readFileSync(destination,'utf8')):null;
+    if(current && current!==nextHash && current!==hashes[file]) {
+      console.warn('Preserved locally changed or untracked skill file: '+destination);
+      continue;
+    }
+    if(current!==nextHash) atomicWrite(destination,next);
+    hashes[file]=nextHash;
+  }
+  atomicWrite(manifest,JSON.stringify(hashes,null,2)+'\n');
   return target;
 }
 
