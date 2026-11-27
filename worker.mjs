@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter} from './discovery.mjs';
+import {runCodexWorker} from './bin/codex-account.mjs';
 import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
 import {inspectLocalModel, ollamaBase} from './ollama.mjs';
 import {runCliWorker, findOpenCode} from './cli-worker.mjs';
@@ -33,6 +34,9 @@ if(process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && antigravityBinary()) {
   routes.push({id:'antigravity-flash',profile:'antigravity-flash',model:'gemini-3.8-flash-low',platform:'antigravity',
     transport:'cli',tier:'personal-free',capabilities:['text','tools'],source:'https://antigravity.google/docs/plans'});
 }
+const codexModel=process.env.SIDEKICK_CODEX_FREE_MODEL;
+if(codexModel) routes.push({id:'codex-free',profile:'codex-free',platform:'codex',model:codexModel,
+  transport:'cli',tier:'personal-free',capabilities:['text','tools'],source:'https://developers.openai.com/codex/pricing'});
 export let ollamaSetupError;
 const selectedLocalModel = process.env.SIDEKICK_OLLAMA_MODEL;
 let localInspection, nextLocalCheck=0;
@@ -71,6 +75,7 @@ function servedModelMatches(endpoint,route,served) {
 }// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
 let openCodeBin;
 function cliAvailable(platform) {
+  if(platform==='codex') return Boolean(codexModel);
   if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
   const endpoint=endpoints[platform];
   if(!endpoint?.cli || process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return false;
@@ -80,7 +85,7 @@ function cliAvailable(platform) {
 async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
-  const runner=route.platform==='antigravity'?runAccountWorker:runCliWorker;
+  const runner={antigravity:runAccountWorker,codex:runCodexWorker}[route.platform]??runCliWorker;
   const result=await runner({model:route.model,task:question,items:input.items,signal});
   if(result.inputTokens===null || result.outputTokens===null) receipt.usageComplete=false;
   receipt.requests++;

@@ -207,7 +207,7 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
           assert.equal(params.approvalPolicy,'never');
           assert.equal(params.allowProviderModelFallback,false);
           assert.deepEqual(params.dynamicTools.map(t=>t.name),['read_input']);
-          emit({id,result:{thread:{id:'thread'}}});
+          emit({id,result:{thread:{id:'thread'},model:params.model}});
         }
         if(id===5) call(80,'../unlisted.txt');
         if(id===80) {
@@ -237,5 +237,14 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
       assert.equal(result.status,quota==='yes'?0:1,result.stderr);
       assert.equal(JSON.parse(result.stdout).state,state);
     }
+    await writeFile(path.join(fixture,'mission.txt'),'sample from delegated file');
+    const delegation=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,'--input-type=module','-e',
+      "const {delegate}=await import('./worker.mjs'); console.log(JSON.stringify(await delegate({task:'Read mission.txt',files:['mission.txt'],onlyRoute:'codex-free',nativeFallback:false})));"],
+      {cwd:path.dirname(path.dirname(bin)),env:{...testEnv,TEST_QUOTA:'yes',SIDEKICK_ROOT:fixture,SIDEKICK_MEMORY:path.join(fixture,'history'),SIDEKICK_CODEX_FREE_MODEL:'fixture-model'},encoding:'utf8',timeout:10000});
+    assert.equal(delegation.status,0,delegation.stderr);
+    const result=JSON.parse(delegation.stdout);
+    assert.deepEqual(result.served,{provider:'codex',model:'fixture-model'});
+    assert.match(result.answer,/sample from delegated file/);
+    assert.deepEqual(result.attempts[0].tools,['read_input']);
   } finally {await rm(fixture,{recursive:true,force:true});}
 });
