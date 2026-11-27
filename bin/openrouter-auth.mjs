@@ -9,7 +9,9 @@ export async function authorizeOpenRouter(showLink) {
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   const host='127.0.0.1:'+server.address().port;
-  const callback='http://'+host+'/callback';
+  // OpenRouter omits state on denial. A per-login path binds that callback to this session.
+  const callbackPath='/callback/'+randomBytes(24).toString('base64url');
+  const callback='http://'+host+callbackPath;
   let timer;
   try {
     const code=await new Promise((resolve,reject)=>{
@@ -20,14 +22,19 @@ export async function authorizeOpenRouter(showLink) {
         catch { res.writeHead(400).end('Invalid URL.'); return; }
         res.setHeader('Cache-Control','no-store');
         res.setHeader('Referrer-Policy','no-referrer');
-        if(req.method!=='GET' || req.headers.host!==host || url.pathname!=='/callback' || url.searchParams.get('state')!==state) {
+        if(req.method!=='GET' || req.headers.host!==host || url.pathname!==callbackPath) {
           res.writeHead(400).end('Invalid callback.');
           return;
         }
         const code=url.searchParams.get('code');
-        if(!code) {
+        const returnedState=url.searchParams.get('state');
+        if((code || returnedState!==null) && returnedState!==state) {
+          res.writeHead(400).end('Invalid callback.');
+          return;
+        }
+        if(!code || url.searchParams.has('error')) {
           res.end('Authorization did not complete.');
-          reject(Error('OpenRouter authorization did not complete.'));
+          reject(Error('OpenRouter authorization did not complete. Run the login command again to retry.'));
           return;
         }
         res.end('Return to the Minions terminal to see the result.');

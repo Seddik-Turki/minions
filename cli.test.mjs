@@ -175,6 +175,23 @@ test('OpenRouter browser login binds its callback and exchanges the matching PKC
   assert.equal(await issued,'sk-or-fixture');
 });
 
+test('OpenRouter denial without state ends the matching login and releases its listener',async t=>{
+  const {authorizeOpenRouter}=await import('./bin/openrouter-auth.mjs');
+  const localFetch=globalThis.fetch;
+  const exchange=t.mock.method(globalThis,'fetch',()=>{throw Error('Unexpected exchange');});
+  let showLink;
+  const link=new Promise(resolve=>{showLink=resolve;});
+  const rejected=assert.rejects(authorizeOpenRouter(showLink),/authorization did not complete/);
+  const callback=new URL(new URL(await link).searchParams.get('callback_url'));
+  assert.equal((await localFetch(new URL('/callback',callback))).status,400);
+  callback.searchParams.set('error','access_denied');
+  const response=await localFetch(callback);
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/did not complete/);
+  await rejected;
+  assert.equal(exchange.mock.callCount(),0);
+  await assert.rejects(localFetch(callback));
+});
 test('Codex probe gates inference on included Free usage and isolates the subprocess',async()=>{
   const fixture=await mkdtemp(path.join(tmpdir(),'minions-codex-test-'));
   const preload=path.join(fixture,'mock-codex.mjs');
