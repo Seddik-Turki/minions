@@ -420,6 +420,66 @@ switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'providers': {
+    if(options._.join(' ')!=='refresh') fail('Usage: free-sidekick providers refresh');
+    const {advertisedFreeModels}=await import('../discovery.mjs');
+    const report=await advertisedFreeModels();
+    const file=path.join(path.dirname(settingsFile()),'free-model-candidates.json');
+    let previous=[];
+    if(existsSync(file)) previous=JSON.parse(readFileSync(file,'utf8')).models;
+    const key=m=>JSON.stringify([m.provider,m.model]);
+    const oldIds=new Set(previous.map(key)), currentIds=new Set(report.models.map(key));
+    const added=report.models.filter(m=>!oldIds.has(key(m))), removed=previous.filter(m=>!currentIds.has(key(m)));
+    atomicWrite(file,JSON.stringify(report,null,2)+'\n');
+    console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
+      candidates:report.models.length,added,removed,file},null,2));
+    break;
+  }
+  case 'connect': {
+    const mode=options._[0]??'auto';
+    if (!['auto','local','openrouter'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter] [--model TAG] [--workspace DIR]');
+    const workspace=workspaceFrom(options);
+    loadSettings();loadEnvFile();loadSavedKeys();
+    if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
+      const {authorizeOpenRouter}=await import('./openrouter-auth.mjs');
+      const key=await authorizeOpenRouter(url=>console.log('Approve Minions in your browser within five minutes.\n'+url));
+      await setKey('openrouter',options,key);
+      process.env.SIDEKICK_OPENROUTER_FREE_KEY=key;
+    }
+    let localModel=options.model || process.env.SIDEKICK_OLLAMA_MODEL;
+    if(mode!=='openrouter' && !localModel) {
+      const {ollamaBase,inspectLocalModel}=await import('../ollama.mjs');
+      const res=await fetch(ollamaBase+'/api/tags',{redirect:'error',signal:AbortSignal.timeout(5000)}).catch(()=>null);
+      if(!res?.ok && mode==='local') fail('Start Ollama and install a tool-capable model, then rerun connect local.');
+      const {models}=res?.ok?await res.json():{models:[]};
+      for(const m of models.sort((a,b)=>a.size-b.size)) {
+        try {await inspectLocalModel(m.name);localModel=m.name;break;} catch {}
+      }
+      if(!localModel && mode==='local') fail('No installed tool-capable model found. Install one with Ollama, then rerun connect local.');
+    }
+    const env={...process.env};
+    if(mode!=='openrouter' && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
+    let routes=[null];
+    if(mode==='local') routes=['ollama'];
+    if(mode==='openrouter') {
+      const {discoverOpenRouter}=await import('../discovery.mjs');
+      routes=(await discoverOpenRouter()).models.map(m=>m.model);
+    }
+    let receipt;
+    for(const route of routes) {
+      const run=spawnSync(process.execPath,[binPath,'probe',...(route?[route]:[]),'--workspace',workspace],
+        {env,encoding:'utf8',windowsHide:true,timeout:300000,maxBuffer:4*1024*1024});
+      if(run.status!==0) continue;
+      const result=JSON.parse(run.stdout.trim());
+      if(result.verified) {receipt=result;break;}
+    }
+    if(!receipt) fail('No worker passed the read test. Try connect local, connect openrouter, or doctor for provider details.');
+    if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
+    if(mode==='openrouter') saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
+    if(options.workspace) await install({...options,fallback:'FreeOnly'});
+    console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:!!options.workspace},null,2));
+    break;
+  }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {discoverOpenRouter} = await import('../discovery.mjs');
@@ -555,6 +615,7 @@ switch (command) {
     await setKey(options._[1].toLowerCase(), options);
     break;
   case 'help': case '--help': case '-h':
+    console.log('free-sidekick connect [local|openrouter] [--workspace DIR]   Verify a worker and reuse its setup\nfree-sidekick providers refresh   Update the free-model candidate list');
     console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     break;
   default: fail(`Unknown command "${command}". Try: free-sidekick help`);

@@ -38,3 +38,21 @@ export async function discoverOpenRouter(onlyModel,signal) {
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
   return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
 }
+export async function advertisedFreeModels() {
+  const source='https://models.dev/api.json';
+  const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok) throw Error('Provider catalog returned HTTP '+response.status);
+  const catalog=await response.json();
+  if(!catalog || typeof catalog!=='object' || Array.isArray(catalog) || !Object.values(catalog).some(p=>p?.models))
+    throw Error('Provider catalog has an unexpected format');
+  const models=[];
+  for(const p of Object.values(catalog)) {
+    for(const model of Object.values(p.models??{})) {
+      const cost=model.cost;
+      if(model.tool_call!==true || cost?.input!==0 || cost?.output!==0 || !Object.values(cost).every(n=>n===0)) continue;
+      if(typeof p.id!=='string' || typeof model.id!=='string') continue;
+      models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null});
+    }
+  }
+  return {observedAt:new Date().toISOString(),source,models:models.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))};
+}

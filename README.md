@@ -21,6 +21,8 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
+From a checkout, run `node bin/free-sidekick.mjs connect --workspace /path/to/project` to test an available worker and register it with both hosts. Use `connect local` for Ollama or `connect openrouter` for browser-based hosted setup. Saved credentials and model settings are reused across projects.
+
 ### Claude Code plugin
 
 Run these commands inside Claude Code:
