@@ -1,65 +1,61 @@
-<p align="center">
-  <img src="assets/logo.svg" width="180" alt="Kick, the Side-Kicks mascot">
-</p>
+<p align="center"><img src="assets/logo.svg" width="96" height="96" alt="Kick, the yellow Side-Kicks scout"></p>
 
 <h1 align="center">Side-Kicks</h1>
 
-<p align="center"><b>Free subagents for Claude Code and Codex.</b><br>
-<em>Your agent thinks. Its sidekicks read, for free.</em></p>
+<p align="center"><strong>Free research subagents for Claude Code and Codex.</strong></p>
 
-<p align="center">
-  <img alt="Claude Code" src="https://img.shields.io/badge/Claude_Code-plugin-111111?style=flat-square">
-  <img alt="Codex" src="https://img.shields.io/badge/Codex-MCP-111111?style=flat-square">
-  <img alt="20+ free models" src="https://img.shields.io/badge/free_models-20%2B-111111?style=flat-square">
-  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-111111?style=flat-square">
-</p>
+Give your coding agent a long build log and ask which test failed first. Side-Kicks hands the reading to a free model and brings back the cause with a file and line number. Your main agent checks the evidence and writes the fix.
 
-<h3 align="center">Same accuracy, sometimes better · −54% paid input per task in long sessions</h3>
+[Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Benchmarks](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
-<p align="center">
-  <img src="assets/results.svg" width="880" alt="Share solved without vs. with Side-Kicks: SWE-bench hard (Claude) 5/6 vs 6/6; LongBench v2 (Claude) 6/12 vs 7/12; LongBench v2 (Codex) 7/12 vs 8/12. Never lower.">
-</p>
+## 🔎 Try it on a failing build
 
-<p align="center">
-  <img src="assets/long-session.svg" width="880" alt="One long Codex session after free sidekicks, as a share of before: large raw dumps 8%, paid input per task 46%, context fill rate 51%, raw tool output per request 53%.">
-</p>
+Save the output in your workspace, then ask Claude Code or Codex:
 
-## Why
+> Use a sidekick to read `test-logs/run-7.log`. Which test failed first, and what changed? Cite the line.
 
-Long agent sessions pay for every log they ever read, on every request, until a compaction throws it away. Side-Kicks lets your paid model hand that reading to free models (Nemotron, DeepSeek, Codestral, GPT-OSS, Gemini…) and get back a few lines with `file:line` citations. The thinking stays with your best model; the reading becomes free.
+A worker can search the log, read nearby lines, and return a short finding. The same workflow works for source files, screenshots, and public GitHub docs. The parent keeps control of shell commands and edits. If a free route hits a limit, Side-Kicks tries another eligible model.
 
-## Install
+## Quickstart
+
+You'll need Node.js 22+ and access to a free inference route. Workers use the provider's free quota. Your main Claude Code or Codex session uses its usual plan.
+
+### Claude Code plugin
+
+Run these commands inside Claude Code:
 
 ```text
 /plugin marketplace add seddik-degla-ai/minions
 /plugin install free-sidekick@free-sidekick
 ```
 
-or, for Claude Code or Codex in one project:
+For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
+
+### Project install for Codex or Claude Code
 
 ```sh
-git clone https://github.com/seddik-degla-ai/minions.git && cd minions
-node bin/free-sidekick.mjs install --workspace /path/to/project
+git clone https://github.com/seddik-degla-ai/minions.git
+cd minions
+node bin/free-sidekick.mjs install --workspace /path/to/your/project
 ```
 
-Add at least one free key to `.env` (e.g. `NVIDIA_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`), then check with `node bin/free-sidekick.mjs doctor`.
+Put a free-tier key such as `GROQ_API_KEY` in the Side-Kicks checkout's `.env`. From that checkout, run `node bin/free-sidekick.mjs doctor --workspace /path/to/your/project`, then start the host in your project.
 
-## Use
+## What the benchmarks show
 
-Just work. For long logs, test output, big files or screenshots, your agent calls:
+**Large outputs are the use case.** In one long Codex thread, large tool dumps fell from 42 to 3.5 per 1,000 requests after free workers were introduced. That thread used a separate runner and the tasks changed over time. The audit documents the measurement and its limits. [Long-session audit](bench/LONG-SESSION.md)
 
-```js
-delegate({ task: "First failing test and why?", files: ["test-logs/run-7.log"] })
-// → "tests/test_mark.py:212 fails: marks from the 2nd base class are dropped (src/_pytest/mark/structures.py:358)"
-```
+**For short lookups, direct search can cost less.** On 12 LongBench questions, Codex answered 7 correctly using direct search and 8 with explicit Side-Kicks delegation. The latter used more parent tokens. On the SWE-bench subset Claude made zero worker calls, even when prompted to delegate. [LongBench results](bench/longbench/SUMMARY.md) · [SWE-bench results](bench/SUMMARY.md)
 
-It picks a fitting free model, fails over across 20+ free routes, never blocks your session, and keeps private code away from providers that train on inputs (`confidential: true`).
+## Explore the repo
 
-## More
-
-- [Manual](docs/MANUAL.md): keys, tools, CLI, settings, adding providers
-- [Long-session evidence](bench/LONG-SESSION.md) · [SWE-bench](bench/SUMMARY.md) · [LongBench v2](bench/longbench/SUMMARY.md)
+| If you want to… | Start here |
+| --- | --- |
+| Configure keys, privacy, routing, or fallback | [User manual](docs/MANUAL.md) |
+| See what each worker handles | [Model guide](skills/free-sidekick/MODELS.md) |
+| Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
+| Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
 ## License
 
-Not chosen yet. All rights reserved until a license file is added.
+All rights reserved. A license has yet to be selected.
