@@ -7,7 +7,7 @@ Read this only when you need a detail the short skill does not cover.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
 - `images`: up to three PNG/JPEG paths; a vision model is chosen automatically.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
-- `requestKey`: unique per assignment; repeating the same arguments with the same key after a lost response returns the original work.
+- `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
