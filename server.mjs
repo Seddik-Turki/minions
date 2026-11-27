@@ -7,6 +7,7 @@ import {discoverOpenRouter,providerSummary} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
+const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const resources=[
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
@@ -79,7 +80,7 @@ async function respond(msg){
   }
   let result;
   switch(msg.method){
-    case 'initialize': result={protocolVersion:['2025-11-25','2025-06-18','2025-03-26','2024-11-05'].includes(msg.params.protocolVersion)?msg.params.protocolVersion:'2025-06-18',instructions:'Use delegate for independent file, image and terminal investigations. Send narrow tasks and relative input paths. Use follow_up with the returned ID and turn for a related question. Inspect attempts for provider failures. capabilities exposes per-task completion history.',capabilities:{tools:{},resources:{}},serverInfo:{name:'free-sidekick',version:'0.2.0'}};break;
+    case 'initialize': result={protocolVersion:['2025-11-25','2025-06-18','2025-03-26','2024-11-05'].includes(msg.params.protocolVersion)?msg.params.protocolVersion:'2025-06-18',instructions:'Use delegate for independent file, image and terminal investigations. Send narrow tasks and relative input paths. Use follow_up with the returned ID and turn for a related question. Inspect attempts for provider failures. capabilities exposes per-task completion history.',capabilities:{tools:{},resources:{}},serverInfo:{name:'free-sidekick',version}};break;
     case 'ping':result={};break;
     case 'resources/list':result={resources};break;
     case 'resources/templates/list':result={resourceTemplates:[]};break;
