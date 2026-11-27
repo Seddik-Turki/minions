@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {mkdtemp, writeFile, readFile, mkdir, rm} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -80,6 +80,18 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   assert.equal(await readFile(path.join(workspace, '.sidekick', 'fallback-policy'), 'utf8'), 'FreeOnly');
 });
 
+test('invalid install options fail before changing the workspace',async()=>{
+  const workspace=await mkdtemp(path.join(tmpdir(),'minions-invalid-install-'));
+  try {
+    for(const [flag,value] of [['--fallback','invalid'],['--host','codex,typo'],['--scope','typo']]){
+      for(const command of [['install'],['connect'],['connect','openrouter']]) {
+        assert.throws(()=>execFileSync(process.execPath,[bin,...command,'--workspace',workspace,flag,value],
+          {env,stdio:'pipe',timeout:5000}),error=>error.status===1 && String(error.stderr).includes(flag));
+        assert.deepEqual(await readdir(workspace),[]);
+      }
+    }
+  } finally {await rm(workspace,{recursive:true,force:true});}
+});
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-skill-upgrade-'));
   try {

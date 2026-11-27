@@ -320,10 +320,17 @@ function installSkill(dir) {
   return target;
 }
 
-async function install(options) {
-  const scope = options.scope || 'project';
+function installOptions(options) {
+  const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
-  const hosts = String(options.host || 'claude,codex').split(',').map(h => h.trim().toLowerCase());
+  const hosts = String(options.host ?? 'claude,codex').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
+  if (!hosts.length || hosts.some(host=>!['claude','codex'].includes(host))) fail('--host must be claude, codex, or claude,codex');
+  if (options.fallback!==undefined && !['FreeOnly','AllowNative'].includes(options.fallback)) fail('--fallback must be FreeOnly or AllowNative');
+  return {scope,hosts};
+}
+
+async function install(options) {
+  const {scope,hosts}=installOptions(options);
   const written = [];
   if (scope === 'project') {
     const workspace = workspaceFrom(options);
@@ -337,7 +344,6 @@ async function install(options) {
       upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
     }
     if (options.fallback) {
-      if (!['FreeOnly', 'AllowNative'].includes(options.fallback)) fail('--fallback must be FreeOnly or AllowNative');
       atomicWrite(path.join(workspace, '.sidekick', 'fallback-policy'), options.fallback);
     }
   } else {
@@ -449,6 +455,7 @@ switch (command) {
     break;
   }
   case 'connect': {
+    installOptions(options);
     const mode=options._[0]??'auto';
     if (!['auto','local','openrouter'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
