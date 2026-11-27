@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/mission-banner.png" width="960" alt="Side-Kicks. A parallel crew for Claude Code and Codex."></p>
+<p align="center"><img src="assets/mission-crew.jpg" width="460" alt="The Side-Kicks crew salutes, delivers a mission ticket, and hauls a long printout."></p>
 
 **Give your coding agent a crew.** Claude Code or Codex assigns independent missions to free workers, keeps working, and collects short answers with evidence. A sidekick can trace a failure, check a screenshot, or follow a function across files. The main agent decides what matters and makes the change.
 
