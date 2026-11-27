@@ -422,17 +422,10 @@ switch (command) {
     break;
   case 'providers': {
     if(options._.join(' ')!=='refresh') fail('Usage: free-sidekick providers refresh');
-    const {advertisedFreeModels}=await import('../discovery.mjs');
-    const report=await advertisedFreeModels();
-    const file=path.join(path.dirname(settingsFile()),'free-model-candidates.json');
-    let previous=[];
-    if(existsSync(file)) previous=JSON.parse(readFileSync(file,'utf8')).models;
-    const key=m=>JSON.stringify([m.provider,m.model]);
-    const oldIds=new Set(previous.map(key)), currentIds=new Set(report.models.map(key));
-    const added=report.models.filter(m=>!oldIds.has(key(m))), removed=previous.filter(m=>!currentIds.has(key(m)));
-    atomicWrite(file,JSON.stringify(report,null,2)+'\n');
+    const {providerInventory}=await import('../discovery.mjs');
+    const {report,file}=await providerInventory({force:true});
     console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
-      candidates:report.models.length,added,removed,file},null,2));
+      candidates:report.models.length,added:report.added,removed:report.removed,file},null,2));
     break;
   }
   case 'connect': {

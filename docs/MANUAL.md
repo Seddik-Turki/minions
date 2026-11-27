@@ -27,6 +27,12 @@ To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER
 
 OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
 
+## Finding new free providers
+
+Ask the host agent to find free workers. It can read `sidekick://providers/free` over MCP for candidate providers and their documentation links. The first read fetches the public catalog. Later reads reuse the user-wide snapshot for 24 hours. If a refresh fails, the resource reports the last observation time and marks the result stale.
+
+For an immediate model-level comparison, run `node bin/free-sidekick.mjs providers refresh`. The agent checks official access terms and probes supported routes before recommending one. Each new host project can reuse the same provider settings, credentials and inventory.
+
 ## Local Ollama worker
 
 Run `node bin/free-sidekick.mjs local list` to discover installed models, then `node bin/free-sidekick.mjs local use <model:tag>` to save your selection. Use `local off` to clear the saved preference. Alternatively, set `SIDEKICK_OLLAMA_MODEL` to the exact tag of an installed tool-capable model, for example `qwen2.5:1.5b`, in the checkout's `.env` or launch environment. Start Ollama on its default loopback port and restart the MCP session. Run `node bin/free-sidekick.mjs doctor` to inspect availability and `node bin/free-sidekick.mjs probe ollama` to verify a real tool call. Route ID `ollama` uses local compute and has no provider token charge. The worker checks for local weights and tool support. Stopping Ollama makes ordinary delegations eligible for failover to other configured routes.

@@ -248,3 +248,39 @@ test('Codex probe gates inference on included Free usage and isolates the subpro
     assert.deepEqual(result.attempts[0].tools,['read_input']);
   } finally {await rm(fixture,{recursive:true,force:true});}
 });
+
+test('provider inventory refreshes expired snapshots, shares current ones and retains evidence offline',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-provider-inventory-'));
+  const moduleUrl=new URL('./discovery.mjs',import.meta.url).href;
+  const script=`
+    import assert from 'node:assert/strict';
+    import {readFile,writeFile} from 'node:fs/promises';
+    const {providerInventory}=await import(${JSON.stringify(moduleUrl)});
+    let count=0, offline=false;
+    globalThis.fetch=async()=>{
+      count++;
+      if(offline) throw Error('offline');
+      return Response.json({example:{id:'example',doc:'https://example.org',models:{one:{id:String(count),tool_call:true,cost:{input:0,output:0}}}}});
+    };
+    const first=await providerInventory();
+    assert.equal(first.report.added.length,1);
+    await providerInventory();
+    assert.equal(count,1);
+    async function expire() {
+      const data=JSON.parse(await readFile(first.file,'utf8'));
+      data.observedAt='2000-01-01T00:00:00Z';
+      await writeFile(first.file,JSON.stringify(data));
+    }
+    await expire();
+    const [second,shared]=await Promise.all([providerInventory(),providerInventory()]);
+    assert.equal(count,2);
+    assert.equal(shared.report.added[0].model,'2');
+    assert.equal(second.report.removed[0].model,'1');
+    await expire();offline=true;
+    assert.equal((await providerInventory()).stale,true);
+    await assert.rejects(providerInventory({force:true}),/offline/);
+    assert.equal(JSON.parse(await readFile(first.file,'utf8')).models[0].model,'2');
+  `;
+  try {execFileSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,HOME:home,USERPROFILE:home}});}
+  finally {await rm(home,{recursive:true,force:true});}
+});

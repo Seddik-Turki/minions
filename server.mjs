@@ -3,11 +3,12 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter} from './discovery.mjs';
+import {discoverOpenRouter,providerSummary} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const resources=[
+  {uri:'sidekick://providers/free',name:'Free provider candidates and official documentation; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
   {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
@@ -85,6 +86,7 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===msg.params?.uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
+        : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
       break;

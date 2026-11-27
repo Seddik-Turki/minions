@@ -1,4 +1,7 @@
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
 
 const catalogUrl='https://openrouter.ai/api/v1/models';
 const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
@@ -55,4 +58,46 @@ export async function advertisedFreeModels() {
     }
   }
   return {observedAt:new Date().toISOString(),source,models:models.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))};
+}
+
+let refreshing;
+export async function providerInventory({force=false}={}) {
+  const directory=join(homedir(),'.free-sidekick');
+  const file=join(directory,'free-model-candidates.json');
+  let cached;
+  try {
+    const parsed=JSON.parse(await readFile(file,'utf8'));
+    if(Array.isArray(parsed.models) && Number.isFinite(Date.parse(parsed.observedAt))) cached=parsed;
+  } catch(error) {if(error.code!=='ENOENT' && !(error instanceof SyntaxError)) throw error;}
+  const age=Date.now()-Date.parse(cached?.observedAt);
+  if(!force && age>=0 && age<86400000) return {report:cached,file,stale:false};
+  if(!refreshing) {
+    refreshing=(async()=>{
+      const report=await advertisedFreeModels();
+      const key=m=>JSON.stringify([m.provider,m.model]);
+      const previous=cached?.models??[];
+      const oldIds=new Set(previous.map(key)),currentIds=new Set(report.models.map(key));
+      report.added=report.models.filter(m=>!oldIds.has(key(m)));
+      report.removed=previous.filter(m=>!currentIds.has(key(m)));
+      await mkdir(directory,{recursive:true});
+      const temp=file+'.'+randomUUID()+'.tmp';
+      try {await writeFile(temp,JSON.stringify(report)+'\n');await rename(temp,file);}
+      finally {await rm(temp,{force:true});}
+      return {report,file,stale:false};
+    })().finally(()=>{refreshing=undefined;});
+  }
+  try {return await refreshing;}
+  catch(error) {if(!force && cached) return {report:cached,file,stale:true};throw error;}
+}
+
+export async function providerSummary() {
+  const {report,stale}=await providerInventory();
+  const providers=new Map();
+  for(const m of report.models) {
+    const p=providers.get(m.provider)??{provider:m.provider,docs:m.docs,candidates:0};
+    p.candidates++;
+    providers.set(m.provider,p);
+  }
+  return {source:report.source,observedAt:report.observedAt,stale,providers:[...providers.values()],
+    addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null};
 }
