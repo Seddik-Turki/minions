@@ -20,14 +20,22 @@
     "routes.json",
     "providers.json",
     "assets/",
-    "README.md"
+    "README.md",
+    "docs/MANUAL.md",
+    "BENCHMARK.md",
+    "build-log-pilot.json",
+    "retry-delay-pilot.json",
+    "bench/LONG-SESSION.md",
+    "bench/SUMMARY.md",
+    "bench/longbench/SUMMARY.md"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs",
-    "doctor": "node bin/free-sidekick.mjs doctor"
+    "doctor": "node bin/free-sidekick.mjs doctor",
+    "test:package": "node --test package.test.mjs"
   },
   "keywords": [
     "claude-code",

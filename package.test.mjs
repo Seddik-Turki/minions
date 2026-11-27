@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,readFile,rm,access} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+test('a fresh install of the tarball can start MCP and open the README references',async()=>{
+  const root=fileURLToPath(new URL('.',import.meta.url));
+  const dir=await mkdtemp(path.join(tmpdir(),'minions-packed-'));
+  const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
+  try {
+    const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
+    npm(['install','--offline','--ignore-scripts','--no-audit','--no-fund','--prefix',dir,path.join(dir,packed.filename)],dir);
+    const installed=path.join(dir,'node_modules','free-sidekick');
+    const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
+    const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
+    assert.equal(plugin.version,manifest.version);
+    const readme=await readFile(path.join(installed,'README.md'),'utf8');
+    for(const [,link] of readme.matchAll(/\]\(([^)]+)\)/g)) {
+      const target=link.split('#')[0];
+      if(target && !/^\w+:/.test(target)) await access(path.join(installed,target));
+    }
+    const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
+    for(const name of ['PATH','SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
+    const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
+    const reply=JSON.parse(execFileSync(process.execPath,[path.join(installed,manifest.bin['free-sidekick']),'serve','--workspace',dir],
+      {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
+    assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});
+  } finally {await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
+});
