@@ -284,3 +284,32 @@ test('provider inventory refreshes expired snapshots, shares current ones and re
   try {execFileSync(process.execPath,['--input-type=module','-e',script],{env:{...process.env,HOME:home,USERPROFILE:home}});}
   finally {await rm(home,{recursive:true,force:true});}
 });
+
+test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
+  try {
+    const mock=path.join(home,'probe.mjs');
+    await writeFile(mock,`
+      import cp from 'node:child_process';
+      import {syncBuiltinESMExports} from 'node:module';
+      const original=cp.spawnSync;
+      cp.spawnSync=(bin,args,...rest)=>args?.[1]==='probe'
+        ? {status:0,stdout:JSON.stringify({verified:true,served:{provider:'groq',model:'fixture'}})}
+        : original(bin,args,...rest);
+      syncBuiltinESMExports();
+      globalThis.fetch=async()=>{throw Error('offline');};
+    `);
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+    const policy=path.join(home,'.sidekick','fallback-policy');
+    const connect=(...args)=>execFileSync(process.execPath,[bin,'connect','--workspace',home,...args],{env:childEnv});
+    connect();
+    assert.equal(await readFile(policy,'utf8'),'FreeOnly');
+    await writeFile(policy,'AllowNative');
+    connect();
+    assert.equal(await readFile(policy,'utf8'),'AllowNative');
+    connect('--fallback','FreeOnly');
+    assert.equal(await readFile(policy,'utf8'),'FreeOnly');
+    connect('--fallback','AllowNative');
+    assert.equal(await readFile(policy,'utf8'),'AllowNative');
+  } finally {await rm(home,{recursive:true,force:true});}
+});

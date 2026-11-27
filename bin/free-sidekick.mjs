@@ -469,7 +469,11 @@ switch (command) {
     if(!receipt) fail('No worker passed the read test. Try connect local, connect openrouter, or doctor for provider details.');
     if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
     if(mode==='openrouter') saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
-    if(options.workspace) await install({...options,fallback:'FreeOnly'});
+    if(options.workspace) {
+      const policy=path.join(workspace,'.sidekick','fallback-policy');
+      const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');
+      await install({...options,fallback});
+    }
     console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:!!options.workspace},null,2));
     break;
   }
