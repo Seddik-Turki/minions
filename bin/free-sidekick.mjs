@@ -460,13 +460,17 @@ switch (command) {
       break;
     }
     if (provider === 'codex') {
-      const {loginCodexWorker,codexWorkerStatus}=await import('./codex-account.mjs');
+      const {loginCodexWorker,codexWorkerStatus,probeCodexWorker}=await import('./codex-account.mjs');
       if(action==='login') process.exitCode=loginCodexWorker();
       else if(action==='status') {
         const status=await codexWorkerStatus();
         console.log(JSON.stringify(status,null,2));
         if(status.state!=='free_account_ready') process.exitCode=1;
-      } else fail('Usage: free-sidekick account login|status codex');
+      } else if(action==='probe') {
+        const result=await probeCodexWorker();
+        console.log(JSON.stringify(result,null,2));
+        if(!result.verified) process.exitCode=1;
+      } else fail('Usage: free-sidekick account login|status|probe codex');
       break;
     }
     if (provider !== 'antigravity' || !['status','probe','enable','disable'].includes(action)) fail('Usage: free-sidekick account status|probe|enable|disable antigravity');
