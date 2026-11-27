@@ -421,3 +421,30 @@ test('connect and probe honor explicit local model configuration before saved se
     }
   } finally {await rm(home,{recursive:true,force:true});}
 });
+
+test('lean MCP lets the host pin Ollama even when a hosted fallback is configured',async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-local-only-'));
+  const mock=path.join(home,'mock.mjs'), log=path.join(home,'requests');
+  await writeFile(mock,`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async(url)=>{
+      appendFileSync(process.env.TEST_LOG,String(url)+'\\n');
+      if(String(url).endsWith('/api/show')) return Response.json({capabilities:['tools'],model_info:{'general.parameter_count':1000}});
+      return new Response(null,{status:503});
+    };
+  `);
+  const child=spawn(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve','--workspace',home],{
+    env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,TEST_LOG:log,
+      SIDEKICK_TOOLS:'lean',SIDEKICK_OLLAMA_MODEL:'qwen:test',SIDEKICK_MEMORY:path.join(home,'memory')},stdio:['pipe','pipe','inherit']});
+  child.stdout.setEncoding('utf8');
+  t.after(()=>child.kill());
+  const list=await rpc(child,{jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
+  const delegate=list.result.tools.find(t=>t.name==='delegate');
+  assert.equal(delegate.inputSchema.properties.onlyRoute.type,'string');
+  const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
+    task:'Read the marker',terminalOutput:'synthetic marker',onlyRoute:'ollama'}}});
+  assert.equal(JSON.parse(reply.result.content[0].text).status,'unavailable');
+  const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>new URL(s));
+  assert.ok(urls.some(u=>u.pathname==='/v1/chat/completions'));
+  assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
+});
