@@ -41,6 +41,38 @@ export async function discoverOpenRouter(onlyModel,signal) {
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
   return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
 }
+// Match the product identifier exactly: some vendors offer both paid and free products.
+const subscriptionSources=new Map([
+  ['opencode-go','https://opencode.ai/docs/console/go/'],
+  ['alibaba-coding-plan','https://www.alibabacloud.com/help/en/model-studio/coding-plan-faq'],
+  ['zai-coding-plan','https://docs.z.ai/devpack/overview']
+]);
+function describeAccess(entry) {
+  let access='unverified',accessSource=null;
+  if(subscriptionSources.has(entry.provider)) {
+    access='paid_subscription';
+    accessSource=subscriptionSources.get(entry.provider);
+  } else if(entry.provider==='lmstudio') {
+    access='local_runtime';
+    accessSource='https://lmstudio.ai/docs/developer/core/server';
+  } else if(entry.provider==='openrouter' && entry.model.endsWith(':free')) {
+    access='free_variant';
+    accessSource='https://openrouter.ai/docs/api_reference/limits';
+  }
+  return {...entry,access,accessSource};
+}
+function classifySnapshot(report) {
+  const result={...report};
+  for(const field of ['models','added','removed']) {
+    if(Array.isArray(report[field])) result[field]=report[field].map(describeAccess);
+  }
+  return result;
+}
+export function accessCounts(models) {
+  const counts={free_variant:0,local_runtime:0,paid_subscription:0,unverified:0};
+  for(const model of models) counts[model.access]++;
+  return counts;
+}
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -57,7 +89,7 @@ export async function advertisedFreeModels() {
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null});
     }
   }
-  return {observedAt:new Date().toISOString(),source,models:models.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))};
+  return classifySnapshot({observedAt:new Date().toISOString(),source,models:models.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))});
 }
 
 let refreshing;
@@ -67,7 +99,7 @@ export async function providerInventory({force=false}={}) {
   let cached;
   try {
     const parsed=JSON.parse(await readFile(file,'utf8'));
-    if(Array.isArray(parsed.models) && Number.isFinite(Date.parse(parsed.observedAt))) cached=parsed;
+    if(Array.isArray(parsed.models) && Number.isFinite(Date.parse(parsed.observedAt))) cached=classifySnapshot(parsed);
   } catch(error) {if(error.code!=='ENOENT' && !(error instanceof SyntaxError)) throw error;}
   const age=Date.now()-Date.parse(cached?.observedAt);
   if(!force && age>=0 && age<86400000) return {report:cached,file,stale:false};
@@ -94,10 +126,11 @@ export async function providerSummary() {
   const {report,stale}=await providerInventory();
   const providers=new Map();
   for(const m of report.models) {
-    const p=providers.get(m.provider)??{provider:m.provider,docs:m.docs,candidates:0};
+    const p=providers.get(m.provider)??{provider:m.provider,docs:m.docs,candidates:0,byAccess:{}};
     p.candidates++;
+    p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
     providers.set(m.provider,p);
   }
-  return {source:report.source,observedAt:report.observedAt,stale,providers:[...providers.values()],
+  return {source:report.source,observedAt:report.observedAt,stale,byAccess:accessCounts(report.models),providers:[...providers.values()],
     addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null};
 }

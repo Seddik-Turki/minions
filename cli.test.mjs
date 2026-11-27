@@ -357,3 +357,31 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
     assert.equal(JSON.parse(success.stdout).worker.model,'recursive/flint-v1.0:free');
   } finally {await rm(home,{recursive:true,force:true});}
 });
+
+test('CLI and MCP separate paid subscriptions from free variants, including in old snapshots',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'sidekick-access-'));
+  try {
+    const mock=path.join(home,'catalog.mjs');
+    await writeFile(mock,`
+      globalThis.fetch=async()=>{
+        const entries=[['opencode-go','example-free',0],['opencode','example-free',0],['openrouter','lab/a:free',0],['lmstudio','local',0],['other','b',2]];
+        return Response.json(Object.fromEntries(entries.map(([id,model,price])=>[id,{id,models:{example:{id:model,tool_call:true,cost:{input:price,output:price}}}}])));
+      };
+    `);
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+    const options={env:childEnv,encoding:'utf8'};
+    const report=JSON.parse(execFileSync(process.execPath,[bin,'providers','refresh'],options));
+    const counts={free_variant:1,local_runtime:1,paid_subscription:1,unverified:1};
+    assert.deepEqual(report.byAccess,counts);
+    assert.equal(report.added.find(m=>m.provider==='opencode-go').accessSource,'https://opencode.ai/docs/console/go/');
+    const old=JSON.parse(await readFile(report.file,'utf8'));
+    for(const m of old.models) {delete m.access;delete m.accessSource;}
+    await writeFile(report.file,JSON.stringify(old));
+    const request={jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/free'}};
+    const rpc=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...options,input:JSON.stringify(request)+'\n'}));
+    const summary=JSON.parse(rpc.result.contents[0].text);
+    assert.deepEqual(summary.byAccess,counts);
+    assert.deepEqual(summary.providers.find(p=>p.provider==='opencode').byAccess,{unverified:1});
+    assert.deepEqual(summary.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:1});
+  } finally {await rm(home,{recursive:true,force:true});}
+});
