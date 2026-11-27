@@ -1,5 +1,7 @@
 # Side-Kicks manual
 
+Use `node bin/free-sidekick.mjs connect --scope user --host codex` to verify a worker and register it for Codex across projects. A new user-level installation through `connect` defaults to `FreeOnly`. The user policy applies across Minions hosts. A project’s explicit fallback policy takes precedence. For Claude Code at user scope the command prints plugin installation instructions. The final `registeredHosts` field lists the hosts that the command registered directly.
+
 Reinstalling updates skill files that still match the version Minions installed. It preserves locally edited files and differing files from older installations that have no recorded version. The installer prints the path of each preserved file so you can merge updates from the package’s `skills/free-sidekick/` directory.
 
 ## Keys

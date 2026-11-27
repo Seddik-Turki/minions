@@ -348,6 +348,10 @@ async function install(options) {
     }
   } else {
     // User scope: every project. Codex gets a global server; Claude Code uses the plugin.
+    if(options.fallback) {
+      atomicWrite(path.join(os.homedir(),'.free-sidekick','fallback-policy'),options.fallback);
+      console.log('User fallback policy for all Minions hosts: '+options.fallback+' (project policies take precedence).');
+    }
     const server = {command: 'node', args: [binPath, 'serve']};
     const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
     if (hosts.includes('codex')) {
@@ -361,7 +365,8 @@ async function install(options) {
     }
   }
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
-  console.log('\nRestart Claude Code / Codex in that folder, then run `free-sidekick doctor` to check providers.');
+  if(written.length) console.log('\nRestart Claude Code / Codex, then run `free-sidekick doctor` to check providers.');
+  return hosts.filter(host=>scope==='project' || host==='codex');
 }
 
 // ---------- Model reference for the skill ----------
@@ -522,12 +527,13 @@ switch (command) {
       saveSetting('SIDEKICK_OPENROUTER_LAST_MODEL',receipt.served.model);
       saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
     }
-    if(options.workspace) {
-      const policy=path.join(workspace,'.sidekick','fallback-policy');
+    let registeredHosts=[];
+    if(options.workspace || options.scope) {
+      const policy=options.scope==='user'?path.join(os.homedir(),'.free-sidekick','fallback-policy'):path.join(workspace,'.sidekick','fallback-policy');
       const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');
-      await install({...options,fallback});
+      registeredHosts=await install({...options,fallback});
     }
-    console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:!!options.workspace},null,2));
+    console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:registeredHosts.length>0,registeredHosts},null,2));
     break;
   }
   case 'discover': {

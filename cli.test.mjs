@@ -419,6 +419,22 @@ test('connect preserves an existing fallback choice and defaults only new projec
     assert.equal(await readFile(policy,'utf8'),'FreeOnly');
     connect('--fallback','AllowNative');
     assert.equal(await readFile(policy,'utf8'),'AllowNative');
+    const isolated={...childEnv,CODEX_HOME:path.join(home,'user-codex')};
+    const globalConnect=host=>execFileSync(process.execPath,[bin,'connect','--scope','user','--host',host],
+      {cwd:home,env:isolated,encoding:'utf8'});
+    assert.match(globalConnect('claude'),/"registered": false/);
+    assert.equal(await readFile(path.join(home,'.free-sidekick','fallback-policy'),'utf8'),'FreeOnly');
+    assert.match(globalConnect('codex'),/"registered": true/);
+    assert.match(await readFile(path.join(isolated.CODEX_HOME,'config.toml'),'utf8'),/mcp_servers\.free-sidekick/);
+    assert.equal(await readFile(path.join(home,'.free-sidekick','fallback-policy'),'utf8'),'FreeOnly');
+    assert.equal(await readFile(policy,'utf8'),'AllowNative');
+    const workerUrl=new URL('./worker.mjs',import.meta.url).href;
+    const checkPolicy=()=>execFileSync(process.execPath,['--input-type=module','-e',
+      "const {applyFallbackPolicy}=await import("+JSON.stringify(workerUrl)+");console.log((await applyFallbackPolicy({status:'native_fallback'})).status)"],
+      {env:{...isolated,SIDEKICK_ROOT:home},encoding:'utf8'}).trim();
+    assert.equal(checkPolicy(),'native_fallback');
+    await rm(policy);
+    assert.equal(checkPolicy(),'unavailable');
   } finally {await rm(home,{recursive:true,force:true});}
 });
 
