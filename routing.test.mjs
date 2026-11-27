@@ -126,6 +126,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
   const second=raw+'#L2';
   let downloads=0;
+  let citationAnswer;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
@@ -135,7 +136,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
     const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
+      ? {role:'assistant',content:citationAnswer??JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
       : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
     return Response.json({model,choices:[{message}]});
   });
@@ -152,6 +153,12 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const refreshed=await worker.delegate(args);
   assert.equal(JSON.parse(refreshed.answer).at(-1),'2: revision 2');
   assert.equal(downloads,2);
+  citationAnswer='See 【'+base+'#L4】, '+second+':2, and '+base+'#L5.';
+  const cited=await worker.delegate(args);
+  assert.deepEqual(cited.sourceLines,[
+    {file,line:4,text:'use --brief'},
+    {file:second,line:2,text:'revision 3'}
+  ]);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });

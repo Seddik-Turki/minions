@@ -407,12 +407,15 @@ async function addPublicDocuments(input,docs,signal) {
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
-function citedSourceLines(answer,items,files) {
-  if(!files.length) return [];
+function citedSourceLines(answer,{items,lineStarts}) {
+  const files=[...items.keys()];
   const references=[];
   for(const file of files) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    const pattern=new RegExp('(?:^|[\\s(\u0060\\[\\x22\\x27])'+literal+':(\\d+)\\b','g');
+    const location=file.startsWith('https://')
+      ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
+      : literal+':';
+    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
   }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
@@ -428,8 +431,9 @@ function citedSourceLines(answer,items,files) {
   for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
     if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
     const lines=records.get(file);
-    if(line<1 || line>lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
-    const record=lines[line-1];
+    const index=line-(lineStarts.get(file)??1);
+    if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
+    const record=lines[index];
     excerpts.push({file,line,text:record.slice(0,300),...(record.length>300?{truncated:true}:{})});
     if(excerpts.length===6) break;
   }
@@ -993,10 +997,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     if(answer) {
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
-      try { if(taskKind==='terminal' || taskKind==='source') {
-        const sources=terminalOutput?[...files,'<terminal>']:files;
-        sourceLines=citedSourceLines(answer,items.items,sources);
-      } } catch {}
+      try {
+        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
+      } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
     }
