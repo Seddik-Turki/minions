@@ -550,6 +550,35 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
 });
+test('a read-only worker can correct a bad first read but repeated misses release the route',async t=>{
+  let recover=false, answerEarly=false, round=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    round++;
+    const file=recover && round===2?'<terminal>':'not-supplied';
+    const message=round>=3 || (round===2 && answerEarly)?{role:'assistant',content:'Found the marker'}:
+      {role:'assistant',tool_calls:[{id:'r'+round,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Read the marker',terminalOutput:'marker',onlyRoute:'groq'};
+  const missed=await delegate(args);
+  assert.equal(missed.status,'unavailable');
+  assert.equal(missed.attempts[0].reason,'tool_calls_failed');
+  assert.equal(missed.attempts[0].failedToolCalls,2);
+  assert.equal(round,2);
+  round=0;
+  recover=true;
+  const corrected=await delegate(args);
+  assert.equal(corrected.status,'completed');
+  assert.equal(corrected.attempts[0].failedToolCalls,1);
+  assert.deepEqual(corrected.attempts[0].tools,['read_file']);
+  round=0;
+  answerEarly=true;
+  const unsupported=await delegate(args);
+  assert.equal(unsupported.status,'unavailable');
+  assert.equal(unsupported.attempts[0].reason,'tool_calls_failed');
+  assert.equal(unsupported.attempts[0].failedToolCalls,1);
+});
 test('compact source receipts quote cited local code with original line numbers',async t=>{
   const file='delay[1].js';
   await writeFile(path.join(root,file),'// milliseconds\r\nreturn timeout * 1000;\r\n');

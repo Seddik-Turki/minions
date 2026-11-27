@@ -721,6 +721,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     onUsage?.(route.platform,route.model,inputTokens,outputTokens);
     if(!m?.tool_calls?.length){
       if(input.editFiles) throw Error('Worker returned no verified line edit');
+      if(!visionOnly && !selfContained && !receipt.tools.length && receipt.failedToolCalls) {
+        throw Object.assign(Error('Worker answered after its tool calls failed'),{reason:'tool_calls_failed'});
+      }
       if((!visionOnly && !selfContained && !receipt.tools.length) || typeof m?.content!=='string' || !m.content.trim()) throw Error('Worker returned no tool-backed answer');
       if(/<\s*(?:[｜|]DSML[｜|]|tool_call\b|function_call\b)/i.test(m.content)) {
         // Text-form tool call: ask once for a plain answer from the evidence already gathered.
@@ -769,13 +772,20 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         }
         if(/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
       }
-      catch(e){result='Tool error: '+e.message;}
+      catch(e){
+        receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
+        result='Tool error: '+e.message;
+      }
       if(result.length>=1024) {
         const earlier=priorOutputs.get(result);
         if(earlier) result='Identical output to earlier tool call '+earlier+'. Use the full result already in this conversation.';
         else priorOutputs.set(result,call.id);
       }
       messages.push({role:'tool',tool_call_id:call.id,content:result});
+    }
+    // Give the worker one round to correct its first rejected tool calls.
+    if(round>=1 && !receipt.tools.length && !input.editFiles && !visionOnly && !selfContained) {
+      throw Object.assign(Error('Two tool-call rounds produced no usable evidence'),{reason:'tool_calls_failed'});
     }
   }
   throw Error('Worker round budget reached');
