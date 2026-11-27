@@ -57,6 +57,8 @@ For a provider such as Groq, put your free-tier key in the checkout's `.env`. Ru
 
 ## What the benchmarks show
 
+On a separate 5,000-line log with searchable error records, native search and Minions both scored 3/3. Native search used 252,039 host tokens and Minions used 337,793. [Search comparison](BENCHMARK.md#native-search-versus-delegation-on-a-5000-line-log)
+
 **Large outputs are the use case.** In one long Codex thread, large tool dumps fell from 42 to 3.5 per 1,000 requests after free workers were introduced. That thread used a separate runner and the tasks changed over time. The audit documents the measurement and its limits. [Long-session audit](bench/LONG-SESSION.md)
 
 ![One long Codex thread using a separate free-worker runner: 92% fewer large dumps and 423 requests between compactions, up from 216.](assets/long-session.svg)
