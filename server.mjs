@@ -15,6 +15,7 @@ const resources=[
   {uri:'skill://free-sidekick/REFERENCE.md',name:'Free sidekick reference: inputs, receipts, status codes',mimeType:'text/markdown'}
 ];
 const compact={type:'boolean',description:'Omit detailed attempts on success. Retrieve them later with wait on the same ID.'};
+const onlyRoute={type:'string',description:'Require exactly this worker route (ollama for local inference) or an explicit OpenRouter publisher/model:free. Disables worker failover and native fallback.'};
 const tools=[
   {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
@@ -25,7 +26,7 @@ const tools=[
     proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
     editFile:{type:'string',description:'Optional single edit target for proposeEdit. Use a path listed in files. Other supplied files remain available for inspection.'},
     excludeModels:{type:'array',items:{type:'string'},description:'For a second opinion, exclude exact served.model IDs from earlier answers.'},
-    prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute:{type:'string',description:'Require an exact configured route ID or a discovered OpenRouter publisher/model:free ID with a direct key. Disables other routes and native fallback.'},nativeFallback:{type:'boolean',default:true},confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
+    prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute,nativeFallback:{type:'boolean',default:true},confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
   },additionalProperties:false}},
   {name:'remember_capability',description:'Save a sourced model capability observation. Negative notes filter future matches. Positive notes cannot enable tools absent from the harness.',inputSchema:{type:'object',required:['model','capability','supported','source'],properties:{model:{type:'string'},capability:{type:'string'},supported:{type:'boolean'},source:{type:'string'}}}},
   {name:'capabilities',description:'For provider counts, configured models and known cooldowns, request the summary. Full view includes capability sources, reviews and observed tool usage. Ready to try means enabled with no known cooldown.',inputSchema:{type:'object',properties:{view:{type:'string',enum:['summary','full'],default:'full'}},additionalProperties:false}}
@@ -55,7 +56,7 @@ const leanTools=[
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
     background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
-    prefer:{type:'string',description:'Route ID to try first.'},
+    prefer:{type:'string',description:'Route ID to try first.'},onlyRoute,
     confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
     proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},

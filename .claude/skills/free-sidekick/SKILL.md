@@ -15,6 +15,8 @@ description: Zero-cost subagents. Use instead of a native subagent (Agent, Explo
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
 
+For local-only work, set `onlyRoute: "ollama"` on the delegation. Report an unavailable local worker to the user. Use `prefer` when the user permits another provider to take over.
+
 ## Setup and provider updates
 
 When the user asks for setup, run the installed `free-sidekick connect --workspace <project>` command. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`. Follow a local or hosted preference with `connect local` or `connect openrouter`. Pass `--model <tag>` for an explicitly requested local model. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
