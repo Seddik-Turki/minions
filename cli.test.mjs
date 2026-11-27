@@ -117,7 +117,7 @@ test('Groq status reads the newest saved limits per model without inference',asy
     const dir=path.join(home,'.sidekick');
     await mkdir(dir);
     const offline=path.join(home,'offline.mjs');
-    await writeFile(offline,"globalThis.fetch=()=>{process.exit(90);};");
+    await writeFile(offline,"globalThis.fetch=()=>{process.exit(90);}; Date.now=()=>Date.parse('2026-01-02T00:01:00Z');");
     const childEnv={...env,NODE_OPTIONS:'--import='+pathToFileURL(offline).href,HOME:home,USERPROFILE:home};
     delete childEnv.SIDEKICK_MEMORY;
     const status=()=>JSON.parse(execFileSync(process.execPath,[bin,'account','status','groq','--workspace',home],{env:childEnv}));
@@ -125,10 +125,16 @@ test('Groq status reads the newest saved limits per model without inference',asy
     const entry=(platform,day,remaining)=>({platform,model:'fixture',rateLimits:{
       observedAt:'2026-01-0'+day+'T00:00:00.000Z',requestsPerDay:{remaining}}});
     const rows=[entry('groq',2,3),entry('groq',1,9),entry('other',3,20)];
+    rows[0].rateLimits.requestsPerDay.resetAt='2026-01-02T00:01:01Z';
+    rows[0].rateLimits.tokensPerMinute={remaining:42,resetAt:'2026-01-02T00:01:00Z'};
+    rows.push({...entry('groq',2,6),model:'missing-reset'});
     await writeFile(path.join(dir,'observations.ndjson'),'null\ninvalid\n'+rows.map(row=>JSON.stringify(row)).join('\n'));
     const result=status();
     assert.equal(result.state,'last_observed');
-    assert.deepEqual(result.models,[{model:'fixture',...rows[0].rateLimits}]);
+    assert.deepEqual(result.models,[{model:'fixture',...rows[0].rateLimits,
+      requestsPerDay:{...rows[0].rateLimits.requestsPerDay,resetPassed:false},
+      tokensPerMinute:{...rows[0].rateLimits.tokensPerMinute,resetPassed:true}},
+      {model:'missing-reset',...rows[3].rateLimits}]);
   } finally {await rm(home,{recursive:true,force:true});}
 });
 test('account disable persists for only the selected workspace and wins over a launch opt-in', async()=>{
