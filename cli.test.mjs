@@ -291,6 +291,20 @@ test('provider inventory refreshes expired snapshots, shares current ones and re
   finally {await rm(home,{recursive:true,force:true});}
 });
 
+test('connect guides a fresh profile to browser authorization when no route is configured',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-first-run-'));
+  try {
+    const childEnv={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+      NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+    await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline fixture');};");
+    for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) childEnv[key]=process.env[key];
+    assert.throws(()=>execFileSync(process.execPath,[bin,'connect','--workspace',home],{
+      cwd:home,env:childEnv,stdio:'pipe',timeout:20000
+    }),error=>error.status===1 && /No free worker is configured.*connect openrouter.*browser/.test(String(error.stderr)));
+    await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
+  } finally {await rm(home,{recursive:true,force:true});}
+});
 test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
   try {

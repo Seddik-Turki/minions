@@ -482,11 +482,14 @@ switch (command) {
       try {result=JSON.parse(run.stdout?.trim().split(/\r?\n/).at(-1));} catch {}
       if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider &&
         (!hosted || (result.served.model===route && result.served.provider==='openrouter'))) {receipt=result;break;}
-      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.attempts?.at(-1)?.reason??(result?'unverified':'invalid_probe_output')});
+      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
     }
     if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
-    if(!receipt) fail('No worker passed the read test. Try connect local, connect openrouter, or doctor for provider details.');
+    if(!receipt && tried[0]?.reason==='no_routes_configured') {
+      fail('No free worker is configured. Run connect openrouter with the same workspace option to sign in through your browser. Minions saves the key for future projects. For an installed Ollama model, use connect local.');
+    }
+    if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
     if(hosted) {
       saveSetting('SIDEKICK_OPENROUTER_LAST_MODEL',receipt.served.model);
