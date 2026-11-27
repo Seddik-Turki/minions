@@ -11,9 +11,9 @@ description: Zero-cost subagents. Use instead of a native subagent (Agent, Explo
 
 **Do it yourself** when the relevant text is short or already in your context, or the step needs shell, edits or browsing (workers cannot run commands or change files). Never send secrets; set `confidential: true` for private code.
 
-**One call per file, then trust it.** Put all your questions about the same file into one `delegate` task rather than many small calls. Do not repeat the worker's search yourself: open only the specific lines it cites, and only when you need to confirm them. Re-reading what the worker already read doubles the cost.
+Group related questions about the same file into one delegation. For log findings, compare each claim with the matching file, line number and text in the receipt's `sourceLines`. Minions copies those excerpts from the supplied input. When they establish a finding, cite them directly. For a missing, truncated or ambiguous excerpt, read the smallest passage that resolves the question. Claims about the absence of other errors may need a broader search.
 
-**Always verify the cited lines**: free models are sometimes wrong. Check the lines it quotes (`sourceLines` for logs) before acting, then call `review_answer`. `wait_many` already blocks until a worker finishes or 50 s pass, so you rarely need to call it more than once per worker.
+After checking the evidence, record the verdict with `review_answer` when available. If review is unavailable, deliver the verified finding. For parallel work, `wait_many` waits up to 50 seconds by default. Pass only unfinished worker IDs on the next wait.
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
 
