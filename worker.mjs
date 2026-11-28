@@ -27,6 +27,8 @@ const envMs = (name, fallback) => {
 };
 // Route ID -> {until, basis} for cooldowns observed in this process.
 const localCooldowns = new Map();
+// Route ID -> ISO time of a reported OpenCode charge in this process (history keeps it across restarts).
+const localBlocks = new Map();
 export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 // Direct providers come from providers.json, so adding a free provider is a data change.
@@ -96,8 +98,11 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
     receipt.modelIdentitySource='requested_route';
     receipt.openCodeReportedCost=null;
   }
+  // Sum of positive step costs, kept apart from the running total, which any step without a cost turns into null.
+  let reportedCharge=0;
   function recordUsage(input,output,cost) {
     if(runner===runCliWorker) {
+      if(cost>0) reportedCharge+=cost;
       if(receipt.requests===0) receipt.openCodeReportedCost=cost;
       else if(cost===null || receipt.openCodeReportedCost===null) receipt.openCodeReportedCost=null;
       else receipt.openCodeReportedCost+=cost;
@@ -108,7 +113,20 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
     if(input===null || output===null) receipt.usageComplete=false;
     onUsage?.(route.platform,route.model,input,output);
   }
-  const result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage});
+  let result,failure;
+  try { result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage}); }
+  catch(error) { failure=error; }
+  // These routes are used only because OpenCode serves them free. A positive step cost is OpenCode's own report,
+  // visible only once that step has finished; it is not a billing record. The CLI is stopped at that step
+  // (cli-worker.mjs), its answer is withheld, and the route stays blocked, with no expiry, until an explicit reset.
+  if(reportedCharge>0) {
+    receipt.openCodeReportedCharge=reportedCharge;
+    localBlocks.set(route.id,new Date().toISOString());
+    throw Object.assign(Error(`OpenCode reported a positive cost (${reportedCharge}) for ${route.model} after a completed step. `+
+      `This is the CLI's report, not a billing record. Route blocked; run free-sidekick reset ${route.id} to use it again.`),
+      {reason:'paid_usage_reported'});
+  }
+  if(failure) throw failure;
   if(runner!==runCliWorker) recordUsage(result.inputTokens,result.outputTokens);
   receipt.tools.push(...result.tools);
   if(result.unexpectedTools) receipt.unexpectedTools=true;
@@ -185,6 +203,12 @@ export async function catalog(routeList=routes) {
           : attempt.cooldownBasis ?? 'unknown';
       }
     }
+    // A reported OpenCode charge blocks the route with no expiry; only `free-sidekick reset <route>` lifts it.
+    // A reset saved later, including by a separate `free-sidekick reset` process, also clears this process's block.
+    // Only the charged attempt itself is saved with this reason; skips are not saved, so they never renew a block.
+    const localBlock = localBlocks.get(route.id);
+    const blockedSince = (localBlock && Date.parse(localBlock) > resetAt ? localBlock : undefined) ??
+      history.findLast(e => e.reason === 'paid_usage_reported' && Date.parse(e.time) > resetAt)?.time;
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
       const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
@@ -203,7 +227,7 @@ export async function catalog(routeList=routes) {
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
-    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
+    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
       // Annotated per read; the stored observation is not changed.
@@ -222,7 +246,8 @@ export async function capabilityReport({view='full'}={}) {
   for(const route of enabled) {
     const models=groups.get(route.platform) ?? [];
     const cooling=route.cooldownUntil>now;
-    if(!cooling) readyRoutes++;
+    const blocked=Boolean(route.blockedUntilReset);
+    if(!cooling && !blocked) readyRoutes++;
     const attempt=route.lastAttempt;
     let lastResult=null;
     if(attempt?.error || attempt?.requests>0) {
@@ -234,7 +259,9 @@ export async function capabilityReport({view='full'}={}) {
       ...(route.card?{card:route.card}:{}),...(route.fits?{bestFor:route.fits}:{}),
       ...(route.lastAnswerReview?{lastAnswerReview:route.lastAnswerReview}:{}),
       ...(route.lastObservedQuota?{lastObservedQuota:route.lastObservedQuota}:{}),
-      status:cooling?'cooldown':'ready_to_try',lastResult,...(cooling?{retryAt:new Date(route.cooldownUntil).toISOString()}:{})});
+      status:blocked?'blocked_until_reset':cooling?'cooldown':'ready_to_try',lastResult,
+      ...(blocked?{blockedUntilReset:route.blockedUntilReset,remediation:'free-sidekick reset '+route.id}
+        :cooling?{retryAt:new Date(route.cooldownUntil).toISOString()}:{})});
     groups.set(route.platform,models);
   }
   return {observedAt:new Date(now).toISOString(),configuredProviders:groups.size,enabledRoutes:enabled.length,
@@ -246,7 +273,7 @@ export async function modelRoster({compact=false}={}) {
   if(compact) {
     // One short token per model: id(speed,fit[,vision]). Details live in the skill's MODELS.md.
     const horizon=Date.now()+3600000;
-    const ready=(await catalog()).filter(route=>route.enabled && !(route.cooldownUntil>horizon));
+    const ready=(await catalog()).filter(route=>route.enabled && !route.blockedUntilReset && !(route.cooldownUntil>horizon));
     if(!ready.length) return 'No free model is available right now.';
     const tag=route=>[route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
     return 'Models (route IDs for onlyRoute or prefer): '+ready.map(route=>`${route.id}(${tag(route)})`).join(' ');
@@ -255,7 +282,7 @@ export async function modelRoster({compact=false}={}) {
   if(!all.length) return 'No free model is configured yet. Run `free-sidekick doctor` for setup steps.';
   // Routes cooling down for more than an hour are not useful this session.
   const horizon=Date.now()+3600000;
-  const enabled=all.filter(route=>!(route.cooldownUntil>horizon));
+  const enabled=all.filter(route=>!route.blockedUntilReset && !(route.cooldownUntil>horizon));
   if(!enabled.length) return 'Every free model is rate-limited for now; capabilities lists retry times.';
   return 'Free models now: '+enabled.map(route=>{
     const card=route.card??{};
@@ -280,6 +307,7 @@ export async function resetCooldown(routeId) {
   const route=routes.find(r=>r.id===routeId);
   if(!route) throw Error('Unknown route ID: '+routeId);
   localCooldowns.delete(route.id);
+  localBlocks.delete(route.id);
   await record(route,{kind:'cooldown_reset'});
   return {route:route.id,model:route.model,reset:true};
 }
@@ -1026,6 +1054,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
     }
+    if(currentRoute.blockedUntilReset) {
+      // No retry time: this skip blocks retry_after_reset like a hard error, and says how to lift it.
+      const skipped={route:r.profile,model:r.model,error:'blocked_until_reset',reason:'paid_usage_reported',
+        blockedSince:currentRoute.blockedUntilReset.since,remediation:'free-sidekick reset '+r.id};
+      attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
+      continue;
+    }
     const until=currentRoute.cooldownUntil;
     if(until>Date.now()){
       const skipped={route:r.profile,model:r.model,error:'cooldown',until,...(currentRoute.cooldownBasis?{cooldownBasis:currentRoute.cooldownBasis}:{})};
@@ -1122,7 +1157,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     reason=`${resets.length} eligible route(s) are cooling down; ${inertIds.size} cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
-  if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason);
+  if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
+    (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
 

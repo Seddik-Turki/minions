@@ -99,7 +99,9 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
       signal?.addEventListener('abort', onAbort, {once: true});
       let buffer = '', stepTexts = [], providerError = null;
       child.stdout.setEncoding('utf8');
+      let stopped = false;
       child.stdout.on('data', chunk => {
+        if (stopped) return;
         buffer += chunk;
         const lines = buffer.split('\n');
         buffer = lines.pop();
@@ -116,9 +118,19 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
             const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
             const output=Number.isSafeInteger(tokens?.output) && tokens.output>=0 ? tokens.output : null;
             const cost = event.part?.cost;
-            onStepUsage?.(input,output,Number.isFinite(cost) && cost >= 0 ? cost : null);
+            const reportedCost = Number.isFinite(cost) && cost >= 0 ? cost : null;
+            onStepUsage?.(input,output,reportedCost);
             receipt.inputTokens=input===null || receipt.inputTokens===null ? null : receipt.inputTokens+input;
             receipt.outputTokens=output===null || receipt.outputTokens===null ? null : receipt.outputTokens+output;
+            if (reportedCost > 0) {
+              // A positive cost is visible only after its step ends. Stop before another step can start.
+              stopped = true;
+              clearTimeout(timer);
+              signal?.removeEventListener('abort', onAbort);
+              killTree(child);
+              reject(Object.assign(Error('OpenCode reported a positive step cost'), {reason: 'paid_usage_reported'}));
+              return;
+            }
             if (event.part?.reason === 'stop') receipt.texts = stepTexts;
           } else if (event.type === 'error') providerError = event.error;
         }
