@@ -815,3 +815,82 @@ test('an oversized receipt with a cooldown neither hides nor replaces a cooling 
   assert.equal(Date.parse(result.retryAt), Math.min(...limited.map(a => a.cooldown)));
   assert.equal(result.retryAtBasis, 'retry-after');
 });
+test('an OpenCode step that reports a charge stops the CLI and blocks the route until an explicit reset', async t => {
+  const fakeDir = path.join(root, 'charged-opencode');
+  await mkdir(fakeDir, {recursive: true});
+  const runs = path.join(fakeDir, 'runs.txt'), pidFile = path.join(fakeDir, 'pid.txt'), continued = path.join(fakeDir, 'continued.txt');
+  // The first step omits its cost; the second reports a charge, then the CLI would keep working for 20 s.
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {appendFileSync, writeFileSync} from 'node:fs';
+appendFileSync(${JSON.stringify(runs)}, 'x'); writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+const charged=process.argv.at(-1).includes('charged');
+const e=o=>console.log(JSON.stringify(o));
+e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',tokens:{input:10,output:2}}});
+const finish=()=>{e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',cost:0,tokens:{input:5,output:3}}});};
+if(charged) { e({type:'step_finish',part:{reason:'tool-calls',cost:0.002,tokens:{input:4,output:1}}});
+  setTimeout(()=>{writeFileSync(${JSON.stringify(continued)}, 'kept running'); finish();}, 20000); } else finish();`);
+  process.env.SIDEKICK_OPENCODE_BIN = path.join(fakeDir, 'fake.mjs');
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  const fs = await import('node:fs');
+  const runCount = () => fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').length : 0;
+  const worker = await freshWorker('opencode-charge');
+  const started = Date.now();
+  const charged = await worker.delegate({task: 'First error? charged', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.ok(Date.now() - started < 10000, 'the run ended at the charged step, not after the CLI finished');
+  assert.equal(charged.status, 'unavailable');
+  assert.equal(charged.answer, undefined, 'a charged answer is not returned as free work');
+  const attempt = charged.attempts[0];
+  assert.equal(attempt.reason, 'paid_usage_reported');
+  assert.equal(attempt.openCodeReportedCharge, 0.002, 'positive evidence survives an earlier step without a cost');
+  assert.equal(attempt.openCodeReportedCost, null);
+  assert.match(attempt.error, /after a completed step\. This is the CLI's report, not a billing record\..*free-sidekick reset oc-deepseek/);
+  assert.equal(attempt.cooldown, undefined, 'the block has no expiry time');
+  assert.equal(charged.retryAt, undefined);
+  // The child was stopped at that step.
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 30 && alive(); i++) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(alive(), false, 'the OpenCode process was stopped');
+  assert.equal(fs.existsSync(continued), false);
+  // No expiry: still blocked two years later in this process.
+  const realNow = Date.now();
+  t.mock.method(Date, 'now', () => realNow + 2 * 365 * 86400000);
+  assert.equal((await worker.catalog()).find(r => r.id === 'oc-deepseek').blockedUntilReset.reason, 'paid_usage_reported');
+  t.mock.restoreAll();
+  // The running worker skips the route without saving anything, and never presents it as ready.
+  const skipped = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.equal(skipped.attempts[0].error, 'blocked_until_reset');
+  const ocModels = (await worker.capabilityReport({view: 'summary'})).providers.find(p => p.provider === 'opencode').models;
+  const summary = ocModels.find(m => m.id === 'oc-deepseek');
+  assert.deepEqual([summary.status, summary.remediation, summary.retryAt], ['blocked_until_reset', 'free-sidekick reset oc-deepseek', undefined]);
+  assert.doesNotMatch(await worker.modelRoster({compact: true}), /oc-deepseek/);
+  assert.doesNotMatch(await worker.modelRoster(), /oc-deepseek/);
+  const charges = () => fs.readFileSync(process.env.SIDEKICK_MEMORY, 'utf8').split('\n').filter(line => line.includes('"paid_usage_reported"')).length;
+  assert.equal(charges(), 1, 'only the charged attempt is saved; skips do not renew the block');
+  // A fresh process reads the block from history, skips the route and says how to lift it.
+  const probe = path.join(fakeDir, 'delegate.mjs');
+  await writeFile(probe, `const worker = await import(${JSON.stringify(pathToFileURL(path.resolve('worker.mjs')).href)});
+console.log(JSON.stringify(await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'})));`);
+  const fresh = () => JSON.parse(execFileSync(process.execPath, [probe], {encoding: 'utf8', env: process.env}).trim().split('\n').at(-1));
+  const blocked = fresh();
+  assert.deepEqual([blocked.attempts[0].error, blocked.attempts[0].remediation], ['blocked_until_reset', 'free-sidekick reset oc-deepseek']);
+  assert.match(blocked.reason, /positive cost at .*Run free-sidekick reset oc-deepseek to use it again/);
+  assert.equal(blocked.retryAt, undefined);
+  assert.equal(runCount(), 1, 'the blocked route was not started');
+  // The real reset command, run as a separate process, lifts the block for this running worker too.
+  assert.equal(fs.readFileSync(process.env.SIDEKICK_MEMORY, 'utf8').includes('cooldown_reset'), false);
+  execFileSync(process.execPath, [path.resolve('bin/free-sidekick.mjs'), 'reset', 'oc-deepseek'], {encoding: 'utf8', env: process.env});
+  assert.ok(fs.readFileSync(process.env.SIDEKICK_MEMORY, 'utf8').includes('cooldown_reset'), 'the external reset was saved');
+  assert.equal((await worker.catalog()).find(r => r.id === 'oc-deepseek').blockedUntilReset, undefined);
+  assert.equal((await worker.capabilityReport({view: 'summary'})).providers.find(p => p.provider === 'opencode').models
+    .find(m => m.id === 'oc-deepseek').status, 'ready_to_try');
+  assert.match(await worker.modelRoster({compact: true}), /oc-deepseek/);
+  const same = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.equal(same.status, 'completed', JSON.stringify(same.attempts));
+  assert.equal(runCount(), 2, 'the running worker started the CLI again after the external reset');
+  // And after a restart.
+  const free = fresh();
+  assert.equal(free.status, 'completed', JSON.stringify(free.attempts));
+  assert.equal(free.attempts[0].openCodeReportedCharge, undefined);
+  assert.equal(runCount(), 3);
+});
