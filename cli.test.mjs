@@ -776,6 +776,16 @@ test('connect opencode and doctor refuse an OpenCode CLI without the isolation o
   const doctor=spawnSync(process.execPath,[bin,'doctor','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:60000});
   assert.match(doctor.stdout,/ !! OpenCode CLI found, but Minions will not use it: OpenCode at .* does not list --standalone, --archived/);
   assert.doesNotMatch(doctor.stdout,/ ok OpenCode CLI found/);
+
+  assert.match(doctor.stdout,/ !! 0 free model route\(s\) enabled, 0 ready to try/);
+  assert.doesNotMatch(doctor.stdout,/^\s+opencode\s+oc-/m);
+  // An unusable CLI does not hide other configured workers.
+  const keyed=spawnSync(process.execPath,[bin,'doctor','--workspace',workspace],
+    {env:{...childEnv,SIDEKICK_GROQ_FREE_KEY:'synthetic-groq'},encoding:'utf8',timeout:60000});
+  assert.equal(keyed.status,0,keyed.stderr);
+  const ready=keyed.stdout.split('\n').filter(line=>line.includes(' ready_to_try '));
+  assert.ok(ready.length>0 && ready.every(line=>/^\s+groq\s/.test(line)),keyed.stdout);
+  assert.ok(keyed.stdout.includes(ready.length+' ready to try'),keyed.stdout);
   assert.equal(existsSync(ran),false,'only --help ever ran');
 });
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
