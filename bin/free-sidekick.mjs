@@ -700,6 +700,7 @@ Commands:
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
+  hooks claude capture|remind|combined         Print Claude Code settings for this installation
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
   providers refresh                            Update the free-model candidate list
@@ -718,6 +719,20 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'hooks': {
+    const [host, mode] = rest;
+    if (rest.length !== 2 || host !== 'claude' || !['capture', 'remind', 'combined'].includes(mode)) {
+      fail('Usage: free-sidekick hooks claude capture|remind|combined');
+    }
+    const matcher = mode === 'capture' ? '^(Bash|PowerShell)$'
+      : '^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn))$';
+    const script = mode === 'remind' ? 'delegation-reminder.mjs' : 'capture-output.mjs';
+    const args = [path.join(packageRoot, 'bin', script)];
+    if (mode === 'combined') args.push('--remind');
+    const handler = {type: 'command', command: process.execPath, args};
+    console.log(JSON.stringify({hooks: {PostToolUse: [{matcher, hooks: [handler]}]}}, null, 2));
+    break;
+  }
   case 'providers': {
     // parseArgs reads "--offline groq" as a value; treat that value as the ID.
     if(typeof options.offline==='string') options._.push(options.offline);
