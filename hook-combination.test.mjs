@@ -230,6 +230,10 @@ test('captures list recovers paired paths from a real capture without reading st
   await writeFile(path.join(dir, 'unrelated.stdout'), 'unrelated');
   const latest = {id, files: paths.map(name => 'minions-captures/' + name)};
   assert.deepEqual(await list('--limit', '1'), {captures: [latest], truncated: true});
+  const next = await list('--limit','1','--before',id);
+  assert.deepEqual(next.captures.map(c=>c.id),[older]);
+  assert.equal(next.truncated,false);
+  assert.deepEqual(await list('--before',older),{captures:[],truncated:false});
   assert.deepEqual(await list(), {captures: [latest, {id: older, files: ['minions-captures/' + older + '.stdout']}], truncated: false});
   assert.notEqual((await runCli(['captures', 'list', '--workspace', ws, '--limit', '0'])).code, 0);
 });

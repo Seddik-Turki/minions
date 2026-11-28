@@ -87,6 +87,8 @@ async function capturesDirectory(root) {
 // A capture file name: the hook's timestamp stem (ISO time with ':' and '.' replaced by '-') plus 12 hex digits.
 const CAPTURE_FILE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12})\.(stdout|stderr)$/;
 export const LIST_DEFAULT = 20, LIST_MAX = 100;
+// The one strict capture ID check, shared by listing cursors, raw reads and the MCP handler.
+export const validCaptureId = id => typeof id === 'string' && CAPTURE_FILE.test(id + '.stdout');
 
 // Errors whose message is safe to show: it names only workspace-relative identifiers.
 export class CaptureError extends Error {}
@@ -113,7 +115,7 @@ const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino;
 // anything is read; the file must be a regular file (not a link) whose identity matches the handle that is read,
 // and no larger than the hook's own maximum stream size. Messages name only minions-captures/<id>.<stream>.
 export async function readCaptureStream(workspace, id, stream) {
-  if (typeof id !== 'string' || !CAPTURE_FILE.test(id + '.stdout')) throw new CaptureError('invalid capture ID; use an ID from free-sidekick captures list');
+  if (!validCaptureId(id)) throw new CaptureError('invalid capture ID; use an ID from free-sidekick captures list');
   if (stream !== 'stdout' && stream !== 'stderr') throw new CaptureError('stream must be stdout or stderr');
   const relative = `${DIR_NAME}/${id}.${stream}`;
   const dir = await existingCapturesDirectory(workspace, 'read');
@@ -151,8 +153,11 @@ export async function readCaptureStream(workspace, id, stream) {
 // Read-only listing of saved captures under <workspace>/minions-captures, newest first. Never creates, changes or
 // removes anything (unlike capturesDirectory). A missing directory is an empty list. A captures directory that is a
 // symlink or junction, or reached through one, is refused; linked files and unrelated names inside it are skipped.
-export async function listCaptures(workspace, {limit = LIST_DEFAULT} = {}) {
+// `before` is an exclusive cursor: only IDs that sort below it are listed. When `truncated` is true, continue with
+// the last listed ID. The cursor need not still exist; it is validated even when there is nothing to list.
+export async function listCaptures(workspace, {limit = LIST_DEFAULT, before} = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX) throw RangeError(`limit must be an integer from 1 to ${LIST_MAX}`);
+  if (before !== undefined && !validCaptureId(before)) throw new CaptureError('invalid --before capture ID; use an ID from free-sidekick captures list');
   const dir = await existingCapturesDirectory(workspace, 'list');
   if (!dir) return {captures: [], truncated: false};
   const byId = new Map();
@@ -162,7 +167,7 @@ export async function listCaptures(workspace, {limit = LIST_DEFAULT} = {}) {
     if (!byId.has(match[1])) byId.set(match[1], []);
     byId.get(match[1]).push(DIR_NAME + '/' + entry.name);
   }
-  const ids = [...byId.keys()].sort().reverse(); // the stem sorts chronologically
+  const ids = [...byId.keys()].filter(id => before === undefined || id < before).sort().reverse(); // stems sort chronologically
   return {captures: ids.slice(0, limit).map(id => ({id, files: byId.get(id).sort()})), truncated: ids.length > limit};
 }
 

@@ -1478,7 +1478,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[[prefix+'{id}','application/json']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json']]);
   assert.match(replies.get(1).result.resourceTemplates[0].description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -2040,13 +2040,19 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   const forbidden=[root,empty,populated,decoy,...[root].map(r=>realpathSync(r))]
     .flatMap(p=>[p,p.replaceAll('\\','/')]).flatMap(p=>[p,JSON.stringify(p).slice(1,-1)]);
   const serve=workspace=>{
-    const messages=[{method:'resources/list'},{method:'resources/read',params:{uri}}];
+    const nextUri=uri+'/before/'+newer;
+    const messages=[{method:'resources/list'},{method:'resources/read',params:{uri}},
+      {method:'resources/read',params:{uri:nextUri}},{method:'resources/read',params:{uri:uri+'/before/invalid'}}];
     const out=execFileSync(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000,
       input:messages.map((m,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...m})).join('\n')+'\n'});
     const replies=new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
     assert.ok(replies.get(1).result.resources.some(r=>r.uri===uri && r.mimeType==='application/json'),'listed as a fixed JSON resource');
     const contents=replies.get(2).result.contents;
     assert.deepEqual([contents.length,contents[0].uri,contents[0].mimeType],[1,uri,'application/json']);
+    const page=replies.get(3).result.contents[0];
+    assert.equal(page.uri,nextUri);
+    assert.deepEqual(JSON.parse(page.text).captures.map(row=>row.id),workspace===populated?[older]:[]);
+    assert.equal(replies.get(4).error.code,-32602);
     assert.ok(!out.includes(body),'no capture body in any response');
     assert.deepEqual(forbidden.filter(p=>out.includes(p)),[],'no absolute path in any response');
     return JSON.parse(contents[0].text);
