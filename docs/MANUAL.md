@@ -137,3 +137,20 @@ To let Claude know when repeated shell or file reads are filling its context, ad
 ```
 
 Five or more qualifying results totaling 40,000 bytes trigger one advisory. The hook then suppresses reminders for 20 qualifying results. A Minions delegation starts a fresh counting window. The hook keeps per-session counts and hashes of recent tool-call IDs under `~/.free-sidekick/reminders`. Set `FREE_SIDEKICK_REMINDER_STATE_DIR` to choose another directory. Removing the settings entry disables the hook. Sending a file to a worker remains a separate agent action under your sharing preferences.
+
+### Optional Claude Code output capture
+
+To keep large Bash output out of the parent model's context, add this command hook to the same `hooks.PostToolUse` array. Set the absolute script path for your checkout or installed package.
+
+```json
+{
+  "matcher": "^Bash$",
+  "hooks": [
+    {"type": "command", "command": "node \"/absolute/path/to/free-sidekick/bin/capture-output.mjs\""}
+  ]
+}
+```
+
+When stdout and stderr together reach 16 KiB, the hook saves each nonempty text stream in `minions-captures/`. Claude receives a receipt with workspace-relative paths. Short stderr stays visible and large stderr includes a tail. A question such as “Which test failed first? Cite the line” can then go to a sidekick with the stdout or stderr path in `files`. Capture is local. Provider sharing is a separate decision.
+
+Use the same workspace root for the hook and the Minions server. The hook takes `MINIONS_CAPTURE_ROOT`, then `CLAUDE_PROJECT_DIR`, then the hook event's working directory. It captures the text Claude supplies, which can already be truncated by the host. The original tool result passes through for small outputs, images, streams over the worker's 16 MiB per-file limit, or failed writes. Captures are unredacted, Git-ignored, and retained locally until you remove them. Keep needed captures through outstanding worker calls.

@@ -1838,3 +1838,31 @@ test('Claude reminder counts only independent qualifying results and resets afte
   for(let i=0;i<5;i++) assert.equal(event('Bash','ok'),undefined);
   assert.match(event('Bash','a'.repeat(40000)),/sidekick|delegate/i);
 });
+
+test('Bash output capture preserves separate streams and only replaces recoverable text', async t => {
+  const {dir}=await ownedTempDir(t,'minions-capture-');
+  const hook=fileURLToPath(new URL('./bin/capture-output.mjs',import.meta.url));
+  const capture=(response, extra={})=>execFileSync(process.execPath,[hook],{
+    cwd:dir, env:{...process.env,CLAUDE_PROJECT_DIR:dir},
+    encoding:'utf8', input:JSON.stringify({cwd:dir, session_id:'fixture',
+      hook_event_name:'PostToolUse',tool_name:'Bash',tool_response:response,...extra})});
+  const stdout='stage π\r\n'.repeat(2400)+'incident-87311';
+  const stderr='one diagnostic\n';
+  const response={stdout,stderr,interrupted:false,isImage:false};
+  assert.equal(capture({...response,stdout:'ok'}).trim(),'');
+  assert.equal(capture(response,{tool_name:'Read'}).trim(),'');
+  assert.equal(capture({...response,isImage:true}).trim(),'');
+  const replacement=JSON.parse(capture(response)).hookSpecificOutput.updatedToolOutput;
+  assert.equal(replacement.interrupted,false);
+  assert.ok(replacement.stdout.length<1000);
+  assert.ok(!replacement.stdout.includes('incident-87311'));
+  const folder=path.join(dir,'minions-captures');
+  const entries=await readdir(folder,{recursive:true});
+  const files=await Promise.all(entries.filter(p=>/\.(?:log|out|stdout|stderr)$/.test(p)).map(p=>readFile(path.join(folder,p),'utf8')));
+  assert.ok(files.includes(stdout));
+  assert.ok(files.includes(stderr));
+  assert.equal(replacement.stderr,stderr);
+  await writeFile(path.join(folder,'.gitignore'),'*\n!*.stdout\n');
+  assert.equal(capture(response).trim(),'');
+  assert.deepEqual(await readdir(folder,{recursive:true}),entries);
+});
