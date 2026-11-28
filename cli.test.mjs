@@ -1226,7 +1226,29 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.match(groq.researchNeeded.join(' '),/1 catalog-listed \$0 model without a route/);
   assert.equal(groq.activation,'none');
   assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
+  assert.equal(groq.partialSetup,undefined,'Groq needs no account ID');
   assert.equal(await requests(),1,'one public catalog request, then the saved snapshot');
+
+  // Providers with an account ID name the command for each missing half. These are static setup facts: the dossier
+  // is the same whether or not this machine holds a Cloudflare key or account ID.
+  const partialSetup={whenOnlyKeyIsMissing:'free-sidekick keys set cloudflare',
+    whenOnlyAccountIdIsMissing:'free-sidekick keys set-account cloudflare --account <id>'};
+  const inspectWith=(extra,...args)=>{
+    const r=spawnSync(process.execPath,[bin,'providers','inspect',...args],{env:{...childEnv,...extra},encoding:'utf8',timeout:20000});
+    assert.equal(r.status,0,r.stderr);
+    for(const value of Object.values(extra)) if(value) assert.ok(!r.stdout.includes(value),'no credential or account value printed');
+    return JSON.parse(r.stdout);
+  };
+  const machines=[{},{SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf-token'},{SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'synthetic-cf-account'},
+    {SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf-token',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:'synthetic-cf-account'}];
+  for(const id of ['cloudflare','cloudflare-workers-ai']) {
+    for(const extra of machines) {
+      const dossier=inspectWith(extra,id,'--offline');
+      assert.equal(dossier.userActionToEnable,'free-sidekick keys set cloudflare --account <id>',id);
+      assert.deepEqual(dossier.partialSetup,partialSetup,id+' '+Object.keys(extra).join(','));
+    }
+  }
+  assert.equal(await requests(),1,'offline dossiers made no request');
 
   for (const [platform, catalogId, route] of [
     ['gemini','google','gemini-flash'],
@@ -1512,7 +1534,8 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     {method:'resources/read',params:{uri:prefix+'nosuch'}},
     ...malformed.map(id=>({method:'resources/read',params:{uri:prefix+id}})),
     {method:'resources/list'},
-    {method:'tools/list'}
+    {method:'tools/list'},
+    {method:'resources/read',params:{uri:prefix+'cloudflare'}}
   ].map((r,i)=>({jsonrpc:'2.0',id:i+1,...r}));
   const out=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
     input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n'});
@@ -1532,6 +1555,13 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.ok(groq.routes.some(r=>r.id==='groq'));
   assert.deepEqual(groq.catalog.models.map(m=>[m.model,m.contextLength,m.hasRoute]),[['openai/gpt-oss-120b',131072,true]]);
   assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
+  assert.equal(groq.partialSetup,undefined,'Groq needs no account ID');
+
+  // A provider that needs an account ID names the command for each missing half, as static setup facts.
+  const [,cloudflare]=read(requests.length);
+  assert.equal(cloudflare.userActionToEnable,'free-sidekick keys set cloudflare --account <id>');
+  assert.deepEqual(cloudflare.partialSetup,{whenOnlyKeyIsMissing:'free-sidekick keys set cloudflare',
+    whenOnlyAccountIdIsMissing:'free-sidekick keys set-account cloudflare --account <id>'});
 
   // Unknown ID: research leads, no route, nothing to enable.
   const [,unknown]=read(3);
