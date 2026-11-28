@@ -950,14 +950,19 @@ async function projectFallbackPolicy() {
   }
   return 'unset';
 }
+function withParentAction(result) {
+  if (result.parentAction) return result;
+  return {...result, parentAction: 'If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.'};
+}
 // Recheck at delivery because a retained job can outlive a policy change.
 export async function applyFallbackPolicy(result) {
-  if (result.status !== 'native_fallback') return result;
+  if (result?.status === 'unavailable') return withParentAction(result);
+  if (result?.status !== 'native_fallback') return result;
   const policy=await projectFallbackPolicy();
   if (policy==='AllowNative' || policy==='unset') return {...result,fallbackPolicy:policy,
     fallbackReason:'The host may launch a native child if the user permits host-plan usage.'};
-  return {...result,status:'unavailable',fallbackPolicy:policy,
-    fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify project fallback policy'};
+  return withParentAction({...result,status:'unavailable',fallbackPolicy:policy,
+    fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify project fallback policy'});
 }
 // The curated route for an exact OpenRouter model ID, if any.
 const curatedOpenRouter=candidate=>routes.find(route=>route.id===candidate.route && route.platform==='openrouter' && route.model===candidate.model)
