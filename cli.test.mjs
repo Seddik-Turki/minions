@@ -775,6 +775,12 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   const list=await rpc(child,{jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
   const delegate=list.result.tools.find(t=>t.name==='delegate');
   assert.equal(delegate.inputSchema.properties.onlyRoute.type,'string');
+  // A named model or keyless route maps to onlyRoute; prefer allows a takeover.
+  assert.match(delegate.inputSchema.properties.onlyRoute.description,/route ID from the model list.*oc-nemotron.*user names a model, provider or keyless route/s);
+  assert.match(delegate.inputSchema.properties.prefer.description,/other providers may take over/);
+  assert.match(delegate.description,/Models \(route IDs for onlyRoute or prefer\): .*ollama\(/);
+  assert.match(readFileSync(new URL('./skills/free-sidekick/SKILL.md',import.meta.url),'utf8'),
+    /user names a model, provider or keyless route, set `onlyRoute`[^\n]*rather than switching routes/);
   const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
     task:'Read the marker',terminalOutput:'synthetic marker',onlyRoute:'ollama'}}});
   const first=JSON.parse(reply.result.content[0].text);

@@ -231,7 +231,7 @@ export async function modelRoster({compact=false}={}) {
     const ready=(await catalog()).filter(route=>route.enabled && !(route.cooldownUntil>horizon));
     if(!ready.length) return 'No free model is available right now.';
     const tag=route=>[route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
-    return 'Models (prefer=id): '+ready.map(route=>`${route.id}(${tag(route)})`).join(' ');
+    return 'Models (route IDs for onlyRoute or prefer): '+ready.map(route=>`${route.id}(${tag(route)})`).join(' ');
   }
   const all=(await catalog()).filter(route=>route.enabled);
   if(!all.length) return 'No free model is configured yet. Run `free-sidekick doctor` for setup steps.';
