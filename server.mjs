@@ -9,6 +9,7 @@ const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const resources=[
+  {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
@@ -123,6 +124,7 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
+        : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');

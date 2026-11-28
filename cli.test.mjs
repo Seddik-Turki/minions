@@ -1781,6 +1781,71 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
   } finally {await rm(home,{recursive:true,force:true});}
 });
 
+test('MCP providers/free/vision lists hosted image-input candidates by provider and leaves providers/free unchanged',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-vision-discovery-');
+  const netLog=path.join(home,'network.log');
+  const m=(id,input,cost=0)=>({id,tool_call:true,cost:{input:cost,output:cost},...(input===undefined?{}:{modalities:{input,output:['text']}})});
+  // A synthetic public catalog. Every listing is $0 except the one under "paid".
+  const catalog={
+    visionlab:{id:'visionlab',models:{
+      a:m('vl-image',['text','IMAGE']),b:m('vl-text',['text']),c:m('vl-unknown'),d:m('vl-empty',[])}},
+    openrouter:{id:'openrouter',models:{a:m('lab/see:free',['image','text']),b:m('lab/plain:free',['text'])}},
+    'opencode-go':{id:'opencode-go',models:{a:m('go-vision',['image']),b:m('go-unknown')}},
+    lmstudio:{id:'lmstudio',models:{a:m('local-vision',['image']),b:m('local-unknown')}},
+    textonly:{id:'textonly',models:{a:m('only-text',['text'])}},
+    paid:{id:'paid',models:{a:m('pricey-vision',['image'],2)}}};
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+      if(String(url)==='https://models.dev/api.json') return Response.json(${JSON.stringify(catalog)});
+      throw Error('offline');};`);
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_MEMORY','SIDEKICK_OPENROUTER_DISCOVERY']) delete childEnv[key];
+  const catalogRequests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(u=>u==='https://models.dev/api.json').length;
+
+  // Cache the synthetic catalog once; the MCP reads below must come from that snapshot.
+  execFileSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
+  assert.equal(await catalogRequests(),1);
+  const uris=['sidekick://providers/free','sidekick://providers/free/vision'];
+  const messages=[{method:'resources/list'},...uris.map(uri=>({method:'resources/read',params:{uri}}))];
+  const out=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
+    input:messages.map((r,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...r})).join('\n')+'\n'});
+  const replies=new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
+  assert.equal(await catalogRequests(),1,'no further catalog request while serving');
+  const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return JSON.parse(c[0].text);};
+
+  // Both are fixed, discoverable resources.
+  const listed=replies.get(1).result.resources;
+  for(const uri of uris) assert.ok(listed.some(r=>r.uri===uri && r.mimeType==='application/json'),uri);
+
+  // Vision: hosted free candidates with image input, grouped by provider, with exact model IDs.
+  const vision=read(3);
+  assert.equal(vision.inputModality,'image');
+  const row=id=>vision.providers.find(p=>p.provider===id);
+  assert.deepEqual(vision.providers.map(p=>p.provider).sort(),['openrouter','visionlab']);
+  assert.deepEqual([row('visionlab').models,row('visionlab').candidates,row('visionlab').byAccess],[['vl-image'],1,{unverified:1}]);
+  // Absent and empty modality lists are counted separately, never presented as vision models.
+  assert.equal(vision.unknownModalityModels,2);
+  assert.deepEqual([row('openrouter').models,row('openrouter').candidates,row('openrouter').byAccess,row('openrouter').namedVisionRouteMatches],
+    [['lab/see:free'],1,{free_variant:1},0]);
+  for(const p of vision.providers) assert.ok(p.models.every(id=>typeof id==='string'),p.provider);
+  // Paid subscriptions, local runtimes, text-only and priced listings are excluded, including their unknown-modality rows.
+  for(const id of ['opencode-go','lmstudio','textonly','paid']) assert.equal(row(id),undefined,id);
+  assert.deepEqual(vision.byAccess,{free_variant:1,local_runtime:0,paid_subscription:0,unverified:1},'unverified stays labeled as unverified');
+  for(const id of ['go-vision','local-vision','pricey-vision','vl-text']) assert.ok(!JSON.stringify(vision).includes(id),id);
+
+  // The generic summary keeps its prior shape and counts every free candidate, whatever its inputs.
+  const free=read(2);
+  assert.equal(free.inputModality,undefined);
+  assert.deepEqual(free.byAccess,{free_variant:2,local_runtime:2,paid_subscription:2,unverified:5});
+  assert.ok(free.providers.some(p=>p.provider==='textonly'));
+  assert.deepEqual(free.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:2});
+  assert.equal(free.stale,false);
+});
+
 test('connect and probe honor explicit local model configuration before saved settings',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'sidekick-precedence-'));
   try {
