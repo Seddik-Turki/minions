@@ -71,9 +71,15 @@ Run `node bin/free-sidekick.mjs providers refresh` for a model-level comparison.
 
 Settings supplied by the launching process take precedence over the checkout configuration file (or `SIDEKICK_ENV_FILE`), followed by saved user settings. The Antigravity workspace enable/disable choice takes precedence for that workspace.
 
-## Local Ollama worker
+## Local workers: Ollama, LM Studio and llama.cpp
 
-Run `node bin/free-sidekick.mjs local list` to discover installed models, then `node bin/free-sidekick.mjs local use <model:tag>` to save your selection. Use `local off` to clear the saved preference. Alternatively, set `SIDEKICK_OLLAMA_MODEL` to the exact tag of an installed tool-capable model, for example `qwen2.5:1.5b`, in the checkout's `.env` or launch environment. Start Ollama on its default loopback port and restart the MCP session. Run `node bin/free-sidekick.mjs doctor` to inspect availability and `node bin/free-sidekick.mjs probe ollama` to verify a real tool call. Route ID `ollama` uses local compute and has no provider token charge. The worker checks for local weights and tool support. Stopping Ollama makes ordinary delegations eligible for failover to other configured routes.
+Three named local routes share one harness: `ollama`, `lmstudio` and `llamacpp`. Each serves one selected model, sends no credential and talks only to a loopback origin. The default origins are `http://127.0.0.1:11434` (Ollama), `http://127.0.0.1:1234` (LM Studio local server) and `http://127.0.0.1:8080` (`llama-server`). For LM Studio and llama.cpp, set `SIDEKICK_LMSTUDIO_URL` or `SIDEKICK_LLAMACPP_URL` to another `http://127.0.0.1:PORT` (or `localhost`, `[::1]`) origin. Any other host, scheme, path or credential is refused and nothing is requested.
+
+Run `node bin/free-sidekick.mjs local list [--runtime ollama|lmstudio|llamacpp]` to see what the runtime reports, then `local use <model> [--runtime ...]` to save a selection. `local use` for LM Studio and llama.cpp sends one synthetic function-calling request and saves the model only if it answers with the requested tool call; for Ollama it checks that the model has local weights and advertises tools. `local off [--runtime ...]` clears the saved model. You can also set `SIDEKICK_OLLAMA_MODEL`, `SIDEKICK_LMSTUDIO_MODEL` or `SIDEKICK_LLAMACPP_MODEL` in the checkout's `.env` or launch environment. LM Studio needs its local server running with the model available; `llama-server` needs a chat template that supports tools (`--jinja` in builds where it is not the default). Restart the MCP session after changing a selection.
+
+At startup the route is registered once the runtime lists the selected model; no inference runs then, so MCP initialization is not delayed. `local use` and `connect local` run the tool-call probe before saving anything, and LM Studio and llama.cpp routes also run it once before the first request that would send them task data. A model that fails it receives nothing and the route is withdrawn. `connect local --workspace DIR [--runtime R] [--model ID]` also runs a real delegation and registers the project only after a verified receipt. `--model` is exact: with `--runtime` it names that runtime's model, and without `--runtime` it is the original Ollama flag and never selects another runtime's model. Without `--model`, `connect local` checks the runtimes in order. `doctor` explains a selected runtime that is not connected, and `probe <route>` repeats the delegation check. The probe time limit is 30 seconds (`SIDEKICK_LOCAL_PROBE_MS` changes it), and it covers the whole response, so a slow first model load can fail once and succeed on retry.
+
+Pass `onlyRoute: "local"` to restrict a delegation to connected local routes. It never reaches a hosted provider, OpenRouter discovery or native fallback, fails over only among local routes, and returns `unavailable` when none works. `onlyRoute: "lmstudio"` (or another route ID) pins one runtime with no failover. Ordinary delegations may use a connected local route like any other and may fail over to hosted routes or native fallback. Saved selections, including the model and loopback origin, apply to every later session. Local routes use local compute and have no provider token charge. Vision is not claimed for LM Studio or llama.cpp.
 
 ## Grok Build account check
 
@@ -88,6 +94,18 @@ Run `node bin/free-sidekick.mjs account status codex` to check the profile witho
 ## Personal Free Antigravity worker
 
 Use `node bin/free-sidekick.mjs account status antigravity` to check the official CLI's model list without running a prompt. A fresh install returns `login_required`. Open `agy` interactively and choose the intended personal account. The check returns `model_list_available` once the CLI can list models. Billing tier and remaining quota require separate verification. After confirming that the signed-in account is personal Free, run `node bin/free-sidekick.mjs account probe antigravity --personal-free` for a synthetic tool-use check. To verify and activate the default model in one step, run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace /path/to/project`. A successful probe saves the preference for that workspace under your user profile. Restart the host. Use `account disable antigravity --workspace /path/to/project` to turn it off. The workspace choice takes precedence over the environment. Alternatively, for workspaces without a saved preference, set `SIDEKICK_ANTIGRAVITY_FREE=1` in the launch environment or Side-Kicks checkout .env and restart the host. Route ID `antigravity-flash` requests Gemini Flash through the CLI with AI-credit fallback disabled on each run. It stages the supplied text in a temporary workspace. Auth and quota belong to the signed-in CLI account. A quota error allows eligible free routes to take over. Restart the host after changing the route preference. [Google CLI setup](https://antigravity.google/docs/cli/tutorial) · [Plan details](https://antigravity.google/docs/plans)
+
+### Verified local tool calls
+
+On 29 November 2026, each runtime served the same Qwen2.5-1.5B-Instruct Q4_K_M weights on Windows. In a fresh test profile, `connect local --runtime <runtime> --model <id> --workspace <project> --host codex --fallback FreeOnly` registered the worker. A separate `probe <runtime> --workspace <project>` required the worker to read a fresh synthetic marker and return it exactly.
+
+| Runtime | Model ID served | Tool | Requests | Worker tokens (in / out) | Worker elapsed |
+|---|---|---|---:|---:|---:|
+| Ollama 0.40.16 | `minions-local-qwen:latest` | `read_file` | 2 | 806 / 59 | 3.26 s |
+| llama.cpp b12843 | `qwen-local` | `read_file` | 2 | 877 / 59 | 2.89 s |
+| LM Studio llmster 0.1.2-1 | `qwen-local` | `read_file` | 2 | 881 / 63 | 6.22 s |
+
+Each row is one successful pinned trial. Runtime backends, templates and cache state differed, so these times do not establish a speed ranking. The worker consumed laptop compute. The probe did not measure parent-token savings or electricity costs.
 
 ## Tools your agent gets
 

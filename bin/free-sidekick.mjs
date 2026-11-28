@@ -6,7 +6,7 @@
 //   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
 //   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
-//   free-sidekick local [list|use <model:tag>|off]     Select a local tool-capable Ollama worker
+//   free-sidekick local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker
 //   free-sidekick captures list [--workspace DIR] [--limit N] [--before ID]  Read-only list of saved command captures
 //   free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]  Exact bytes of one saved stream
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseEnv} from 'node:util';
+import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const binPath = fileURLToPath(import.meta.url);
@@ -31,7 +32,7 @@ const providerById = Object.fromEntries(providerCatalog.map(p => [p.id, p]));
 const keyVariable = id => providerById[id].keyEnv;
 const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEnv, p.accountEnv, p.optInEnv]).filter(Boolean),
   'SIDEKICK_ENV_FILE', 'SIDEKICK_OPENCODE_BIN', 'SIDEKICK_OPENCODE_CLI',
-  'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_CODEX_FREE_MODEL', 'SIDEKICK_OPENROUTER_DISCOVERY', 'SIDEKICK_OLLAMA_MODEL', 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
+  'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_CODEX_FREE_MODEL', 'SIDEKICK_OPENROUTER_DISCOVERY', ...localEnvNames, 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
 // Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
 // it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
 function loadEnvFile() {
@@ -43,7 +44,7 @@ function loadEnvFile() {
   if (values.SIDEKICK_CODEX_FREE_MODEL && !process.env.SIDEKICK_CODEX_FREE_MODEL) process.env.SIDEKICK_CODEX_FREE_MODEL=values.SIDEKICK_CODEX_FREE_MODEL.trim();
   if (['0','1'].includes(values.SIDEKICK_OPENROUTER_DISCOVERY) && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY=values.SIDEKICK_OPENROUTER_DISCOVERY;
   if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
-  if (values.SIDEKICK_OLLAMA_MODEL && !process.env.SIDEKICK_OLLAMA_MODEL) process.env.SIDEKICK_OLLAMA_MODEL = values.SIDEKICK_OLLAMA_MODEL.trim();
+  for (const name of localEnvNames) if (values[name] && !process.env[name]) process.env[name] = values[name].trim();
   for (const p of providerCatalog) {
     for (const name of [p.keyEnv, ...(p.aliasEnv ?? [])].filter(Boolean)) {
       if (values[name] && !process.env[p.keyEnv]) process.env[p.keyEnv] = values[name].trim();
@@ -290,7 +291,7 @@ async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
   if (openCodeOnly) {
     // A pinned OpenCode CLI probe uses neither Ollama nor the gateway. Clear both after
     // settings load so the worker module and gateway discovery make no network calls.
-    process.env.SIDEKICK_OLLAMA_MODEL = '';
+    for (const id of localRuntimeIds) process.env[localRuntimes[id].modelEnv] = '';
     delete process.env.FREELLMAPI_URL;
   }
   loadSavedKeys();
@@ -695,7 +696,7 @@ async function doctor(options) {
     } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
   }
   const openCode = await openCodeState();
-  const {capabilityReport, ollamaSetupError} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
   else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
@@ -709,7 +710,7 @@ async function doctor(options) {
       line(false, 'OpenCode CLI found, but no OpenCode route is ready to try (see the routes below)');
     else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   }
-  if (ollamaSetupError) line(false, 'Local Ollama worker: ' + ollamaSetupError);
+  for (const [id, reason] of Object.entries(localSetupErrors)) line(false, `Local ${localRuntimes[id].label} worker: ${reason}`);
   line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)`);
   for (const {provider, models} of report.providers) for (const m of models) {
     // A blocked route says why and how to lift it; it has no retry time.
@@ -781,7 +782,7 @@ First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
-  free-sidekick connect local --workspace DIR        Installed Ollama with a tool-capable model
+  free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
@@ -791,7 +792,7 @@ Commands:
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
-  local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
+  local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -963,26 +964,45 @@ else switch (command) {
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
-    let localModel=usesLocal ? options.model || process.env.SIDEKICK_OLLAMA_MODEL : undefined;
-    if(usesLocal && !localModel) {
-      const {ollamaBase,inspectLocalModel,readOllamaInventory}=await import('../ollama.mjs');
-      const res=await fetch(ollamaBase+'/api/tags',{redirect:'error',signal:AbortSignal.timeout(5000)}).catch(()=>null);
-      if(!res?.ok && mode==='local') fail('Start Ollama and install a tool-capable model, then rerun connect local.');
-      const models=res?.ok?await readOllamaInventory(res).catch(error=>{
-        if(mode==='local') fail(error.message+' Check the local Ollama service and rerun connect local.');
-        return [];
-      }):[];
-      for(const m of models.sort((a,b)=>a.size-b.size)) {
-        try {await inspectLocalModel(m.name);localModel=m.name;break;} catch {}
+    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp [--model ID] [--workspace DIR]');
+    // The local runtime to verify and its model. Auto mode only looks for an installed Ollama model unless a runtime
+    // already has a saved selection; connect local checks the runtimes in order, or just the one named by --runtime.
+    let local;
+    const localReasons={};
+    if(usesLocal) {
+      const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse}=await import('../local-runtimes.mjs');
+      // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
+      const order=options.runtime ? [options.runtime] : options.model && mode==='local' ? ['ollama'] : localRuntimeIds;
+      for(const id of order) {
+        const rt=localRuntimes[id];
+        const chosen=options.model && id===(options.runtime ?? 'ollama') ? options.model : process.env[rt.modelEnv];
+        if(mode==='auto' && id!=='ollama' && !chosen) continue;
+        try {
+          if(chosen) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
+          const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
+          if(id==='ollama') {
+            const {inspectLocalModel}=await import('../ollama.mjs');
+            for(const m of listed.sort((x,y)=>x.size-y.size)) {
+              try {await inspectLocalModel(m.name);local={id,model:m.name};break;} catch {}
+            }
+          } else {
+            // Each candidate costs one real inference request, so only a few models are tried.
+            for(const {name} of listed.filter(entry=>!/embed/i.test(entry.name)).slice(0,3)) {
+              try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
+            }
+          }
+          if(local) break;
+          localReasons[id]??='No installed tool-capable model found.';
+        } catch(error) { localReasons[id]=error.message; }
       }
-      if(!localModel && mode==='local') fail('No installed tool-capable model found. Install one with Ollama, then rerun connect local.');
+      if(!local && mode==='local') fail('No local runtime passed. '+JSON.stringify(localReasons)+' Start the runtime, load a tool-capable model, then rerun connect local (add --runtime and --model to name one).');
     }
     const env={...process.env};
-    if(usesLocal && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
+    if(local) env[localRuntimes[local.id].modelEnv]=local.model;
     if(openCodeBin) env.SIDEKICK_OPENCODE_BIN=openCodeBin;
     let routes=[null];
-    if(mode==='local') routes=['ollama'];
-    // Each pinned probe clears Ollama and gateway settings itself (prepareEnvironment).
+    if(mode==='local') routes=[local.id];
+    // Each pinned probe clears local-runtime and gateway settings itself (prepareEnvironment).
     if(opencode) routes=openCodeRoutes.map(r=>r.id);
     const hosted=mode==='openrouter';
     const deadline=Date.now()+90000;
@@ -1033,12 +1053,16 @@ else switch (command) {
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
-      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed Ollama model, use connect local.'+
+      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
-    if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
+    if(isLocalRuntime(receipt.served.provider) && local?.id===receipt.served.provider) {
+      saveSetting(localRuntimes[local.id].modelEnv,local.model);
+      const urlEnv=localRuntimes[local.id].urlEnv;
+      if(urlEnv && process.env[urlEnv]) saveSetting(urlEnv,process.env[urlEnv]);
+    }
     if(hosted) {
       saveSetting('SIDEKICK_OPENROUTER_LAST_MODEL',receipt.served.model);
       saveSetting('SIDEKICK_OPENROUTER_DISCOVERY','1');
@@ -1171,25 +1195,32 @@ else switch (command) {
     break;
   }
   case 'local': {
-    const {ollamaBase, inspectLocalModel, readOllamaInventory} = await import('../ollama.mjs');
+    const {listLocalModels, inspectLocalRuntimeModel, connectLocalRuntime, localBase} = await import('../local-runtimes.mjs');
     const [action, model] = options._;
+    const id = options.runtime === undefined ? 'ollama' : options.runtime;
+    if (!isLocalRuntime(id)) fail('Use --runtime ollama, lmstudio or llamacpp');
+    const runtime = localRuntimes[id];
+    loadEnvFile(); loadSettings();
+    try {
     if (action === 'off') {
-      saveSetting('SIDEKICK_OLLAMA_MODEL', '');
-      console.log('Cleared the saved local model. Restart the MCP session. Environment overrides still apply.');
+      saveSetting(runtime.modelEnv, '');
+      console.log('Cleared the saved ' + runtime.label + ' model. Restart the MCP session. Environment overrides still apply.');
     } else if (action === 'use' && model) {
-      await inspectLocalModel(model);
-      saveSetting('SIDEKICK_OLLAMA_MODEL', model);
-      console.log('Selected local model ' + model + '. Restart the MCP session or run: free-sidekick probe ollama');
+      // Ollama is checked by its model metadata; the others must answer a real tool call.
+      await connectLocalRuntime(id, model);
+      saveSetting(runtime.modelEnv, model);
+      if (runtime.urlEnv && process.env[runtime.urlEnv]) saveSetting(runtime.urlEnv, process.env[runtime.urlEnv]);
+      console.log('Selected ' + runtime.label + ' model ' + model + '. Restart the MCP session or run: free-sidekick probe ' + id);
     } else if (action === 'list' || !action) {
-      const response = await fetch(ollamaBase + '/api/tags', {redirect:'error', signal:AbortSignal.timeout(5000)});
-      if (!response.ok) throw Error('Ollama inventory returned HTTP ' + response.status);
-      for (const entry of await readOllamaInventory(response)) {
+      localBase(id);
+      for (const name of await listLocalModels(id, AbortSignal.timeout(5000))) {
         try {
-          const capabilities = await inspectLocalModel(entry.name);
-          console.log(entry.name + '  ' + capabilities.join(', '));
-        } catch (error) { console.log(entry.name + '  unavailable: ' + error.message); }
+          const capabilities = await inspectLocalRuntimeModel(id, name);
+          console.log(name + '  ' + capabilities.join(', ') + (id === 'ollama' ? '' : ' (tool use is verified by local use)'));
+        } catch (error) { console.log(name + '  unavailable: ' + error.message); }
       }
-    } else throw Error('Use local list, local use <model:tag>, or local off');
+    } else throw Error('Use local list, local use <model>, or local off, with optional --runtime ollama|lmstudio|llamacpp');
+    } catch (error) { fail(error.message); }
     break;
   }
   case 'doctor': await doctor(options); break;
