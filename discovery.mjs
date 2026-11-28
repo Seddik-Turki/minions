@@ -201,12 +201,14 @@ function enableStep(p) {
 }
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
-  const curated=curatedProviders.find(p=>p.id===id)??null;
-  const selectable=routes.filter(r=>r.platform===id).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,
+  const curated=curatedProviders.find(p=>p.id===id)??curatedProviders.find(p=>p.catalogId===id)??null;
+  const platform=curated?.id??id;
+  const catalogId=curated?.catalogId??platform;
+  const selectable=routes.filter(r=>r.platform===platform).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,
     capabilities:r.capabilities??[],source:r.source??null}));
   let inventory=null,catalogError=null;
   try { inventory=await providerInventory({offline}); } catch(error) { catalogError=error.message; }
-  const rows=inventory?inventory.report.models.filter(m=>m.provider===id):[];
+  const rows=inventory?inventory.report.models.filter(m=>m.provider===catalogId):[];
   const routeFor=new Map(selectable.map(r=>[r.model,r.id]));
   // OpenRouter only: an exact publisher/model:free ID without a named route can still be pinned by that ID.
   // The worker selects it only after OpenRouter's live catalog confirms tools and $0 prices; listing here verifies nothing.
@@ -245,10 +247,10 @@ export async function providerDossier(id,{offline=false}={}) {
     const unrouted=rows.filter(m=>!routeFor.has(m.model) && !exactIdCandidate(m)).length;
     if(unrouted) research.push(unrouted+' catalog-listed $0 model'+(unrouted===1?'':'s')+' without a route; evaluate before adding any.');
   }
-  return {id,status,
+  return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,trainsOnData:curated.trainsOnData??null,
       access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
-      officialSources:[...new Set(selectable.map(r=>r.source).filter(Boolean))]}:null,
+      officialSources:[...new Set([curated.termsSource,...selectable.map(r=>r.source)].filter(Boolean))]}:null,
     routes:selectable,catalog,
     verification:{
       catalogListing:!inventory?'unknown':rows.length?'listed':'not_listed',

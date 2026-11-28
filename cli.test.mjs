@@ -1144,6 +1144,7 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
     groq:{id:'groq',doc:'https://console.groq.com/docs',models:{
       a:model('openai/gpt-oss-120b',{limit:{context:131072},modalities:{input:['text']}}),
       b:model('lab/unrouted-mini')}},
+    cohere:{id:'cohere',models:{a:model('command-a-plus-05-2026')}},
     newlab:{id:'newlab',doc:'https://newlab.example/docs',models:{
       free:model('newlab-1',{limit:{context:65536},modalities:{input:['text','image']}}),
       paid:{id:'newlab-pro',tool_call:true,cost:{input:1,output:2}}}}};
@@ -1188,6 +1189,17 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.equal(groq.activation,'none');
   assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
   assert.equal(await requests(),1,'one public catalog request, then the saved snapshot');
+
+  for (const id of ['cohere', 'cohere-direct']) {
+    const dossier=inspect(id,'--offline');
+    assert.deepEqual([dossier.id,dossier.status,dossier.platform,dossier.catalogId],[id,'supported','cohere-direct','cohere']);
+    assert.equal(dossier.catalog.models[0].usableId,'cohere-command');
+    assert.equal(dossier.curated.access,'free_trial_key');
+    assert.ok(dossier.curated.officialSources.includes('https://docs.cohere.com/docs/rate-limits'));
+    assert.equal(dossier.userActionToEnable,'free-sidekick keys set cohere-direct');
+    assert.equal(dossier.verification.runnable,'not_checked');
+    assert.match(dossier.verification.howToCheck,/probe cohere-command$/);
+  }
 
   // Catalog-only: listed $0 models with details and research steps, no route and no enable step.
   const lead=inspect('newlab');

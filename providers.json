@@ -131,6 +131,9 @@
   },
   {
     "id": "cohere-direct",
+    "catalogId": "cohere",
+    "access": "free_trial_key",
+    "termsSource": "https://docs.cohere.com/docs/rate-limits",
     "label": "Cohere (trial key)",
     "url": "https://api.cohere.ai/compatibility/v1/chat/completions",
     "keyEnv": "SIDEKICK_COHERE_FREE_KEY",
