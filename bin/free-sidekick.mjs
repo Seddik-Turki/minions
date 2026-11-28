@@ -695,9 +695,25 @@ switch (command) {
     await setKey(options._[1].toLowerCase(), options);
     break;
   case 'help': case '--help': case '-h':
-    console.log('free-sidekick account status groq [--workspace DIR]   Show last observed rate limits');
-    console.log('free-sidekick connect [local|openrouter] [--workspace DIR]   Verify a worker and reuse its setup\nfree-sidekick providers refresh   Update the free-model candidate list');
-    console.log(readFileSync(binPath, 'utf8').split('\n').slice(1, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(`free-sidekick: zero-cost subagents for Claude Code and Codex.
+
+First run:
+  free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
+  free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick connect local --workspace DIR        Installed Ollama with a tool-capable model
+
+Commands:
+  serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
+  install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
+  connect [local|openrouter] [--workspace DIR]  Verify a worker and reuse its setup
+  keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
+  account status groq [--workspace DIR]        Show last observed rate limits
+  account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
+  local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
+  doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  discover openrouter                          List current free tool-capable endpoints
+  providers refresh                            Update the free-model candidate list
+  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`);
     break;
   default: fail(`Unknown command "${command}". Try: free-sidekick help`);
 }
