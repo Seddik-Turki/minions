@@ -279,17 +279,139 @@ function writeClaudeProject(workspace, server) {
   return file;
 }
 
-function writeCodexConfig(file, server) {
+// Just enough TOML to find table headers and key definitions line by line. The state carries what is still
+// open at the end of a line: a multi-line string ('"""' or "'''") and the nesting depth of arrays and inline
+// tables, so a line that continues a value (such as "[1]" inside a multi-line array) is never read as a header.
+function tomlScan(line, {open, depth}) {
+  let i = 0;
+  while (i < line.length) {
+    if (open) {
+      let end = line.indexOf(open, i);
+      // In a basic multi-line string, a quote preceded by an odd number of backslashes is escaped.
+      while (end >= 0 && open === '"""') {
+        let slashes = 0;
+        for (let j = end - 1; j >= 0 && line[j] === '\\'; j--) slashes++;
+        if (slashes % 2 === 0) break;
+        end = line.indexOf(open, end + 1);
+      }
+      if (end < 0) return {open, depth};
+      i = end + 3;
+      for (let extra = 0; extra < 2 && line[i] === open[0]; extra++) i++; // up to two quotes may end the content
+      open = '';
+      continue;
+    }
+    const c = line[i];
+    if (c === '#') break;
+    if (line.startsWith('"""', i) || line.startsWith("'''", i)) { open = line.slice(i, i + 3); i += 3; continue; }
+    if (c === '"') { i++; while (i < line.length && line[i] !== '"') i += line[i] === '\\' ? 2 : 1; i++; continue; }
+    if (c === "'") { const end = line.indexOf("'", i + 1); i = end < 0 ? line.length : end + 1; continue; }
+    if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && depth > 0) depth--;
+    i++;
+  }
+  return {open, depth};
+}
+// A dotted key ("a", a."b", 'c'.d) starting at position i, with its decoded parts and the position after it.
+function tomlKeyPath(line, i) {
+  const space = () => { while (line[i] === ' ' || line[i] === '\t') i++; };
+  const keys = [];
+  for (;;) {
+    space();
+    let key = '';
+    if (line[i] === '"') {
+      i++;
+      while (i < line.length && line[i] !== '"') {
+        if (line[i] !== '\\') { key += line[i++]; continue; }
+        const e = line[i + 1];
+        const simple = {'"': '"', '\\': '\\', b: '\b', t: '\t', n: '\n', f: '\f', r: '\r'}[e];
+        if (simple !== undefined) { key += simple; i += 2; continue; }
+        const digits = e === 'u' ? 4 : e === 'U' ? 8 : 0;
+        const hex = line.slice(i + 2, i + 2 + digits);
+        if (!digits || !/^[0-9A-Fa-f]+$/.test(hex) || hex.length !== digits) return null;
+        key += String.fromCodePoint(parseInt(hex, 16));
+        i += 2 + digits;
+      }
+      if (line[i] !== '"') return null;
+      i++;
+    } else if (line[i] === "'") {
+      const end = line.indexOf("'", i + 1);
+      if (end < 0) return null;
+      key = line.slice(i + 1, end);
+      i = end + 1;
+    } else {
+      const bare = /^[A-Za-z0-9_-]+/.exec(line.slice(i));
+      if (!bare) return null;
+      key = bare[0];
+      i += key.length;
+    }
+    keys.push(key);
+    space();
+    if (line[i] !== '.') break;
+    i++;
+    space();
+  }
+  return {keys, i};
+}
+// A table header ([a."b".'c'] or [[a.b]], optionally followed by a comment) with its decoded keys, or null.
+function tomlHeader(line) {
+  let i = /^[ \t]*/.exec(line)[0].length;
+  if (line[i] !== '[') return null;
+  const array = line[i + 1] === '[';
+  const path = tomlKeyPath(line, i + (array ? 2 : 1));
+  if (!path) return null;
+  i = path.i;
+  if (array ? line.slice(i, i + 2) !== ']]' : line[i] !== ']') return null;
+  i += array ? 2 : 1;
+  while (line[i] === ' ' || line[i] === '\t') i++;
+  return i < line.length && line[i] !== '#' ? null : {keys: path.keys, array};
+}
+// The decoded key of a `key = value` line, or null.
+function tomlAssignedKey(line) {
+  const path = tomlKeyPath(line, /^[ \t]*/.exec(line)[0].length);
+  return path && line[path.i] === '=' ? path.keys : null;
+}
+const isManagedPath = keys => keys[0] === 'mcp_servers' && keys[1] === 'free-sidekick';
+// The new Codex config text: the existing file with any [mcp_servers.free-sidekick] tables (and their
+// subtables) replaced by the managed block. Throws, writing nothing, if the server is also defined another way.
+function codexConfigText(file, server) {
   const current = existsSync(file) ? readFileSync(file, 'utf8') : '';
   const lines = current.split(/\r?\n/);
-  const kept = [];
-  let skipping = false;
-  for (const line of lines) {
-    if (/^\s*#\s*free-sidekick:(start|end)/.test(line)) continue;
-    const header = /^\s*\[([^\]]+)\]\s*$/.exec(line);
-    if (header) skipping = /^mcp_servers\.(?:free-sidekick|"free-sidekick")(?:\.|$)/.test(header[1].trim());
+  const kept = [], conflicts = [], sealed = [];
+  let skipping = false, pending = [], state = {open: '', depth: 0}, table = [];
+  for (const [index, line] of lines.entries()) {
+    // Lines that continue a multi-line string or value are user text: never headers, keys or markers.
+    const continuation = Boolean(state.open) || state.depth > 0;
+    const header = continuation ? null : tomlHeader(line);
+    if (!header) state = tomlScan(line, state);
+    if (!continuation) {
+      if (/^\s*#\s*free-sidekick:(start|end)/.test(line)) continue;
+      if (header) {
+        const managed = isManagedPath(header.keys);
+        // Comments and blank lines after the managed table that lead into an unrelated table belong to it.
+        if (skipping && !managed) kept.push(...pending);
+        pending = [];
+        skipping = managed;
+        table = header.keys;
+      } else if (skipping && /^\s*(#.*)?$/.test(line)) { pending.push(line); continue; }
+      else if (skipping) pending = []; // a key of the managed table: comments before it were its own
+      else {
+        // The same server defined by dotted keys or an inline table cannot be replaced line by line.
+        const key = tomlAssignedKey(line);
+        const full = key ? [...table, ...key] : [];
+        if (key && isManagedPath(full)) conflicts.push(index + 1);
+        // An inline mcp_servers value is sealed: no table may be added to it later in the file.
+        if (key && full.length === 1 && full[0] === 'mcp_servers') sealed.push(index + 1);
+      }
+    }
     if (!skipping) kept.push(line);
   }
+  if (sealed.length) throw Error(`${file} assigns mcp_servers as a single value on line ${sealed.join(', ')}, which TOML ` +
+    'does not let Minions extend. Minions left the file unchanged. Expand it into tables (for example ' +
+    '[mcp_servers.other] with its keys on the following lines), then run install again.');
+  if (conflicts.length) throw Error(`${file} defines mcp_servers.free-sidekick on line ${conflicts.join(', ')} with dotted keys ` +
+    'or an inline table. Minions left the file unchanged so it does not write a second definition. Remove that definition ' +
+    '(or move it into a [mcp_servers.free-sidekick] table), then run install again.');
+  if (skipping) kept.push(...pending); // trailing comments after the managed table are the user's
   while (kept.length && !kept.at(-1).trim()) kept.pop();
   const toml = v => JSON.stringify(v);
   const block = ['# free-sidekick:start (managed by `free-sidekick install`)',
@@ -300,7 +422,11 @@ function writeCodexConfig(file, server) {
     'startup_timeout_sec = 30',
     'tool_timeout_sec = 360',
     '# free-sidekick:end'];
-  atomicWrite(file, [...kept, ...(kept.length ? [''] : []), ...block, ''].join('\n'));
+  // Keep Windows line endings where the file already uses them.
+  return [...kept, ...(kept.length ? [''] : []), ...block, ''].join(current.includes('\r\n') ? '\r\n' : '\n');
+}
+function writeCodexConfig(file, text) {
+  atomicWrite(file, text);
   return file;
 }
 
@@ -346,15 +472,20 @@ function installOptions(options) {
 async function install(options) {
   const {scope,hosts}=installOptions(options);
   const written = [];
+  // Prepare the Codex config first: if it cannot be updated safely, stop before writing any file.
+  const codexPlan = (file, server) => {
+    try { return {file, text: codexConfigText(file, server)}; } catch (error) { fail(error.message); }
+  };
   if (scope === 'project') {
     const workspace = workspaceFrom(options);
     const server = {command: 'node', args: [binPath, 'serve', '--workspace', workspace]};
+    const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
       written.push(writeClaudeProject(workspace, server), installSkill(path.join(workspace, '.claude', 'skills')));
       upsertManagedBlock(path.join(workspace, 'CLAUDE.md'), instruction); written.push(path.join(workspace, 'CLAUDE.md'));
     }
     if (hosts.includes('codex')) {
-      written.push(writeCodexConfig(path.join(workspace, '.codex', 'config.toml'), server), installSkill(path.join(workspace, '.agents', 'skills')));
+      written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills')));
       upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
     }
     if (options.fallback) {
@@ -362,15 +493,16 @@ async function install(options) {
     }
   } else {
     // User scope: every project. Codex gets a global server; Claude Code uses the plugin.
+    const userServer = {command: 'node', args: [binPath, 'serve']};
+    const userCodexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+    const codex = hosts.includes('codex') ? codexPlan(path.join(userCodexHome, 'config.toml'), userServer) : null;
     if(options.fallback) {
       atomicWrite(path.join(os.homedir(),'.free-sidekick','fallback-policy'),options.fallback);
       console.log('User fallback policy for all Minions hosts: '+options.fallback+' (project policies take precedence).');
     }
-    const server = {command: 'node', args: [binPath, 'serve']};
-    const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
     if (hosts.includes('codex')) {
-      written.push(writeCodexConfig(path.join(codexHome, 'config.toml'), server), installSkill(path.join(os.homedir(), '.agents', 'skills')));
-      upsertManagedBlock(path.join(codexHome, 'AGENTS.md'), instruction); written.push(path.join(codexHome, 'AGENTS.md'));
+      written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(os.homedir(), '.agents', 'skills')));
+      upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {
       console.log('For all projects, run these commands inside Claude Code:');
