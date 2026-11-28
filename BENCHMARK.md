@@ -230,3 +230,18 @@ Both answers cited line 2731, `E_PACK_702 expected=19 observed=27`, which matche
 | Total host tokens | 59,399 | 195,100 |
 
 The delegation receipt shows OpenCode `nemotron-3.5-lightning-free` serving on the first attempt, with a `sourceLines` entry matching line 2731. Following its instructions, the plain session searched the known string itself in two turns. The explicit request used 3.28 times the host tokens (228% more), mostly cache reads across six extra turns, and took 7.1 times as long. The host duration includes the worker's time, which is not reported separately here. With one run per prompt, different allowed tools and uncontrolled cache state, these counts establish neither a billing difference nor general performance.
+
+## Replayed follow-up: compact versus full receipt
+
+At commit `b3b9780`, on Node 24.19.0, a scratch script reused the fixture from the `cli.test.mjs` test "follow_up returns compact views on the lean surface…". That fixture runs the real `free-sidekick serve` on the default (lean) tool surface. It uses a synthetic Groq key, a two-line `build.log`, and a fetch stub loaded with `NODE_OPTIONS --import` that answers each request locally and logs it. No provider was contacted and no credential was used.
+
+The script delegated "First error?", asked the follow-up "Which line?", and waited for that turn to complete. It then sent the identical `follow_up` twice in the same server process: first with the lean default (compact), then with `compact: false`. Each measurement is the UTF-8 byte length of `result.content[0].text`. Fetches are counted from the stub's log. The script ran three times with identical results.
+
+| Replay of turn 2 | UTF-8 bytes | Fetches added |
+|---|---:|---:|
+| Compact (lean default) | 314 | 0 |
+| Full (`compact: false`) | 628 | 0 |
+
+Both replays returned the same retained turn, with identical `answer`, `sourceLines` and `served` fields; every field they share was byte-identical. The 314-byte difference is the full view's `"attempts":[…]` (330 bytes for one attempt) minus the compact view's `"attemptCount":1` (16 bytes). Within that attempt, `delegationId` (53 bytes), `model` and `targetedFiles` (29 each) are the largest fields.
+
+The difference holds for this case only: one completed turn with one attempt, from a deterministic stub. It scales with the number of attempts and with values such as model names and `elapsedMs`. A turn that switched routes would also add `previousAttempts` to the compact view. These are bytes of the tool result body, not tokens, and say nothing about cost.
