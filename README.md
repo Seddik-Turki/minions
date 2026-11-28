@@ -21,7 +21,7 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
-From a checkout, run `node bin/free-sidekick.mjs connect --workspace /path/to/project` to test an available worker and register it with both hosts. For a first hosted worker, run `node bin/free-sidekick.mjs connect openrouter --workspace /path/to/project` and approve access in your browser. Minions handles the key exchange and verifies a free model can use a tool. Use `connect local` for Ollama. Saved credentials and model settings are reused across projects.
+From a checkout, run `node bin/free-sidekick.mjs connect --workspace /path/to/project` to test an available worker and register it with both hosts. For a first hosted worker, run `node bin/free-sidekick.mjs connect openrouter --workspace /path/to/project` and approve access in your browser. Minions handles the key exchange and verifies a free model can use a tool. With the OpenCode CLI installed, `connect opencode --workspace /path/to/project` tests only its built-in free routes and needs no key. It does not limit later delegations to OpenCode. Use `connect local` for Ollama. Saved credentials and model settings are reused across projects.
 
 ### Claude Code plugin
 
@@ -48,7 +48,7 @@ With `FreeOnly`, Minions reports when its workers are unavailable. Choose a work
 
 | Worker | How to connect |
 | --- | --- |
-| OpenCode | With the OpenCode CLI installed, run `node bin/free-sidekick.mjs probe oc-deepseek` to test a built-in free route without collecting a key. |
+| OpenCode | With the OpenCode CLI installed, run `node bin/free-sidekick.mjs connect opencode --workspace /path/to/your/project` to test its built-in free routes in order and register the project, without collecting a key. |
 | OpenRouter | Run `node bin/free-sidekick.mjs keys login openrouter` and approve the browser request. Check the remaining daily requests with `node bin/free-sidekick.mjs account status openrouter`. |
 | Ollama | Run `node bin/free-sidekick.mjs local list`, then `node bin/free-sidekick.mjs local use <model:tag>` with an installed model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace /path/to/your/project`. |
