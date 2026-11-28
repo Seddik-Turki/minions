@@ -35,7 +35,7 @@ Check the tool result for a completed OpenCode attempt, a recorded read, and a m
 
 Run `node bin/free-sidekick.mjs discover openrouter` to list free models with tool-capable, zero-price endpoints. This command needs no key and uses no inference quota. With a direct OpenRouter free key configured, test a returned model ID with `node bin/free-sidekick.mjs probe <publisher/model:free>`.
 
-Hosted onboarding tries at most three free models within a shared 90-second discovery and probing window after authorization. Each tool-use probe allows two inference rounds. When OpenRouter reports the remaining daily requests, Minions reduces the attempt count accordingly. The last verified model and configured routes take priority. Use `connect openrouter --model <publisher/model:free>` to select another candidate.
+Hosted onboarding tries at most three free models within a shared 90-second discovery and probing window after authorization. Each tool-use probe allows two inference rounds. When OpenRouter reports the remaining daily requests, Minions reduces the attempt count accordingly. The last verified model and configured routes take priority. Use `connect openrouter --model <publisher/model:free>` to select another candidate. When `connect openrouter` or `connect opencode` succeeds after earlier candidates failed, the JSON result adds `previousAttempts`, listing each failed route or model ID with a short reason code such as `served_mismatch` or `timeout`, and never raw errors or provider responses.
 
 Check the configured account's daily request count with `node bin/free-sidekick.mjs account status openrouter`. This reads provider metadata without running a model. A tool-using delegation can consume several requests.
 

@@ -167,6 +167,18 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     assert.deepEqual(await probed(),[first.id,second.id]);
     assert.deepEqual(result.worker,{provider:'opencode',model:second.model});
     assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
+    assert.deepEqual(result.previousAttempts,[{route:first.id,reason:'served_mismatch'}]);
+    assert.doesNotMatch(output,/groq/,'no provider response details in the output');
+
+    // A first-route success keeps the one-shot shape without previousAttempts.
+    const oneShot=path.join(root,'one-shot');
+    await mkdir(oneShot);
+    const direct=connect(oneShot,{[first.id]:{verified:true,served:{provider:'opencode',model:first.model}}});
+    const directResult=JSON.parse(direct.slice(direct.indexOf('{\n  "verified"')));
+    assert.deepEqual(await probed(),[first.id]);
+    assert.deepEqual(directResult.worker,{provider:'opencode',model:first.model});
+    assert.equal(Object.hasOwn(directResult,'previousAttempts'),false);
+    assert.deepEqual(Object.keys(directResult),['verified','worker','workspace','registered','registeredHosts']);
     assert.match(await readFile(path.join(success,'.mcp.json'),'utf8'),/free-sidekick/);
     assert.match(await readFile(path.join(success,'.codex','config.toml'),'utf8'),/mcp_servers\.free-sidekick/);
 
@@ -611,7 +623,16 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
     assert.match(capped.stderr,/invalid_probe_output/);
     const success=run(50,'recursive/flint-v1.0:free');
     assert.equal(success.status,0,success.stderr);
-    assert.equal(JSON.parse(success.stdout).worker.model,'recursive/flint-v1.0:free');
+    const verified=JSON.parse(success.stdout);
+    assert.equal(verified.worker.model,'recursive/flint-v1.0:free');
+    // The earlier failed candidate is reported by ID and reason code only; the winner is not repeated.
+    assert.deepEqual(verified.previousAttempts,[{route:'ddd/d:free',reason:'invalid_probe_output'}]);
+    const oneShot=run(50,'ddd/d:free');
+    assert.equal(oneShot.status,0,oneShot.stderr);
+    const first=JSON.parse(oneShot.stdout);
+    assert.equal(first.worker.model,'ddd/d:free');
+    assert.equal(Object.hasOwn(first,'previousAttempts'),false);
+    assert.deepEqual(Object.keys(first),['verified','worker','workspace','registered','registeredHosts']);
   } finally {await rm(home,{recursive:true,force:true});}
 });
 
