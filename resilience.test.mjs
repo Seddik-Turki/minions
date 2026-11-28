@@ -1242,12 +1242,64 @@ test('an OpenCode CLI without the isolation options is refused before any input 
   process.env.SIDEKICK_OPENCODE_BIN = bin;
   process.env.SIDEKICK_OPENCODE_CLI = '1';
   t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
-  const worker = await freshWorker('old-opencode-memory');
-  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
-  assert.equal(result.status, 'unavailable');
-  assert.equal(result.attempts[0].reason, 'model_unavailable');
-  assert.match(result.attempts[0].error, /does not list --standalone, --archived in "opencode run --help"/);
+  const {runCliWorker} = await import('./cli-worker.mjs');
+  await assert.rejects(
+    runCliWorker({model:'test-model', task:'First error?', items:new Map([['build.log','private fixture']])}),
+    error => error.reason === 'model_unavailable' && /does not list --standalone, --archived/.test(error.message)
+  );
   assert.equal(existsSync(ran), false, 'only --help ever ran: no prompt or input reached the CLI');
+});
+test('a refused OpenCode CLI is not ready, not offered and not selected; a pinned request explains why', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-refused-opencode-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const log = path.join(dir, 'runs.txt');
+  // Like npm opencode-ai 1.19.6. Every start is logged, so "--help" checks and real runs can be counted apart.
+  const bin = path.join(dir, 'old-opencode.mjs');
+  await writeFile(bin, "import {appendFileSync} from 'node:fs'; appendFileSync(" + JSON.stringify(log) +
+    ", (process.argv.includes('--help') ? 'help' : 'run') + String.fromCharCode(10));\n" +
+    "if (process.argv.includes('--help')) console.log(" + JSON.stringify('Usage: opencode run [message..]\n  --model\n  --agent\n  --format') + ');');
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  const worker = await freshWorker('refused-opencode-memory');
+  withFetch(t, async (url, opts) => goodReply(JSON.parse(opts.body)));
+  const catalog = await worker.catalog();
+  for (const id of ['oc-deepseek', 'oc-nemotron']) {
+    const route = catalog.find(r => r.id === id);
+    assert.equal(route.enabled, false, id);
+    assert.match(route.unavailableReason, /does not list --standalone, --archived/, id);
+  }
+  const summary = await worker.capabilityReport({view: 'summary'});
+  assert.equal(summary.providers.some(p => p.provider === 'opencode'), false, 'no OpenCode route is reported ready');
+  assert.doesNotMatch(await worker.modelRoster({compact: true}), /oc-/);
+  assert.doesNotMatch(await worker.modelRoster(), /oc-/);
+  // Automatic selection never tries it, even when it is preferred.
+  const automatic = await worker.delegate({task: 'First error?', files: ['build.log'], prefer: 'oc-deepseek', nativeFallback: false});
+  assert.equal(automatic.status, 'completed');
+  assert.ok(automatic.attempts.every(a => a.platform !== 'opencode' && !String(a.route).includes('-oc-')), JSON.stringify(automatic.attempts));
+  // A pinned request gets the reason, without any attempt.
+  const pinned = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.deepEqual([pinned.status, pinned.reasonCode, pinned.attempts.length], ['unavailable', 'route_disabled', 0]);
+  assert.match(pinned.reason, /does not list --standalone, --archived in "opencode run --help".*Route oc-deepseek is unavailable\./s);
+  // One shared check for all of it, and never a real run.
+  assert.deepEqual((await readFile(log, 'utf8')).trim().split('\n'), ['help']);
+});
+test('a turned-off OpenCode CLI is never started, not even for the check', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-off-opencode-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const log = path.join(dir, 'runs.txt');
+  const bin = path.join(dir, 'opencode.mjs');
+  await writeFile(bin, "import {appendFileSync} from 'node:fs'; appendFileSync(" + JSON.stringify(log) + ", 'started');");
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '0';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; });
+  const worker = await freshWorker('off-opencode-memory');
+  const route = (await worker.catalog()).find(r => r.id === 'oc-deepseek');
+  assert.equal(route.enabled, false);
+  assert.equal(route.unavailableReason, undefined);
+  const pinned = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.match(pinned.reason, /turned off by SIDEKICK_OPENCODE_CLI=0/);
+  assert.equal(existsSync(log), false);
 });
 test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
   const {openCodePreflight} = await import('./cli-worker.mjs');

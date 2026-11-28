@@ -181,12 +181,31 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   assert.equal(nvidia.models.find(m => m.id === 'nemotron').card.speed, 'slow');
 });
 
+test('MCP omits incompatible OpenCode workers from the roster and explains them in the full capability report', async t => {
+  const {child} = await serveInTempWorkspace(t, 'sidekick-incompatible-roster-', async workspace => {
+    const fake = path.join(workspace, 'old.mjs');
+    await writeFile(fake, "console.log('--model --agent --format');");
+    return {SIDEKICK_OPENCODE_BIN:fake, SIDEKICK_OPENCODE_CLI:'1'};
+  });
+  const list = await rpc(child, {jsonrpc:'2.0', id:1, method:'tools/list', params:{}});
+  const description = list.result.tools.find(tool => tool.name === 'delegate').description;
+  assert.doesNotMatch(description, /oc-(deepseek|nemotron)\(/);
+  assert.match(description, /groq\(/);
+  const call = await rpc(child, {jsonrpc:'2.0', id:2, method:'tools/call', params:{name:'capabilities', arguments:{view:'full'}}});
+  const openCode = JSON.parse(call.result.content[0].text).filter(route => route.platform === 'opencode');
+  assert.ok(openCode.length > 0);
+  for (const route of openCode) {
+    assert.equal(route.enabled, false);
+    assert.match(route.unavailableReason, /--standalone/);
+  }
+});
+
 test('both MCP surfaces explain an empty roster: blocked until reset, on cooldown, or both', async t => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-roster-'));
   t.after(() => rm(workspace, {recursive: true, force: true}));
   // doctor-style fake: OpenCode counts as installed because the file exists; serve never runs it here.
   const fakeOpenCode = path.join(workspace, 'opencode.mjs');
-  await writeFile(fakeOpenCode, "throw Error('must not run');");
+  await writeFile(fakeOpenCode, openCodeHelp + "throw Error('must not run beyond --help');");
   const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url), 'utf8'));
   const route = id => routes.find(r => r.id === id);
   const now = Date.now();
