@@ -961,8 +961,6 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
   const remaining=[...candidates];
-  // Routes that lost a required capability during this delegation.
-  const withdrawn=new Set();
   const limitedProviders=new Set();
   function compareRemaining(a,b) {
     // A 429 may apply to one model or a shared account. Try another
@@ -973,13 +971,29 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   // otherwise the parent sees a transport error instead of a usable status.
   const budgetEnd=Date.now()+envMs('SIDEKICK_DELEGATE_BUDGET_MS',240000);
   let waitedForReset=false;
+  // Retry timing uses each route's latest receipt, so a limit from before the short wait does not count twice.
+  // Routes that cannot take this input (oversized, or a capability withdrawn) neither block a retry nor get one.
+  // Each route falls in exactly one class: inert (even when its receipt also carries a cooldown, as a
+  // direct 403 context_length_exceeded does), cooling, or blocking (a hard error with no reset time).
+  function retryState(now) {
+    const latest=new Map();
+    for(const a of attempts) latest.set(attemptRouteIds.get(a) ?? a.route,a);
+    const inertIds=new Set(),resetting=[];
+    let blocking=0;
+    for(const [id,a] of latest) {
+      if(a.reason==='context_too_large' || a.error==='capability_mismatch') inertIds.add(id);
+      else if((a.until || a.cooldown)>now) resetting.push(a);
+      else blocking++;
+    }
+    return {resetting,inertIds,retryable:resetting.length>0 && blocking===0};
+  }
   while(true){
     if(!remaining.length) {
       // Every route only briefly rate-limited (per-minute windows): wait once instead of giving up.
       const now=Date.now();
-      const resets=attempts.map(a=>a.until || a.cooldown).filter(time=>time>now);
-      const earliest=Math.min(...resets);
-      const shortWait=!waitedForReset && attempts.length>0 && resets.length===attempts.length &&
+      const state=retryState(now);
+      const earliest=Math.min(...state.resetting.map(a=>a.until || a.cooldown));
+      const shortWait=!waitedForReset && state.retryable &&
         earliest-now<=envMs('SIDEKICK_MAX_RESET_WAIT_MS',20000) && earliest<budgetEnd-10000;
       if(!shortWait) break;
       waitedForReset=true;
@@ -991,7 +1005,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         await pause(Math.min(delay+250,waitLimit-performance.now()),signal);
         delay=earliest-Date.now();
       }
-      remaining.push(...candidates.filter(route=>!withdrawn.has(route.id)));
+      remaining.push(...candidates.filter(route=>!state.inertIds.has(route.id)));
       continue;
     }
     // A sibling may have received a limit while this job was reading files or trying another route.
@@ -1010,7 +1024,6 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     if(missingCapabilities.length) {
       const skipped={route:r.profile,model:r.model,error:'capability_mismatch',missingCapabilities};
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
-      withdrawn.add(r.id);
       continue;
     }
     const until=currentRoute.cooldownUntil;
@@ -1079,9 +1092,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;
-  const resetting=attempts.filter(a=>(a.until || a.cooldown)>Date.now());
+  const {resetting,inertIds,retryable:canRetryAfterReset}=retryState(Date.now());
   const resets=resetting.map(a=>a.until || a.cooldown);
-  const canRetryAfterReset=resets.length>0 && resets.length+sizedOut===attempts.length;
   // Name the route behind the earliest retry time and whether the provider sent it or it is a recheck estimate.
   const earliest=resetting.reduce((best,a)=>!best || (a.until || a.cooldown)<(best.until || best.cooldown) ? a : best,null);
   const retry=canRetryAfterReset ? {retryAt:new Date(Math.min(...resets)).toISOString(),
@@ -1107,7 +1119,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     reason='Input exceeds every eligible route limit. Retry with a shorter task or smaller excerpts.';
   } else if(canRetryAfterReset) {
     reasonCode='retry_after_reset';
-    reason=`${resets.length} eligible route(s) are cooling down; ${sizedOut} rejected the input size. retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
+    reason=`${resets.length} eligible route(s) are cooling down; ${inertIds.size} cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason);
