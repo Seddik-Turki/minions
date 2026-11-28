@@ -2006,6 +2006,66 @@ test('MCP delegate names a missing capture or image by its relative path, withou
   assert.ok(!urls.some(u=>u.pathname.endsWith('/chat/completions')),'no chat-completions request was attempted');
 });
 
+test('sidekick://workspace/captures lists only the served workspace captures by ID, as relative paths, without creating the folder',async t=>{
+  const {dir:root}=await ownedTempDir(t,'minions-captures-resource-');
+  const empty=path.join(root,'empty'), populated=path.join(root,'populated'), decoy=path.join(root,'decoy'), home=path.join(root,'home');
+  for(const dir of [empty,populated,decoy,home]) await mkdir(dir);
+  const netLog=path.join(home,'network');
+  await writeFile(path.join(home,'offline.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');throw Error('offline');};`);
+  // Stems exactly as the hook writes them: ISO time with ':' and '.' replaced by '-', then 12 hex digits.
+  const older='2026-11-28T10-14-40-002Z-0a1b2c3d4e5f', newer='2026-11-28T10-15-02-117Z-3f9a1c2b7d4e';
+  const decoyId='2026-11-28T11-00-00-000Z-dddddddddddd', body='CAPTURE-BODY-MARKER';
+  const captures=path.join(populated,'minions-captures');
+  await mkdir(captures);
+  await writeFile(path.join(captures,older+'.stdout'),body+' older stdout\n');
+  await writeFile(path.join(captures,newer+'.stdout'),body+' newer stdout\n');
+  await writeFile(path.join(captures,newer+'.stderr'),body+' newer stderr\n');
+  await writeFile(path.join(captures,'.gitignore'),'*\n');
+  await writeFile(path.join(captures,'notes.txt'),body+' unrelated\n');
+  await writeFile(path.join(captures,older+'.log'),body+' not a capture stream\n');
+  await mkdir(path.join(decoy,'minions-captures'));
+  await writeFile(path.join(decoy,'minions-captures',decoyId+'.stdout'),body+' decoy\n');
+
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    // The hook's root variables point elsewhere; the resource must follow serve --workspace.
+    MINIONS_CAPTURE_ROOT:decoy,CLAUDE_PROJECT_DIR:decoy,
+    SIDEKICK_MEMORY:path.join(home,'memory'),NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  // The default (lean) surface: no SIDEKICK_TOOLS override, and no developer route or gateway settings.
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_OPENROUTER_DISCOVERY','SIDEKICK_ROOT']) delete childEnv[key];
+  const uri='sidekick://workspace/captures';
+  const forbidden=[root,empty,populated,decoy,...[root].map(r=>realpathSync(r))]
+    .flatMap(p=>[p,p.replaceAll('\\','/')]).flatMap(p=>[p,JSON.stringify(p).slice(1,-1)]);
+  const serve=workspace=>{
+    const messages=[{method:'resources/list'},{method:'resources/read',params:{uri}}];
+    const out=execFileSync(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000,
+      input:messages.map((m,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...m})).join('\n')+'\n'});
+    const replies=new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
+    assert.ok(replies.get(1).result.resources.some(r=>r.uri===uri && r.mimeType==='application/json'),'listed as a fixed JSON resource');
+    const contents=replies.get(2).result.contents;
+    assert.deepEqual([contents.length,contents[0].uri,contents[0].mimeType],[1,uri,'application/json']);
+    assert.ok(!out.includes(body),'no capture body in any response');
+    assert.deepEqual(forbidden.filter(p=>out.includes(p)),[],'no absolute path in any response');
+    return JSON.parse(contents[0].text);
+  };
+
+  assert.deepEqual(serve(empty),{captures:[],truncated:false});
+  assert.equal(existsSync(path.join(empty,'minions-captures')),false,'reading did not create the captures folder');
+
+  assert.deepEqual(serve(populated),{captures:[
+    {id:newer,files:['minions-captures/'+newer+'.stderr','minions-captures/'+newer+'.stdout']},
+    {id:older,files:['minions-captures/'+older+'.stdout']},
+  ],truncated:false});
+  assert.deepEqual((await readdir(captures)).sort(),['.gitignore',older+'.log',older+'.stdout',
+    newer+'.stderr',newer+'.stdout','notes.txt'].sort(),'earlier captures are preserved');
+  // Startup may probe the local Ollama endpoint; nothing may reach a hosted provider.
+  const urls=existsSync(netLog)?(await readFile(netLog,'utf8')).trim().split('\n').filter(Boolean).map(s=>new URL(s)):[];
+  assert.deepEqual(urls.filter(u=>!['127.0.0.1','localhost','[::1]'].includes(u.hostname)).map(String),[],'no hosted request');
+});
+
 test('long investigation reminder counts small results and restarts on delegation', async () => {
   const {step, advisory} = await import('./bin/delegation-reminder.mjs');
   let state = {calls: 0, bytes: 0, cooldown: 0, seen: []};
