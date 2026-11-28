@@ -70,6 +70,7 @@
   },
   {
     "id": "openrouter",
+    "keySetupCommand": "free-sidekick keys login openrouter",
     "label": "OpenRouter",
     "url": "https://openrouter.ai/api/v1/chat/completions",
     "keyEnv": "SIDEKICK_OPENROUTER_FREE_KEY",

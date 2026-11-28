@@ -629,7 +629,8 @@ async function doctor(options) {
       if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
       else {
         const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
-        setup = `${state}, free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}  (${p.signup})`;
+        const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
+        setup = `${state}, ${command}  (${p.signup})`;
       }
     }
     line(ready || null, `${p.label}: ${setup}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);
