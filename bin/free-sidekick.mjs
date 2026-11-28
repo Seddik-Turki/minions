@@ -600,7 +600,11 @@ else switch (command) {
       const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');
       registeredHosts=await install({...options,fallback});
     }
-    console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:registeredHosts.length>0,registeredHosts},null,2));
+    // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
+    const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
+      reason:typeof reason==='string' && /^[a-z_]{1,40}$/.test(reason)?reason:'unknown'})) : [];
+    console.log(JSON.stringify({verified:true,worker:receipt.served,workspace,registered:registeredHosts.length>0,registeredHosts,
+      ...(previousAttempts.length?{previousAttempts}:{})},null,2));
     break;
   }
   case 'discover': {
