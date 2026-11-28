@@ -409,6 +409,58 @@ test('compact receipts can be expanded without repeating a delegation',async()=>
   assert.deepEqual(await jobs.wait_many({delegationIds:[brief.delegationId],compact:true}),[brief]);
   assert.equal(runs,1);
 });
+test('compact switched results summarize the last three earlier attempts with safe codes only',async()=>{
+  const secret='PROMPT-TEXT api-key-123 file contents';
+  const failed=(i)=>({route:'route-'+i,model:'model-'+i,platform:'mock',reason:'rate_limited',
+    error:'Provider said: '+secret,inputTokens:900,outputTokens:12,tools:['read_file'],targetedFiles:['secret.log']});
+  const winner={route:'winner',model:'winner-model',platform:'mock',requests:2,tools:['read_file']};
+  const plans={
+    switched:[failed(1),{route:'route-2',model:'model-2',error:'cooldown',until:Date.now()+60000},
+      {route:'route-3',model:'model-3',error:'time_budget'},winner],
+    long:[...Array.from({length:6},(_,i)=>failed(i+1)),winner],
+    // A lowercase raw error with no reason must not pass as a code.
+    canary:[{route:'route-c',model:'model-c',error:'leaked_lowercase_canary'},winner],
+    single:[winner]
+  };
+  const jobs=createJobs(async({name},{delegationId})=>({delegationId,name,status:'completed',answer:'ok',
+    served:{provider:'mock',model:'winner-model'},switched:plans[name].length>1,attempts:plans[name]}));
+
+  // Immediate compact call after a switch.
+  const immediate=await jobs.delegate({task:'t',name:'switched',compact:true});
+  assert.equal(immediate.attemptCount,4);
+  assert.equal(immediate.attempts,undefined);
+  assert.deepEqual(immediate.previousAttempts,[
+    {route:'route-1',model:'model-1',reason:'rate_limited'},
+    {route:'route-2',model:'model-2',reason:'cooldown'},
+    {route:'route-3',model:'model-3',reason:'time_budget'}]);
+  assert.doesNotMatch(JSON.stringify(immediate),/PROMPT-TEXT|api-key|secret\.log|inputTokens/);
+
+  // Background job collected through wait_many gets the same compact summary.
+  const started=jobs.spawn({task:'t',name:'switched',compact:true});
+  const [collected]=await jobs.wait_many({delegationIds:[started.delegationId],compact:true});
+  assert.deepEqual(collected.previousAttempts,immediate.previousAttempts);
+  assert.equal(collected.attemptCount,4);
+
+  // The full view keeps the untouched receipts and adds no summary.
+  const full=await jobs.wait({delegationId:immediate.delegationId});
+  assert.deepEqual(full.attempts,plans.switched);
+  assert.equal(full.previousAttempts,undefined);
+
+  // Long histories keep only the last three earlier attempts but count every attempt.
+  const long=await jobs.delegate({task:'t',name:'long',compact:true});
+  assert.equal(long.attemptCount,7);
+  assert.deepEqual(long.previousAttempts.map(a=>a.route),['route-4','route-5','route-6']);
+
+  // Only the documented skip codes come from error; other raw values become unknown.
+  const canary=await jobs.delegate({task:'t',name:'canary',compact:true});
+  assert.deepEqual(canary.previousAttempts,[{route:'route-c',model:'model-c',reason:'unknown'}]);
+  assert.doesNotMatch(JSON.stringify(canary),/leaked_lowercase_canary/);
+
+  // A single success keeps the original compact shape.
+  const single=await jobs.delegate({task:'t',name:'single',compact:true});
+  assert.equal(Object.hasOwn(single,'previousAttempts'),false);
+  assert.deepEqual(Object.keys(single).sort(),['answer','attemptCount','delegationId','name','served','status','switched','turn']);
+});
 test('group wait returns on first completion and leaves other workers running',async()=>{
   const finish=new Map();
   const jobs=createJobs(({name},{delegationId})=>new Promise(resolve=>{
