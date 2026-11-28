@@ -113,7 +113,7 @@ The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs,
 
 ## Reliability
 
-Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are caught; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all are briefly rate-limited, caps provider cooldowns at six hours, and returns within its time budget. OpenCode workers run in a temporary folder holding only the authorized files, with shell, writes and outside reads denied. `resilience.test.mjs` injects each of these faults.
+Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are caught; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all are briefly rate-limited, honors a provider's Retry-After in full (inferred and gateway cooldowns are re-checked within six hours; `free-sidekick reset <route>` clears any cooldown), and returns within its time budget. OpenCode workers run in a temporary folder holding only the authorized files, with shell, writes and outside reads denied. `resilience.test.mjs` injects each of these faults.
 
 ## Adding a provider
 

@@ -67,7 +67,7 @@ For private code pass `confidential: true` (or set `SIDEKICK_CONFIDENTIAL=1` for
 
 ### Failure handling
 
-A sidekick failure must never break the host session. Every request gets a JSON-RPC answer with its own id; stray output goes to stderr; unexpected errors are logged and the server keeps running; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all of them are briefly rate-limited, caps provider cooldowns at six hours, and returns within `SIDEKICK_DELEGATE_BUDGET_MS` (default 240 s, under Codex's 360 s tool timeout). [resilience.test.mjs](resilience.test.mjs) injects each of these faults.
+A sidekick failure must never break the host session. Every request gets a JSON-RPC answer with its own id; stray output goes to stderr; unexpected errors are logged and the server keeps running; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all of them are briefly rate-limited, honors a provider's Retry-After in full while other routes serve (inferred and gateway cooldowns are re-checked within six hours; older records keep their stored time, shown as `retry-after-truncated` when saved as capped and `retry-after-legacy` when unmarked, since the original header is unknown; `free-sidekick reset <route>` clears any cooldown), and returns within `SIDEKICK_DELEGATE_BUDGET_MS` (default 240 s, under Codex's 360 s tool timeout). [resilience.test.mjs](resilience.test.mjs) injects each of these faults.
 
 ### Check a model
 
