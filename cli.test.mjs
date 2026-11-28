@@ -1071,6 +1071,69 @@ test('provider inventory refreshes expired snapshots, shares current ones and re
   finally {await rm(home,{recursive:true,force:true});}
 });
 
+test('provider catalog refreshes report material limit, modality and docs changes without a legacy change storm',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-catalog-changes-');
+  // A synthetic models.dev catalog whose content is switched between refreshes through a file.
+  const state=path.join(home,'catalog-state.json'),netLog=path.join(home,'network.log');
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {readFileSync,appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{
+      appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+      const s=JSON.parse(readFileSync(${JSON.stringify(state)},'utf8'));
+      if(s.offline) throw Error('offline');
+      return Response.json(s.catalog);
+    };`);
+  const model=(id,extra={})=>({id,tool_call:true,cost:{input:0,output:0},...extra});
+  const catalog=({doc='https://lab.example/docs',context=128000,input=['text','image'],extra=true}={})=>({lab:{id:'lab',doc,models:{
+    a:model('a',{limit:{context,output:4096},modalities:{input,output:['text']}}),
+    b:model('b',{limit:{context:32000},modalities:{input:['text']}}),
+    ...(extra?{c:model('c')}:{})}}});
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  // A developer's own gateway settings would add requests to the count below.
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY']) delete childEnv[key];
+  const cli=(...args)=>execFileSync(process.execPath,[bin,...args],{env:childEnv,encoding:'utf8'});
+  const refresh=async next=>{await writeFile(state,JSON.stringify(next));return JSON.parse(cli('providers','refresh'));};
+  const requests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
+  // First refresh: advertised limits are captured in a stable form; nothing counts as changed.
+  const first=await refresh({catalog:catalog({input:['IMAGE','text','image']})});
+  const a=first.added.find(m=>m.model==='a');
+  assert.deepEqual([a.contextLength,a.inputModalities],[128000,['image','text']]);
+  assert.deepEqual(first.added.find(m=>m.model==='c').inputModalities,[]);
+  assert.equal(first.added.find(m=>m.model==='c').contextLength,null);
+  assert.deepEqual(first.changed,[]);
+  // Same catalog in another order: still no change.
+  assert.deepEqual((await refresh({catalog:catalog({input:['text','image']})})).changed,[]);
+  // Material changes on the same provider/model, plus a removal.
+  const second=await refresh({catalog:catalog({doc:'https://lab.example/docs/v2',context:64000,input:['text'],extra:false})});
+  assert.deepEqual(second.removed.map(m=>m.model),['c']);
+  assert.deepEqual(second.changed.find(r=>r.model==='a'),{provider:'lab',model:'a',changes:{
+    contextLength:{from:128000,to:64000},inputModalities:{from:['image','text'],to:['text']},
+    docs:{from:'https://lab.example/docs',to:'https://lab.example/docs/v2'}}});
+  assert.deepEqual(second.changed.find(r=>r.model==='b').changes,{docs:{from:'https://lab.example/docs',to:'https://lab.example/docs/v2'}});
+  // The rows stay usable from the saved snapshot without contacting the catalog, and MCP reports the count.
+  const before=await requests();
+  const saved=JSON.parse(cli('providers','changes'));
+  assert.deepEqual(saved.changed,second.changed);
+  assert.deepEqual(saved.removed.map(m=>m.model),['c']);
+  const rpc=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',
+    input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/free'}})+'\n'}));
+  const summary=JSON.parse(rpc.result.contents[0].text);
+  assert.deepEqual([summary.changedSincePreviousRefresh,summary.removedSincePreviousRefresh,summary.stale],[2,1,false]);
+  assert.equal(await requests(),before,'providers changes and a fresh MCP summary make no request');
+  // A legacy snapshot without the new fields upgrades without reporting every row as changed.
+  const file=saved.file,legacy=JSON.parse(await readFile(file,'utf8'));
+  for(const m of legacy.models) {delete m.contextLength;delete m.inputModalities;}
+  delete legacy.changed;
+  await writeFile(file,JSON.stringify(legacy));
+  assert.equal(JSON.parse(cli('providers','changes')).changed,null,'unknown before the first tracked refresh');
+  const upgraded=await refresh({catalog:catalog({doc:'https://lab.example/docs/v2',context:64000,input:['text'],extra:false})});
+  assert.deepEqual(upgraded.changed,[]);
+  assert.deepEqual(upgraded.added,[]);
+  // Failure keeps the saved evidence; a forced refresh reports the error.
+  await writeFile(state,JSON.stringify({offline:true}));
+  assert.throws(()=>cli('providers','refresh'),/offline/);
+  assert.deepEqual(JSON.parse(cli('providers','changes')).changed,[]);
+});
 test('connect guides a fresh profile to browser authorization when no route is configured',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-first-run-'));
   try {

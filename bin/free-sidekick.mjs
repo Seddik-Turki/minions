@@ -699,6 +699,7 @@ Commands:
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
   providers refresh                            Update the free-model candidate list
+  providers changes                            Show what the last refresh added, removed or changed
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
@@ -713,11 +714,20 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   case 'providers': {
-    if(options._.join(' ')!=='refresh') fail('Usage: free-sidekick providers refresh');
+    const sub=options._.join(' ');
+    if(!['refresh','changes'].includes(sub)) fail('Usage: free-sidekick providers refresh|changes');
+    if(sub==='changes') {
+      // The rows from the last saved refresh, without contacting the catalog.
+      const {savedProviderChanges}=await import('../discovery.mjs');
+      const saved=await savedProviderChanges();
+      if(!saved) fail('No readable saved provider catalog. Run free-sidekick providers refresh first.');
+      console.log(JSON.stringify(saved,null,2));
+      break;
+    }
     const {providerInventory,accessCounts}=await import('../discovery.mjs');
     const {report,file}=await providerInventory({force:true});
     console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
-      candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,file},null,2));
+      candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,changed:report.changed,file},null,2));
     break;
   }
   case 'connect': {

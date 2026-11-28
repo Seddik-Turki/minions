@@ -73,6 +73,31 @@ export function accessCounts(models) {
   for(const model of models) counts[model.access]++;
   return counts;
 }
+// Advertised limits in a stable form, so an unchanged catalog compares equal from one refresh to the next.
+const contextLimit=value=>Number.isSafeInteger(value) && value>0 ? value : null;
+const modalityList=value=>Array.isArray(value) ? [...new Set(value.filter(m=>typeof m==='string' && m).map(m=>m.toLowerCase()))].sort() : [];
+// Fields whose change matters to someone choosing a model, besides it appearing or disappearing.
+const trackedFields=['contextLength','inputModalities','docs'];
+const normalized={contextLength:contextLimit,inputModalities:modalityList,docs:value=>typeof value==='string' ? value : null};
+// Rows whose tracked fields differ between two snapshots of the same provider/model. A field is compared only
+// when the earlier snapshot recorded it: a snapshot saved before a field was tracked yields no change for it.
+export function catalogChanges(previous,current) {
+  const key=m=>JSON.stringify([m.provider,m.model]);
+  const before=new Map(previous.map(m=>[key(m),m]));
+  const changed=[];
+  for(const model of current) {
+    const old=before.get(key(model));
+    if(!old) continue;
+    const changes={};
+    for(const field of trackedFields) {
+      if(!Object.hasOwn(old,field)) continue;
+      const from=normalized[field](old[field]),to=normalized[field](model[field]);
+      if(JSON.stringify(from)!==JSON.stringify(to)) changes[field]={from,to};
+    }
+    if(Object.keys(changes).length) changed.push({provider:model.provider,model:model.model,changes});
+  }
+  return changed;
+}
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -86,10 +111,13 @@ export async function advertisedFreeModels() {
       const cost=model.cost;
       if(model.tool_call!==true || cost?.input!==0 || cost?.output!==0 || !Object.values(cost).every(n=>n===0)) continue;
       if(typeof p.id!=='string' || typeof model.id!=='string') continue;
-      models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null});
+      models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
+        contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }
   }
-  return classifySnapshot({observedAt:new Date().toISOString(),source,models:models.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))});
+  // One row per provider/model (the catalog keys models by name, and two keys could share an id).
+  const unique=[...new Map(models.map(m=>[JSON.stringify([m.provider,m.model]),m])).values()];
+  return classifySnapshot({observedAt:new Date().toISOString(),source,models:unique.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))});
 }
 
 let refreshing;
@@ -111,6 +139,7 @@ export async function providerInventory({force=false}={}) {
       const oldIds=new Set(previous.map(key)),currentIds=new Set(report.models.map(key));
       report.added=report.models.filter(m=>!oldIds.has(key(m)));
       report.removed=previous.filter(m=>!currentIds.has(key(m)));
+      report.changed=catalogChanges(previous,report.models);
       await mkdir(directory,{recursive:true});
       const temp=file+'.'+randomUUID()+'.tmp';
       try {await writeFile(temp,JSON.stringify(report)+'\n');await rename(temp,file);}
@@ -132,5 +161,18 @@ export async function providerSummary() {
     providers.set(m.provider,p);
   }
   return {source:report.source,observedAt:report.observedAt,stale,byAccess:accessCounts(report.models),providers:[...providers.values()],
-    addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null};
+    addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null,
+    changedSincePreviousRefresh:report.changed?.length??null};
+}
+// The last saved snapshot and its change rows, read from disk only: no refresh and no network request.
+export async function savedProviderChanges() {
+  const file=join(homedir(),'.free-sidekick','free-model-candidates.json');
+  let saved;
+  try { saved=JSON.parse(await readFile(file,'utf8')); }
+  // Missing or unreadable is treated as no snapshot, as providerInventory does.
+  catch(error) { if(error.code==='ENOENT' || error instanceof SyntaxError) return null; throw error; }
+  if(!Array.isArray(saved?.models) || !Number.isFinite(Date.parse(saved.observedAt))) return null;
+  const report=classifySnapshot(saved);
+  return {source:report.source,observedAt:report.observedAt,file,
+    added:report.added??null,removed:report.removed??null,changed:report.changed??null};
 }
