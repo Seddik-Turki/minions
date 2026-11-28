@@ -184,3 +184,15 @@ Two fresh Claude Opus 5.5 sessions traced tenant `orchid` through three syntheti
 | Host turns | 4 | 4 |
 
 The native parent used three successive Grep calls as each identifier became known. The delegated parent made one delegation, checked the returned identifiers with one Grep and recorded one review. NVIDIA used 17,981 tokens across five requests. In this single pair, delegation saved two parent searches but introduced a delegation and a review, leaving the host turn count equal. The 2,840-token difference (0.97% more for delegation) does not establish an advantage for either method across runs.
+
+## Keyless OpenCode workers on paired build logs · 28 November 2026
+
+Each pair received the same 320-line synthetic log with a fresh ticket. Line 6 was a warning mentioning ERROR. A later error described a cleanup failure. The task asked for the ticket and source line of the first record whose first word was ERROR. Both OpenCode routes were pinned. DeepSeek ran first in pairs one and three, Nemotron in pair two. Scoring required the correct ticket, a matching source excerpt in the receipt, and a recorded read or search.
+
+| First error at line | DeepSeek V4.1 Flash | Nemotron 3.5 Lightning |
+|---|---|---|
+| 45 | Correct ticket, missing excerpt · 5.06 s | Passed · 4.74 s |
+| 172 | Passed · 5.35 s | Correct ticket, missing excerpt · 6.04 s |
+| 276 | Passed · 6.47 s | Correct ticket, missing excerpt · 3.86 s |
+
+All six runs returned the correct ticket and cited the correct line in prose. DeepSeek met the full receipt criterion twice and Nemotron once. In the three misses the worker used a bold Markdown citation that Minions did not recognize. These are the original results before the parser fix. Each run recorded a file read and OpenCode reported zero cost. The times include worker startup. Three paired logs exercise this workflow but cannot establish a general model ranking or host-token savings.
