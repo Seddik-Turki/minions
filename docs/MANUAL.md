@@ -115,6 +115,18 @@ The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs,
 | `reset <route>` | Clears a model's cooldown (e.g. after granting a provider consent). |
 | `models --write` | Regenerates `MODELS.md`. |
 
+## Usage dashboard
+
+Run `free-sidekick usage` for the last seven days. Use `--since session|today|7d|30d|all` to select a period or `--json` for the full report. In either host, ask “How much did Minions save this week?” The skill reads the same report from `sidekick://usage/summary`. A Codex user-scope installation copies the optional prompt to `$CODEX_HOME/prompts/sidekick-usage.md` (default `~/.codex/prompts`). Codex CLI 0.171.0-alpha.13.2 rejected both `/prompts:sidekick-usage` and `/sidekick-usage` with that prompt installed. Use the installed `$sidekick-usage` skill, or ask “Show my Minions usage for the last seven days.” Claude project installations include `/sidekick-usage`. Reading the report uses local records and makes zero provider calls.
+
+If Codex lists the skill but cannot find the resource, check the startup message. “Untrusted project-local configuration is disabled” means Codex skipped the MCP server in the project config. The user controls folder trust. The CLI panel can also be read from the Minions checkout in a regular terminal with `node bin/free-sidekick.mjs usage --workspace "<project>" --since all`.
+
+A turn can involve several attempts. OpenCode cost is a subtotal of reported amounts. The adjacent count shows how many attempts lacked cost data. Worker token totals include all reported attempts, including retries. The dashboard reports unknown outcomes when older records lack a final result. It reads the configured routing history, which can be shared across projects, and capture metadata in the selected workspace. Capture totals cover runs made with the metadata-enabled hook. Older captures have no recorded replacement size.
+
+The capture figure measures the difference in UTF-8 payload bytes before and after replacement. Minions divides it by four to estimate equivalent parent input tokens. Set `MINIONS_PARENT_INPUT_USD_PER_MILLION` to your own input rate for a dollar equivalent. Measuring actual billing savings requires a comparable baseline.
+
+The session view uses a host-provided session ID or an explicit `MINIONS_SESSION_ID` shared by the worker process and dashboard reader. Older unattributed observations appear in the time-based views. Claude hook captures carry the session ID from their hook event.
+
 ## Settings
 
 | Variable | Effect |
@@ -143,7 +155,7 @@ To let Claude know when repeated shell or file reads are filling its context, ad
 
 ```json
 {
-  "matcher": "^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn))$",
+  "matcher": "^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn|wait|wait_many|follow_up))$",
   "hooks": [
     {"type": "command", "command": "node \"/absolute/path/to/free-sidekick/bin/delegation-reminder.mjs\""}
   ]

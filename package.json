@@ -13,6 +13,10 @@
     "server.mjs",
     "worker.mjs",
     "jobs.mjs",
+    "usage.mjs",
+    "commands/",
+    "codex/prompts/",
+    "codex/skills/",
     "cli-worker.mjs",
     "ollama.mjs",
     "discovery.mjs",
@@ -25,6 +29,7 @@
     "BENCHMARK.md",
     "build-log-pilot.json",
     "retry-delay-pilot.json",
+    "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/LONG-SESSION.md",
     "bench/SUMMARY.md",
     "bench/longbench/SUMMARY.md"

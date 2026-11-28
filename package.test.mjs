@@ -43,8 +43,19 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const codexHome=path.join(dir,'user-codex');
     const install=(...args)=>execFileSync(process.execPath,[cli,'install',...args],
       {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
+    const codexPrompt=path.join(codexHome,'prompts','sidekick-usage.md');
     install('--scope','project','--workspace',dir);
+    assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
+      await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
+    await assert.rejects(access(codexPrompt),{code:'ENOENT'});
     install('--scope','user','--host','codex');
+    assert.equal(await readFile(codexPrompt,'utf8'),await readFile(path.join(installed,'codex','prompts','sidekick-usage.md'),'utf8'));
+    const usageSkill=await readFile(path.join(installed,'codex','skills','sidekick-usage','SKILL.md'),'utf8');
+    for (const parent of [path.join(dir,'.agents'),codexHome])
+      assert.equal(await readFile(path.join(parent,'skills','sidekick-usage','SKILL.md'),'utf8'),usageSkill);
+    await writeFile(codexPrompt,'My customized dashboard prompt');
+    install('--scope','user','--host','codex');
+    assert.equal(await readFile(codexPrompt,'utf8'),'My customized dashboard prompt');
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
     // A desktop host may lack Node on PATH even when installation ran in a configured terminal.
     const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
@@ -58,6 +69,26 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const response=execFileSync(command,args,{cwd:dir,env:{...env,PATH:''},encoding:'utf8',
         input:JSON.stringify(request)+'\n',timeout:20000});
       assert.equal(JSON.parse(response).result.serverInfo.name,manifest.name);
+    }
+    const skillUri='skill://sidekick-usage/SKILL.md';
+    const readSkill=execFileSync(claudeRegistration.command,claudeRegistration.args,{
+      cwd:dir,env,encoding:'utf8',timeout:20000,input:JSON.stringify({jsonrpc:'2.0',id:3,
+        method:'resources/read',params:{uri:skillUri}})+'\n'});
+    assert.deepEqual(JSON.parse(readSkill).result?.contents,[{uri:skillUri,mimeType:'text/markdown',text:usageSkill}]);
+    const history=path.join(dir,'usage-fixture.ndjson');
+    await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'fixture',turn:1,
+      platform:'opencode',model:'fixture',requests:1,inputTokens:317,outputTokens:29,usageComplete:true,openCodeReportedCost:0})+'\n');
+    for (const price of ['', '2.50']) {
+      const panelEnv={...env,SIDEKICK_MEMORY:history,MINIONS_PARENT_INPUT_USD_PER_MILLION:price};
+      const options={cwd:dir,env:panelEnv,encoding:'utf8',timeout:20000};
+      const cliPanel=execFileSync(process.execPath,[cli,'usage','--since','all'],options).trimEnd();
+      const uri='sidekick://usage/panel/all';
+      const wire=execFileSync(claudeRegistration.command,claudeRegistration.args,{...options,
+        input:JSON.stringify({jsonrpc:'2.0',id:2,method:'resources/read',params:{uri}})+'\n'});
+      assert.deepEqual(JSON.parse(wire).result.contents,[{uri,mimeType:'text/plain',text:cliPanel}]);
+      assert.match(cliPanel,/317 input \/ 29 output/);
+      assert.ok(cliPanel.indexOf('opencode/fixture') < cliPanel.indexOf('Estimated parent input equivalent'));
+      assert.equal(cliPanel.includes('Estimated input cost equivalent'),Boolean(price));
     }
     const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));

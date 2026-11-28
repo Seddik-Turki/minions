@@ -370,3 +370,40 @@ test('Codex paired usage counts uncached input per turn and preserves missing us
     assert.equal(compareCapture([baseline, candidate]).baselineMinusCapture.uncachedInputTokens, null);
   }
 });
+
+test('matched-run fixtures keep the evidence where the scorer expects it, and cited lines are scored after any offset', async () => {
+  const {fixtureNames, lineOffset, paddedTrace} = await import('./bench/fixtures/padded-trace.mjs');
+  const {order, scoreAt} = await import('./bench/matched-direct-vs-minions.mjs');
+  const original = (await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).trimEnd().split('\n');
+  assert.deepEqual(fixtureNames, ['small', 'large', 'late']);
+  for (const name of fixtureNames) {
+    const text = paddedTrace(name);
+    assert.equal(text, paddedTrace(name), name + ' is deterministic');
+    const lines = text.trimEnd().split('\n');
+    const offset = lineOffset[name];
+    // The ten original lines sit at the offset, so the scorer's line 8 is the real cause line.
+    assert.deepEqual(lines.slice(offset, offset + 10), original, name);
+    assert.match(lines[offset + 7], /^ERROR request=7f3a cause=auth_upstream_timeout /);
+    // Request 7f3a and its cause appear nowhere in the padding.
+    const mentions = lines.flatMap((line, index) => /7f3a|auth_upstream_timeout/.test(line) ? [index + 1 - offset] : []);
+    assert.deepEqual(mentions, [4, 5, 6, 7, 8, 9], name);
+  }
+  assert.equal(paddedTrace('large').trimEnd().split('\n').length, 6010);
+  assert.equal(paddedTrace('late').length, paddedTrace('large').length);
+
+  const answer = lines => ({cause: 'auth_upstream_timeout', lines});
+  assert.equal(scoreAt(answer([7, 8, 9]), 'small').passed, true);
+  assert.equal(scoreAt(answer([6007, 6008, 6009]), 'late').passed, true);
+  assert.equal(scoreAt(answer([6008]), 'late').passed, true);
+  // Line 4 (request accepted) and 6004 are not causal context; unshifted lines do not match the late fixture.
+  assert.equal(scoreAt(answer([4, 7, 8, 9]), 'small').passed, false);
+  assert.equal(scoreAt(answer([6004, 6007, 6008, 6009]), 'late').passed, false);
+  assert.equal(scoreAt(answer([7, 8, 9]), 'late').passed, false);
+  assert.equal(scoreAt({cause: 'db_pool_exhausted', lines: [6008]}, 'late').passed, false);
+  assert.equal(scoreAt(undefined, 'late').passed, false);
+
+  // Three repeats give every arm every position once.
+  const positions = {};
+  for (let repeat = 0; repeat < 3; repeat++) order(repeat).forEach((arm, position) => { (positions[arm] ??= new Set()).add(position); });
+  for (const arm of ['direct', 'neutral', 'explicit']) assert.equal(positions[arm].size, 3, arm);
+});

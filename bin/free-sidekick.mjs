@@ -532,6 +532,23 @@ function installSkill(dir) {
   return target;
 }
 
+function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
+  const destination = path.join(dir, filename);
+  const stamp = path.join(dir, '.minions-sidekick-usage.sha256');
+  const digest = text => createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
+  const next = readFileSync(path.join(packageRoot,source,filename),'utf8');
+  if (existsSync(destination)) {
+    const current = digest(readFileSync(destination,'utf8'));
+    if (current !== digest(next) && (!existsSync(stamp) || current !== readFileSync(stamp,'utf8').trim())) {
+      console.warn('Preserved locally changed or untracked prompt: '+destination);
+      return null;
+    }
+  }
+  atomicWrite(destination,next);
+  atomicWrite(stamp,digest(next)+'\n');
+  return destination;
+}
+
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
@@ -553,10 +570,12 @@ async function install(options) {
     const server = {command: process.execPath, args: [binPath, 'serve', '--workspace', workspace]};
     const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
+      written.push(installUsagePrompt('commands', path.join(workspace,'.claude','commands')));
       written.push(writeClaudeProject(workspace, server), installSkill(path.join(workspace, '.claude', 'skills')));
       upsertManagedBlock(path.join(workspace, 'CLAUDE.md'), instruction); written.push(path.join(workspace, 'CLAUDE.md'));
     }
     if (hosts.includes('codex')) {
+      written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(workspace,'.agents','skills','sidekick-usage'),'SKILL.md'));
       written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(workspace, '.agents', 'skills')));
       upsertManagedBlock(path.join(workspace, 'AGENTS.md'), instruction); written.push(path.join(workspace, 'AGENTS.md'));
     }
@@ -573,6 +592,8 @@ async function install(options) {
       console.log('User fallback policy for all Minions hosts: '+options.fallback+' (project policies take precedence).');
     }
     if (hosts.includes('codex')) {
+      written.push(installUsagePrompt('codex/skills/sidekick-usage',path.join(userCodexHome,'skills','sidekick-usage'),'SKILL.md'));
+      written.push(installUsagePrompt('codex/prompts', path.join(userCodexHome,'prompts')));
       written.push(writeCodexConfig(codex.file, codex.text), installSkill(path.join(os.homedir(), '.agents', 'skills')));
       upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
@@ -772,6 +793,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
@@ -795,6 +817,17 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'usage': {
+    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json'].includes(key)) ||
+        options.workspace === true || (options.json !== undefined && options.json !== true)) fail('Invalid usage options');
+    const workspace = workspaceFrom(options);
+    const {usageSummary,formatUsage} = await import('../usage.mjs');
+    try {
+      const report = await usageSummary({workspace,memory:historyPath(workspace),since:options.since ?? '7d'});
+      console.log(options.json ? JSON.stringify(report) : formatUsage(report));
+    } catch (error) { fail(error.message); }
+    break;
+  }
   case 'capabilities': {
     const [action, model, capability, verdict] = options._;
     if (action !== 'note' || options._.length !== 4 || !['supported', 'unsupported'].includes(verdict) || typeof options.source !== 'string') {
@@ -813,7 +846,7 @@ else switch (command) {
       fail('Usage: free-sidekick hooks claude capture|remind|combined');
     }
     const matcher = mode === 'capture' ? '^(Bash|PowerShell)$'
-      : '^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn))$';
+      : '^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn|wait|wait_many|follow_up))$';
     const script = mode === 'remind' ? 'delegation-reminder.mjs' : 'capture-output.mjs';
     const args = [path.join(packageRoot, 'bin', script)];
     if (mode === 'combined') args.push('--remind');

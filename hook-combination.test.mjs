@@ -363,3 +363,158 @@ test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async 
   assert.equal(Buffer.byteLength(limit), 512);
   assert.deepEqual(firstSevereLine(log), {number: 3, line: limit});
 });
+
+// Once-per-session usage notice: counts completed worker turns and capture bytes this session actually saw.
+function mcpEvent(session, cwd, tool, receipt) {
+  sequence += 1;
+  return {session_id: session, cwd, hook_event_name: 'PostToolUse', tool_name: 'mcp__free-sidekick__' + tool,
+    tool_use_id: 'toolu_usage_' + sequence, tool_input: {},
+    tool_response: [{type: 'text', text: JSON.stringify(receipt)}]};
+}
+
+test('the usage notice appears once per session after three completed delegations, with measured figures only', async t => {
+  const workspace = await tempDir(t, 'minions-usage-ws-');
+  const state = await tempDir(t, 'minions-usage-state-');
+  const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: state};
+  const notices = [];
+  const run = async event => {
+    const {code, output, stderr} = await runHook(event, env);
+    assert.equal(code, 0, stderr);
+    const context = specific(output).additionalContext ?? '';
+    if (/free-sidekick usage:/.test(context)) notices.push(context);
+    return specific(output);
+  };
+  const done = (delegationId, turn = 1) => ({delegationId, turn, status: 'completed', answer: 'ok'});
+
+  // Raw stdout can quote an old receipt. Only the hook's own replacement counts.
+  await run(bashEvent('usage-a', workspace, '[minions capture] 9000000 bytes of stdout and 0 bytes of stderr in local capture.'));
+  // One captured command: the receipt replaces most of the output.
+  const captured = await run(bashEvent('usage-a', workspace, bigOutput('usage')));
+  assert.ok(captured.updatedToolOutput, 'the output was captured');
+
+  await run(mcpEvent('usage-a', workspace, 'delegate', done('d1')));
+  await run(mcpEvent('usage-a', workspace, 'spawn', {delegationId: 'd2', turn: 1, status: 'running'}));
+  await run(mcpEvent('usage-a', workspace, 'delegate', {delegationId: 'd3', turn: 1, status: 'unavailable'}));
+  // A replayed receipt for the same turn is not counted twice.
+  await run(mcpEvent('usage-a', workspace, 'delegate', done('d1')));
+  await run(mcpEvent('usage-a', workspace, 'wait_many', {workers: [done('d2'), {delegationId: 'd4', status: 'running'}]}));
+  assert.equal(notices.length, 0, 'two completed turns so far');
+
+  // A different session never sees this session's count.
+  await run(mcpEvent('usage-b', workspace, 'delegate', done('d9')));
+  await run(mcpEvent('usage-a', workspace, 'follow_up', done('d1', 2)));
+  assert.equal(notices.length, 1, 'the third completed turn in session usage-a triggers the notice');
+  assert.match(notices[0], /completed 3 delegations in this session/);
+  assert.match(notices[0], /capture receipts kept \d+ KiB of command output out of this context/);
+  assert.match(notices[0], /\/sidekick-usage/);
+  assert.match(notices[0], /estimate, not measured savings/);
+  assert.doesNotMatch(notices[0], /saved \$|\d+%/, 'no money or percentage claim');
+
+  // Never again in the same session.
+  await run(mcpEvent('usage-a', workspace, 'delegate', done('d5')));
+  await run(mcpEvent('usage-a', workspace, 'delegate', done('d6')));
+  assert.equal(notices.length, 1);
+});
+
+test('usage notice helpers read only finished turns and receipt sizes', async () => {
+  const {completedTurns, captureBytesRemoved, savingsStep, SAVINGS_NOTICE_AFTER} = await import('./bin/delegation-reminder.mjs');
+  const text = value => [{type: 'text', text: JSON.stringify(value)}];
+  assert.equal(completedTurns(text({delegationId: 'a', status: 'completed'})).length, 1);
+  assert.deepEqual(completedTurns(text({delegationId: 'a', turn: 1, status: 'completed'})), completedTurns(text({delegationId: 'a', status: 'completed'})),
+    'a missing turn means turn 1');
+  assert.equal(completedTurns(text({workers: [{delegationId: 'a', status: 'completed'}, {delegationId: 'b', status: 'failed'}]})).length, 1);
+  for (const bad of ['not json', text({status: 'completed'}), text({delegationId: 'a', status: 'running'}), null, {content: 'x'}])
+    assert.deepEqual(completedTurns(bad), []);
+
+  const receipt = '[minions capture] 50000 bytes of stdout and 1000 bytes of stderr in local capture.\nstdout: minions-captures/x.stdout';
+  assert.equal(captureBytesRemoved({stdout: receipt, stderr: 'tail'}), 51000 - Buffer.byteLength(receipt) - 4);
+  assert.equal(captureBytesRemoved({stdout: 'plain output'}), 0);
+  assert.equal(captureBytesRemoved({stdout: '[minions capture] 10 bytes of stdout and 0 bytes of stderr in local capture.'}), 0,
+    'never negative');
+
+  let state = {completed: 0, completedSeen: [], captureBytesRemoved: 0, noticed: false};
+  for (let i = 1; i < SAVINGS_NOTICE_AFTER; i++) {
+    const step = savingsStep(state, {completedKeys: ['k' + i]});
+    assert.equal(step.notice, false);
+    state = step.state;
+  }
+  const third = savingsStep(state, {completedKeys: ['k1', 'k' + SAVINGS_NOTICE_AFTER], removed: 2048});
+  assert.deepEqual([third.notice, third.completed, third.removed], [true, SAVINGS_NOTICE_AFTER, 2048]);
+  assert.equal(savingsStep(third.state, {completedKeys: ['k99']}).notice, false, 'once per session');
+});
+
+test('usage summary contract: measured figures from history and capture metadata, estimates labelled and gated', async t => {
+  const {usageSummary, formatUsage} = await import('./usage.mjs');
+  const {captureBytesRemoved} = await import('./bin/delegation-reminder.mjs');
+  const workspace = await tempDir(t, 'minions-usage-contract-ws-');
+  const state = await tempDir(t, 'minions-usage-contract-state-');
+  // A real capture through the combined hook writes the capture's size record for session S.
+  const {output} = await runHook(bashEvent('S', workspace, bigOutput('contract')), {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: state});
+  const visible = specific(output).updatedToolOutput;
+  assert.ok(visible, 'captured');
+
+  const now = Date.now(), at = ago => new Date(now - ago).toISOString();
+  const rec = (sessionId, ago, delegationId, extra) => ({time: at(ago), sessionId, route: 'r', delegationId, turn: 1, ...extra});
+  const memory = path.join(workspace, 'observations.ndjson');
+  const history = [
+    rec('S', 60000, 'A', {kind: 'route_start', platform: 'opencode', model: 'oc/m'}),
+    rec('S', 50000, 'A', {platform: 'opencode', model: 'oc/m', inputTokens: 100, outputTokens: 10, usageComplete: true, openCodeReportedCost: 0}),
+    rec('S', 40000, 'B', {platform: 'groq', model: 'g/m', error: 'HTTP 429', reason: 'rate_limited', httpAttempts: 1, requests: 0, inputTokens: 0, outputTokens: 0, usageComplete: true}),
+    rec('S', 39000, 'B', {platform: 'nvidia', model: 'n/m', inputTokens: 200, outputTokens: 20, usageComplete: true}),
+    rec('S', 30000, 'C', {kind: 'turn_failed'}),
+    rec('other', 20000, 'D', {kind: 'route_cancelled', platform: 'opencode', model: 'oc/m'}),
+    rec('other', 10000, 'E', {kind: 'route_start', platform: 'groq', model: 'g/m'}),
+    rec('S', 5000, 'A', {kind: 'answer_review', verdict: 'accepted'}),
+    rec('old-session', 10 * 86400000, 'OLD', {platform: 'nvidia', model: 'n/m', inputTokens: 999, outputTokens: 9, usageComplete: true})
+  ];
+  await writeFile(memory, history.map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  const previous = process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION;
+  t.after(() => { if (previous === undefined) delete process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION; else process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION = previous; });
+  delete process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION;
+
+  const report = await usageSummary({workspace, memory, sessionId: 'S', since: '7d', now});
+  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.defaultPeriod, '7d');
+  assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
+  for (const period of Object.values(report.periods)) {
+    assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'delegations', 'failed', 'models',
+      'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'workerInputTokens', 'workerOutputTokens'].sort());
+    assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
+  }
+
+  const week = report.periods['7d'].measured;
+  // One delegation turn counts once across retries; reviews are not turns; the 10-day-old run is outside 7d.
+  assert.deepEqual([week.delegations, week.completed, week.failed, week.cancelled, week.unknownOutcome], [5, 2, 1, 1, 1]);
+  assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
+  assert.equal(week.openCodeReportedCostUsd, 0);
+  assert.equal(week.openCodeAttemptsWithoutCost, 1);
+  assert.equal(week.attemptsWithIncompleteUsage, 2, 'cancelled and legacy unreported HTTP attempts');
+  assert.equal(week.models.find(row => row.provider === 'groq').attemptsWithIncompleteUsage, 1);
+  assert.equal(report.periods.all.measured.workerInputTokens, 1299);
+
+  // Capture figures come from the size record, and agree with what the receipt itself shows.
+  assert.equal(week.captures, 1);
+  assert.equal(week.captureBytesRemoved, week.captureOriginalBytes - week.captureReplacementBytes);
+  assert.equal(week.captureBytesRemoved, captureBytesRemoved(visible));
+  assert.ok(week.captureBytesRemoved > 40000);
+  assert.equal(report.periods['7d'].estimated.parentInputTokensEquivalent, Math.round(week.captureBytesRemoved / 4));
+  assert.equal(report.periods['7d'].estimated.parentInputCostEquivalentUsd, null, 'no price, no money figure');
+
+  // Session S: only its own turns and capture.
+  const session = report.periods.session.measured;
+  assert.deepEqual([session.delegations, session.completed, session.failed, session.cancelled, session.unknownOutcome], [3, 2, 1, 0, 0]);
+  assert.equal(session.captures, 1);
+  // Without attribution the session period is null, never an empty-looking zero.
+  assert.equal((await usageSummary({workspace, memory, sessionId: null, now})).periods.session, null);
+
+  // A user-supplied parent price adds the labelled money estimate.
+  process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION = '3';
+  const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
+  assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
+  const text = formatUsage(priced);
+  assert.match(text, /Estimated parent input equivalent/);
+  assert.match(text, /Estimated input cost equivalent/);
+  assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
+});

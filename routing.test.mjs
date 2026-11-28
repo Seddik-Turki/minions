@@ -420,10 +420,11 @@ test('Groq rejection receipts retain the round and recognized code without provi
     const {messages,model}=JSON.parse(opts.body);
     if(messages.at(-1).role==='tool') return Response.json({error:{code,message:'private fixture text'}},{status:400});
     const message={role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
-    return Response.json({model,choices:[{message}]});
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:13,completion_tokens:5}});
   });
   const args={task:'Read the capture',terminalOutput:'failed',onlyRoute:'groq'};
   const first=(await worker.delegate(args)).attempts[0];
+  assert.deepEqual([first.inputTokens,first.outputTokens,first.usageComplete],[13,5,false]);
   assert.equal(first.httpAttempts,2);
   assert.equal(first.requests,1);
   assert.equal(first.failedRound,2);
