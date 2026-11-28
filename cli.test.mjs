@@ -74,6 +74,9 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   assert.match(toml, /model = "gpt-5"/);
   assert.match(toml, /\[mcp_servers\.other\]\ncommand = "other"/);
   assert.match(toml, /command = "node"/);
+  const forwarded = JSON.parse(toml.match(/^env_vars = (.+)$/m)[1]);
+  for (const key of ['SIDEKICK_ENV_FILE', 'SIDEKICK_OPENCODE_BIN', 'SIDEKICK_OPENCODE_CLI'])
+    assert.ok(forwarded.includes(key), key);
   const claude = await readFile(path.join(workspace, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^# Project rules\n\nKeep this\./);
   assert.equal(claude.match(/free-sidekick:start/g).length, 1);
