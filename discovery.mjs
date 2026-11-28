@@ -128,6 +128,29 @@ function validateCatalog(catalog) {
     });
   });
 }
+// A price set is free only with explicit numeric zero input and output, and every other charge it lists also a
+// numeric zero. The base price set may add context-tiered prices, in the shape models.dev publishes
+// (tiers:[{...zero prices, tier:{type:"context",size:<positive integer>}}]), or the legacy context_over_200k object.
+// Anything malformed, unknown or nonzero, at any level, means not free.
+function zeroPrices(prices,allowNested) {
+  if(!plainObject(prices) || prices.input!==0 || prices.output!==0) return false;
+  for(const [key,value] of Object.entries(prices)) {
+    if(key==='context_over_200k') {
+      if(!allowNested || !zeroPrices(value,false)) return false;
+    }
+    else if(key==='tiers') {
+      if(!allowNested || !Array.isArray(value) || !value.every(zeroTier)) return false;
+    } else if(key==='tier' || value!==0) return false;
+  }
+  return true;
+}
+function zeroTier(entry) {
+  if(!plainObject(entry)) return false;
+  const {tier,...prices}=entry;
+  return plainObject(tier) && Object.keys(tier).every(key=>key==='type' || key==='size') &&
+    tier.type==='context' && Number.isSafeInteger(tier.size) && tier.size>0 && zeroPrices(prices,false);
+}
+const zeroCost=cost=>zeroPrices(cost,true);
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -142,8 +165,7 @@ export async function advertisedFreeModels() {
   const models=[];
   for(const p of Object.values(catalog)) {
     for(const model of Object.values(p.models)) {
-      const cost=model.cost;
-      if(model.tool_call!==true || cost?.input!==0 || cost?.output!==0 || !Object.values(cost).every(n=>n===0)) continue;
+      if(model.tool_call!==true || !zeroCost(model.cost)) continue;
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
         contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }
