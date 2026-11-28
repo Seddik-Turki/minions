@@ -19,3 +19,5 @@ Give an advisory once there is evidence of repeated expensive reading since the 
 Suggested reminder: “Recent reads returned 46 KB across six calls. If you still need to investigate the build log, a sidekick can find the first failing test and cite its line.”
 
 Compare identical tasks with reminders on and off. Include a short lookup, a long idle gap, a recent delegation and a prolonged log investigation. Record false reminders, parent-visible bytes and tokens, answer and citation correctness, wall time, and worker calls. A higher delegation count by itself does not establish that the reminder helped.
+
+The opt-in Claude Code reminder is implemented. A temporary Claude Code 2.1.332 session surfaced the advisory after five synthetic Bash reads and entered its 20-call cooldown. See the [configuration instructions](MANUAL.md#optional-claude-code-reminder).

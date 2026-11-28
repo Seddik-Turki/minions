@@ -1813,3 +1813,28 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.some(u=>u.pathname==='/v1/chat/completions'));
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
+
+test('Claude reminder counts only independent qualifying results and resets after delegation', async t => {
+  const {dir:home}=await ownedTempDir(t,'minions-reminder-');
+  const script=fileURLToPath(new URL('./bin/delegation-reminder.mjs',import.meta.url));
+  const {spawnSync}=await import('node:child_process');
+  let sequence=0;
+  function event(tool='Bash', text='a'.repeat(8000), extra={}) {
+    const result=spawnSync(process.execPath,[script],{
+      env:{...process.env, FREE_SIDEKICK_REMINDER_STATE_DIR:home},
+      input:JSON.stringify({hook_event_name:'PostToolUse',session_id:'main-test',
+        tool_use_id:String(++sequence),tool_name:tool,tool_response:{stdout:text,stderr:''},...extra}),
+      encoding:'utf8',timeout:5000});
+    assert.equal(result.status,0,result.stderr);
+    return result.stdout.trim()?JSON.parse(result.stdout).hookSpecificOutput?.additionalContext:undefined;
+  }
+  for(let i=0;i<4;i++) assert.equal(event(),undefined);
+  assert.equal(event('Bash',undefined,{tool_use_id:'4'}),undefined);
+  assert.equal(event('Bash',undefined,{agent_id:'child'}),undefined);
+  assert.equal(event('Bash',undefined,{session_id:'other'}),undefined);
+  assert.match(event(),/sidekick|delegate/i);
+  for(let i=0;i<19;i++) assert.equal(event(),undefined);
+  event('mcp__free-sidekick__delegate','');
+  for(let i=0;i<5;i++) assert.equal(event('Bash','ok'),undefined);
+  assert.match(event('Bash','a'.repeat(40000)),/sidekick|delegate/i);
+});
