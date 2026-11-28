@@ -5,13 +5,12 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
-import {discoverOpenRouter} from './discovery.mjs';
+import {discoverOpenRouter,openRouterFreeModelId as freeModelId} from './discovery.mjs';
 import {runCodexWorker} from './bin/codex-account.mjs';
 import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
 import {inspectLocalModel, ollamaBase} from './ollama.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
-const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 const activeRoutes = new Map();
 // Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
 // minimum wait and is honored in full; `free-sidekick reset <route>` clears it early.

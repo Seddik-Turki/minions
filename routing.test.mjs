@@ -64,6 +64,26 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.equal((await worker.delegate(automatic)).served.model,model);
   assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
 });
+test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID candidates',async t=>{
+  const {openRouterFreeModelId}=await import('./discovery.mjs');
+  const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+  delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+  t.after(()=>{if(original!==undefined) process.env.SIDEKICK_OPENROUTER_FREE_KEY=original;});
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('unexpected request');});
+  const ids=['lab/new-model:free','lab/no-suffix','lab/x:free:extra','bad id/y:free'];
+  assert.deepEqual(ids.filter(id=>openRouterFreeModelId.test(id)),['lab/new-model:free']);
+  for(const id of ids) {
+    const pin=()=>delegate({task:'Read the marker',terminalOutput:'sample',onlyRoute:id,nativeFallback:false});
+    if(openRouterFreeModelId.test(id)) {
+      // Selectable by exact ID: without a key it is refused before any lookup.
+      const result=await pin();
+      assert.equal(result.status,'unavailable',id);
+      assert.match(result.reason,/SIDEKICK_OPENROUTER_FREE_KEY/,id);
+    } else await assert.rejects(pin(),/Unknown onlyRoute ID/,id);
+  }
+  assert.equal(requests,0);
+});
 test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
   const pricing={prompt:'0',completion:'0'};
   const base={pricing,supported_parameters:['tools']};

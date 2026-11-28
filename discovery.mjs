@@ -20,10 +20,13 @@ async function metadata(url,signal) {
   return (await response.json()).data;
 }
 
+// An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
+// selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
+export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 export async function discoverOpenRouter(onlyModel,signal) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
-  const candidates=inventory.filter(m=>(onlyModel===undefined || m.id===onlyModel) && typeof m.id==='string' && /^[\w.-]+\/[\w.-]+:free$/.test(m.id) &&
+  const candidates=inventory.filter(m=>(onlyModel===undefined || m.id===onlyModel) && typeof m.id==='string' && openRouterFreeModelId.test(m.id) &&
     m.supported_parameters?.includes('tools') && freeInference(m.pricing));
   const models=[],lookupErrors=[];
   async function inspect(model) {
@@ -57,7 +60,7 @@ function describeAccess(entry) {
   } else if(entry.provider==='lmstudio') {
     access='local_runtime';
     accessSource='https://lmstudio.ai/docs/developer/core/server';
-  } else if(entry.provider==='openrouter' && entry.model.endsWith(':free')) {
+  } else if(entry.provider==='openrouter' && openRouterFreeModelId.test(entry.model)) {
     access='free_variant';
     accessSource='https://openrouter.ai/docs/api_reference/limits';
   }
@@ -204,7 +207,13 @@ export async function providerDossier(id,{offline=false}={}) {
   let inventory=null,catalogError=null;
   try { inventory=await providerInventory({offline}); } catch(error) { catalogError=error.message; }
   const rows=inventory?inventory.report.models.filter(m=>m.provider===id):[];
-  const routedModels=new Set(selectable.map(r=>r.model));
+  const routeFor=new Map(selectable.map(r=>[r.model,r.id]));
+  // OpenRouter only: an exact publisher/model:free ID without a named route can still be pinned by that ID.
+  // The worker selects it only after OpenRouter's live catalog confirms tools and $0 prices; listing here verifies nothing.
+  const exactIdCandidate=m=>id==='openrouter' && !routeFor.has(m.model) && openRouterFreeModelId.test(m.model);
+  const selection=m=>routeFor.has(m.model)?{selection:'named_route',usableId:routeFor.get(m.model)}
+    :exactIdCandidate(m)?{selection:'exact_id_candidate',usableId:m.model}:{selection:'none',usableId:null};
+  const exactCandidates=rows.filter(exactIdCandidate).length;
   const catalog=inventory?{
     available:true,source:inventory.report.source,observedAt:inventory.report.observedAt,stale:inventory.stale,
     listed:rows.length>0,candidates:rows.length,
@@ -213,7 +222,7 @@ export async function providerDossier(id,{offline=false}={}) {
     docs:rows.find(m=>m.docs)?.docs??null,
     byAccess:rows.length?accessCounts(rows):null,
     models:rows.slice(0,dossierModelLimit).map(m=>({model:m.model,access:m.access,accessSource:m.accessSource,
-      contextLength:m.contextLength??null,inputModalities:m.inputModalities??[],hasRoute:routedModels.has(m.model)})),
+      contextLength:m.contextLength??null,inputModalities:m.inputModalities??[],hasRoute:routeFor.has(m.model),...selection(m)})),
     omittedModels:Math.max(0,rows.length-dossierModelLimit)
   }:{available:false,reason:offline?'No saved catalog snapshot; offline, so no request was made.':'Public catalog unavailable: '+catalogError};
   const supported=Boolean(curated || selectable.length);
@@ -232,7 +241,8 @@ export async function providerDossier(id,{offline=false}={}) {
     if(!curated) research.push('Routes name this platform but no curated provider entry exists; record its signup and terms.');
     else if(curated.trainsOnData===null) research.push('Data-use and training terms are not recorded; check the provider\'s terms.');
     if(!selectable.length) research.push('Curated provider without a selectable route.');
-    const unrouted=rows.filter(m=>!routedModels.has(m.model)).length;
+    if(exactCandidates) research.push(exactCandidates+' exact :free ID'+(exactCandidates===1?' is':'s are')+' selectable by exact ID without a new route, subject to the live checks in exactIdSelection; confirm data-use terms before relying on one.');
+    const unrouted=rows.filter(m=>!routeFor.has(m.model) && !exactIdCandidate(m)).length;
     if(unrouted) research.push(unrouted+' catalog-listed $0 model'+(unrouted===1?'':'s')+' without a route; evaluate before adding any.');
   }
   return {id,status,
@@ -246,6 +256,16 @@ export async function providerDossier(id,{offline=false}={}) {
       runnable:'not_checked',
       howToCheck:selectable.length?'After the user enables the provider: free-sidekick probe '+selectable[0].id:null
     },
+    // How a listed exact :free ID becomes usable. A dynamic candidate, not a named route and not verified access.
+    ...(id==='openrouter'?{exactIdSelection:{
+      candidates:inventory?exactCandidates:null,
+      how:'Pass the usableId of an exact_id_candidate model as onlyRoute in delegate.',
+      conditions:['An OpenRouter key is configured (free-sidekick keys set openrouter, or keys login openrouter).',
+        'At delegation, OpenRouter\'s live catalog must still list the exact ID with tool support and $0 prices, and at least one endpoint must serve it free with tools.',
+        'A pinned exact ID gets no failover to other workers and no native fallback.',
+        'It must also meet the task\'s needs: confidential work requires a provider documented not to train on inputs, and required capabilities (for example vision for images) must be listed and not noted as unsupported.'],
+      verified:false,
+      note:'Candidates come from the public models.dev listing; inspection made no OpenRouter request and ran no inference.'}}:{}),
     researchNeeded:research,
     activation:'none',
     userActionToEnable:curated?enableStep(curated):null,

@@ -1178,7 +1178,10 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.ok(groq.routes.some(r=>r.id==='groq' && r.model==='openai/gpt-oss-120b'));
   assert.ok(groq.routes.every(r=>Object.keys(r).join()==='id,model,transport,tier,capabilities,source'));
   assert.deepEqual(groq.catalog.models.find(m=>m.model==='openai/gpt-oss-120b'),
-    {model:'openai/gpt-oss-120b',access:'unverified',accessSource:null,contextLength:131072,inputModalities:['text'],hasRoute:true});
+    {model:'openai/gpt-oss-120b',access:'unverified',accessSource:null,contextLength:131072,inputModalities:['text'],hasRoute:true,
+      selection:'named_route',usableId:'groq'});
+  // Exact-ID selection is OpenRouter's alone: an unrouted Groq model is not selectable, and there is no exactIdSelection.
+  assert.deepEqual([groq.catalog.models.find(m=>m.model==='lab/unrouted-mini').selection,groq.exactIdSelection],['none',undefined]);
   assert.equal(groq.catalog.stale,false);
   assert.deepEqual([groq.verification.catalogListing,groq.verification.runnable],['listed','not_checked']);
   assert.match(groq.researchNeeded.join(' '),/1 catalog-listed \$0 model without a route/);
@@ -1216,6 +1219,59 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.equal(await requests(),1);
   await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
   await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
+});
+test('the OpenRouter dossier shows exact :free IDs as dynamic exact-ID candidates, apart from named routes and verified access',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-openrouter-dossier-');
+  const netLog=path.join(home,'network.log');
+  const model=id=>({id,tool_call:true,cost:{input:0,output:0}});
+  // A synthetic models.dev catalog. A different provider lists an exact-looking ID too.
+  const catalog={
+    openrouter:{id:'openrouter',doc:'https://openrouter.ai/docs',models:Object.fromEntries(
+      ['recursive/flint-v1.0:free','lab/new-model:free','lab/no-suffix','lab/x:free:extra','bad id/y:free'].map(id=>[id,model(id)]))},
+    otherhub:{id:'otherhub',models:{a:model('lab/new-model:free')}}};
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+      if(String(url)==='https://models.dev/api.json') return Response.json(${JSON.stringify(catalog)});
+      throw Error('unexpected request '+url);};`);
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_ENV_FILE:path.join(home,'empty.env'),
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY']) delete childEnv[key];
+  const inspect=(...args)=>JSON.parse(execFileSync(process.execPath,[bin,'providers','inspect',...args],{env:childEnv,encoding:'utf8'}));
+  const urls=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+
+  const or=inspect('openrouter');
+  const row=id=>or.catalog.models.find(m=>m.model===id);
+  // Named route: its route ID is the usable ID.
+  assert.deepEqual([row('recursive/flint-v1.0:free').selection,row('recursive/flint-v1.0:free').usableId],['named_route','flint']);
+  // Exact :free ID without a route: usable by that exact ID, as a dynamic candidate, not a route.
+  assert.deepEqual([row('lab/new-model:free').selection,row('lab/new-model:free').usableId,row('lab/new-model:free').hasRoute],
+    ['exact_id_candidate','lab/new-model:free',false]);
+  assert.ok(!or.routes.some(r=>r.id==='lab/new-model:free' || r.model==='lab/new-model:free'),'not presented as a named route');
+  // IDs that are not exact free variants stay unselectable.
+  for(const id of ['lab/no-suffix','lab/x:free:extra','bad id/y:free']) assert.deepEqual([row(id).selection,row(id).usableId,row(id).access],['none',null,'unverified'],id);
+  assert.equal(row('lab/new-model:free').access,'free_variant');
+  // The selection terms are conditional and unverified.
+  assert.equal(or.exactIdSelection.candidates,1);
+  assert.equal(or.exactIdSelection.verified,false);
+  assert.match(or.exactIdSelection.how,/onlyRoute/);
+  assert.match(or.exactIdSelection.conditions.join(' '),/OpenRouter key.*live catalog.*tool support.*\$0.*no failover.*no native fallback/s);
+  assert.deepEqual([or.verification.runnable,or.activation],['not_checked','none']);
+  // Research points at exact-ID selection, never at a new curated adapter, and still counts the unselectable rows.
+  const research=or.researchNeeded.join(' ');
+  assert.match(research,/1 exact :free ID is selectable by exact ID without a new route/);
+  assert.match(research,/3 catalog-listed \$0 models without a route/);
+  assert.doesNotMatch(research,/curated provider and route entry/);
+
+  // Other providers never get exact-ID selection, even for an ID of the same form.
+  const other=inspect('otherhub');
+  assert.equal(other.status,'catalog_only');
+  assert.deepEqual([other.catalog.models[0].selection,other.catalog.models[0].usableId,other.exactIdSelection],['none',null,undefined]);
+
+  // Offline, the same answer comes from the saved snapshot.
+  assert.deepEqual(inspect('openrouter','--offline').exactIdSelection.candidates,1);
+  // Only the public models.dev catalog was read, once; no OpenRouter request and no inference.
+  assert.deepEqual(await urls(),['https://models.dev/api.json']);
 });
 test('MCP providers/changes reads the last saved comparison from disk, telling no snapshot and unknown apart from zero',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-mcp-changes-');
