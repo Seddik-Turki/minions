@@ -1005,7 +1005,15 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       }
       receipt.error=e.message;
       receipt.reason=e.reason || (e.name==='TimeoutError'?'timeout':'worker_error');
-      if(receipt.reason==='rate_limited') limitedProviders.add(r.platform);
+      if(receipt.reason==='rate_limited') {
+        limitedProviders.add(r.platform);
+        if(r.platform==='opencode' && !e.cooldown) {
+          const now=Date.now();
+          const deadline=retryDeadline(e.retryAfter,now);
+          e.cooldown=deadline ?? now+60000;
+          e.cooldownBasis=deadline?'retry-after':'provider-recheck';
+        }
+      }
       if(e.cooldown) {
         localCooldowns.set(r.id,Math.max(e.cooldown,localCooldowns.get(r.id)||0));
         Object.assign(receipt,{cooldown:e.cooldown,cooldownBasis:e.cooldownBasis});

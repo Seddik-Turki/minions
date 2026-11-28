@@ -46,7 +46,13 @@ function openCodeFailure(event) {
     else if (/no[ _-]?route|model.{0,70}(?:not[ _-]?found|unavailable|not available|does not exist)/i.test(diagnostic))
       reason = 'model_unavailable';
   }
-  return Object.assign(Error('OpenCode: ' + message.slice(0, 200)), {reason});
+  const error = Object.assign(Error('OpenCode: ' + message.slice(0, 200)), {reason});
+  if (reason === 'rate_limited') {
+    const headers = event.data?.responseHeaders ?? event.responseHeaders ?? {};
+    const header = Object.entries(headers).find(([name]) => name.toLowerCase() === 'retry-after');
+    if (typeof header?.[1] === 'string') error.retryAfter = header[1].trim();
+  }
+  return error;
 }
 
 function killTree(child) {

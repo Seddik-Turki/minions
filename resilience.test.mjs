@@ -330,6 +330,46 @@ test('OpenCode classifies provider error events by status and diagnostic fields'
       error => error.reason === reason && error.message.includes(event.data?.message ?? event.message));
   }
 });
+test('an OpenCode quota response cools only that route across jobs', async t => {
+  const bin = path.join(root, 'limited-opencode.mjs');
+  const marker = path.join(root, 'limited-opencode-runs');
+  await writeFile(bin, "import {appendFileSync} from 'node:fs'; appendFileSync("+JSON.stringify(marker)+",'run');"+
+    "console.log(JSON.stringify({type:'error',error:{data:{statusCode:429,responseHeaders:{'Retry-After':'120'}}}}));");
+  const previous = process.env.SIDEKICK_OPENCODE_BIN;
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.SIDEKICK_OPENCODE_BIN;
+    else process.env.SIDEKICK_OPENCODE_BIN = previous;
+    process.env.SIDEKICK_OPENCODE_CLI = '0';
+  });
+  const worker = await freshWorker('opencode-quota');
+  const task = {task:'Find the error', files:['build.log']};
+  const start = Date.now();
+  const first = await worker.delegate({...task, onlyRoute:'oc-deepseek'});
+  const attempt = first.attempts[0];
+  assert.equal(attempt.reason,'rate_limited');
+  assert.equal(attempt.cooldownBasis,'retry-after');
+  assert.ok(attempt.cooldown >= start+120000 && attempt.cooldown <= Date.now()+120000);
+  const again = await worker.delegate({...task, onlyRoute:'oc-deepseek'});
+  assert.equal(again.reasonCode,'retry_after_reset');
+  assert.equal(again.attempts[0].error,'cooldown');
+  assert.equal(again.retryAt,first.retryAt);
+  const restarted = await freshWorker('opencode-quota');
+  const persisted = await restarted.delegate({...task, onlyRoute:'oc-deepseek'});
+  assert.equal(persisted.attempts[0].error,'cooldown');
+  assert.equal(persisted.retryAt,first.retryAt);
+  withFetch(t, async (url,opts) => goodReply(JSON.parse(opts.body)));
+  const other = await worker.delegate({...task, prefer:'groq'});
+  assert.equal(other.served.provider,'groq');
+  assert.equal(await (await import('node:fs/promises')).readFile(marker,'utf8'),'run');
+  await writeFile(bin,"console.log(JSON.stringify({type:'error',error:{data:{statusCode:429}}}));");
+  const beforeRecheck = Date.now();
+  const noHeader = await restarted.delegate({...task, onlyRoute:'oc-nemotron'});
+  const recheck = noHeader.attempts[0];
+  assert.equal(recheck.cooldownBasis,'provider-recheck');
+  assert.ok(recheck.cooldown >= beforeRecheck+60000 && recheck.cooldown <= Date.now()+60000);
+});
 test('replayed tool-call messages carry string content, and tool_choice is omitted where unsupported', async t => {
   const worker = await freshWorker('message-shape');
   process.env.SIDEKICK_COHERE_FREE_KEY = 'synthetic-cohere';
