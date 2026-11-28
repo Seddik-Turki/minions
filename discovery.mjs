@@ -275,6 +275,28 @@ function enableStep(p) {
   if(p.keyEnv) return 'free-sidekick keys set '+p.id+(p.accountEnv?' --account <id>':'');
   return null;
 }
+// Saved public research for providers Minions does not support. Static facts with the date they were read: an
+// inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
+const savedResearch={
+  zenmux:{
+    checkedAt:'2026-11-28',
+    model:'z-ai/glm-4.6v-flash-free',
+    findings:[
+      {claim:'The model page advertises the model as free and rate-limited, with native function calling.',
+        source:'https://zenmux.ai/z-ai/glm-4.6v-flash-free'},
+      {claim:'Rate limits can trigger fallback to other models. A request-level fallback setting takes precedence over the console default. When both are unset, a failed request returns an error.',
+        source:'https://zenmux.ai/docs/guide/advanced/fallback'},
+      {claim:'The Free Builder subscription covers Studio Chat only. API access via a pay-as-you-go key has separate eligibility.',
+        source:'https://zenmux.ai/docs/guide/subscription.html'},
+      {claim:'The API rejects overdue accounts even on free tiers. Some models also require a positive balance.',
+        source:'https://zenmux.ai/docs/guide/advanced/error-codes.html'},
+      {claim:'Costs are documented per provider, and per-request activity cost can be inspected.',
+        source:'https://docs.zenmux.ai/about/pricing-and-cost.html'}
+    ],
+    unknown:['Eligibility of a zero-balance pay-as-you-go key for this exact model','Actual quotas on a given key','Observed tool execution through Minions','The account\'s current fallback settings'],
+    caution:'Recheck the dated sources before a probe. A configured fallback could move work to a paid model.'
+  }
+};
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const curated=curatedProvider(id);
@@ -354,9 +376,11 @@ export async function providerDossier(id,{offline=false}={}) {
         'Account or key type eligible for free access and any restrictions on production use',
         'Rate and period limits, reset policy, and what happens when quota is exhausted',
         'Exact model ID, tool calling support, and compatible API endpoint',
-        'Retention and training terms for prompts and tool results'
+        'Retention and training terms for prompts and tool results',
+        'Request-level and account-wide fallback models: whether a failed or exhausted quota silently switches to another, possibly paid, model, and which setting takes precedence'
       ],
-      record: 'For each finding, cite the provider page and date checked. Mark unanswered questions unknown.'
+      record: 'For each finding, cite the provider page and date checked. Mark unanswered questions unknown.',
+      ...(Object.hasOwn(savedResearch,id)?{publicResearch:savedResearch[id]}:{})
     }}),
     researchNeeded:research,
     activation:'none',
