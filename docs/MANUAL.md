@@ -140,11 +140,11 @@ Five or more qualifying results totaling 40,000 bytes trigger one advisory. The 
 
 ### Optional Claude Code output capture
 
-To keep large Bash output out of the parent model's context, add this command hook to the same `hooks.PostToolUse` array. Set the absolute script path for your checkout or installed package.
+To keep large Bash or PowerShell output out of the parent model's context, add this command hook to the same `hooks.PostToolUse` array. Set the absolute script path for your checkout or installed package.
 
 ```json
 {
-  "matcher": "^Bash$",
+  "matcher": "^(Bash|PowerShell)$",
   "hooks": [
     {"type": "command", "command": "node \"/absolute/path/to/free-sidekick/bin/capture-output.mjs\""}
   ]
