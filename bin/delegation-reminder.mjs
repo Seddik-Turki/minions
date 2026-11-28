@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url';
 
 const MIN_CALLS = 5;
 const MIN_BYTES = 40000;
+const LONG_SESSION_CALLS = 30;
 const COOLDOWN_CALLS = 20;
 const SEEN_LIMIT = 64;
 const MAX_INPUT_BYTES = 64 * 1024 * 1024;
@@ -83,6 +84,10 @@ async function saveState(file, state) {
 }
 
 export function advisory(calls, bytes) {
+  if (bytes < MIN_BYTES) {
+    return 'free-sidekick advisory: ' + calls + ' shell/read results since the last reminder or delegation. ' +
+      'If the investigation has an independent question, consider asking a sidekick to check it and cite the evidence.';
+  }
   return 'free-sidekick advisory: about ' + Math.round(bytes / 1024) + ' KiB produced by shell/read tools across ' + calls +
     ' recent results. For the next large log or test run, consider ' +
     'saving output locally and asking a sidekick to find and cite the relevant lines.';
@@ -96,7 +101,7 @@ export function step(state, {delegation, bytes, id}) {
   next.calls += 1;
   next.bytes = Math.min(next.bytes + bytes, Number.MAX_SAFE_INTEGER);
   if (next.cooldown > 0) { next.cooldown -= 1; return {state: next, remind: false}; }
-  if (next.calls >= MIN_CALLS && next.bytes >= MIN_BYTES) {
+  if (next.calls >= LONG_SESSION_CALLS || (next.calls >= MIN_CALLS && next.bytes >= MIN_BYTES)) {
     return {state: {...next, calls: 0, bytes: 0, cooldown: COOLDOWN_CALLS}, remind: true, calls: next.calls, bytes: next.bytes};
   }
   return {state: next, remind: false};

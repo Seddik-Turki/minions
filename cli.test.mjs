@@ -1920,6 +1920,27 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
 
+test('long investigation reminder counts small results and restarts on delegation', async () => {
+  const {step, advisory} = await import('./bin/delegation-reminder.mjs');
+  let state = {calls: 0, bytes: 0, cooldown: 0, seen: []};
+  function advance(delegation = false) {
+    const result = step(state, {delegation, bytes: 100});
+    state = result.state;
+    return result;
+  }
+  function quiet(count) {
+    for (let i = 0; i < count; i++) assert.equal(advance().remind, false);
+  }
+  quiet(29);
+  assert.equal(advance(true).remind, false);
+  quiet(29);
+  const result = advance();
+  assert.equal(result.remind, true);
+  assert.ok(advisory(result.calls, result.bytes).includes('30 shell/read results'));
+  quiet(29);
+  assert.equal(advance().remind, true);
+});
+
 test('Claude reminder counts only independent qualifying results and resets after delegation', async t => {
   const {dir:home}=await ownedTempDir(t,'minions-reminder-');
   const script=fileURLToPath(new URL('./bin/delegation-reminder.mjs',import.meta.url));
