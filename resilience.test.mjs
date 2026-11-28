@@ -481,3 +481,40 @@ test('a pinned OpenCode route explains an explicit opt-out separately from a mis
   assert.match(missing.reason, /OpenCode CLI not found\. Install it, or set SIDEKICK_OPENCODE_BIN to its path, to use route oc-nemotron/);
   assert.doesNotMatch(missing.reason, /SIDEKICK_OPENCODE_CLI=0/);
 });
+test('a follow-up on an exactly pinned hosted route stays on that route when the provider fails', async t => {
+  const worker = await freshWorker('pinned-follow-up');
+  const {createJobs} = await import('./jobs.mjs');
+  const jobs = createJobs(worker.delegate);
+  const hosts = [];
+  let groqDown = false;
+  withFetch(t, async (url, options) => {
+    const host = new URL(url).hostname;
+    hosts.push(host);
+    if (host === 'api.groq.com' && groqDown) return new Response('{"error":{"code":"rate_limit_exceeded"}}', {status: 429});
+    return goodReply(JSON.parse(options.body));
+  });
+  const first = await jobs.delegate({task: 'Find the error', files: ['build.log'], onlyRoute: 'groq', compact: false});
+  assert.equal(first.status, 'completed');
+  assert.equal(first.served.provider, 'groq');
+  assert.ok(hosts.length > 0 && hosts.every(h => h === 'api.groq.com'));
+
+  // The provider fails on the follow-up; another configured route (NVIDIA) would answer, but must not be used.
+  groqDown = true;
+  hosts.length = 0;
+  const question = {delegationId: first.delegationId, afterTurn: first.turn, task: 'Which line has the error?'};
+  const handle = jobs.follow_up(question);
+  const second = await jobs.wait({...handle, compact: false});
+  assert.equal(second.turn, 2);
+  assert.equal(second.status, 'unavailable');
+  assert.equal(second.onlyRoute, 'groq');
+  assert.ok(second.attempts.length > 0 && second.attempts.every(a => a.platform === 'groq' || a.route === 'groq'));
+  assert.ok(second.attempts.some(a => a.reason === 'rate_limited'));
+  assert.ok(hosts.every(h => h === 'api.groq.com'), hosts.join(', '));
+
+  // A lost-response replay returns the retained turn without another provider request.
+  const requests = hosts.length;
+  assert.deepEqual(jobs.follow_up(question).turn, 2);
+  assert.equal(hosts.length, requests);
+  // The constraint cannot be dropped or changed on a later turn.
+  assert.throws(() => jobs.follow_up({...question, afterTurn: 2, onlyRoute: 'nemotron'}), /Start a new delegation/);
+});
