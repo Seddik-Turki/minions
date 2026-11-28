@@ -1740,6 +1740,43 @@ test('doctor shows a paid-usage OpenCode block as not ready, with its reason and
     assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('doctor shows the last observed quota windows from local history, omitting unknown remaining counts',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-doctor-quota-');
+  const netLog=path.join(home,'network.log');
+  await writeFile(path.join(home,'offline.mjs'),
+    "import {appendFileSync} from 'node:fs';globalThis.fetch=async url=>{appendFileSync("+JSON.stringify(netLog)+",String(url)+'\\n');throw Error('offline');};");
+  const memory=path.join(home,'observations.ndjson');
+  const base={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OVH_ANONYMOUS:'0',SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_MEMORY:memory,
+    SIDEKICK_GROQ_FREE_KEY:'synthetic-groq',NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
+  const {spawnSync}=await import('node:child_process');
+  const doctor=()=>spawnSync(process.execPath,[bin,'doctor','--workspace',home],{cwd:home,env:base,encoding:'utf8',timeout:20000}).stdout;
+  const groq=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq');
+  const rowOf=out=>out.split('\n').find(l=>l.includes(' groq '))??'';
+  const observed='2026-11-27T12:00:00.000Z', passed='2026-11-27T23:59:00.000Z', future='2099-01-01T00:00:00.000Z';
+  const save=rateLimits=>writeFile(memory,JSON.stringify({time:observed,route:groq.profile,model:groq.model,platform:'groq',
+    taskKind:'terminal',requests:1,elapsedMs:400,rateLimits:{observedAt:observed,...rateLimits}})+'\n');
+
+  await save({requestsPerDay:{limit:1000,remaining:0,resetAt:passed},tokensPerMinute:{limit:6000,remaining:42}});
+  assert.match(rowOf(doctor()),new RegExp('quota observed '+observed.replace(/\./g,'\\.')+
+    ': 0 requests/day \\(reset passed\\), 42 tokens/min \\(reset time unknown\\)'));
+
+  // A window without a remaining count is left out; a future reset is printed as such.
+  await save({requestsPerDay:{limit:1000,resetAt:future},tokensPerMinute:{remaining:7,resetAt:future}});
+  const partial=rowOf(doctor());
+  assert.match(partial,new RegExp('quota observed [^:]+:\\d{2}:\\d{2}\\.\\d{3}Z: 7 tokens/min \\(resets '+future.replace(/\./g,'\\.')+'\\)'));
+  assert.doesNotMatch(partial,/requests\/day/);
+
+  // Remaining counts that are not nonnegative integers are never shown.
+  await save({requestsPerDay:{remaining:-1},tokensPerMinute:{remaining:1.5}});
+  assert.doesNotMatch(rowOf(doctor()),/quota observed/);
+  await save({requestsPerDay:{remaining:'5'}});
+  assert.doesNotMatch(rowOf(doctor()),/quota observed/);
+
+  const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+  assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
+});
 test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
   try {
