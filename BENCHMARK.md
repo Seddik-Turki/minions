@@ -357,3 +357,18 @@ In a fresh Claude Code 2.1.332 session, Sonnet 5.5 ran `cat request-trace.txt` o
 | Parent tool-result text, including the receipt and follow-up tool result | 2,027 bytes |
 
 An independent session given a previously saved capture path reached the same scored answer with the same worker route. Its worker took 5.56 s and reported 12,958 input tokens, 296 output tokens and $0 cost. We verified all six source excerpts it supplied. Both worker verdicts were recorded as accepted. Claude used the subscription for the parent sessions. The delegation prompts differed from the capture-on/off prompts above, so these runs demonstrate that the handoff works and leave the comparative cost and quality question open.
+
+#### When Claude chooses local search, 2026-11-28
+
+We gave Claude Code 2.1.332 with Sonnet 5.5 two synthetic cross-log investigations. Each task ran in fresh direct and Minions-installed sessions with identical input files and the same user prompt. The installed arm used the project installer, the free-sidekick skill, a connected MCP server and the FreeOnly fallback policy. The prompts gave no delegation instructions. We ran each arm once.
+
+| Task | Direct parent tool-result bytes | Installed parent tool-result bytes | Installed worker calls |
+|---|---:|---:|---:|
+| Diagnose a named tenant across 1,200 gateway lines and 1,600 worker lines | 477 | 455 | 0 |
+| Identify a failure confined to one tenant across two 240-line logs | 21,829 | 21,632 | 0 |
+
+For the named tenant, both sessions identified the expired lease in the east pool. Both matched the two failed requests and cited all four lines correctly. Grep handled the lookup cheaply.
+
+For the aggregate task, an independent full join by request ID found 20 Venus requests with `quota_exceeded`. Each other cause appeared for three tenants. Both parents reported the correct cause, tenant, count and a verified example from both files. Both disclosed that they spot-checked request IDs. The headless harness denied shell commands requiring approval in both aggregate runs, and both parents then read the logs. The capture and reminder hooks were off. These figures measure recorded tool-result text. They do not measure billing or a delegation rate across projects.
+
+At Claude Code's suggestion, we repeated the aggregate prompt in a fresh session with explicit instructions to delegate and verify. This run finished after 335 seconds without a verified answer. The parent initially pinned an unrequested route. Two delegations returned unavailable, a follow-up lacked headless tool approval, and one ERNIE response contained only a textual tool invocation despite its completed status. The parent correctly rejected that response. We recorded it as incorrect and added a replay regression: Minions now requests a plain final answer for this ERNIE response shape and rejects repeated markup. The control used the pre-fix worker. This run provides no evidence for forcing delegation on this task.
