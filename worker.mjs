@@ -898,8 +898,15 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const configured=await catalog(routeList);
   const selected=onlyRoute?configured.find(r=>r.id===onlyRoute):null;
   if(selected && !selected.enabled) {
-    const reason=selected.transport==='direct'?`Set the free-provider key for ${selected.platform} to enable route ${onlyRoute}.`:
-      `Configure and verify the FreeLLMAPI profile ${selected.profile} to enable route ${onlyRoute}.`;
+    const endpoint=endpoints[selected.platform];
+    let reason;
+    if(selected.transport==='cli' && selected.platform==='opencode')
+      reason='Install the OpenCode CLI and ensure SIDEKICK_OPENCODE_CLI is enabled to use route '+onlyRoute+'.';
+    else if(selected.transport==='direct' && endpoint?.optInEnv)
+      reason='Set '+endpoint.optInEnv+'=1 to opt in to keyless route '+onlyRoute+'.';
+    else if(selected.transport==='direct')
+      reason='Set the free-provider key for '+selected.platform+' to enable route '+onlyRoute+'.';
+    else reason='Configure and verify the FreeLLMAPI profile '+selected.profile+' to enable route '+onlyRoute+'.';
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason,attempts};
   }
   const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)) &&
