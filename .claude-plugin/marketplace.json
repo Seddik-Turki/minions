@@ -1,6 +1,6 @@
 {
   "name": "free-sidekick",
-  "description": "Free Sidekick: zero-cost subagents for Claude Code and Codex.",
+  "description": "Free workers for Claude Code and Codex.",
   "owner": {
     "name": "Minions (Side-Kicks)"
   },
@@ -8,7 +8,7 @@
     {
       "name": "free-sidekick",
       "source": "./",
-      "description": "Zero-cost subagents for Claude Code: free open models read your logs, terminal output, large files and screenshots.",
+      "description": "Delegate logs, terminal output, source files and screenshots to free workers from Claude Code.",
       "category": "productivity"
     }
   ]

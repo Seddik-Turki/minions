@@ -151,7 +151,7 @@ async function respond(msg){
     case 'tools/list':{
       if(lean){
         const roster=await modelRoster({compact:true});
-        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Free subagent: a free open model reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Free subagent: a worker on a free route reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
       } else {
         const roster=await modelRoster();
         result={tools:tools.map(tool=>['delegate','spawn'].includes(tool.name)?{...tool,description:tool.description+' '+roster}:tool)};
