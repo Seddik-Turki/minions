@@ -114,3 +114,37 @@ test('a reminder state failure leaves the capture receipt intact', async t => {
   const saved = /minions-captures\/\S+\.stdout/.exec(hook.updatedToolOutput.stdout)[0];
   assert.equal(await readFile(path.join(workspace, saved), 'utf8'), stdout);
 });
+
+test('a native PowerShell result is captured with exact Unicode multiline stdout and stderr kept inline', async t => {
+  const workspace = await tempDir(t, 'minions-combined-ws-');
+  const state = await tempDir(t, 'minions-combined-state-');
+  const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: state};
+
+  // CRLF line endings, multi-byte characters (accented Latin, CJK, emoji) and a trailing line without a newline.
+  const row = i => 'Ligne ' + i + ' — café ✓ 東京 🚀 état=OK\r\n';
+  const stdout = Array.from({length: 600}, (_, i) => row(i + 1)).join('') + 'Fin: été 💾';
+  const stderr = 'AVERTISSEMENT : délai dépassé — nouvel essai ⚠\r\n';
+  assert.ok(Buffer.byteLength(stdout, 'utf8') > 16 * 1024, 'fixture is above the capture threshold');
+
+  const event = bashEvent('session-powershell', workspace, stdout, stderr);
+  event.tool_name = 'PowerShell';
+  event.tool_input = {command: 'Get-Content sample.log'};
+
+  const {code, output, stderr: hookStderr} = await runHook(event, env);
+  assert.equal(code, 0, hookStderr);
+  const hook = specific(output);
+  assert.equal(hook.hookEventName, 'PostToolUse');
+  assert.ok(hook.updatedToolOutput, 'PowerShell output is replaced');
+  const receipt = hook.updatedToolOutput.stdout;
+  assert.match(receipt, /minions-captures\/\S+\.stdout/);
+  assert.ok(receipt.length < 2048, 'receipt stays compact');
+  assert.ok(!receipt.includes('Ligne 300'), 'raw output is not echoed into the receipt');
+  assert.equal(hook.updatedToolOutput.stderr, stderr, 'small Unicode stderr is preserved exactly');
+  assert.equal(hook.updatedToolOutput.interrupted, false);
+  assert.equal(hook.updatedToolOutput.isImage, false);
+  assert.equal(hook.additionalContext, undefined);
+
+  const saved = /minions-captures\/\S+\.stdout/.exec(receipt)[0];
+  const recovered = await readFile(path.join(workspace, saved));
+  assert.ok(recovered.equals(Buffer.from(stdout, 'utf8')), 'recovered stdout is byte-exact, including CRLF and multi-byte characters');
+});

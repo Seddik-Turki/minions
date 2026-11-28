@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code PostToolUse hook for Bash, installed only by an explicit opt-in. When a command's text output
+// Claude Code PostToolUse hook for Bash and PowerShell, installed only by an explicit opt-in. When a command's text output
 // totals at least 16 KiB, it saves stdout and stderr verbatim to separate files in <workspace>/minions-captures
 // and replaces the output the model sees with a bounded receipt naming those files for delegate.files.
 //
@@ -36,7 +36,7 @@ export function tail(text, limit = TAIL_BYTES) {
   return newline >= 0 && newline < cut.length - 1 ? cut.slice(newline + 1) : cut;
 }
 
-// Decide what to do with a Bash tool_response. Returns null to leave it untouched.
+// Decide what to do with a shell tool_response. Returns null to leave it untouched.
 export function plan(response) {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return null;
   if (typeof response.stdout !== 'string') return null;
@@ -101,7 +101,7 @@ export function receipt({out, err, stdoutPath, stderrPath}) {
 async function capture(event) {
   if (!event || typeof event !== 'object') return;
   if (event.hook_event_name !== 'PostToolUse') return;
-  if (event.tool_name !== 'Bash' || event.agent_id || event.agent_type) return;
+  if (!['Bash', 'PowerShell'].includes(event.tool_name) || event.agent_id || event.agent_type) return;
   const decided = plan(event.tool_response);
   if (!decided) return;
 
