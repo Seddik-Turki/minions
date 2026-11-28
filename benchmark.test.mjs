@@ -101,3 +101,30 @@ test('fixed request trace grades the cause and supporting lines independently', 
   }
   assert.deepEqual(score({cause: 'db_pool_exhausted', lines: [8]}), {answerCorrect: false, citationsCorrect: true, passed: false});
 });
+
+test('vision controls share dimensions and encode the challenge only in image pixels', async () => {
+  const {visionPng, WIDTH, HEIGHT}=await import('./bench/vision-fixture.mjs');
+  const {inflateSync,crc32}=await import('node:zlib');
+  function raster(code) {
+    const png=visionPng(code);
+    const chunks=[];
+    let raw;
+    for(let offset=8;offset<png.length;) {
+      const size=png.readUInt32BE(offset);
+      const type=png.toString('ascii',offset+4,offset+8);
+      const data=png.subarray(offset+8,offset+8+size);
+      chunks.push(type);
+      assert.equal(crc32(png.subarray(offset+4,offset+8+size)),png.readUInt32BE(offset+8+size));
+      if(type==='IHDR') assert.deepEqual([data.readUInt32BE(0),data.readUInt32BE(4)],[WIDTH,HEIGHT]);
+      if(type==='IDAT') raw=inflateSync(data);
+      offset+=12+size;
+    }
+    assert.deepEqual(chunks,['IHDR','IDAT','IEND']);
+    assert.equal(raw.length,(WIDTH+1)*HEIGHT);
+    return raw;
+  }
+  const blank=raster('');
+  assert.ok(blank.every((v,i)=>v===(i%(WIDTH+1)===0?0:255)));
+  assert.notDeepEqual(raster('080808'),blank);
+  assert.notDeepEqual(raster('808080'),raster('080808'));
+});
