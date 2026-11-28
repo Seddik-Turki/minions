@@ -78,3 +78,14 @@ test('partial Codex report recovers compact receipts only for matching finished 
   assert.equal(report.results[0].inputTokens,null);
   assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:13,reportedOutputTokens:7,turnsWithIncompleteUsage:0,unmatchedCalls:1});
 });
+
+test('paired log scores use the selected ticket even if the explanation names another', async () => {
+  const {selectedTicket} = await import('./bench/paired-log-score.mjs');
+  for (const first of ['1234abcd', '`1234abcd`', '**1234abcd**']) {
+    assert.equal(selectedTicket('\n' + first + '\r\nSee <terminal>:45, then deadbeef.'), '1234abcd');
+  }
+  assert.equal(selectedTicket('deadbeef\nThe source also mentions 1234abcd.'), 'deadbeef');
+  for (const answer of ['deadbeef 1234abcd', 'Ticket list:\n1234abcd', '**1234abcd', undefined]) {
+    assert.equal(selectedTicket(answer), null);
+  }
+});
