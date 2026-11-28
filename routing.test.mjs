@@ -105,6 +105,32 @@ test('public discovery requires explicit free variants and a tool-capable zero-p
   assert.equal(visited.length,5);
   assert.deepEqual(report.lookupErrors,[{model:'example/error:free',error:'Catalog HTTP 503'}]);
 });
+test('OpenRouter requires exact tools support and zero ancillary prices at both discovery stages',async t=>{
+  const base={supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+  const id=name=>'fixture/'+name+':free';
+  const row=(name,fields)=>({...base,id:id(name),...fields});
+  const extraCost={...base.pricing,internal_reasoning:'0.000001'};
+  const catalog=[null,row('valid'),row('substring',{supported_parameters:'no_tools'}),
+    row('object',{supported_parameters:{tools:true}}),row('fee',{pricing:extraCost}),
+    row('endpoint-string'),row('endpoint-fee')];
+  const visited=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.endsWith('/models')) return Response.json({data:catalog});
+    visited.push(url);
+    const ep={...base,provider_name:'fixture'};
+    const endpoints=url.includes('endpoint-fee')?[{...ep,pricing:extraCost}]:
+      url.includes('endpoint-string')?[{...ep,supported_parameters:'tools'}]:
+      [null,{...ep,supported_parameters:{}},ep];
+    return Response.json({data:{endpoints}});
+  });
+  const report=await discoverOpenRouter();
+  assert.deepEqual(report.models.map(m=>m.model),[id('valid')]);
+  assert.deepEqual(report.models[0].providers,['fixture']);
+  assert.equal(report.catalogCandidates,3);
+  assert.equal(visited.length,3);
+  assert.deepEqual(report.lookupErrors,[]);
+});
+
 test('a malformed modality string cannot give a discovered model vision',async t=>{
   const id='example/malformed:free',pricing={prompt:'0',completion:'0'};
   const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
