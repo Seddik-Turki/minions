@@ -102,11 +102,7 @@ export function step(state, {delegation, bytes, id}) {
   return {state: next, remind: false};
 }
 
-async function main() {
-  const raw = await readStdin();
-  if (!raw) return;
-  let event;
-  try { event = JSON.parse(raw); } catch { return; }
+export async function reminderFor(event) {
   if (!event || typeof event !== 'object') return;
   if (event.hook_event_name !== 'PostToolUse') return;
   if (event.agent_id || event.agent_type) return; // a subagent's tool call, not the lead's
@@ -133,9 +129,17 @@ async function main() {
     await rmdir(lock).catch(() => {});
   }
   if (result?.remind) {
-    process.stdout.write(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse',
-      additionalContext: advisory(result.calls, result.bytes)}}) + '\n');
+    return advisory(result.calls, result.bytes);
   }
+}
+
+async function main() {
+  const raw = await readStdin();
+  if (!raw) return;
+  let event;
+  try { event = JSON.parse(raw); } catch { return; }
+  const additionalContext = await reminderFor(event);
+  if (additionalContext) console.log(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse', additionalContext}}));
 }
 
 const entry = process.argv[1] && path.resolve(process.argv[1]);
