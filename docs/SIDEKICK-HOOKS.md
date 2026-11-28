@@ -22,6 +22,8 @@ Compare identical tasks with reminders on and off. Include a short lookup, a lon
 
 The opt-in Claude Code reminder also covers prolonged investigations with small outputs. After 30 qualifying shell or read results it suggests delegating an independent question. Both triggers share the cooldown and delegation reset. A temporary Claude Code 2.1.332 session surfaced the advisory after five synthetic Bash reads and entered its 20-call cooldown. See the [configuration instructions](MANUAL.md#optional-claude-code-reminder).
 
+In two isolated Claude Code 2.1.332 sessions, we enabled the generated `remind` hook and the Read tool. We seeded one session with 28 small synthetic Read events and the other with 29, using `reminderFor` and the corresponding session IDs. Each session then read a one-word file. At result 29, Claude reported no advisory and the cooldown counter was zero. At result 30, Claude quoted the advisory suggesting an independent question and the cooldown counter was 20. The effect on delegation and token use remains unmeasured.
+
 ### Codex CLI compatibility check
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
