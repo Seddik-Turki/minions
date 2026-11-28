@@ -1363,6 +1363,8 @@ test('the OpenRouter dossier shows exact :free IDs as dynamic exact-ID candidate
   assert.match(or.exactIdSelection.how,/onlyRoute/);
   assert.match(or.exactIdSelection.conditions.join(' '),/OpenRouter key.*live catalog.*tool support.*\$0.*no failover.*no native fallback/s);
   assert.deepEqual([or.verification.runnable,or.activation],['not_checked','none']);
+  // The setup step is browser consent, not a pasted key.
+  assert.equal(or.userActionToEnable,'free-sidekick keys login openrouter');
   // Research points at exact-ID selection, never at a new curated adapter, and still counts the unselectable rows.
   const research=or.researchNeeded.join(' ');
   assert.match(research,/1 exact :free ID is selectable by exact ID without a new route/);
@@ -1375,7 +1377,9 @@ test('the OpenRouter dossier shows exact :free IDs as dynamic exact-ID candidate
   assert.deepEqual([other.catalog.models[0].selection,other.catalog.models[0].usableId,other.exactIdSelection],['none',null,undefined]);
 
   // Offline, the same answer comes from the saved snapshot.
-  assert.deepEqual(inspect('openrouter','--offline').exactIdSelection.candidates,1);
+  const offline=inspect('openrouter','--offline');
+  assert.deepEqual(offline.exactIdSelection.candidates,1);
+  assert.equal(offline.userActionToEnable,'free-sidekick keys login openrouter');
   // Only the public models.dev catalog was read, once; no OpenRouter request and no inference.
   assert.deepEqual(await urls(),['https://models.dev/api.json']);
 });
@@ -1626,6 +1630,13 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
     const doctorMissing=cli(base,'doctor');
     assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
+    // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
+    const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+    const keyLine=id=>doctorMissing.stdout.split('\n').find(l=>l.includes(providers.find(p=>p.id===id).label+':'))??'';
+    assert.match(keyLine('openrouter'),/free-sidekick keys login openrouter/);
+    assert.doesNotMatch(keyLine('openrouter'),/key found/);
+    assert.match(keyLine('groq'),/free-sidekick keys set groq/);
+    assert.doesNotMatch(keyLine('groq'),/keys login/);
 
     const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
     const doctorOff=cli(disabled,'doctor');

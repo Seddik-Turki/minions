@@ -272,7 +272,7 @@ const dossierModelLimit=25;
 function enableStep(p) {
   if(p.cli) return 'free-sidekick connect '+p.id;
   if(p.anonymous) return p.optInEnv?'Set '+p.optInEnv+'=1 to opt in (keyless).':null;
-  if(p.keyEnv) return 'free-sidekick keys set '+p.id+(p.accountEnv?' --account <id>':'');
+  if(p.keyEnv) return p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv?' --account <id>':''));
   return null;
 }
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
