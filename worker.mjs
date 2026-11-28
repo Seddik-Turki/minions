@@ -961,6 +961,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(items && docs.size) await addPublicDocuments(items,docs,signal);
   if(terminalOutput && items) items.items.set('<terminal>',terminalRecords(terminalOutput));
   const remaining=[...candidates];
+  // Routes that lost a required capability during this delegation.
+  const withdrawn=new Set();
   const limitedProviders=new Set();
   function compareRemaining(a,b) {
     // A 429 may apply to one model or a shared account. Try another
@@ -989,7 +991,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         await pause(Math.min(delay+250,waitLimit-performance.now()),signal);
         delay=earliest-Date.now();
       }
-      remaining.push(...candidates);
+      remaining.push(...candidates.filter(route=>!withdrawn.has(route.id)));
       continue;
     }
     // A sibling may have received a limit while this job was reading files or trying another route.
@@ -1003,6 +1005,14 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       break;
     }
     const currentRoute=current.find(route=>route.id===r.id) ?? r;
+    // A capability note recorded since selection (e.g. vision unsupported) applies before any input is sent.
+    const missingCapabilities=[...required].filter(c=>!currentRoute.effectiveCapabilities.includes(c));
+    if(missingCapabilities.length) {
+      const skipped={route:r.profile,model:r.model,error:'capability_mismatch',missingCapabilities};
+      attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
+      withdrawn.add(r.id);
+      continue;
+    }
     const until=currentRoute.cooldownUntil;
     if(until>Date.now()){
       const skipped={route:r.profile,model:r.model,error:'cooldown',until,...(currentRoute.cooldownBasis?{cooldownBasis:currentRoute.cooldownBasis}:{})};
