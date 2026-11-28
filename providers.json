@@ -118,6 +118,7 @@
   {
     "id": "cerebras",
     "label": "Cerebras",
+    "access": "free_trial_key",
     "url": "https://api.cerebras.ai/v1/chat/completions",
     "keyEnv": "SIDEKICK_CEREBRAS_FREE_KEY",
     "aliasEnv": [

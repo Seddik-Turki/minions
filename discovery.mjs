@@ -237,7 +237,7 @@ export async function providerDossier(id,{offline=false}={}) {
   }
   return {id,status,
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,trainsOnData:curated.trainsOnData??null,
-      access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?'free_key':null,
+      access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
       officialSources:[...new Set(selectable.map(r=>r.source).filter(Boolean))]}:null,
     routes:selectable,catalog,
     verification:{

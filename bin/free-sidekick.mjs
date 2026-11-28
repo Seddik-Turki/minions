@@ -155,7 +155,11 @@ async function setKey(id, options = {}, issuedKey) {
     if (!account || !/^[\w-]+$/.test(account)) fail(`${providerById[id].label} also needs your account ID: free-sidekick keys set ${id} --account <id>`);
     saveSetting(accountEnv, account);
   }
-  if (!issuedKey && providerById[id].signup) console.log(`Create a free key at ${providerById[id].signup}`);
+  if (!issuedKey && providerById[id].signup) {
+    const provider=providerById[id];
+    if(provider.access==='free_trial_key') console.log(provider.freeTier);
+    console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
+  }
   if (isWindows) {
     const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
     mkdirSync(path.dirname(file), {recursive: true});
@@ -554,7 +558,7 @@ async function install(options) {
 // Generated from routes.json + providers.json so the parent's guide never drifts from the router.
 function modelsMarkdown() {
   const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
-  const access = p => p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `free key \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
+  const access = p => p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
   const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
   const rows = routes.map(r => {
     const p = providerById[r.platform] ?? {label: r.platform};
