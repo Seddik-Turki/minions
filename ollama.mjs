@@ -1,6 +1,12 @@
 // Only the loopback Ollama service may receive local worker evidence.
 export const ollamaBase = 'http://127.0.0.1:11434';
 
+export async function readOllamaInventory(response) {
+  const inventory = await response.json().catch(()=>null);
+  if (!Array.isArray(inventory?.models)) throw Error('Ollama returned an unreadable model list.');
+  return inventory.models.filter(entry=>typeof entry?.name==='string');
+}
+
 export async function inspectLocalModel(model, signal) {
   if (typeof model !== 'string' || !/^[\w./-]+:[\w.-]+$/.test(model) || /(?:^|[:-])cloud(?:$|-)/i.test(model))
     throw Error('Select an installed local Ollama model with an explicit tag.');
