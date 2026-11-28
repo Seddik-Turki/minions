@@ -211,3 +211,22 @@ The runner now generates three distinct eight-character hexadecimal tickets per 
 | Nemotron 3.5 Lightning | 2/3 | 2/2 | 0/3 |
 
 In the first live protocol 2 run, each worker was unavailable once. Both completed Nemotron answers contained the correct ticket and source line, but put the citation first or combined it with the ticket. All six attempts reported zero cost through OpenCode. The earlier protocol and its results are preserved above.
+
+## Installed instructions: plain lookup versus an explicit sidekick request
+
+At commit `c203bb7`, two fresh Claude Code 2.1.330 sessions with Claude Opus 5.5 opened the same `FreeOnly` project, with the installed host instructions that tell the parent to search for a known string first. The project held a synthetic 4,000-line log. One prompt asked a plain lookup question; the other asked the same question and explicitly requested the free sidekick. Both CLI allowlists included Grep, Read and delegate. The explicit run also preapproved capabilities, review_answer and wait_many. Each prompt ran once.
+
+Both answers cited line 2731, `E_PACK_702 expected=19 observed=27`, which matches the fixture.
+
+| Host-reported usage | Plain lookup | Explicit sidekick request |
+|---|---:|---:|
+| Tool calls | 1 Grep | skill, tool discovery, `delegate`, a verifying Grep, `review_answer` |
+| Host turns | 2 | 8 |
+| Host duration | 3,683 ms | 26,165 ms |
+| Input outside cache | 4 | 16 |
+| Cache creation input | 11,808 | 13,593 |
+| Cache read input | 47,298 | 180,223 |
+| Output | 289 | 1,268 |
+| Total host tokens | 59,399 | 195,100 |
+
+The delegation receipt shows OpenCode `nemotron-3.5-lightning-free` serving on the first attempt, with a `sourceLines` entry matching line 2731. Following its instructions, the plain session searched the known string itself in two turns. The explicit request used 3.28 times the host tokens (228% more), mostly cache reads across six extra turns, and took 7.1 times as long. The host duration includes the worker's time, which is not reported separately here. With one run per prompt, different allowed tools and uncontrolled cache state, these counts establish neither a billing difference nor general performance.
