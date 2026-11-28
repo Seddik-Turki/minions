@@ -1242,5 +1242,11 @@ test('anonymous OVH routes need no key, send no Authorization header and appear 
   process.env.SIDEKICK_OVH_ANONYMOUS='0';
 // A real OpenCode install must not be used by tests.
 process.env.SIDEKICK_OPENCODE_CLI='0';
+  for(const [onlyRoute,setup] of [['deepseek',/SIDEKICK_OVH_ANONYMOUS=1/],['oc-nemotron',/OpenCode CLI/]]) {
+    const unavailable=await worker.delegate({onlyRoute,task:'Find a marker',terminalOutput:'fixture'});
+    assert.equal(unavailable.reasonCode,'route_disabled');
+    assert.match(unavailable.reason,setup);
+    assert.deepEqual(unavailable.attempts,[]);
+  }
   assert.equal((await worker.catalog()).find(r=>r.id==='deepseek').enabled,false);
 });
