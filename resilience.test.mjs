@@ -1472,3 +1472,27 @@ test('a curated OpenRouter route keeps backed exact-model verdicts and its own o
   assert.equal(revised.performance.source.accepted,1);
   assert.equal(revised.lastAnswerReview.verdict,'accepted');
 });
+
+test('a discovered model retains sourced research across restarts before its first attempt', async t => {
+  const memory='discovery-note-before-first-run';
+  const model='fixture/researched:free';
+  const source='https://openrouter.ai/api/v1/models/'+model+'/endpoints';
+  const writer=await freshWorker(memory);
+  t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network access')});
+  const before=await writer.capabilityReport({view:'summary'});
+  await writer.remember({model,capability:'vision',supported:false,source});
+  const reader=await freshWorker(memory);
+  const report=await reader.capabilityReport({view:'summary'});
+  assert.equal(report.readyRoutes,before.readyRoutes);
+  assert.equal(report.enabledRoutes,before.enabledRoutes);
+  assert.equal(report.discoveredModelHistory.total,1);
+  const [row]=report.discoveredModelHistory.models;
+  assert.equal(row.model,model);
+  assert.equal(row.lastObservedAt,null);
+  assert.equal(row.performance,undefined);
+  assert.equal(row.lastAnswerReview,undefined);
+  assert.equal(row.capabilityNotes.length,1);
+  const [note]=row.capabilityNotes;
+  assert.ok(Number.isFinite(Date.parse(note.recordedAt)));
+  assert.deepEqual(note,{capability:'vision',supported:false,source,recordedAt:note.recordedAt});
+});
