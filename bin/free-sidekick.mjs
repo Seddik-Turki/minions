@@ -645,7 +645,16 @@ async function doctor(options) {
     const history = last
       ? `last run ${last.status}${last.at ? ' at ' + last.at : ''}${last.reason ? ' (' + last.reason + ')' : ''}`
       : 'no recorded run';
-    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}`);
+    const quota = m.lastObservedQuota;
+    const windows = [];
+    for (const [window, unit] of [[quota?.requestsPerDay, 'requests/day'], [quota?.tokensPerMinute, 'tokens/min']]) {
+      if (!Number.isSafeInteger(window?.remaining) || window.remaining < 0) continue;
+      const reset = window.resetPassed === true ? 'reset passed'
+        : window.resetPassed === false ? 'resets ' + window.resetAt : 'reset time unknown';
+      windows.push(`${window.remaining} ${unit} (${reset})`);
+    }
+    const quotaText = windows.length ? `  remaining quota observed ${quota.observedAt}: ${windows.join(', ')}` : '';
+    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}${quotaText}`);
   }
   // Each registration is read structurally (never by substring, never run) and classified:
   //   absent:   no file, or no free-sidekick entry in it;
