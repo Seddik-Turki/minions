@@ -7,7 +7,7 @@
 //   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
 //   free-sidekick local [list|use <model:tag>|off]     Select a local tool-capable Ollama worker
-//   free-sidekick captures list [--workspace DIR] [--limit N]  Read-only list of saved command captures
+//   free-sidekick captures list [--workspace DIR] [--limit N] [--before ID]  Read-only list of saved command captures
 //   free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]  Exact bytes of one saved stream
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
@@ -703,7 +703,8 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
-  captures list [--workspace DIR] [--limit N]  List saved command captures, newest first (default 20, max 100); read-only
+  captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
+                                               max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
@@ -755,8 +756,8 @@ else switch (command) {
       process.stdout.write(bytes);
       break;
     }
-    const usage = 'Usage: free-sidekick captures list [--workspace DIR] [--limit N]';
-    const unknown = Object.keys(options).filter(key => !['_', 'workspace', 'limit'].includes(key));
+    const usage = 'Usage: free-sidekick captures list [--workspace DIR] [--limit N] [--before ID]';
+    const unknown = Object.keys(options).filter(key => !['_', 'workspace', 'limit', 'before'].includes(key));
     if (options._.length !== 1 || sub !== 'list' || unknown.length || options.workspace === true) fail(usage);
     let limit;
     if (options.limit !== undefined) {
@@ -764,10 +765,13 @@ else switch (command) {
       limit = Number(options.limit);
       if (limit < 1 || limit > 100) fail('--limit must be an integer from 1 to 100');
     }
-    const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT});
     // The hook script runs main() only when it is the entry script, so importing it here has no side effects.
-    const {listCaptures} = await import('./capture-output.mjs');
-    try { console.log(JSON.stringify(await listCaptures(workspace, {limit}), null, 2)); }
+    const {listCaptures, validCaptureId} = await import('./capture-output.mjs');
+    // Checked before the workspace is resolved, so a bad cursor fails even where there is nothing to list.
+    const before = options.before;
+    if (before !== undefined && !validCaptureId(before)) fail('--before must be a capture ID from free-sidekick captures list');
+    const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT});
+    try { console.log(JSON.stringify(await listCaptures(workspace, {limit, before}), null, 2)); }
     catch (error) { fail(`captures list: ${error.message}`); }
     break;
   }

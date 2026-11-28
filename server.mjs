@@ -2,7 +2,7 @@ import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
-import {listCaptures} from './bin/capture-output.mjs';
+import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
@@ -22,6 +22,7 @@ const resources=[
 ];
 // Read-only provider dossier, the same JSON as free-sidekick providers inspect <id>. Discovered through
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
+const captureBeforePrefix='sidekick://workspace/captures/before/';
 const inspectPrefix='sidekick://providers/inspect/';
 // The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
 // comparison: no_snapshot (nothing saved yet), baseline (first refresh, nothing earlier to compare),
@@ -44,7 +45,9 @@ async function savedChangesResource() {
 const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
-    mimeType:'application/json'}
+    mimeType:'application/json'},
+  {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
+    description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
 const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback.'};
@@ -117,6 +120,13 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(typeof uri==='string' && uri.startsWith(captureBeforePrefix)) {
+        const before=uri.slice(captureBeforePrefix.length);
+        if(!validCaptureId(before)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a capture ID after /before/.'}};
+        const page=await listCaptures(process.env.SIDEKICK_ROOT,{before});
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
+        break;
+      }
       if(typeof uri==='string' && uri.startsWith(inspectPrefix)) {
         // One exact lowercase provider ID: no extra path segments, query, fragment or percent-encoding.
         const providerId=uri.slice(inspectPrefix.length);
