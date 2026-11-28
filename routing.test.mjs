@@ -307,6 +307,57 @@ test('an oversized input preserves retry timing for remaining limited models',as
   assert.equal(mixed.attempts[0].reason,'context_too_large');
   assert.equal(Date.parse(mixed.retryAt),now+83000);
 });
+test('capability views annotate stored quota windows with resetPassed at read time only',async t=>{
+  const {annotateQuotaFreshness}=await import('./bin/history.mjs');
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'quota-freshness-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=quota-freshness');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const sibling=worker.routes.find(r=>r.id==='groq-vision');
+  const now=Date.parse('2026-11-28T12:00:00.000Z');
+  const iso=ms=>new Date(ms).toISOString();
+  const observedAt=iso(now-30000);
+  // One window resets 1 ms after the first read, the other exactly at it.
+  const stored={observedAt,requestsPerDay:{limit:1000,remaining:998,resetAt:iso(now+1)},
+    tokensPerMinute:{limit:8000,remaining:6900,resetAt:iso(now)}};
+  // Missing and invalid reset times keep their stored shape.
+  const unknown={observedAt,requestsPerDay:{remaining:5,resetAt:'not-a-date'},tokensPerMinute:{remaining:7}};
+  const history=[{route:route.profile,model:route.model,time:observedAt,requests:1,rateLimits:stored},
+    {route:sibling.profile,model:sibling.model,time:observedAt,requests:1,rateLimits:unknown}];
+  const text=history.map(e=>JSON.stringify(e)+'\n').join('');
+  await writeFile(process.env.SIDEKICK_MEMORY,text);
+  let clock=now;
+  t.mock.method(Date,'now',()=>clock);
+  const quotaOf=async(view,id)=>{
+    const report=await worker.capabilityReport({view});
+    const models=view==='full'?report:report.providers.flatMap(p=>p.models);
+    return models.find(m=>m.id===id).lastObservedQuota;
+  };
+
+  const first=await quotaOf('summary',route.id);
+  assert.deepEqual(first,{...stored,requestsPerDay:{...stored.requestsPerDay,resetPassed:false},
+    tokensPerMinute:{...stored.tokensPerMinute,resetPassed:true}});
+  assert.deepEqual(await quotaOf('full',route.id),first);
+  assert.deepEqual(await quotaOf('summary',sibling.id),unknown);
+  assert.deepEqual(await quotaOf('full',sibling.id),unknown);
+
+  // A later read recomputes; the earlier result and the stored history are unchanged.
+  clock=now+1;
+  const later=await quotaOf('summary',route.id);
+  assert.equal(later.requestsPerDay.resetPassed,true);
+  assert.equal(later.tokensPerMinute.resetPassed,true);
+  assert.equal(later.requestsPerDay.remaining,998);
+  assert.equal(first.requestsPerDay.resetPassed,false);
+  assert.equal(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),text);
+
+  // The helper copies, and leaves malformed observations alone.
+  assert.equal(annotateQuotaFreshness(null),null);
+  assert.deepEqual(annotateQuotaFreshness({observedAt,requestsPerDay:'n/a'},now),{observedAt,requestsPerDay:'n/a'});
+  const copy=annotateQuotaFreshness(stored,now);
+  assert.notEqual(copy,stored);
+  assert.equal(stored.requestsPerDay.resetPassed,undefined);
+});
 test('provider summary groups sibling routes and preserves per-model cooldowns',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'summary-memory');

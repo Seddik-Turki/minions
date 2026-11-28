@@ -1,4 +1,4 @@
-import {observations} from './bin/history.mjs';
+import {observations, annotateQuotaFreshness} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -188,7 +188,8 @@ export async function catalog(routeList=routes) {
     return {...route, transport, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
-      ...(lastObservedQuota?{lastObservedQuota}:{}),
+      // Annotated per read; the stored observation is not changed.
+      ...(lastObservedQuota?{lastObservedQuota:annotateQuotaFreshness(lastObservedQuota)}:{}),
       observedTools:[...new Set(history.flatMap(e => e.tools || []))]};
   });
 }

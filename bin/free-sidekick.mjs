@@ -639,21 +639,14 @@ else switch (command) {
   case 'account': {
     const [action, provider] = options._;
     if (provider==='groq' && action==='status') {
-      const {observations}=await import('./history.mjs');
+      const {observations,annotateQuotaFreshness}=await import('./history.mjs');
       const latest=new Map();
       for(const {platform,model,rateLimits} of await observations(historyPath(workspaceFrom(options)))) {
         if(platform!=='groq' || !model || !rateLimits?.observedAt) continue;
         if(!latest.has(model) || rateLimits.observedAt>=latest.get(model).observedAt) latest.set(model,rateLimits);
       }
       const now=Date.now();
-      const models=Array.from(latest,([model,limits])=>{
-        const snapshot={model,...limits};
-        for(const window of ['requestsPerDay','tokensPerMinute']) {
-          const reset=Date.parse(limits[window]?.resetAt);
-          if(Number.isFinite(reset)) snapshot[window]={...limits[window],resetPassed:reset<=now};
-        }
-        return snapshot;
-      });
+      const models=Array.from(latest,([model,limits])=>annotateQuotaFreshness({model,...limits},now));
       console.log(JSON.stringify({provider,state:models.length?'last_observed':'quota_unknown',models},null,2));
       break;
     }
