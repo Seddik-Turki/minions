@@ -15,20 +15,117 @@ const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_
   // Never read the developer's real .env or saved settings in tests.
   SIDEKICK_ENV_FILE: path.join(tmpdir(), 'free-sidekick-no-such.env')};
 
+// The last stdin write error per child. Writing to a server that has exited raises EPIPE (or similar)
+// asynchronously; one listener per child keeps it from becoming an uncaught exception and keeps it as a diagnostic.
+const stdinErrors = new WeakMap();
+function guardStdin(child) {
+  if (stdinErrors.has(child)) return;
+  stdinErrors.set(child, null);
+  child.stdin.on('error', error => stdinErrors.set(child, error));
+}
+// Send one JSON-RPC request and resolve with the first stdout line carrying its id. Rejects promptly if the
+// server process fails to start or exits before replying, naming the request and the exit; every listener it
+// adds is removed once it settles.
 function rpc(child, message) {
+  guardStdin(child);
+  // Report only a write error from this request, not one left over from an earlier request.
+  stdinErrors.set(child, null);
+  const request = `request ${JSON.stringify(message.id)} (${[message.method, message.params?.name].filter(Boolean).join(' ')})`;
   return new Promise((resolve, reject) => {
     let buffer = '';
-    const onData = chunk => {
+    const cleanup = () => {
+      child.stdout.off('data', onData);
+      child.off('error', onError);
+      child.off('close', onClose);
+    };
+    const fail = text => {
+      cleanup();
+      const writeError = stdinErrors.get(child);
+      reject(Error(`${request}: ${text}${writeError ? `; stdin ${writeError.code ?? writeError.message}` : ''}`));
+    };
+    function onData(chunk) {
       buffer += chunk;
       for (const line of buffer.split('\n')) {
-        try { const parsed = JSON.parse(line); if (parsed.id === message.id) { child.stdout.off('data', onData); resolve(parsed); } } catch {}
+        try { const parsed = JSON.parse(line); if (parsed.id === message.id) { cleanup(); resolve(parsed); return; } } catch {}
       }
-    };
+    }
+    function onError(error) { fail(`server process error: ${error.message}`); }
+    // 'close' follows the last stdout data, so a reply written just before exit still resolves first.
+    function onClose(code, signal) { fail(`server exited before replying (code ${code}, signal ${signal})`); }
+    if (child.exitCode !== null || child.signalCode !== null)
+      return fail(`server had already exited (code ${child.exitCode}, signal ${child.signalCode})`);
     child.stdout.on('data', onData);
-    child.once('error', reject);
+    child.once('error', onError);
+    child.once('close', onClose);
     child.stdin.write(JSON.stringify(message) + '\n');
   });
 }
+
+test('the rpc test helper rejects promptly when the server exits before replying, and cleans up', async t => {
+  // Fake servers: plain node scripts, so this checks only the harness.
+  const fake = code => {
+    const child = spawn(process.execPath, ['-e', code], {stdio: ['pipe', 'pipe', 'ignore']});
+    child.stdout.setEncoding('utf8');
+    t.after(() => child.kill());
+    return child;
+  };
+  // Fails the test instead of hanging if rpc never settles. Generous enough for a slow process start.
+  const settle = promise => Promise.race([promise.then(value => ({value}), error => ({error})),
+    new Promise(resolve => setTimeout(() => resolve({hung: true}), 15000).unref())]);
+  // Resolves once a fake server prints its first line (after its own setup).
+  const ready = child => new Promise(resolve => child.stdout.once('data', resolve));
+  const listeners = child => [child.stdout.listenerCount('data'), child.listenerCount('close'), child.listenerCount('error')];
+  const request = {jsonrpc: '2.0', id: 7, method: 'tools/call', params: {name: 'delegate', arguments: {}}};
+  const expectExit = async (child, code) => {
+    const baseline = listeners(child);
+    const started = Date.now();
+    const outcome = await settle(rpc(child, request));
+    assert.ok(!outcome.hung, 'rpc settled');
+    const text = outcome.error?.message ?? '';
+    assert.ok(text.startsWith('request 7 (tools/call delegate): server '), text);
+    assert.match(text, /server (exited before replying|had already exited)/);
+    assert.ok(text.includes(`(code ${code}, `), text);
+    assert.ok(Date.now() - started < 15000);
+    assert.deepEqual(listeners(child), baseline, 'listeners removed after a failure');
+    return outcome.error.message;
+  };
+  // Exits at once without reading the request.
+  const gone = fake('process.exit(3)');
+  await expectExit(gone, 3);
+  // A later request to the same dead server is refused immediately, with no write.
+  assert.match(await expectExit(gone, 3), /had already exited/);
+  // Reads the request, then exits without a reply.
+  await expectExit(fake("process.stdin.once('data', () => process.exit(4))"), 4);
+  // Closes its stdin, says so, then exits a little later.
+  const closed = fake("process.stdin.destroy(); process.stdout.write('closed\\n'); setTimeout(() => process.exit(5), 300)");
+  await ready(closed);
+  await expectExit(closed, 5);
+  // A stdin write error (EPIPE when a write races the exit). Windows does not reliably raise one, so it is
+  // injected: an unhandled stream 'error' would throw, while the guard keeps it and the rejection names it.
+  const piped = fake("process.stdin.once('data', () => setTimeout(() => process.exit(6), 100))");
+  const pending = settle(rpc(piped, request));
+  assert.doesNotThrow(() => piped.stdin.emit('error', Object.assign(Error('write EPIPE'), {code: 'EPIPE'})));
+  const outcome = await pending;
+  assert.match(outcome.error?.message ?? '', /server exited before replying \(code 6, signal null\); stdin EPIPE$/);
+  // A reply written just before exit still resolves: stdout data arrives before 'close'.
+  const lastWords = fake(String.raw`process.stdin.once('data', chunk => {
+    const {id} = JSON.parse(String(chunk).split('\n')[0]);
+    process.stdout.write(JSON.stringify({jsonrpc: '2.0', id, result: 'bye'}) + '\n', () => process.exit(0));
+  });`);
+  assert.equal((await settle(rpc(lastWords, request))).value?.result, 'bye');
+  // Normal replies are unchanged: other lines are skipped, a reply split across chunks resolves once.
+  const echo = fake(String.raw`process.stdin.on('data', chunk => {
+    const {id} = JSON.parse(String(chunk).split('\n')[0]);
+    process.stdout.write('not json\n' + JSON.stringify({jsonrpc: '2.0', id: id + 1}) + '\n');
+    const reply = JSON.stringify({jsonrpc: '2.0', id, result: {ok: true}});
+    process.stdout.write(reply.slice(0, 10));
+    setTimeout(() => process.stdout.write(reply.slice(10) + '\n'), 50);
+  });`);
+  const baseline = listeners(echo);
+  assert.deepEqual(await rpc(echo, request), {jsonrpc: '2.0', id: 7, result: {ok: true}});
+  assert.deepEqual(listeners(echo), baseline, 'listeners removed after a reply');
+  assert.deepEqual((await rpc(echo, {...request, id: 8})).result, {ok: true});
+});
 
 test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-'));
