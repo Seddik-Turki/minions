@@ -208,13 +208,20 @@ if(process.argv[2]==='--probe-openrouter'){
   // are cancelled, and given up to 2 s to stop their CLI process, remove staged input copies and record the
   // cancel. Replies already written are handed to the OS before exit (up to 1 s). Called again, it does nothing.
   let shuttingDown=false;
-  const within=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(resolve,ms))]);
+  async function within(promise, ms) {
+    let timer;
+    try { return await Promise.race([promise,new Promise(resolve=>{timer=setTimeout(resolve,ms);})]); }
+    finally { clearTimeout(timer); }
+  }
   async function shutdown() {
     if(shuttingDown) return;
     shuttingDown=true;
     await within(jobs.cancelAll(),2000);
     if(!outputBroken) await within(new Promise(resolve=>process.stdout.write('',()=>resolve())),1000);
-    process.exit(0);
+    // Give the runtime a turn to close network handles before forced termination on Windows.
+    process.stdin.destroy();
+    process.exitCode=0;
+    setTimeout(()=>process.exit(0),2000).unref();
   }
   // Host closed the pipe: no answer can reach it.
   process.stdout.on('error',()=>{

@@ -303,3 +303,9 @@ Two additional fresh Sonnet 5.5 sessions each received one of the original log f
 | 2 | 13,970 | 7,086 | 21,056 | 9.52 s |
 
 Targeted search used about 29% fewer two-turn host tokens than capture and delegation on these fixtures. The search controls ran later, with a different initial instruction and uncontrolled cache state. Both fixtures have exactly one matching line and it contains the complete answer. Search first when a known marker can resolve a question in a few lines. The capture hook serves a different situation: a command has already produced a large result, or interpreting it requires evidence beyond an obvious match.
+
+## Synthetic image reading and blank control
+
+Two 600 × 170 PNGs used the same white background. One displayed a randomly generated six-digit code. The other was blank. The prompt specified the answer format and requested NONE for a blank image. The digits appeared only in the image pixels. Both calls pinned the same Minions route and the test checked the serving model in each receipt.
+
+Gemini 3.5 Flash Lite returned the exact code and NONE, respectively. Both controls also passed when repeated after a Windows MCP shutdown correction, and both repeat processes exited zero. Groq Qwen 3.8 27B identified the correct code in a verbose, truncated answer. It missed the exact format, and its blank control was rate-limited on two attempts. Its control result is unresolved. These runs test simple image reading on synthetic inputs; they do not measure general screenshot interpretation or account quota.
