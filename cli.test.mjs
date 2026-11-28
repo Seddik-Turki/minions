@@ -1144,6 +1144,11 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
     groq:{id:'groq',doc:'https://console.groq.com/docs',models:{
       a:model('openai/gpt-oss-120b',{limit:{context:131072},modalities:{input:['text']}}),
       b:model('lab/unrouted-mini')}},
+    google:{id:'google',models:{a:model('gemini-3.5-flash')}},
+    'google-vertex':{id:'google-vertex',models:{a:model('gemini-3.5-flash')}},
+    'cloudflare-workers-ai':{id:'cloudflare-workers-ai',models:{a:model('@cf/openai/gpt-oss-120b')}},
+    'cloudflare-ai-gateway':{id:'cloudflare-ai-gateway',models:{a:model('@cf/openai/gpt-oss-120b')}},
+    ovhcloud:{id:'ovhcloud',models:{a:model('gpt-oss-120b')}},
     cohere:{id:'cohere',models:{a:model('command-a-plus-05-2026')}},
     newlab:{id:'newlab',doc:'https://newlab.example/docs',models:{
       free:model('newlab-1',{limit:{context:65536},modalities:{input:['text','image']}}),
@@ -1190,6 +1195,24 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
   assert.equal(await requests(),1,'one public catalog request, then the saved snapshot');
 
+  for (const [platform, catalogId, route] of [
+    ['gemini','google','gemini-flash'],
+    ['cloudflare','cloudflare-workers-ai','cf-gptoss'],
+    ['ovh','ovhcloud','ovh-gptoss']
+  ]) {
+    for (const id of [platform,catalogId]) {
+      const dossier=inspect(id,'--offline');
+      assert.deepEqual([dossier.status,dossier.platform,dossier.catalogId],['supported',platform,catalogId]);
+      assert.equal(dossier.catalog.models[0].usableId,route);
+      assert.equal(dossier.verification.runnable,'not_checked');
+    }
+  }
+  for (const id of ['google-vertex','cloudflare-ai-gateway']) {
+    const separate=inspect(id,'--offline');
+    assert.equal(separate.status,'catalog_only');
+    assert.equal(separate.catalog.models[0].usableId,null);
+    assert.equal(separate.userActionToEnable,null);
+  }
   for (const id of ['cohere', 'cohere-direct']) {
     const dossier=inspect(id,'--offline');
     assert.deepEqual([dossier.id,dossier.status,dossier.platform,dossier.catalogId],[id,'supported','cohere-direct','cohere']);
