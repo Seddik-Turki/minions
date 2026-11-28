@@ -41,7 +41,8 @@ export function plan(response) {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return null;
   if (typeof response.stdout !== 'string') return null;
   if (response.stderr !== undefined && typeof response.stderr !== 'string') return null;
-  if (response.isImage) return null;
+  // Claude keeps the full result in its own artifact. Its stdout here may contain only a preview.
+  if (response.isImage || response.persistedOutputPath) return null;
   const stdout = response.stdout, stderr = response.stderr ?? '';
   if (!isText(stdout) || !isText(stderr)) return null;
   const out = bytesOf(stdout), err = bytesOf(stderr);
