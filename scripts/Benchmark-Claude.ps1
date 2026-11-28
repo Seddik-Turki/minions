@@ -45,7 +45,7 @@ if ($Case -eq 'retry-edit' -and $Arm -eq 'free') {
 $rule='For this benchmark you are the parent dispatcher. Make exactly the requested delegation before doing anything else. Do not read, search or inspect source yourself. In a native child, inspect source directly with Read. Return the child answer with no additional tool calls.'
 if ($Arm -eq 'direct') { $rule='For this benchmark, answer directly in the parent using Read on the named file. Use the file as your evidence.' }
 $agents='{"source-reader":{"description":"Reads the specified source file directly and reports evidence.","tools":["Read"],"prompt":"Use Read to inspect the requested file and return the answer with line evidence."}}'
-& $cli --agents $agents --append-system-prompt $rule --print --no-session-persistence --model $ClaudeRouterModel --setting-sources project --strict-mcp-config --mcp-config .mcp.json --allowedTools 'mcp__free-sidekick__delegate,Agent,Read' --max-turns 10 --verbose --output-format stream-json -- $prompt > $streamPath
+& $cli --agents $agents --append-system-prompt $rule --print --no-session-persistence --model $ClaudeRouterModel --setting-sources project --strict-mcp-config --mcp-config .mcp.json --allowedTools 'mcp__free-sidekick__delegate,mcp__free-sidekick__review_answer,Agent,Read' --max-turns 10 --verbose --output-format stream-json -- $prompt > $streamPath
 exit $LASTEXITCODE
 
 
