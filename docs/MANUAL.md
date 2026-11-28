@@ -122,3 +122,18 @@ Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are c
 ## Adding a provider
 
 Add an entry to `providers.json` (endpoint, key variable, data policy) and routes with a capability card to `routes.json`, then `node bin/free-sidekick.mjs models --write` and `probe <route>`.
+
+### Optional Claude Code reminder
+
+To let Claude know when repeated shell or file reads are filling its context, add the following entry to the `hooks.PostToolUse` array in your Claude Code settings. Replace the example path with the absolute path to this checkout or the installed package. If other hooks already exist, keep their entries.
+
+```json
+{
+  "matcher": "^(Bash|BashOutput|PowerShell|Read|Grep|Glob|NotebookRead|mcp__(plugin_[A-Za-z0-9_.-]+_)?free-sidekick__(delegate|spawn))$",
+  "hooks": [
+    {"type": "command", "command": "node \"/absolute/path/to/free-sidekick/bin/delegation-reminder.mjs\""}
+  ]
+}
+```
+
+Five or more qualifying results totaling 40,000 bytes trigger one advisory. The hook then suppresses reminders for 20 qualifying results. A Minions delegation starts a fresh counting window. The hook keeps per-session counts and hashes of recent tool-call IDs under `~/.free-sidekick/reminders`. Set `FREE_SIDEKICK_REMINDER_STATE_DIR` to choose another directory. Removing the settings entry disables the hook. Sending a file to a worker remains a separate agent action under your sharing preferences.
