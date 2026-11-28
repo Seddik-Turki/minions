@@ -266,6 +266,20 @@ export async function providerDossier(id,{offline=false}={}) {
         'It must also meet the task\'s needs: confidential work requires a provider documented not to train on inputs, and required capabilities (for example vision for images) must be listed and not noted as unsupported.'],
       verified:false,
       note:'Candidates come from the public models.dev listing; inspection made no OpenRouter request and ran no inference.'}}:{}),
+    ...(supported ? {} : {researchBrief: {
+      queries: [
+        id+' official API pricing free evaluation key quota overage billing',
+        id+' official model documentation tool calling API compatibility',
+        id+' API data retention training evaluation terms'
+      ],
+      evidenceToCollect: [
+        'Account or key type eligible for free access and any restrictions on production use',
+        'Rate and period limits, reset policy, and what happens when quota is exhausted',
+        'Exact model ID, tool calling support, and compatible API endpoint',
+        'Retention and training terms for prompts and tool results'
+      ],
+      record: 'For each finding, cite the provider page and date checked. Mark unanswered questions unknown.'
+    }}),
     researchNeeded:research,
     activation:'none',
     userActionToEnable:curated?enableStep(curated):null,

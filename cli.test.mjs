@@ -1201,6 +1201,12 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   const absent=inspect('nosuch');
   assert.deepEqual([absent.status,absent.catalog.listed,absent.routes,absent.curated],['not_listed',false,[],null]);
   assert.match(absent.researchNeeded.join(' '),/another ID/);
+  for (const dossier of [lead, absent]) {
+    assert.ok(dossier.researchBrief.queries.every(query => query.startsWith(dossier.id+' ')));
+    assert.match(dossier.researchBrief.evidenceToCollect.join(' '), /when quota is exhausted/);
+    assert.match(dossier.researchBrief.record, /date checked/);
+  }
+  assert.equal(groq.researchBrief, undefined);
   assert.equal(await requests(),1,'a fresh snapshot is reused');
 
   // An old snapshot is reported as stale offline, still without a request.

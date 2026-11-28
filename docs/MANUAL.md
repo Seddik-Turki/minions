@@ -53,7 +53,7 @@ On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encryp
 
 ## Finding new free providers
 
-Ask the host agent directly, for example: “Find a free vision worker outside my current providers. Check the provider’s own quota and overage terms, and ask me before connecting an account or sending a test file.” The parent uses its web search alongside the catalog. For a named provider, read `sidekick://providers/inspect/<id>` over MCP or run `free-sidekick providers inspect <id>` in a terminal. Both show what Minions already knows and which integration questions remain. A search can surface providers absent from the catalog.
+Ask the host agent directly, for example: “Find a free vision worker outside my current providers. Check the provider’s own quota and overage terms, and ask me before connecting an account or sending a test file.” The parent uses its web search alongside the catalog. For a named provider, read `sidekick://providers/inspect/<id>` over MCP or run `free-sidekick providers inspect <id>` in a terminal. Both show what Minions already knows and which integration questions remain. For an unsupported ID, the dossier includes a `researchBrief` with search queries and the evidence to collect. Use it with the host search tool, record provider sources and observation dates, and flag unresolved questions before proposing a connection. A search can surface providers absent from the catalog.
 
 Ask the host agent to find free workers. It can read `sidekick://providers/free` over MCP for candidate providers and their documentation links. The first read fetches the public catalog. Later reads reuse the user-wide snapshot for 24 hours. If a refresh fails, the resource reports the last observation time and marks the result stale.
 
