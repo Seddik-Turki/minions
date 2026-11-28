@@ -191,7 +191,8 @@ test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old
     await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({route:route.profile,model:route.model,cooldown:1e20})+'\n');
     const result=await worker.delegate({task:'Reply done',onlyRoute:'groq'});
     assert.equal(Date.parse(result.retryAt)-now,entry[2],String(header));
-    assert.equal(result.attempts[0].cooldownBasis,[60000,30000].includes(entry[2])?'provider-recheck':'retry-after');
+    // A zero or past time is raised to one second locally, so it is not the provider's exact time.
+    assert.equal(result.attempts[0].cooldownBasis,[60000,30000].includes(entry[2])?'provider-recheck':entry[2]===1000?'retry-after-floored':'retry-after');
   }
 });
 test('repeated missing-model responses back off across restarts and reset after success',async t=>{

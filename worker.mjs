@@ -24,6 +24,7 @@ const envMs = (name, fallback) => {
   const value = Number(process.env[name]);
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 };
+// Route ID -> {until, basis} for cooldowns observed in this process.
 const localCooldowns = new Map();
 export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
@@ -158,8 +159,10 @@ export async function catalog(routeList=routes) {
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
       e.delegationId===lastAttempt.delegationId && (e.turn??1)===(lastAttempt.turn??1));
     // Old receipts treated FreeLLMAPI's gateway-wide reset estimate as a provider reset.
-    const localReset = localCooldowns.get(route.id);
-    let cooldownUntil = localReset > Date.now() ? localReset : 0;
+    const local = localCooldowns.get(route.id);
+    let cooldownUntil = local?.until > Date.now() ? local.until : 0;
+    // Why the route is cooling: 'retry-after' when the provider sent that time, otherwise an estimate or adjustment.
+    let cooldownBasis = cooldownUntil ? local.basis : undefined;
     // `free-sidekick reset <route>` (e.g. after granting a provider consent) clears earlier cooldowns.
     const resetAt = Date.parse(history.findLast(e => e.kind === 'cooldown_reset')?.time ?? '') || 0;
     for (const attempt of history) {
@@ -168,7 +171,12 @@ export async function catalog(routeList=routes) {
       const legacy = !attempt.cooldownBasis && route.tier === 'anonymous' && attempt.requests >= 2;
       // Re-check at least every few hours, even after a provider asks for weeks.
       const until = legacy ? Date.parse(attempt.time) + 60000 : Math.min(attempt.cooldown, Date.parse(attempt.time) + maxCooldownMs);
-      if (until > Date.now()) cooldownUntil = Math.max(cooldownUntil, until);
+      // The basis always comes from the record that sets the time; a record without one is 'unknown'.
+      if (until > Date.now() && until > cooldownUntil) {
+        cooldownUntil = until;
+        const basis = legacy ? 'legacy-recheck' : attempt.cooldownBasis ?? 'unknown';
+        cooldownBasis = until < attempt.cooldown && basis.startsWith('retry-after') ? 'retry-after-capped' : basis;
+      }
     }
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
@@ -188,7 +196,7 @@ export async function catalog(routeList=routes) {
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
-    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
+    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
       // Annotated per read; the stored observation is not changed.
@@ -574,13 +582,17 @@ async function verifyPolicy(gateway, route, signal) {
     throw Error('Unverified zero-cost provider configuration');
   }
 }
+// The provider's Retry-After time, bounded locally. The basis says when the bound changed it,
+// so a receipt never presents an adjusted time as the provider's.
 function retryDeadline(header,now) {
   if(!header) return null;
   let deadline;
   if(/^\d+(?:\.\d+)?$/.test(header)) deadline=now+Math.ceil(Number(header)*1000);
   else if(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(header)) deadline=Date.parse(header);
   if(!Number.isFinite(new Date(deadline).getTime())) return null;
-  return Math.min(now+maxCooldownMs,Math.max(now+1000,deadline));
+  if(deadline>now+maxCooldownMs) return {at:now+maxCooldownMs,basis:'retry-after-capped'};
+  if(deadline<now+1000) return {at:now+1000,basis:'retry-after-floored'};
+  return {at:deadline,basis:'retry-after'};
 }
 function groqRateLimits(headers) {
   const now=Date.now();
@@ -645,7 +657,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   let forceFinal=false;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
-    const reset=localCooldowns.get(route.id);
+    const reset=localCooldowns.get(route.id)?.until;
     if(reset>Date.now()) {
       throw Object.assign(Error('A parallel worker observed a cooldown'),{reason:'cooldown',cooldown:reset,cooldownBasis:'parallel-worker'});
     }
@@ -714,9 +726,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         const data=r.status===429 && !direct ? await r.json().catch(()=>null) : null;
         const aggregate=data?.error?.code==='rate_limit_exceeded';
         // The gateway's aggregate reset covers multiple keys, not this route.
-        const deadline=aggregate?null:retryDeadline(r.headers.get('retry-after'),now);
-        error.cooldown=deadline ?? now+(r.status===429?60000:30000);
-        error.cooldownBasis=aggregate?'gateway-recheck':deadline?'retry-after':'provider-recheck';
+        const retry=aggregate?null:retryDeadline(r.headers.get('retry-after'),now);
+        error.cooldown=retry?.at ?? now+(r.status===429?60000:30000);
+        error.cooldownBasis=aggregate?'gateway-recheck':retry?.basis ?? 'provider-recheck';
       }
       throw error;
     }
@@ -878,6 +890,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(images.length) required.add('vision');
   signal?.throwIfAborted();
   const attempts=[];
+  // Receipts name the provider profile; retryAtRoute needs the selectable route ID.
+  const attemptRouteIds=new WeakMap();
   function score(r) {
     const p=r.performance[taskKind];
     // Center at zero without reviews and shrink small samples toward neutral.
@@ -977,15 +991,15 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     if(Date.now()>budgetEnd-5000) {
       for(const route of [r,...remaining.splice(0)]) {
         const skipped={route:route.profile,model:route.model,error:'time_budget'};
-        attempts.push(skipped);onAttempt?.(skipped);
+        attemptRouteIds.set(skipped,route.id);attempts.push(skipped);onAttempt?.(skipped);
       }
       break;
     }
     const currentRoute=current.find(route=>route.id===r.id) ?? r;
     const until=currentRoute.cooldownUntil;
     if(until>Date.now()){
-      const skipped={route:r.profile,model:r.model,error:'cooldown',until};
-      attempts.push(skipped);onAttempt?.(skipped);
+      const skipped={route:r.profile,model:r.model,error:'cooldown',until,...(currentRoute.cooldownBasis?{cooldownBasis:currentRoute.cooldownBasis}:{})};
+      attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
     }
     signal?.throwIfAborted();
@@ -1015,13 +1029,14 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {
           const now=Date.now();
-          const deadline=retryDeadline(e.retryAfter,now);
-          e.cooldown=deadline ?? now+60000;
-          e.cooldownBasis=deadline?'retry-after':'provider-recheck';
+          const retry=retryDeadline(e.retryAfter,now);
+          e.cooldown=retry?.at ?? now+60000;
+          e.cooldownBasis=retry?.basis ?? 'provider-recheck';
         }
       }
       if(e.cooldown) {
-        localCooldowns.set(r.id,Math.max(e.cooldown,localCooldowns.get(r.id)||0));
+        // Keep the later cooldown together with its own basis.
+        if(!(localCooldowns.get(r.id)?.until>=e.cooldown)) localCooldowns.set(r.id,{until:e.cooldown,basis:e.cooldownBasis ?? 'unknown'});
         Object.assign(receipt,{cooldown:e.cooldown,cooldownBasis:e.cooldownBasis});
         if(e.recheckMs) receipt.recheckMs=e.recheckMs;
       }
@@ -1033,7 +1048,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     receipt.elapsedMs=Date.now()-start;
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
     const {targetedFiles,proposedEdit,...observation}=receipt;
-    await recordQuietly(r,observation); attempts.push(receipt); onAttempt?.(receipt);
+    await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
       let sourceLines=[];
       // Excerpts are a convenience; never lose a finished answer over them.
@@ -1045,8 +1060,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;
-  const resets=attempts.map(a=>a.until || a.cooldown).filter(time=>time>Date.now());
+  const resetting=attempts.filter(a=>(a.until || a.cooldown)>Date.now());
+  const resets=resetting.map(a=>a.until || a.cooldown);
   const canRetryAfterReset=resets.length>0 && resets.length+sizedOut===attempts.length;
+  // Name the route behind the earliest retry time and whether the provider sent it or it is a recheck estimate.
+  const earliest=resetting.reduce((best,a)=>!best || (a.until || a.cooldown)<(best.until || best.cooldown) ? a : best,null);
+  const retry=canRetryAfterReset ? {retryAt:new Date(Math.min(...resets)).toISOString(),
+    retryAtRoute:attemptRouteIds.get(earliest) ?? earliest.route,retryAtBasis:earliest.cooldownBasis ?? 'unknown'} : {};
   let reasonCode='routes_exhausted',reason='Free routes exhausted';
   if(!candidates.length) {
     const enabled=configured.filter(r=>r.enabled);
@@ -1068,11 +1088,11 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     reason='Input exceeds every eligible route limit. Retry with a shorter task or smaller excerpts.';
   } else if(canRetryAfterReset) {
     reasonCode='retry_after_reset';
-    reason=`${resets.length} eligible route(s) report a cooldown; ${sizedOut} rejected the input size. Retry at the earliest observed reset.`;
+    reason=`${resets.length} eligible route(s) are cooling down; ${sizedOut} rejected the input size. retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason);
-  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...(canRetryAfterReset?{retryAt:new Date(Math.min(...resets)).toISOString()}:{}),attempts});
+  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
 
 
