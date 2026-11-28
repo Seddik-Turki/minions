@@ -760,11 +760,13 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(gateway) await verifyPolicy(gateway,route,signal);
     if(route.platform==='ollama') await inspectLocalModel(route.model,signal);
     const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
+    // Groq rejects the entire response if the model requests a read while tool_choice is none.
+    const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
-    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'};
+    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
     if(route.platform==='ollama' && !pictures.length) {
       const prompt=[task];
       if(filenames.length) prompt.push('Available file: '+filenames.join(', '));
@@ -777,7 +779,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
