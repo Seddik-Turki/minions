@@ -10,7 +10,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -371,6 +371,31 @@ function tomlAssignedKey(line) {
   return path && line[path.i] === '=' ? path.keys : null;
 }
 const isManagedPath = keys => keys[0] === 'mcp_servers' && keys[1] === 'free-sidekick';
+// The [mcp_servers.free-sidekick] table as doctor sees it: null when there is no such table header (text in
+// comments or multi-line strings does not count), otherwise its command and args when they are the
+// JSON-compatible values `install` writes. Other values are left out, never interpreted.
+function codexRegistration(text) {
+  let entry = null, state = {open: '', depth: 0}, table = [];
+  for (const line of text.split(/\r?\n/)) {
+    const continuation = Boolean(state.open) || state.depth > 0;
+    const header = continuation ? null : tomlHeader(line);
+    if (!header) state = tomlScan(line, state);
+    if (continuation) continue;
+    if (header) {
+      table = header.keys;
+      if (!header.array && table.length === 2 && isManagedPath(table)) entry ??= {};
+      continue;
+    }
+    const key = tomlAssignedKey(line);
+    if (!entry || !key || table.length !== 2 || !isManagedPath(table) || key.length !== 1 || !['command', 'args'].includes(key[0])) continue;
+    // install writes JSON-compatible values without a comment; parse that first so a " #" inside a path is kept.
+    const value = line.slice(line.indexOf('=') + 1).trim();
+    for (const candidate of [value, value.replace(/\s+#[^"\]]*$/, '')]) {
+      try { entry[key[0]] = JSON.parse(candidate); break; } catch {}
+    }
+  }
+  return entry;
+}
 // The new Codex config text: the existing file with any [mcp_servers.free-sidekick] tables (and their
 // subtables) replaced by the managed block. Throws, writing nothing, if the server is also defined another way.
 function codexConfigText(file, server) {
@@ -609,12 +634,44 @@ async function doctor(options) {
     const blocked = m.blockedUntilReset ? `  (OpenCode reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
     console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}`);
   }
-  const registered = (file, test) => existsSync(file) && test(readFileSync(file, 'utf8'));
-  line(registered(path.join(workspace, '.mcp.json'), t => t.includes('free-sidekick') && t.includes('"node"')) || null,
-    'Claude Code project registration (.mcp.json)' + (existsSync(path.join(workspace, '.mcp.json')) ? '' : ', or use the plugin'));
-  line(registered(path.join(workspace, '.codex', 'config.toml'), t => t.includes('[mcp_servers.free-sidekick]') && t.includes('command = "node"')) ||
-    registered(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), t => t.includes('[mcp_servers.free-sidekick]')) || null,
-    'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
+  // Each registration is read structurally (never by substring, never run) and classified:
+  //   absent:   no file, or no free-sidekick entry in it;
+  //   verified: the launcher `install` writes (node <absolute .../bin/free-sidekick.mjs> serve) is a regular file;
+  //   stale:    that launcher is missing or not a regular file (the checkout moved or was deleted);
+  //   unknown:  an entry Minions did not write in that form, or a file that cannot be read. Not judged.
+  const registration = (file, read) => {
+    if (!existsSync(file)) return {state: 'absent'};
+    let entry;
+    try { entry = read(readFileSync(file, 'utf8')); } catch { return {state: 'unknown', note: 'could not be read; not checked'}; }
+    if (!entry) return {state: 'absent'};
+    const script = entry.command === 'node' && Array.isArray(entry.args) && entry.args[1] === 'serve' ? entry.args[0] : null;
+    if (typeof script !== 'string' || !path.isAbsolute(script) || !/[\\/]bin[\\/]free-sidekick\.mjs$/.test(script))
+      return {state: 'unknown', note: 'uses a launcher Minions did not write; not checked'};
+    let isFile = false;
+    try { isFile = statSync(script).isFile(); } catch {}
+    return {state: isFile ? 'verified' : 'stale', script};
+  };
+  const showRegistration = (what, status, reinstall) => {
+    if (status.state === 'verified') line(true, `${what}: launcher found`);
+    else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
+    else if (status.state === 'stale') {
+      line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
+      console.log(`     The checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
+      console.log('     (Leave out --fallback to keep the saved fallback choice.)');
+    }
+  };
+  const projectArg = ' --workspace <project>   (project: ' + workspace + ')';
+  const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
+  if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
+  else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
+  const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
+  const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
+  const codexUser = registration(codexUserFile, codexRegistration);
+  // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
+  showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
+  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
+  if (codexProject.state === 'absent' && codexUser.state === 'absent')
+    line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
 }
 

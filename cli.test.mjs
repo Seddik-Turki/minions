@@ -1073,6 +1073,64 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('doctor reports each registration as verified, stale, unknown or absent, per host and scope', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-doctor-stale-');
+  const project = path.join(dir, 'project'), home = path.join(dir, 'home'), codexHome = path.join(home, '.codex');
+  await mkdir(path.join(project, '.codex'), {recursive: true});
+  await mkdir(codexHome, {recursive: true});
+  await writeFile(path.join(dir, 'offline.mjs'), "globalThis.fetch = async () => { throw Error('offline'); };");
+  const gone = path.join(dir, 'old-checkout', 'bin', 'free-sidekick.mjs');
+  const folder = path.join(dir, 'odd-checkout', 'bin', 'free-sidekick.mjs');
+  await mkdir(folder, {recursive: true}); // a directory where the launcher should be is not usable
+  const claudeFile = path.join(project, '.mcp.json'), projectToml = path.join(project, '.codex', 'config.toml'), userToml = path.join(codexHome, 'config.toml');
+  const claudeEntry = (command, args) => JSON.stringify({mcpServers: {'free-sidekick': {command, args}}});
+  const tomlEntry = launcher => ['# free-sidekick:start (managed by `free-sidekick install`)', '[mcp_servers.free-sidekick]',
+    'command = "node"', `args = ${JSON.stringify([launcher, 'serve', '--workspace', project])}`, '# free-sidekick:end', ''].join('\n');
+  async function doctor(files) {
+    for (const [file, text] of Object.entries(files)) text === null ? await rm(file, {force: true}) : await writeFile(file, text);
+    const out = execFileSync(process.execPath, [bin, 'doctor', '--workspace', project], {encoding: 'utf8', env: {...env,
+      HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, SIDEKICK_GROQ_FREE_KEY: 'synthetic-secret-value',
+      NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'offline.mjs')).href}});
+    assert.doesNotMatch(out, /synthetic-secret-value/, 'no credential is printed');
+    return out;
+  }
+  const claude = 'Claude Code project registration (.mcp.json)', codexProject = 'Codex project registration (.codex/config.toml)';
+  const codexUser = `Codex user registration (${userToml})`;
+  const staleLine = (what, launcher) => ` !! ${what} points to a Minions launcher that is missing or not a file: ${launcher}`;
+  // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
+  let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
+  assert.ok(out.includes(staleLine(claude, gone)), out);
+  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(staleLine(codexProject, gone)));
+  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host codex --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(staleLine(codexUser, gone)));
+  assert.ok(out.includes('run: node bin/free-sidekick.mjs install --scope user --host codex'));
+  // Healthy project, stale user: both reported, the healthy one does not hide the other.
+  out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
+  assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
+  assert.ok(out.includes(staleLine(codexUser, gone)), out);
+  // The reverse, and a directory in place of the launcher.
+  out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
+  assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);
+  // Launchers Minions did not write, and unreadable files, are reported as not checked, never as ok or stale.
+  out = await doctor({[claudeFile]: claudeEntry('my-wrapper', [gone, 'serve']), [projectToml]: "[mcp_servers.free-sidekick]\ncommand = 'node'\n", [userToml]: null});
+  assert.ok(out.includes(` -  ${claude} uses a launcher Minions did not write; not checked`), out);
+  assert.ok(out.includes(` -  ${codexProject} uses a launcher Minions did not write; not checked`), out);
+  out = await doctor({[claudeFile]: claudeEntry('node', ['${CLAUDE_PLUGIN_ROOT}/bin/free-sidekick.mjs', 'serve'])});
+  assert.ok(out.includes(` -  ${claude} uses a launcher Minions did not write; not checked`), out);
+  out = await doctor({[claudeFile]: '{ not json'});
+  assert.ok(out.includes(` -  ${claude} could not be read; not checked`), out);
+  // Look-alikes are not registrations: markers, comments, strings and other servers mentioning free-sidekick.
+  out = await doctor({
+    [claudeFile]: JSON.stringify({mcpServers: {other: {command: 'node', args: ['free-sidekick', gone]}}}),
+    [projectToml]: ['# free-sidekick:start', '# [mcp_servers.free-sidekick]', '# command = "node"', 'notes = """',
+      '[mcp_servers.free-sidekick]', `args = ${JSON.stringify([gone, 'serve'])}`, '"""', '# free-sidekick:end', ''].join('\n'),
+    [userToml]: null});
+  assert.doesNotMatch(out, /launcher found|missing or not a file|not checked/, out);
+  assert.ok(out.includes(` -  ${claude}, or use the plugin`), 'plugin hint when Claude Code has no project registration');
+  assert.ok(out.includes(' -  Codex registration (project .codex/config.toml or ~/.codex/config.toml)'), 'neutral line when no Codex scope is registered');
+  assert.ok(!out.includes(gone), 'a path inside a string or comment is never disclosed');
+});
 test('doctor shows a paid-usage OpenCode block as not ready, with its reason and reset command',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-doctor-blocked-'));
   try {
