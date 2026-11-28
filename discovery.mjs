@@ -458,5 +458,9 @@ export async function providerDossier(id,{offline=false}={}) {
     ...(notes?{localResearch:notes}:{}),
     activation:'none',
     userActionToEnable:curated?enableStep(curated):null,
+    ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
+      whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
+      whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'
+    }} : {}),
     note:'Inspect only: nothing was enabled or probed, and no keys or settings were read. Enabling a provider is the user\'s explicit decision.'};
 }
