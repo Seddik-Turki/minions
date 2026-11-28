@@ -1064,7 +1064,11 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       const earliest=Math.min(...state.resetting.map(a=>a.until || a.cooldown));
       const shortWait=!waitedForReset && state.retryable &&
         earliest-now<=envMs('SIDEKICK_MAX_RESET_WAIT_MS',20000) && earliest<budgetEnd-10000;
-      if(!shortWait) break;
+      if(!shortWait) {
+        // Cancelled while the last attempt was being recorded: report the cancel, not routes exhausted.
+        signal?.throwIfAborted();
+        break;
+      }
       waitedForReset=true;
       // Retry-After is a wall-clock deadline. A system clock adjustment can
       // leave it in the future when the elapsed-time timer first wakes.
@@ -1079,6 +1083,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
     // A sibling may have received a limit while this job was reading files or trying another route.
     const current=await catalog(routeList);
+    // A cancel during that read (or the previous attempt's history write) ends the delegation here: it must not
+    // add skip receipts to a cancelled job or finish as an ordinary unavailable result.
+    signal?.throwIfAborted();
     const r=remaining.sort(compareRemaining).shift();
     if(Date.now()>budgetEnd-5000) {
       for(const route of [r,...remaining.splice(0)]) {

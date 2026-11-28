@@ -1136,3 +1136,51 @@ test('a compact follow_up and its replay keep charge notices and run the worker 
   // Restrictions are still inherited; compact is not one of them.
   assert.throws(() => jobs.follow_up({...question, afterTurn: 2, task: 'z', confidential: true, compact: true}), /inherits confidential/);
 });
+test('a cancel between failover attempts ends as cancelled, without skip receipts or another request', async t => {
+  const memory = 'cancel-between-attempts';
+  const worker = await freshWorker(memory);
+  const now = Date.now();
+  // Every route except nemotron is already cooling, so after nemotron fails the loop would only skip routes.
+  await writeFile(process.env.SIDEKICK_MEMORY, ['groq', 'groq-vision', 'laguna'].map(id => worker.routes.find(r => r.id === id))
+    .map(r => JSON.stringify({time: new Date(now - 1000).toISOString(), route: r.profile, model: r.model, reason: 'rate_limited',
+      error: 'Provider HTTP 429', cooldown: now + 600000, cooldownBasis: 'retry-after', providerDeadline: true, cooldownObservedAt: now - 1000}))
+    .join('\n') + '\n');
+  let fetches = 0;
+  withFetch(t, async () => { fetches++; return new Response('{}', {status: 500}); });
+  const {createJobs} = await import('./jobs.mjs');
+  let cancel, cancelled = false;
+  const reportedAfterCancel = [];
+  const jobs = createJobs((args, context) => worker.delegate(args, {...context, onAttempt: attempt => {
+    if (cancelled) reportedAfterCancel.push(attempt.reason ?? attempt.error);
+    context.onAttempt(attempt);
+    // Cancel as soon as the first attempt is reported, before the loop reaches the cooling routes.
+    if (!cancelled) { cancelled = true; cancel(); }
+  }}));
+  const job = jobs.spawn({task: 'First error?', files: ['build.log'], prefer: 'nemotron'});
+  cancel = () => jobs.cancel({delegationId: job.delegationId});
+  const [result] = await jobs.wait_many({delegationIds: [job.delegationId], timeoutMs: 10000, compact: false});
+  assert.equal(result.status, 'cancelled', JSON.stringify(result));
+  assert.equal(result.reason, 'Cancelled by parent');
+  assert.deepEqual(result.attempts.map(a => a.reason), ['upstream_error']);
+  assert.deepEqual(reportedAfterCancel, [], 'no skip receipt after the cancel');
+  assert.equal(fetches, 1);
+});
+test('a cancel before an OpenCode CLI run starts never launches the CLI', async t => {
+  const fakeDir = path.join(root, 'cancel-before-cli');
+  await mkdir(fakeDir, {recursive: true});
+  const marker = path.join(fakeDir, 'started.txt');
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {writeFileSync} from 'node:fs';
+writeFileSync(${JSON.stringify(marker)}, 'started'); setTimeout(() => {}, 8000);`);
+  process.env.SIDEKICK_OPENCODE_BIN = path.join(fakeDir, 'fake.mjs');
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  const worker = await freshWorker('cancel-before-cli-memory');
+  const controller = new AbortController();
+  const started = Date.now();
+  // Cancel when the route is announced: runCliWorker then still has its setup to do before spawning.
+  await assert.rejects(worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'},
+    {signal: controller.signal, onRoute: route => { if (route) controller.abort(Error('Cancelled by parent')); }}), /Cancelled by parent/);
+  assert.ok(Date.now() - started < 5000, 'settled without waiting for a CLI process');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal((await import('node:fs')).existsSync(marker), false, 'the CLI was never started');
+});
