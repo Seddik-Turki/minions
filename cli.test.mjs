@@ -1398,6 +1398,51 @@ test('MCP providers/changes reads the last saved comparison from disk, telling n
   assert.deepEqual([unknown.available,unknown.comparison,unknown.changed,unknown.counts.changed,unknown.stale],[true,'unknown',null,null,true]);
   assert.match(unknown.note,/unknown, not zero/);
 });
+test('MCP session/capabilities resource serves the capability summary in the default lean setup',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-session-capabilities-');
+  const netLog=path.join(home,'network.log');
+  // Any network request fails and is logged; reading the resource must not need one.
+  await writeFile(path.join(home,'offline.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');throw Error('offline');};`);
+  const secret='synthetic-groq-secret-value';
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_GROQ_FREE_KEY:secret,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    SIDEKICK_MEMORY:path.join(home,'memory'),NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  // The default (lean) surface: no SIDEKICK_TOOLS override, and no developer route or gateway settings.
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_OPENROUTER_DISCOVERY']) delete childEnv[key];
+  const uri='sidekick://session/capabilities';
+  const messages=[{method:'resources/list'},{method:'resources/read',params:{uri}},{method:'tools/list'}];
+  const out=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
+    input:messages.map((m,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...m})).join('\n')+'\n'});
+  assert.ok(!out.includes(secret),'no credential in any response');
+  assert.ok(!out.includes(home) && !out.includes(JSON.stringify(home).slice(1,-1)),'no local path disclosed');
+  const replies=new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
+
+  // Listed as a fixed JSON resource.
+  assert.ok(replies.get(1).result.resources.some(r=>r.uri===uri && r.mimeType==='application/json'));
+
+  // Readable, with the summary shape: providers holding enabled-state model rows identified by route ID.
+  const contents=replies.get(2).result.contents;
+  assert.deepEqual([contents.length,contents[0].uri,contents[0].mimeType],[1,uri,'application/json']);
+  const summary=JSON.parse(contents[0].text);
+  assert.ok(Array.isArray(summary.providers) && summary.providers.length>0);
+  const rows=summary.providers.flatMap(p=>p.models??[]);
+  assert.ok(rows.length>0);
+  for(const row of rows) {
+    assert.equal(typeof row.id,'string',JSON.stringify(row));
+    assert.ok(['ready_to_try','cooldown','blocked_until_reset'].includes(row.status),row.id);
+  }
+  assert.equal(rows.length,summary.enabledRoutes);
+  assert.ok(rows.some(r=>r.id==='groq' && r.status==='ready_to_try'),'a configured key shows its route as enabled');
+  // A fresh history carries no performance data.
+  assert.ok(rows.every(r=>r.performance===undefined),'no performance field without history');
+
+  // The default tool surface stays lean.
+  assert.deepEqual(replies.get(3).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+  assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no network request while serving');
+});
 test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-mcp-inspect-');
   const netLog=path.join(home,'network.log');

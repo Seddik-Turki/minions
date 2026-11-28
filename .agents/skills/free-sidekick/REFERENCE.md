@@ -47,6 +47,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 - Results are compact by default (answer, served model, attempt count). Set `compact: false` on `delegate` or `wait_many` for the full receipt. For HTTP workers, `httpAttempts` counts chat requests attempted, including failed rounds. The existing `requests` count tracks model responses accepted for usage accounting. CLI workers and older receipts can omit `httpAttempts`. Use provider-reported limits to check remaining quota.
 - `sourceLines` quote cited lines from the supplied logs, local source files and public documents. For GitHub line-range inputs, line numbers refer to the original document. Compare each claim with the quoted text.
 - `review_answer` with `accepted`/`incorrect` after you verified an answer improves future routing.
+- Before choosing a worker for a specific task, read `sidekick://session/capabilities` to compare enabled models, cooldowns and recent results by task kind. An absent task history means Minions has no recorded evidence for that model on that task.
 - With `SIDEKICK_TOOLS=full`: `capabilities` (models, cooldowns, history), `session_usage` (worker tokens, quota headers), `cancel`, `list_workspace`, `discover_openrouter`, `remember_capability`.
 
 ## Status codes
