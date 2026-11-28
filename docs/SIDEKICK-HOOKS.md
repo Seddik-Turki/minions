@@ -85,6 +85,8 @@ Each condition below ran once. Captures were synthetic successful tool results c
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
 
+A separate Windows discovery check used the same CLI version and an isolated temporary `CODEX_HOME`. After app-server initialization, `hooks/list` for the test workspace listed the synthetic Bash `PostToolUse` command with `source: user`, `enabled: true`, a current hash, and `trustStatus: untrusted`. Both the warnings and errors lists were empty. This inventory required no model call. It identifies a trust prerequisite for this fixture. The earlier run’s trust status was never recorded.
+
 For a native integration test, use a trusted project hook, review its exact definition via `/hooks`, and confirm a handler-side observation as well as a model-visible receipt. The CLI requires review of new or changed non-managed hooks. Check the actual parent and subagent payloads, then run five qualifying shell results as a positive control and a delegation reset before claiming reminder support. The Claude capture response format is host-specific. [Codex hook discovery and trust](https://developers.openai.com/codex/hooks#review-and-trust-hooks)
 
 ### Failed Bash command control
