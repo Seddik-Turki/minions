@@ -58,7 +58,7 @@ const tools=[
     prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute,nativeFallback:{type:'boolean',default:true},confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
   },additionalProperties:false}},
   {name:'remember_capability',description:'Save a sourced model capability observation. Negative notes filter future matches. Positive notes cannot enable tools absent from the harness.',inputSchema:{type:'object',required:['model','capability','supported','source'],properties:{model:{type:'string'},capability:{type:'string'},supported:{type:'boolean'},source:{type:'string'}}}},
-  {name:'capabilities',description:'For provider counts, configured models and known cooldowns, request the summary. Full view includes capability sources, reviews and observed tool usage. Ready to try means enabled with no known cooldown.',inputSchema:{type:'object',properties:{view:{type:'string',enum:['summary','full'],default:'full'}},additionalProperties:false}}
+  {name:'capabilities',description:'For provider counts, configured models, cooldowns and observed performance by task, request the summary. Full view includes capability sources, reviews and observed tool usage. Ready to try means enabled with no known cooldown.',inputSchema:{type:'object',properties:{view:{type:'string',enum:['summary','full'],default:'full'}},additionalProperties:false}}
 ];
 const handle={type:'string',description:'ID returned by delegate or spawn'};
 tools.push(
