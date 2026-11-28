@@ -343,3 +343,17 @@ One paired run used Claude Code 2.1.332 with Sonnet 5.5, subscription authentica
 The baseline Bash result contained the probe identifier, and the model returned it. With capture enabled, the result contained a receipt, the model returned null for the probe, and the saved stdout still contained it. Saved stdout matched the 18,625-byte input file after removing its final LF. Grep returned supporting lines to both parents.
 
 Both answers identified `auth_upstream_timeout`. The baseline included prose before its JSON object. The capture arm cited lines 4 through 9, including three outside the accepted evidence. Both therefore failed the predefined strict score. This pair verifies the Claude hook's behavior on the installed version. Estimating typical token savings or quality requires repeated pairs.
+
+#### Live delegation of captured stdout, 2026-11-28
+
+In a fresh Claude Code 2.1.332 session, Sonnet 5.5 ran `cat request-trace.txt` on the same synthetic fixture. The hook returned a new capture path. Following an explicit delegation prompt, Sonnet passed that path to Minions, which routed the task to OpenCode's `opencode/nemotron-3.5-lightning-free`. The worker used its read tool. Its receipt cited line 8, which we checked against the saved stdout. The parent returned `{"cause":"auth_upstream_timeout","lines":[8]}`, passing both parts of the strict scorer. The random probe identifier appeared in none of the parent tool results.
+
+| End-to-end observation | Value |
+|---|---:|
+| Parent session duration | 12.94 s |
+| Worker duration | 4.37 s |
+| Worker input / output tokens | 19,346 / 91 |
+| OpenCode-reported worker cost | $0 |
+| Parent tool-result text, including the receipt and follow-up tool result | 2,027 bytes |
+
+An independent session given a previously saved capture path reached the same scored answer with the same worker route. Its worker took 5.56 s and reported 12,958 input tokens, 296 output tokens and $0 cost. We verified all six source excerpts it supplied. Both worker verdicts were recorded as accepted. Claude used the subscription for the parent sessions. The delegation prompts differed from the capture-on/off prompts above, so these runs demonstrate that the handoff works and leave the comparative cost and quality question open.
