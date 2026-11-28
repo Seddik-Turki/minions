@@ -428,24 +428,33 @@ async function snapshot(files,images) {
   let total=0;
   for (const file of [...files,...images]) {
     if (typeof file !== 'string' || path.isAbsolute(file) || file.includes(':')) throw Error('Expected a relative workspace file');
-    const resolved = await realpath(path.resolve(root,file));
-    const rel = path.relative(root,resolved);
-    if (!permittedRelativePath(rel)) throw Error('File outside permitted source scope');
-    const info = await stat(resolved);
-    total+=info.size;
-    if (!info.isFile() || info.size>16*1024*1024 || total>32*1024*1024) throw Error('Maximum input is 16 MiB per file and 32 MiB total');
-    if(images.includes(file)) {
-      if(info.size>3*1024*1024) throw Error('Image exceeds 3 MiB');
-      const bytes=await readFile(resolved);
-      const png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
-      const jpeg=bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
-      if(!png && !jpeg) throw Error('Expected a PNG or JPEG image');
-      pictures.push({type:'image_url',image_url:{url:'data:image/'+(png?'png':'jpeg')+';base64,'+bytes.toString('base64')}});
-      continue;
+    const candidate = path.resolve(root,file);
+    try {
+      const resolved = await realpath(candidate);
+      const rel = path.relative(root,resolved);
+      if (!permittedRelativePath(rel)) throw Error('File outside permitted source scope');
+      const info = await stat(resolved);
+      total+=info.size;
+      if (!info.isFile() || info.size>16*1024*1024 || total>32*1024*1024) throw Error('Maximum input is 16 MiB per file and 32 MiB total');
+      if(images.includes(file)) {
+        if(info.size>3*1024*1024) throw Error('Image exceeds 3 MiB');
+        const bytes=await readFile(resolved);
+        const png=bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
+        const jpeg=bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+        if(!png && !jpeg) throw Error('Expected a PNG or JPEG image');
+        pictures.push({type:'image_url',image_url:{url:'data:image/'+(png?'png':'jpeg')+';base64,'+bytes.toString('base64')}});
+        continue;
+      }
+      const data = await readFile(resolved,'utf8');
+      if (data.includes('\0')) throw Error('Expected a text file');
+      items.set(file,isLog(file)?terminalRecords(data):data);
+    } catch (error) {
+      if (error.code==='ENOENT' || error.code==='ENOTDIR') {
+        if (!permittedRelativePath(path.relative(root,candidate))) throw Error('File outside permitted source scope');
+        throw Error('Workspace input not found: '+JSON.stringify(file)+'. Locate or restore the input and retry with its workspace-relative path.');
+      }
+      throw error;
     }
-    const data = await readFile(resolved,'utf8');
-    if (data.includes('\0')) throw Error('Expected a text file');
-    items.set(file,isLog(file)?terminalRecords(data):data);
   }
   return {items,pictures,lineStarts:new Map()};
 }

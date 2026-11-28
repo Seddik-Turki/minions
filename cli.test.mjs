@@ -2,7 +2,7 @@ import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, realpathSync} from 'node:fs';
 import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -1963,6 +1963,47 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   const urls=(await readFile(log,'utf8')).trim().split('\n').map(s=>new URL(s));
   assert.ok(urls.some(u=>u.pathname==='/v1/chat/completions'));
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
+});
+
+test('MCP delegate names a missing capture or image by its relative path, without the workspace root or hosted inference',async t=>{
+  // Reproduces the missing-capture run: a sibling capture exists, the one an old receipt names does not.
+  const {dir:workspace,own}=await ownedTempDir(t,'minions-missing-capture-');
+  const mock=path.join(workspace,'refuse.mjs'), log=path.join(workspace,'requests');
+  // Logs and refuses every request the server makes; a model reply here would mean inference was attempted.
+  await writeFile(mock,`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{ appendFileSync(process.env.TEST_LOG,String(url)+'\\n'); throw Error('refused by test'); };
+  `);
+  await mkdir(path.join(workspace,'minions-captures'));
+  const stem='minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e';
+  await writeFile(path.join(workspace,'minions-captures','2026-11-28T10-14-40-002Z-0a1b2c3d4e5f.stdout'),'build-b26 ok\n');
+  const child=own(spawn(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve','--workspace',workspace],{
+    env:{...env,HOME:workspace,USERPROFILE:workspace,LOCALAPPDATA:workspace,XDG_CONFIG_HOME:workspace,TEST_LOG:log,
+      SIDEKICK_GROQ_FREE_KEY:'synthetic-groq',SIDEKICK_MEMORY:path.join(workspace,'memory')},stdio:['pipe','pipe','inherit']}));
+  child.stdout.setEncoding('utf8');
+  await rpc(child,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'0'}}});
+  // Every spelling of the temp root that could leak: as given, resolved, forward slashes, and JSON-escaped.
+  const roots=[...new Set([workspace,realpathSync(workspace)].flatMap(r=>[r,r.replaceAll('\\','/')]))];
+  const leaks=text=>roots.filter(r=>text.includes(r)||text.includes(JSON.stringify(r).slice(1,-1)));
+  const cases=[
+    {missing:stem+'.stdout',args:{task:'Why did build-b27 fail? Cite the line.',files:[stem+'.stdout'],onlyRoute:'groq'}},
+    {missing:'minions-captures/build-b27-panel.png',args:{task:'What does the panel show?',images:['minions-captures/build-b27-panel.png'],onlyRoute:'groq-vision'}},
+  ];
+  let id=1;
+  for(const {missing,args} of cases){
+    const reply=await rpc(child,{jsonrpc:'2.0',id:++id,method:'tools/call',params:{name:'delegate',arguments:{...args,nativeFallback:false}}});
+    const raw=JSON.stringify(reply);
+    assert.equal(reply.result?.isError,true,`${missing}: expected an MCP tool error, got ${raw}`);
+    const text=reply.result.content.map(c=>c.text).join('\n');
+    assert.ok(text.includes(missing),`${missing}: the error names the path as supplied: ${text}`);
+    assert.match(text,/\b(locate|restore)\b/i,`${missing}: the error says how to recover: ${text}`);
+    assert.deepEqual(leaks(raw),[],`${missing}: the reply exposes the workspace root: ${text}`);
+  }
+  // Initialization may probe the local Ollama endpoint; nothing may reach a hosted provider.
+  const urls=existsSync(log)?(await readFile(log,'utf8')).trim().split('\n').filter(Boolean).map(s=>new URL(s)):[];
+  const hosted=urls.filter(u=>!['127.0.0.1','localhost','[::1]'].includes(u.hostname));
+  assert.deepEqual(hosted.map(String),[],'no hosted inference request was attempted');
+  assert.ok(!urls.some(u=>u.pathname.endsWith('/chat/completions')),'no chat-completions request was attempted');
 });
 
 test('long investigation reminder counts small results and restarts on delegation', async () => {
