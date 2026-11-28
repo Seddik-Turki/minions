@@ -123,6 +123,10 @@ Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are c
 
 Add an entry to `providers.json` (endpoint, key variable, data policy) and routes with a capability card to `routes.json`, then `node bin/free-sidekick.mjs models --write` and `probe <route>`.
 
+### Generate Claude Code hook settings
+
+Run `free-sidekick hooks claude combined` to print the capture and reminder settings for your installation. Use `capture` or `remind` for a single feature. From a checkout, run `node bin/free-sidekick.mjs hooks claude combined`. Merge the generated entry into `hooks.PostToolUse` in your Claude Code settings, replacing any earlier Minions entry and keeping entries for other tools. The command prints JSON and leaves your settings untouched. Generate a fresh fragment if you move Node or the Minions installation.
+
 ### Optional Claude Code reminder
 
 To let Claude know when repeated shell or file reads are filling its context, add the following entry to the `hooks.PostToolUse` array in your Claude Code settings. Replace the example path with the absolute path to this checkout or the installed package. If other hooks already exist, keep their entries.
