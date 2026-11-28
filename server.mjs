@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter,providerSummary} from './discovery.mjs';
+import {discoverOpenRouter,providerSummary,providerDossier,validProviderId} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
@@ -14,6 +14,14 @@ const resources=[
   {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/REFERENCE.md',name:'Free sidekick reference: inputs, receipts, status codes',mimeType:'text/markdown'}
+];
+// Read-only provider dossier, the same JSON as free-sidekick providers inspect <id>. Discovered through
+// resources/templates/list rather than tools/list, so the tool surface stays lean.
+const inspectPrefix='sidekick://providers/inspect/';
+const resourceTemplates=[
+  {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
+    description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
+    mimeType:'application/json'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
 const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback.'};
@@ -83,9 +91,17 @@ async function respond(msg){
     case 'initialize': result={protocolVersion:['2025-11-25','2025-06-18','2025-03-26','2024-11-05'].includes(msg.params.protocolVersion)?msg.params.protocolVersion:'2025-06-18',instructions:'Use delegate for independent file, image and terminal investigations. Send narrow tasks and relative input paths. Use follow_up with the returned ID and turn for a related question. Inspect attempts for provider failures. capabilities exposes per-task completion history.',capabilities:{tools:{},resources:{}},serverInfo:{name:'free-sidekick',version}};break;
     case 'ping':result={};break;
     case 'resources/list':result={resources};break;
-    case 'resources/templates/list':result={resourceTemplates:[]};break;
+    case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
-      const resource=resources.find(r=>r.uri===msg.params?.uri);
+      const uri=msg.params?.uri;
+      if(typeof uri==='string' && uri.startsWith(inspectPrefix)) {
+        // One exact lowercase provider ID: no extra path segments, query, fragment or percent-encoding.
+        const providerId=uri.slice(inspectPrefix.length);
+        if(!validProviderId(providerId)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID: use sidekick://providers/inspect/{id} with a lowercase ID of letters, digits, ".", "_" or "-".'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await providerDossier(providerId))}]};
+        break;
+      }
+      const resource=resources.find(r=>r.uri===uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())

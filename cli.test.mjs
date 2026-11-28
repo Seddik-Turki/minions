@@ -1212,6 +1212,78 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
   await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
 });
+test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-mcp-inspect-');
+  const netLog=path.join(home,'network.log');
+  const catalog={groq:{id:'groq',doc:'https://console.groq.com/docs',models:{
+    a:{id:'openai/gpt-oss-120b',tool_call:true,cost:{input:0,output:0},limit:{context:131072},modalities:{input:['text']}}}}};
+  // Only the public catalog answers; any other request (for example a local Ollama check) fails and is logged.
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+      if(String(url)==='https://models.dev/api.json') return Response.json(${JSON.stringify(catalog)});
+      throw Error('offline');};`);
+  const secret='synthetic-groq-secret-value';
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_GROQ_FREE_KEY:secret,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  // A developer's own gateway, local model, route or memory settings must not change what is served.
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_MEMORY','SIDEKICK_OPENROUTER_DISCOVERY']) delete childEnv[key];
+  const prefix='sidekick://providers/inspect/';
+  const malformed=['','Groq','groq/extra','groq?x=1','groq#frag','%67roq','../free','.hidden','a'.repeat(65)];
+  const requests=[
+    {method:'resources/templates/list'},
+    {method:'resources/read',params:{uri:prefix+'groq'}},
+    {method:'resources/read',params:{uri:prefix+'nosuch'}},
+    ...malformed.map(id=>({method:'resources/read',params:{uri:prefix+id}})),
+    {method:'resources/list'},
+    {method:'tools/list'}
+  ].map((r,i)=>({jsonrpc:'2.0',id:i+1,...r}));
+  const out=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
+    input:requests.map(r=>JSON.stringify(r)).join('\n')+'\n'});
+  assert.ok(!out.includes(secret),'no credential in any response');
+  const replies=new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
+  assert.equal(replies.size,requests.length);
+
+  // Discoverable as a template, not as a tool or a fixed resource.
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[[prefix+'{id}','application/json']]);
+  assert.match(replies.get(1).result.resourceTemplates[0].description,/Read-only/);
+  const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
+
+  // Supported ID: the same dossier as the CLI, from the public catalog only.
+  const [groqUri,groq]=read(2);
+  assert.equal(groqUri,prefix+'groq');
+  assert.deepEqual([groq.id,groq.status,groq.activation,groq.verification.runnable],['groq','supported','none','not_checked']);
+  assert.ok(groq.routes.some(r=>r.id==='groq'));
+  assert.deepEqual(groq.catalog.models.map(m=>[m.model,m.contextLength,m.hasRoute]),[['openai/gpt-oss-120b',131072,true]]);
+  assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
+
+  // Unknown ID: research leads, no route, nothing to enable.
+  const [,unknown]=read(3);
+  assert.deepEqual([unknown.status,unknown.curated,unknown.routes,unknown.userActionToEnable],['not_listed',null,[],null]);
+  assert.match(unknown.researchNeeded.join(' '),/another ID/);
+
+  // Malformed paths are rejected as invalid parameters, and never reach the catalog.
+  malformed.forEach((id,i)=>{
+    const reply=replies.get(4+i);
+    assert.equal(reply.result,undefined,id);
+    assert.equal(reply.error.code,-32602,id);
+    assert.match(reply.error.message,/Invalid provider ID/);
+  });
+
+  // Fixed resources and the lean tool surface are unchanged.
+  const listed=replies.get(4+malformed.length).result.resources.map(r=>r.uri);
+  assert.ok(listed.includes('sidekick://providers/free'));
+  assert.ok(!listed.some(uri=>uri.startsWith(prefix)));
+  assert.deepEqual(replies.get(5+malformed.length).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+
+  // At most the one public catalog request; no inference, no other host, nothing enabled.
+  const urls=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+  assert.deepEqual([...new Set(urls.filter(url=>!url.startsWith('http://127.0.0.1')))],['https://models.dev/api.json']);
+  assert.equal(urls.filter(url=>url==='https://models.dev/api.json').length,1);
+  await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
+});
 test('connect guides a fresh profile to browser authorization when no route is configured',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-first-run-'));
   try {
