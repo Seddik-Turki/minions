@@ -1,7 +1,7 @@
-import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
+import {mkdir,readFile,readdir,writeFile,rename,rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const catalogUrl='https://openrouter.ai/api/v1/models';
 const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
@@ -297,8 +297,80 @@ const savedResearch={
     caution:'Recheck the dated sources before a probe. A configured fallback could move work to a paid model.'
   }
 };
+// ---------- Local provider research notes ----------
+// Dated public findings recorded by an operator or agent, kept per provider under ~/.free-sidekick. Each finding is
+// one immutable file named by the hash of its content and published with a rename, so an identical retry is a
+// no-op, distinct concurrent saves never overwrite each other, and a reader never sees half a file. Notes are
+// shown in dossiers only: they never change support, activation, pricing, ranking or network use.
+const researchRoot=()=>join(homedir(),'.free-sidekick','provider-research');
+// Hashed folder names: provider IDs may end in "." or match a reserved Windows device name.
+const researchDir=id=>join(researchRoot(),createHash('sha256').update(id).digest('hex').slice(0,32));
+const RESEARCH_SHOWN=10;
+const findingFile=/^[0-9a-f]{64}\.json$/;
+function realDate(value) {
+  if(typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===value;
+}
+function researchSource(value) {
+  if(typeof value!=='string' || value.length>2000 || /[?#\s]/.test(value)) return null;
+  let url;
+  try { url=new URL(value); } catch { return null; }
+  if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || !url.hostname) return null;
+  return url.href;
+}
+const validClaim=value=>typeof value==='string' && value.trim()!=='' && value.length<=500 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(value);
+const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim])).digest('hex');
+
+export async function saveProviderFinding(id,{source,checkedAt,claim}={}) {
+  if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
+  const href=researchSource(source);
+  if(!href) throw Error('source must be an https URL without credentials, query or fragment');
+  if(!realDate(checkedAt)) throw Error('checkedAt must be a real date in YYYY-MM-DD form');
+  if(!validClaim(claim)) throw Error('claim must be one nonempty line of at most 500 characters');
+  const finding={source:href,checkedAt,claim:claim.trim()};
+  const dir=researchDir(id);
+  const file=join(dir,findingHash(id,finding)+'.json');
+  await mkdir(dir,{recursive:true});
+  const contents=JSON.stringify({provider:id,...finding})+'\n';
+  let saved=true;
+  try { saved=(await readFile(file,'utf8'))!==contents; }
+  catch(error) { if(error.code!=='ENOENT') throw error; }
+  if(saved) {
+    const temp=file+'.'+randomUUID()+'.tmp';
+    try {
+      await writeFile(temp,contents,{flag:'wx'});
+      await rename(temp,file); // same content either way, so a concurrent identical save may win harmlessly
+    } finally { await rm(temp,{force:true}); }
+  }
+  return {provider:id,finding,saved};
+}
+
+// Newest first by checkedAt. Unreadable, partial, foreign or tampered files are skipped.
+async function localResearch(id) {
+  const dir=researchDir(id);
+  let names;
+  try { names=await readdir(dir); } catch { return null; }
+  const findings=[];
+  for(const name of names) {
+    if(!findingFile.test(name)) continue;
+    try {
+      const row=JSON.parse(await readFile(join(dir,name),'utf8'));
+      const finding={source:row?.source,checkedAt:row?.checkedAt,claim:row?.claim};
+      if(row?.provider!==id || researchSource(finding.source)!==finding.source || !realDate(finding.checkedAt) || !validClaim(finding.claim)) continue;
+      if(findingHash(id,finding)+'.json'!==name) continue;
+      findings.push(finding);
+    } catch { /* skip */ }
+  }
+  if(!findings.length) return null;
+  findings.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt) || a.source.localeCompare(b.source) || a.claim.localeCompare(b.claim));
+  return {total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+    note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
+}
+
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
+  const notes=await localResearch(id);
   const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;
@@ -383,6 +455,7 @@ export async function providerDossier(id,{offline=false}={}) {
       ...(Object.hasOwn(savedResearch,id)?{publicResearch:savedResearch[id]}:{})
     }}),
     researchNeeded:research,
+    ...(notes?{localResearch:notes}:{}),
     activation:'none',
     userActionToEnable:curated?enableStep(curated):null,
     note:'Inspect only: nothing was enabled or probed, and no keys or settings were read. Enabling a provider is the user\'s explicit decision.'};
