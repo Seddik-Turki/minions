@@ -277,3 +277,18 @@ Four fresh sessions read identical copies of the fixture. Claude Code ran direct
 | Codex | Minions | 8 | Pass | 87,017 | 23.45 s |
 
 The original scorer requires line 8 and permits line 9 as supporting evidence. In peer review, Claude pointed out that line 7 identifies the call to the authentication service immediately before its timeout. A sensitivity check allowing line 7 in addition gives the direct Claude response a pass, for three passes overall. Line 4 only marks the start of the request. The table preserves the original scoring rule. One run per cell with uncontrolled cache state supports neither a general ranking nor a billing estimate.
+
+## Claude Code Bash capture with one follow-up
+
+Two matched pairs used fresh Sonnet 5.5 sessions. Each pair received the same synthetic log with 1,000 status lines and a fresh incident ID. Every session had the same Bash and Minions tools and prompt. The prompt required one `cat sample.log` and asked for one delegation if a capture receipt appeared. The opt-in Bash capture hook was enabled in one session per pair. Direct ran first in pair 1 and capture ran first in pair 2. Each original session was then resumed with the same tool-free request for the first eight characters of its incident ID.
+
+| Pair and method | Initial host tokens | Follow-up host tokens | Two-turn host tokens | Initial wall time | Follow-up wall time |
+|---|---:|---:|---:|---:|---:|
+| 1 direct | 22,114 | 15,184 | 37,298 | 5.96 s | 4.27 s |
+| 1 capture | 22,078 | 7,762 | 29,840 | 9.73 s | 4.09 s |
+| 2 capture | 22,055 | 7,746 | 29,801 | 10.12 s | 4.83 s |
+| 2 direct | 22,099 | 15,168 | 37,267 | 5.61 s | 5.35 s |
+
+All four initial answers identified the correct incident. The first direct answer added prose despite the exact-output instruction. All four follow-ups returned exactly the expected prefix and used zero tools. Each direct Bash result contained 21,162 UTF-8 bytes. Each capture Bash receipt contained 490 bytes, followed by a separate delegation result. Groq served both workers with `openai/gpt-oss-120b`, using 2,222 and 1,420 worker tokens in pairs 1 and 2 respectively.
+
+Initial host totals differed by fewer than 50 tokens in each pair. Across both turns, capture reduced host tokens by about 20% in each pair and added about four seconds overall. Totals include input, cache creation, cache reads and output. On the follow-up each session reported 6,922 cache-read tokens. Cache creation was 8,251 and 8,236 tokens for direct, versus 829 and 814 for capture. These are host usage counters from two pairs with one fixed workload and uncontrolled cache state. The experiment measured neither charges nor weekly quota consumption. A host that can search the file directly can avoid reading the whole log in the first place.
