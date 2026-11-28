@@ -526,7 +526,8 @@ test('Codex reinstall replaces only the managed table and keeps unrelated TOML, 
   // Everything except the legacy managed table is kept, byte for byte and in order; the managed block follows.
   const [user, managed] = first.split('# free-sidekick:start (managed by `free-sidekick install`)\n');
   assert.equal(user, [...userBefore, ...userAfter, '', ''].join('\n'));
-  assert.match(managed, /^\[mcp_servers\.free-sidekick\]\ncommand = "node"\nargs = \[.*"serve", "--workspace"/);
+  assert.ok(managed.startsWith('[mcp_servers.free-sidekick]\ncommand = '+JSON.stringify(process.execPath)+'\nargs = ['));
+  assert.match(managed,/^args = \[.*"serve", "--workspace"/m);
   assert.doesNotMatch(first, /old-node|X = "1"/);
   // One real managed header: the other occurrence is inside the multi-line string.
   assert.equal(first.split('\n').filter(line => line === '[mcp_servers.free-sidekick]').length, 2);
@@ -569,7 +570,7 @@ test('Codex install keeps dotted unrelated servers, nested array values and Wind
   const [kept, block] = text.split('# free-sidekick:start (managed by `free-sidekick install`)\r\n');
   assert.equal(kept, [...user.slice(0, -1), '', ''].join('\r\n'), 'dotted keys, nested arrays and the unrelated [profiles.a] key kept');
   assert.doesNotMatch(text, /old extra|command = "old"/, 'the managed array of tables was replaced too');
-  assert.match(block, /^\[mcp_servers\.free-sidekick\]\r\ncommand = "node"\r\n/);
+  assert.ok(block.startsWith('[mcp_servers.free-sidekick]\r\ncommand = '+JSON.stringify(process.execPath)+'\r\n'));
 });
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async t => {
   const {dir: workspace} = await ownedTempDir(t, 'sidekick-install-');
@@ -590,14 +591,14 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   assert.doesNotMatch(printed, /free-sidekick doctor`/);
   const mcp = JSON.parse(await readFile(path.join(workspace, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers.other.command, 'x');
-  assert.equal(mcp.mcpServers['free-sidekick'].command, 'node');
+  assert.equal(mcp.mcpServers['free-sidekick'].command, process.execPath);
   assert.deepEqual(mcp.mcpServers['free-sidekick'].args.slice(1), ['serve', '--workspace', workspace]);
   const toml = await readFile(path.join(workspace, '.codex', 'config.toml'), 'utf8');
   assert.equal(toml.match(/\[mcp_servers\.free-sidekick\]/g).length, 1);
   assert.doesNotMatch(toml, /pwsh|SIDEKICK_MEMORY = "x"/);
   assert.match(toml, /model = "gpt-5"/);
   assert.match(toml, /\[mcp_servers\.other\]\ncommand = "other"/);
-  assert.match(toml, /command = "node"/);
+  assert.ok(toml.includes('command = '+JSON.stringify(process.execPath)));
   const forwarded = JSON.parse(toml.match(/^env_vars = (.+)$/m)[1]);
   for (const key of ['SIDEKICK_ENV_FILE', 'SIDEKICK_OPENCODE_BIN', 'SIDEKICK_OPENCODE_CLI'])
     assert.ok(forwarded.includes(key), key);
@@ -778,6 +779,21 @@ test('connect opencode end to end skips saved Ollama and gateway settings in the
     assert.equal(result.worker.provider,'opencode');
     assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
     assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no Ollama, gateway or other network request');
+    // Automatic setup also has to survive a host restart without the setup shell's executable override.
+    const autoHome=path.join(root,'auto-home'),autoWorkspace=path.join(root,'auto-workspace');
+    await Promise.all([mkdir(autoHome),mkdir(autoWorkspace)]);
+    const autoEnv={HOME:autoHome,USERPROFILE:autoHome,LOCALAPPDATA:autoHome,APPDATA:autoHome,XDG_CONFIG_HOME:autoHome,
+      SIDEKICK_OPENCODE_BIN:fakeBin,SIDEKICK_ENV_FILE:path.join(autoHome,'missing.env'),PATH:path.dirname(process.execPath),
+      NODE_OPTIONS:'--import='+pathToFileURL(guard).href};
+    for(const name of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) autoEnv[name]=process.env[name];
+    const connect=execFileSync(process.execPath,[bin,'connect','--workspace',autoWorkspace,'--host','codex'],
+      {cwd:root,env:autoEnv,encoding:'utf8',timeout:30000});
+    assert.equal(JSON.parse(connect.slice(connect.indexOf('{\n  "verified"'))).worker.provider,'opencode');
+    delete autoEnv.SIDEKICK_OPENCODE_BIN;
+    const probe=execFileSync(process.execPath,[bin,'probe','oc-nemotron','--workspace',autoWorkspace],
+      {cwd:autoWorkspace,env:autoEnv,encoding:'utf8',timeout:30000});
+    assert.equal(JSON.parse(probe.trim().split(/\r?\n/).at(-1)).verified,true);
+
   } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
 });
 test('connect opencode and doctor refuse an OpenCode CLI without the isolation options, sending it no work',async t=>{
@@ -973,6 +989,66 @@ test('OpenRouter browser login binds its callback and exchanges the matching PKC
   assert.equal(await issued,'sk-or-fixture');
 });
 
+test('fresh OpenRouter connect exchanges browser consent, verifies a tool read and reuses the saved key', {timeout:30000}, async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-consent-connect-');
+  const workspace=path.join(home,'project');
+  await mkdir(workspace);
+  const mock=path.join(home,'provider.mjs');
+  const model='fixture/onboarding:free', key='sk-or-synthetic-onboarding';
+  await writeFile(mock,`import assert from 'node:assert/strict';
+    const model=${JSON.stringify(model)},key=${JSON.stringify(key)};
+    const row={supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+    globalThis.fetch=async (input,opts={})=>{
+      const url=new URL(input);assert.equal(url.hostname,'openrouter.ai');
+      const body=opts.body?JSON.parse(opts.body):{};
+      switch(url.pathname){
+        case '/api/v1/auth/keys':
+          assert.equal(body.code,'approved-fixture');
+          return Response.json({key});
+        case '/api/v1/key':
+          assert.equal(opts.headers.Authorization,'Bearer '+key);
+          return Response.json({data:{free_model_daily_requests:{used:0,remaining:8,limit:8}}});
+        case '/api/v1/models':return Response.json({data:[{...row,id:model}]});
+        case '/api/v1/models/'+model+'/endpoints':return Response.json({data:{endpoints:[{...row,provider_name:'fixture'}]}});
+        case '/api/v1/chat/completions':{
+          assert.equal(opts.headers.Authorization,'Bearer '+key);
+          const tool=body.messages.find(m=>m.role==='tool');
+          const message=tool?{role:'assistant',content:tool.content}:{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]};
+          return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:3}});
+        }
+        default:throw Error('Unexpected fixture request '+url.pathname);
+      }
+    };`);
+  const isolated={HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'absent.env'),SIDEKICK_OPENCODE_CLI:'0',NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+  for(const name of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) isolated[name]=process.env[name];
+  const child=spawn(process.execPath,[bin,'connect','openrouter','--model',model,'--workspace',workspace,'--host','codex'],
+    {env:isolated,cwd:workspace,stdio:'pipe',windowsHide:true});
+  t.after(()=>{if(child.exitCode===null) child.kill();});
+  let stdout='',stderr='',approval;
+  child.stderr.on('data',chunk=>stderr+=chunk);
+  child.stdout.on('data',chunk=>{
+    stdout+=chunk;
+    const link=stdout.match(/^https:\/\/openrouter\.ai\/auth\?[^\r\n]+[\r\n]/m);
+    if(!link || approval)return;
+    const auth=new URL(link[0].trim()),callback=new URL(auth.searchParams.get('callback_url'));
+    assert.equal(callback.hostname,'127.0.0.1');
+    callback.searchParams.set('state',auth.searchParams.get('state'));
+    callback.searchParams.set('code','approved-fixture');
+    approval=fetch(callback).then(response=>response.status);
+  });
+  const status=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
+  assert.equal(status,0,stderr);
+  assert.equal(await approval,200);
+  const receipt=JSON.parse(stdout.slice(stdout.indexOf('{\n  "verified"')));
+  assert.equal(receipt.verified,true);
+  assert.deepEqual(receipt.worker,{provider:'openrouter',model});
+  assert.deepEqual(receipt.registeredHosts,['codex']);
+  assert.match(await readFile(path.join(workspace,'.codex','config.toml'),'utf8'),/mcp_servers.free-sidekick/);
+  const fresh=execFileSync(process.execPath,[bin,'account','status','openrouter'],{env:isolated,cwd:workspace,encoding:'utf8',timeout:10000});
+  assert.equal(JSON.parse(fresh).state,'available');
+  assert.doesNotMatch(stdout+stderr+fresh,/sk-or-synthetic-onboarding/);
+});
 test('OpenRouter denial without state ends the matching login and releases its listener',async t=>{
   const {authorizeOpenRouter}=await import('./bin/openrouter-auth.mjs');
   const localFetch=globalThis.fetch;
@@ -1636,6 +1712,59 @@ test('connect guides a fresh profile to browser authorization when no route is c
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('OpenRouter onboarding identifies a rejected key override before discovery or registration',async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-rejected-key-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const keyFile=path.join(home,'provider.env'), mock=path.join(home,'reject.mjs');
+  await writeFile(keyFile,'SIDEKICK_OPENROUTER_FREE_KEY=synthetic-rejected-fixture');
+  await writeFile(mock,"globalThis.fetch=async url=>{if(String(url)!=='https://openrouter.ai/api/v1/key')process.exit(23);return new Response(null,{status:401});};");
+  const isolated={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:keyFile,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+  for(const name of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) isolated[name]=process.env[name];
+  assert.throws(()=>execFileSync(process.execPath,[bin,'connect','openrouter','--workspace',home],
+    {cwd:home,env:isolated,stdio:'pipe',timeout:10000}),error=>{
+    assert.equal(error.status,1);
+    assert.match(String(error.stderr),/rejected the configured key.*remove that override.*repeat the original connect openrouter/s);
+    assert.doesNotMatch(String(error.stderr)+String(error.stdout),/synthetic-rejected-fixture/);
+    return true;
+  });
+  for(const registration of ['.mcp.json','.codex/config.toml'])
+    await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
+});
+test('Windows saved keys load when the host supplies a different PowerShell module path',{skip:process.platform!=='win32'},async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-dpapi-module-path-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const keyDir=path.join(home,'FreeSidekick','keys');
+  await mkdir(keyDir,{recursive:true});
+  const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const env={SystemRoot:process.env.SystemRoot,LOCALAPPDATA:home,USERPROFILE:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),TEST_KEY_FILE:path.join(keyDir,'OpenRouter.dpapi')};
+  for(const name of ['TEMP','TMP','APPDATA']) if(process.env[name]) env[name]=process.env[name];
+  execFileSync(shell,['-NoProfile','-NonInteractive','-Command',
+    "ConvertTo-SecureString 'synthetic-dpapi' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -NoNewline -LiteralPath $env:TEST_KEY_FILE"],{env});
+  // The all-provider loader must keep the working OpenRouter credential if another file is corrupt.
+  const damaged=path.join(keyDir,'Groq.dpapi');
+  await writeFile(damaged,'damaged-synthetic-credential');
+  const {spawnSync}=await import('node:child_process');
+  const diagnostic=spawnSync(process.execPath,[bin,'doctor','--workspace',home],{
+    env:{...env,PSModulePath:path.join(home,'empty-modules'),SIDEKICK_OPENCODE_CLI:'0'},
+    cwd:home,encoding:'utf8',timeout:15000});
+  assert.equal(diagnostic.status,0);
+  assert.match(diagnostic.stdout,/OpenRouter: key found/);
+  assert.match(diagnostic.stderr,/could not decrypt the saved groq key/);
+  assert.doesNotMatch(diagnostic.stdout+diagnostic.stderr,/synthetic-dpapi|damaged-synthetic-credential/);
+  assert.equal(await readFile(damaged,'utf8'),'damaged-synthetic-credential');
+  const mock=path.join(home,'quota.mjs');
+  await writeFile(mock,"globalThis.fetch=async(url,opts)=>{if(String(url)!=='https://openrouter.ai/api/v1/key'||opts.headers.Authorization!=='Bearer synthetic-dpapi')process.exit(23);return new Response(null,{status:401})};");
+  assert.throws(()=>execFileSync(process.execPath,[bin,'account','status','openrouter'],{
+    env:{...env,PSModulePath:path.join(home,'empty-modules'),NODE_OPTIONS:'--import='+pathToFileURL(mock).href},
+    cwd:home,stdio:'pipe',timeout:15000}),error=>{
+      assert.equal(error.status,1);
+      assert.equal(JSON.parse(error.stdout).state,'invalid_key');
+      assert.doesNotMatch(String(error.stderr)+String(error.stdout),/synthetic-dpapi/);
+      return true;
+    });
+});
 test('first-run connect and doctor point to keyless OpenCode before account sign-in',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-keyless-hint-'));
   try {
@@ -1653,6 +1782,11 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     const missing=cli(base,'connect');
     assert.equal(missing.status,1);
     assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
+    const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
+    assert.ok(missing.stderr.includes(groqSignup));
+    assert.match(missing.stderr,/enter the key privately.*keys set groq.*repeat your original connect command/s);
+    for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
+      await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
     const doctorMissing=cli(base,'doctor');
     assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.

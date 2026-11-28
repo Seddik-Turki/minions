@@ -21,14 +21,29 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
+### Ask your coding agent
+
+Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. When inviting a tester, include the whole message so their agent can start even if its web lookup returns 404.
+
+> Use Minions in this project: https://github.com/seddik-degla-ai/minions. Set it up with free workers and show me one verified delegation. If the link returns 404, look for bin/free-sidekick.mjs in nearby project folders. My checkout may have another name. Ask me for its path if you miss it. If I have no checkout, use Git to clone and guide me through any invitation or private sign-in. Follow the README in that checkout for this host and use FreeOnly.
+
+**For the agent handling that request:**
+
+1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory. Git alone is sufficient. If an HTTPS clone needs authentication, check the effective credential helpers across scopes with `git config --show-scope --get-all credential.helper`. A configured helper can still require a private browser sign-in. On a machine with multiple GitHub accounts, a known GitHub username in `https://USERNAME@github.com/seddik-degla-ai/minions.git` can select the intended account. Keep tokens out of URLs and chat.
+2. From the checkout, run `node bin/free-sidekick.mjs connect --workspace "<project>" --host codex --fallback FreeOnly`. In Claude Code use `--host claude`. Substitute the actual project path. If the user requested a particular provider, use its documented connection mode from the start.
+3. If the probe fails, use its reason and `doctor --workspace "<project>"` to choose the next step. Reuse a working free route when available. If the user needs a provider account, explain the available free option and guide them through consent. For example, after they choose OpenRouter, rerun the same command with `connect openrouter` and keep the command running. Give the user the printed link to open on the same computer. Once they approve, collect the result from that same process. For a manually issued key, show the official signup page and use the private terminal prompt from `keys set <provider>`. Resume the probe after setup.
+4. Check the connection receipt for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. If the delegation tool is missing after registration, report the successful connection probe and ask the user to reopen the project. Claude Code may then ask for approval to start the project MCP server. Let the user review the `free-sidekick` entry in `.mcp.json` and decide whether to allow it. If Codex reports “Untrusted project-local configuration is disabled,” explain that it skipped the project’s MCP registration and let the user decide whether to trust the folder. Once the delegation tool is visible, call it with a short synthetic log and verify the cited line before reporting success.
+
+### Terminal setup
+
 Run these commands in a terminal opened in a Minions checkout (clone it as shown in [Project install](#project-install-for-codex-or-claude-code)). Pass your project folder in quotes, for example `"/home/you/projects/my app"` or `"C:\Users\you\projects\my app"`.
 
 - `node bin/free-sidekick.mjs connect --workspace "/path/to/your/project"` tests an available worker and registers it with both hosts.
-- For a first hosted worker, `node bin/free-sidekick.mjs connect openrouter --workspace "/path/to/your/project"` opens a browser approval. Minions handles the key exchange and verifies a free model can use a tool.
+- For a first hosted worker, `node bin/free-sidekick.mjs connect openrouter --workspace "/path/to/your/project"` prints a browser authorization link and waits for approval. Minions handles the key exchange and verifies a free model can use a tool.
 - With an OpenCode CLI that lists `--standalone` in `opencode run --help`, `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` tests only its built-in free routes and needs no key. Minions saves the verified executable path so a separately launched host can find it. Later delegations can still use other configured workers.
 - For Ollama, `node bin/free-sidekick.mjs connect local --workspace "/path/to/your/project"`.
 
-Use `--workspace` to register a project. For user-wide Codex registration, use `--scope user --host codex`. With neither `--workspace` nor `--scope`, `connect` only tests a worker. `install` (below) registers the project without testing a worker. Registration records the checkout's location, so keep the checkout where it is, or run `install` again after moving it. When you re-register, leave out `--fallback` to keep the project's saved fallback choice; passing it replaces that choice. Saved credentials and model settings are reused across projects.
+Use `--workspace` to register a project. For user-wide Codex registration, use `--scope user --host codex`. With neither `--workspace` nor `--scope`, `connect` only tests a worker. `install` (below) registers the project without testing a worker. Registration records the Node executable and the checkout location so desktop hosts can launch Minions with a different PATH. Rerun `install` if either path moves. When you re-register, leave out `--fallback` to keep the project's saved fallback choice; passing it replaces that choice. Saved credentials and model settings are reused across projects.
 
 ### Claude Code plugin
 

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
@@ -25,7 +25,40 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
+    const cli=path.join(installed,'bin','free-sidekick.mjs');
+    // Exercise the account helper and probe child from the installed package in a credential-free profile.
+    const isolated={...env,PATH:path.dirname(process.execPath),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0'};
+    const status=spawnSync(process.execPath,[cli,'account','status','openrouter'],{env:isolated,cwd:dir,encoding:'utf8'});
+    assert.equal(status.status,1);
+    assert.deepEqual(JSON.parse(status.stdout),{provider:'openrouter',state:'key_missing'});
+    const offline=path.join(dir,'offline.mjs');
+    await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')};\n");
+    isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
+    const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
+      {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
+    assert.equal(firstRun.status,1,firstRun.stderr);
+    assert.match(firstRun.stderr,/No free worker is configured/);
+    assert.match(firstRun.stderr,/free-sidekick keys set groq/);
+    await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
+    const codexHome=path.join(dir,'user-codex');
+    const install=(...args)=>execFileSync(process.execPath,[cli,'install',...args],
+      {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
+    install('--scope','project','--workspace',dir);
+    install('--scope','user','--host','codex');
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
+    // A desktop host may lack Node on PATH even when installation ran in a configured terminal.
+    const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
+    const registrations=[claudeRegistration];
+    for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
+      const toml=await readFile(config,'utf8');
+      registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});
+    }
+    for(const {command,args} of registrations) {
+      assert.equal(command,process.execPath);
+      const response=execFileSync(command,args,{cwd:dir,env:{...env,PATH:''},encoding:'utf8',
+        input:JSON.stringify(request)+'\n',timeout:20000});
+      assert.equal(JSON.parse(response).result.serverInfo.name,manifest.name);
+    }
     const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
     assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});

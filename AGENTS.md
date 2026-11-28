@@ -7,3 +7,7 @@ free-sidekick gives you access to free workers through its `delegate` tool. If a
 ## Building Minions with Minions
 
 Use Minions during development of this repository. Give a free sidekick a real, bounded investigation when it can save the lead agent a substantial read or exercise a feature we are testing. Use synthetic fixtures or public material for live provider tests, and respect existing permissions for sharing workspace data. Verify the worker's citations before acting. When reporting a live trial, include the route, outcome, and available usage from its receipt. Claim cost savings only when a comparable baseline supports them.
+
+## Onboarding from the repository link
+
+The first-run product objective is for a user to open Codex or Claude Code in their own project, paste the Minions repository URL, and say “use Minions.” The host agent should handle installation, find an eligible free route, configure the current project and verify a real tool-backed delegation. If a provider requires an account, API key or browser consent, the agent should explain the step, direct the user to the official provider page and provide private credential entry, then resume setup. The user should not have to research providers, paste secrets into chat or assemble installation commands. Verify this journey from a clean profile in each host before claiming end-to-end support.
