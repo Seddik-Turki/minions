@@ -133,11 +133,81 @@ function trafficReport(traffic,partial) {
   return {argumentBytes,resultTextBytes,totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
 }
 
+// Codex item traffic for one turn: visible transcript fields only, not a claim about the model's exact context.
+// command_execution: UTF-8 bytes of the command string as recorded plus aggregated_output.
+// mcp_tool_call: compact JSON of arguments plus the text of MCP text blocks (error results included), or
+// item.error.message when there is no result. Items pair by ID across item.started/item.completed; a completed
+// item without a start counts on its own. Known text subtotals are kept even when the turn is incomplete.
+const CODEX_IGNORED_ITEMS=new Set(['agent_message','reasoning']);
+function newCodexTraffic() {return {items:new Map(),incomplete:false};}
+function codexIdentity(item) {
+  if(item.type==='command_execution') return typeof item.command==='string'?digest(JSON.stringify(['command',item.command])):null;
+  if(typeof item.server!=='string' || typeof item.tool!=='string' || item.arguments===undefined) return null;
+  return digest(JSON.stringify(['mcp',item.server??null,item.tool??null,item.arguments]));
+}
+function measureCodexItem(item) {
+  let incomplete=false,argumentBytes=null,resultTextBytes=null;
+  if(item.type==='command_execution') {
+    if(typeof item.command==='string') argumentBytes=utf8Bytes(item.command); else incomplete=true;
+    if(typeof item.aggregated_output==='string') resultTextBytes=utf8Bytes(item.aggregated_output); else incomplete=true;
+  } else {
+    if(item.arguments!==undefined) argumentBytes=utf8Bytes(JSON.stringify(item.arguments)); else incomplete=true;
+    const result=item.result;
+    if(result!==undefined && result!==null) {
+      if(typeof result!=='object' || !Array.isArray(result.content)) incomplete=true;
+      else {
+        resultTextBytes=0;
+        for(const part of result.content) {
+          if(part?.type==='text' && typeof part.text==='string') resultTextBytes+=utf8Bytes(part.text);
+          else incomplete=true; // images, resources and other non-text blocks are not counted
+        }
+      }
+      const structured=result?.structured_content??result?.structuredContent;
+      if(structured!==undefined && structured!==null) incomplete=true;
+    } else if(typeof item.error?.message==='string') resultTextBytes=utf8Bytes(item.error.message);
+    else incomplete=true;
+  }
+  return {argumentBytes,resultTextBytes,incomplete,hash:digest(JSON.stringify([item.type,item.command,item.aggregated_output,
+    item.server,item.tool,item.arguments,item.result,item.error]))};
+}
+function recordCodexItem(traffic,eventType,item) {
+  if(!item || typeof item!=='object') {traffic.incomplete=true;return;}
+  if(CODEX_IGNORED_ITEMS.has(item.type)) return;
+  if(!['command_execution','mcp_tool_call'].includes(item.type)) {traffic.incomplete=true;return;} // unmeasured item type
+  if(typeof item.id!=='string' || !item.id) {traffic.incomplete=true;return;}
+  const identity=codexIdentity(item);
+  const entry=traffic.items.get(item.id)??{type:item.type,identity,measured:null,startedBytes:0};
+  traffic.items.set(item.id,entry);
+  // The same ID must keep its type and command or tool identity across start, completion and replays.
+  if(entry.type!==item.type || entry.identity!==identity || identity===null) traffic.incomplete=true;
+  if(eventType!=='item.completed') {
+    const input=item.type==='command_execution'?item.command:JSON.stringify(item.arguments);
+    if(typeof input==='string') entry.startedBytes=utf8Bytes(input);
+    return;
+  }
+  const measured=measureCodexItem(item);
+  if(!entry.measured) entry.measured=measured;
+  else if(entry.measured.hash!==measured.hash) traffic.incomplete=true; // conflicting completion replay
+}
+function codexTrafficReport(traffic,incompleteTurn) {
+  let incomplete=traffic.incomplete || incompleteTurn;
+  let argumentBytes=0,resultTextBytes=0;
+  for(const {measured,startedBytes} of traffic.items.values()) {
+    if(!measured) {incomplete=true;argumentBytes+=startedBytes;continue;} // started without a completion
+    if(measured.incomplete) incomplete=true;
+    if(measured.argumentBytes!==null) argumentBytes+=measured.argumentBytes;
+    if(measured.resultTextBytes!==null) resultTextBytes+=measured.resultTextBytes;
+  }
+  const complete=!incomplete;
+  return {argumentBytes,resultTextBytes,totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
+}
+
 async function summarize(file,allowPartial,historyPath) {
   const results=[];
   const pendingWorkers=new Map();
   let calls=[];
   let traffic=newTraffic();
+  let codexTraffic=newCodexTraffic();
   let codex=false,turnOpen=false,lastMessage=null;
   let line=0;
   const stream=createReadStream(file,{encoding:'utf8'});
@@ -153,6 +223,7 @@ async function summarize(file,allowPartial,historyPath) {
       }
       if(codex && ['item.started','item.completed'].includes(event.type)) {
         const item=event.item;
+        recordCodexItem(codexTraffic,event.type,item);
         if(item.type==='agent_message' && event.type==='item.completed') lastMessage=item.text;
         if(item.type==='mcp_tool_call') {
           const call=pendingWorkers.get(item.id)??{tool:`mcp__${item.server}__${item.tool}`};
@@ -172,8 +243,10 @@ async function summarize(file,allowPartial,historyPath) {
         results.push({status:event.type==='turn.completed'?'success':'failed',answer:event.type==='turn.completed'?lastMessage:null,
           durationMs:null,inputTokens:usage.input_tokens??null,outputTokens:usage.output_tokens??null,
           cacheReadTokens:usage.cached_input_tokens??null,cacheCreationTokens:usage.cache_write_input_tokens??null,
-          reasoningOutputTokens:usage.reasoning_output_tokens??null,calls});
+          reasoningOutputTokens:usage.reasoning_output_tokens??null,calls,
+          codexItemTraffic:codexTrafficReport(codexTraffic,event.type!=='turn.completed')});
         calls=[];
+        codexTraffic=newCodexTraffic();
         pendingWorkers.clear();
         turnOpen=false;
       }
@@ -211,9 +284,10 @@ async function summarize(file,allowPartial,historyPath) {
       turnOpen=false;
     }
     if(allowPartial && (calls.length || turnOpen)) {
-      // Codex turns carry no parentToolTraffic; a partial Claude turn is always incomplete.
+      // Each host gets only its own traffic field; a partial turn is always incomplete.
       results.push({status:'incomplete',answer:null,durationMs:null,inputTokens:null,outputTokens:null,
-        cacheReadTokens:null,cacheCreationTokens:null,calls,...(codex?{}:{parentToolTraffic:trafficReport(traffic,true)})});
+        cacheReadTokens:null,cacheCreationTokens:null,calls,
+        ...(codex?{codexItemTraffic:codexTrafficReport(codexTraffic,true)}:{parentToolTraffic:trafficReport(traffic,true)})});
     } else if(!results.length || calls.length || turnOpen) throw Error('Missing result event after the last recorded work');
     return {run:join(basename(dirname(file)),basename(file)),results,workerUsage:await workerUsage(results,historyPath)};
   } catch(error) {
