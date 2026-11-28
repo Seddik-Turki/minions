@@ -166,13 +166,23 @@ if(process.argv[2]==='--probe-openrouter'){
   // Log unexpected failures and keep serving.
   process.on('uncaughtException',error=>process.stderr.write(`free-sidekick: unexpected error: ${error?.stack ?? error}\n`));
   process.on('unhandledRejection',error=>process.stderr.write(`free-sidekick: unhandled rejection: ${error?.stack ?? error}\n`));
-  // Host closed the pipe: no answer can reach it. Cancel every worker and give the cancellations a moment to
-  // stop CLI processes, remove their staged input copies and record the cancel, then exit.
+  // One shutdown for every way the host goes away. Workers still running (background jobs nobody can wait on)
+  // are cancelled, and given up to 2 s to stop their CLI process, remove staged input copies and record the
+  // cancel. Replies already written are handed to the OS before exit (up to 1 s). Called again, it does nothing.
+  let shuttingDown=false;
+  const within=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(resolve,ms))]);
+  async function shutdown() {
+    if(shuttingDown) return;
+    shuttingDown=true;
+    await within(jobs.cancelAll(),2000);
+    if(!outputBroken) await within(new Promise(resolve=>process.stdout.write('',()=>resolve())),1000);
+    process.exit(0);
+  }
+  // Host closed the pipe: no answer can reach it.
   process.stdout.on('error',()=>{
     if(outputBroken) return;
     outputBroken=true;
-    jobs.cancelAll();
-    setTimeout(()=>process.exit(0),1000).unref();
+    shutdown();
   });
   const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
   let pending=0, closed=false;
@@ -190,8 +200,9 @@ if(process.argv[2]==='--probe-openrouter'){
       if(msg?.id!==undefined) send({jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Internal error: '+(error?.message ?? String(error))}});
     } finally {
       pending--;
-      // After broken output the shutdown above owns the exit, so cleanup is not cut short.
-      if(closed && !pending && !outputBroken) process.exit(0);
+      // Input ended and the last accepted request has been answered: shut down (after broken output the
+      // shutdown is already under way).
+      if(closed && !pending && !outputBroken) shutdown();
     }
   });
   input.on('close',()=>{
@@ -199,9 +210,9 @@ if(process.argv[2]==='--probe-openrouter'){
     // process keeps spending free quota. Background workers nobody can wait on stop now.
     closed=true;
     if(outputBroken) return;
-    if(!pending) { jobs.cancelAll(); setTimeout(()=>process.exit(0),500).unref(); return; }
-    setTimeout(()=>{ jobs.cancelAll(); setTimeout(()=>process.exit(0),1000).unref(); },
-      Number(process.env.SIDEKICK_CLOSE_GRACE_MS)||120000).unref();
+    if(!pending) return shutdown();
+    // Requests still being answered get a bounded grace period; the last one to finish shuts down sooner.
+    setTimeout(shutdown,Number(process.env.SIDEKICK_CLOSE_GRACE_MS)||120000).unref();
   });
 }
 
