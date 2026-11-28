@@ -296,6 +296,9 @@ export async function catalog(routeList=routes,entries) {
       observedTools:[...new Set(history.flatMap(e => e.tools || []))]};
   });
 }
+function capabilityNoteSummary(route) {
+  return route.notes.map(({capability,supported,source,time})=>({capability,supported,source:source??null,recordedAt:time??null}));
+}
 export async function capabilityReport({view='full'}={}) {
   if(!['summary','full'].includes(view)) throw Error('Expected summary or full capability view');
   if(view==='full') return catalog();
@@ -322,6 +325,7 @@ export async function capabilityReport({view='full'}={}) {
     models.push({id:route.id,model:route.model,tier:route.tier,capabilities:route.effectiveCapabilities,
       ...(observedTasks.length?{performance:Object.fromEntries(observedTasks)}:{}),
       ...(route.card?{card:route.card}:{}),...(route.fits?{bestFor:route.fits}:{}),
+      ...(route.notes.length?{capabilityNotes:capabilityNoteSummary(route)}:{}),
       ...(route.lastAnswerReview?{lastAnswerReview:route.lastAnswerReview}:{}),
       ...(route.lastObservedQuota?{lastObservedQuota:route.lastObservedQuota}:{}),
       status:blocked?'blocked_until_reset':cooling?'cooldown':'ready_to_try',lastResult,
@@ -355,6 +359,7 @@ async function discoveredModelHistory(entries) {
     const observedTasks=Object.entries(row.performance).filter(([,stats])=>stats.attempts || stats.reviewed);
     return {model:row.model,lastObservedAt:Number.isFinite(latest[i][1])?new Date(latest[i][1]).toISOString():null,
       ...(observedTasks.length?{performance:Object.fromEntries(observedTasks)}:{}),
+      ...(row.notes.length?{capabilityNotes:capabilityNoteSummary(row)}:{}),
       ...(row.lastAnswerReview?{lastAnswerReview:row.lastAnswerReview}:{})};
   });
   return {total:lastSeen.size,models,

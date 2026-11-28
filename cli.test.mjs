@@ -1915,23 +1915,34 @@ test('capabilities note records a sourced capability in the history a fresh lean
   const {spawnSync}=await import('node:child_process');
   const note=(...args)=>spawnSync(process.execPath,[bin,'capabilities','note',...args,'--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000});
   const lines=async()=>(await readFile(memory,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
-  const capabilitiesOf=()=>{
+  const rowOf=()=>{
     const out=execFileSync(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000,
       input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://session/capabilities'}})+'\n'});
     const summary=JSON.parse(JSON.parse(out.split('\n').find(Boolean)).result.contents[0].text);
-    return summary.providers.flatMap(p=>p.models).find(m=>m.id==='groq-vision')?.capabilities;
+    return summary.providers.flatMap(p=>p.models).find(m=>m.id==='groq-vision');
   };
-  assert.ok(capabilitiesOf().includes('vision'),'curated vision before any note');
+  // A saved note as written: the exposed time and source must come from history.
+  const saved=async index=>JSON.parse((await readFile(memory,'utf8')).split('\n').filter(Boolean)[index]);
+  const before=rowOf();
+  assert.ok(before.capabilities.includes('vision'),'curated vision before any note');
+  assert.equal(before.capabilityNotes,undefined,'no notes before one is recorded');
 
   const unsupported=note(route.id,'vision','unsupported','--source',route.source);
   assert.equal(unsupported.status,0,unsupported.stderr);
   assert.equal(await lines(),1);
-  assert.ok(!capabilitiesOf().includes('vision'),'a fresh session sees the unsupported note');
+  const afterFirst=rowOf(), first=await saved(0);
+  assert.ok(!afterFirst.capabilities.includes('vision'),'a fresh session sees the unsupported note');
+  assert.equal(first.source,route.source);
+  assert.ok(Number.isFinite(Date.parse(first.time)));
+  assert.deepEqual(afterFirst.capabilityNotes,[{capability:'vision',supported:false,source:first.source,recordedAt:first.time}]);
 
   const supported=note(route.id,'vision','supported','--source',route.source);
   assert.equal(supported.status,0,supported.stderr);
   assert.equal(await lines(),2);
-  assert.ok(capabilitiesOf().includes('vision'),'the later supported note wins');
+  const afterRevision=rowOf(), second=await saved(1);
+  assert.ok(afterRevision.capabilities.includes('vision'),'the later supported note wins');
+  // Only the newest note per capability is shown.
+  assert.deepEqual(afterRevision.capabilityNotes,[{capability:'vision',supported:true,source:second.source,recordedAt:second.time}]);
 
   // Invalid verdicts and unofficial sources are refused without writing history.
   for(const args of [[route.id,'vision','maybe','--source',route.source],[route.id,'vision','false','--source',route.source],
@@ -1940,6 +1951,8 @@ test('capabilities note records a sourced capability in the history a fresh lean
     assert.notEqual(run.status,0,args.join(' '));
     assert.equal(await lines(),2,args.join(' '));
   }
+  assert.deepEqual(rowOf().capabilityNotes,[{capability:'vision',supported:true,source:second.source,recordedAt:second.time}],
+    'refused notes change nothing');
   // Only the local Ollama inventory check may be attempted; no provider is contacted.
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
