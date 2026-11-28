@@ -345,25 +345,32 @@ const DISCOVERED_HISTORY_LIMIT=20;
 async function discoveredModelHistory(entries) {
   const curated=new Set(routes.filter(route=>route.platform==='openrouter').map(route=>route.model));
   const lastSeen=new Map();
+  const lastAttempt=new Map();
   for(const e of entries) {
-    if(e.kind || e.platform!=='openrouter' || e.route!==e.model || typeof e.model!=='string' || !freeModelId.test(e.model) || curated.has(e.model)) continue;
+    if(e.route!==e.model || typeof e.model!=='string' || !freeModelId.test(e.model) || curated.has(e.model)) continue;
     const time=Date.parse(e.time);
-    lastSeen.set(e.model,Math.max(lastSeen.get(e.model)??-Infinity,Number.isFinite(time)?time:-Infinity));
+    const timestamp=Number.isFinite(time)?time:-Infinity;
+    if(!e.kind && e.platform==='openrouter') {
+      lastAttempt.set(e.model,Math.max(lastAttempt.get(e.model)??-Infinity,timestamp));
+    } else if(e.kind!=='capability' || e.source!==openRouterNoteSource(e.model) ||
+      typeof e.supported!=='boolean' || typeof e.capability!=='string' || !capabilityName.test(e.capability)) continue;
+    lastSeen.set(e.model,Math.max(lastSeen.get(e.model)??-Infinity,timestamp));
   }
   if(!lastSeen.size) return null;
   const latest=[...lastSeen].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,DISCOVERED_HISTORY_LIMIT);
   // The same per-task aggregation as configured routes, over the same in-memory history.
   const rows=await catalog(latest.map(([model])=>({id:model,profile:model,model,platform:'openrouter',transport:'direct',
     tier:'free-model',capabilities:[]})),entries);
-  const models=rows.map((row,i)=>{
+  const models=rows.map(row=>{
+    const observedAt=lastAttempt.get(row.model);
     const observedTasks=Object.entries(row.performance).filter(([,stats])=>stats.attempts || stats.reviewed);
-    return {model:row.model,lastObservedAt:Number.isFinite(latest[i][1])?new Date(latest[i][1]).toISOString():null,
+    return {model:row.model,lastObservedAt:Number.isFinite(observedAt)?new Date(observedAt).toISOString():null,
       ...(observedTasks.length?{performance:Object.fromEntries(observedTasks)}:{}),
       ...(row.notes.length?{capabilityNotes:capabilityNoteSummary(row)}:{}),
       ...(row.lastAnswerReview?{lastAnswerReview:row.lastAnswerReview}:{})};
   });
   return {total:lastSeen.size,models,
-    note:'Past observations only; not current availability or capability. Try one with onlyRoute set to its exact ID.'};
+    note:'Saved research and past attempts. lastObservedAt is the latest attempt time. Current availability requires a fresh check. Try one with onlyRoute set to its exact ID.'};
 }
 // A compact line per enabled model, read by the parent in the delegate tool description.
 // Kept short because hosts resend tool descriptions on every turn.
@@ -417,11 +424,13 @@ export async function resetCooldown(routeId) {
   await record(route,{kind:'cooldown_reset'});
   return {route:route.id,model:route.model,reset:true};
 }
+const capabilityName=/^[a-z][a-z0-9_-]{0,31}$/;
+const openRouterNoteSource=model=>'https://openrouter.ai/api/v1/models/'+model+'/endpoints';
 export async function remember({model,capability,supported,source}) {
-  const catalogSource=`https://openrouter.ai/api/v1/models/${model}/endpoints`;
+  const catalogSource=openRouterNoteSource(model);
   const route=routes.find(r=>r.id===model || (r.platform==='openrouter' && r.model===model)) ??
     (freeModelId.test(model) && source===catalogSource?{model,profile:model,source:catalogSource}:null);
-  if(!route || typeof capability!=='string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(capability) || typeof supported!=='boolean') throw Error('Invalid capability note');
+  if(!route || typeof capability!=='string' || !capabilityName.test(capability) || typeof supported!=='boolean') throw Error('Invalid capability note');
   const url=new URL(source);
   if(url.protocol!=='https:' || url.origin!==new URL(route.source).origin || url.username || url.password || url.search || url.hash) throw Error('Use an official provider documentation URL');
   await record(route,{kind:'capability',capability,supported,source:url.href});
