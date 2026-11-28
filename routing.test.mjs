@@ -1507,6 +1507,9 @@ test('project fallback policy takes precedence and can tighten a retained native
     const replay=await applyFallbackPolicy(handoff);
     assert.equal(replay.status,'unavailable');
     assert.equal(replay.delegationId,handoff.delegationId);
+    assert.match(replay.parentAction,/own permitted tools/);
+    assert.equal(await applyFallbackPolicy(replay),replay);
+    assert.equal(handoff.parentAction,undefined);
     await writeFile(file,'unknown');
     assert.equal(await reportedPolicy(),'invalid');
     assert.equal((await delegate(args)).fallbackPolicy,'invalid');
