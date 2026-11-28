@@ -8,6 +8,7 @@
 //
 // Workspace root: MINIONS_CAPTURE_ROOT (set it in the hook command or config), else CLAUDE_PROJECT_DIR,
 // else the event's cwd. It must be an absolute path to an existing directory.
+import {reminderFor} from './delegation-reminder.mjs';
 import {randomBytes} from 'node:crypto';
 import {lstat, mkdir, open, readFile, realpath, rm} from 'node:fs/promises';
 import path from 'node:path';
@@ -97,11 +98,7 @@ export function receipt({out, err, stdoutPath, stderrPath}) {
   return lines.join('\n');
 }
 
-async function main() {
-  const raw = await readStdin();
-  if (!raw) return;
-  let event;
-  try { event = JSON.parse(raw); } catch { return; }
+async function capture(event) {
   if (!event || typeof event !== 'object') return;
   if (event.hook_event_name !== 'PostToolUse') return;
   if (event.tool_name !== 'Bash' || event.agent_id || event.agent_type) return;
@@ -139,7 +136,23 @@ async function main() {
     stdout: receipt({...decided, stdoutPath, stderrPath}),
     // Small stderr stays inline in full; large stderr keeps its tail so failure details stay visible.
     stderr: decided.err > INLINE_STDERR_MAX ? '[saved to ' + stderrPath + ']\n--- stderr tail ---\n' + tail(decided.stderr) : decided.stderr};
-  process.stdout.write(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse', updatedToolOutput: updated}}) + '\n');
+  return updated;
+}
+
+async function main() {
+  const raw = await readStdin();
+  if (!raw) return;
+  let event;
+  try { event = JSON.parse(raw); } catch { return; }
+  const updatedToolOutput = await capture(event).catch(() => undefined);
+  let additionalContext;
+  if (process.argv.includes('--remind')) {
+    const visibleEvent = updatedToolOutput ? {...event, tool_response: updatedToolOutput} : event;
+    additionalContext = await reminderFor(visibleEvent).catch(() => undefined);
+  }
+  if (updatedToolOutput || additionalContext) {
+    console.log(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse', updatedToolOutput, additionalContext}}));
+  }
 }
 
 const entry = process.argv[1] && path.resolve(process.argv[1]);
