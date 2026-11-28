@@ -273,15 +273,34 @@ test('both MCP surfaces explain an empty roster: blocked until reset, on cooldow
   assert.doesNotMatch(single, /oc-nemotron/);
   // A route both blocked and on cooldown is reported as blocked, since only a reset lifts it.
   blockedNote(note(await descriptions({...noKeys, ...withOpenCode}, [charge('oc-deepseek'), limit('oc-deepseek'), charge('oc-nemotron')])), openCode);
-  // Within the one-hour horizon, a short cooldown still leaves routes listed as ready.
-  const short = await descriptions({}, keyed.map(id => ({...limit(id), cooldown: now + 30 * 60000})));
+  // Within the one-hour horizon, a short cooldown leaves routes listed, each tagged as cooling.
+  const shortLimit = id => ({...limit(id), cooldown: now + 30 * 60000});
+  const compactTag = (text, id) => new RegExp('(^|[\\s:])' + id + '\\(([^)]*)\\)').exec(text)?.[2];
+  const detailedTag = (text, id) => new RegExp('(?:^|[\\s:])' + id + ' = ([^|]+)').exec(text)?.[1];
+  const short = await descriptions({}, keyed.map(shortLimit));
   assert.match(short.lean.delegate, /Models \(route IDs for onlyRoute or prefer\): .*groq\(/);
-  assert.match(short.full.delegate, /Free models now: .*groq = /);
+  assert.match(short.full.delegate, /Free models: .*groq = /);
+  assert.doesNotMatch(short.full.delegate, /Free models now:/, 'a cooling route changes the heading');
+  for (const text of [short.lean.delegate, short.spawn]) assert.match(compactTag(text, 'groq') ?? '', /cooldown/);
+  assert.match(detailedTag(short.full.delegate, 'groq') ?? '', /cooldown/);
+  // Mixed: one keyed route cooling briefly, the others ready; each is tagged on its own.
+  const mixedShort = await descriptions({}, [shortLimit('groq')]);
+  for (const text of [mixedShort.lean.delegate, mixedShort.spawn]) {
+    assert.match(compactTag(text, 'groq') ?? '', /cooldown/, text);
+    assert.doesNotMatch(compactTag(text, 'nemotron') ?? 'missing', /cooldown|missing/, text);
+  }
+  assert.match(mixedShort.full.delegate, /Free models: /);
+  assert.doesNotMatch(mixedShort.full.delegate, /Free models now:/);
+  assert.match(detailedTag(mixedShort.full.delegate, 'groq') ?? '', /cooldown/);
+  assert.doesNotMatch(detailedTag(mixedShort.full.delegate, 'nemotron') ?? 'missing', /cooldown|missing/);
   // Preserved: a working roster lists only ready routes, and an unconfigured setup keeps its wording.
   const working = await descriptions(withOpenCode, [charge('oc-deepseek')]);
   assert.match(working.lean.delegate, /Models \(route IDs for onlyRoute or prefer\): .*oc-nemotron\(/);
   assert.doesNotMatch(working.lean.delegate, /oc-deepseek|reset/);
   assert.match(working.full.delegate, /Free models now: .*oc-nemotron = /);
+  // All listed routes ready: the existing heading and no cooldown tags.
+  assert.doesNotMatch(working.full.delegate, /cooldown/);
+  assert.doesNotMatch(working.lean.delegate, /cooldown/);
   // The full surface's spawn carries the lean route list, not a second copy of the detailed model cards.
   assert.match(working.spawn, /Models \(route IDs for onlyRoute or prefer\): .*oc-nemotron\(/);
   assert.doesNotMatch(working.spawn, /oc-deepseek/, 'a blocked route is not offered');

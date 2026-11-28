@@ -365,18 +365,20 @@ export async function modelRoster({compact=false}={}, snapshot) {
   const all=(snapshot ?? await catalog()).filter(route=>route.enabled);
   if(!all.length) return compact?'No free model is available right now.':'No free model is configured yet. Run `free-sidekick doctor` for setup steps.';
   // Routes cooling down for more than an hour are not useful this session.
-  const horizon=Date.now()+3600000;
+  const now=Date.now();
+  const horizon=now+3600000;
   const enabled=all.filter(route=>!route.blockedUntilReset && !(route.cooldownUntil>horizon));
   if(!enabled.length) return noReadyRoute(all);
   if(compact) {
-    const tag=route=>[route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
+    const tag=route=>[route.cooldownUntil>now?'cooldown':null,route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
     return 'Models (route IDs for onlyRoute or prefer): '+enabled.map(route=>`${route.id}(${tag(route)})`).join(' ');
   }
-  return 'Free models now: '+enabled.map(route=>{
+  const heading=enabled.some(route=>route.cooldownUntil>now)?'Free models: ':'Free models now: ';
+  return heading+enabled.map(route=>{
     const card=route.card??{};
     const fit=route.fits?.length?', best for '+route.fits.join('/'):'';
     const vision=route.effectiveCapabilities.includes('vision')?', vision':'';
-    return `${route.id} = ${card.name??route.model} (${card.speed??'?'}${vision}${fit}): ${card.summary??''}`.trim();
+    return `${route.id} = ${card.name??route.model} (${route.cooldownUntil>now?'cooldown, ':''}${card.speed??'?'}${vision}${fit}): ${card.summary??''}`.trim();
   }).join(' | ');
 }
 export async function reviewAnswer({delegationId,turn,verdict}) {
