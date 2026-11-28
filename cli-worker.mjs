@@ -89,6 +89,9 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
       '\nRead only the staged inputs with your read/search tools. Cite each claim as inputs/N.txt:line. You cannot run commands or change files.';
     const args = ['run', '--standalone', '--model', model, '--agent', 'sidekick', '--format', 'json', '--archived', prompt];
     const receipt = {tools: [], inputTokens: 0, outputTokens: 0, texts: []};
+    // A cancel during the setup above never reaches the abort listener below (it is added after the spawn),
+    // so check before starting a CLI process that nobody is waiting for.
+    signal?.throwIfAborted();
     await new Promise((resolve, reject) => {
       // Never use a shell: the prompt is an argument. A .mjs/.js "binary" (tests, wrappers) runs via node.
       const [command, argv] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
