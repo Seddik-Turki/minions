@@ -31,6 +31,62 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
   assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
 });
 
+test('confirmed answer reviews are reported per call on both hosts without changing worker usage',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-review-report-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const summarize=async(name,events)=>{
+    const file=join(dir,name);
+    await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
+    return JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}))[0];
+  };
+  const review={delegationId:'worker',turn:1,model:'openai/gpt-oss-120b',taskKind:'terminal',verdict:'accepted'};
+  const receipt={delegationId:'worker',turn:1,status:'completed',attempts:[{inputTokens:5,outputTokens:3,usageComplete:true}]};
+  const usage={observedTurns:1,outcomes:{completed:1},reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:0};
+  const reviewArgs={delegationId:'worker',turn:1,verdict:'accepted'};
+
+  // Claude: delegate, then a confirmed review, a denied review, a malformed success and an interrupted call.
+  const use=(id,name,input)=>({type:'assistant',message:{content:[{type:'tool_use',id,name,input}]}});
+  const result=(id,content,is_error=false)=>({type:'user',message:{content:[{type:'tool_result',tool_use_id:id,content,is_error}]}});
+  const name='mcp__free-sidekick__review_answer';
+  const claude=await summarize('claude.jsonl',[
+    use('d','mcp__free-sidekick__delegate',{task:'Find the cause'}),result('d',JSON.stringify(receipt)),
+    use('r1',name,reviewArgs),result('r1',[{type:'text',text:JSON.stringify(review)}]),
+    use('r2',name,reviewArgs),result('r2','Permission to use review_answer was denied.',true),
+    use('r3',name,reviewArgs),result('r3','recorded'),
+    use('r4',name,reviewArgs),
+    {type:'result',subtype:'success',result:'done'}
+  ]);
+  const [, confirmed, denied, malformed, interrupted]=claude.results[0].calls;
+  assert.deepEqual(confirmed.workerReview,review);
+  assert.equal(denied.workerError,true);
+  assert.equal(denied.workerReview,undefined);
+  assert.equal(malformed.workerReview,undefined);
+  assert.equal(interrupted.workerReview,undefined);
+  assert.deepEqual(claude.workerUsage,usage);
+
+  // Codex: the same sequence as mcp_tool_call items; the interrupted call only starts.
+  const item=(id,tool)=>({id,type:'mcp_tool_call',server:'free-sidekick',tool,arguments:tool==='review_answer'?reviewArgs:{task:'Find the cause'}});
+  const text=value=>({content:[{type:'text',text:value}]});
+  const codex=await summarize('codex.jsonl',[
+    {type:'turn.started'},
+    {type:'item.started',item:item('d','delegate')},{type:'item.completed',item:{...item('d','delegate'),result:text(JSON.stringify(receipt))}},
+    {type:'item.started',item:item('r1','review_answer')},{type:'item.completed',item:{...item('r1','review_answer'),result:text(JSON.stringify(review))}},
+    {type:'item.started',item:item('r2','review_answer')},{type:'item.completed',item:{...item('r2','review_answer'),status:'failed',error:{message:'user cancelled MCP tool call'}}},
+    {type:'item.started',item:item('r3','review_answer')},{type:'item.completed',item:{...item('r3','review_answer'),result:text('recorded')}},
+    {type:'item.started',item:item('r4','review_answer')},
+    {type:'item.completed',item:{type:'agent_message',text:'done'}},
+    {type:'turn.completed',usage:{input_tokens:10,output_tokens:2}}
+  ]);
+  const [, codexConfirmed, codexDenied, codexMalformed, codexInterrupted]=codex.results[0].calls;
+  assert.deepEqual(codexConfirmed.workerReview,review);
+  assert.equal(codexDenied.workerError,true);
+  assert.equal(codexDenied.workerReview,undefined);
+  assert.equal(codexMalformed.workerReview,undefined);
+  assert.equal(codexInterrupted.workerReview,undefined);
+  assert.deepEqual(codex.workerUsage,usage);
+});
+
 test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'minions-parent-bytes-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
