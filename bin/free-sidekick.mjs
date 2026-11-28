@@ -246,21 +246,26 @@ function isOpenCodeCliRoute(route) {
     .some(r => r.id === route && r.platform === 'opencode' && r.transport === 'cli');
 }
 
-async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
+function loadWorkspaceEnvironment(options) {
   const workspace = workspaceFrom(options);
   process.env.SIDEKICK_ROOT = workspace;
   process.env.SIDEKICK_MEMORY = historyPath(workspace);
   loadEnvFile();
   loadSettings();
+  const preference = antigravityPreference(workspace);
+  if (existsSync(preference)) {
+    process.env.SIDEKICK_ANTIGRAVITY_FREE = readFileSync(preference, 'utf8').trim() === '1' ? '1' : '0';
+  }
+  return workspace;
+}
+
+async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
+  const workspace = loadWorkspaceEnvironment(options);
   if (openCodeOnly) {
     // A pinned OpenCode CLI probe uses neither Ollama nor the gateway. Clear both after
     // settings load so the worker module and gateway discovery make no network calls.
     process.env.SIDEKICK_OLLAMA_MODEL = '';
     delete process.env.FREELLMAPI_URL;
-  }
-  const preference = antigravityPreference(workspace);
-  if (existsSync(preference)) {
-    process.env.SIDEKICK_ANTIGRAVITY_FREE = readFileSync(preference, 'utf8').trim() === '1' ? '1' : '0';
   }
   loadSavedKeys();
   await verifyGatewayRoutes();
@@ -742,6 +747,7 @@ Commands:
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
+  capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
@@ -759,6 +765,18 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'capabilities': {
+    const [action, model, capability, verdict] = options._;
+    if (action !== 'note' || options._.length !== 4 || !['supported', 'unsupported'].includes(verdict) || typeof options.source !== 'string') {
+      fail('Usage: free-sidekick capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL [--workspace DIR]');
+    }
+    loadWorkspaceEnvironment(options);
+    const {remember} = await import('../worker.mjs');
+    try {
+      console.log(JSON.stringify(await remember({model, capability, supported: verdict === 'supported', source: options.source})));
+    } catch (error) { fail(error.message); }
+    break;
+  }
   case 'hooks': {
     const [host, mode] = rest;
     if (rest.length !== 2 || host !== 'claude' || !['capture', 'remind', 'combined'].includes(mode)) {

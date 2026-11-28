@@ -1899,6 +1899,51 @@ test('keys set-account saves only the Cloudflare account ID, and doctor names th
   assert.doesNotMatch(both.stdout,/Cloudflare Workers AI: (account ID found, key missing|key found, account ID missing)/);
   quiet(both,'doctor both');
 });
+test('capabilities note records a sourced capability in the history a fresh lean MCP session reads',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-capability-note-');
+  const workspace=path.join(home,'ws');
+  await mkdir(workspace);
+  const netLog=path.join(home,'network.log'), memory=path.join(home,'observations.ndjson');
+  await writeFile(path.join(home,'offline.mjs'),
+    "import {appendFileSync} from 'node:fs';globalThis.fetch=async url=>{appendFileSync("+JSON.stringify(netLog)+",String(url)+'\\n');throw Error('offline');};");
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_GROQ_FREE_KEY:'synthetic-groq',SIDEKICK_OPENCODE_CLI:'0',
+    SIDEKICK_OVH_ANONYMOUS:'0',SIDEKICK_MEMORY:memory,NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  // The default (lean) surface.
+  for(const key of ['SIDEKICK_TOOLS','SIDEKICK_ROUTES','FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_ROOT']) delete childEnv[key];
+  const route=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8')).find(r=>r.id==='groq-vision');
+  const {spawnSync}=await import('node:child_process');
+  const note=(...args)=>spawnSync(process.execPath,[bin,'capabilities','note',...args,'--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000});
+  const lines=async()=>(await readFile(memory,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
+  const capabilitiesOf=()=>{
+    const out=execFileSync(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000,
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://session/capabilities'}})+'\n'});
+    const summary=JSON.parse(JSON.parse(out.split('\n').find(Boolean)).result.contents[0].text);
+    return summary.providers.flatMap(p=>p.models).find(m=>m.id==='groq-vision')?.capabilities;
+  };
+  assert.ok(capabilitiesOf().includes('vision'),'curated vision before any note');
+
+  const unsupported=note(route.id,'vision','unsupported','--source',route.source);
+  assert.equal(unsupported.status,0,unsupported.stderr);
+  assert.equal(await lines(),1);
+  assert.ok(!capabilitiesOf().includes('vision'),'a fresh session sees the unsupported note');
+
+  const supported=note(route.id,'vision','supported','--source',route.source);
+  assert.equal(supported.status,0,supported.stderr);
+  assert.equal(await lines(),2);
+  assert.ok(capabilitiesOf().includes('vision'),'the later supported note wins');
+
+  // Invalid verdicts and unofficial sources are refused without writing history.
+  for(const args of [[route.id,'vision','maybe','--source',route.source],[route.id,'vision','false','--source',route.source],
+    [route.id,'vision','unsupported','--source','https://example.com/vision'],[route.id,'vision','unsupported']]) {
+    const run=note(...args);
+    assert.notEqual(run.status,0,args.join(' '));
+    assert.equal(await lines(),2,args.join(' '));
+  }
+  // Only the local Ollama inventory check may be attempted; no provider is contacted.
+  const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+  assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
+});
 test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
   try {

@@ -50,6 +50,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 - `sourceLines` quote cited lines from the supplied logs, local source files and public documents. For GitHub line-range inputs, line numbers refer to the original document. Compare each claim with the quoted text.
 - `review_answer` with `accepted`/`incorrect` after you verified an answer improves future routing.
 - Before choosing a worker for a specific task, read `sidekick://session/capabilities` to compare enabled models, cooldowns and recent results by task kind. An absent task history means Minions has no recorded evidence for that model on that task.
+- To record a capability change from the default tool set, run `free-sidekick capabilities note <route-id> <capability> supported|unsupported --source <official-provider-url> --workspace <project>` from the host shell. Verify the provider documentation first. An unsupported capability excludes the route from tasks that require it. A supported note restores eligibility within the capabilities the harness implements.
 - With `SIDEKICK_TOOLS=full`: `capabilities` (models, cooldowns, history), `session_usage` (worker tokens, quota headers), `cancel`, `list_workspace`, `discover_openrouter`, `remember_capability`.
 
 ## Status codes
