@@ -627,13 +627,12 @@ async function doctor(options) {
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
   else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
   else {
-    // Installed is not the same as usable: a CLI without the isolation options is refused outright (checked
-    // with "run --help" only, no model call); otherwise readiness comes from the same report as the routes below.
-    const {findOpenCode, openCodePreflight} = await import('../cli-worker.mjs');
-    const preflight = await openCodePreflight(findOpenCode());
     const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
-    if (!preflight.ok) line(false, 'OpenCode CLI found, but Minions will not use it: ' + preflight.reason);
-    else if (openCodeRoutes.length && !openCodeRoutes.some(m => m.status === 'ready_to_try'))
+    if (!openCodeRoutes.length) {
+      const catalog = await capabilityReport({view: 'full'});
+      const reason = catalog.find(route => route.platform === 'opencode' && route.unavailableReason)?.unavailableReason;
+      line(false, 'OpenCode CLI found, but Minions will not use it: ' + (reason || 'no enabled OpenCode routes'));
+    } else if (!openCodeRoutes.some(m => m.status === 'ready_to_try'))
       line(false, 'OpenCode CLI found, but no OpenCode route is ready to try (see the routes below)');
     else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   }
