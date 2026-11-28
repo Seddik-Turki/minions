@@ -40,9 +40,20 @@ function killTree(child) {
 export async function runCliWorker({model, task, items, signal, onStepUsage, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-'));
+  const dir = path.join(root, 'work');
+  const profile = path.join(root, 'profile');
   const inputs = new Map();
   try {
+    await Promise.all([mkdir(dir), mkdir(profile)]);
+    const env = {OPENCODE_CONFIG_CONTENT: JSON.stringify(lockedConfig)};
+    for (const key of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'TMPDIR', 'ComSpec', 'PATHEXT', 'LANG', 'LC_ALL',
+      'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+    for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']) {
+      env[key] = profile;
+    }
     await writeFile(path.join(dir, 'opencode.json'), JSON.stringify(lockedConfig));
     await mkdir(path.join(dir, 'inputs'));
     for (const [name, content] of items) {
@@ -58,7 +69,7 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
       // Never use a shell: the prompt is an argument. A .mjs/.js "binary" (tests, wrappers) runs via node.
       const [command, argv] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
       const child = spawn(command, argv, {cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-        env: {...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(lockedConfig)}});
+        env});
       const timer = setTimeout(() => { killTree(child); reject(Object.assign(Error('CLI worker timed out'), {name: 'TimeoutError'})); }, timeoutMs);
       const onAbort = () => { killTree(child); reject(signal.reason ?? Error('Cancelled')); };
       signal?.addEventListener('abort', onAbort, {once: true});
@@ -107,6 +118,6 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
     if (!answer) throw Error('Worker returned no answer');
     return {answer, tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
   } finally {
-    await rm(dir, {recursive: true, force: true}).catch(() => {});
+    await rm(root, {recursive: true, force: true, maxRetries: 3}).catch(() => {});
   }
 }
