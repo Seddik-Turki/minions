@@ -599,7 +599,7 @@ test('named citations resolve to the supplied log even when line numbers coincid
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'See line 1, other/compile.log:1, `compile.log:2:1` and (build[1].log:2).'}
+      ? {role:'assistant',content:'See line 1, **other/compile.log:1**, **compile.log:2**, `build[1].log:2:1` and (build[1].log:2).'}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"record"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
