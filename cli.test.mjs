@@ -336,7 +336,11 @@ setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
   // The host stops reading the server's output but keeps its input open; the next reply hits the broken pipe.
   server.stdout.destroy();
   server.stdin.write(JSON.stringify({jsonrpc: '2.0', id: 3, method: 'ping'}) + '\n');
-  const code = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))]);
+  // The watchdog stays referenced while waiting, so a hung server still fails the test after 10 s, and is
+  // cleared once the race settles so it never keeps the test process alive afterwards.
+  let watchdog;
+  const code = await Promise.race([exited, new Promise(resolve => { watchdog = setTimeout(() => resolve('timeout'), 10000); })])
+    .finally(() => clearTimeout(watchdog));
   assert.equal(code, 0, 'the server exits by itself');
   for (let i = 0; i < 30 && alive(worker.pid); i++) await new Promise(r => setTimeout(r, 100));
   assert.equal(alive(worker.pid), false, 'the worker was stopped');
