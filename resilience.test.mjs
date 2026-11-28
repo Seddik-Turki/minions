@@ -689,7 +689,7 @@ test('image bytes reach only routes whose current capabilities include vision', 
   // An exact text-only route is refused before any request.
   const before = sent.length;
   const pinned = await worker.delegate({task: 'Colors?', images: ['panel.png'], onlyRoute: 'groq'});
-  assert.equal(pinned.reasonCode, 'capability_mismatch');
+  assert.equal(pinned.reasonCode, 'capability_mismatch', JSON.stringify(pinned));
   assert.deepEqual(pinned.missingCapabilities, ['vision']);
   assert.equal(sent.length, before);
   // A capability note recorded while this delegation runs removes vision from the remaining candidates.
@@ -1183,4 +1183,41 @@ writeFileSync(${JSON.stringify(marker)}, 'started'); setTimeout(() => {}, 8000);
   assert.ok(Date.now() - started < 5000, 'settled without waiting for a CLI process');
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal((await import('node:fs')).existsSync(marker), false, 'the CLI was never started');
+});
+test('capability notes recorded for a discovered OpenRouter free model still apply after it becomes a curated route', async t => {
+  const memory = path.join(root, 'promoted-model-notes');
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY = 'synthetic-openrouter';
+  t.after(() => { delete process.env.SIDEKICK_OPENROUTER_FREE_KEY; });
+  const model = 'cohere/north-mini-code:free';
+  const source = `https://openrouter.ai/api/v1/models/${model}/endpoints`;
+  const now = Date.now(), at = ms => new Date(now - ms).toISOString();
+  const note = (route, noteModel, capability, supported, ago) => ({time: at(ago), route, model: noteModel, kind: 'capability', capability, supported, source});
+  await writeFile(memory, [
+    // Discovery stored notes under the exact model as its own profile; the curated route uses sidekick-or-cohere.
+    note(model, model, 'code', false, 50000),
+    note('sidekick-or-cohere', model, 'tools', false, 40000),
+    note(model, model, 'tools', true, 30000), // latest wins across both namespaces: tools stays
+    // Other discovery history (a rate limit) and look-alikes stay isolated.
+    {time: at(20000), route: model, model, error: 'Provider HTTP 429', reason: 'rate_limited', cooldown: now + 3600000,
+      cooldownBasis: 'retry-after', providerDeadline: true, cooldownObservedAt: now - 20000},
+    note('cohere/north-mini-code', 'cohere/north-mini-code', 'text', false, 10000), // non-free sibling
+    note('openai/gpt-oss-120b', 'openai/gpt-oss-120b', 'tools', false, 10000),       // not OpenRouter: the Groq model
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const worker = await freshWorker('promoted-model-notes');
+  const catalog = await worker.catalog();
+  const cohere = catalog.find(r => r.id === 'cohere');
+  assert.equal(cohere.model, model);
+  assert.deepEqual(cohere.effectiveCapabilities, ['text', 'tools'], 'the discovery note removes code; the latest tools note keeps tools');
+  assert.equal(cohere.cooldownUntil, 0, 'a rate limit recorded under the discovery namespace is not inherited');
+  assert.equal(cohere.performance.text.attempts, 0);
+  assert.deepEqual(catalog.find(r => r.id === 'groq').effectiveCapabilities, worker.routes.find(r => r.id === 'groq').capabilities,
+    'a note under a non-OpenRouter model name does not apply to that provider');
+  const summary = await worker.capabilityReport({view: 'summary'});
+  assert.deepEqual(summary.providers.flatMap(p => p.models).find(m => m.id === 'cohere').capabilities, ['text', 'tools']);
+  // Exact pinned routing honours the note without contacting anyone.
+  withFetch(t, async () => { throw Error('no provider may be contacted'); });
+  await writeFile(path.join(root, 'promoted-fix.mjs'), 'export const unit = 1;\n');
+  const pinned = await worker.delegate({task: 'Propose a fix', files: ['promoted-fix.mjs'], proposeEdit: true, onlyRoute: 'cohere'});
+  assert.equal(pinned.reasonCode, 'capability_mismatch', JSON.stringify(pinned));
+  assert.deepEqual(pinned.missingCapabilities, ['code']);
 });
