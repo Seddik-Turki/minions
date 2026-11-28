@@ -2,6 +2,18 @@
 
 Before building a context-saving feature, inspect how another project handles the same workload. Record where its mechanism acts, what the parent actually sees, how the original evidence can be recovered, and which measurement would establish a benefit in Minions. Use upstream results to choose experiments. Measure Minions on its own hosts.
 
+## Upstream designs worth testing
+
+| Project | Mechanism | Minions experiment |
+| --- | --- | --- |
+| [billion-context](https://github.com/ranxianglei/billion-context/blob/24ba3ad09e82bdeddbc44aaa65545681ef4213bf/src/config.ts) | Its optional tool-result storage keeps original content retrievable through an ID in the conversation. | Use an existing local capture reference after compaction. Check whether the parent can recover the exact causal line among similar captures. |
+| [Caveman](https://github.com/JuliusBrussee/caveman/blob/e74a11ccdb38b98d15c9f9545787c907dd15f0ab/docs/technical/cli-reference.md) | Compressed command output can include a recovery handle when a backing store is available. | Test a missing or expired capture. The receipt should tell the parent whether recovery is still possible. |
+| [tokf](https://github.com/mpecan/tokf/blob/87c93d9ff3340bdbb0503b2addd0e7e8e8753cad/README.md) | Its raw history recovers the executed command’s output. Substituting a different command changes what can be recovered and measured. | Preserve the command, exit status and both streams in a failure fixture. Compare with the model-visible result from running the same command on the same host. |
+| [RTK](https://github.com/rtk-ai/rtk/blob/5c61b87e7c735f6361af5ea5e3324b8649503789/docs/guide/analytics/gain.md) | Its recall report distinguishes retrieval through its store from partially observable reads of ordinary files. | Treat reads observed through Minions as a lower bound when an editor, shell or host Read tool can also open a capture. Count repeated reads as traffic even if they refer to one capture. |
+| [Ponytail](https://github.com/DietrichGebert/ponytail/blob/ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10/README.md) | It repeats tasks with the same agent and evaluates answer quality alongside usage. | Score the cause, exact source line and recovery success across repeated runs. Include targeted local search whenever the question gives the parent a usable search term. |
+
+For the proposed recall ledger, record what the host displayed, the replacement receipt, the delegation request and answer, and later reads. A stored file size alone cannot establish what the parent would have seen. Report host token counters, worker usage and wall time separately. If a comparable baseline is missing, leave the savings field unknown.
+
 ## Large terminal results
 
 Caveman reduces tool output and provides a recovery reference. RTK filters output from common developer commands before returning it to the agent. Ponytail benchmarks the same agent on repeated tasks with and without its intervention, including quality checks. The transferable ideas are recoverability, acting before the result reaches the model, and measuring correctness alongside tokens. [Caveman CLI reference](https://github.com/JuliusBrussee/caveman/blob/main/docs/technical/cli-reference.md) · [RTK](https://github.com/rtk-ai/rtk) · [Ponytail benchmarks](https://github.com/DietrichGebert/ponytail/tree/main/benchmarks)
