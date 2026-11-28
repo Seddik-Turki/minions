@@ -93,6 +93,8 @@ Each condition below ran once. Captures were synthetic successful tool results c
 | Control | 2 | 43,063 | 9.22 s |
 | Pointer and search instruction | 3 | 1,705 | 7.15 s |
 
+**Missing capture.** We copied two sibling captures into a workspace and left out the one named by an old receipt. A fresh Claude Sonnet session was asked to delegate its investigation. The MCP call returned an ENOENT error during snapshot resolution, showing the absolute workspace path. Claude searched for the capture ID with Glob, found nothing, and reported no diagnosis or line. An instrumented fetch refused and logged every request from the Minions MCP process. The initialization control and the missing-capture run each attempted only the same loopback `/api/show` request. A control with an existing capture and Groq pinned also produced an intercepted chat-completions request. The missing-capture run made no hosted worker inference request. A missing input should report the relative path as supplied and give an actionable missing-input reason. This run cannot show whether the capture expired or the original files were deleted.
+
 ### Codex CLI compatibility check
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
