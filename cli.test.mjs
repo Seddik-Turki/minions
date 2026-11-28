@@ -302,6 +302,48 @@ globalThis.fetch=async(url,opts)=>{appendFileSync(${JSON.stringify(netLog)},Stri
   assert.equal(await requests(), full.before);
 });
 
+test('when the host stops reading output, serve cancels a running OpenCode worker and removes its staged inputs', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-broken-output-'));
+  t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 5}));
+  const workspace = path.join(dir, 'ws');
+  await mkdir(workspace);
+  await writeFile(path.join(workspace, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
+  // Synthetic OpenCode CLI: records its pid and working folder, then stays busy. It gets an allowlisted
+  // environment, so the paths are written into the script.
+  const info = path.join(dir, 'worker.json');
+  await writeFile(path.join(dir, 'opencode.mjs'), `import {writeFileSync} from 'node:fs';
+writeFileSync(${JSON.stringify(info)}, JSON.stringify({pid: process.pid, cwd: process.cwd()}));
+setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
+  await writeFile(path.join(dir, 'offline.mjs'), "globalThis.fetch = async () => { throw Error('offline'); };");
+  const memory = path.join(dir, 'memory');
+  const server = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {stdio: ['pipe', 'pipe', 'ignore'], env: {...env,
+    SIDEKICK_GROQ_FREE_KEY: '', SIDEKICK_NVIDIA_FREE_KEY: '', SIDEKICK_OPENCODE_CLI: '1', SIDEKICK_OPENCODE_BIN: path.join(dir, 'opencode.mjs'),
+    SIDEKICK_MEMORY: memory, NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'offline.mjs')).href}});
+  server.stdout.setEncoding('utf8');
+  let worker;
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => { if (worker && alive(worker.pid)) process.kill(worker.pid); if (server.exitCode === null) server.kill(); });
+  const exited = new Promise(resolve => server.once('exit', code => resolve(code)));
+  await rpc(server, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+  const reply = await rpc(server, {jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'delegate',
+    arguments: {task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek', background: true}}});
+  assert.equal(JSON.parse(reply.result.content[0].text).status, 'running');
+  const deadline = Date.now() + 15000;
+  while (!worker && Date.now() < deadline) { try { worker = JSON.parse(await readFile(info, 'utf8')); } catch { await new Promise(r => setTimeout(r, 50)); } }
+  assert.ok(worker && alive(worker.pid), 'the worker is running');
+  const staged = path.dirname(worker.cwd);
+  assert.ok(readFileSync(path.join(worker.cwd, 'inputs', '1.txt'), 'utf8').includes('E42'), 'inputs were staged');
+  // The host stops reading the server's output but keeps its input open; the next reply hits the broken pipe.
+  server.stdout.destroy();
+  server.stdin.write(JSON.stringify({jsonrpc: '2.0', id: 3, method: 'ping'}) + '\n');
+  const code = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 10000))]);
+  assert.equal(code, 0, 'the server exits by itself');
+  for (let i = 0; i < 30 && alive(worker.pid); i++) await new Promise(r => setTimeout(r, 100));
+  assert.equal(alive(worker.pid), false, 'the worker was stopped');
+  assert.equal((await import('node:fs')).existsSync(staged), false, 'staged input copies were removed');
+  assert.match(await readFile(memory, 'utf8'), /"kind":"route_cancelled"/, 'the cancel was recorded');
+});
+
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
   await mkdir(path.join(workspace, '.codex'));
