@@ -164,21 +164,38 @@ function curatedProvider(id) {
   return curatedProviders.find(p=>p.id===id)??curatedProviders.find(p=>p.catalogId===id)??null;
 }
 
-export async function providerSummary() {
+export async function providerSummary({vision=false}={}) {
   const {report,stale}=await providerInventory();
   const providers=new Map();
+  let unknownModalityModels=0;
+  const counts=accessCounts([]);
   for(const m of report.models) {
+    if(vision) {
+      if(m.access==='paid_subscription' || m.access==='local_runtime') continue;
+      if(!Array.isArray(m.inputModalities) || !m.inputModalities.length) {
+        unknownModalityModels++;
+        continue;
+      }
+      if(!m.inputModalities.includes('image')) continue;
+    }
+    counts[m.access]++;
     let p=providers.get(m.provider);
     if(!p) {
       const platform=curatedProvider(m.provider)?.id??(routes.some(r=>r.platform===m.provider)?m.provider:null);
       p={provider:m.provider,docs:m.docs,platform,namedRouteMatches:0,candidates:0,byAccess:{}};
+      if(vision) { p.models=[]; p.namedVisionRouteMatches=0; }
       providers.set(m.provider,p);
     }
-    if(p.platform && routes.some(r=>r.platform===p.platform && r.model===m.model)) p.namedRouteMatches++;
+    const matchingRoutes=p.platform ? routes.filter(r=>r.platform===p.platform && r.model===m.model) : [];
+    if(matchingRoutes.length) p.namedRouteMatches++;
+    if(vision && matchingRoutes.some(r=>r.capabilities?.includes('vision'))) p.namedVisionRouteMatches++;
+    if(vision) p.models.push(m.model);
     p.candidates++;
     p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
   }
-  return {source:report.source,observedAt:report.observedAt,stale,byAccess:accessCounts(report.models),providers:[...providers.values()],
+  const summary={source:report.source,observedAt:report.observedAt,stale,byAccess:counts,providers:[...providers.values()]};
+  if(vision) return {...summary,inputModality:'image',unknownModalityModels};
+  return {...summary,
     addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null,
     changedSincePreviousRefresh:report.changed?.length??null};
 }
