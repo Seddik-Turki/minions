@@ -8,7 +8,7 @@
 //   with a dedicated agent whose write/shell/web/meta tools are off and external reads denied.
 import {spawn, execFile} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {existsSync, realpathSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -22,13 +22,108 @@ const lockedConfig = {
     permission: denied}}
 };
 
+// Script shims (npm puts opencode.cmd and opencode.ps1 on the Windows PATH) are never run: the worker
+// spawns without a shell, and a shim would hand our arguments to a command interpreter.
+const shim = /\.(?:cmd|bat|ps1)$/i;
+// A Windows npm global install: a PATH folder holding the opencode.cmd shim and, below it, the package's
+// own executable. Only a regular file that really lies inside that package folder is accepted.
+function npmGlobalOpenCode(dir) {
+  if (!existsSync(path.join(dir, 'opencode.cmd'))) return null;
+  try {
+    const packageDir = realpathSync(path.join(dir, 'node_modules', 'opencode-ai'));
+    const exe = realpathSync(path.join(packageDir, 'bin', 'opencode.exe'));
+    return exe.toLowerCase().startsWith(packageDir.toLowerCase() + path.sep) && statSync(exe).isFile() ? exe : null;
+  } catch { return null; }
+}
 export function findOpenCode() {
-  const candidates = [process.env.SIDEKICK_OPENCODE_BIN,
-    process.platform === 'win32' && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
-    path.join(os.homedir(), '.opencode', 'bin', process.platform === 'win32' ? 'opencode.exe' : 'opencode')];
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter))
-    candidates.push(path.join(dir, process.platform === 'win32' ? 'opencode.exe' : 'opencode'));
-  return candidates.find(file => file && existsSync(file)) ?? null;
+  const windows = process.platform === 'win32';
+  const configured = process.env.SIDEKICK_OPENCODE_BIN;
+  const candidates = [configured && !shim.test(configured) ? configured : null,
+    windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
+    path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
+  const found = candidates.find(file => file && existsSync(file));
+  if (found) return found;
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
+    if (existsSync(exe)) return exe;
+    const npm = windows ? npmGlobalOpenCode(dir) : null;
+    if (npm) return npm;
+  }
+  return null;
+}
+
+// The isolated worker needs every one of these `opencode run` options (see the notes at the top). Older
+// releases lack some (the npm 1.19.6 build has neither --standalone nor --archived), and running without
+// them would drop the isolation, so such a CLI is refused before any work or input reaches it.
+export const requiredRunFlags = ['--standalone', '--model', '--agent', '--format', '--archived'];
+// Allowlisted environment with every home and data folder pointing at an empty profile folder.
+function isolatedEnv(profile, extra = {}) {
+  const env = {...extra};
+  for (const key of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'TMPDIR', 'ComSpec', 'PATHEXT', 'LANG', 'LC_ALL',
+    'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']) {
+    env[key] = profile;
+  }
+  return env;
+}
+const commandFor = (bin, args) => /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
+// Read `opencode run --help` (no prompt, no inputs, no model call) in an empty folder and profile.
+async function readRunHelp(bin, timeoutMs) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-check-'));
+  try {
+    const profile = path.join(root, 'profile');
+    await mkdir(profile);
+    return await new Promise((resolve, reject) => {
+      const [command, argv] = commandFor(bin, ['run', '--help']);
+      const child = spawn(command, argv, {cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: isolatedEnv(profile)});
+      let text = '', timedOut = false;
+      const take = chunk => { if (text.length < 262144) text += chunk; };
+      child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+      child.stdout.on('data', take); child.stderr.on('data', take);
+      const fail = () => reject(Object.assign(Error(`OpenCode at ${bin} did not answer "run --help" within ${Math.round(timeoutMs / 1000)} s`), {transient: true}));
+      let fallback;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        killTree(child);
+        fallback = setTimeout(fail, 2000); // do not wait for an unresponsive process forever
+        fallback.unref();
+      }, timeoutMs);
+      child.on('error', error => { clearTimeout(timer); clearTimeout(fallback); reject(error); });
+      child.on('close', code => {
+        clearTimeout(timer);
+        clearTimeout(fallback);
+        if (timedOut) return fail();
+        if (code !== 0) return reject(Error('OpenCode run --help failed (exit ' + code + ')'));
+        resolve(text);
+      });
+    });
+  } finally {
+    await rm(root, {recursive: true, force: true, maxRetries: 3}).catch(() => {});
+  }
+}
+const preflights = new Map();
+// Whether this OpenCode CLI offers every option the isolated worker relies on. Cached per binary path and
+// file version; a timeout is not cached, so a slow first start can be retried.
+export async function openCodePreflight(bin, {timeoutMs = 15000} = {}) {
+  let key;
+  try { const file = statSync(bin); key = `${bin}\0${file.mtimeMs}\0${file.size}`; }
+  catch { return {ok: false, missing: [], reason: `OpenCode CLI not found at ${bin}.`}; }
+  if (!preflights.has(key)) preflights.set(key, readRunHelp(bin, timeoutMs).then(help => {
+    const missing = requiredRunFlags.filter(flag => !new RegExp(`(?:^|[\\s,\\[(])${flag}(?![\\w-])`, 'm').test(help));
+    return missing.length ? {ok: false, missing, reason: `OpenCode at ${bin} does not list ${missing.join(', ')} in "opencode run --help". ` +
+      'Minions needs these options to keep OpenCode workers isolated, so it will not use this version. ' +
+      'Install a newer OpenCode, or set SIDEKICK_OPENCODE_BIN to one whose "run --help" lists them.'} : {ok: true, missing: []};
+  }, error => ({ok: false, missing: [],
+    // A timeout or a local resource error (no space, too many open files) may pass on a later try; a missing
+    // or forbidden file and a failing "run --help" are kept until the binary changes.
+    transient: Boolean(error.transient) || Boolean(error.code && !['ENOENT', 'EACCES', 'EPERM'].includes(error.code)),
+    reason: `Could not check OpenCode at ${bin}: ${error.message}`})));
+  const result = await preflights.get(key);
+  if (result.transient) preflights.delete(key);
+  return result;
 }
 
 function openCodeFailure(event) {
@@ -64,20 +159,25 @@ function killTree(child) {
 export async function runCliWorker({model, task, items, signal, onStepUsage, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
+  // Refuse a CLI without the isolation options before any input is staged or task text is passed to it.
+  signal?.throwIfAborted();
+  // A cancel ends the wait at once; the shared check itself stays bounded by its own timeout. The listener is
+  // removed afterwards, so a later cancel cannot reject an abandoned promise.
+  let onAbort;
+  const cancelled = new Promise((_, reject) => { onAbort = () => reject(signal.reason ?? Error('Cancelled')); });
+  signal?.addEventListener('abort', onAbort, {once: true});
+  let preflight;
+  try { preflight = await Promise.race([openCodePreflight(bin), cancelled]); }
+  finally { signal?.removeEventListener('abort', onAbort); }
+  signal?.throwIfAborted();
+  if (!preflight.ok) throw Object.assign(Error(preflight.reason), {reason: 'model_unavailable'});
   const root = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-'));
   const dir = path.join(root, 'work');
   const profile = path.join(root, 'profile');
   const inputs = new Map();
   try {
     await Promise.all([mkdir(dir), mkdir(profile)]);
-    const env = {OPENCODE_CONFIG_CONTENT: JSON.stringify(lockedConfig)};
-    for (const key of ['SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'TMPDIR', 'ComSpec', 'PATHEXT', 'LANG', 'LC_ALL',
-      'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE']) {
-      if (process.env[key]) env[key] = process.env[key];
-    }
-    for (const key of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']) {
-      env[key] = profile;
-    }
+    const env = isolatedEnv(profile, {OPENCODE_CONFIG_CONTENT: JSON.stringify(lockedConfig)});
     await writeFile(path.join(dir, 'opencode.json'), JSON.stringify(lockedConfig));
     await mkdir(path.join(dir, 'inputs'));
     for (const [name, content] of items) {
@@ -94,7 +194,7 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
     signal?.throwIfAborted();
     await new Promise((resolve, reject) => {
       // Never use a shell: the prompt is an argument. A .mjs/.js "binary" (tests, wrappers) runs via node.
-      const [command, argv] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
+      const [command, argv] = commandFor(bin, args);
       const child = spawn(command, argv, {cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
         env});
       const timer = setTimeout(() => { killTree(child); reject(Object.assign(Error('CLI worker timed out'), {name: 'TimeoutError'})); }, timeoutMs);

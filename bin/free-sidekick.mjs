@@ -621,9 +621,13 @@ async function doctor(options) {
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
   else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
   else {
-    // Installed is not the same as usable: take readiness from the same report as the route rows below.
+    // Installed is not the same as usable: a CLI without the isolation options is refused outright (checked
+    // with "run --help" only, no model call); otherwise readiness comes from the same report as the routes below.
+    const {findOpenCode, openCodePreflight} = await import('../cli-worker.mjs');
+    const preflight = await openCodePreflight(findOpenCode());
     const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
-    if (openCodeRoutes.length && !openCodeRoutes.some(m => m.status === 'ready_to_try'))
+    if (!preflight.ok) line(false, 'OpenCode CLI found, but Minions will not use it: ' + preflight.reason);
+    else if (openCodeRoutes.length && !openCodeRoutes.some(m => m.status === 'ready_to_try'))
       line(false, 'OpenCode CLI found, but no OpenCode route is ready to try (see the routes below)');
     else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   }
@@ -731,6 +735,10 @@ else switch (command) {
       const {findOpenCode}=await import('../cli-worker.mjs');
       const openCodeBin=findOpenCode();
       if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
+      // Before any probe sends it work, the CLI must offer every option the isolated worker relies on.
+      const {openCodePreflight}=await import('../cli-worker.mjs');
+      const preflight=await openCodePreflight(openCodeBin);
+      if(!preflight.ok) fail(preflight.reason+' Nothing was registered.');
       process.env.SIDEKICK_OPENCODE_BIN=path.resolve(openCodeBin);
       // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
       openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))

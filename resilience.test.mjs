@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtemp, writeFile, mkdir} from 'node:fs/promises';
+import {mkdtemp, writeFile, mkdir, readFile, rm} from 'node:fs/promises';
+import {existsSync, realpathSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -16,6 +17,10 @@ delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
 await writeFile(path.join(root, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
 const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
 let fixture = 0;
+// First lines of every fake OpenCode CLI: answer the worker's "run --help" preflight with the options it
+// requires, before the fake records a run or reads a prompt.
+const openCodeHelp = "if (process.argv.includes('--help')) { console.log(" +
+  JSON.stringify('Usage: opencode run [message..]\n  --standalone\n  --model, -m\n  --agent\n  --format\n  --archived') + "); process.exit(0); }\n";
 async function freshWorker(memoryName) {
   process.env.SIDEKICK_MEMORY = path.join(root, memoryName);
   return import('./worker.mjs?resilience=' + (++fixture));
@@ -286,7 +291,7 @@ test('the OpenCode worker runs standalone in a folder with only the authorized i
   await mkdir(fakeDir, {recursive: true});
   const report = path.join(fakeDir, 'report.json');
   // Fake CLI: records what it was given, then emits OpenCode-style JSON events.
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 const args=process.argv.slice(2);
 const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
 writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: process.env.HOME, dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
@@ -337,7 +342,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
 test('OpenCode classifies provider error events by status and diagnostic fields', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');
   const bin = path.join(root, 'error-opencode.mjs');
-  await writeFile(bin, "const error=JSON.parse(process.argv.at(-1).split(String.fromCharCode(10))[0]); console.log(JSON.stringify({type:'error',error}));");
+  await writeFile(bin, openCodeHelp + "const error=JSON.parse(process.argv.at(-1).split(String.fromCharCode(10))[0]); console.log(JSON.stringify({type:'error',error}));");
   const previous = process.env.SIDEKICK_OPENCODE_BIN;
   process.env.SIDEKICK_OPENCODE_BIN = bin;
   t.after(() => {
@@ -359,7 +364,7 @@ test('OpenCode classifies provider error events by status and diagnostic fields'
 test('an OpenCode quota response cools only that route across jobs', async t => {
   const bin = path.join(root, 'limited-opencode.mjs');
   const marker = path.join(root, 'limited-opencode-runs');
-  await writeFile(bin, "import {appendFileSync} from 'node:fs'; appendFileSync("+JSON.stringify(marker)+",'run');"+
+  await writeFile(bin, openCodeHelp + "import {appendFileSync} from 'node:fs'; appendFileSync("+JSON.stringify(marker)+",'run');"+
     "console.log(JSON.stringify({type:'error',error:{data:{statusCode:429,responseHeaders:{'Retry-After':'120'}}}}));");
   const previous = process.env.SIDEKICK_OPENCODE_BIN;
   process.env.SIDEKICK_OPENCODE_BIN = bin;
@@ -389,7 +394,7 @@ test('an OpenCode quota response cools only that route across jobs', async t => 
   const other = await worker.delegate({...task, prefer:'groq'});
   assert.equal(other.served.provider,'groq');
   assert.equal(await (await import('node:fs/promises')).readFile(marker,'utf8'),'run');
-  await writeFile(bin,"console.log(JSON.stringify({type:'error',error:{data:{statusCode:429}}}));");
+  await writeFile(bin,openCodeHelp + "console.log(JSON.stringify({type:'error',error:{data:{statusCode:429}}}));");
   const beforeRecheck = Date.now();
   const noHeader = await restarted.delegate({...task, onlyRoute:'oc-nemotron'});
   const recheck = noHeader.attempts[0];
@@ -820,7 +825,7 @@ test('an OpenCode step that reports a charge stops the CLI and blocks the route 
   await mkdir(fakeDir, {recursive: true});
   const runs = path.join(fakeDir, 'runs.txt'), pidFile = path.join(fakeDir, 'pid.txt'), continued = path.join(fakeDir, 'continued.txt');
   // The first step omits its cost; the second reports a charge, then the CLI would keep working for 20 s.
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {appendFileSync, writeFileSync} from 'node:fs';
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {appendFileSync, writeFileSync} from 'node:fs';
 appendFileSync(${JSON.stringify(runs)}, 'x'); writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
 const charged=process.argv.at(-1).includes('charged');
 const e=o=>console.log(JSON.stringify(o));
@@ -1019,7 +1024,7 @@ test('a compact receipt keeps a genuine OpenCode charge after another route succ
   const fakeDir = path.join(root, 'charge-then-success');
   await mkdir(fakeDir, {recursive: true});
   // Every OpenCode step reports a cost; the CLI would keep running, but is stopped at the step.
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `const e=o=>console.log(JSON.stringify(o));
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'step_finish',part:{reason:'tool-calls',cost:0.002,tokens:{input:4,output:1}}});
 setTimeout(()=>{}, 20000);`);
   process.env.SIDEKICK_OPENCODE_BIN = path.join(fakeDir, 'fake.mjs');
@@ -1169,7 +1174,7 @@ test('a cancel before an OpenCode CLI run starts never launches the CLI', async 
   const fakeDir = path.join(root, 'cancel-before-cli');
   await mkdir(fakeDir, {recursive: true});
   const marker = path.join(fakeDir, 'started.txt');
-  await writeFile(path.join(fakeDir, 'fake.mjs'), `import {writeFileSync} from 'node:fs';
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `${openCodeHelp}import {writeFileSync} from 'node:fs';
 writeFileSync(${JSON.stringify(marker)}, 'started'); setTimeout(() => {}, 8000);`);
   process.env.SIDEKICK_OPENCODE_BIN = path.join(fakeDir, 'fake.mjs');
   process.env.SIDEKICK_OPENCODE_CLI = '1';
@@ -1220,4 +1225,76 @@ test('capability notes recorded for a discovered OpenRouter free model still app
   const pinned = await worker.delegate({task: 'Propose a fix', files: ['promoted-fix.mjs'], proposeEdit: true, onlyRoute: 'cohere'});
   assert.equal(pinned.reasonCode, 'capability_mismatch', JSON.stringify(pinned));
   assert.deepEqual(pinned.missingCapabilities, ['code']);
+});
+test('an OpenCode CLI without the isolation options is refused before any input or prompt reaches it', async t => {
+  const {openCodePreflight} = await import('./cli-worker.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-old-opencode-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const ran = path.join(dir, 'ran.txt');
+  // Like npm opencode-ai 1.19.6: "run --help" lacks --standalone and --archived. A longer look-alike does not count.
+  const bin = path.join(dir, 'old-opencode.mjs');
+  const help = 'Usage: opencode run [message..]\n  --model, -m\n  --agent\n  --format\n  --standalone-mode';
+  await writeFile(bin, "if (process.argv.includes('--help')) { console.log(" + JSON.stringify(help) + '); process.exit(0); }\n' +
+    "import {appendFileSync} from 'node:fs'; appendFileSync(" + JSON.stringify(ran) + ", process.argv.slice(2).join(' '));");
+  const check = await openCodePreflight(bin);
+  assert.equal(check.ok, false);
+  assert.deepEqual(check.missing, ['--standalone', '--archived']);
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  const worker = await freshWorker('old-opencode-memory');
+  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek'});
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.attempts[0].reason, 'model_unavailable');
+  assert.match(result.attempts[0].error, /does not list --standalone, --archived in "opencode run --help"/);
+  assert.equal(existsSync(ran), false, 'only --help ever ran: no prompt or input reached the CLI');
+});
+test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
+  const {openCodePreflight} = await import('./cli-worker.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-hung-opencode-'));
+  t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 5}));
+  const pids = path.join(dir, 'pids.txt');
+  const bin = path.join(dir, 'hung-opencode.mjs');
+  await writeFile(bin, "import {appendFileSync} from 'node:fs'; appendFileSync(" + JSON.stringify(pids) +
+    ", process.pid + String.fromCharCode(10)); setInterval(() => {}, 1000);");
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const started = Date.now();
+    // Long enough for a cold Node start on Windows to record its pid; bounded by the timeout plus 2 s.
+    const check = await openCodePreflight(bin, {timeoutMs: 1500});
+    assert.ok(Date.now() - started < 8000, 'bounded');
+    assert.equal(check.ok, false);
+    assert.equal(check.transient, true);
+    assert.match(check.reason, /did not answer "run --help"/);
+    const runs = (await readFile(pids, 'utf8')).trim().split('\n').map(Number);
+    assert.equal(runs.length, attempt, 'a timeout is not cached: the check runs again');
+    for (let i = 0; i < 30 && alive(runs.at(-1)); i++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(alive(runs.at(-1)), false, 'the hung CLI was stopped');
+  }
+});
+test('a Windows npm global install is found through its package executable, never a script shim', {skip: process.platform !== 'win32'}, async t => {
+  const {findOpenCode} = await import('./cli-worker.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-npm-opencode-'));
+  const saved = Object.fromEntries(['PATH', 'SIDEKICK_OPENCODE_BIN', 'LOCALAPPDATA', 'USERPROFILE', 'HOME'].map(key => [key, process.env[key]]));
+  t.after(async () => {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await rm(dir, {recursive: true, force: true});
+  });
+  const prefix = path.join(dir, 'npm'), empty = path.join(dir, 'empty');
+  await mkdir(path.join(prefix, 'node_modules', 'opencode-ai', 'bin'), {recursive: true});
+  await mkdir(empty);
+  for (const shim of ['opencode.cmd', 'opencode.ps1', 'opencode']) await writeFile(path.join(prefix, shim), 'shim');
+  const exe = path.join(prefix, 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
+  await writeFile(exe, 'stand-in for the package executable');
+  Object.assign(process.env, {PATH: prefix, LOCALAPPDATA: empty, USERPROFILE: empty, HOME: empty});
+  delete process.env.SIDEKICK_OPENCODE_BIN;
+  assert.equal(findOpenCode(), realpathSync(exe));
+  // A shim named directly is never used.
+  process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, 'opencode.cmd');
+  assert.equal(findOpenCode(), realpathSync(exe), 'the shim setting is skipped');
+  await rm(exe);
+  assert.equal(findOpenCode(), null, 'shims alone are not an OpenCode CLI');
+  // A folder where the executable should be is not accepted either.
+  await mkdir(exe);
+  assert.equal(findOpenCode(), null);
 });

@@ -14,6 +14,10 @@ const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_
   SIDEKICK_OPENROUTER_FREE_KEY: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0', FREELLMAPI_URL: '',
   // Never read the developer's real .env or saved settings in tests.
   SIDEKICK_ENV_FILE: path.join(tmpdir(), 'free-sidekick-no-such.env')};
+// First lines of every fake OpenCode CLI that Minions may start: answer the "run --help" preflight with the
+// options the isolated worker requires, before the fake does anything else.
+const openCodeHelp = "if (process.argv.includes('--help')) { console.log(" +
+  JSON.stringify('Usage: opencode run [message..]\n  --standalone\n  --model, -m\n  --agent\n  --format\n  --archived') + "); process.exit(0); }\n";
 
 // The last stdin write error per child. Writing to a server that has exited raises EPIPE (or similar)
 // asynchronously; one listener per child keeps it from becoming an uncaught exception and keeps it as a diagnostic.
@@ -336,7 +340,7 @@ test('when the host stops reading output, serve cancels a running OpenCode worke
   // Synthetic OpenCode CLI: records its pid and working folder, then stays busy. It gets an allowlisted
   // environment, so the paths are written into the script.
   const info = path.join(dir, 'worker.json');
-  await writeFile(path.join(dir, 'opencode.mjs'), `import {writeFileSync} from 'node:fs';
+  await writeFile(path.join(dir, 'opencode.mjs'), `${openCodeHelp}import {writeFileSync} from 'node:fs';
 writeFileSync(${JSON.stringify(info)}, JSON.stringify({pid: process.pid, cwd: process.cwd()}));
 setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
   await writeFile(path.join(dir, 'offline.mjs'), "globalThis.fetch = async () => { throw Error('offline'); };");
@@ -386,7 +390,7 @@ test('at stdin EOF, serve answers pending requests, then cancels background Open
   async function run(name, {finalWaitMs, graceMs}) {
     const info = path.join(dir, name + '-worker.json'), memory = path.join(dir, name + '-memory');
     // Synthetic OpenCode CLI: records its pid and working folder, then stays busy.
-    await writeFile(path.join(dir, name + '-opencode.mjs'), `import {writeFileSync} from 'node:fs';
+    await writeFile(path.join(dir, name + '-opencode.mjs'), `${openCodeHelp}import {writeFileSync} from 'node:fs';
 writeFileSync(${JSON.stringify(info)}, JSON.stringify({pid: process.pid, cwd: process.cwd()}));
 setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
     const server = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {stdio: ['pipe', 'pipe', 'ignore'], env: {...env,
@@ -628,7 +632,7 @@ test('connect opencode probes only OpenCode routes in order and registers only a
   try {
     const home=path.join(root,'home'),log=path.join(root,'probes.log'),fakeBin=path.join(root,'fake-opencode.mjs');
     await mkdir(home);
-    await writeFile(fakeBin,'process.exit(92);');
+    await writeFile(fakeBin,openCodeHelp+'process.exit(92);');
     const ocRoutes=JSON.parse(readFileSync(new URL('./routes.json',import.meta.url),'utf8'))
       .filter(r=>r.platform==='opencode' && r.transport==='cli');
     assert.ok(ocRoutes.length>=2,'fixture needs two OpenCode routes');
@@ -709,7 +713,7 @@ test('connect opencode end to end skips saved Ollama and gateway settings in the
     await Promise.all([mkdir(home),mkdir(workspace)]);
     // Innocuous fake OpenCode CLI: reads its staged inputs and answers with the probe code.
     const fakeBin=path.join(root,'fake-opencode.mjs');
-    await writeFile(fakeBin,`import {readdirSync,readFileSync} from 'node:fs';
+    await writeFile(fakeBin,`${openCodeHelp}import {readdirSync,readFileSync} from 'node:fs';
       const text=readdirSync('inputs').map(name=>readFileSync('inputs/'+name,'utf8')).join('\\n');
       const code=(text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)??[''])[0];
       const emit=event=>console.log(JSON.stringify(event));
@@ -731,6 +735,29 @@ test('connect opencode end to end skips saved Ollama and gateway settings in the
     assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
     assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no Ollama, gateway or other network request');
   } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
+});
+test('connect opencode and doctor refuse an OpenCode CLI without the isolation options, sending it no work',async t=>{
+  const {dir:root}=await ownedTempDir(t,'minions-old-opencode-');
+  const home=path.join(root,'home'),workspace=path.join(root,'workspace'),ran=path.join(root,'ran.txt');
+  await Promise.all([mkdir(home),mkdir(workspace)]);
+  // Like npm opencode-ai 1.19.6: "run --help" lists neither --standalone nor --archived.
+  const oldBin=path.join(root,'old-opencode.mjs');
+  await writeFile(oldBin,"if (process.argv.includes('--help')) { console.log("+
+    JSON.stringify('Usage: opencode run [message..]\n  --model, -m\n  --agent\n  --format')+"); process.exit(0); }\n"+
+    "import {appendFileSync} from 'node:fs'; appendFileSync("+JSON.stringify(ran)+",'ran');");
+  await writeFile(path.join(root,'offline.mjs'),"globalThis.fetch = async () => { throw Error('offline'); };");
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:oldBin,SIDEKICK_GROQ_FREE_KEY:'',SIDEKICK_NVIDIA_FREE_KEY:'',
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(root,'offline.mjs')).href};
+  const {spawnSync}=await import('node:child_process');
+  const connect=spawnSync(process.execPath,[bin,'connect','opencode','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:60000});
+  assert.equal(connect.status,1,connect.stdout);
+  assert.match(connect.stderr,/does not list --standalone, --archived in "opencode run --help".*will not use this version.*Nothing was registered\./s);
+  assert.deepEqual(await readdir(workspace),[],'nothing registered');
+  const doctor=spawnSync(process.execPath,[bin,'doctor','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:60000});
+  assert.match(doctor.stdout,/ !! OpenCode CLI found, but Minions will not use it: OpenCode at .* does not list --standalone, --archived/);
+  assert.doesNotMatch(doctor.stdout,/ ok OpenCode CLI found/);
+  assert.equal(existsSync(ran),false,'only --help ever ran');
 });
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-skill-upgrade-'));
@@ -1141,7 +1168,8 @@ test('doctor shows a paid-usage OpenCode block as not ready, with its reason and
       "import {appendFileSync} from 'node:fs';globalThis.fetch=async url=>{appendFileSync("+JSON.stringify(netLog)+",String(url)+'\\n');throw Error('offline');};");
     // doctor only checks that the OpenCode binary exists; it never runs it.
     const fakeOpenCode=path.join(home,'opencode.mjs');
-    await writeFile(fakeOpenCode,"throw Error('doctor must not run OpenCode');");
+    // doctor may ask the CLI for "run --help" (no model call); anything else would fail loudly.
+    await writeFile(fakeOpenCode,openCodeHelp+"throw Error('doctor must not run OpenCode beyond --help');");
     const memory=path.join(home,'observations.ndjson');
     const base={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
       SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OVH_ANONYMOUS:'0',SIDEKICK_MEMORY:memory,
