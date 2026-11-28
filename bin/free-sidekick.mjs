@@ -700,6 +700,7 @@ Commands:
   discover openrouter                          List current free tool-capable endpoints
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
+  providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
@@ -714,8 +715,18 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   case 'providers': {
+    // parseArgs reads "--offline groq" as a value; treat that value as the ID.
+    if(typeof options.offline==='string') options._.push(options.offline);
+    if(options._[0]==='inspect') {
+      const id=String(options._[1]??'').toLowerCase();
+      const {providerDossier,validProviderId}=await import('../discovery.mjs');
+      if(options._.length!==2 || !validProviderId(id)) fail('Usage: free-sidekick providers inspect <provider-id> [--offline]');
+      console.log(JSON.stringify(await providerDossier(id,{offline:options.offline!==undefined}),null,2));
+      break;
+    }
     const sub=options._.join(' ');
-    if(!['refresh','changes'].includes(sub)) fail('Usage: free-sidekick providers refresh|changes');
+    if(options.offline!==undefined) fail('--offline applies only to providers inspect; providers changes never contacts the catalog.');
+    if(!['refresh','changes'].includes(sub)) fail('Usage: free-sidekick providers refresh|changes|inspect <provider-id>');
     if(sub==='changes') {
       // The rows from the last saved refresh, without contacting the catalog.
       const {savedProviderChanges}=await import('../discovery.mjs');

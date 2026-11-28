@@ -440,7 +440,7 @@
     "platform": "cerebras",
     "transport": "direct",
     "model": "gpt-oss-120b",
-    "tier": "free-account",
+    "tier": "free-trial",
     "capabilities": [
       "text",
       "code",
@@ -449,11 +449,11 @@
     "fits": [
       "terminal"
     ],
-    "source": "https://inference-docs.cerebras.ai/models/overview",
+    "source": "https://inference-docs.cerebras.ai/support/rate-limits",
     "card": {
       "name": "GPT-OSS 120B (Cerebras)",
       "summary": "Very fast inference; big logs and terminal output.",
-      "cautions": "5 requests/min, 2,400/day, 1M tokens/day.",
+      "cautions": "Time-limited trial; 5 requests/min, 1M tokens/day.",
       "speed": "fast"
     }
   },
@@ -463,7 +463,7 @@
     "platform": "cerebras",
     "transport": "direct",
     "model": "qwen-3.8-27b",
-    "tier": "free-account",
+    "tier": "free-trial",
     "capabilities": [
       "text",
       "code",
@@ -472,11 +472,11 @@
     "fits": [
       "source"
     ],
-    "source": "https://inference-docs.cerebras.ai/models/overview",
+    "source": "https://inference-docs.cerebras.ai/support/rate-limits",
     "card": {
       "name": "Qwen 3.8 27B (Cerebras)",
       "summary": "Very fast code reading.",
-      "cautions": "5 requests/min shared per model; 1M tokens/day.",
+      "cautions": "Time-limited trial; 300 requests/min.",
       "speed": "fast"
     }
   },

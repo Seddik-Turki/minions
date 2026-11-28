@@ -124,7 +124,7 @@
       "CEREBRAS_API_KEY"
     ],
     "signup": "https://cloud.cerebras.ai",
-    "freeTier": "Free tier observed 2026-11-21: 5 requests/min, 150/hour, 2,400/day, 1M tokens/day per model.",
+    "freeTier": "Free Trial: $5 of credits expire after 30 days. A verified payment method is required. Access stops at expiry or exhaustion until credits are purchased. Use only with a trial account.",
     "quotaHeaders": true,
     "trainsOnData": null
   },

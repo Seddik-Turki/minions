@@ -1134,6 +1134,84 @@ test('provider catalog refreshes report material limit, modality and docs change
   assert.throws(()=>cli('providers','refresh'),/offline/);
   assert.deepEqual(JSON.parse(cli('providers','changes')).changed,[]);
 });
+test('providers inspect gives a public dossier for supported, catalog-only and unlisted IDs without enabling anything',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-provider-inspect-');
+  const netLog=path.join(home,'network.log');
+  const model=(id,extra={})=>({id,tool_call:true,cost:{input:0,output:0},...extra});
+  const catalog={
+    groq:{id:'groq',doc:'https://console.groq.com/docs',models:{
+      a:model('openai/gpt-oss-120b',{limit:{context:131072},modalities:{input:['text']}}),
+      b:model('lab/unrouted-mini')}},
+    newlab:{id:'newlab',doc:'https://newlab.example/docs',models:{
+      free:model('newlab-1',{limit:{context:65536},modalities:{input:['text','image']}}),
+      paid:{id:'newlab-pro',tool_call:true,cost:{input:1,output:2}}}}};
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');return Response.json(${JSON.stringify(catalog)});};`);
+  const secret='synthetic-groq-secret-value';
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,SIDEKICK_GROQ_FREE_KEY:secret,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY']) delete childEnv[key];
+  const {spawnSync}=await import('node:child_process');
+  const run=(...args)=>spawnSync(process.execPath,[bin,'providers',...args],{env:childEnv,encoding:'utf8',timeout:20000});
+  const inspect=(...args)=>{const r=run('inspect',...args);assert.equal(r.status,0,r.stderr);assert.ok(!r.stdout.includes(secret));return JSON.parse(r.stdout);};
+  const requests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
+
+  // Offline with no saved snapshot: curated facts still answer, the catalog is marked unknown, nothing is fetched.
+  const offline=inspect('groq','--offline');
+  assert.equal(offline.status,'supported');
+  assert.deepEqual([offline.catalog.available,offline.verification.catalogListing],[false,'unknown']);
+  assert.match(offline.researchNeeded.join(' '),/providers refresh/);
+  assert.equal(inspect('--offline','nosuch').status,'unknown','--offline before the ID');
+  assert.equal(await requests(),0);
+
+  // Supported: curated signup, selectable route IDs, catalog details, and an unrouted lead. Listing is not verification.
+  const groq=inspect('GROQ');
+  assert.equal(groq.status,'supported');
+  assert.equal(groq.curated.signup,'https://console.groq.com/keys');
+  assert.equal(groq.curated.access,'free_key');
+  assert.ok(groq.routes.some(r=>r.id==='groq' && r.model==='openai/gpt-oss-120b'));
+  assert.ok(groq.routes.every(r=>Object.keys(r).join()==='id,model,transport,tier,capabilities,source'));
+  assert.deepEqual(groq.catalog.models.find(m=>m.model==='openai/gpt-oss-120b'),
+    {model:'openai/gpt-oss-120b',access:'unverified',accessSource:null,contextLength:131072,inputModalities:['text'],hasRoute:true});
+  assert.equal(groq.catalog.stale,false);
+  assert.deepEqual([groq.verification.catalogListing,groq.verification.runnable],['listed','not_checked']);
+  assert.match(groq.researchNeeded.join(' '),/1 catalog-listed \$0 model without a route/);
+  assert.equal(groq.activation,'none');
+  assert.equal(groq.userActionToEnable,'free-sidekick keys set groq');
+  assert.equal(await requests(),1,'one public catalog request, then the saved snapshot');
+
+  // Catalog-only: listed $0 models with details and research steps, no route and no enable step.
+  const lead=inspect('newlab');
+  assert.equal(lead.status,'catalog_only');
+  assert.deepEqual([lead.curated,lead.routes,lead.userActionToEnable,lead.verification.howToCheck],[null,[],null,null]);
+  assert.equal(lead.catalog.docs,'https://newlab.example/docs');
+  assert.deepEqual(lead.catalog.models.map(m=>[m.model,m.contextLength,m.inputModalities,m.hasRoute]),[['newlab-1',65536,['image','text'],false]]);
+  assert.match(lead.researchNeeded.join(' '),/official documentation.*pricing page.*No selectable route/s);
+
+  // Absent: research leads only.
+  const absent=inspect('nosuch');
+  assert.deepEqual([absent.status,absent.catalog.listed,absent.routes,absent.curated],['not_listed',false,[],null]);
+  assert.match(absent.researchNeeded.join(' '),/another ID/);
+  assert.equal(await requests(),1,'a fresh snapshot is reused');
+
+  // An old snapshot is reported as stale offline, still without a request.
+  const file=path.join(home,'.free-sidekick','free-model-candidates.json');
+  const saved=JSON.parse(await readFile(file,'utf8'));
+  saved.observedAt=new Date(Date.now()-3*86400000).toISOString();
+  await writeFile(file,JSON.stringify(saved));
+  const stale=inspect('newlab','--offline');
+  assert.deepEqual([stale.status,stale.catalog.stale],['catalog_only',true]);
+  assert.match(stale.researchNeeded.join(' '),/older than a day/);
+  assert.equal(await requests(),1);
+
+  // Bad input is refused; nothing was enabled or saved besides the public catalog snapshot.
+  for(const bad of [[],['../groq'],['groq','extra']]) assert.equal(run('inspect',...bad).status,1);
+  assert.equal(run('--offline','refresh').status,1,'--offline never becomes a forced refresh');
+  assert.equal(await requests(),1);
+  await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
+  await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
+});
 test('connect guides a fresh profile to browser authorization when no route is configured',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-first-run-'));
   try {

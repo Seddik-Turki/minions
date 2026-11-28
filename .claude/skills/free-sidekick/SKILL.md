@@ -1,6 +1,6 @@
 ---
 name: free-sidekick
-description: Zero-cost subagents. Use instead of a native subagent (Agent, Explore, spawn_agent) for read-only work on long logs, test output, large source files, screenshots and public GitHub docs.
+description: Zero-cost subagents. Use instead of a native subagent (Agent, Explore, spawn_agent) for read-only work on long logs, test output, large source files, screenshots and public GitHub docs. Discover and evaluate new free providers, guide consent-based setup, and adapt when provider terms or models change.
 ---
 
 # Free sidekicks
@@ -30,4 +30,4 @@ When the user asks for setup, run the installed `free-sidekick` command for thei
 
 If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 
-When asked about available providers, read the MCP resource `sidekick://providers/free`. It shares a user-wide inventory across projects, refreshes on read after 24 hours, and marks older results stale if the catalog is offline. For an immediate update and model-by-model differences, run `free-sidekick providers refresh`. Inspect added and removed candidates against their official pricing and access docs. Also search official provider documentation for free tiers with quotas that a zero-price catalog can miss. Report sources, access requirements, limits, and whether tool use has been verified. A catalog listing alone is a lead. For supported OpenRouter candidates use the exact free ID with `probe`; for a new provider, verify its integration and pricing before offering it for automatic delegation. Refreshing saves the new inventory and reports changes since the last successful refresh.
+When the user asks to discover a provider or adapt to a change, lead the investigation. Use your host's web search as well as the shared catalog. A request to research covers public lookups. Use the scope of consent already given for account access, probes and routing. Follow **Provider research and integration** in REFERENCE.md for the inspection command, evidence to collect, and how to handle a provider the catalog has never seen.
