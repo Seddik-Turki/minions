@@ -317,3 +317,13 @@ Gemini 3.5 Flash Lite returned the exact code and NONE, respectively. Both contr
 ### Repeat the vision controls
 
 From the checkout, run `node bench/vision-controls.mjs gemini-lite` with that free route configured. To list accepted vision routes without sending an image, run the command without arguments. Each benchmark invocation makes two pinned delegations under the configured account’s limits. The runner draws a fresh six-digit code in a bitmap font and generates a blank PNG of the same dimensions. Both use the same neutral filename and identical question. It prints one JSON verdict per fixture and exits unsuccessfully if either answer, serving route, or MCP process fails its check. A live check of this portable runner returned exact answers on both fixtures through Gemini Lite.
+
+### Comparing capture on and off for the request-trace task
+
+Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
+
+```sh
+node scripts/Summarize-Benchmark.mjs baseline.jsonl capture.jsonl | node bench/compare-capture.mjs
+```
+
+The report scores each final answer against the cause and cited lines. A positive difference means the capture run used fewer recorded bytes or reported input tokens. A negative difference can occur when the parent retrieves the original output after already receiving the receipt. Missing usage and incomplete traffic yield null for the corresponding comparison. Claude and Codex expose different traffic and usage fields, so pair runs within one host and keep the model and caching conditions alongside any published result. The synthetic replay regression checks this accounting offline. A live comparison still requires a transcript from each arm.

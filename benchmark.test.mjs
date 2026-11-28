@@ -204,3 +204,54 @@ test('vision controls share dimensions and encode the challenge only in image pi
   assert.notDeepEqual(raster('080808'),blank);
   assert.notDeepEqual(raster('808080'),raster('080808'));
 });
+
+test('paired capture scoring includes lookup failures and raw replay in parent traffic', async t => {
+  const {receipt} = await import('./bin/capture-output.mjs');
+  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'minions-capture-pair-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const trace = await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8');
+  const raw = trace.trimEnd() + '\n' + 'INFO health probe succeeded\n'.repeat(900);
+  const id = '2026-11-28T10-15-02-117Z-3f9a1c2b7d4e';
+  const path = 'minions-captures/' + id + '.stdout';
+  const text = receipt({out: Buffer.byteLength(raw), err: 0, stdoutPath: path});
+  function exchange(id, name, input, content, is_error = false) {
+    return [
+      {type:'assistant', message:{content:[{type:'tool_use', id, name, input}]}},
+      {type:'user', message:{content:[{type:'tool_result', tool_use_id:id, content, is_error}]}}
+    ];
+  }
+  const original = exchange('1', 'Bash', {command:'cat request-trace.txt'}, raw);
+  const captured = exchange('1', 'Bash', {command:'cat request-trace.txt'}, text);
+  const failure = 'Path does not exist';
+  const evidence = '8:' + raw.split(/\r?\n/)[7];
+  const lookup = [
+    ...captured, ...captured,
+    ...exchange('2', 'Grep', {path:'missing.stdout', pattern:'7f3a'}, failure, true),
+    ...exchange('3', 'Grep', {path, pattern:'7f3a'}, evidence),
+    ...original.map(event => ({...event, parent_tool_use_id:'child'}))
+  ];
+  const replay = exchange('4', 'Bash', {command:'free-sidekick captures raw ' + id + ' stdout'}, raw);
+  const end = {type:'result', subtype:'success', result:JSON.stringify({cause:'auth_upstream_timeout', lines:[8]})};
+  const script = fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs', import.meta.url));
+  const files = [];
+  for (const events of [original, lookup, [...lookup, ...replay]]) {
+    const file = join(dir, files.length + '.jsonl');
+    await writeFile(file, [...events, end].map(e => JSON.stringify(e)).join('\n'));
+    files.push(file);
+  }
+  const [baseline, searched, replayed] = JSON.parse(execFileSync(process.execPath, [script, ...files], {encoding:'utf8'}));
+  const normal = compareCapture([baseline, searched]);
+  const extra = Buffer.byteLength(text + failure + evidence);
+  assert.equal(normal.bothPassed, true);
+  assert.equal(normal.baselineMinusCapture.toolResultTextBytes, Buffer.byteLength(raw) - extra);
+  assert.equal(normal.baselineMinusCapture.reportedInputTokens, null);
+  const afterReplay = compareCapture([baseline, replayed]);
+  assert.equal(afterReplay.baselineMinusCapture.toolResultTextBytes, -extra);
+  assert.ok(afterReplay.baselineMinusCapture.toolTrafficBytes < -extra);
+  searched.results[0].parentToolTraffic.complete = false;
+  searched.results[0].answer = '{"cause":"auth_upstream_timeout","lines":[5]}';
+  const uncertain = compareCapture([baseline, searched]);
+  assert.equal(uncertain.bothPassed, false);
+  assert.equal(uncertain.baselineMinusCapture.toolResultTextBytes, null);
+});
