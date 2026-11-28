@@ -160,14 +160,23 @@ export async function providerInventory({force=false,offline=false}={}) {
   catch(error) {if(!force && cached) return {report:cached,file,stale:true};throw error;}
 }
 
+function curatedProvider(id) {
+  return curatedProviders.find(p=>p.id===id)??curatedProviders.find(p=>p.catalogId===id)??null;
+}
+
 export async function providerSummary() {
   const {report,stale}=await providerInventory();
   const providers=new Map();
   for(const m of report.models) {
-    const p=providers.get(m.provider)??{provider:m.provider,docs:m.docs,candidates:0,byAccess:{}};
+    let p=providers.get(m.provider);
+    if(!p) {
+      const platform=curatedProvider(m.provider)?.id??(routes.some(r=>r.platform===m.provider)?m.provider:null);
+      p={provider:m.provider,docs:m.docs,platform,namedRouteMatches:0,candidates:0,byAccess:{}};
+      providers.set(m.provider,p);
+    }
+    if(p.platform && routes.some(r=>r.platform===p.platform && r.model===m.model)) p.namedRouteMatches++;
     p.candidates++;
     p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
-    providers.set(m.provider,p);
   }
   return {source:report.source,observedAt:report.observedAt,stale,byAccess:accessCounts(report.models),providers:[...providers.values()],
     addedSincePreviousRefresh:report.added?.length??null,removedSincePreviousRefresh:report.removed?.length??null,
@@ -201,7 +210,7 @@ function enableStep(p) {
 }
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
-  const curated=curatedProviders.find(p=>p.id===id)??curatedProviders.find(p=>p.catalogId===id)??null;
+  const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;
   const selectable=routes.filter(r=>r.platform===platform).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,

@@ -1742,7 +1742,14 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
     await writeFile(mock,`
       globalThis.fetch=async()=>{
         const entries=[['opencode-go','example-free',0],['opencode','example-free',0],['openrouter','lab/a:free',0],['lmstudio','local',0],['other','b',2]];
-        return Response.json(Object.fromEntries(entries.map(([id,model,price])=>[id,{id,models:{example:{id:model,tool_call:true,cost:{input:price,output:price}}}}])));
+        // Second phase: the same Gemini model under Google's Developer API (aliased to gemini) and under Vertex AI.
+        if(process.env.TEST_GOOGLE) entries.push(['google','gemini-3.5-flash',0],['google','gemini-unrouted-lite',0],['google-vertex','gemini-3.5-flash',0]);
+        const catalog={};
+        for(const [id,model,price] of entries) {
+          catalog[id]??={id,models:{}};
+          catalog[id].models[model]={id:model,tool_call:true,cost:{input:price,output:price}};
+        }
+        return Response.json(catalog);
       };
     `);
     const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
@@ -1760,6 +1767,17 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
     assert.deepEqual(summary.byAccess,counts);
     assert.deepEqual(summary.providers.find(p=>p.provider==='opencode').byAccess,{unverified:1});
     assert.deepEqual(summary.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:1});
+
+    // Per-provider platform and named-route matches are scoped to that exact catalog product.
+    execFileSync(process.execPath,[bin,'providers','refresh'],{...options,env:{...childEnv,TEST_GOOGLE:'1'}});
+    const googleRpc=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...options,input:JSON.stringify(request)+'\n'}));
+    const providers=JSON.parse(googleRpc.result.contents[0].text).providers;
+    const row=id=>providers.find(p=>p.provider===id);
+    // google is the Gemini Developer API: one listing matches a named Gemini route, the other does not.
+    assert.deepEqual([row('google').platform,row('google').namedRouteMatches],['gemini',1]);
+    // Vertex AI lists the same model but is a separate product with no Minions platform or route.
+    assert.deepEqual([row('google-vertex').platform,row('google-vertex').namedRouteMatches],[null,0]);
+    assert.equal(row('other'),undefined,'a positive-price model is excluded from the free inventory');
   } finally {await rm(home,{recursive:true,force:true});}
 });
 
