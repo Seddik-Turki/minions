@@ -1049,6 +1049,7 @@ test('provider inventory refreshes expired snapshots, shares current ones and re
       return Response.json({example:{id:'example',doc:'https://example.org',models:{one:{id:String(count),tool_call:true,cost:{input:0,output:0}}}}});
     };
     const first=await providerInventory();
+    assert.equal(first.report.previousObservedAt,null);
     assert.equal(first.report.added.length,1);
     await providerInventory();
     assert.equal(count,1);
@@ -1060,6 +1061,7 @@ test('provider inventory refreshes expired snapshots, shares current ones and re
     await expire();
     const [second,shared]=await Promise.all([providerInventory(),providerInventory()]);
     assert.equal(count,2);
+    assert.equal(second.report.previousObservedAt,'2000-01-01T00:00:00Z');
     assert.equal(shared.report.added[0].model,'2');
     assert.equal(second.report.removed[0].model,'1');
     await expire();offline=true;
@@ -1211,6 +1213,90 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   assert.equal(await requests(),1);
   await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
   await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
+});
+test('MCP providers/changes reads the last saved comparison from disk, telling no snapshot and unknown apart from zero',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-mcp-changes-');
+  const state=path.join(home,'catalog-state.json'),netLog=path.join(home,'network.log');
+  await writeFile(path.join(home,'catalog.mjs'),`
+    import {readFileSync,appendFileSync} from 'node:fs';
+    globalThis.fetch=async url=>{
+      appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+      const s=JSON.parse(readFileSync(${JSON.stringify(state)},'utf8'));
+      if(s.offline || String(url)!=='https://models.dev/api.json') throw Error('offline');
+      return Response.json(s.catalog);
+    };`);
+  const catalog=context=>({lab:{id:'lab',doc:'https://lab.example/docs',models:{
+    a:{id:'a',tool_call:true,cost:{input:0,output:0},limit:{context},modalities:{input:['text']}}}}});
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'catalog.mjs')).href};
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_MEMORY','SIDEKICK_OPENROUTER_DISCOVERY']) delete childEnv[key];
+  const uri='sidekick://providers/changes';
+  const requests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
+  const refresh=async next=>{await writeFile(state,JSON.stringify(next));
+    return JSON.parse(execFileSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'}));};
+  // Every MCP read below must leave the network log untouched.
+  const serve=async(...messages)=>{
+    const before=await requests();
+    const out=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
+      input:messages.map((m,i)=>JSON.stringify({jsonrpc:'2.0',id:i+1,...m})).join('\n')+'\n'});
+    assert.equal(await requests(),before,'no request while serving providers/changes');
+    assert.ok(!out.includes(home) && !out.includes(JSON.stringify(home).slice(1,-1)),'the local snapshot path is not exposed');
+    return new Map(out.split('\n').filter(Boolean).map(line=>JSON.parse(line)).map(r=>[r.id,r]));
+  };
+  const readChanges=async()=>{
+    const contents=(await serve({method:'resources/read',params:{uri}})).get(1).result.contents;
+    assert.deepEqual([contents.length,contents[0].uri,contents[0].mimeType],[1,uri,'application/json']);
+    const value=JSON.parse(contents[0].text);
+    assert.equal(value.file,undefined);
+    return value;
+  };
+  await writeFile(state,JSON.stringify({offline:true}));
+
+  // Listed as a fixed resource; the lean tool surface is unchanged.
+  const listing=await serve({method:'resources/list'},{method:'tools/list'});
+  assert.ok(listing.get(1).result.resources.some(r=>r.uri===uri && r.mimeType==='application/json'));
+  assert.deepEqual(listing.get(2).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
+
+  // Nothing saved yet: a distinct answer, not an empty comparison, and no refresh is attempted.
+  const none=await readChanges();
+  assert.deepEqual([none.available,none.comparison],[false,'no_snapshot']);
+  assert.equal(none.changed,undefined);
+  assert.equal(await requests(),0);
+
+  // A real field change between two refreshes is reported with its before and after values.
+  await refresh({catalog:catalog(128000)});
+  const baseline=await readChanges();
+  assert.deepEqual([baseline.comparison,baseline.previousObservedAt],['baseline',null]);
+  await refresh({catalog:catalog(64000)});
+  const file=path.join(home,'.free-sidekick','free-model-candidates.json'),snapshot=await readFile(file,'utf8');
+  await writeFile(state,JSON.stringify({offline:true}));
+  const changed=await readChanges();
+  assert.deepEqual([changed.available,changed.comparison,changed.stale],[true,'compared',false]);
+  assert.equal(changed.previousObservedAt,baseline.observedAt);
+  assert.equal(changed.source,'https://models.dev/api.json');
+  assert.deepEqual(changed.changed,[{provider:'lab',model:'a',changes:{contextLength:{from:128000,to:64000}}}]);
+  assert.deepEqual(changed.counts,{added:0,removed:0,changed:1});
+  // Reading again while the catalog is unreachable gives the same retained comparison and leaves the snapshot as it was.
+  assert.deepEqual(await readChanges(),changed);
+  assert.equal(await readFile(file,'utf8'),snapshot);
+
+  // An unchanged refresh is a complete comparison with zero changes.
+  await refresh({catalog:catalog(64000)});
+  await writeFile(state,JSON.stringify({offline:true}));
+  const zero=await readChanges();
+  assert.deepEqual([zero.comparison,zero.changed,zero.counts],['compared',[],{added:0,removed:0,changed:0}]);
+  assert.equal(zero.note,undefined);
+
+  // A legacy snapshot without the change list is unknown, not zero; an old one is marked stale. Still no request.
+  const legacy=JSON.parse(await readFile(file,'utf8'));
+  delete legacy.changed;
+  legacy.observedAt=new Date(Date.now()-3*86400000).toISOString();
+  await writeFile(file,JSON.stringify(legacy));
+  const unknown=await readChanges();
+  assert.deepEqual([unknown.available,unknown.comparison,unknown.changed,unknown.counts.changed,unknown.stale],[true,'unknown',null,null,true]);
+  assert.match(unknown.note,/unknown, not zero/);
 });
 test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-mcp-inspect-');

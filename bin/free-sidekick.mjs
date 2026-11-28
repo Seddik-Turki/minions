@@ -738,7 +738,7 @@ else switch (command) {
     const {providerInventory,accessCounts}=await import('../discovery.mjs');
     const {report,file}=await providerInventory({force:true});
     console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
-      candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,changed:report.changed,file},null,2));
+      previousObservedAt:report.previousObservedAt,candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,changed:report.changed,file},null,2));
     break;
   }
   case 'connect': {
