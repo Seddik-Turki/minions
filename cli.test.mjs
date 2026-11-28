@@ -142,6 +142,69 @@ test('both MCP surfaces explain an empty roster: blocked until reset, on cooldow
   assert.match(unconfigured.full.delegate, /No free model is configured yet\. Run `free-sidekick doctor` for setup steps\.$/);
 });
 
+test('follow_up returns compact views on the lean surface, for new and replayed turns, and full views on request', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-follow-up-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const workspace = path.join(dir, 'ws');
+  await mkdir(workspace);
+  await writeFile(path.join(workspace, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
+  // A provider stub loaded into the server process: it answers like a free model and counts requests.
+  const netLog = path.join(dir, 'net.log');
+  await writeFile(path.join(dir, 'stub.mjs'), `import {appendFileSync} from 'node:fs';
+globalThis.fetch=async(url,opts)=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
+  if(!opts?.body) throw Error('offline');
+  const body=JSON.parse(opts.body), last=body.messages.at(-1);
+  const message=body.tools && last.role!=='tool'
+    ? {role:'assistant',tool_calls:[{id:'c1',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'build.log'})}}]}
+    : {role:'assistant',content:'build.log:2 ERROR E42 disk full'};
+  return new Response(JSON.stringify({model:body.model,choices:[{message,finish_reason:'stop'}],usage:{prompt_tokens:3,completion_tokens:2}}),{headers:{'content-type':'application/json'}});};`);
+  const requests = async () => (await readFile(netLog, 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+  async function session(surface) {
+    const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {stdio: ['pipe', 'pipe', 'inherit'], env: {...env,
+      SIDEKICK_NVIDIA_FREE_KEY: '', SIDEKICK_MEMORY: path.join(dir, 'memory-' + surface), SIDEKICK_TOOLS: surface === 'full' ? 'full' : '',
+      NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'stub.mjs')).href}});
+    child.stdout.setEncoding('utf8');
+    t.after(() => child.kill());
+    let id = 0;
+    const call = async (name, args) => {
+      const reply = await rpc(child, {jsonrpc: '2.0', id: ++id, method: 'tools/call', params: {name, arguments: args}});
+      return reply.result.isError ? {error: reply.result.content[0].text} : JSON.parse(reply.result.content[0].text);
+    };
+    await rpc(child, {jsonrpc: '2.0', id: ++id, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+    const tools = (await rpc(child, {jsonrpc: '2.0', id: ++id, method: 'tools/list', params: {}})).result.tools;
+    assert.equal(tools.find(tool => tool.name === 'follow_up').inputSchema.properties.compact.type, 'boolean', surface);
+    const first = await call('delegate', {task: 'First error?', files: ['build.log']});
+    assert.equal(first.status, 'completed', JSON.stringify(first));
+    const followUp = {delegationId: first.delegationId, afterTurn: 1, task: 'Which line?'};
+    const started = await call('follow_up', followUp);
+    const [finished] = (await call('wait_many', {delegationIds: [first.delegationId], timeoutMs: 20000})).workers;
+    assert.equal(finished.status, 'completed');
+    const before = await requests();
+    return {call, followUp, started, finished, before};
+  }
+  // Lean (default) surface.
+  const lean = await session('lean');
+  assert.equal(lean.started.attempts, undefined, 'new turn is compact');
+  assert.equal(typeof lean.started.attemptCount, 'number');
+  const replay = await lean.call('follow_up', lean.followUp);
+  assert.equal(replay.attempts, undefined, 'replay is compact');
+  assert.equal(replay.turn, 2);
+  assert.equal(replay.answer, lean.finished.answer);
+  const fullReplay = await lean.call('follow_up', {...lean.followUp, compact: false});
+  assert.ok(Array.isArray(fullReplay.attempts) && fullReplay.attempts.length > 0, 'compact:false opts into full attempts');
+  assert.equal(await requests(), lean.before, 'replays start no worker and send no provider request');
+  // Inherited restrictions still apply; compact alone is not a restriction change.
+  assert.match((await lean.call('follow_up', {...lean.followUp, afterTurn: 2, task: 'Another?', nativeFallback: true})).error, /inherits nativeFallback/);
+  // Full surface: unchanged unless compact:true is passed.
+  const full = await session('full');
+  assert.ok(Array.isArray(full.started.attempts), 'full surface keeps the full view');
+  assert.ok((await full.call('follow_up', full.followUp)).attempts.length > 0);
+  const compactReplay = await full.call('follow_up', {...full.followUp, compact: true});
+  assert.equal(compactReplay.attempts, undefined);
+  assert.equal(typeof compactReplay.attemptCount, 'number');
+  assert.equal(await requests(), full.before);
+});
+
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
   await mkdir(path.join(workspace, '.codex'));

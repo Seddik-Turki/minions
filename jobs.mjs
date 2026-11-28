@@ -150,7 +150,9 @@ export function createJobs(run=delegate) {
         job.routeListeners.delete(onRoute);
       }
     },
-    follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false,...requested}) {
+    // Like its siblings, a follow-up returns the compact view when asked (the lean surface's default),
+    // for a new turn and for a replay of the same request; omitting compact keeps the full view.
+    follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false,compact,...requested}) {
       const previous=lookup(delegationId);
       for(const field of ['onlyRoute','confidential','nativeFallback','excludeModels']) {
         if(Object.hasOwn(requested,field) && !isDeepStrictEqual(requested[field],previous.args[field]))
@@ -161,9 +163,9 @@ export function createJobs(run=delegate) {
       if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
       if(typeof reuseModel!=='boolean') throw Error('Expected a boolean reuseModel');
       // Replaying the same request after a lost response must not spend another call.
-      if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit && previous.reuseModel===reuseModel) return view(previous);
+      if(previous.turn===afterTurn+1 && previous.question===task && previous.proposeEdit===proposeEdit && previous.reuseModel===reuseModel) return formatResult(view(previous),compact);
       if(previous.turn!==afterTurn || previous.result?.status!=='completed') throw Error('Follow up on the latest completed turn');
-      return view(start(previous.args,previous,task,proposeEdit,reuseModel));
+      return formatResult(view(start(previous.args,previous,task,proposeEdit,reuseModel)),compact);
     },
     async wait({delegationId,turn,timeoutMs=50000,compact}) {
       const current=lookup(delegationId);
