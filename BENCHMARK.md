@@ -264,3 +264,16 @@ Each cell represents one run. Claude Code ran direct first and Codex ran delegat
 ## Fixed request trace for citation scoring
 
 From the checkout, run `node bench/request-trace-score.mjs --prompt` to print the common task. For each host and route, start a fresh workspace containing only a copy of `bench/fixtures/request-trace.txt`. Give it the printed prompt and pipe its final JSON answer to `node bench/request-trace-score.mjs` on stdin. Keep the scorer outside the agent workspace. It reports answer correctness and citation correctness separately and exits successfully when both pass. The fixture includes a slow database warning for the requested trace and a database error for a different request.
+
+### Live fixed-trace comparison
+
+Four fresh sessions read identical copies of the fixture. Claude Code ran direct first and Codex ran delegated first. Each delegated session made one Minions call, served on its first attempt by Groq's `openai/gpt-oss-120b`. Every session returned the correct cause and cited line 8.
+
+| Host | Method | Cited lines | Original citation score | Host tokens (including cached reads) | Wall time |
+|---|---|---|---|---:|---:|
+| Claude Code | Read | 7, 8, 9 | Fail | 14,892 | 6.82 s |
+| Claude Code | Minions | 4, 8 | Fail | 15,171 | 8.80 s |
+| Codex | Local tools | 8, 9 | Pass | 143,825 | 30.53 s |
+| Codex | Minions | 8 | Pass | 87,017 | 23.45 s |
+
+The original scorer requires line 8 and permits line 9 as supporting evidence. In peer review, Claude pointed out that line 7 identifies the call to the authentication service immediately before its timeout. A sensitivity check allowing line 7 in addition gives the direct Claude response a pass, for three passes overall. Line 4 only marks the start of the request. The table preserves the original scoring rule. One run per cell with uncontrolled cache state supports neither a general ranking nor a billing estimate.
