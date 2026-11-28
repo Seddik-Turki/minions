@@ -440,7 +440,15 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
     '[mcp_servers.free-sidekick.env]', 'SIDEKICK_MEMORY = "x"', '', '[mcp_servers.other]', 'command = "other"', ''].join('\n'));
   await writeFile(path.join(workspace, 'CLAUDE.md'), '# Project rules\n\nKeep this.\n');
   await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({mcpServers: {other: {command: 'x'}}}));
-  for (let run = 0; run < 2; run++) execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--fallback', 'FreeOnly'], {env});
+  let printed;
+  for (let run = 0; run < 2; run++) printed = execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--fallback', 'FreeOnly'], {env, encoding: 'utf8'});
+  // From a checkout there is no `free-sidekick` command: the hint names the checkout, the project and a short
+  // command to run from the checkout, without shell-specific quoting.
+  const hint = printed.slice(printed.indexOf('Restart Claude Code / Codex.'));
+  assert.ok(hint.includes(`  checkout: ${path.dirname(path.dirname(bin))}\n`), hint);
+  assert.ok(hint.includes(`  project:  ${workspace}\n`), hint);
+  assert.ok(hint.includes('  command:  node bin/free-sidekick.mjs doctor --workspace <project>'), hint);
+  assert.doesNotMatch(printed, /free-sidekick doctor`/);
   const mcp = JSON.parse(await readFile(path.join(workspace, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers.other.command, 'x');
   assert.equal(mcp.mcpServers['free-sidekick'].command, 'node');
