@@ -7,6 +7,7 @@
 //   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
 //   free-sidekick local [list|use <model:tag>|off]     Select a local tool-capable Ollama worker
+//   free-sidekick captures list [--workspace DIR] [--limit N]  Read-only list of saved command captures
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
@@ -701,6 +702,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  captures list [--workspace DIR] [--limit N]  List saved command captures, newest first (default 20, max 100); read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
   providers refresh                            Update the free-model candidate list
@@ -731,6 +733,24 @@ else switch (command) {
     if (mode === 'combined') args.push('--remind');
     const handler = {type: 'command', command: process.execPath, args};
     console.log(JSON.stringify({hooks: {PostToolUse: [{matcher, hooks: [handler]}]}}, null, 2));
+    break;
+  }
+  case 'captures': {
+    // Local, read-only metadata: no inference, no settings, and the captures folder is never created.
+    const usage = 'Usage: free-sidekick captures list [--workspace DIR] [--limit N]';
+    const unknown = Object.keys(options).filter(key => !['_', 'workspace', 'limit'].includes(key));
+    if (options._.length !== 1 || options._[0] !== 'list' || unknown.length || options.workspace === true) fail(usage);
+    let limit;
+    if (options.limit !== undefined) {
+      if (typeof options.limit !== 'string' || !/^\d{1,3}$/.test(options.limit)) fail('--limit must be an integer from 1 to 100');
+      limit = Number(options.limit);
+      if (limit < 1 || limit > 100) fail('--limit must be an integer from 1 to 100');
+    }
+    const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT});
+    // The hook script runs main() only when it is the entry script, so importing it here has no side effects.
+    const {listCaptures} = await import('./capture-output.mjs');
+    try { console.log(JSON.stringify(await listCaptures(workspace, {limit}), null, 2)); }
+    catch (error) { fail(`captures list: ${error.message}`); }
     break;
   }
   case 'providers': {
