@@ -25,7 +25,7 @@ Run these commands in a terminal opened in a Minions checkout (clone it as shown
 
 - `node bin/free-sidekick.mjs connect --workspace "/path/to/your/project"` tests an available worker and registers it with both hosts.
 - For a first hosted worker, `node bin/free-sidekick.mjs connect openrouter --workspace "/path/to/your/project"` opens a browser approval. Minions handles the key exchange and verifies a free model can use a tool.
-- With the OpenCode CLI installed, `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` tests only its built-in free routes and needs no key. Minions saves the verified executable path so a separately launched host can find it. Later delegations can still use other configured workers.
+- With an OpenCode CLI that lists `--standalone` in `opencode run --help`, `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` tests only its built-in free routes and needs no key. Minions saves the verified executable path so a separately launched host can find it. Later delegations can still use other configured workers.
 - For Ollama, `node bin/free-sidekick.mjs connect local --workspace "/path/to/your/project"`.
 
 Use `--workspace` to register a project. For user-wide Codex registration, use `--scope user --host codex`. With neither `--workspace` nor `--scope`, `connect` only tests a worker. `install` (below) registers the project without testing a worker. Registration records the checkout's location, so keep the checkout where it is, or run `install` again after moving it. When you re-register, leave out `--fallback` to keep the project's saved fallback choice; passing it replaces that choice. Saved credentials and model settings are reused across projects.
@@ -55,7 +55,7 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 
 | Worker | How to connect |
 | --- | --- |
-| OpenCode | With the OpenCode CLI installed, run `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` to test its built-in free routes in order and register the project, without collecting a key. |
+| OpenCode | With an OpenCode CLI that lists `--standalone` in `opencode run --help`, run `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` to test its built-in free routes in order and register the project, without collecting a key. |
 | OpenRouter | Run `node bin/free-sidekick.mjs keys login openrouter` and approve the browser request. Check the remaining daily requests with `node bin/free-sidekick.mjs account status openrouter`. |
 | Ollama | Run `node bin/free-sidekick.mjs local list`, then `node bin/free-sidekick.mjs local use <model:tag>` with an installed model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace "/path/to/your/project"`. |
