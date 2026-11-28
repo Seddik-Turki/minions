@@ -38,12 +38,24 @@ export function createJobs(run=delegate) {
   // Skipped routes record their code in error; any other error value is raw text and stays hidden.
   const skipCodes=new Set(['cooldown','time_budget']);
   function previousAttempt(attempt) {
-    return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),
-      reason:safeCode(attempt?.reason) ?? (skipCodes.has(attempt?.error) ? attempt.error : 'unknown')};
+    // A skip of a route blocked earlier carries the charge's reason code; label it as the skip it is,
+    // so it never reads as a new charge. Every other attempt keeps its reason first.
+    const reason=attempt?.error==='blocked_until_reset' ? 'blocked_until_reset'
+      : safeCode(attempt?.reason) ?? (skipCodes.has(attempt?.error) ? attempt.error : 'unknown');
+    return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),reason};
+  }
+  // Every positive cost OpenCode reported during this turn stays visible however many attempts follow it.
+  // Only attempts that actually ran and reported one carry a numeric charge; skips of older blocks do not.
+  // No separate cap: a charged route is blocked at once, so a turn has at most one entry per routed attempt.
+  const chargeNote="OpenCode's own report after a step, not a billing record. Each route stays blocked; review it with the user before free-sidekick reset <route>.";
+  function reportedCharges(attempts) {
+    const charges=(Array.isArray(attempts)?attempts:[]).filter(a=>Number.isFinite(a?.openCodeReportedCharge) && a.openCodeReportedCharge>0)
+      .map(a=>({route:safeLabel(a.routeId ?? a.route),model:safeLabel(a.model),reportedCost:a.openCodeReportedCharge}));
+    return charges.length ? {openCodeReportedCharges:charges,openCodeChargeNote:chargeNote} : {};
   }
   function summarize(summary,attempts,earlier) {
     return {...summary,attemptCount:attempts?.length??0,
-      ...(earlier.length?{previousAttempts:earlier.map(previousAttempt)}:{})};
+      ...(earlier.length?{previousAttempts:earlier.map(previousAttempt)}:{}),...reportedCharges(attempts)};
   }
   function formatResult(result,compact) {
     if(!compact) return result;

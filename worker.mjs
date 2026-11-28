@@ -123,6 +123,8 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   // (cli-worker.mjs), its answer is withheld, and the route stays blocked, with no expiry, until an explicit reset.
   if(reportedCharge>0) {
     receipt.openCodeReportedCharge=reportedCharge;
+    // The selectable route ID, so a compact receipt can name the route a reset would apply to.
+    receipt.routeId=route.id;
     localBlocks.set(route.id,new Date().toISOString());
     throw Object.assign(Error(`OpenCode reported a positive cost (${reportedCharge}) for ${route.model} after a completed step. `+
       `This is the CLI's report, not a billing record. Route blocked; run free-sidekick reset ${route.id} to use it again.`),
