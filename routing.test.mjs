@@ -461,6 +461,66 @@ test('compact switched results summarize the last three earlier attempts with sa
   assert.equal(Object.hasOwn(single,'previousAttempts'),false);
   assert.deepEqual(Object.keys(single).sort(),['answer','attemptCount','delegationId','name','served','status','switched','turn']);
 });
+test('compact running snapshots summarize finished attempts and keep the active route',async()=>{
+  const secret='RAW provider error with PROMPT-TEXT and api-key-123';
+  const failedAttempt={route:'route-1',model:'model-1',reason:'rate_limited',error:secret,inputTokens:900,outputTokens:12,targetedFiles:['secret.log']};
+  const skipped={route:'route-2',model:'model-2',error:'cooldown',until:Date.now()+60000};
+  const winner={route:'route-3',model:'model-3',requests:2};
+  const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
+  const gates={},started={};
+  for(const name of ['busy','fresh','down']) {gates[name]=deferred();started[name]=deferred();}
+  const jobs=createJobs(async({name},{delegationId,onAttempt,onRoute})=>{
+    if(name==='busy') {onAttempt(failedAttempt);onAttempt(skipped);}
+    onRoute({provider:'mock',model:name+'-active'});
+    started[name].resolve();
+    await gates[name].promise;
+    if(name==='down') return {delegationId,name,status:'unavailable',reasonCode:'routes_exhausted',attempts:[failedAttempt]};
+    return {delegationId,name,status:'completed',answer:'ok',served:{provider:'mock',model:'model-3'},
+      switched:name==='busy',attempts:name==='busy'?[failedAttempt,skipped,winner]:[winner]};
+  });
+
+  // Background job with two finished attempts while a third route runs.
+  const busy=jobs.spawn({task:'t',name:'busy',compact:true});
+  await started.busy.promise;
+  const poll=async compact=>(await jobs.wait_many({delegationIds:[busy.delegationId],timeoutMs:0,compact}))[0];
+  const first=await poll(true),second=await poll(true);
+  for(const snapshot of [first,second]) {
+    assert.equal(snapshot.status,'running');
+    assert.equal(snapshot.delegationId,busy.delegationId);
+    assert.equal(snapshot.turn,1);
+    assert.deepEqual(snapshot.activeRoute,{provider:'mock',model:'busy-active'});
+    assert.equal(snapshot.attemptCount,2);
+    assert.equal(snapshot.attempts,undefined);
+    assert.deepEqual(snapshot.previousAttempts,[{route:'route-1',model:'model-1',reason:'rate_limited'},
+      {route:'route-2',model:'model-2',reason:'cooldown'}]);
+    assert.doesNotMatch(JSON.stringify(snapshot),/PROMPT-TEXT|api-key|secret\.log|inputTokens/);
+  }
+  // Explicit compact:false keeps full running detail.
+  const full=await poll(false);
+  assert.deepEqual(full.attempts,[failedAttempt,skipped]);
+
+  // A running job with no finished attempts reports its active route and a zero count.
+  const fresh=jobs.spawn({task:'t',name:'fresh',compact:true});
+  await started.fresh.promise;
+  const [idle]=await jobs.wait_many({delegationIds:[fresh.delegationId],timeoutMs:0,compact:true});
+  assert.deepEqual(idle.activeRoute,{provider:'mock',model:'fresh-active'});
+  assert.equal(idle.attemptCount,0);
+  assert.equal(Object.hasOwn(idle,'previousAttempts'),false);
+  assert.equal(idle.attempts,undefined);
+
+  // Completion keeps the switched-result summary; terminal failures keep their full receipts.
+  gates.busy.resolve();gates.fresh.resolve();
+  const [done]=await jobs.wait_many({delegationIds:[busy.delegationId],compact:true});
+  assert.equal(done.status,'completed');
+  assert.equal(done.attemptCount,3);
+  assert.deepEqual(done.previousAttempts.map(a=>a.reason),['rate_limited','cooldown']);
+  const down=jobs.spawn({task:'t',name:'down',compact:true});
+  await started.down.promise;
+  gates.down.resolve();
+  const [failed]=await jobs.wait_many({delegationIds:[down.delegationId],compact:true});
+  assert.equal(failed.status,'unavailable');
+  assert.deepEqual(failed.attempts,[failedAttempt]);
+});
 test('group wait returns on first completion and leaves other workers running',async()=>{
   const finish=new Map();
   const jobs=createJobs(({name},{delegationId})=>new Promise(resolve=>{
