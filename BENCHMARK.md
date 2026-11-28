@@ -292,3 +292,14 @@ Two matched pairs used fresh Sonnet 5.5 sessions. Each pair received the same sy
 All four initial answers identified the correct incident. The first direct answer added prose despite the exact-output instruction. All four follow-ups returned exactly the expected prefix and used zero tools. Each direct Bash result contained 21,162 UTF-8 bytes. Each capture Bash receipt contained 490 bytes, followed by a separate delegation result. Groq served both workers with `openai/gpt-oss-120b`, using 2,222 and 1,420 worker tokens in pairs 1 and 2 respectively.
 
 Initial host totals differed by fewer than 50 tokens in each pair. Across both turns, capture reduced host tokens by about 20% in each pair and added about four seconds overall. Totals include input, cache creation, cache reads and output. On the follow-up each session reported 6,922 cache-read tokens. Cache creation was 8,251 and 8,236 tokens for direct, versus 829 and 814 for capture. These are host usage counters from two pairs with one fixed workload and uncontrolled cache state. The experiment measured neither charges nor weekly quota consumption. A host that can search the file directly can avoid reading the whole log in the first place.
+
+### Targeted search on the same files
+
+Two additional fresh Sonnet 5.5 sessions each received one of the original log files. The prompt required `grep ERROR sample.log`. Both traces show exactly that Bash call and no delegation. The same tool-free follow-up ran in each original search session. All four answers matched the requested value and format.
+
+| Fixture | Initial search host tokens | Follow-up host tokens | Two-turn host tokens | Two-turn wall time |
+|---|---:|---:|---:|---:|
+| 1 | 13,996 | 7,105 | 21,101 | 10.97 s |
+| 2 | 13,970 | 7,086 | 21,056 | 9.52 s |
+
+Targeted search used about 29% fewer two-turn host tokens than capture and delegation on these fixtures. The search controls ran later, with a different initial instruction and uncontrolled cache state. Both fixtures have exactly one matching line and it contains the complete answer. Search first when a known marker can resolve a question in a few lines. The capture hook serves a different situation: a command has already produced a large result, or interpreting it requires evidence beyond an obvious match.
