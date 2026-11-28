@@ -127,12 +127,37 @@ test('the rpc test helper rejects promptly when the server exits before replying
   assert.deepEqual((await rpc(echo, {...request, id: 8})).result, {ok: true});
 });
 
-test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
-  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-'));
-  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
-    env: {...env, SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
+// A temp folder owned by one test, removed when the test ends (also on failure). Child processes that may
+// use it are registered with own() right after spawn, so their 'close' cannot be missed. Before removal,
+// owned children still running are force-stopped and their close awaited. A child that has not closed
+// within 5 s may still be writing, so the folder is then left in place and the hook fails instead.
+async function ownedTempDir(t, prefix) {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  const owned = [];
+  t.after(async () => {
+    for (const {child} of owned) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    let timer;
+    const allClosed = await Promise.race([Promise.all(owned.map(entry => entry.closed)).then(() => true),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 5000); })]);
+    clearTimeout(timer);
+    if (!allClosed) throw Error(`a child process did not close within 5 s; left ${dir} in place`);
+    await rm(dir, {recursive: true, force: true, maxRetries: 5});
+  });
+  const own = child => { owned.push({child, closed: new Promise(resolve => child.once('close', resolve))}); return child; };
+  return {dir, own};
+}
+// Start `serve` in an owned temp workspace. extraEnv may be a function of the workspace (for files it needs).
+async function serveInTempWorkspace(t, prefix, extraEnv = {}) {
+  const {dir: workspace, own} = await ownedTempDir(t, prefix);
+  const extra = typeof extraEnv === 'function' ? await extraEnv(workspace) : extraEnv;
+  const child = own(spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
+    env: {...env, SIDEKICK_MEMORY: path.join(workspace, 'memory'), ...extra}, stdio: ['pipe', 'pipe', 'inherit']}));
   child.stdout.setEncoding('utf8');
-  t.after(() => child.kill());
+  return {workspace, child};
+}
+
+test('serve answers the MCP handshake and lists enabled free models in the delegate description', async t => {
+  const {child} = await serveInTempWorkspace(t, 'sidekick-cli-');
   const init = await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
   assert.equal(init.result.serverInfo.name, 'free-sidekick');
   const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
@@ -407,8 +432,8 @@ setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
   assert.ok(slow.elapsed < 8000, 'the grace period bounds shutdown: ' + slow.elapsed);
 });
 
-test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
-  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
+test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async t => {
+  const {dir: workspace} = await ownedTempDir(t, 'sidekick-install-');
   await mkdir(path.join(workspace, '.codex'));
   await writeFile(path.join(workspace, '.codex', 'config.toml'), [
     'model = "gpt-5"', '', '[mcp_servers.free-sidekick]', 'command = "C:\\\\gone\\\\pwsh.exe"', 'args = []',
@@ -644,22 +669,23 @@ test('the generated model reference matches routes.json and providers.json', () 
   assert.equal(committed.replace(/\r\n/g, '\n'), generated.replace(/\r\n/g, '\n'), 'run: node bin/free-sidekick.mjs models --write');
 });
 test('SIDEKICK_TOOLS=full exposes the complete tool set with long descriptions', async t => {
-  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-full-'));
-  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
-    env: {...env, SIDEKICK_TOOLS: 'full', SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
-  child.stdout.setEncoding('utf8');
-  t.after(() => child.kill());
+  const {child} = await serveInTempWorkspace(t, 'sidekick-cli-full-', {SIDEKICK_TOOLS: 'full'});
   await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
   const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
   assert.equal(list.result.tools.length, 13);
   assert.match(list.result.tools.find(tool => tool.name === 'delegate').description, /nemotron = Nemotron 3 Ultra 550B/);
 });
 test('lean delegate with background returns a worker ID immediately and results are compact', async t => {
-  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-cli-bg-'));
-  const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
-    env: {...env, SIDEKICK_MEMORY: path.join(workspace, 'memory')}, stdio: ['pipe', 'pipe', 'inherit']});
-  child.stdout.setEncoding('utf8');
-  t.after(() => child.kill());
+  // Every network request is answered by a local stub (no provider is contacted) and logged.
+  const {workspace, child} = await serveInTempWorkspace(t, 'sidekick-cli-bg-', async dir => {
+    await writeFile(path.join(dir, 'stub.mjs'), `import {appendFileSync} from 'node:fs';
+globalThis.fetch=async(url,opts)=>{appendFileSync(${JSON.stringify(path.join(dir, 'net.log'))},String(url)+'\\n');
+  if(!opts?.body) throw Error('offline');
+  const body=JSON.parse(opts.body);
+  return new Response(JSON.stringify({model:body.model,choices:[{message:{role:'assistant',content:'hi from the stub'},finish_reason:'stop'}],
+    usage:{prompt_tokens:3,completion_tokens:2}}),{headers:{'content-type':'application/json'}});};`);
+    return {NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'stub.mjs')).href};
+  });
   await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
   const started = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'delegate', arguments: {task: 'Say hi', background: true, nativeFallback: false}}});
   const job = JSON.parse(started.result.content[0].text);
@@ -667,7 +693,12 @@ test('lean delegate with background returns a worker ID immediately and results 
   assert.ok(job.delegationId);
   const waited = await rpc(child, {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'wait_many', arguments: {delegationIds: [job.delegationId], timeoutMs: 30000}}});
   const [result] = JSON.parse(waited.result.content[0].text).workers;
-  assert.notEqual(result.status, 'running');
+  assert.equal(result.status, 'completed', JSON.stringify(result));
+  assert.equal(result.answer, 'hi from the stub');
+  assert.equal(result.attempts, undefined, 'compact by default');
+  assert.equal(typeof result.attemptCount, 'number');
+  const requests = (await readFile(path.join(workspace, 'net.log'), 'utf8')).split('\n').filter(Boolean);
+  assert.ok(requests.some(url => url.endsWith('/chat/completions')), 'the answer came through the stub');
 });
 test('Groq status reads the newest saved limits per model without inference',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-groq-status-'));
@@ -695,8 +726,8 @@ test('Groq status reads the newest saved limits per model without inference',asy
       {model:'missing-reset',...rows[3].rateLimits}]);
   } finally {await rm(home,{recursive:true,force:true});}
 });
-test('account disable persists for only the selected workspace and wins over a launch opt-in', async()=>{
-  const home=await mkdtemp(path.join(tmpdir(),'sidekick-account-home-'));
+test('account disable persists for only the selected workspace and wins over a launch opt-in', async t=>{
+  const {dir:home}=await ownedTempDir(t,'sidekick-account-home-');
   const chosen=path.join(home,'chosen'), other=path.join(home,'other');
   await Promise.all([mkdir(chosen),mkdir(other)]);
   const isolated={...env,HOME:home,USERPROFILE:home,SIDEKICK_ANTIGRAVITY_FREE:'1'};
@@ -1158,7 +1189,7 @@ test('connect and probe honor explicit local model configuration before saved se
 });
 
 test('lean MCP lets the host pin Ollama even when a hosted fallback is configured',async t=>{
-  const home=await mkdtemp(path.join(tmpdir(),'minions-local-only-'));
+  const {dir:home,own}=await ownedTempDir(t,'minions-local-only-');
   const mock=path.join(home,'mock.mjs'), log=path.join(home,'requests');
   await writeFile(mock,`
     import {appendFileSync} from 'node:fs';
@@ -1174,11 +1205,10 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
       return new Response(null,{status:503});
     };
   `);
-  const child=spawn(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve','--workspace',home],{
+  const child=own(spawn(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve','--workspace',home],{
     env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,TEST_LOG:log,
-      SIDEKICK_TOOLS:'lean',SIDEKICK_OLLAMA_MODEL:'qwen:test',SIDEKICK_MEMORY:path.join(home,'memory')},stdio:['pipe','pipe','inherit']});
+      SIDEKICK_TOOLS:'lean',SIDEKICK_OLLAMA_MODEL:'qwen:test',SIDEKICK_MEMORY:path.join(home,'memory')},stdio:['pipe','pipe','inherit']}));
   child.stdout.setEncoding('utf8');
-  t.after(()=>child.kill());
   const list=await rpc(child,{jsonrpc:'2.0',id:1,method:'tools/list',params:{}});
   const delegate=list.result.tools.find(t=>t.name==='delegate');
   assert.equal(delegate.inputSchema.properties.onlyRoute.type,'string');
