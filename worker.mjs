@@ -8,7 +8,8 @@ import {promisify,stripVTControlCharacters} from 'node:util';
 import {discoverOpenRouter,openRouterFreeModelId as freeModelId} from './discovery.mjs';
 import {runCodexWorker} from './bin/codex-account.mjs';
 import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
-import {inspectLocalModel, ollamaBase} from './ollama.mjs';
+import {ollamaBase} from './ollama.mjs';
+import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
 const activeRoutes = new Map();
@@ -44,27 +45,61 @@ const codexModel=process.env.SIDEKICK_CODEX_FREE_MODEL;
 if(codexModel) routes.push({id:'codex-free',profile:'codex-free',platform:'codex',model:codexModel,
   transport:'cli',tier:'personal-free',capabilities:['text','tools'],source:'https://developers.openai.com/codex/pricing'});
 export let ollamaSetupError;
-const selectedLocalModel = process.env.SIDEKICK_OLLAMA_MODEL;
-let localInspection, nextLocalCheck=0;
-async function registerLocalModel(model) {
+// Runtime ID -> why its selected model is not connected (read by doctor and by pinned delegations).
+export const localSetupErrors = {};
+const localInspections = new Map(), nextLocalChecks = new Map();
+async function registerLocalModel(id, model) {
+  const runtime = localRuntimes[id];
   try {
-    const capabilities = await inspectLocalModel(model);
-    endpoints.ollama = {label:'Ollama', url:ollamaBase+'/v1/chat/completions', anonymous:true, trainsOnData:false, toolChoice:false};
-    routes.push({id:'ollama', profile:'ollama', platform:'ollama', transport:'direct', model, tier:'local', capabilities, source:ollamaBase+'/api/show'});
-    ollamaSetupError=undefined;
-  } catch (error) { ollamaSetupError = error.message; }
+    // Startup only checks that the runtime lists the model. No inference runs here, so MCP initialization is never
+    // held up by a model load. Tool use is proven by an explicit probe (local use, connect, probe) and, for LM Studio
+    // and llama.cpp, by a lazy probe before the first request that would send them evidence.
+    const capabilities = await inspectLocalRuntimeModel(id, model, AbortSignal.timeout(5000));
+    const url = localChatUrl(id);
+    endpoints[id] = {label:runtime.label, url, anonymous:true, trainsOnData:false, toolChoice:false};
+    routes.push({id, profile:id, platform:id, transport:'direct', model, tier:'local', capabilities,
+      source:id==='ollama' ? ollamaBase+'/api/show' : url.replace('/chat/completions','/models')});
+    delete localSetupErrors[id];
+  } catch (error) { localSetupErrors[id] = error.message; }
+  if (id === 'ollama') ollamaSetupError = localSetupErrors.ollama;
 }
-async function refreshLocalRoute(force=false) {
-  if (!selectedLocalModel || endpoints.ollama) return;
-  if (!localInspection && (force || Date.now()>=nextLocalCheck)) {
-    nextLocalCheck=Date.now()+30000;
-    localInspection=registerLocalModel(selectedLocalModel).finally(()=>{localInspection=undefined;});
+// Checks each selected runtime that is not yet connected, at most every 30 seconds unless forced.
+async function refreshLocalRoutes(ids = localRuntimeIds, force = false) {
+  await Promise.all(ids.map(async id => {
+    const model = process.env[localRuntimes[id].modelEnv];
+    if (!model || endpoints[id]) return;
+    if (!localInspections.has(id) && (force || Date.now() >= (nextLocalChecks.get(id) ?? 0))) {
+      nextLocalChecks.set(id, Date.now() + 30000);
+      localInspections.set(id, registerLocalModel(id, model).finally(() => localInspections.delete(id)));
+    }
+    await localInspections.get(id);
+  }));
+}
+// Tool-use probe results for this process, keyed by runtime and model. Ollama keeps its metadata check.
+const toolProbes = new Map();
+const toolProbeKey = route => route.platform+'|'+route.model;
+const needsToolProbe = route => isLocalRuntime(route.platform) && route.platform!=='ollama';
+const toolProbeState = route => toolProbes.has(toolProbeKey(route)) ? 'passed' : 'pending';
+function ensureToolProbe(route, signal) {
+  const key=toolProbeKey(route);
+  let probe=toolProbes.get(key);
+  if(!probe) {
+    probe=probeToolUse(route.platform,route.model,signal).then(()=>true);
+    toolProbes.set(key,probe);
+    probe.catch(()=>{ if(toolProbes.get(key)===probe) toolProbes.delete(key); });
   }
-  await localInspection;
+  return probe;
 }
-await refreshLocalRoute();
+// A route whose probe failed is taken out of service; refreshLocalRoutes may register it again after 30 seconds.
+function withdrawLocalRoute(route, message) {
+  delete endpoints[route.platform];
+  const index=routes.findIndex(candidate=>candidate.id===route.id);
+  if(index>=0) routes.splice(index,1);
+  localSetupErrors[route.platform]=message;
+}
+await refreshLocalRoutes();
 function directAvailable(platform) {
-  if (platform === 'ollama') return Boolean(endpoints.ollama);
+  if (isLocalRuntime(platform)) return Boolean(endpoints[platform]);
   const endpoint=endpoints[platform];
   if(!endpoint) return false;
   if(endpoint.anonymous) return process.env[endpoint.optInEnv]==='1';
@@ -289,6 +324,7 @@ export async function catalog(routeList=routes,entries) {
     return {...route, ...(fits?{fits}:{}), ...(card?{card}:{}), transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()],
       enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform) && !(isOpenCodeCli(route) && openCodeUnusable):enabled.includes(route.id),
       ...(isOpenCodeCli(route) && openCodeUnusable ? {unavailableReason:openCodeUnusable} : {}), lastAttempt,
+      ...(needsToolProbe(route)?{toolProbe:toolProbeState(route)}:{}),
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
       // Annotated per read; the stored observation is not changed.
@@ -846,7 +882,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       }
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
-    if(route.platform==='ollama') await inspectLocalModel(route.model,signal);
+    if(isLocalRuntime(route.platform)) await inspectLocalRuntimeModel(route.platform,route.model,signal);
     const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
     // Groq rejects the entire response if the model requests a read while tool_choice is none.
     const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
@@ -855,7 +891,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
-    if(route.platform==='ollama' && !pictures.length) {
+    if(isLocalRuntime(route.platform) && !pictures.length) {
       const prompt=[task];
       if(filenames.length) prompt.push('Available file: '+filenames.join(', '));
       if(context) prompt.push('Previous exchange: '+JSON.stringify(context));
@@ -867,7 +903,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(route.platform==='ollama'?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -1066,10 +1102,14 @@ function automaticOpenRouterRoutes() {
 }
 
 export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
-  if (!onlyRoute || onlyRoute==='ollama') await refreshLocalRoute(onlyRoute==='ollama');
+  const localOnly=onlyRoute===localOnlyRoute;
+  if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
-  if(onlyRoute==='ollama' && !endpoints.ollama) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason:ollamaSetupError ?? 'Select an installed local model with free-sidekick local use <model:tag>.',attempts:[]};
-  if(onlyRoute!==undefined && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
+  const notConnected=id=>localSetupErrors[id] ?? 'Select a model with free-sidekick local use <model> --runtime '+id+'.';
+  if(isLocalRuntime(onlyRoute) && !endpoints[onlyRoute]) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason:notConnected(onlyRoute),attempts:[]};
+  if(localOnly && !routes.some(route=>route.tier==='local')) return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',
+    reason:'No local runtime is connected. '+(localRuntimeIds.filter(id=>process.env[localRuntimes[id].modelEnv]).map(id=>localRuntimes[id].label+': '+notConnected(id)).join(' ') || 'Select one with free-sidekick local use <model> --runtime ollama|lmstudio|llamacpp.'),attempts:[]};
+  if(onlyRoute!==undefined && !localOnly && !catalogModel && !routes.some(route=>route.id===onlyRoute)) throw Error('Unknown onlyRoute ID');
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
   if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))
     throw Error('Supply excludeModels as an array of served model IDs');
@@ -1116,6 +1156,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const candidate=discovered.models[0];
     if(!candidate) return unavailable(discovered.lookupErrors[0]?.error??'No published free tool-capable endpoint found for this model');
     routeList=[openRouterRoute(candidate)];
+  } else if (localOnly) {
+    // A local-only request never reaches a hosted route, OpenRouter discovery, or native fallback.
+    routeList=routes.filter(route=>route.tier==='local');
   } else if (onlyRoute) {
     // Checking a pinned provider does not require probing any other worker executable.
     let pinned=routes.find(route=>route.id===onlyRoute);
@@ -1263,6 +1306,17 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,usageComplete:true,tools:[]};
     const start=Date.now();
     let answer;
+    if(needsToolProbe(r) && toolProbeState(r)==='pending') {
+      // Nothing from the task reaches the runtime until the model has answered a tool call.
+      try { await ensureToolProbe(r,signal); }
+      catch(e) {
+        signal?.throwIfAborted();
+        withdrawLocalRoute(r,e.message);
+        const skipped={route:r.profile,model:r.model,error:e.message,reason:'tool_probe_failed'};
+        attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
+        continue;
+      }
+    }
     const deadline=AbortSignal.timeout(Math.max(5000,Math.min(45000,budgetEnd-start)));
     const routeSignal=signal?AbortSignal.any([signal,deadline]):deadline;
     onRoute?.({provider:r.platform,model:r.model,startedAt:new Date(start).toISOString()});
