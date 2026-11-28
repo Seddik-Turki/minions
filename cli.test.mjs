@@ -2072,6 +2072,43 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.deepEqual(urls.filter(u=>!['127.0.0.1','localhost','[::1]'].includes(u.hostname)).map(String),[],'no hosted request');
 });
 
+test('default delegate advertises nativeFallback, and false suppresses the native handoff that AllowNative permits',async t=>{
+  const {dir:root,own}=await ownedTempDir(t,'minions-native-fallback-');
+  const workspace=path.join(root,'ws'), home=path.join(root,'home');
+  await mkdir(path.join(workspace,'.sidekick'),{recursive:true});
+  await mkdir(home);
+  await writeFile(path.join(workspace,'.sidekick','fallback-policy'),'AllowNative');
+  await writeFile(path.join(home,'offline.mjs'), "globalThis.fetch=async()=>{throw Error('offline');};");
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    SIDEKICK_MEMORY:path.join(home,'memory'),NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  // The default (lean) surface: no SIDEKICK_TOOLS override, and no developer route or gateway settings.
+  for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
+    'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_OPENROUTER_DISCOVERY','SIDEKICK_ROOT','CLAUDE_PROJECT_DIR']) delete childEnv[key];
+  const child=own(spawn(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,stdio:['pipe','pipe','inherit']}));
+  child.stdout.setEncoding('utf8');
+  let id=0;
+  await rpc(child,{jsonrpc:'2.0',id:++id,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'0'}}});
+
+  const list=await rpc(child,{jsonrpc:'2.0',id:++id,method:'tools/list',params:{}});
+  const delegate=list.result.tools.find(tool=>tool.name==='delegate');
+  assert.equal(delegate.inputSchema.properties.nativeFallback?.type,'boolean','the default delegate schema advertises nativeFallback');
+
+  const call=async extra=>{
+    const reply=await rpc(child,{jsonrpc:'2.0',id:++id,method:'tools/call',params:{name:'delegate',arguments:{
+      task:'Which line reports the failure?',terminalOutput:'step 1 ok\nERROR E42 disk full\n',...extra}}});
+    assert.notEqual(reply.result?.isError,true,JSON.stringify(reply));
+    return JSON.parse(reply.result.content[0].text);
+  };
+  const omitted=await call({}), allowed=await call({nativeFallback:true}), refused=await call({nativeFallback:false});
+  for(const [label,result] of [['omitted',omitted],['true',allowed]]) {
+    assert.equal(result.status,'native_fallback',`${label}: ${JSON.stringify(result)}`);
+    assert.equal(result.fallbackPolicy,'AllowNative',label);
+  }
+  assert.equal(refused.status,'unavailable',JSON.stringify(refused));
+  assert.match(refused.parentAction,/own permitted tools/);
+});
+
 test('long investigation reminder counts small results and restarts on delegation', async () => {
   const {step, advisory} = await import('./bin/delegation-reminder.mjs');
   let state = {calls: 0, bytes: 0, cooldown: 0, seen: []};
