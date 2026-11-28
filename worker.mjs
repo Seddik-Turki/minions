@@ -296,7 +296,9 @@ export async function capabilityReport({view='full'}={}) {
       if(attempt.error) lastResult.reason=attempt.reason || 'worker_error';
       if(route.lastAttemptVerdict) lastResult.verdict=route.lastAttemptVerdict;
     }
+    const observedTasks=Object.entries(route.performance).filter(([,stats])=>stats.attempts || stats.reviewed);
     models.push({id:route.id,model:route.model,tier:route.tier,capabilities:route.effectiveCapabilities,
+      ...(observedTasks.length?{performance:Object.fromEntries(observedTasks)}:{}),
       ...(route.card?{card:route.card}:{}),...(route.fits?{bestFor:route.fits}:{}),
       ...(route.lastAnswerReview?{lastAnswerReview:route.lastAnswerReview}:{}),
       ...(route.lastObservedQuota?{lastObservedQuota:route.lastObservedQuota}:{}),

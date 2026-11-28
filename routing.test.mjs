@@ -1548,3 +1548,57 @@ process.env.SIDEKICK_OPENCODE_CLI='0';
   }
   assert.equal((await worker.catalog()).find(r=>r.id==='deepseek').enabled,false);
 });
+
+test('capability summary carries per-task performance only for task kinds a route has used or had reviewed',async t=>{
+  // Isolated history: a fresh memory file and module instance, so earlier tests' records cannot leak in.
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'quality-memory.ndjson');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const worker=await import('./worker.mjs?fixture=quality-memory');
+  await writeFile(path.join(root,'quality-panel.png'),Buffer.from('89504e470d0a1a0a','hex'));
+  const vision=worker.routes.find(r=>r.id==='groq-vision');
+  // The image route answers directly; no tool round is needed for this synthetic history.
+  await worker.remember({model:vision.id,capability:'tools',supported:false,source:vision.source});
+  const hosts=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    hosts.push(new URL(url).hostname);
+    const body=JSON.parse(opts.body);
+    return Response.json({model:body.model,choices:[{message:{role:'assistant',content:'red and blue'}}],usage:{prompt_tokens:20,completion_tokens:3}});
+  });
+  const rowsOf=report=>report.providers.flatMap(provider=>provider.models);
+  const summaryRow=async id=>rowsOf(await worker.capabilityReport({view:'summary'})).find(r=>r.id===id);
+  const fullPerformance=async id=>(await worker.catalog()).find(r=>r.id===id).performance;
+  const used=performance=>Object.fromEntries(Object.entries(performance)
+    .filter(([,stats])=>(stats.attempts??0)>0 || (stats.reviewed??0)>0));
+
+  // Before any history, no enabled route carries a performance field in the summary.
+  for(const row of rowsOf(await worker.capabilityReport({view:'summary'})).filter(r=>r.enabled!==false))
+    assert.equal(row.performance,undefined,row.id);
+
+  // A completed but unreviewed image result: only the image kind appears, with the same stats as the full view.
+  const first=await worker.delegate({task:'Colors?',images:['quality-panel.png'],onlyRoute:vision.id,nativeFallback:false});
+  assert.equal(first.status,'completed');
+  let summary=await summaryRow(vision.id);
+  assert.deepEqual(Object.keys(summary.performance),['image']);
+  assert.deepEqual(summary.performance,used(await fullPerformance(vision.id)));
+  assert.equal(summary.performance.image.reviewed,0,'an unreviewed result is not counted as reviewed');
+
+  // An accepted review on a second image result is reflected identically in both views.
+  const second=await worker.delegate({task:'Colors again?',images:['quality-panel.png'],onlyRoute:vision.id,nativeFallback:false});
+  await worker.reviewAnswer({delegationId:second.delegationId,turn:1,verdict:'accepted'});
+  summary=await summaryRow(vision.id);
+  assert.deepEqual(Object.keys(summary.performance),['image']);
+  assert.deepEqual(summary.performance,used(await fullPerformance(vision.id)));
+  assert.equal(summary.performance.image.reviewed,1);
+  assert.equal(summary.performance.image.accepted,1);
+  assert.equal(summary.performance.image.completed,2);
+  assert.equal(summary.performance.image.attempts,2);
+
+  // Routes this history never touched keep no performance field, and no empty task kinds appear anywhere.
+  for(const row of rowsOf(await worker.capabilityReport({view:'summary'}))) {
+    if(row.id===vision.id || row.performance===undefined) continue;
+    assert.fail(row.id+' has a performance field without any history');
+  }
+  assert.equal((await summaryRow('groq')).performance,undefined);
+  assert.ok(hosts.every(host=>host==='api.groq.com'),'only the stubbed Groq endpoint was called');
+});
