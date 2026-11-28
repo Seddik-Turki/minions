@@ -10,6 +10,8 @@ Read this only when you need a detail the short skill does not cover.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
 ## Captured command output
+If you lose a receipt, run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. When you know the job ID or failure signature, search the relevant stream for that marker.
+
 When the opt-in capture hook is installed, a large Bash or PowerShell result is replaced by a short receipt:
 
 ```text

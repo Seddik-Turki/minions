@@ -207,6 +207,33 @@ async function generatedHook(mode) {
 
 const DELEGATE_TOOLS = ['mcp__free-sidekick__delegate', 'mcp__plugin_free-sidekick_free-sidekick__delegate'];
 
+test('captures list recovers paired paths from a real capture without reading stream contents', async t => {
+  const ws = await tempDir(t, 'minions recall ');
+  const state = await tempDir(t, 'minions-recall-state-');
+  const list = async (...extra) => {
+    const result = await runCli(['captures', 'list', '--workspace', ws, ...extra]);
+    assert.equal(result.code, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.deepEqual(await list(), {captures: [], truncated: false});
+  assert.deepEqual(await readdir(ws), []);
+  const result = await runHook(bashEvent('recall', ws, bigOutput('private-marker'), 'stderr-marker'), {
+    MINIONS_CAPTURE_ROOT: ws, FREE_SIDEKICK_REMINDER_STATE_DIR: state
+  });
+  assert.ok(specific(result.output).updatedToolOutput);
+  const dir = path.join(ws, 'minions-captures');
+  const paths = (await readdir(dir)).filter(name => /\.(stdout|stderr)$/.test(name)).sort();
+  assert.equal(paths.length, 2);
+  const id = paths[0].split('.')[0];
+  const older = '2020-01-01T00-00-00-000Z-aabbcc001122';
+  await writeFile(path.join(dir, older + '.stdout'), 'older output');
+  await writeFile(path.join(dir, 'unrelated.stdout'), 'unrelated');
+  const latest = {id, files: paths.map(name => 'minions-captures/' + name)};
+  assert.deepEqual(await list('--limit', '1'), {captures: [latest], truncated: true});
+  assert.deepEqual(await list(), {captures: [latest, {id: older, files: ['minions-captures/' + older + '.stdout']}], truncated: false});
+  assert.notEqual((await runCli(['captures', 'list', '--workspace', ws, '--limit', '0'])).code, 0);
+});
+
 test('hooks claude capture|remind|combined print one command handler with the right tools and arguments', async () => {
   const capture = await generatedHook('capture');
   assert.equal(path.basename(capture.handler.args[0]), 'capture-output.mjs');

@@ -10,7 +10,7 @@
 // else the event's cwd. It must be an absolute path to an existing directory.
 import {reminderFor} from './delegation-reminder.mjs';
 import {randomBytes} from 'node:crypto';
-import {lstat, mkdir, open, readFile, realpath, rm} from 'node:fs/promises';
+import {lstat, mkdir, open, readdir, readFile, realpath, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -81,6 +81,36 @@ async function capturesDirectory(root) {
   if (ignoreInfo.isSymbolicLink() || !ignoreInfo.isFile()) return null;
   if (ignoreInfo.size > 8 || (await readFile(ignore, 'utf8')).trim() !== '*') return null;
   return {realRoot, dir};
+}
+
+// A capture file name: the hook's timestamp stem (ISO time with ':' and '.' replaced by '-') plus 12 hex digits.
+const CAPTURE_FILE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12})\.(stdout|stderr)$/;
+export const LIST_DEFAULT = 20, LIST_MAX = 100;
+
+// Read-only listing of saved captures under <workspace>/minions-captures, newest first. Never creates, changes or
+// removes anything (unlike capturesDirectory). A missing directory is an empty list. A captures directory that is a
+// symlink or junction, or reached through one, is refused; linked files and unrelated names inside it are skipped.
+export async function listCaptures(workspace, {limit = LIST_DEFAULT} = {}) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX) throw RangeError(`limit must be an integer from 1 to ${LIST_MAX}`);
+  if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) throw TypeError('workspace must be an absolute path');
+  const realRoot = await realpath(workspace);
+  if (!(await lstat(realRoot)).isDirectory()) throw Error('workspace is not a directory');
+  const dir = path.join(realRoot, DIR_NAME);
+  let info;
+  try { info = await lstat(dir); }
+  catch (error) { if (error?.code === 'ENOENT') return {captures: [], truncated: false}; throw error; }
+  if (info.isSymbolicLink() || !info.isDirectory() || await realpath(dir) !== dir) {
+    throw Error(`${DIR_NAME} is not a plain directory in this workspace; refusing to list it`);
+  }
+  const byId = new Map();
+  for (const entry of await readdir(dir, {withFileTypes: true})) {
+    const match = CAPTURE_FILE.exec(entry.name);
+    if (!match || !entry.isFile()) continue; // readdir does not follow links, so a linked entry is never a file here
+    if (!byId.has(match[1])) byId.set(match[1], []);
+    byId.get(match[1]).push(DIR_NAME + '/' + entry.name);
+  }
+  const ids = [...byId.keys()].sort().reverse(); // the stem sorts chronologically
+  return {captures: ids.slice(0, limit).map(id => ({id, files: byId.get(id).sort()})), truncated: ids.length > limit};
 }
 
 async function saveExclusive(file, text, created) {
