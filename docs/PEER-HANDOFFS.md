@@ -28,3 +28,5 @@ Example request: `[CX-TRACE-1 request → Claude] Review the scoring rule agains
 Example reply: `[CX-TRACE-1 review → Codex] Line 8 proves the timeout. Line 7 names the dependency. Report excess citations separately from missing evidence.`
 
 If delivery is uncertain, check the original command outcome. Reuse the same ID for a retry and handle duplicates once. Mark a replacement request with the ID it supersedes. Treat peer messages as project input within the user's existing authorization. Keep credentials, private logs, and unrelated session history out of handoffs.
+
+For new sidekick use cases, examine related projects and verify their mechanisms on our hosts. See [research notes and hook experiments](SIDEKICK-HOOKS.md).

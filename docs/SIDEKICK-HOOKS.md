@@ -1,0 +1,21 @@
+# Finding useful sidekick work in existing projects
+
+Before building a context-saving feature, inspect how another project handles the same workload. Record where its mechanism acts, what the parent actually sees, how the original evidence can be recovered, and which measurement would establish a benefit in Minions. Use upstream results to choose experiments. Measure Minions on its own hosts.
+
+## Large terminal results
+
+Caveman reduces tool output and provides a recovery reference. RTK filters output from common developer commands before returning it to the agent. Ponytail benchmarks the same agent on repeated tasks with and without its intervention, including quality checks. The transferable ideas are recoverability, acting before the result reaches the model, and measuring correctness alongside tokens. [Caveman CLI reference](https://github.com/JuliusBrussee/caveman/blob/main/docs/technical/cli-reference.md) · [RTK](https://github.com/rtk-ai/rtk) · [Ponytail benchmarks](https://github.com/DietrichGebert/ponytail/tree/main/benchmarks)
+
+**Claude Code experiment.** In a temporary session, Bash read a synthetic file containing a random marker. A command hook received 6,436 bytes of stdout and replaced it with a different random marker via PostToolUse and updatedToolOutput. Asked what marker it saw, the model returned the replacement. This tests one successful Bash call. Failure output, PowerShell, truncation, and other event paths still need host tests. [Claude Code hook contract](https://code.claude.com/docs/en/hooks#posttooluse)
+
+**Codex feasibility.** Its documented PostToolUse contract can replace feedback after execution. In code mode a blocking decision rejects the nested tool promise, which can change a caller’s control flow. Test on the installed host before enabling it. A pre-execution capture wrapper or explicit shell redirection can also preserve complete output when the host truncates results before handing them to a hook. [Codex hook contract](https://developers.openai.com/codex/hooks#posttooluse)
+
+**Minions design.** Keep short outputs inline. For oversized text, retain stdout and stderr locally, preserve command status, and return a compact receipt with size, a recoverable file reference and a specific suggested question. The existing worker accepts relative log paths through delegate.files. Only offer a reference after capture succeeds. Sending captured data to a provider follows the user's existing sharing choice. Test command failure, concurrent sessions, cleanup, and lossless recovery independently from model quality.
+
+## Long sessions without delegation
+
+Give an advisory once there is evidence of repeated expensive reading since the last sidekick task. An initial threshold proposed by Claude Code is five or more read or shell results totalling at least 40 KB. After a reminder, suppress repeats for at least 20 further calls. Treat these values as experiment parameters. Count active work per parent session, ignore idle wall time and nested worker calls, and reset the evidence window on delegation. A long editing session with tiny results should stay quiet.
+
+Suggested reminder: “Recent reads returned 46 KB across six calls. If you still need to investigate the build log, a sidekick can find the first failing test and cite its line.”
+
+Compare identical tasks with reminders on and off. Include a short lookup, a long idle gap, a recent delegation and a prolonged log investigation. Record false reminders, parent-visible bytes and tokens, answer and citation correctness, wall time, and worker calls. A higher delegation count by itself does not establish that the reminder helped.
