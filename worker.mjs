@@ -937,23 +937,37 @@ export async function applyFallbackPolicy(result) {
   return {...result,status:'unavailable',fallbackPolicy:policy,
     fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify project fallback policy'};
 }
+// The curated route for an exact OpenRouter model ID, if any.
+const curatedOpenRouter=candidate=>routes.find(route=>route.id===candidate.route && route.platform==='openrouter' && route.model===candidate.model)
+  ?? routes.find(route=>route.platform==='openrouter' && route.model===candidate.model);
+// Live input modalities from the official catalog can only take vision away: a published list without
+// image removes it. Missing or empty metadata says nothing, so the curated capabilities stand.
+const liveListsModalities=inputModalities=>Array.isArray(inputModalities) && inputModalities.length>0;
+function constrainVision(route,inputModalities) {
+  if(!liveListsModalities(inputModalities) || inputModalities.includes('image') || !route.capabilities?.includes('vision')) return route;
+  return {...route,capabilities:route.capabilities.filter(capability=>capability!=='vision')};
+}
 function openRouterRoute(candidate) {
-  const known=routes.find(route=>route.id===candidate.route);
+  const known=curatedOpenRouter(candidate);
+  // A model outside the curated list gets vision only when the catalog explicitly lists image input.
+  const capabilities=known?constrainVision(known,candidate.inputModalities).capabilities
+    :['text','tools',...(liveListsModalities(candidate.inputModalities) && candidate.inputModalities.includes('image')?['vision']:[])];
   return {...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
-    platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,
-    capabilities:known?.capabilities??['text','tools',...(candidate.inputModalities.includes('image')?['vision']:[])]};
+    platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,capabilities};
 }
 
 // Concurrent delegations share one bounded metadata lookup. A catalog outage
 // leaves the configured routes available and can be retried after a minute.
+// Returns discovery-only routes, plus the live input modalities observed for each exact model ID.
 let inventoryRequest, refreshAfter=0;
 function automaticOpenRouterRoutes() {
   if (!inventoryRequest || Date.now()>=refreshAfter) {
     refreshAfter=Date.now()+300000;
     inventoryRequest=discoverOpenRouter(undefined,AbortSignal.timeout(5000)).then(report=>{
       if(report.lookupErrors.length) refreshAfter=Date.now()+60000;
-      return report.models.filter(model=>!model.route).map(openRouterRoute);
-    }).catch(()=>{refreshAfter=Date.now()+60000;return [];});
+      return {discovered:report.models.filter(model=>!curatedOpenRouter(model)).map(openRouterRoute),
+        observed:new Map(report.models.map(model=>[model.model,model.inputModalities]))};
+    }).catch(()=>{refreshAfter=Date.now()+60000;return {discovered:[],observed:new Map()};});
   }
   return inventoryRequest;
 }
@@ -1011,9 +1025,18 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     routeList=[openRouterRoute(candidate)];
   } else if (onlyRoute) {
     // Checking a pinned provider does not require probing any other worker executable.
-    routeList=routes.filter(route=>route.id===onlyRoute);
+    let pinned=routes.find(route=>route.id===onlyRoute);
+    // A named pin reuses current discovery evidence without starting a catalog lookup.
+    if(pinned.platform==='openrouter' && !confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && inventoryRequest && Date.now()<refreshAfter) {
+      const {observed}=await inventoryRequest;
+      pinned=constrainVision(pinned,observed.get(pinned.model));
+    }
+    routeList=[pinned];
   } else if (!confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
-    routeList=[...routes,...await automaticOpenRouterRoutes()];
+    // A static route for the same exact model cannot keep vision the live catalog no longer lists.
+    // Static routes without observed metadata (not listed, or an outage) are unchanged.
+    const {discovered,observed}=await automaticOpenRouterRoutes();
+    routeList=[...routes.map(route=>route.platform==='openrouter' && observed.has(route.model)?constrainVision(route,observed.get(route.model)):route),...discovered];
     signal?.throwIfAborted();
   }
   const configured=await catalog(routeList);

@@ -43,7 +43,7 @@ Hosted onboarding tries at most three free models within a shared 90-second disc
 
 Check the configured account's daily request count with `node bin/free-sidekick.mjs account status openrouter`. This reads provider metadata without running a model. A tool-using delegation can consume several requests.
 
-To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the direct OpenRouter free key and restart the host. Minions shares one catalog lookup across workers for five minutes. Configured routes stay available during a catalog outage. Confidential tasks skip discovery.
+To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the direct OpenRouter free key and restart the host. Minions shares one catalog lookup across workers for five minutes. When OpenRouter lists only text inputs for a model, automatic discovery and exact free-model ID assignments exclude that model from image tasks, even if its configured route still lists vision. A named route also uses an unexpired automatic-discovery result when one is already cached. Configured routes stay available during a catalog outage. Confidential tasks skip discovery.
 
 On Windows, check the installed CLI with `opencode run --help`. Minions uses `--standalone` to start a private worker with its own permission settings. The Windows npm package `opencode-ai@1.19.6` omits this option. If your build omits it, choose a compatible OpenCode build or use `connect openrouter` for browser sign-in.
 

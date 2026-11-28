@@ -85,6 +85,107 @@ test('public discovery requires explicit free variants and a tool-capable zero-p
   assert.equal(visited.length,5);
   assert.deepEqual(report.lookupErrors,[{model:'example/error:free',error:'Catalog HTTP 503'}]);
 });
+test('a malformed modality string cannot give a discovered model vision',async t=>{
+  const id='example/malformed:free',pricing={prompt:'0',completion:'0'};
+  const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
+  t.after(()=>{if(original===undefined) delete process.env.SIDEKICK_OPENROUTER_FREE_KEY; else process.env.SIDEKICK_OPENROUTER_FREE_KEY=original;});
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.endsWith('/models')) return Response.json({data:[{id,pricing,supported_parameters:['tools'],architecture:{input_modalities:'not-image'}}]});
+    assert.ok(url.endsWith('/endpoints'));
+    return Response.json({data:{endpoints:[{pricing,supported_parameters:['tools']}]}});
+  });
+  const result=await delegate({task:'Read the screenshot',onlyRoute:id,images:['never-opened.png']});
+  assert.equal(result.reasonCode,'capability_mismatch');
+  assert.deepEqual(result.missingCapabilities,['vision']);
+});
+// A synthetic curated OpenRouter route that claims vision, added to a fresh worker instance only.
+const seer='fixture/seer:free';
+// Restores the environment once per test, with the values seen before the first instance.
+const restoring=new WeakSet();
+async function liveVisionWorker(t,fixture) {
+  const original={key:process.env.SIDEKICK_OPENROUTER_FREE_KEY,memory:process.env.SIDEKICK_MEMORY,discovery:process.env.SIDEKICK_OPENROUTER_DISCOVERY};
+  if(!restoring.has(t)) restoring.add(t), t.after(()=>{
+    for(const [name,value] of [['SIDEKICK_OPENROUTER_FREE_KEY',original.key],['SIDEKICK_MEMORY',original.memory],['SIDEKICK_OPENROUTER_DISCOVERY',original.discovery]])
+      if(value===undefined) delete process.env[name]; else process.env[name]=value;
+  });
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
+  process.env.SIDEKICK_MEMORY=path.join(root,fixture+'-memory');
+  const worker=await import('./worker.mjs?fixture='+fixture);
+  const others=worker.routes.map(r=>r.model);
+  worker.routes.push({id:'fixture-seer',transport:'direct-or-gateway',profile:'fixture-seer',platform:'openrouter',model:seer,
+    tier:'free-model',capabilities:['text','tools','vision'],source:'https://openrouter.ai/'+seer});
+  return {worker,others};
+}
+// A synthetic OpenRouter catalog: no inference endpoint is ever answered.
+function liveCatalog(t,state) {
+  const visited=[];
+  const pricing={prompt:'0',completion:'0'};
+  t.mock.method(globalThis,'fetch',async url=>{
+    visited.push(url);
+    if(state.outage) throw Error('catalog outage');
+    if(url==='https://openrouter.ai/api/v1/models')
+      return Response.json({data:state.listed===false?[]:[{id:seer,pricing,supported_parameters:['tools'],...('architecture' in state?{architecture:state.architecture}:{})}]});
+    if(url==='https://openrouter.ai/api/v1/models/'+seer+'/endpoints')
+      return Response.json({data:{endpoints:[{provider_name:'fixture',pricing,supported_parameters:['tools']}]}});
+    throw Error('unexpected request '+url);
+  });
+  return visited;
+}
+test('a fresh OpenRouter catalog constrains vision for a curated exact model ID; unknown metadata keeps it',async t=>{
+  const {worker}=await liveVisionWorker(t,'live-vision-exact');
+  const state={};
+  const visited=liveCatalog(t,state);
+  const pinned=extra=>worker.delegate({task:'Describe the screenshot',onlyRoute:seer,nativeFallback:false,...extra});
+  // The official catalog now lists text input only: vision is gone for this exact model, before any image is read.
+  state.architecture={input_modalities:['text']};
+  for(const extra of [{requires:['vision']},{images:['never-opened.png']}]) {
+    const lost=await pinned(extra);
+    assert.equal(lost.reasonCode,'capability_mismatch');
+    assert.deepEqual(lost.missingCapabilities,['vision']);
+  }
+  // Image still listed (any case): the curated vision stands, so only the missing image is reported.
+  state.architecture={input_modalities:['TEXT','Image']};
+  assert.equal((await pinned({requires:['vision']})).status,'needs_input');
+  // No list, an empty list or a malformed value is unknown metadata: the curated capabilities stand.
+  for(const architecture of [undefined,{},{input_modalities:[]},{input_modalities:'text'}]) {
+    if(architecture===undefined) delete state.architecture; else state.architecture=architecture;
+    assert.equal((await pinned({requires:['vision']})).status,'needs_input',JSON.stringify(architecture));
+  }
+  // Only the public catalog and this model's endpoint list were consulted.
+  assert.ok(visited.every(url=>url==='https://openrouter.ai/api/v1/models' || url==='https://openrouter.ai/api/v1/models/'+seer+'/endpoints'),visited.join());
+  // Pinning the static route ID makes no catalog lookup and keeps its curated vision.
+  const before=visited.length;
+  state.architecture={input_modalities:['text']};
+  assert.equal((await pinned({onlyRoute:'fixture-seer',requires:['vision']})).status,'needs_input');
+  assert.equal(visited.length,before);
+});
+test('automatic discovery removes vision from a static route whose exact model lost image input, and only then',async t=>{
+  const scenarios=[
+    ['dropped',{architecture:{input_modalities:['text']}},'capability_mismatch'],
+    ['kept',{architecture:{input_modalities:['image','text']}},'needs_input'],
+    ['unknown',{},'needs_input'],
+    ['unlisted',{listed:false},'needs_input'],
+    ['outage',{outage:true},'needs_input']
+  ];
+  for(const [name,state,expected] of scenarios) {
+    // A fresh worker instance per scenario: discovery results are shared for five minutes within one.
+    const {worker,others}=await liveVisionWorker(t,'live-vision-auto-'+name);
+    process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
+    t.mock.restoreAll();
+    const visited=liveCatalog(t,state);
+    // Every other model is excluded, so only the static synthetic route can take the vision task.
+    const result=await worker.delegate({task:'Describe the screenshot',requires:['vision'],excludeModels:others,nativeFallback:false});
+    assert.equal(result.reasonCode??result.status,expected,name);
+    if(expected==='capability_mismatch') assert.equal(result.status,'unavailable');
+    const beforePin=visited.length;
+    const pinned=await worker.delegate({task:'Describe the screenshot',requires:['vision'],onlyRoute:'fixture-seer'});
+    assert.equal(pinned.reasonCode??pinned.status,expected,name+': named pin');
+    assert.equal(visited.length,beforePin,name+': pin reused cached evidence');
+    assert.ok(visited.length>0,name+': discovery ran');
+    assert.ok(visited.every(url=>url.startsWith('https://openrouter.ai/api/v1/models')),name);
+  }
+});
 test('an OpenRouter key enables the pinned free models directly and the gateway remains available without it',async t=>{
   process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture-openrouter';
   const previousRoutes=process.env.SIDEKICK_ROUTES;
