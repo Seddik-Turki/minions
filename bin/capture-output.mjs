@@ -37,6 +37,40 @@ export function tail(text, limit = TAIL_BYTES) {
   return newline >= 0 && newline < cut.length - 1 ? cut.slice(newline + 1) : cut;
 }
 
+const SEVERE_LINE_MAX = 512; // bytes; a longer severe line is skipped, never truncated
+// A clearly severity-marked line: ERROR or FATAL in capitals as a level token, optionally after up to two timestamp
+// or bracketed prefix tokens ("2026-11-28T10:15:02Z [ERROR] ...", "FATAL: ..."), or a line that starts with a
+// compiler/tool style "error:" / "fatal:" / "error[E0308]:". Prose such as "no error was found" does not match.
+const SEVERE = /^(?:(?:\[[^\]\s]{1,40}\]|[\d][\d:.\-T+Z/,]{0,39})\s+){0,2}[[(<]?(?:ERROR|FATAL)(?:[\])>:]|\s|$)|^(?:error|Error|fatal|FATAL|ERROR)(?:\[[A-Za-z0-9]{1,16}\])?:\s/;
+
+// The first complete severe line that ends before `before` (a string index), with its 1-based line number, or null.
+// Scans line by line without splitting the whole text, so extra memory stays bounded by SEVERE_LINE_MAX.
+export function firstSevereLine(text, before = text.length) {
+  let start = 0, number = 1;
+  while (start < before) {
+    let end = text.indexOf('\n', start);
+    if (end < 0 || end >= before) break; // the line is incomplete or overlaps the tail
+    // UTF-16 length never exceeds the UTF-8 byte count, so this cheap check rejects long lines before slicing.
+    const contentEnd = text[end - 1] === '\r' ? end - 1 : end;
+    if (contentEnd - start <= SEVERE_LINE_MAX) {
+      const line = text.slice(start, contentEnd);
+      if (SEVERE.test(line) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
+    }
+    start = end + 1;
+    number++;
+  }
+  return null;
+}
+
+// Receipt stderr for a large stream: the saved path, at most one earlier severe line outside the tail, then the tail.
+export function stderrExcerpt(stderr, stderrPath) {
+  const ending = tail(stderr);
+  const severe = firstSevereLine(stderr, stderr.length - ending.length);
+  return '[saved to ' + stderrPath + ']\n' +
+    (severe ? `--- earlier stderr line ${severe.number} ---\n${severe.line}\n` : '') +
+    '--- stderr tail ---\n' + ending;
+}
+
 // Decide what to do with a shell tool_response. Returns null to leave it untouched.
 export function plan(response) {
   if (!response || typeof response !== 'object' || Array.isArray(response)) return null;
@@ -224,7 +258,7 @@ async function capture(event) {
   const updated = {...event.tool_response,
     stdout: receipt({...decided, stdoutPath, stderrPath}),
     // Small stderr stays inline in full; large stderr keeps its tail so failure details stay visible.
-    stderr: decided.err > INLINE_STDERR_MAX ? '[saved to ' + stderrPath + ']\n--- stderr tail ---\n' + tail(decided.stderr) : decided.stderr};
+    stderr: decided.err > INLINE_STDERR_MAX ? stderrExcerpt(decided.stderr, stderrPath) : decided.stderr};
   return updated;
 }
 

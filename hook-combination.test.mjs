@@ -324,3 +324,42 @@ test('the generated capture handler captures synthetic output in a workspace pat
   const saved = /minions-captures\/\S+\.stdout/.exec(hook.updatedToolOutput.stdout)[0];
   assert.equal(await readFile(path.join(workspace, saved), 'utf8'), stdout);
 });
+
+test('large stderr exposes a numbered earlier error and keeps the complete stream recoverable', async t => {
+  const workspace = await tempDir(t, 'minions-stderr-excerpt-');
+  const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: workspace};
+  const decisive = 'ERROR café database timeout after 35s';
+  const noise = 'INFO cleanup completed without error\r\n';
+  const stderr = noise.repeat(180) + 'ERROR ' + '東'.repeat(2000) + '\r\n' +
+    decisive + '\r\nFATAL later symptom\r\n' + noise.repeat(400) + 'shutdown done\r\n';
+  const event = bashEvent('buried-error', workspace, '', stderr);
+  const {output} = await runHook(event, env);
+  const visible = specific(output).updatedToolOutput.stderr;
+  assert.match(visible, /\b182\b/);
+  assert.ok(visible.includes(decisive));
+  assert.ok(visible.endsWith('shutdown done\r\n'));
+  assert.ok(!visible.includes('later symptom'));
+  assert.ok(!visible.includes('東'));
+  assert.ok(Buffer.byteLength(visible) < 4096);
+  const dir = path.join(workspace, 'minions-captures');
+  const file = (await readdir(dir)).find(name => name.endsWith('.stderr'));
+  assert.equal(await readFile(path.join(dir, file), 'utf8'), stderr);
+});
+
+test('a severity line already visible in the stderr tail appears only once', async t => {
+  const workspace = await tempDir(t, 'minions-stderr-tail-');
+  const stderr = 'INFO healthy\n'.repeat(1600) + 'FATAL final diagnostic\n';
+  const {output} = await runHook(bashEvent('tail-error', workspace, '', stderr), {
+    MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: workspace
+  });
+  const visible = specific(output).updatedToolOutput.stderr;
+  assert.equal(visible.split('FATAL final diagnostic').length, 2);
+});
+
+test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
+  const {firstSevereLine} = await import('./bin/capture-output.mjs');
+  const limit = 'ERROR ' + 'é'.repeat(253);
+  const log = ['Error handling is fine', limit + '!', limit, ''].join('\r\n');
+  assert.equal(Buffer.byteLength(limit), 512);
+  assert.deepEqual(firstSevereLine(log), {number: 3, line: limit});
+});
