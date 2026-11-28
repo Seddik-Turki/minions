@@ -24,7 +24,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
       if(target && !/^\w+:/.test(target)) await access(path.join(installed,target));
     }
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
-    for(const name of ['PATH','SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
+    for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
     const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));

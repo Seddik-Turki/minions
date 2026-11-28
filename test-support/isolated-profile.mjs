@@ -3,6 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {after} from 'node:test';
 
+// Node 22.0 exposes fetch through a lazy accessor until first read. Materialize it before tests mock the method.
+void globalThis.fetch;
+
 const home = await mkdtemp(path.join(os.tmpdir(), 'minions-test-profile-'));
 for (const key of Object.keys(process.env)) {
   if (/^(SIDEKICK_|FREELLMAPI_)/i.test(key)) delete process.env[key];
