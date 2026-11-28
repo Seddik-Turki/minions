@@ -1,7 +1,20 @@
 // Synthetic visual probe image: a six-digit code drawn in a scaled 5x7 bitmap font on a white canvas.
 // visionPng('') returns a blank control with the same dimensions. Pure Node stdlib; nothing is written to
 // disk, and the PNG carries only IHDR, IDAT and IEND, so the code exists only as pixels.
-import {crc32, deflateSync} from 'node:zlib';
+import {deflateSync} from 'node:zlib';
+
+// PNG chunk CRC (ISO 3309, reflected polynomial 0xEDB88320). zlib.crc32 only exists from Node 22.2,
+// and the package supports Node >=22, so the fixture carries its own table-driven version.
+const CRC_TABLE = Array.from({length: 256}, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
 
 const GLYPHS = {
   '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],

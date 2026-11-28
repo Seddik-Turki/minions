@@ -104,7 +104,19 @@ test('fixed request trace grades the cause and supporting lines independently', 
 
 test('vision controls share dimensions and encode the challenge only in image pixels', async () => {
   const {visionPng, WIDTH, HEIGHT}=await import('./bench/vision-fixture.mjs');
-  const {inflateSync,crc32}=await import('node:zlib');
+  const {inflateSync}=await import('node:zlib');
+  // An independent bitwise CRC-32 (no zlib.crc32, which needs Node 22.2), pinned to published check values:
+  // the standard '123456789' vector and the fixed CRC of every PNG IEND chunk.
+  function crc32(bytes) {
+    let c=0xffffffff;
+    for(const byte of bytes) {
+      c^=byte;
+      for(let k=0;k<8;k++) c=c&1?(c>>>1)^0xedb88320:c>>>1;
+    }
+    return (c^0xffffffff)>>>0;
+  }
+  assert.equal(crc32(Buffer.from('123456789')),0xcbf43926);
+  assert.equal(crc32(Buffer.from('IEND')),0xae426082);
   function raster(code) {
     const png=visionPng(code);
     const chunks=[];
@@ -117,6 +129,7 @@ test('vision controls share dimensions and encode the challenge only in image pi
       assert.equal(crc32(png.subarray(offset+4,offset+8+size)),png.readUInt32BE(offset+8+size));
       if(type==='IHDR') assert.deepEqual([data.readUInt32BE(0),data.readUInt32BE(4)],[WIDTH,HEIGHT]);
       if(type==='IDAT') raw=inflateSync(data);
+      if(type==='IEND') assert.equal(png.readUInt32BE(offset+8+size),0xae426082);
       offset+=12+size;
     }
     assert.deepEqual(chunks,['IHDR','IDAT','IEND']);
