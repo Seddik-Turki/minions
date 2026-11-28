@@ -139,6 +139,7 @@ export async function providerInventory({force=false,offline=false}={}) {
     refreshing=(async()=>{
       const report=await advertisedFreeModels();
       const key=m=>JSON.stringify([m.provider,m.model]);
+      report.previousObservedAt=cached?.observedAt??null;
       const previous=cached?.models??[];
       const oldIds=new Set(previous.map(key)),currentIds=new Set(report.models.map(key));
       report.added=report.models.filter(m=>!oldIds.has(key(m)));
@@ -178,6 +179,7 @@ export async function savedProviderChanges() {
   if(!Array.isArray(saved?.models) || !Number.isFinite(Date.parse(saved.observedAt))) return null;
   const report=classifySnapshot(saved);
   return {source:report.source,observedAt:report.observedAt,file,
+    ...(Object.hasOwn(report,'previousObservedAt')?{previousObservedAt:report.previousObservedAt}:{}),
     added:report.added??null,removed:report.removed??null,changed:report.changed??null};
 }
 

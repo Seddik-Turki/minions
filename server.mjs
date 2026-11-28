@@ -3,13 +3,14 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter,providerSummary,providerDossier,validProviderId} from './discovery.mjs';
+import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const resources=[
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
+  {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
   {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
@@ -18,6 +19,24 @@ const resources=[
 // Read-only provider dossier, the same JSON as free-sidekick providers inspect <id>. Discovered through
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
 const inspectPrefix='sidekick://providers/inspect/';
+// The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
+// comparison: no_snapshot (nothing saved yet), baseline (first refresh, nothing earlier to compare),
+// unknown (saved before change tracking, so a missing list is not zero), or compared (empty lists mean no change).
+async function savedChangesResource() {
+  const saved=await savedProviderChanges();
+  if(!saved) return {available:false,comparison:'no_snapshot',
+    reason:'No readable saved provider catalog. Run free-sidekick providers refresh (a public catalog request) to create one.'};
+  const age=Date.now()-Date.parse(saved.observedAt);
+  const lists={added:saved.added,removed:saved.removed,changed:saved.changed};
+  const complete=Object.values(lists).every(Array.isArray);
+  const baseline=saved.previousObservedAt===null;
+  return {available:true,comparison:baseline?'baseline':complete?'compared':'unknown',source:saved.source,observedAt:saved.observedAt,
+    ...(Object.hasOwn(saved,'previousObservedAt')?{previousObservedAt:saved.previousObservedAt}:{}),
+    stale:!(age>=0 && age<86400000),
+    counts:Object.fromEntries(Object.entries(lists).map(([k,v])=>[k,Array.isArray(v)?v.length:null])),
+    ...lists,
+    ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
+}
 const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
@@ -105,6 +124,7 @@ async function respond(msg){
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
+        : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
       break;
