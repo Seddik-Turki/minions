@@ -96,6 +96,33 @@ test('invalid install options fail before changing the workspace',async()=>{
     }
   } finally {await rm(workspace,{recursive:true,force:true});}
 });
+test('subcommand help flags print help before any command runs',async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),'minions-subcommand-help-'));
+  try {
+    const home=path.join(root,'home'),workspace=path.join(root,'workspace');
+    await Promise.all([mkdir(home),mkdir(workspace)]);
+    // Any network call or child process would mean the command ran instead of printing help.
+    const guard=path.join(root,'guard.mjs');
+    await writeFile(guard,`import cp from 'node:child_process';
+      import {syncBuiltinESMExports} from 'node:module';
+      globalThis.fetch=()=>process.exit(90);
+      for(const name of ['spawn','spawnSync','exec','execFile','execFileSync','execSync']) cp[name]=()=>process.exit(91);
+      syncBuiltinESMExports();`);
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+      NODE_OPTIONS:'--import='+pathToFileURL(guard).href};
+    for(const args of [['connect','openrouter','--help','--workspace',workspace],['install','--workspace',workspace,'-h']]) {
+      const output=execFileSync(process.execPath,[bin,...args],{env:childEnv,cwd:root,encoding:'utf8',stdio:'pipe',timeout:10000});
+      assert.match(output,/^free-sidekick: zero-cost subagents/);
+      assert.match(output,/connect openrouter --workspace DIR/);
+      assert.deepEqual(await readdir(workspace),[],args.join(' ')+' wrote project files');
+      assert.deepEqual(await readdir(home),[],args.join(' ')+' wrote user files');
+    }
+    // A value that merely contains --help is not a help request.
+    assert.throws(()=>execFileSync(process.execPath,[bin,'install','--workspace',workspace,'--fallback=--help'],
+      {env:childEnv,cwd:root,stdio:'pipe',timeout:10000}),error=>error.status===1 && String(error.stderr).includes('--fallback'));
+    assert.deepEqual(await readdir(workspace),[]);
+  } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
+});
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-skill-upgrade-'));
   try {
