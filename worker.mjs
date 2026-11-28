@@ -13,7 +13,8 @@ import {runCliWorker, findOpenCode} from './cli-worker.mjs';
 const exec = promisify(execFile);
 const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 const activeRoutes = new Map();
-// A single odd Retry-After (OVH has sent ~40 days) must not silently retire a model.
+// Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
+// minimum wait and is honored in full; `free-sidekick reset <route>` clears it early.
 const maxCooldownMs = 6 * 3600000;
 const pause = (ms, signal) => new Promise((resolve, reject) => {
   signal?.throwIfAborted();
@@ -168,14 +169,20 @@ export async function catalog(routeList=routes) {
     for (const attempt of history) {
       if (!Number.isFinite(attempt.cooldown) || !Number.isFinite(new Date(attempt.cooldown).getTime())) continue;
       if (Date.parse(attempt.time) <= resetAt) continue;
+      const time = Date.parse(attempt.time);
       const legacy = !attempt.cooldownBasis && route.tier === 'anonymous' && attempt.requests >= 2;
-      // Re-check at least every few hours, even after a provider asks for weeks.
-      const until = legacy ? Date.parse(attempt.time) + 60000 : Math.min(attempt.cooldown, Date.parse(attempt.time) + maxCooldownMs);
+      // A provider Retry-After is honored as stored; inferred and gateway cooldowns are re-checked within six hours.
+      const provider = ['retry-after','retry-after-capped'].includes(attempt.cooldownBasis);
+      const until = legacy ? time + 60000 : provider ? attempt.cooldown : Math.min(attempt.cooldown, time + maxCooldownMs);
       // The basis always comes from the record that sets the time; a record without one is 'unknown'.
       if (until > Date.now() && until > cooldownUntil) {
         cooldownUntil = until;
-        const basis = legacy ? 'legacy-recheck' : attempt.cooldownBasis ?? 'unknown';
-        cooldownBasis = until < attempt.cooldown && basis.startsWith('retry-after') ? 'retry-after-capped' : basis;
+        // Only a record saved as capped is known to be shortened. An unmarked older retry-after record may or
+        // may not have been cut before saving, so it keeps its stored time under a neutral legacy label.
+        cooldownBasis = legacy ? 'legacy-recheck'
+          : attempt.cooldownBasis === 'retry-after-capped' ? 'retry-after-truncated'
+          : attempt.cooldownBasis === 'retry-after' && !attempt.providerDeadline ? 'retry-after-legacy'
+          : attempt.cooldownBasis ?? 'unknown';
       }
     }
     const performance={};
@@ -582,15 +589,15 @@ async function verifyPolicy(gateway, route, signal) {
     throw Error('Unverified zero-cost provider configuration');
   }
 }
-// The provider's Retry-After time, bounded locally. The basis says when the bound changed it,
-// so a receipt never presents an adjusted time as the provider's.
+// A valid Retry-After is the provider's minimum wait and is kept exactly, however long.
+// Malformed or unrepresentable values return null (an inferred recheck); a zero or past time
+// is raised to one second and labelled as a local adjustment.
 function retryDeadline(header,now) {
   if(!header) return null;
   let deadline;
   if(/^\d+(?:\.\d+)?$/.test(header)) deadline=now+Math.ceil(Number(header)*1000);
   else if(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(header)) deadline=Date.parse(header);
   if(!Number.isFinite(new Date(deadline).getTime())) return null;
-  if(deadline>now+maxCooldownMs) return {at:now+maxCooldownMs,basis:'retry-after-capped'};
   if(deadline<now+1000) return {at:now+1000,basis:'retry-after-floored'};
   return {at:deadline,basis:'retry-after'};
 }
@@ -1038,6 +1045,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         // Keep the later cooldown together with its own basis.
         if(!(localCooldowns.get(r.id)?.until>=e.cooldown)) localCooldowns.set(r.id,{until:e.cooldown,basis:e.cooldownBasis ?? 'unknown'});
         Object.assign(receipt,{cooldown:e.cooldown,cooldownBasis:e.cooldownBasis});
+        // Marks a provider time saved in full, unlike older records whose provenance is uncertain.
+        if(e.cooldownBasis==='retry-after') receipt.providerDeadline=true;
         if(e.recheckMs) receipt.recheckMs=e.recheckMs;
       }
     }
