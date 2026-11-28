@@ -518,3 +518,92 @@ test('a follow-up on an exactly pinned hosted route stays on that route when the
   // The constraint cannot be dropped or changed on a later turn.
   assert.throws(() => jobs.follow_up({...question, afterTurn: 2, onlyRoute: 'nemotron'}), /Start a new delegation/);
 });
+test('compact receipts name the earliest retry time, its route and whether the provider sent it', async t => {
+  const worker = await freshWorker('retry-visibility');
+  const {createJobs} = await import('./jobs.mjs');
+  const jobs = createJobs(worker.delegate);
+  const nvidiaRoutes = new Set(worker.routes.filter(r => r.platform === 'nvidia').map(r => r.profile));
+  // Groq sends Retry-After: 120 s; NVIDIA sends a bare 429, so its time is Minions' 60 s recheck estimate.
+  withFetch(t, async url => new URL(url).hostname === 'api.groq.com'
+    ? new Response('{}', {status: 429, headers: {'retry-after': '120'}})
+    : new Response('{}', {status: 429}));
+  const seconds = iso => (Date.parse(iso) - Date.now()) / 1000;
+  const check = (result, skipped) => {
+    assert.equal(result.reasonCode, 'retry_after_reset');
+    assert.ok(seconds(result.retryAt) > 50 && seconds(result.retryAt) <= 60, result.retryAt);
+    assert.ok(nvidiaRoutes.has(result.retryAtRoute), result.retryAtRoute);
+    assert.equal(result.retryAtBasis, 'provider-recheck');
+    assert.match(result.reason, /does not promise restored quota/);
+    for (const attempt of result.attempts) {
+      if (skipped) assert.equal(attempt.error, 'cooldown');
+      assert.equal(attempt.cooldownBasis, nvidiaRoutes.has(attempt.route) ? 'provider-recheck' : 'retry-after', attempt.route);
+    }
+  };
+  const first = await jobs.delegate({task: 'Find the error', files: ['build.log'], compact: true});
+  check(first, false);
+  // The immediate next request skips every cooling route and still reports the same time and its basis.
+  const second = await jobs.delegate({task: 'Find the error again', files: ['build.log'], compact: true});
+  check(second, true);
+  assert.equal(second.retryAt, first.retryAt);
+  assert.equal(second.retryAtRoute, first.retryAtRoute);
+  // Pinned to the route that sent Retry-After, the receipt reports that provider time.
+  const pinned = await jobs.delegate({task: 'Find the error', files: ['build.log'], onlyRoute: 'groq', compact: true});
+  assert.equal(pinned.retryAtRoute, 'groq');
+  assert.equal(pinned.retryAtBasis, 'retry-after');
+  assert.ok(seconds(pinned.retryAt) > 110 && seconds(pinned.retryAt) <= 120, pinned.retryAt);
+});
+test('retry receipts use selectable route IDs and never present a capped Retry-After as the provider time', async t => {
+  const saved = {groq: process.env.SIDEKICK_GROQ_FREE_KEY, nvidia: process.env.SIDEKICK_NVIDIA_FREE_KEY};
+  t.after(() => {
+    process.env.SIDEKICK_GROQ_FREE_KEY = saved.groq; process.env.SIDEKICK_NVIDIA_FREE_KEY = saved.nvidia;
+    delete process.env.SIDEKICK_CEREBRAS_FREE_KEY;
+  });
+  // Cerebras routes have a profile name that differs from the route ID the parent can select.
+  delete process.env.SIDEKICK_GROQ_FREE_KEY; delete process.env.SIDEKICK_NVIDIA_FREE_KEY;
+  process.env.SIDEKICK_CEREBRAS_FREE_KEY = 'synthetic-cerebras';
+  const worker = await freshWorker('retry-route-ids');
+  const route = worker.routes.find(r => r.id === 'cerebras-gptoss');
+  assert.notEqual(route.profile, route.id);
+  const {createJobs} = await import('./jobs.mjs');
+  const jobs = createJobs(worker.delegate);
+  // Thirty days requested; Minions caps cooldowns at six hours.
+  withFetch(t, async () => new Response('{}', {status: 429, headers: {'retry-after': String(30 * 24 * 3600)}}));
+  const hours = iso => (Date.parse(iso) - Date.now()) / 3600000;
+  for (const label of ['first', 'skipped']) {
+    const result = await jobs.delegate({task: 'Find the error', files: ['build.log'], onlyRoute: route.id, compact: true});
+    assert.equal(result.reasonCode, 'retry_after_reset', label);
+    assert.equal(result.retryAtRoute, route.id, label);
+    assert.equal(result.attempts[0].route, route.profile, label);
+    assert.equal(result.retryAtBasis, 'retry-after-capped', label);
+    assert.ok(hours(result.retryAt) > 5.9 && hours(result.retryAt) <= 6, label + ' ' + result.retryAt);
+    if (label === 'skipped') assert.equal(result.attempts[0].error, 'cooldown');
+  }
+});
+test('the catalog takes the cooldown basis from the record that sets the time', async () => {
+  const now = Date.now();
+  const iso = ms => new Date(ms).toISOString();
+  const memory = 'cooldown-basis-memory';
+  process.env.SIDEKICK_MEMORY = path.join(root, memory);
+  const records = [
+    // groq: an older provider time is superseded by a longer record that carries no basis.
+    {route: 'groq', model: 'openai/gpt-oss-120b', time: iso(now - 1000), cooldown: now + 60000, cooldownBasis: 'retry-after'},
+    {route: 'groq', model: 'openai/gpt-oss-120b', time: iso(now - 500), cooldown: now + 120000},
+    // laguna: a stored Retry-After beyond the six-hour cap is reported as capped.
+    {route: 'laguna', time: iso(now - 1000), cooldown: now + 30 * 86400000, cooldownBasis: 'retry-after'},
+    // deepseek (anonymous): a legacy record with a far longer timestamp is limited to a one-minute recheck.
+    {route: 'sidekick-ovh-ds', time: iso(now - 1000), cooldown: now + 30000, cooldownBasis: 'retry-after'},
+    {route: 'sidekick-ovh-ds', time: iso(now - 500), cooldown: now + 30 * 86400000, requests: 2}
+  ];
+  const worker = await freshWorker(memory);
+  const routes = worker.routes;
+  for (const record of records) record.model ??= routes.find(r => r.profile === record.route).model;
+  await writeFile(process.env.SIDEKICK_MEMORY, records.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const catalog = await worker.catalog();
+  const of = id => catalog.find(r => r.id === id);
+  assert.equal(of('groq').cooldownBasis, 'unknown');
+  assert.ok(Math.abs(of('groq').cooldownUntil - (now + 120000)) < 5);
+  assert.equal(of('laguna').cooldownBasis, 'retry-after-capped');
+  assert.ok(of('laguna').cooldownUntil <= now + 6 * 3600000);
+  assert.equal(of('deepseek').cooldownBasis, 'legacy-recheck');
+  assert.ok(of('deepseek').cooldownUntil - now <= 60000 && of('deepseek').cooldownUntil > now + 30000);
+});
