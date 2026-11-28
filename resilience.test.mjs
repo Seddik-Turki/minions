@@ -263,7 +263,7 @@ test('the OpenCode worker runs standalone in a folder with only the authorized i
   await writeFile(path.join(fakeDir, 'fake.mjs'), `import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 const args=process.argv.slice(2);
 const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
-writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), cfg}));
+writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: process.env.HOME, dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
 const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2}}});
 if(args.at(-1).includes('fail after step')) {e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
@@ -284,6 +284,10 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.deepEqual(seen.files.sort(), ['inputs', 'opencode.json'], 'only authorized inputs are copied');
   assert.ok(seen.inputs.includes('project data'));
   assert.deepEqual(result.sourceLines,[{file:'build.log',line:2,text:'ERROR E42 disk full'}]);
+  assert.equal(seen.inheritedKey, false);
+  assert.equal(seen.home, path.join(path.dirname(seen.cwd), 'profile'));
+  assert.equal(seen.dataHome, seen.home);
+  assert.equal((await import('node:fs')).existsSync(seen.home), false);
   assert.equal(seen.cfg.permission.bash, 'deny');
   assert.equal(seen.cfg.permission.external_directory, 'deny');
   assert.equal(seen.cfg.agent.sidekick.tools.bash, false);
