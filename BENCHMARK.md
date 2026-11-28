@@ -187,6 +187,8 @@ The native parent used three successive Grep calls as each identifier became kno
 
 ## Keyless OpenCode workers on paired build logs · 28 November 2026
 
+Run `node bench/paired-build-logs.mjs` from the checkout with OpenCode installed to repeat the six live delegations. Each JSON output line contains the answer, expected ticket and line, timing and score. The command exits unsuccessfully if any run misses a criterion or is unavailable.
+
 Each pair received the same 320-line synthetic log with a fresh ticket. Line 6 was a warning mentioning ERROR. A later error described a cleanup failure. The task asked for the ticket and source line of the first record whose first word was ERROR. Both OpenCode routes were pinned. DeepSeek ran first in pairs one and three, Nemotron in pair two. Scoring required the correct ticket, a matching source excerpt in the receipt, and a recorded read or search.
 
 | First error at line | DeepSeek V4.1 Flash | Nemotron 3.5 Lightning |
@@ -196,3 +198,5 @@ Each pair received the same 320-line synthetic log with a fresh ticket. Line 6 w
 | 276 | Passed · 6.47 s | Correct ticket, missing excerpt · 3.86 s |
 
 All six runs returned the correct ticket and cited the correct line in prose. DeepSeek met the full receipt criterion twice and Nemotron once. In the three misses the worker used a bold Markdown citation that Minions did not recognize. These are the original results before the parser fix. Each run recorded a file read and OpenCode reported zero cost. The times include worker startup. Three paired logs exercise this workflow but cannot establish a general model ranking or host-token savings.
+
+After the parser fix, a fresh run of this command passed all three pairs on both routes. DeepSeek took 7.51, 4.58 and 5.81 seconds. Nemotron took 5.71, 4.73 and 3.68 seconds. OpenCode reported zero cost in every attempt. The automated score checks whether the expected ticket and evidence are present. An answer listing every candidate could pass, so inspect the emitted answers before drawing quality conclusions. In this rerun all six answers explicitly identified the first error.
