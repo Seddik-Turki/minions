@@ -14,11 +14,14 @@ function summarizeArm(report) {
   const completeTraffic = completed && turns.every(turn => turn[metric].complete === true);
   let answer;
   try { answer = JSON.parse(turns.at(-1).answer); } catch { /* Unparseable answers fail scoring. */ }
+  const tokens = field => completed ? sum(turns.map(turn => turn[field])) : null;
   return {
     host, completed, quality: score(answer),
     toolResultTextBytes: completeTraffic ? sum(turns.map(turn => turn[metric].resultTextBytes)) : null,
     toolTrafficBytes: completeTraffic ? sum(turns.map(turn => turn[metric].totalBytes)) : null,
-    reportedInputTokens: completed ? sum(turns.map(turn => turn.inputTokens)) : null,
+    reportedInputTokens: tokens('inputTokens'),
+    cacheReadTokens: tokens('cacheReadTokens'),
+    cacheCreationTokens: tokens('cacheCreationTokens'),
     workerUsage: report.workerUsage
   };
 }
@@ -32,7 +35,8 @@ export function compareCapture([baselineReport, captureReport, ...extra]) {
   return {baseline, capture, bothPassed: baseline.completed && capture.completed &&
     baseline.quality.passed && capture.quality.passed, baselineMinusCapture: {
     toolResultTextBytes: delta('toolResultTextBytes'), toolTrafficBytes: delta('toolTrafficBytes'),
-    reportedInputTokens: delta('reportedInputTokens')
+    reportedInputTokens: delta('reportedInputTokens'),
+    cacheReadTokens: delta('cacheReadTokens'), cacheCreationTokens: delta('cacheCreationTokens')
   }};
 }
 
