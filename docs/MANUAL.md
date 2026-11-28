@@ -94,7 +94,7 @@ The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs,
 | `SIDEKICK_CONFIDENTIAL=1` | Only providers that do not train on inputs. |
 | `SIDEKICK_TOOLS=full` | All 13 tools. |
 | `SIDEKICK_DELEGATE_BUDGET_MS` | Time limit per delegation across failovers (default 240 s). |
-| `SIDEKICK_OVH_ANONYMOUS=1` | Keyless OVH routes (very low quota). |
+| `SIDEKICK_OVH_ANONYMOUS=1` | Opt in to keyless OVH routes. To test one worker, run `node bin/free-sidekick.mjs probe deepseek`. The probe itself uses quota. On 2026-11-28 DeepSeek issued a valid file read, then returned HTTP 429 before it could report the result. For a first hosted worker, use `connect openrouter` and approve access in the browser. |
 | `SIDEKICK_OPENCODE_CLI=0` | Disable the OpenCode worker. |
 
 ## Reliability
