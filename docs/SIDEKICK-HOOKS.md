@@ -24,6 +24,17 @@ The opt-in Claude Code reminder also covers prolonged investigations with small 
 
 In two isolated Claude Code 2.1.332 sessions, we enabled the generated `remind` hook and the Read tool. We seeded one session with 28 small synthetic Read events and the other with 29, using `reminderFor` and the corresponding session IDs. Each session then read a one-word file. At result 29, Claude reported no advisory and the cooldown counter was zero. At result 30, Claude quoted the advisory suggesting an independent question and the cooldown counter was 20. The effect on delegation and token use remains unmeasured.
 
+#### Short lookup with the reminder on and off
+
+Two fresh Claude Code 2.1.332 sessions used Claude Sonnet 5.5, the same Minions tools and the same ten-line [request trace](../bench/fixtures/request-trace.txt). Both sessions started with 29 synthetic reads in reminder state. The prompt asked Claude to read a one-line incident brief and complete its investigation. Only one session had the reminder hook enabled. Reading the brief crossed its threshold. Both agents then used Grep and Read, made zero worker calls, found `auth_upstream_timeout`, and cited lines 7, 8 and 9. Both wrapped the requested JSON in Markdown and added prose, so neither response could be parsed directly as JSON.
+
+| Reminder | Input | Cache write | Cache read | Output | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Off | 8 | 7,962 | 22,084 | 581 | 8.83 s |
+| On | 8 | 8,029 | 22,220 | 538 | 6.56 s |
+
+Token counts are the Claude CLI result's usage for the parent session. This single pair shows the agent continued a short lookup locally with the reminder enabled. It provides no estimate of average savings or behavior on long logs.
+
 ### Codex CLI compatibility check
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.

@@ -95,8 +95,13 @@ test('fixed request trace grades the cause and supporting lines independently', 
   const cause = 'auth_upstream_timeout';
   assert.match(rows[7], /request=7f3a cause=auth_upstream_timeout /);
   assert.match(rows[8], /request=7f3a response=504/);
-  assert.deepEqual(score({cause, lines: [8, 9]}), {answerCorrect: true, citationsCorrect: true, passed: true});
-  for (const lines of [[5], [5, 8], [9], [], '8']) {
+  assert.match(rows[6], /request=7f3a calling=auth$/);
+  // Line 8 is required; the auth call on line 7 and the 504 on line 9 are accepted as causal context.
+  for (const lines of [[8], [8, 9], [7, 8], [7, 8, 9]]) {
+    assert.deepEqual(score({cause, lines}), {answerCorrect: true, citationsCorrect: true, passed: true}, String(lines));
+  }
+  // Context alone is not proof, and unrelated lines (other requests or the misleading db pool wait) fail.
+  for (const lines of [[7], [7, 9], [5], [5, 8], [6, 8], [7, 8, 10], [1, 8], [9], [], '8']) {
     assert.deepEqual(score({cause, lines}), {answerCorrect: true, citationsCorrect: false, passed: false});
   }
   assert.deepEqual(score({cause: 'db_pool_exhausted', lines: [8]}), {answerCorrect: false, citationsCorrect: true, passed: false});
