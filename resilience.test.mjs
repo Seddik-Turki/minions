@@ -95,6 +95,20 @@ test('two rejected read rounds hand off to a worker that succeeds with a mixed t
   assert.equal(completed.failedToolCalls, 2);
   assert.deepEqual(completed.tools, ['read_file']);
   assert.deepEqual(result.sourceLines, [{file:'build.log',line:2,text:'ERROR E42 disk full'}]);
+
+  const review = {delegationId:result.delegationId, turn:1};
+  for (const verdict of ['incorrect','accepted']) {
+    const saved = await worker.reviewAnswer({...review, verdict});
+    assert.equal(saved.model, result.served.model);
+    assert.equal(saved.taskKind, 'terminal');
+    const catalog = await worker.catalog();
+    for (const [attempt, reviewed, accepted] of [[rejected, 0, 0], [completed, 1, Number(verdict === 'accepted')]]) {
+      const route = catalog.find(r => r.profile === attempt.route && r.model === attempt.model);
+      assert.ok(route);
+      assert.equal(route.performance.terminal.reviewed, reviewed);
+      assert.equal(route.performance.terminal.accepted, accepted);
+    }
+  }
 });
 test('an unreadable history file does not fail a delegation', async t => {
   const dir = path.join(root, 'history-is-a-directory');
