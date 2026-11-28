@@ -149,13 +149,22 @@ async function readHidden(prompt) {
   });
 }
 
+function checkAccount(provider, account) {
+  if (!provider?.accountEnv) fail('This provider does not use an account ID.');
+  if (typeof account !== 'string' || !/^[\w-]+$/.test(account)) {
+    fail(`Supply the account ID with --account <id> for ${provider.label}.`);
+  }
+  return account;
+}
+
 async function setKey(id, options = {}, issuedKey) {
   if (!providers[id]) fail(`Unknown provider "${id}". Use one of: ${Object.keys(providers).join(', ')}`);
   const accountEnv = providerById[id].accountEnv;
+  let account;
   if (accountEnv) {
-    const account = options.account || process.env[accountEnv];
-    if (!account || !/^[\w-]+$/.test(account)) fail(`${providerById[id].label} also needs your account ID: free-sidekick keys set ${id} --account <id>`);
-    saveSetting(accountEnv, account);
+    loadEnvFile();
+    loadSettings();
+    account = checkAccount(providerById[id], options.account ?? process.env[accountEnv]);
   }
   if (!issuedKey && providerById[id].signup) {
     const provider=providerById[id];
@@ -184,6 +193,7 @@ async function setKey(id, options = {}, issuedKey) {
     chmodSync(file, 0o600);
     console.log(`Saved ${providers[id]} key to ${file} (readable only by you).`);
   }
+  if (accountEnv) saveSetting(accountEnv, account);
 }
 
 // ---------- Optional FreeLLMAPI gateway ----------
@@ -611,8 +621,18 @@ async function doctor(options) {
   console.log(`free-sidekick doctor · workspace ${workspace}\n`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
   for (const p of keyed) {
-    const ready = Boolean(process.env[p.keyEnv]) && (!p.accountEnv || Boolean(process.env[p.accountEnv]));
-    line(ready || null, `${p.label}: ${ready ? 'key found' : `optional, free-sidekick keys set ${p.id}${p.accountEnv ? ' --account <id>' : ''}  (${p.signup})`}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);
+    const hasKey = Boolean(process.env[p.keyEnv]);
+    const needsAccount = p.accountEnv && !process.env[p.accountEnv];
+    const ready = hasKey && !needsAccount;
+    let setup = 'key found';
+    if (!ready) {
+      if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
+      else {
+        const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
+        setup = `${state}, free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}  (${p.signup})`;
+      }
+    }
+    line(ready || null, `${p.label}: ${setup}${p.trainsOnData ? '  [free tier trains on inputs]' : ''}`);
   }
   if (process.env.SIDEKICK_OVH_ANONYMOUS !== '1') line(null, 'OVH keyless routes off (opt in with SIDEKICK_OVH_ANONYMOUS=1; OVH currently allows very few anonymous requests)');
   else {
@@ -710,6 +730,7 @@ Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
   connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
+  keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
@@ -1082,6 +1103,13 @@ else switch (command) {
   }
   case 'doctor': await doctor(options); break;
   case 'keys':
+    if (options._[0] === 'set-account') {
+      const provider = providerById[options._[1]?.toLowerCase()];
+      const account = checkAccount(provider, options.account);
+      saveSetting(provider.accountEnv, account);
+      console.log(`Saved ${provider.label} account ID.`);
+      break;
+    }
     if (options._.join(' ') === 'login openrouter') {
       const {authorizeOpenRouter} = await import('./openrouter-auth.mjs');
       const key = await authorizeOpenRouter(url => console.log('Authorize Minions in your browser within five minutes.\n'+url));

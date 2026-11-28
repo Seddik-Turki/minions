@@ -1777,6 +1777,62 @@ test('doctor shows the last observed quota windows from local history, omitting 
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
 });
+test('keys set-account saves only the Cloudflare account ID, and doctor names the missing half',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-partial-account-');
+  await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline');};");
+  const cloudflare=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='cloudflare');
+  const account='synthetic-account-7f3a', token='synthetic-cloudflare-token';
+  const base={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
+    NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+  for(const name of [cloudflare.keyEnv,cloudflare.accountEnv,...(cloudflare.accountAliasEnv??[])]) delete base[name];
+  // Saved-key stores for both platforms hold a sentinel; saving an account ID must leave them untouched.
+  const keyFiles=[path.join(home,'FreeSidekick','keys','Cloudflare.dpapi'),path.join(home,'free-sidekick','keys.json')];
+  await mkdir(path.dirname(keyFiles[0]),{recursive:true});
+  await mkdir(path.dirname(keyFiles[1]),{recursive:true});
+  await writeFile(keyFiles[0],'sentinel-dpapi');
+  await writeFile(keyFiles[1],'{"groq":"sentinel"}');
+  const settings=path.join(home,'.free-sidekick','settings.json');
+  const {spawnSync}=await import('node:child_process');
+  const cli=(args,extra={})=>spawnSync(process.execPath,[bin,...args],{env:{...base,...extra},encoding:'utf8',input:'',timeout:30000});
+  const savedAccount=async()=>{try{return JSON.parse(await readFile(settings,'utf8'))[cloudflare.accountEnv];}catch{return undefined;}};
+  const quiet=(run,label)=>{
+    for(const secret of [account,token]) assert.ok(!(run.stdout+run.stderr).includes(secret),label+': no value printed');
+  };
+
+  // Invalid requests save nothing.
+  for(const args of [['keys','set-account','cloudflare'],['keys','set-account','cloudflare','--account'],
+    ['keys','set-account','cloudflare','--account','bad id!'],['keys','set-account','groq','--account',account],
+    ['keys','set-account','no-such-provider','--account',account]]) {
+    const run=cli(args);
+    assert.notEqual(run.status,0,args.join(' '));
+    quiet(run,args.join(' '));
+    assert.equal(await savedAccount(),undefined,args.join(' '));
+  }
+
+  // Key only.
+  const keyOnly=cli(['doctor','--workspace',home],{[cloudflare.keyEnv]:token});
+  assert.match(keyOnly.stdout,/Cloudflare Workers AI: key found, account ID missing.*free-sidekick keys set-account cloudflare --account <id>/);
+  quiet(keyOnly,'doctor key only');
+
+  // Saving the account ID: no key prompt, no value echoed, key stores unchanged.
+  const save=cli(['keys','set-account','cloudflare','--account',account]);
+  assert.equal(save.status,0,save.stderr);
+  quiet(save,'set-account');
+  assert.doesNotMatch(save.stdout,/Enter your|Create a (free|trial) key/);
+  assert.equal(await savedAccount(),account);
+  assert.equal(await readFile(keyFiles[0],'utf8'),'sentinel-dpapi');
+  assert.equal(await readFile(keyFiles[1],'utf8'),'{"groq":"sentinel"}');
+
+  // Account only, then both.
+  const accountOnly=cli(['doctor','--workspace',home]);
+  assert.match(accountOnly.stdout,/Cloudflare Workers AI: account ID found, key missing/);
+  quiet(accountOnly,'doctor account only');
+  const both=cli(['doctor','--workspace',home],{[cloudflare.keyEnv]:token});
+  assert.match(both.stdout,/Cloudflare Workers AI: key found(?!, account ID missing)/);
+  assert.doesNotMatch(both.stdout,/Cloudflare Workers AI: (account ID found, key missing|key found, account ID missing)/);
+  quiet(both,'doctor both');
+});
 test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
   try {
