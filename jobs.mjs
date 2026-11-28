@@ -41,12 +41,17 @@ export function createJobs(run=delegate) {
     return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),
       reason:safeCode(attempt?.reason) ?? (skipCodes.has(attempt?.error) ? attempt.error : 'unknown')};
   }
-  function formatResult(result,compact) {
-    if(!compact || result.status!=='completed') return result;
-    const {attempts,...summary}=result;
-    const earlier=result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : [];
+  function summarize(summary,attempts,earlier) {
     return {...summary,attemptCount:attempts?.length??0,
       ...(earlier.length?{previousAttempts:earlier.map(previousAttempt)}:{})};
+  }
+  function formatResult(result,compact) {
+    if(!compact) return result;
+    const {attempts,...summary}=result;
+    // Running snapshots: every recorded attempt has finished; the in-flight one is activeRoute.
+    if(result.status==='running') return summarize(summary,attempts,Array.isArray(attempts) ? attempts.slice(-previousLimit) : []);
+    if(result.status!=='completed') return result;
+    return summarize(summary,attempts,result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : []);
   }
   async function waitForAny(selected,timeoutMs,compact) {
     if(!Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>60000) throw Error('timeoutMs must be 0–60000');
