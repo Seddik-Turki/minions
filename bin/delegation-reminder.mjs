@@ -83,7 +83,7 @@ async function saveState(file, state) {
 }
 
 export function advisory(calls, bytes) {
-  return 'free-sidekick advisory: about ' + Math.round(bytes / 1024) + ' KB of raw shell/read output across ' + calls +
+  return 'free-sidekick advisory: about ' + Math.round(bytes / 1024) + ' KiB produced by shell/read tools across ' + calls +
     ' recent results. For the next large log or test run, consider ' +
     'saving output locally and asking a sidekick to find and cite the relevant lines.';
 }
