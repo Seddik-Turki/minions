@@ -48,7 +48,7 @@ With `FreeOnly`, Minions reports when its workers are unavailable. Choose a work
 
 | Worker | How to connect |
 | --- | --- |
-| OpenCode | With the OpenCode CLI installed, Minions detects its built-in free routes automatically. |
+| OpenCode | With the OpenCode CLI installed, run `node bin/free-sidekick.mjs probe oc-deepseek` to test a built-in free route without collecting a key. |
 | OpenRouter | Run `node bin/free-sidekick.mjs keys login openrouter` and approve the browser request. Check the remaining daily requests with `node bin/free-sidekick.mjs account status openrouter`. |
 | Ollama | Run `node bin/free-sidekick.mjs local list`, then `node bin/free-sidekick.mjs local use <model:tag>` with an installed model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace /path/to/your/project`. |

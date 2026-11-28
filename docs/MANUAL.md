@@ -25,6 +25,8 @@ Run `node bin/free-sidekick.mjs account status groq --workspace /path/to/project
 
 Run `node bin/free-sidekick.mjs keys login openrouter` and open the printed authorization link on the same computer. Once you approve, Minions exchanges the single-use code and saves the key in its existing user credential store. An explicitly configured environment key takes precedence. This uses your existing account quota. [OpenRouter browser authorization](https://openrouter.ai/docs/guides/overview/auth/oauth)
 
+On 2026-11-28, `node bin/free-sidekick.mjs probe oc-deepseek` completed on Windows using an installed OpenCode CLI, a fresh temporary user profile and no provider keys in the launch environment. The worker read a random code from a file and returned it in 6.1 seconds across two inference steps. The CLI receipt names the model Minions requested. The probe verifies tool use and the answer. It does not independently identify the upstream model or measure billing.
+
 Run `node bin/free-sidekick.mjs discover openrouter` to list free models with tool-capable, zero-price endpoints. This command needs no key and uses no inference quota. With a direct OpenRouter free key configured, test a returned model ID with `node bin/free-sidekick.mjs probe <publisher/model:free>`.
 
 Hosted onboarding tries at most three free models within a shared 90-second discovery and probing window after authorization. Each tool-use probe allows two inference rounds. When OpenRouter reports the remaining daily requests, Minions reduces the attempt count accordingly. The last verified model and configured routes take priority. Use `connect openrouter --model <publisher/model:free>` to select another candidate.
