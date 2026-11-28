@@ -30,10 +30,23 @@ export function createJobs(run=delegate) {
   function view(job) {
     return job.result || {delegationId:job.id,turn:job.turn,status:'running',name:job.name,activeRoute:job.activeRoute,attempts:job.attempts};
   }
+  // After a switch, compact results name the last few earlier attempts by route, model and a
+  // machine reason code only (never error text, prompts, tokens or file content).
+  const previousLimit=3;
+  const safeCode=value=>typeof value==='string' && /^[a-z_]{1,40}$/.test(value) ? value : null;
+  const safeLabel=value=>typeof value==='string' ? value.slice(0,120) : null;
+  // Skipped routes record their code in error; any other error value is raw text and stays hidden.
+  const skipCodes=new Set(['cooldown','time_budget']);
+  function previousAttempt(attempt) {
+    return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),
+      reason:safeCode(attempt?.reason) ?? (skipCodes.has(attempt?.error) ? attempt.error : 'unknown')};
+  }
   function formatResult(result,compact) {
     if(!compact || result.status!=='completed') return result;
     const {attempts,...summary}=result;
-    return {...summary,attemptCount:attempts?.length??0};
+    const earlier=result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : [];
+    return {...summary,attemptCount:attempts?.length??0,
+      ...(earlier.length?{previousAttempts:earlier.map(previousAttempt)}:{})};
   }
   async function waitForAny(selected,timeoutMs,compact) {
     if(!Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>60000) throw Error('timeoutMs must be 0–60000');
