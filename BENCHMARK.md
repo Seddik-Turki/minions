@@ -350,6 +350,19 @@ Claude Sonnet 5.5 ran once per arm in fresh workspaces with identical request-tr
 
 All three returned the correct cause. The strict scorer rejected the ordinary answer because line 4 records request acceptance and adds no causal evidence. Ordinary called Bash once. Both capture sessions called Bash, Grep, and Read. Neither invoked a worker. Capture reduced visible tool-result text by about 96% on this lookup, while the additional calls increased cache-read and output tokens. One run per configuration with uncontrolled cache state establishes neither dollar savings nor the value of delegation on a cross-log investigation.
 
+#### Cross-log delegation control, 2026-11-28
+
+Each fresh Claude Sonnet 5.5 session received the same two synthetic 800-line logs. The question asked which revision accounted for the most distinct failed jobs. Answering required matching job leases to applied rollouts, excluding a reverted rollout, and counting a job with ten failures once. With delegation left to Claude, all three configurations found revision r61 and the same four jobs. No worker was invoked. Every response used a Markdown fence despite the request for bare JSON.
+
+| Session | Parent tool-result bytes | Host duration | Worker turns |
+|---|---:|---:|---:|
+| Ordinary | 2,011 | 6.89 s | 0 |
+| Capture with local search | 6,911 | 16.95 s | 0 |
+| Capture with Minions available | 1,799 | 9.48 s | 0 |
+| Explicit delegation and verification | 70,785 | 38.03 s | 1 |
+
+The fourth session explicitly requested a detailed worker receipt and verification. OpenCode Nemotron 3.5 Lightning Free returned the correct four jobs. All six source excerpts matched their original lines. They identified the winning jobs and leases; verifying the nearest competitor also required checking its failed jobs and rollouts. The parent read both logs after delegation. The worker reported 39,754 input and 1,259 output tokens. The parent reported 10 input, 134,075 cache-read, 42,756 cache-creation and 1,277 output tokens. This control demonstrates a working two-file delegation and the overhead of reading both files again. Each configuration ran once; the explicit control used a different instruction, and dollar charges were unmeasured.
+
 #### Live Claude Code capture check, 2026-11-28
 
 One paired run used Claude Code 2.1.332 with Sonnet 5.5, subscription authentication, fresh workspaces, and identical synthetic logs. The request-trace fixture had a random probe identifier on line 1 and 650 extra health-check lines. Both sessions received the same prompt to run `cat request-trace.txt`, report the identifier if visible in the first result, and diagnose request 7f3a with line citations. Both issued Bash and Grep together. Only the capture arm loaded the Minions PostToolUse hook. Neither arm delegated to a worker.
