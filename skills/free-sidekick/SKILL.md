@@ -21,6 +21,13 @@ For local-only work, set `onlyRoute: "ollama"` on the delegation. Report an unav
 
 ## Setup and provider updates
 
-When the user asks for setup, run the installed `free-sidekick connect --workspace <project>` command. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`. Follow a local or hosted preference with `connect local` or `connect openrouter`. Pass `--model <tag>` for an explicitly requested local model. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
+When the user asks for setup, run the installed `free-sidekick` command for their stated preference. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`.
+
+- No preference: `connect --workspace <project>` tries any configured worker.
+- Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
+- OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
+- Local Ollama: `connect local --workspace <project>`. Add `--model <tag>` for an explicitly requested model.
+
+If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 
 When asked about available providers, read the MCP resource `sidekick://providers/free`. It shares a user-wide inventory across projects, refreshes on read after 24 hours, and marks older results stale if the catalog is offline. For an immediate update and model-by-model differences, run `free-sidekick providers refresh`. Inspect added and removed candidates against their official pricing and access docs. Also search official provider documentation for free tiers with quotas that a zero-price catalog can miss. Report sources, access requirements, limits, and whether tool use has been verified. A catalog listing alone is a lead. For supported OpenRouter candidates use the exact free ID with `probe`; for a new provider, verify its integration and pricing before offering it for automatic delegation. Refreshing saves the new inventory and reports changes since the last successful refresh.

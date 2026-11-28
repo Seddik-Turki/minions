@@ -41,7 +41,9 @@ Check the configured account's daily request count with `node bin/free-sidekick.
 
 To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the direct OpenRouter free key and restart the host. Minions shares one catalog lookup across workers for five minutes. Configured routes stay available during a catalog outage. Confidential tasks skip discovery.
 
-OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
+OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. To set up a project with only these routes, run `node bin/free-sidekick.mjs connect opencode --workspace /path/to/project`. It tries the OpenCode routes in catalog order, skips OpenRouter sign-in and Ollama discovery, and registers the project after the first route returns a verified receipt for the requested model. Add `--model <route-id>`, for example `--model oc-deepseek`, or the OpenCode model ID to test one route. If the CLI is missing or disabled (`SIDEKICK_OPENCODE_CLI=0`), or no route passes, the command stops without registering anything; it does not fall back to account sign-in. Later delegations still use any configured worker. Use plain `connect` for automatic selection, `connect openrouter` for browser sign-in, or `connect local` for Ollama.
+
+On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
 
 ## Finding new free providers
 
