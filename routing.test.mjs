@@ -1227,6 +1227,46 @@ test('log searches preserve overwritten progress frames and expose distant error
   assert.equal(result.answer.match(/ERROR E451 missing map/g)?.length,2);
   assert.ok(result.answer.length<700);
 });
+test('bullet line citations attach excerpts only for exact quotes that match one supplied log',async t=>{
+  // Two 200-row delivery logs. Each has one unique seq/ack mismatch; line 50 is identical in both files.
+  const row=(batch,n,seq=n,ack=n)=>`INFO delivery batch=${batch} seq=${seq} ack=${ack} status=accepted`;
+  const log=(batch,mismatch)=>Array.from({length:200},(_,i)=>{
+    const n=i+1;
+    if(n===50) return row('all',50);
+    return n===mismatch ? row(batch,n,n+536,n+535) : row(batch,n);
+  }).join('\n')+'\n';
+  await writeFile(path.join(root,'west.log'),log('west',177));
+  await writeFile(path.join(root,'east.log'),log('east',88));
+  const westHit=row('west',177,713,712), eastHit=row('east',88,624,623);
+  const answer=[
+    '## Findings',
+    '### west.log',
+    '- **Line 177**: `'+westHit+'`',
+    '### east.log',
+    '- **Line 88**: `'+eastHit+'`',
+    '### Not evidence',
+    '- **Line 50**: `'+row('all',50)+'`',
+    '- **Line 120**: `'+row('west',120,999,120)+'`',
+    '- **Line 900**: `'+row('west',900)+'`'
+  ].join('\n');
+  const worker=await import('./worker.mjs?fixture=bullet-citations');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:answer}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"west.log"}'}}]};
+    return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:5}});
+  });
+  const result=await worker.delegate({task:'Find the row where seq differs from ack in each log',files:['west.log','east.log'],nativeFallback:false});
+  assert.equal(result.status,'completed');
+  const cited=(result.sourceLines??[]).map(({file,line,text})=>[file,line,text]);
+  // Two positives: each full quoted record matches exactly one supplied log at the stated line.
+  assert.deepEqual(cited.filter(([,line])=>line===177),[['west.log',177,westHit]]);
+  assert.deepEqual(cited.filter(([,line])=>line===88),[['east.log',88,eastHit]]);
+  // The same record at the same line in both files is ambiguous; an altered quote and an out-of-range line match nothing.
+  for(const line of [50,120,900]) assert.equal(cited.filter(([,l])=>l===line).length,0,'line '+line);
+  assert.equal(cited.length,2);
+});
 test('key-only routing, cooldown, vision input, large source and compact receipts',async t=>{
   const original=globalThis.fetch;
   t.after(()=>{globalThis.fetch=original;});

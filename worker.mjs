@@ -539,9 +539,21 @@ function citedSourceLines(answer,{items,lineStarts}) {
   }
   const excerpts=[];
   const records=new Map();
-  for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
+  function linesFor(file) {
     if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
-    const lines=records.get(file);
+    return records.get(file);
+  }
+  if(files.length>1 && files.every(isLog)) {
+    // Some workers use file headings and put only the line number and verbatim record in each bullet.
+    const quoted=/^[ \t]*[-*] +(?:\*\*)?line +(\d+)(?:\*\*)?:[ \t]*`([^`\r\n]+)`/gim;
+    for(const match of answer.matchAll(quoted)) {
+      const line=Number(match[1]);
+      const matches=files.filter(file=>linesFor(file)[line-(lineStarts.get(file)??1)]===match[2]);
+      if(matches.length===1) references.push({file:matches[0],line,offset:match.index});
+    }
+  }
+  for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
+    const lines=linesFor(file);
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
