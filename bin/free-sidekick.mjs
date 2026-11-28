@@ -101,6 +101,13 @@ function workspaceFrom(options, missingMessage) {
 const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'FreeSidekick', 'keys');
 const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
 
+// Windows PowerShell 5.1 needs its own modules for DPAPI when launched by PowerShell 7.
+function windowsKeyEnvironment(extra) {
+  const env={...process.env,...extra};
+  for(const name of Object.keys(env)) if(name.toLowerCase()==='psmodulepath') delete env[name];
+  return env;
+}
+
 // Fills missing SIDEKICK_*_FREE_KEY variables from the per-user store. Never prints key values.
 function loadSavedKeys(ids = Object.keys(providers)) {
   const missing = ids.filter(id => !process.env[keyVariable(id)]);
@@ -110,13 +117,22 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     if (!files.length || !existsSync(windowsPowerShell)) return;
     // DPAPI (CurrentUser) files written by ConvertFrom-SecureString; Windows PowerShell 5.1 ships with Windows.
     const script = `$ErrorActionPreference='Stop'; $out=@{}; foreach($pair in $env:SIDEKICK_KEY_FILES.Split('|')){ $id,$file=$pair.Split('>',2);
-      $s=Get-Content -Raw -LiteralPath $file | ConvertTo-SecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);
-      try{ $out[$id]=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
+      try {
+        $s=Get-Content -Raw -LiteralPath $file | ConvertTo-SecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);
+        try { $out[$id]=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+      } catch { $out[$id]=$null }
+    }
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: {...process.env, SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}, encoding: 'utf8', timeout: 20000, windowsHide: true});
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 20000, windowsHide: true});
     if (result.status !== 0) { console.error('free-sidekick: could not decrypt saved keys for this Windows user.'); return; }
-    try { for (const [id, value] of Object.entries(JSON.parse(result.stdout || '{}'))) if (value) process.env[keyVariable(id)] = value; }
+    try {
+      const saved=JSON.parse(result.stdout);
+      for(const [id] of files) {
+        if(saved[id]) process.env[keyVariable(id)]=saved[id];
+        else console.error('free-sidekick: could not decrypt the saved '+id+' key for this Windows user.');
+      }
+    }
     catch { console.error('free-sidekick: saved key store is unreadable.'); }
   } else if (existsSync(posixKeyFile())) {
     try {
@@ -157,6 +173,16 @@ function checkAccount(provider, account) {
   return account;
 }
 
+async function loginOpenRouter(options) {
+  const {authorizeOpenRouter}=await import('./openrouter-auth.mjs');
+  let key;
+  try {
+    key=await authorizeOpenRouter(url=>console.log('Open this link on the same computer within five minutes. Keep this command running while you approve Minions in your browser.\n'+url));
+  } catch (error) { fail(error.message); }
+  await setKey('openrouter',options,key);
+  return key;
+}
+
 async function setKey(id, options = {}, issuedKey) {
   if (!providers[id]) fail(`Unknown provider "${id}". Use one of: ${Object.keys(providers).join(', ')}`);
   const accountEnv = providerById[id].accountEnv;
@@ -179,7 +205,7 @@ async function setKey(id, options = {}, issuedKey) {
     const script = `$ErrorActionPreference='Stop'; $s=${readSecret};
       if(!$s.Length){ throw 'No key entered' }; $t=$env:SIDEKICK_KEY_FILE+'.tmp'; $s | ConvertFrom-SecureString | Set-Content -LiteralPath $t -NoNewline;
       Move-Item -LiteralPath $t -Destination $env:SIDEKICK_KEY_FILE -Force`;
-    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: {...process.env, SIDEKICK_KEY_FILE: file}});
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: windowsKeyEnvironment({SIDEKICK_KEY_FILE: file})});
     if (result.status !== 0) fail('Key was not saved.');
     console.log(`Saved ${providers[id]} key, encrypted for this Windows user.`);
   } else {
@@ -524,7 +550,7 @@ async function install(options) {
   };
   if (scope === 'project') {
     const workspace = workspaceFrom(options);
-    const server = {command: 'node', args: [binPath, 'serve', '--workspace', workspace]};
+    const server = {command: process.execPath, args: [binPath, 'serve', '--workspace', workspace]};
     const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
       written.push(writeClaudeProject(workspace, server), installSkill(path.join(workspace, '.claude', 'skills')));
@@ -539,7 +565,7 @@ async function install(options) {
     }
   } else {
     // User scope: every project. Codex gets a global server; Claude Code uses the plugin.
-    const userServer = {command: 'node', args: [binPath, 'serve']};
+    const userServer = {command: process.execPath, args: [binPath, 'serve']};
     const userCodexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
     const codex = hosts.includes('codex') ? codexPlan(path.join(userCodexHome, 'config.toml'), userServer) : null;
     if(options.fallback) {
@@ -692,19 +718,23 @@ async function doctor(options) {
     let entry;
     try { entry = read(readFileSync(file, 'utf8')); } catch { return {state: 'unknown', note: 'could not be read; not checked'}; }
     if (!entry) return {state: 'absent'};
-    const script = entry.command === 'node' && Array.isArray(entry.args) && entry.args[1] === 'serve' ? entry.args[0] : null;
+    const pinnedNode = typeof entry.command === 'string' && path.isAbsolute(entry.command) &&
+      /^node(?:\.exe)?$/i.test(path.basename(entry.command));
+    const script = (entry.command === 'node' || pinnedNode) && Array.isArray(entry.args) && entry.args[1] === 'serve' ? entry.args[0] : null;
     if (typeof script !== 'string' || !path.isAbsolute(script) || !/[\\/]bin[\\/]free-sidekick\.mjs$/.test(script))
       return {state: 'unknown', note: 'uses a launcher Minions did not write; not checked'};
-    let isFile = false;
-    try { isFile = statSync(script).isFile(); } catch {}
-    return {state: isFile ? 'verified' : 'stale', script};
+    for (const launcher of pinnedNode ? [entry.command, script] : [script]) {
+      try { if (statSync(launcher).isFile()) continue; } catch {}
+      return {state:'stale',script:launcher};
+    }
+    return {state:'verified',script};
   };
   const showRegistration = (what, status, reinstall) => {
     if (status.state === 'verified') line(true, `${what}: launcher found`);
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
-      console.log(`     The checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
+      console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
@@ -874,29 +904,30 @@ else switch (command) {
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     loadEnvFile();loadSettings();
+    const openRouterKeyFromConfig=Boolean(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
     // OpenCode's free routes need no saved provider keys.
     if(!opencode) loadSavedKeys();
+    let openCodeBin;
+    if((opencode || mode==='auto') && process.env.SIDEKICK_OPENCODE_CLI!=='0') {
+      const {findOpenCode}=await import('../cli-worker.mjs');
+      const found=findOpenCode();
+      if(found) openCodeBin=path.resolve(found);
+    }
     let openCodeRoutes=[];
     if(opencode) {
       if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
-      const {findOpenCode}=await import('../cli-worker.mjs');
-      const openCodeBin=findOpenCode();
       if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
       // Before any probe sends it work, the CLI must offer every option the isolated worker relies on.
       const {openCodePreflight}=await import('../cli-worker.mjs');
       const preflight=await openCodePreflight(openCodeBin);
       if(!preflight.ok) fail(preflight.reason+' Nothing was registered.');
-      process.env.SIDEKICK_OPENCODE_BIN=path.resolve(openCodeBin);
       // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
       openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
         .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
       if(!openCodeRoutes.length) fail(options.model?`No OpenCode route matches ${options.model}.`:'No OpenCode routes are configured.');
     }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
-      const {authorizeOpenRouter}=await import('./openrouter-auth.mjs');
-      const key=await authorizeOpenRouter(url=>console.log('Approve Minions in your browser within five minutes.\n'+url));
-      await setKey('openrouter',options,key);
-      process.env.SIDEKICK_OPENROUTER_FREE_KEY=key;
+      process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
     let localModel=usesLocal ? options.model || process.env.SIDEKICK_OLLAMA_MODEL : undefined;
@@ -915,6 +946,7 @@ else switch (command) {
     }
     const env={...process.env};
     if(usesLocal && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
+    if(openCodeBin) env.SIDEKICK_OPENCODE_BIN=openCodeBin;
     let routes=[null];
     if(mode==='local') routes=['ollama'];
     // Each pinned probe clears Ollama and gateway settings itself (prepareEnvironment).
@@ -925,7 +957,12 @@ else switch (command) {
     if(hosted) {
       const {openRouterStatus}=await import('./openrouter-auth.mjs');
       const quota=await openRouterStatus(env.SIDEKICK_OPENROUTER_FREE_KEY);
-      if(quota.state==='invalid_key') fail('OpenRouter rejected the configured key.');
+      if(quota.state==='invalid_key') {
+        const recovery=openRouterKeyFromConfig
+          ? 'Update the OpenRouter key in the launching environment or Minions key file, or remove that override to use browser authorization.'
+          : 'Renew browser authorization with free-sidekick keys login openrouter (from a checkout: node bin/free-sidekick.mjs keys login openrouter).';
+        fail('OpenRouter rejected the configured key. '+recovery+' Then repeat the original connect openrouter command.');
+      }
       if(quota.utcDayRequests) cap=Math.min(cap,Math.floor(quota.utcDayRequests.remaining/2));
       if(!cap) fail('OpenRouter has fewer than two free requests left today. One tool-use probe needs two.');
       const {discoverOpenRouter}=await import('../discovery.mjs');
@@ -963,7 +1000,9 @@ else switch (command) {
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
-      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed Ollama model, use connect local.');
+      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed Ollama model, use connect local.'+
+        '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
+        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);
@@ -976,7 +1015,7 @@ else switch (command) {
       const policy=options.scope==='user'?path.join(os.homedir(),'.free-sidekick','fallback-policy'):path.join(workspace,'.sidekick','fallback-policy');
       const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');
       registeredHosts=await install({...options,fallback});
-      if(opencode) saveSetting('SIDEKICK_OPENCODE_BIN',process.env.SIDEKICK_OPENCODE_BIN);
+      if(receipt.served.provider==='opencode' && openCodeBin) saveSetting('SIDEKICK_OPENCODE_BIN',openCodeBin);
     }
     // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
     const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
@@ -1130,9 +1169,7 @@ else switch (command) {
       break;
     }
     if (options._.join(' ') === 'login openrouter') {
-      const {authorizeOpenRouter} = await import('./openrouter-auth.mjs');
-      const key = await authorizeOpenRouter(url => console.log('Authorize Minions in your browser within five minutes.\n'+url));
-      await setKey('openrouter', options, key);
+      await loginOpenRouter(options);
       break;
     }
     if (options._[0] !== 'set' || !options._[1]) fail(`Usage: free-sidekick keys set ${Object.keys(providers).join('|')}`);
