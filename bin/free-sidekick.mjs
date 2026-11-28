@@ -380,7 +380,16 @@ async function install(options) {
     }
   }
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
-  if(written.length) console.log('\nRestart Claude Code / Codex, then run `free-sidekick doctor` to check providers.');
+  // From a checkout there is no `free-sidekick` command on PATH. No quoting suits every shell, so show the
+  // paths on their own lines and a short command to run from the checkout, instead of one pasted command line.
+  if(written.length) {
+    const lines = ['', 'Restart Claude Code / Codex. To check providers, open a terminal in the Minions checkout and run doctor:',
+      '  checkout: ' + packageRoot];
+    if(scope === 'project') lines.push('  project:  ' + workspaceFrom(options),
+      '  command:  node bin/free-sidekick.mjs doctor --workspace <project>', '(Quote the project path as your shell requires.)');
+    else lines.push('  command:  node bin/free-sidekick.mjs doctor');
+    console.log(lines.join('\n'));
+  }
   return hosts.filter(host=>scope==='project' || host==='codex');
 }
 
