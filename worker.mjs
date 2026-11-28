@@ -185,17 +185,26 @@ export async function catalog(routeList=routes,entries) {
   const openCodeUnusable = routeList.some(isOpenCodeCli) ? await openCodeRefusal() : null;
   return routeList.map(route => {
     const history = entries.filter(e => e.route === route.profile && e.model === route.model);
+    // Capability notes and linked answer reviews: an exact OpenRouter free model may have been used while it was
+    // discovery-only, when its profile was the model ID itself, before it became a curated route. Those records
+    // still describe the same model. Attempts, latency, quotas, cooldowns and blocks stay with the route's own profile.
+    const formerProfile=route.platform==='openrouter' && freeModelId.test(route.model) && route.profile!==route.model ? route.model : route.profile;
+    const turnKey=e=>e.delegationId+'/'+(e.turn??1);
+    // Successful discovery-profile attempts on this exact model. A former-profile review counts only when it names
+    // one of these turns, so an unlinked or mislabelled review never reaches the curated profile's stats.
+    const formerAttempts=formerProfile===route.profile ? [] : entries.filter(e=>!e.kind && !e.error && e.requests>0 &&
+      e.delegationId && e.taskKind && e.platform==='openrouter' && e.route===formerProfile && e.model===route.model);
+    const formerTurns=new Set(formerAttempts.map(turnKey));
+    // Every review for this model in file order, so later revisions still replace earlier ones.
+    const reviewHistory=(formerTurns.size?entries:history).filter(e=>e.kind==='answer_review' && e.model===route.model &&
+      (e.route===route.profile || (e.route===formerProfile && formerTurns.has(turnKey(e)))));
     // Earlier releases recorded successful edit proposals under the input modality.
     // The tool receipt identifies those turns, including later reviews of them.
-    const oldEdits=new Set(history.filter(e=>e.delegationId && !e.kind && e.taskKind!=='edit' && e.tools?.includes('propose_line_edit'))
-      .map(e=>e.delegationId+'/'+(e.turn??1)));
-    for(const event of history) {
-      if(oldEdits.has(event.delegationId+'/'+(event.turn??1))) event.taskKind='edit';
+    const oldEdits=new Set([...history,...formerAttempts].filter(e=>e.delegationId && !e.kind && e.taskKind!=='edit' && e.tools?.includes('propose_line_edit'))
+      .map(turnKey));
+    for(const event of [...history,...reviewHistory]) {
+      if(oldEdits.has(turnKey(event))) event.taskKind='edit';
     }
-    // Capability notes only: an exact OpenRouter free model may have been noted while it was discovery-only,
-    // when its profile was the model ID itself, before it became a curated route. Those notes still describe
-    // the same model. Other history stays with the route's own profile. Notes keep file order: the latest wins.
-    const formerProfile=route.platform==='openrouter' && freeModelId.test(route.model) && route.profile!==route.model ? route.model : route.profile;
     const notes=new Map(entries.filter(e=>e.kind==='capability' && e.model===route.model &&
       (e.route===route.profile || e.route===formerProfile)).map(note=>[note.capability,note]));
     const effectiveCapabilities=route.capabilities.filter(capability=>notes.get(capability)?.supported!==false);
@@ -205,7 +214,7 @@ export async function catalog(routeList=routes,entries) {
       if(rateLimits?.observedAt && (!lastObservedQuota || rateLimits.observedAt>=lastObservedQuota.observedAt)) lastObservedQuota=rateLimits;
     }
     const lastAttempt = attempts.at(-1);
-    const latestReview=history.findLast(e=>e.kind==='answer_review');
+    const latestReview=reviewHistory.at(-1);
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
       e.delegationId===lastAttempt.delegationId && (e.turn??1)===(lastAttempt.turn??1));
     // Old receipts treated FreeLLMAPI's gateway-wide reset estimate as a provider reset.
@@ -253,9 +262,9 @@ export async function catalog(routeList=routes,entries) {
       const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
-      for(const review of history) {
-        if(review.kind!=='answer_review' || review.taskKind!==kind) continue;
-        const key=review.delegationId+'/'+review.turn;
+      for(const review of reviewHistory) {
+        if(review.taskKind!==kind) continue;
+        const key=turnKey(review);
         latestReviews.delete(key);
         latestReviews.set(key,review.verdict);
       }

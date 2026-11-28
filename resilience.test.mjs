@@ -1387,3 +1387,39 @@ test('a Windows npm global install is found through its package executable, neve
   await mkdir(exe);
   assert.equal(findOpenCode(), null);
 });
+
+test('a curated OpenRouter route keeps backed exact-model verdicts and its own operating history', async () => {
+  const worker = await freshWorker('promoted-model-verdicts');
+  const route = worker.routes.find(r => r.id === 'cohere');
+  const model = route.model;
+  const id = '7a69f294-201d-4d7e-b001-a9da377b2162';
+  const attempt = {model, route:model, platform:'openrouter', delegationId:id, turn:1, taskKind:'source',
+    requests:2, elapsedMs:700, tools:['propose_line_edit'], cooldown:Date.now()+60000,
+    rateLimits:{observedAt:new Date().toISOString()}};
+  const review = {model, route:model, kind:'answer_review', delegationId:id, turn:1, taskKind:'source', verdict:'accepted'};
+  const records = [
+    attempt, review,
+    {...attempt, turn:2, tools:['read_file']}, {...review, turn:2, verdict:'incorrect'},
+    {...attempt, turn:3, error:'failed'}, {...review, turn:3},
+    {...attempt, turn:4, platform:'other'}, {...review, turn:4},
+    {...review, turn:5},
+    {...attempt, turn:6, model:'different/model:free'}, {...review, turn:6}
+  ].map((e,i) => ({...e,time:new Date(Date.now()-12000+i).toISOString()}));
+  await writeFile(path.join(root,'promoted-model-verdicts'),records.map(e=>JSON.stringify(e)).join('\n')+'\n');
+  async function current() {
+    return (await worker.catalog()).find(r=>r.id===route.id);
+  }
+  const row = await current();
+  assert.deepEqual([row.performance.edit.reviewed,row.performance.edit.accepted],[1,1]);
+  assert.deepEqual([row.performance.source.reviewed,row.performance.source.accepted],[1,0]);
+  assert.equal(row.performance.source.attempts,0);
+  assert.equal(row.performance.edit.meanSuccessMs,null);
+  assert.equal(row.cooldownUntil,0);
+  assert.equal(row.lastObservedQuota,undefined);
+  assert.equal(row.lastAnswerReview.verdict,'incorrect');
+  await worker.reviewAnswer({delegationId:id,turn:2,verdict:'accepted'});
+  const revised = await current();
+  assert.equal(revised.performance.source.reviewed,1);
+  assert.equal(revised.performance.source.accepted,1);
+  assert.equal(revised.lastAnswerReview.verdict,'accepted');
+});
