@@ -336,6 +336,20 @@ node scripts/Summarize-Benchmark.mjs ordinary.jsonl local.jsonl enabled.jsonl | 
 
 Use localMinusEnabled to compare enabling Minions with local search. An enabled session can solve the task locally. Each arm reports whether the lead called a worker, even when no receipt arrived. A null observation means the transcript could not establish absence. Check outcomes, unmatched calls, and incomplete usage before interpreting worker token totals.
 
+#### Three-arm Claude Code pilot, 2026-11-28
+
+Claude Sonnet 5.5 ran once per arm in fresh workspaces with identical request-trace fixtures padded with 650 health-check lines. The shared prompt asked Claude to run `cat request-trace.txt`, diagnose request 7f3a, and cite supporting lines. Run order was local search, Minions enabled, then ordinary. The enabled session reported the skill loaded and MCP connected.
+
+| Observed per run | Ordinary | Capture + local search | Capture + Minions enabled |
+|---|---:|---:|---:|
+| Parent tool-result text (bytes) | 23,318 | 967 | 971 |
+| Reported input / output tokens | 4 / 93 | 6 / 431 | 6 / 430 |
+| Cache read / creation tokens | 42,780 / 16,418 | 67,945 / 7,821 | 68,649 / 8,182 |
+| Host-reported duration (seconds) | 4.76 | 5.36 | 5.13 |
+| Cited lines | 4, 7, 8, 9 | 8, 9 | 8, 9 |
+
+All three returned the correct cause. The strict scorer rejected the ordinary answer because line 4 records request acceptance and adds no causal evidence. Ordinary called Bash once. Both capture sessions called Bash, Grep, and Read. Neither invoked a worker. Capture reduced visible tool-result text by about 96% on this lookup, while the additional calls increased cache-read and output tokens. One run per configuration with uncontrolled cache state establishes neither dollar savings nor the value of delegation on a cross-log investigation.
+
 #### Live Claude Code capture check, 2026-11-28
 
 One paired run used Claude Code 2.1.332 with Sonnet 5.5, subscription authentication, fresh workspaces, and identical synthetic logs. The request-trace fixture had a random probe identifier on line 1 and 650 extra health-check lines. Both sessions received the same prompt to run `cat request-trace.txt`, report the identifier if visible in the first result, and diagnose request 7f3a with line citations. Both issued Bash and Grep together. Only the capture arm loaded the Minions PostToolUse hook. Neither arm delegated to a worker.
