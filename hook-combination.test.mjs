@@ -3,8 +3,8 @@
 // what the model actually sees (the capture receipt) rather than the raw output it replaced.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {spawn, spawnSync} from 'node:child_process';
+import {mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -232,6 +232,40 @@ test('captures list recovers paired paths from a real capture without reading st
   assert.deepEqual(await list('--limit', '1'), {captures: [latest], truncated: true});
   assert.deepEqual(await list(), {captures: [latest, {id: older, files: ['minions-captures/' + older + '.stdout']}], truncated: false});
   assert.notEqual((await runCli(['captures', 'list', '--workspace', ws, '--limit', '0'])).code, 0);
+});
+
+test('captures raw writes exact stream bytes and leaves stdout empty on errors', async t => {
+  const ws = await tempDir(t, 'minions raw workspace ');
+  const state = await tempDir(t, 'minions raw state ');
+  const stdout = bigOutput('🌱').replaceAll('\n','\r\n') + 'final record';
+  const stderr = 'é\r\n東\n';
+  const {output} = await runHook(bashEvent('raw', ws, stdout, stderr), {
+    MINIONS_CAPTURE_ROOT: ws, FREE_SIDEKICK_REMINDER_STATE_DIR: state
+  });
+  assert.ok(specific(output).updatedToolOutput);
+  const [file] = (await readdir(path.join(ws, 'minions-captures'))).filter(name => name.endsWith('.stdout'));
+  const id = file.slice(0, -'.stdout'.length);
+  const raw = (workspace, capture, stream) => spawnSync(process.execPath, [
+    CLI, 'captures', 'raw', capture, stream, '--workspace', workspace
+  ]);
+  for (const [stream, expected] of [['stdout',stdout], ['stderr',stderr]]) {
+    const result = raw(ws, id, stream);
+    assert.equal(result.status, 0, result.stderr.toString());
+    assert.deepEqual(result.stdout, Buffer.from(expected));
+  }
+  const empty = await tempDir(t, 'minions raw empty ');
+  for (const [workspace, capture, stream] of [[empty,id,'stdout'],[ws,'../'+id,'stdout'],[ws,id,'other']]) {
+    const result = raw(workspace, capture, stream);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout.length, 0);
+    assert.ok(result.stderr.length > 0);
+    assert.ok(!result.stderr.toString().includes(workspace));
+  }
+  assert.deepEqual(await readdir(empty), []);
+  await symlink(path.join(ws, 'minions-captures'), path.join(empty, 'minions-captures'), process.platform==='win32'?'junction':'dir');
+  const linked = raw(empty,id,'stdout');
+  assert.notEqual(linked.status,0);
+  assert.equal(linked.stdout.length,0);
 });
 
 test('hooks claude capture|remind|combined print one command handler with the right tools and arguments', async () => {
