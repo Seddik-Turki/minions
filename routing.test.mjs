@@ -1749,3 +1749,28 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
   assert.equal(after.readyRoutes,before.readyRoutes);
   assert.equal(requests,0);
 });
+
+test('catalog discovery checks all advertised prices across context tiers', async t => {
+  const {advertisedFreeModels} = await import('./discovery.mjs');
+  const base = {input:0, output:0};
+  const tier = {...base, cache_read:0, tier:{type:'context', size:32000}};
+  const costs = {
+    flat:base, tiered:{...base, tiers:[tier]}, legacy:{...base, context_over_200k:base},
+    both:{...base, tiers:[tier], context_over_200k:base},
+    high_context_fee:{...base, tiers:[tier, {...tier,output:0.1}]},
+    legacy_fee:{...base, tiers:[tier], context_over_200k:{...base,reasoning:0.1}},
+    missing_rates:{...base, tiers:[{tier:tier.tier}]},
+    unknown_threshold:{...base, tiers:[{...tier,tier:{type:'context',size:32000,fee:0.1}}]},
+    malformed_size:{...base, tiers:[{...tier,tier:{type:'context',size:'32000'}}]},
+    unknown_cost:{...base, unknown:{input:0,output:0}},
+    string_zero:{...base,tiers:[{...tier,input:'0'}]},
+    misplaced_tiers:{...base,context_over_200k:{...base,tiers:0}},
+    misplaced_descriptor:{...base,tier:0},
+    legacy_null:{...base,context_over_200k:null}
+  };
+  const models = Object.fromEntries(Object.entries(costs).map(([id,cost])=>[id,{id,cost,tool_call:true}]));
+  t.mock.method(globalThis,'fetch',async()=>Response.json({lab:{id:'lab',models}}));
+  const result = await advertisedFreeModels();
+  assert.deepEqual(result.models.map(row=>row.model), ['both','flat','legacy','tiered']);
+  assert.ok(result.models.every(row=>row.access==='unverified'));
+});
