@@ -872,7 +872,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         throw Object.assign(Error('Worker answered after its tool calls failed'),{reason:'tool_calls_failed'});
       }
       if((!visionOnly && !selfContained && !receipt.tools.length) || typeof m?.content!=='string' || !m.content.trim()) throw Error('Worker returned no tool-backed answer');
-      if(/<\s*(?:[｜|]DSML[｜|]|tool_call\b|function_call\b)/i.test(m.content)) {
+      if(/<\s*(?:[｜|]DSML[｜|]|(?:ernie:)?tool_call\b|function_call\b)/i.test(m.content)) {
         // Text-form tool call: ask once for a plain answer from the evidence already gathered.
         if(forceFinal || round===rounds-1) throw Error('Incomplete worker answer');
         forceFinal=true;

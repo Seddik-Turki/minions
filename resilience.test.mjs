@@ -307,6 +307,22 @@ test('the answer round keeps tool definitions with tool_choice none and recovers
   assert.ok(answerRounds.length >= 1);
   assert.ok(answerRounds.every(b => Array.isArray(b.tools) && b.max_tokens > 1000));
 });
+test('repeated ERNIE tool markup cannot complete a delegation', async t => {
+  const worker = await freshWorker('ernie-text-tool-call');
+  let finalRequests = 0;
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (body.tool_choice !== 'none' && body.messages.at(-1).role !== 'tool') return goodReply(body);
+    if (body.tool_choice === 'none') finalRequests++;
+    const content = '<ernie:tool_call>\n<invoke name="search_text"></invoke>\n</ernie:tool_call>';
+    return Response.json({model:body.model, choices:[{message:{role:'assistant', content}, finish_reason:'stop'}]});
+  });
+  const result = await worker.delegate({task:'First error?', files:['build.log'], onlyRoute:'nemotron'});
+  assert.ok(finalRequests >= 1);
+  assert.equal(result.status, 'unavailable');
+  assert.ok(!result.answer);
+});
+
 test('the OpenCode worker runs standalone in a folder with only the authorized inputs and a deny-all config', async t => {
   const fakeDir = path.join(root, 'fake-opencode');
   await mkdir(fakeDir, {recursive: true});
