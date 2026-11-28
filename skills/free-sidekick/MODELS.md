@@ -55,5 +55,5 @@ Only models whose provider is configured appear in the `delegate` tool descripti
 | OVHcloud AI Endpoints (anonymous) | no key (opt in: SIDEKICK_OVH_ANONYMOUS=1) | unknown | No key. Opt-in: on 2026-11-21 OVH allowed one anonymous request per model per year from this IP. |
 | Mistral La Plateforme | free key `SIDEKICK_MISTRAL_FREE_KEY` | **yes** | Free (Experiment) plan: only Codestral had a non-zero rate limit on 2026-11-21; Devstral, Small and Medium returned limit 0. Inputs may be used for training. |
 | Cerebras | trial key `SIDEKICK_CEREBRAS_FREE_KEY` | unknown | Free Trial: $5 of credits expire after 30 days. A verified payment method is required. Access stops at expiry or exhaustion until credits are purchased. Use only with a trial account. |
-| Cohere (trial key) | free key `SIDEKICK_COHERE_FREE_KEY` | unknown | Trial key: 20 requests/min, 1,000 calls/month; trial keys are not for production or commercial use. |
-| OpenCode Zen (via OpenCode CLI) | free key `undefined` | **yes** | Built-in free models in the OpenCode CLI, no key. Runs locked down in a temporary folder. Free models may log or train on inputs. |
+| Cohere (trial key) | trial key `SIDEKICK_COHERE_FREE_KEY` | unknown | Trial key: 20 requests/min, 1,000 calls/month; trial keys are not for production or commercial use. |
+| OpenCode Zen (via OpenCode CLI) | local CLI (no API key) | **yes** | Built-in free models in the OpenCode CLI, no key. Runs locked down in a temporary folder. Free models may log or train on inputs. |

@@ -558,7 +558,7 @@ async function install(options) {
 // Generated from routes.json + providers.json so the parent's guide never drifts from the router.
 function modelsMarkdown() {
   const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
-  const access = p => p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
+  const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
   const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
   const rows = routes.map(r => {
     const p = providerById[r.platform] ?? {label: r.platform};

@@ -136,7 +136,7 @@ To let Claude know when repeated shell or file reads are filling its context, ad
 }
 ```
 
-Five or more qualifying results totaling 40,000 bytes trigger one advisory. The hook then suppresses reminders for 20 qualifying results. A Minions delegation starts a fresh counting window. The hook keeps per-session counts and hashes of recent tool-call IDs under `~/.free-sidekick/reminders`. Set `FREE_SIDEKICK_REMINDER_STATE_DIR` to choose another directory. Removing the settings entry disables the hook. Sending a file to a worker remains a separate agent action under your sharing preferences.
+Five or more qualifying results totaling 40,000 bytes trigger one advisory. With both hooks enabled, this counter measures the original tool results. A captured log can contribute its full size even when Claude receives a short receipt. A reminder can therefore appear after output has already been captured. The hook then suppresses reminders for 20 qualifying results. A Minions delegation starts a fresh counting window. The hook keeps per-session counts and hashes of recent tool-call IDs under `~/.free-sidekick/reminders`. Set `FREE_SIDEKICK_REMINDER_STATE_DIR` to choose another directory. Removing the settings entry disables the hook. Sending a file to a worker remains a separate agent action under your sharing preferences.
 
 ### Optional Claude Code output capture
 
