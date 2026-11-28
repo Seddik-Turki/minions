@@ -62,6 +62,33 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   for(const result of incomplete){assert.equal(result.complete,false);assert.equal(result.totalBytes,null);}
 });
 
+test('Codex item traffic counts recorded command and MCP fields once per turn',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-codex-bytes-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const start={type:'turn.started'},end={type:'turn.completed'};
+  const cmd={id:'shell',type:'command_execution',command:'echo 東',aggregated_output:'é\n',exit_code:0,status:'completed'};
+  const mcp={id:'lookup',type:'mcp_tool_call',server:'test',tool:'find',arguments:{q:'東'},result:{content:[{type:'text',text:'é'}],structured_content:null},status:'completed'};
+  const done=item=>({type:'item.completed',item}),begin=item=>({type:'item.started',item});
+  const records=[start,begin({...cmd,aggregated_output:'',status:'in_progress'}),done(cmd),done(cmd),done(mcp),end,
+    start,done({...mcp,result:null,error:{message:'missing'},status:'failed'}),end,
+    start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
+    start,begin(cmd),end,start,done({id:'web',type:'web_search',query:'q'}),end,
+    start,done(cmd),done({...cmd,aggregated_output:'different'}),end,
+    start,done(cmd),{type:'turn.failed'},start,done(cmd)];
+  const file=join(dir,'trace.jsonl');
+  await writeFile(file,records.map(e=>JSON.stringify(e)).join('\n'));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const [{results}]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'}));
+  const [both,error,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
+  const mcpBytes=Buffer.byteLength(JSON.stringify(mcp.arguments));
+  const args=mcpBytes+Buffer.byteLength(cmd.command);
+  assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,totalBytes:args+5,complete:true});
+  assert.deepEqual(error,{argumentBytes:mcpBytes,resultTextBytes:7,totalBytes:mcpBytes+7,complete:true});
+  assert.equal(structured.resultTextBytes,2);
+  assert.equal(unmeasured[0].argumentBytes,Buffer.byteLength(cmd.command));
+  for(const row of [structured,...unmeasured]){assert.equal(row.complete,false);assert.equal(row.totalBytes,null);}
+});
+
 test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-benchmark-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
