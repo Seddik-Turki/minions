@@ -28,7 +28,7 @@ Run these commands in a terminal opened in a Minions checkout (clone it as shown
 - With the OpenCode CLI installed, `node bin/free-sidekick.mjs connect opencode --workspace "/path/to/your/project"` tests only its built-in free routes and needs no key. It does not limit later delegations to OpenCode.
 - For Ollama, `node bin/free-sidekick.mjs connect local --workspace "/path/to/your/project"`.
 
-`connect` registers the project only with `--workspace`. Without it, `connect` only tests a worker and registers nothing. `install` (below) registers the project without testing a worker. Registration records the checkout's location, so keep the checkout where it is, or run `install` again after moving it. Saved credentials and model settings are reused across projects.
+`connect` registers the project only with `--workspace`. Without it, `connect` only tests a worker and registers nothing. `install` (below) registers the project without testing a worker. Registration records the checkout's location, so keep the checkout where it is, or run `install` again after moving it. When you re-register, leave out `--fallback` to keep the project's saved fallback choice; passing it replaces that choice. Saved credentials and model settings are reused across projects.
 
 ### Claude Code plugin
 

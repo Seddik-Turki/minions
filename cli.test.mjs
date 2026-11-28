@@ -2,7 +2,7 @@ import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -432,6 +432,97 @@ setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
   assert.ok(slow.elapsed < 8000, 'the grace period bounds shutdown: ' + slow.elapsed);
 });
 
+test('Codex reinstall replaces only the managed table and keeps unrelated TOML, including look-alike text', async t => {
+  const {dir: workspace} = await ownedTempDir(t, 'sidekick-codex-toml-');
+  await mkdir(path.join(workspace, '.codex'));
+  const userBefore = [
+    'model = "gpt-5"',
+    'notes = """',
+    '[mcp_servers.free-sidekick]',
+    '# free-sidekick:start',
+    'still inside the string \\"""',
+    '"""',
+    "banner = '''",
+    '[[not.an.array]]',
+    "'''",
+    '',
+    '# Hand-written entry, kept before the table it describes',
+  ];
+  const legacy = [
+    "[mcp_servers.'free-sidekick'] # added by hand",
+    'command = "old-node"',
+    'args = ["old"]',
+    "[mcp_servers.'free-sidekick'.env] # old env",
+    'X = "1"',
+  ];
+  const userAfter = [
+    '',
+    '# Notes about the next server stay with it.',
+    '[mcp_servers."odd]name#x"] # trailing comment',
+    'command = "odd-tool"',
+    '',
+    '[[profiles]]',
+    'name = "a"',
+    '',
+    '[[profiles]]',
+    'name = "b"',
+    '',
+    '[mcp_servers.other] # neighbour',
+    'command = "other-tool"',
+  ];
+  const config = path.join(workspace, '.codex', 'config.toml');
+  await writeFile(config, [...userBefore, ...legacy, ...userAfter, ''].join('\n'));
+  const install = () => execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--host', 'codex'], {env, encoding: 'utf8'});
+  install();
+  const first = await readFile(config, 'utf8');
+  // Everything except the legacy managed table is kept, byte for byte and in order; the managed block follows.
+  const [user, managed] = first.split('# free-sidekick:start (managed by `free-sidekick install`)\n');
+  assert.equal(user, [...userBefore, ...userAfter, '', ''].join('\n'));
+  assert.match(managed, /^\[mcp_servers\.free-sidekick\]\ncommand = "node"\nargs = \[.*"serve", "--workspace"/);
+  assert.doesNotMatch(first, /old-node|X = "1"/);
+  // One real managed header: the other occurrence is inside the multi-line string.
+  assert.equal(first.split('\n').filter(line => line === '[mcp_servers.free-sidekick]').length, 2);
+  assert.equal((first.match(/# free-sidekick:start/g) ?? []).length, 2, 'the marker-like line inside the string is kept');
+  install();
+  assert.equal(await readFile(config, 'utf8'), first, 'a second install changes nothing');
+});
+test('Codex install refuses a dotted or inline free-sidekick definition and writes nothing', async t => {
+  const {dir} = await ownedTempDir(t, 'sidekick-codex-refuse-');
+  const layouts = {
+    'dotted-root': 'model = "gpt-5"\nmcp_servers.free-sidekick.command = "old"\n',
+    'inline': '[mcp_servers]\nfree-sidekick = { command = "old", args = [] }\nother = { command = "x" }\n',
+    'dotted-in-table': '[mcp_servers]\n"free-sidekick".command = "old"\n',
+    'sealed-root': 'model = "gpt-5"\nmcp_servers = { other = { command = "x" } }\n',
+  };
+  for (const [name, text] of Object.entries(layouts)) {
+    const workspace = path.join(dir, name);
+    await mkdir(path.join(workspace, '.codex'), {recursive: true});
+    await writeFile(path.join(workspace, '.codex', 'config.toml'), text);
+    const {spawnSync} = await import('node:child_process');
+    const run = spawnSync(process.execPath, [bin, 'install', '--workspace', workspace], {env, encoding: 'utf8'});
+    assert.equal(run.status, 1, name);
+    assert.match(run.stderr, name === 'sealed-root'
+      ? /assigns mcp_servers as a single value on line 2.*left the file unchanged\. Expand it into tables.*run install again/s
+      : /defines mcp_servers\.free-sidekick on line \d+ with dotted keys or an inline table.*run install again/s, name);
+    assert.equal(await readFile(path.join(workspace, '.codex', 'config.toml'), 'utf8'), text, name + ': config unchanged');
+    for (const file of ['.mcp.json', 'CLAUDE.md', 'AGENTS.md']) assert.equal(existsSync(path.join(workspace, file)), false, `${name}: no ${file}`);
+  }
+});
+test('Codex install keeps dotted unrelated servers, nested array values and Windows line endings', async t => {
+  const {dir: workspace} = await ownedTempDir(t, 'sidekick-codex-layouts-');
+  await mkdir(path.join(workspace, '.codex'));
+  const user = ['mcp_servers.other.command = "x"', 'matrix = [', '  [1],', '  [2]', ']', '', '[profiles.a]', 'mcp_servers.free-sidekick = 1', ''];
+  const managed = ['[mcp_servers.free-sidekick]', 'command = "old"', '[[mcp_servers.free-sidekick.extra]]', 'name = "old extra"'];
+  const config = path.join(workspace, '.codex', 'config.toml');
+  await writeFile(config, [...user, ...managed, ''].join('\r\n'));
+  execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--host', 'codex'], {env});
+  const text = await readFile(config, 'utf8');
+  assert.equal(text.replace(/\r\n/g, '').includes('\n'), false, 'Windows line endings kept');
+  const [kept, block] = text.split('# free-sidekick:start (managed by `free-sidekick install`)\r\n');
+  assert.equal(kept, [...user.slice(0, -1), '', ''].join('\r\n'), 'dotted keys, nested arrays and the unrelated [profiles.a] key kept');
+  assert.doesNotMatch(text, /old extra|command = "old"/, 'the managed array of tables was replaced too');
+  assert.match(block, /^\[mcp_servers\.free-sidekick\]\r\ncommand = "node"\r\n/);
+});
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async t => {
   const {dir: workspace} = await ownedTempDir(t, 'sidekick-install-');
   await mkdir(path.join(workspace, '.codex'));
