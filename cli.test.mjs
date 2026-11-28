@@ -1162,6 +1162,9 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   // Offline with no saved snapshot: curated facts still answer, the catalog is marked unknown, nothing is fetched.
   const offline=inspect('groq','--offline');
   assert.equal(offline.status,'supported');
+  const trial=inspect('cerebras','--offline');
+  assert.equal(trial.curated.access,'free_trial_key');
+  assert.match(trial.curated.freeTier,/30 days/);
   assert.deepEqual([offline.catalog.available,offline.verification.catalogListing],[false,'unknown']);
   assert.match(offline.researchNeeded.join(' '),/providers refresh/);
   assert.equal(inspect('--offline','nosuch').status,'unknown','--offline before the ID');

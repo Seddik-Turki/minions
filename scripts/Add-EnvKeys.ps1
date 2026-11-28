@@ -7,6 +7,10 @@ $envFile = Join-Path (Split-Path $PSScriptRoot) '.env'
 $lines = if (Test-Path -LiteralPath $envFile) { [IO.File]::ReadAllLines($envFile) } else { @() }
 $changed = @()
 foreach ($name in $Names) {
+    if ($name -in @('CEREBRAS_API_KEY', 'SIDEKICK_CEREBRAS_FREE_KEY')) {
+        $catalog = Get-Content -Raw -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'providers.json') | ConvertFrom-Json
+        Write-Host (($catalog | Where-Object id -eq 'cerebras').freeTier)
+    }
     $secure = Read-Host "Paste $name (input hidden, Enter to skip)" -AsSecureString
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr).Trim() }
