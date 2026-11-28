@@ -17,7 +17,7 @@ After checking the evidence, record the verdict with `review_answer` when availa
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
 
-For local-only work, set `onlyRoute: "ollama"` on the delegation. Report an unavailable local worker to the user. Use `prefer` when the user permits another provider to take over.
+When the user names a model, provider or keyless route, set `onlyRoute` to that route ID from the model list, for example `oc-nemotron` for keyless OpenCode or `ollama` for local-only work. If that worker is unavailable, report it to the user rather than switching routes. Use `prefer` only when the user permits another provider to take over.
 
 ## Setup and provider updates
 

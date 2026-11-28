@@ -11,7 +11,7 @@ Read this only when you need a detail the short skill does not cover.
 
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
-- `prefer: "<id>"` tries a route first; `onlyRoute` (full tool set) restricts to it and disables native fallback.
+- `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
 - For an answer that matters, start two background workers on different models, or repeat with `excludeModels` set to the first `served.model`.
 - `confidential: true` limits the work to providers documented not to train on free-tier inputs (fewer models).
 - MODELS.md lists every model's strengths, limits and provider policies.
