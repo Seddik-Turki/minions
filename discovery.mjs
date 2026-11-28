@@ -33,7 +33,8 @@ export async function discoverOpenRouter(onlyModel,signal) {
       if(!Array.isArray(detail?.endpoints)) throw Error('Expected endpoint list');
       const endpoints=detail.endpoints.filter(e=>e.supported_parameters?.includes('tools') && freeInference(e.pricing));
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
-        inputModalities:model.architecture?.input_modalities??[],contextLength:model.context_length??null,
+        // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
+        inputModalities:modalityList(model.architecture?.input_modalities),contextLength:model.context_length??null,
         providers:endpoints.map(e=>e.provider_name),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
