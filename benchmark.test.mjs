@@ -256,6 +256,47 @@ test('paired capture scoring includes lookup failures and raw replay in parent t
   assert.equal(uncertain.baselineMinusCapture.toolResultTextBytes, null);
 });
 
+test('three-arm capture comparison reports pairwise deltas, joint quality and observed worker calls', async () => {
+  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const passing = JSON.stringify({cause:'auth_upstream_timeout', lines:[8]});
+  const turn = ({resultTextBytes, totalBytes, inputTokens, calls, answer = passing}) => ({
+    status:'success', answer, inputTokens, outputTokens:5, cacheReadTokens:7, cacheCreationTokens:2,
+    parentToolTraffic:{complete:true, argumentBytes:totalBytes - resultTextBytes, resultTextBytes, totalBytes},
+    ...(calls === undefined ? {} : {calls})
+  });
+  const arm = options => ({results:[turn(options)]});
+  const ordinary = arm({resultTextBytes:1000, totalBytes:1100, inputTokens:50, calls:[{tool:'Bash'}]});
+  const local = arm({resultTextBytes:100, totalBytes:150, inputTokens:40, calls:[{tool:'Bash'}, {tool:'Grep'}]});
+  // An observed delegate call counts even when no worker receipt was attached to it.
+  const delegated = {tool:'mcp__free-sidekick__delegate'};
+  const enabled = arm({resultTextBytes:30, totalBytes:60, inputTokens:null, calls:[{tool:'Bash'}, delegated]});
+
+  const result = compareCapture([ordinary, local, enabled]);
+  assert.deepEqual([result.ordinaryMinusLocal.toolResultTextBytes, result.localMinusEnabled.toolResultTextBytes,
+    result.ordinaryMinusEnabled.toolResultTextBytes], [900, 70, 970]);
+  assert.deepEqual([result.ordinaryMinusLocal.toolTrafficBytes, result.localMinusEnabled.toolTrafficBytes,
+    result.ordinaryMinusEnabled.toolTrafficBytes], [950, 90, 1040]);
+  // A missing metric in any arm stays null in every delta that uses it, never zero.
+  assert.equal(result.ordinaryMinusLocal.reportedInputTokens, 10);
+  assert.equal(result.localMinusEnabled.reportedInputTokens, null);
+  assert.equal(result.ordinaryMinusEnabled.reportedInputTokens, null);
+  assert.equal(result.ordinaryMinusEnabled.reportedOutputTokens, 0);
+  assert.equal(result.allPassed, true);
+  assert.equal(result.enabled.workerCallObserved, true);
+
+  // Calls recorded and empty: no worker call was observed.
+  const noCalls = arm({resultTextBytes:30, totalBytes:60, inputTokens:30, calls:[]});
+  assert.equal(compareCapture([ordinary, local, noCalls]).enabled.workerCallObserved, false);
+  // Calls not recorded: unknown, not false.
+  const unrecorded = arm({resultTextBytes:30, totalBytes:60, inputTokens:30});
+  assert.equal(compareCapture([ordinary, local, unrecorded]).enabled.workerCallObserved, null);
+
+  // One failing arm makes the joint verdict false.
+  const wrong = arm({resultTextBytes:30, totalBytes:60, inputTokens:30, calls:[delegated],
+    answer:JSON.stringify({cause:'auth_upstream_timeout', lines:[5]})});
+  assert.equal(compareCapture([ordinary, local, wrong]).allPassed, false);
+});
+
 test('Codex paired usage counts uncached input per turn and preserves missing usage', async () => {
   const {compareCapture} = await import('./bench/compare-capture.mjs');
   const turn = (inputTokens, cacheReadTokens) => ({
