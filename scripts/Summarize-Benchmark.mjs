@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -82,10 +83,61 @@ function attachReceipts(call,content,id) {
   }
 }
 
+// Parent tool traffic for one Claude turn: UTF-8 bytes of JSON.stringify(tool_use.input) plus UTF-8 bytes of the
+// text in each matching tool_result (string content or text blocks, errors included), paired by tool_use ID.
+// Child (subagent) events are ignored. A replayed block with the same ID and the same bytes counts once. Only byte
+// counts and digests are kept, never the payloads. Anything that prevents an exact pairing marks the turn
+// incomplete: a missing or conflicting ID, a missing input or result, non-text result content, or an unmatched half.
+const digest=text=>createHash('sha256').update(text).digest('base64');
+const utf8Bytes=text=>Buffer.byteLength(text,'utf8');
+function newTraffic() {return {uses:new Map(),results:new Map(),incomplete:false};}
+function recordToolUse(traffic,block) {
+  if(typeof block.id!=='string' || !block.id) {traffic.incomplete=true;return;}
+  let bytes=null,hash=null;
+  if(!block.input || typeof block.input!=='object' || Array.isArray(block.input)) traffic.incomplete=true;
+  else {const text=JSON.stringify(block.input);bytes=utf8Bytes(text);hash=digest(text);}
+  const seen=traffic.uses.get(block.id);
+  if(!seen) traffic.uses.set(block.id,{bytes,hash,name:block.name});
+  else if(seen.hash!==hash || seen.name!==block.name) traffic.incomplete=true; // conflicting invocation
+}
+function recordToolResult(traffic,block) {
+  if(typeof block.tool_use_id!=='string' || !block.tool_use_id) {traffic.incomplete=true;return;}
+  const content=block.content;
+  let text=null;
+  if(typeof content==='string') text=content;
+  else if(Array.isArray(content)) {
+    text='';
+    for(const part of content) {
+      if(part?.type==='text' && typeof part.text==='string') text+=part.text;
+      else traffic.incomplete=true; // images, references and other non-text parts are not counted
+    }
+  } else traffic.incomplete=true; // no result content
+  const bytes=text===null?null:utf8Bytes(text);
+  const hash=text===null?null:digest(JSON.stringify([Boolean(block.is_error),Array.isArray(content),content]));
+  const seen=traffic.results.get(block.tool_use_id);
+  if(!seen) traffic.results.set(block.tool_use_id,{bytes,hash});
+  else if(seen.hash!==hash) traffic.incomplete=true; // the same ID with a different result
+}
+function trafficReport(traffic,partial) {
+  let incomplete=traffic.incomplete || partial;
+  let argumentBytes=0,resultTextBytes=0;
+  for(const [id,use] of traffic.uses) {
+    if(!traffic.results.has(id)) incomplete=true;
+    if(use.bytes===null) incomplete=true; else argumentBytes+=use.bytes;
+  }
+  for(const [id,result] of traffic.results) {
+    if(!traffic.uses.has(id)) incomplete=true;
+    if(result.bytes===null) incomplete=true; else resultTextBytes+=result.bytes;
+  }
+  const complete=!incomplete;
+  return {argumentBytes,resultTextBytes,totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
+}
+
 async function summarize(file,allowPartial,historyPath) {
   const results=[];
   const pendingWorkers=new Map();
   let calls=[];
+  let traffic=newTraffic();
   let codex=false,turnOpen=false,lastMessage=null;
   let line=0;
   const stream=createReadStream(file,{encoding:'utf8'});
@@ -128,7 +180,8 @@ async function summarize(file,allowPartial,historyPath) {
       if(event.type==='assistant' && Array.isArray(event.message?.content)) {
         turnOpen=true;
         for(const block of event.message.content) {
-          if(block.type!=='tool_use') continue;
+          if(block?.type!=='tool_use') continue;
+          if(!event.parent_tool_use_id) recordToolUse(traffic,block);
           const call={tool:block.name,insideChild:Boolean(event.parent_tool_use_id)};
           calls.push(call);
           if(/^mcp__free-sidekick__(delegate|spawn|wait|wait_many|follow_up|cancel)$/.test(block.name)) pendingWorkers.set(block.id,call);
@@ -136,7 +189,11 @@ async function summarize(file,allowPartial,historyPath) {
       }
       if(event.type==='user' && Array.isArray(event.message?.content)) {
         for(const block of event.message.content) {
-          if(block.type!=='tool_result' || !pendingWorkers.has(block.tool_use_id)) continue;
+          if(block?.type==='tool_result' && !event.parent_tool_use_id) {
+            turnOpen=true;
+            recordToolResult(traffic,block);
+          }
+          if(block?.type!=='tool_result' || !pendingWorkers.has(block.tool_use_id)) continue;
           const call=pendingWorkers.get(block.tool_use_id);
           pendingWorkers.delete(block.tool_use_id);
           if(block.is_error) {call.workerError=true;continue;}
@@ -147,13 +204,16 @@ async function summarize(file,allowPartial,historyPath) {
       const usage=event.usage??{};
       results.push({status:event.subtype,answer:event.result??null,durationMs:event.duration_ms??null,
         inputTokens:usage.input_tokens??null,outputTokens:usage.output_tokens??null,
-        cacheReadTokens:usage.cache_read_input_tokens??null,cacheCreationTokens:usage.cache_creation_input_tokens??null,calls});
+        cacheReadTokens:usage.cache_read_input_tokens??null,cacheCreationTokens:usage.cache_creation_input_tokens??null,calls,
+        parentToolTraffic:trafficReport(traffic,false)});
       calls=[];
+      traffic=newTraffic();
       turnOpen=false;
     }
     if(allowPartial && (calls.length || turnOpen)) {
+      // Codex turns carry no parentToolTraffic; a partial Claude turn is always incomplete.
       results.push({status:'incomplete',answer:null,durationMs:null,inputTokens:null,outputTokens:null,
-        cacheReadTokens:null,cacheCreationTokens:null,calls});
+        cacheReadTokens:null,cacheCreationTokens:null,calls,...(codex?{}:{parentToolTraffic:trafficReport(traffic,true)})});
     } else if(!results.length || calls.length || turnOpen) throw Error('Missing result event after the last recorded work');
     return {run:join(basename(dirname(file)),basename(file)),results,workerUsage:await workerUsage(results,historyPath)};
   } catch(error) {

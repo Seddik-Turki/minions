@@ -31,6 +31,37 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
   assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
 });
 
+test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-parent-bytes-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const call=(id,input)=>({type:'assistant',message:{content:[{type:'tool_use',id,name:'Read',input}]}});
+  const reply=(id,content)=>({type:'user',message:{content:[{type:'tool_result',tool_use_id:id,content}]}});
+  const end={type:'result',subtype:'success'};
+  const input={file:'private-🌱.log'};
+  const first=call('a',input);
+  const returned=reply('a',[{type:'text',text:'é'},{type:'text',text:'東'}]);
+  const trace=[first,returned,first,returned,
+    {...call('child',{x:42}),parent_tool_use_id:'parent'},
+    {...reply('child','child output'),parent_tool_use_id:'parent'},end,
+    end,call('b',{}),reply('b',[{type:'image',source:{data:'fake'}}]),end,
+    call('c',{}),end,reply('orphan','x'),end,
+    call('d',{x:'a'}),call('d',{x:'b'}),reply('d','ok'),end,
+    call('e',{}),reply('e','a'),reply('e','b'),end,
+    call('partial',{}),reply('partial','ok')];
+  const file=join(dir,'trace.jsonl');
+  await writeFile(file,trace.map(e=>JSON.stringify(e)).join('\n'));
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const output=execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'});
+  assert.ok(!output.includes(input.file));
+  const [{results}]=JSON.parse(output);
+  const [measured,empty,...incomplete]=results.map(r=>r.parentToolTraffic);
+  const argumentBytes=Buffer.byteLength(JSON.stringify(input));
+  assert.deepEqual(measured,{argumentBytes,resultTextBytes:5,totalBytes:argumentBytes+5,complete:true});
+  assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,totalBytes:0,complete:true});
+  assert.equal(incomplete.length,6);
+  for(const result of incomplete){assert.equal(result.complete,false);assert.equal(result.totalBytes,null);}
+});
+
 test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-benchmark-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
