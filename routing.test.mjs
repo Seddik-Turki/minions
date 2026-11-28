@@ -45,6 +45,11 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.deepEqual(result.attempts[0].tools,['read_file']);
   assert.equal((await worker.reviewAnswer({delegationId:result.delegationId,turn:1,verdict:'accepted'})).model,model);
   assert.ok(!(await worker.catalog()).some(r=>r.model===model));
+  const recalled=(await worker.capabilityReport({view:'summary'})).discoveredModelHistory;
+  assert.equal(recalled.total,1);
+  assert.equal(recalled.models[0].model,model);
+  assert.equal(recalled.models[0].performance.terminal.accepted,1);
+  assert.equal(recalled.models[0].lastAnswerReview.verdict,'accepted');
   const note={model,capability:'tools',source:'https://openrouter.ai/api/v1/models/'+model+'/endpoints'};
   await worker.remember({...note,supported:false});
   assert.deepEqual((await worker.delegate(args)).missingCapabilities,['tools']);
@@ -1710,4 +1715,37 @@ test('bounded delegate returns early completions and propagates early failures',
   });
   assert.equal((await jobs.delegate({task:'quick',timeoutMs:60000})).answer,'quick');
   await assert.rejects(jobs.delegate({task:'fail',timeoutMs:60000}),/fixture failed/);
+});
+
+test('offline discovery history keeps the latest 20 exact models outside the ready roster', async t => {
+  const previous = process.env.SIDEKICK_MEMORY;
+  const file = path.join(root, 'discovered-summary-history');
+  process.env.SIDEKICK_MEMORY = file;
+  t.after(() => { process.env.SIDEKICK_MEMORY = previous; });
+  const worker = await import('./worker.mjs?fixture=discovered-summary-history');
+  const before = await worker.capabilityReport({view:'summary'});
+  assert.equal(before.discoveredModelHistory, undefined);
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', () => { requests++; throw Error('unexpected network request'); });
+  const events = Array.from({length:22}, (_, i) => {
+    const model = 'lab/' + i + ':free';
+    return {time:new Date(1000 * i).toISOString(), route:model, model, platform:'openrouter',
+      taskKind:'source', requests:1, elapsedMs:5, delegationId:'task-' + i, turn:1};
+  });
+  const latest = {...events[0], time:new Date(99999).toISOString(), delegationId:'second'};
+  const curated = worker.routes.find(route => route.platform === 'openrouter');
+  const foreign = {...latest, model:'lab/foreign:free', route:'lab/foreign:free', platform:'other'};
+  await writeFile(file, [...events, latest, foreign, {...latest, model:curated.model, route:curated.model}]
+    .map(event => JSON.stringify(event)).join('\n'));
+  const after = await worker.capabilityReport({view:'summary'});
+  const {total, models} = after.discoveredModelHistory;
+  assert.equal(total,22);
+  assert.equal(models.length,20);
+  assert.deepEqual(models.slice(0,2).map(row=>row.model),['lab/0:free','lab/21:free']);
+  assert.equal(models[0].performance.source.attempts,2);
+  assert.equal(models[1].performance.source.attempts,1);
+  assert.equal(models[0].status,undefined);
+  assert.equal(after.enabledRoutes,before.enabledRoutes);
+  assert.equal(after.readyRoutes,before.readyRoutes);
+  assert.equal(requests,0);
 });
