@@ -637,11 +637,15 @@ async function doctor(options) {
     else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   }
   if (ollamaSetupError) line(false, 'Local Ollama worker: ' + ollamaSetupError);
-  line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try`);
+  line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)`);
   for (const {provider, models} of report.providers) for (const m of models) {
     // A blocked route says why and how to lift it; it has no retry time.
     const blocked = m.blockedUntilReset ? `  (OpenCode reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
-    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}`);
+    const last = m.lastResult;
+    const history = last
+      ? `last run ${last.status}${last.at ? ' at ' + last.at : ''}${last.reason ? ' (' + last.reason + ')' : ''}`
+      : 'no recorded run';
+    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}  ${history}`);
   }
   // Each registration is read structurally (never by substring, never run) and classified:
   //   absent:   no file, or no free-sidekick entry in it;

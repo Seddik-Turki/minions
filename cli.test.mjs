@@ -1718,6 +1718,24 @@ test('doctor shows a paid-usage OpenCode block as not ready, with its reason and
     assert.match(rowOf(reset,'oc-nemotron'),/blocked_until_reset/);
     assert.match(reset,/ ok OpenCode CLI found: keyless free models/);
 
+    // Route rows report the last recorded run from local history; the summary names the provider count.
+    await save([]);
+    const fresh=doctor();
+    for(const id of ['oc-deepseek','oc-nemotron']) assert.match(rowOf(fresh,id),/ready_to_try.*no recorded run/,id);
+    assert.match(fresh,/ ok 2 free model route\(s\) enabled, 2 ready to try across 1 configured provider\(s\)/);
+    const attempt=(id,time,extra)=>({time,route:route(id).profile,model:route(id).model,platform:'opencode',
+      taskKind:'terminal',delegationId:'history-'+id,turn:1,...extra});
+    await save([
+      attempt('oc-deepseek','2026-11-03T09:00:00.000Z',{requests:1,elapsedMs:1200,tools:['read_file']}),
+      attempt('oc-nemotron','2026-11-03T09:05:00.000Z',{requests:1,elapsedMs:900,error:'Synthetic worker failure',reason:'worker_error'})
+    ]);
+    const history=doctor();
+    assert.match(rowOf(history,'oc-deepseek'),/ready_to_try.*last run completed at 2026-11-03T09:00:00\.000Z/);
+    // A past failure without a cooldown is reported beside, not instead of, ready_to_try.
+    assert.match(rowOf(history,'oc-nemotron'),/ready_to_try.*last run failed at 2026-11-03T09:05:00\.000Z \(worker_error\)/);
+    assert.doesNotMatch(rowOf(history,'oc-nemotron'),/Synthetic worker failure/,'no raw error text');
+    assert.match(history,/ ok 2 free model route\(s\) enabled, 2 ready to try across 1 configured provider\(s\)/);
+
     const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
     assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
   } finally {await rm(home,{recursive:true,force:true});}
