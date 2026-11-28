@@ -11,7 +11,9 @@ description: Zero-cost subagents. Use instead of a native subagent (Agent, Explo
 
 **Do it yourself** when the relevant text is short or already in your context, or the step needs shell, edits or browsing (workers cannot run commands or change files). Never send secrets; set `confidential: true` for private code.
 
-**Always verify**: free models are sometimes wrong. Check the cited lines (`sourceLines` for logs) before acting, then call `review_answer`.
+If a known error string or stage name narrows a large log to a few lines, try a targeted native search first. Delegate when interpreting the relevant material would otherwise bring substantial output into the parent session. Group related questions about the same file into one delegation. For local source and log findings, compare each claim with the matching file, line number and text in the receipt's `sourceLines`. Minions copies those excerpts from the supplied input. When they establish a finding, cite them directly. For a missing, truncated or ambiguous excerpt, read the smallest passage that resolves the question. Claims about the absence of other errors may need a broader search.
+
+After checking the evidence, record the verdict with `review_answer` when available. If review is unavailable, deliver the verified finding. For parallel work, `wait_many` waits up to 50 seconds by default. Pass only unfinished worker IDs on the next wait.
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
 
@@ -19,6 +21,13 @@ For local-only work, set `onlyRoute: "ollama"` on the delegation. Report an unav
 
 ## Setup and provider updates
 
-When the user asks for setup, run the installed `free-sidekick connect --workspace <project>` command. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`. Follow a local or hosted preference with `connect local` or `connect openrouter`. Pass `--model <tag>` for an explicitly requested local model. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
+When the user asks for setup, run the installed `free-sidekick` command for their stated preference. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`.
+
+- No preference: `connect --workspace <project>` tries any configured worker.
+- Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
+- OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
+- Local Ollama: `connect local --workspace <project>`. Add `--model <tag>` for an explicitly requested model.
+
+If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 
 When asked about available providers, read the MCP resource `sidekick://providers/free`. It shares a user-wide inventory across projects, refreshes on read after 24 hours, and marks older results stale if the catalog is offline. For an immediate update and model-by-model differences, run `free-sidekick providers refresh`. Inspect added and removed candidates against their official pricing and access docs. Also search official provider documentation for free tiers with quotas that a zero-price catalog can miss. Report sources, access requirements, limits, and whether tool use has been verified. A catalog listing alone is a lead. For supported OpenRouter candidates use the exact free ID with `probe`; for a new provider, verify its integration and pricing before offering it for automatic delegation. Refreshing saves the new inventory and reports changes since the last successful refresh.

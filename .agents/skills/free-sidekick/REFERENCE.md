@@ -7,7 +7,7 @@ Read this only when you need a detail the short skill does not cover.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
 - `images`: up to three PNG/JPEG paths; a vision model is chosen automatically.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
-- `requestKey`: unique per assignment; repeating the same arguments with the same key after a lost response returns the original work.
+- `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
@@ -21,8 +21,8 @@ Read this only when you need a detail the short skill does not cover.
 - `follow_up` with `delegationId`, `afterTurn` (the returned turn) and a new `task` reuses the same inputs; the worker sees its previous answer.
 
 ## Receipts and status
-- Results are compact by default (answer, served model, attempt count). `wait_many` with `compact: false` returns the full receipt, including `attempts`, at no cost.
-- `sourceLines` quote the cited log records; check quotes and timestamps against them.
+- Results are compact by default (answer, served model, attempt count). Set `compact: false` on `delegate` or `wait_many` for the full receipt. For HTTP workers, `httpAttempts` counts chat requests attempted, including failed rounds. The existing `requests` count tracks model responses accepted for usage accounting. CLI workers and older receipts can omit `httpAttempts`. Use provider-reported limits to check remaining quota.
+- `sourceLines` quote cited lines from the supplied logs, local source files and public documents. For GitHub line-range inputs, line numbers refer to the original document. Compare each claim with the quoted text.
 - `review_answer` with `accepted`/`incorrect` after you verified an answer improves future routing.
 - With `SIDEKICK_TOOLS=full`: `capabilities` (models, cooldowns, history), `session_usage` (worker tokens, quota headers), `cancel`, `list_workspace`, `discover_openrouter`, `remember_capability`.
 
