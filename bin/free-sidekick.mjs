@@ -223,12 +223,25 @@ function historyPath(workspace) {
   return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 }
 
-async function prepareEnvironment(options) {
+// True when ROUTE is a catalog OpenCode CLI route (e.g. oc-deepseek).
+function isOpenCodeCliRoute(route) {
+  if (typeof route !== 'string') return false;
+  return JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'))
+    .some(r => r.id === route && r.platform === 'opencode' && r.transport === 'cli');
+}
+
+async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
   const workspace = workspaceFrom(options);
   process.env.SIDEKICK_ROOT = workspace;
   process.env.SIDEKICK_MEMORY = historyPath(workspace);
   loadEnvFile();
   loadSettings();
+  if (openCodeOnly) {
+    // A pinned OpenCode CLI probe uses neither Ollama nor the gateway. Clear both after
+    // settings load so the worker module and gateway discovery make no network calls.
+    process.env.SIDEKICK_OLLAMA_MODEL = '';
+    delete process.env.FREELLMAPI_URL;
+  }
   const preference = antigravityPreference(workspace);
   if (existsSync(preference)) {
     process.env.SIDEKICK_ANTIGRAVITY_FREE = readFileSync(preference, 'utf8').trim() === '1' ? '1' : '0';
@@ -449,13 +462,14 @@ const helpText = `free-sidekick: zero-cost subagents for Claude Code and Codex.
 
 First run:
   free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
+  free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
   free-sidekick connect local --workspace DIR        Installed Ollama with a tool-capable model
 
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
@@ -487,17 +501,33 @@ else switch (command) {
   case 'connect': {
     installOptions(options);
     const mode=options._[0]??'auto';
-    if (!['auto','local','openrouter'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter] [--model TAG] [--workspace DIR]');
+    if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
-    loadEnvFile();loadSettings();loadSavedKeys();
+    const opencode=mode==='opencode';
+    loadEnvFile();loadSettings();
+    // OpenCode's free routes need no saved provider keys.
+    if(!opencode) loadSavedKeys();
+    let openCodeRoutes=[];
+    if(opencode) {
+      if(process.env.SIDEKICK_OPENCODE_CLI==='0') fail('The OpenCode worker is disabled (SIDEKICK_OPENCODE_CLI=0). Remove that setting, then rerun connect opencode.');
+      const {findOpenCode}=await import('../cli-worker.mjs');
+      const openCodeBin=findOpenCode();
+      if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
+      process.env.SIDEKICK_OPENCODE_BIN=openCodeBin;
+      // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
+      openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
+        .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
+      if(!openCodeRoutes.length) fail(options.model?`No OpenCode route matches ${options.model}.`:'No OpenCode routes are configured.');
+    }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
       const {authorizeOpenRouter}=await import('./openrouter-auth.mjs');
       const key=await authorizeOpenRouter(url=>console.log('Approve Minions in your browser within five minutes.\n'+url));
       await setKey('openrouter',options,key);
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=key;
     }
-    let localModel=options.model || process.env.SIDEKICK_OLLAMA_MODEL;
-    if(mode!=='openrouter' && !localModel) {
+    const usesLocal=mode==='auto' || mode==='local';
+    let localModel=usesLocal ? options.model || process.env.SIDEKICK_OLLAMA_MODEL : undefined;
+    if(usesLocal && !localModel) {
       const {ollamaBase,inspectLocalModel,readOllamaInventory}=await import('../ollama.mjs');
       const res=await fetch(ollamaBase+'/api/tags',{redirect:'error',signal:AbortSignal.timeout(5000)}).catch(()=>null);
       if(!res?.ok && mode==='local') fail('Start Ollama and install a tool-capable model, then rerun connect local.');
@@ -511,9 +541,11 @@ else switch (command) {
       if(!localModel && mode==='local') fail('No installed tool-capable model found. Install one with Ollama, then rerun connect local.');
     }
     const env={...process.env};
-    if(mode!=='openrouter' && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
+    if(usesLocal && localModel) env.SIDEKICK_OLLAMA_MODEL=localModel;
     let routes=[null];
     if(mode==='local') routes=['ollama'];
+    // Each pinned probe clears Ollama and gateway settings itself (prepareEnvironment).
+    if(opencode) routes=openCodeRoutes.map(r=>r.id);
     const hosted=mode==='openrouter';
     const deadline=Date.now()+90000;
     let cap=3;
@@ -540,10 +572,17 @@ else switch (command) {
         {env,encoding:'utf8',windowsHide:true,timeout,maxBuffer:4*1024*1024});
       let result;
       try {result=JSON.parse(run.stdout?.trim().split(/\r?\n/).at(-1));} catch {}
-      if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider &&
-        (!hosted || (result.served.model===route && result.served.provider==='openrouter'))) {receipt=result;break;}
-      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
+      const expected=opencode?openCodeRoutes.find(r=>r.id===route):null;
+      const servedMatches=!result?.served ? false
+        : hosted ? result.served.model===route && result.served.provider==='openrouter'
+        : opencode ? result.served.model===expected.model && result.served.provider==='opencode'
+        : true;
+      if(run.status===0 && result?.verified===true && result.served?.model && result.served?.provider && servedMatches) {receipt=result;break;}
+      tried.push({route,reason:run.error?.code==='ETIMEDOUT'?'timeout':result?.verified===true?'served_mismatch':
+        result?.attempts?.at(-1)?.reason??result?.reasonCode??(result?'unverified':'invalid_probe_output')});
     }
+    if(!receipt && opencode) fail('No OpenCode route passed the read test. '+JSON.stringify({tried})+
+      ' Run doctor for details, or use connect without opencode to try other configured workers.');
     if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
@@ -573,7 +612,7 @@ else switch (command) {
     break;
   }
   case 'probe':
-    await prepareEnvironment(options);
+    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0])});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);

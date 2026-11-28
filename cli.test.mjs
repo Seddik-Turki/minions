@@ -123,6 +123,101 @@ test('subcommand help flags print help before any command runs',async()=>{
     assert.deepEqual(await readdir(workspace),[]);
   } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
 });
+test('connect opencode probes only OpenCode routes in order and registers only after a matching receipt',async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),'minions-connect-opencode-'));
+  try {
+    const home=path.join(root,'home'),log=path.join(root,'probes.log'),fakeBin=path.join(root,'fake-opencode.mjs');
+    await mkdir(home);
+    await writeFile(fakeBin,'process.exit(92);');
+    const ocRoutes=JSON.parse(readFileSync(new URL('./routes.json',import.meta.url),'utf8'))
+      .filter(r=>r.platform==='opencode' && r.transport==='cli');
+    assert.ok(ocRoutes.length>=2,'fixture needs two OpenCode routes');
+    const [first,second]=ocRoutes;
+    // Probes are simulated; any network call (Ollama discovery, OpenRouter) exits with 90.
+    const mock=path.join(root,'mock.mjs');
+    await writeFile(mock,`import cp from 'node:child_process';
+      import {appendFileSync} from 'node:fs';
+      import {syncBuiltinESMExports} from 'node:module';
+      const original=cp.spawnSync;
+      const plan=JSON.parse(process.env.TEST_PLAN);
+      cp.spawnSync=(bin,args,...rest)=>{
+        if(args?.[1]!=='probe') return original(bin,args,...rest);
+        appendFileSync(process.env.TEST_LOG,args[2]+'\\n');
+        if(rest[0]?.env?.SIDEKICK_OPENCODE_BIN!==process.env.SIDEKICK_OPENCODE_BIN) return {status:1,stdout:'wrong binary'};
+        const receipt=plan[args[2]];
+        return {status:receipt?.verified?0:1,stdout:JSON.stringify(receipt??{verified:false})};
+      };
+      syncBuiltinESMExports();
+      globalThis.fetch=()=>process.exit(90);`);
+    const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:fakeBin,SIDEKICK_OLLAMA_MODEL:'',TEST_LOG:log,
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
+    const connect=(workspace,plan,extra={})=>execFileSync(process.execPath,[bin,'connect','opencode','--workspace',workspace],
+      {env:{...childEnv,TEST_PLAN:JSON.stringify(plan),...extra},cwd:root,encoding:'utf8',stdio:'pipe',timeout:20000});
+    const probed=async()=>{const text=await readFile(log,'utf8').catch(()=>'');await rm(log,{force:true});return text.split('\n').filter(Boolean);};
+
+    // A foreign provider on the first route is rejected; the second route's matching receipt registers the project.
+    const success=path.join(root,'success');
+    await mkdir(success);
+    const output=connect(success,{
+      [first.id]:{verified:true,served:{provider:'groq',model:first.model}},
+      [second.id]:{verified:true,served:{provider:'opencode',model:second.model}}});
+    // install prints the files it wrote before connect's JSON summary.
+    const result=JSON.parse(output.slice(output.indexOf('{\n  "verified"')));
+    assert.deepEqual(await probed(),[first.id,second.id]);
+    assert.deepEqual(result.worker,{provider:'opencode',model:second.model});
+    assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
+    assert.match(await readFile(path.join(success,'.mcp.json'),'utf8'),/free-sidekick/);
+    assert.match(await readFile(path.join(success,'.codex','config.toml'),'utf8'),/mcp_servers\.free-sidekick/);
+
+    // A mismatched model and an unverified probe leave the workspace untouched.
+    const failure=path.join(root,'failure');
+    await mkdir(failure);
+    assert.throws(()=>connect(failure,{
+      [first.id]:{verified:true,served:{provider:'opencode',model:'opencode/other-model-free'}},
+      [second.id]:{verified:false}}),
+      error=>error.status===1 && /No OpenCode route passed the read test/.test(error.stderr) && /served_mismatch/.test(error.stderr));
+    assert.deepEqual(await probed(),[first.id,second.id]);
+    assert.deepEqual(await readdir(failure),[]);
+
+    // A disabled or missing CLI fails before any probe or registration.
+    assert.throws(()=>connect(failure,{},{SIDEKICK_OPENCODE_CLI:'0'}),error=>error.status===1 && /SIDEKICK_OPENCODE_CLI=0/.test(error.stderr));
+    assert.throws(()=>connect(failure,{},{SIDEKICK_OPENCODE_BIN:path.join(root,'missing-opencode'),PATH:''}),
+      error=>error.status===1 && /OpenCode CLI not found/.test(error.stderr));
+    assert.deepEqual(await probed(),[]);
+    assert.deepEqual(await readdir(failure),[]);
+  } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
+});
+test('connect opencode end to end skips saved Ollama and gateway settings in the real probe child',async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),'minions-opencode-e2e-'));
+  try {
+    const home=path.join(root,'home'),workspace=path.join(root,'workspace'),netLog=path.join(root,'network.log');
+    await Promise.all([mkdir(home),mkdir(workspace)]);
+    // Innocuous fake OpenCode CLI: reads its staged inputs and answers with the probe code.
+    const fakeBin=path.join(root,'fake-opencode.mjs');
+    await writeFile(fakeBin,`import {readdirSync,readFileSync} from 'node:fs';
+      const text=readdirSync('inputs').map(name=>readFileSync('inputs/'+name,'utf8')).join('\\n');
+      const code=(text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)??[''])[0];
+      const emit=event=>console.log(JSON.stringify(event));
+      emit({type:'step_start'});emit({type:'tool_use',part:{tool:'read'}});
+      emit({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:1,output:1}}});
+      emit({type:'step_start'});emit({type:'text',part:{text:'inputs/1.txt:1 '+code}});
+      emit({type:'step_finish',part:{reason:'stop',cost:0,tokens:{input:1,output:1}}});`);
+    // Every process in the chain logs any network request; Ollama and gateway checks would appear here.
+    const guard=path.join(root,'network-guard.mjs');
+    await writeFile(guard,`import {appendFileSync} from 'node:fs';
+      globalThis.fetch=async url=>{appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');throw Error('network blocked in test');};`);
+    const output=execFileSync(process.execPath,[bin,'connect','opencode','--workspace',workspace],{cwd:root,encoding:'utf8',stdio:'pipe',timeout:60000,
+      env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+        SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:fakeBin,SIDEKICK_OLLAMA_MODEL:'synthetic:unused',
+        FREELLMAPI_URL:'http://127.0.0.1:9/',FREELLMAPI_ADMIN_TOKEN:'synthetic-admin',FREELLMAPI_API_KEY:'synthetic-key',
+        NODE_OPTIONS:'--import='+pathToFileURL(guard).href}});
+    const result=JSON.parse(output.slice(output.indexOf('{\n  "verified"')));
+    assert.equal(result.worker.provider,'opencode');
+    assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
+    assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no Ollama, gateway or other network request');
+  } finally {await rm(root,{recursive:true,force:true,maxRetries:3});}
+});
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-skill-upgrade-'));
   try {
