@@ -282,6 +282,12 @@ test('both MCP surfaces explain an empty roster: blocked until reset, on cooldow
   assert.match(working.lean.delegate, /Models \(route IDs for onlyRoute or prefer\): .*oc-nemotron\(/);
   assert.doesNotMatch(working.lean.delegate, /oc-deepseek|reset/);
   assert.match(working.full.delegate, /Free models now: .*oc-nemotron = /);
+  // The full surface's spawn carries the lean route list, not a second copy of the detailed model cards.
+  assert.match(working.spawn, /Models \(route IDs for onlyRoute or prefer\): .*oc-nemotron\(/);
+  assert.doesNotMatch(working.spawn, /oc-deepseek/, 'a blocked route is not offered');
+  assert.doesNotMatch(working.spawn, /Free models now:| = /, 'no detailed model cards');
+  assert.ok(working.spawn.length < working.full.delegate.length,
+    `spawn (${working.spawn.length}) is shorter than full delegate (${working.full.delegate.length})`);
   const unconfigured = await descriptions(noKeys, []);
   assert.match(unconfigured.lean.delegate, /No free model is available right now\.$/);
   assert.match(unconfigured.full.delegate, /No free model is configured yet\. Run `free-sidekick doctor` for setup steps\.$/);

@@ -1,7 +1,7 @@
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
+import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
@@ -153,8 +153,14 @@ async function respond(msg){
         const roster=await modelRoster({compact:true});
         result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Free subagent: a worker on a free route reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
       } else {
-        const roster=await modelRoster();
-        result={tools:tools.map(tool=>['delegate','spawn'].includes(tool.name)?{...tool,description:tool.description+' '+roster}:tool)};
+        const snapshot=await catalog();
+        const detailed=await modelRoster({},snapshot);
+        const compact=await modelRoster({compact:true},snapshot);
+        result={tools:tools.map(tool=>{
+          if(tool.name==='delegate') return {...tool,description:tool.description+' '+detailed};
+          if(tool.name==='spawn') return {...tool,description:tool.description+' '+compact};
+          return tool;
+        })};
       }
       break;
     }
