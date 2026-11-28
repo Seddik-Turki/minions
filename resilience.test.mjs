@@ -894,3 +894,124 @@ console.log(JSON.stringify(await worker.delegate({task: 'First error?', files: [
   assert.equal(free.attempts[0].openCodeReportedCharge, undefined);
   assert.equal(runCount(), 3);
 });
+test('a reset run as a separate CLI process clears a rate-limit cooldown in the running worker; newer limits still apply', async t => {
+  const fs = await import('node:fs');
+  const worker = await freshWorker('external-reset');
+  let calls = 0, retryAfter = '3600';
+  withFetch(t, async () => { calls++; return new Response('{}', {status: 429, headers: {'retry-after': retryAfter}}); });
+  const ask = () => worker.delegate({task: 'Summarize the plan', onlyRoute: 'groq'});
+  const first = await ask();
+  assert.equal(first.reasonCode, 'retry_after_reset');
+  const hourDeadline = Date.parse(first.retryAt);
+  assert.equal((await ask()).attempts[0].error, 'cooldown');
+  assert.equal(calls, 1);
+  // The real CLI, in its own process, saves a reset. The cooldown deadline (an hour away) is after the reset time,
+  // but the limit was observed before it, so the reset applies.
+  const saved = () => fs.readFileSync(process.env.SIDEKICK_MEMORY, 'utf8');
+  assert.doesNotMatch(saved(), /cooldown_reset/);
+  execFileSync(process.execPath, [path.resolve('bin/free-sidekick.mjs'), 'reset', 'groq'], {encoding: 'utf8', env: process.env});
+  const resetTime = Date.parse(saved().split('\n').filter(Boolean).map(line => JSON.parse(line)).findLast(e => e.kind === 'cooldown_reset').time);
+  assert.ok(hourDeadline > resetTime, 'the stale deadline lies after the reset');
+  assert.equal((await worker.catalog()).find(r => r.id === 'groq').cooldownUntil, 0, 'the running worker observed the external reset');
+  // The same process calls the provider again, and a newer, shorter limit replaces the stale hour.
+  retryAfter = '120';
+  const after = await ask();
+  assert.equal(calls, 2, 'the provider was called again after the external reset');
+  assert.equal(after.reasonCode, 'retry_after_reset');
+  assert.ok(Date.parse(after.retryAt) < hourDeadline - 3000000 && Date.parse(after.retryAt) > Date.now() + 100000, after.retryAt);
+  const skipped = await ask();
+  assert.equal(skipped.attempts[0].error, 'cooldown');
+  assert.equal(skipped.attempts[0].until, Date.parse(after.retryAt), 'the newer limit, not the stale one, is in force');
+  assert.equal(calls, 2);
+});
+test('without readable history, an in-memory rate-limit cooldown still applies', async t => {
+  const dir = path.join(root, 'cooldown-history-dir');
+  await mkdir(dir, {recursive: true});
+  process.env.SIDEKICK_MEMORY = dir; // reads and writes both fail
+  const worker = await import('./worker.mjs?resilience=history-dir-cooldown');
+  let calls = 0;
+  withFetch(t, async () => { calls++; return new Response('{}', {status: 429, headers: {'retry-after': '3600'}}); });
+  const first = await worker.delegate({task: 'Summarize the plan', onlyRoute: 'groq'});
+  assert.equal(first.reasonCode, 'retry_after_reset');
+  const second = await worker.delegate({task: 'Summarize the plan', onlyRoute: 'groq'});
+  assert.equal(second.attempts[0].error, 'cooldown');
+  assert.equal(calls, 1);
+});
+// Job A is mid-run on groq. While its first request is in flight, a sibling job B is limited for an hour.
+// `between` then runs (e.g. an external reset), and `replyA` gives A's own first response.
+async function inFlightRun(t, worker, between, replyA = body => goodReply(body)) {
+  const events = [];
+  let aCalls = 0;
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (JSON.stringify(body.messages).includes('job B')) return new Response('{}', {status: 429, headers: {'retry-after': '3600'}});
+    aCalls++;
+    events.push('A fetch ' + aCalls);
+    if (aCalls === 1) {
+      assert.equal((await worker.delegate({task: 'job B', onlyRoute: 'groq'})).reasonCode, 'retry_after_reset');
+      await between(events);
+      return replyA(body);
+    }
+    return goodReply(body);
+  });
+  const jobA = await worker.delegate({task: 'job A: first error?', files: ['build.log'], onlyRoute: 'groq'});
+  return {jobA, events, aCalls: () => aCalls};
+}
+const cliReset = events => {
+  execFileSync(process.execPath, [path.resolve('bin/free-sidekick.mjs'), 'reset', 'groq'], {encoding: 'utf8', env: process.env});
+  events.push('external reset');
+};
+test('an in-flight job continues to its next request after an external reset clears a sibling limit', async t => {
+  const worker = await freshWorker('external-reset-inflight');
+  const {jobA, events} = await inFlightRun(t, worker, cliReset);
+  assert.equal(jobA.status, 'completed', JSON.stringify(jobA.attempts));
+  assert.deepEqual(events, ['A fetch 1', 'external reset', 'A fetch 2'], 'the same job reached its next request after the reset');
+  assert.equal(jobA.attempts.length, 1);
+  assert.equal((await worker.catalog()).find(r => r.id === 'groq').cooldownUntil, 0);
+});
+test('without readable history an in-flight job still honors a sibling limit', async t => {
+  const dir = path.join(root, 'sibling-history-dir');
+  await mkdir(dir, {recursive: true});
+  process.env.SIDEKICK_MEMORY = dir; // shared reset state cannot be read
+  const worker = await import('./worker.mjs?resilience=sibling-history-dir');
+  const {jobA, aCalls} = await inFlightRun(t, worker, async () => {});
+  assert.equal(jobA.attempts[0].cooldownBasis, 'parallel-worker', JSON.stringify(jobA.attempts));
+  assert.equal(aCalls(), 1, 'job A stopped instead of sending its next request');
+});
+test('a newer, shorter limit seen after an external reset replaces the stale sibling limit in memory', async t => {
+  const fs = await import('node:fs');
+  const worker = await freshWorker('external-reset-shorter');
+  t.after(() => fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o644));
+  let resetDone = 0;
+  const {jobA} = await inFlightRun(t, worker, events => {
+    cliReset(events);
+    resetDone = Date.now();
+    // Saving fails from here on, so only the in-memory entry can hold job A's new limit.
+    fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o444);
+  }, () => new Response('{}', {status: 429, headers: {'retry-after': '120'}}));
+  const limited = jobA.attempts[0];
+  assert.equal(limited.reason, 'rate_limited');
+  assert.ok(limited.cooldownObservedAt >= resetDone - 1000, 'observed after the reset');
+  const groq = (await worker.catalog()).find(r => r.id === 'groq');
+  assert.equal(groq.cooldownUntil, limited.cooldown, 'the newer 120 s limit is kept, not lost behind the stale hour');
+  assert.ok(groq.cooldownUntil < Date.now() + 200000);
+});
+test('history orders limits against resets by the saved observation time, falling back to the record time', async () => {
+  const now = Date.now(), iso = ms => new Date(ms).toISOString();
+  const memory = 'observed-at-memory';
+  process.env.SIDEKICK_MEMORY = path.join(root, memory);
+  const worker = await freshWorker(memory);
+  const of = id => worker.routes.find(r => r.id === id);
+  const lines = [];
+  for (const id of ['groq', 'laguna']) {
+    const {profile: route, model} = of(id);
+    // Each limit was written after the reset; only groq's says it was observed before it.
+    lines.push({route, model, time: iso(now - 3000), kind: 'cooldown_reset'},
+      {route, model, time: iso(now - 2000), cooldown: now + 3600000, cooldownBasis: 'retry-after', providerDeadline: true,
+        ...(id === 'groq' ? {cooldownObservedAt: now - 4000} : {})});
+  }
+  await writeFile(process.env.SIDEKICK_MEMORY, lines.map(l => JSON.stringify(l)).join('\n') + '\n');
+  const catalog = await worker.catalog();
+  assert.equal(catalog.find(r => r.id === 'groq').cooldownUntil, 0, 'observed before the reset, so cleared');
+  assert.equal(catalog.find(r => r.id === 'laguna').cooldownUntil, now + 3600000, 'a legacy record falls back to its time');
+});

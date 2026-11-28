@@ -25,7 +25,9 @@ const envMs = (name, fallback) => {
   const value = Number(process.env[name]);
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 };
-// Route ID -> {until, basis} for cooldowns observed in this process.
+// Route ID -> {until, basis, at} for cooldowns observed in this process. `until` is the future deadline;
+// `at` is when the limit was observed (also saved as cooldownObservedAt), compared with saved resets, which may
+// come from another process. It uses the record() clock (new Date()), not Date.now(), which tests may mock.
 const localCooldowns = new Map();
 // Route ID -> ISO time of a reported OpenCode charge in this process (history keeps it across restarts).
 const localBlocks = new Map();
@@ -154,6 +156,14 @@ function directUrl(endpoint) {
 function noTraining(route) {
   return route.transport==='direct' && endpoints[route.platform]?.trainsOnData===false;
 }
+// The latest saved reset for a route, written by this or another process. Without readable history this
+// is 0, so a limit held in memory (for example a sibling job's) is kept rather than guessed away.
+async function savedResetAt(route) {
+  const history=await observations(memory);
+  return Date.parse(history.findLast(e=>e.kind==='cooldown_reset' && e.route===route.profile && e.model===route.model)?.time ?? '') || 0;
+}
+// When a limit was observed: saved explicitly on new receipts, the record time on older ones.
+const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
 export async function catalog(routeList=routes) {
   const entries=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
@@ -178,16 +188,24 @@ export async function catalog(routeList=routes) {
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
       e.delegationId===lastAttempt.delegationId && (e.turn??1)===(lastAttempt.turn??1));
     // Old receipts treated FreeLLMAPI's gateway-wide reset estimate as a provider reset.
-    const local = localCooldowns.get(route.id);
+    // `free-sidekick reset <route>` (e.g. after granting a provider consent) clears earlier cooldowns.
+    const resetAt = Date.parse(history.findLast(e => e.kind === 'cooldown_reset')?.time ?? '') || 0;
+    let local = localCooldowns.get(route.id);
+    // A reset saved after this limit was observed, possibly by a separate CLI process, clears it here too.
+    // Dropping the entry keeps the parallel-worker check in work() consistent and lets a newer limit replace it.
+    // Without readable history resetAt is 0, so the in-memory limit still applies.
+    if (local && !(local.at > resetAt)) {
+      if (localCooldowns.get(route.id) === local) localCooldowns.delete(route.id);
+      local = undefined;
+    }
     let cooldownUntil = local?.until > Date.now() ? local.until : 0;
     // Why the route is cooling: 'retry-after' when the provider sent that time, otherwise an estimate or adjustment.
     let cooldownBasis = cooldownUntil ? local.basis : undefined;
-    // `free-sidekick reset <route>` (e.g. after granting a provider consent) clears earlier cooldowns.
-    const resetAt = Date.parse(history.findLast(e => e.kind === 'cooldown_reset')?.time ?? '') || 0;
     for (const attempt of history) {
       if (!Number.isFinite(attempt.cooldown) || !Number.isFinite(new Date(attempt.cooldown).getTime())) continue;
-      if (Date.parse(attempt.time) <= resetAt) continue;
-      const time = Date.parse(attempt.time);
+      // Order against resets by when the limit was observed, not when the record was written after it.
+      const time = observedAt(attempt);
+      if (time <= resetAt) continue;
       const legacy = !attempt.cooldownBasis && route.tier === 'anonymous' && attempt.requests >= 2;
       // A provider Retry-After is honored as stored; inferred and gateway cooldowns are re-checked within six hours.
       const provider = ['retry-after','retry-after-capped'].includes(attempt.cooldownBasis);
@@ -692,9 +710,16 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   let forceFinal=false;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
-    const reset=localCooldowns.get(route.id)?.until;
-    if(reset>Date.now()) {
-      throw Object.assign(Error('A parallel worker observed a cooldown'),{reason:'cooldown',cooldown:reset,cooldownBasis:'parallel-worker'});
+    const sibling=localCooldowns.get(route.id);
+    if(sibling?.until>Date.now()) {
+      // Check the shared reset state first: a reset saved after the sibling saw its limit (possibly by a separate
+      // CLI process) clears it, and this job carries on. Without readable history the sibling's limit stands.
+      if(sibling.at<=await savedResetAt(route)) {
+        if(localCooldowns.get(route.id)===sibling) localCooldowns.delete(route.id);
+      } else {
+        throw Object.assign(Error('A parallel worker observed a cooldown'),
+          {reason:'cooldown',cooldown:sibling.until,cooldownBasis:'parallel-worker',observedAt:sibling.at});
+      }
     }
     if(gateway) await verifyPolicy(gateway,route,signal);
     if(route.platform==='ollama') await inspectLocalModel(route.model,signal);
@@ -726,6 +751,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     }
     if(!r.ok) {
       const error=Error((direct?'Provider':'Gateway')+' HTTP '+r.status);
+      // The limit was observed when this response arrived, before body reads or history writes.
+      error.observedAt=new Date().getTime();
       receipt.failedRound=round+1;
       if(direct && r.status!==429 && r.status<500) {
         // Messages and generated tool arguments can echo input. Keep only a provider code.
@@ -1100,9 +1127,16 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         }
       }
       if(e.cooldown) {
-        // Keep the later cooldown together with its own basis.
-        if(!(localCooldowns.get(r.id)?.until>=e.cooldown)) localCooldowns.set(r.id,{until:e.cooldown,basis:e.cooldownBasis ?? 'unknown'});
-        Object.assign(receipt,{cooldown:e.cooldown,cooldownBasis:e.cooldownBasis});
+        // When the limit was seen: set where the response arrived, or now, before any await below.
+        // A parallel-worker stop carries the sibling's original time, so it never looks newer than a reset.
+        const observed=Number.isFinite(e.observedAt) ? e.observedAt : new Date().getTime();
+        const held=localCooldowns.get(r.id);
+        // Keep the later cooldown with its own basis, except that a held limit observed before a saved reset
+        // is stale: a genuinely newer limit then replaces it even when its deadline is shorter.
+        const replace=!held || held.until<e.cooldown ||
+          held.at<observed && held.at<=await savedResetAt(r) && localCooldowns.get(r.id)===held;
+        if(replace) localCooldowns.set(r.id,{until:e.cooldown,basis:e.cooldownBasis ?? 'unknown',at:observed});
+        Object.assign(receipt,{cooldown:e.cooldown,cooldownBasis:e.cooldownBasis,cooldownObservedAt:observed});
         // Marks a provider time saved in full, unlike older records whose provenance is uncertain.
         if(e.cooldownBasis==='retry-after') receipt.providerDeadline=true;
         if(e.recheckMs) receipt.recheckMs=e.recheckMs;
