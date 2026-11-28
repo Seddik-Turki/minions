@@ -7,7 +7,7 @@ description: Zero-cost subagents. Use instead of a native subagent (Agent, Explo
 
 `delegate` hands a bounded, read-only question to a free open model that reads the inputs itself and returns a short finding with file:line citations. Its reading costs you nothing.
 
-**Delegate** when you would otherwise read a lot of raw text to find a little: long test or build output (save it to a log and pass the path in `files`), big source files, many files, screenshots. Also use it instead of a native read-only subagent. Use `background: true` plus `wait_many` for parallel questions.
+**Delegate** when you would otherwise read a lot of raw text to find a little: long test or build output (pass the relevant workspace log in `files`; a `[minions capture]` receipt gives the saved stream paths), big source files, many files, screenshots. Also use it instead of a native read-only subagent. Use `background: true` plus `wait_many` for parallel questions.
 
 **Do it yourself** when the relevant text is short or already in your context, or the step needs shell, edits or browsing (workers cannot run commands or change files). Never send secrets; set `confidential: true` for private code.
 

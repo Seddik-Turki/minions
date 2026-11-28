@@ -9,6 +9,29 @@ Read this only when you need a detail the short skill does not cover.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+## Captured command output
+When the opt-in capture hook is installed, a large Bash or PowerShell result is replaced by a short receipt:
+
+```text
+[minions capture] 182344 bytes of stdout and 9120 bytes of stderr in local capture.
+stdout: minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stdout
+stderr: minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stderr
+```
+
+Pass the relevant stream paths unchanged in `files`. For example, when test names are in stdout and diagnostics are in stderr, ask for the evidence linking them.
+
+```json
+{"task": "Which test is marked failed in stdout? If stderr names that test, cite the diagnostic as well. Cite file and line for each finding.",
+ "files": ["minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stdout",
+           "minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stderr"]}
+```
+
+Check the answer against `sourceLines`. Separate streams preserve line order within each file. Cross-stream ordering needs timestamps or another explicit link. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
+
+Claude Code may instead keep a short preview and write the full result to its own file, named in `persistedOutputPath`. That file is outside the workspace, so `delegate.files` cannot read it, and the hook leaves it untouched. Read a narrow range with the host's file tool, or ask the user before copying it into the workspace.
+
+A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
+
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
