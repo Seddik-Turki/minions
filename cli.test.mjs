@@ -385,11 +385,15 @@ test('connect guides a fresh profile to browser authorization when no route is c
     const childEnv={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
       SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0',
       NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
-    await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline fixture');};");
     for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) childEnv[key]=process.env[key];
-    assert.throws(()=>execFileSync(process.execPath,[bin,'connect','--workspace',home],{
+    const expectFailure=(mode,pattern)=>assert.throws(()=>execFileSync(process.execPath,[bin,'connect',mode,'--workspace',home],{
       cwd:home,env:childEnv,stdio:'pipe',timeout:20000
-    }),error=>error.status===1 && /No free worker is configured.*connect openrouter.*browser/.test(String(error.stderr)));
+    }),error=>error.status===1 && pattern.test(String(error.stderr)));
+    for(const response of ["throw Error('offline')", "return new Response('<html>')", "return Response.json({models:{}})"]) {
+      await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{"+response+"};");
+      expectFailure('auto',/No free worker is configured.*connect openrouter.*browser/);
+      expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
+    }
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
@@ -405,7 +409,7 @@ test('connect preserves an existing fallback choice and defaults only new projec
         ? {status:0,stdout:JSON.stringify({verified:true,served:{provider:'groq',model:'fixture'}})}
         : original(bin,args,...rest);
       syncBuiltinESMExports();
-      globalThis.fetch=async()=>{throw Error('offline');};
+      globalThis.fetch=async()=>new Response('<html>');
     `);
     const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
     const policy=path.join(home,'.sidekick','fallback-policy');

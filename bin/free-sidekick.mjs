@@ -474,10 +474,13 @@ switch (command) {
     }
     let localModel=options.model || process.env.SIDEKICK_OLLAMA_MODEL;
     if(mode!=='openrouter' && !localModel) {
-      const {ollamaBase,inspectLocalModel}=await import('../ollama.mjs');
+      const {ollamaBase,inspectLocalModel,readOllamaInventory}=await import('../ollama.mjs');
       const res=await fetch(ollamaBase+'/api/tags',{redirect:'error',signal:AbortSignal.timeout(5000)}).catch(()=>null);
       if(!res?.ok && mode==='local') fail('Start Ollama and install a tool-capable model, then rerun connect local.');
-      const {models}=res?.ok?await res.json():{models:[]};
+      const models=res?.ok?await readOllamaInventory(res).catch(error=>{
+        if(mode==='local') fail(error.message+' Check the local Ollama service and rerun connect local.');
+        return [];
+      }):[];
       for(const m of models.sort((a,b)=>a.size-b.size)) {
         try {await inspectLocalModel(m.name);localModel=m.name;break;} catch {}
       }
@@ -658,7 +661,7 @@ switch (command) {
     break;
   }
   case 'local': {
-    const {ollamaBase, inspectLocalModel} = await import('../ollama.mjs');
+    const {ollamaBase, inspectLocalModel, readOllamaInventory} = await import('../ollama.mjs');
     const [action, model] = options._;
     if (action === 'off') {
       saveSetting('SIDEKICK_OLLAMA_MODEL', '');
@@ -670,7 +673,7 @@ switch (command) {
     } else if (action === 'list' || !action) {
       const response = await fetch(ollamaBase + '/api/tags', {redirect:'error', signal:AbortSignal.timeout(5000)});
       if (!response.ok) throw Error('Ollama inventory returned HTTP ' + response.status);
-      for (const entry of (await response.json()).models) {
+      for (const entry of await readOllamaInventory(response)) {
         try {
           const capabilities = await inspectLocalModel(entry.name);
           console.log(entry.name + '  ' + capabilities.join(', '));
