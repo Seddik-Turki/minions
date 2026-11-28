@@ -1264,6 +1264,16 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
     assert.match(dossier.researchBrief.evidenceToCollect.join(' '), /when quota is exhausted/);
     assert.match(dossier.researchBrief.record, /date checked/);
   }
+  const zenmux=inspect('zenmux','--offline');
+  const savedFacts=zenmux.researchBrief.publicResearch;
+  assert.equal(savedFacts.model,'z-ai/glm-4.6v-flash-free');
+  assert.match(savedFacts.checkedAt,/^\d{4}-\d\d-\d\d$/);
+  assert.ok(savedFacts.findings.some(f=>f.source.endsWith('/guide/subscription.html') && /Studio Chat/.test(f.claim)));
+  assert.ok(savedFacts.findings.some(f=>f.source.endsWith('/advanced/fallback') && /console default/.test(f.claim)));
+  assert.match(savedFacts.unknown.join(' '),/zero-balance/);
+  assert.equal(zenmux.activation,'none');
+  assert.equal(zenmux.userActionToEnable,null);
+  assert.equal(absent.researchBrief.publicResearch,undefined);
   assert.equal(groq.researchBrief, undefined);
   assert.equal(await requests(),1,'a fresh snapshot is reused');
 
