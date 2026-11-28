@@ -731,7 +731,7 @@ else switch (command) {
       const {findOpenCode}=await import('../cli-worker.mjs');
       const openCodeBin=findOpenCode();
       if(!openCodeBin) fail('OpenCode CLI not found. Install OpenCode or set SIDEKICK_OPENCODE_BIN to its path, then rerun connect opencode.');
-      process.env.SIDEKICK_OPENCODE_BIN=openCodeBin;
+      process.env.SIDEKICK_OPENCODE_BIN=path.resolve(openCodeBin);
       // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
       openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
         .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
@@ -821,6 +821,7 @@ else switch (command) {
       const policy=options.scope==='user'?path.join(os.homedir(),'.free-sidekick','fallback-policy'):path.join(workspace,'.sidekick','fallback-policy');
       const fallback=options.fallback ?? (existsSync(policy)?undefined:'FreeOnly');
       registeredHosts=await install({...options,fallback});
+      if(opencode) saveSetting('SIDEKICK_OPENCODE_BIN',process.env.SIDEKICK_OPENCODE_BIN);
     }
     // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
     const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
