@@ -157,18 +157,27 @@ if(process.argv[2]==='--probe-openrouter'){
 }else{
   // stdout carries JSON-RPC only. Anything else printed there corrupts the host's stream,
   // so route ordinary logging to stderr for the life of the server.
-  const send=message=>{ try { process.stdout.write(JSON.stringify(message)+'\n'); } catch {} };
+  // Set once the host stops reading our output: nothing more is written and the server winds down.
+  let outputBroken=false;
+  const send=message=>{ if(outputBroken) return; try { process.stdout.write(JSON.stringify(message)+'\n'); } catch {} };
   console.log=console.info=console.debug=console.warn=(...args)=>process.stderr.write(args.map(String).join(' ')+'\n');
   notifySink=send;
   // A crash removes every sidekick tool from the host for the rest of its session.
   // Log unexpected failures and keep serving.
   process.on('uncaughtException',error=>process.stderr.write(`free-sidekick: unexpected error: ${error?.stack ?? error}\n`));
   process.on('unhandledRejection',error=>process.stderr.write(`free-sidekick: unhandled rejection: ${error?.stack ?? error}\n`));
-  process.stdout.on('error',()=>process.exit(0)); // Host closed the pipe.
+  // Host closed the pipe: no answer can reach it. Cancel every worker and give the cancellations a moment to
+  // stop CLI processes, remove their staged input copies and record the cancel, then exit.
+  process.stdout.on('error',()=>{
+    if(outputBroken) return;
+    outputBroken=true;
+    jobs.cancelAll();
+    setTimeout(()=>process.exit(0),1000).unref();
+  });
   const input=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
   let pending=0, closed=false;
   input.on('line',async line=>{
-    if(!line.trim()) return;
+    if(!line.trim() || outputBroken) return;
     let msg;
     try { msg=JSON.parse(line); }
     catch { return send({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}}); }
@@ -181,13 +190,15 @@ if(process.argv[2]==='--probe-openrouter'){
       if(msg?.id!==undefined) send({jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Internal error: '+(error?.message ?? String(error))}});
     } finally {
       pending--;
-      if(closed && !pending) process.exit(0);
+      // After broken output the shutdown above owns the exit, so cleanup is not cut short.
+      if(closed && !pending && !outputBroken) process.exit(0);
     }
   });
   input.on('close',()=>{
     // Input ended: answer requests already received, then exit so no orphan
     // process keeps spending free quota. Background workers nobody can wait on stop now.
     closed=true;
+    if(outputBroken) return;
     if(!pending) { jobs.cancelAll(); setTimeout(()=>process.exit(0),500).unref(); return; }
     setTimeout(()=>{ jobs.cancelAll(); setTimeout(()=>process.exit(0),1000).unref(); },
       Number(process.env.SIDEKICK_CLOSE_GRACE_MS)||120000).unref();
