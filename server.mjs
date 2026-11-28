@@ -2,6 +2,7 @@ import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster} from './worker.mjs';
+import {listCaptures} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
@@ -12,6 +13,7 @@ const resources=[
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
+  {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
   {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
@@ -125,6 +127,7 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
+        : resource.uri==='sidekick://workspace/captures' ? JSON.stringify(await listCaptures(process.env.SIDEKICK_ROOT))
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
