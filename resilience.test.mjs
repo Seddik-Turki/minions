@@ -657,3 +657,53 @@ test('the catalog takes the cooldown basis from the record that sets the time', 
   assert.equal(of('deepseek').cooldownBasis, 'legacy-recheck');
   assert.ok(of('deepseek').cooldownUntil - now <= 60000 && of('deepseek').cooldownUntil > now + 30000);
 });
+test('image bytes reach only routes whose current capabilities include vision', async t => {
+  await writeFile(path.join(root, 'panel.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  // Gemini adds two more vision routes beside groq-vision; groq and nemotron are text-only.
+  process.env.SIDEKICK_GEMINI_FREE_KEY = 'synthetic-gemini';
+  t.after(() => { delete process.env.SIDEKICK_GEMINI_FREE_KEY; });
+  const worker = await freshWorker('vision-eligibility');
+  const route = id => worker.routes.find(r => r.id === id);
+  const sent = [];
+  let onGroqVision;
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const image = JSON.stringify(body.messages).includes('data:image/');
+    sent.push({model: body.model, image});
+    if (body.model === route('groq-vision').model && onGroqVision) {
+      await onGroqVision();
+      return Response.json({}, {status: 429, headers: {'Retry-After': '120'}});
+    }
+    return Response.json({model: body.model, choices: [{message: {role: 'assistant', content: 'red'}, finish_reason: 'stop'}], usage: {prompt_tokens: 3, completion_tokens: 1}});
+  });
+  const visionModels = new Set(worker.routes.filter(r => r.capabilities.includes('vision')).map(r => r.model));
+  const imageTo = () => sent.filter(s => s.image).map(s => s.model);
+  // Automatic routing and a text-only prefer both stay on vision routes.
+  for (const prefer of [undefined, 'groq']) {
+    const result = await worker.delegate({task: 'Colors?', images: ['panel.png'], prefer, nativeFallback: false});
+    assert.equal(result.status, 'completed', String(prefer));
+    assert.ok(visionModels.has(result.served.model), String(prefer));
+  }
+  assert.ok(sent.length > 0 && imageTo().every(m => visionModels.has(m)), JSON.stringify(sent));
+  assert.ok(!sent.some(s => s.model === route('groq').model));
+  // An exact text-only route is refused before any request.
+  const before = sent.length;
+  const pinned = await worker.delegate({task: 'Colors?', images: ['panel.png'], onlyRoute: 'groq'});
+  assert.equal(pinned.reasonCode, 'capability_mismatch');
+  assert.deepEqual(pinned.missingCapabilities, ['vision']);
+  assert.equal(sent.length, before);
+  // A capability note recorded while this delegation runs removes vision from the remaining candidates.
+  const others = [...new Set(worker.routes.filter(r => r.id !== 'groq-vision' && r.capabilities.includes('vision')).map(r => r.id))];
+  onGroqVision = async () => {
+    onGroqVision = null;
+    for (const id of others) await worker.remember({model: id, capability: 'vision', supported: false, source: route(id).source});
+  };
+  sent.length = 0;
+  const changed = await worker.delegate({task: 'Colors?', images: ['panel.png'], prefer: 'groq-vision', nativeFallback: false});
+  assert.ok(others.length >= 2, others.join());
+  assert.notEqual(changed.status, 'completed');
+  assert.deepEqual(imageTo(), [route('groq-vision').model], JSON.stringify(changed.attempts));
+  const withdrawn = changed.attempts.filter(a => a.error === 'capability_mismatch');
+  assert.ok(withdrawn.length >= 2, JSON.stringify(changed.attempts));
+  for (const a of withdrawn) assert.deepEqual(a.missingCapabilities, ['vision']);
+});
