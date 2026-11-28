@@ -26,6 +26,7 @@
   },
   {
     "id": "gemini",
+    "catalogId": "google",
     "label": "Google AI Studio (Gemini API)",
     "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     "keyEnv": "SIDEKICK_GEMINI_FREE_KEY",
@@ -52,6 +53,7 @@
   },
   {
     "id": "cloudflare",
+    "catalogId": "cloudflare-workers-ai",
     "label": "Cloudflare Workers AI",
     "url": "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
     "keyEnv": "SIDEKICK_CLOUDFLARE_FREE_KEY",
@@ -95,6 +97,7 @@
   },
   {
     "id": "ovh",
+    "catalogId": "ovhcloud",
     "label": "OVHcloud AI Endpoints (anonymous)",
     "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
     "anonymous": true,
