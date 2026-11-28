@@ -1645,3 +1645,43 @@ test('capability summary carries per-task performance only for task kinds a rout
   assert.equal((await summaryRow('groq')).performance,undefined);
   assert.ok(hosts.every(host=>host==='api.groq.com'),'only the stubbed Groq endpoint was called');
 });
+test('an initial wait can expire and collect the same worker without restarting it', async () => {
+  let finish;
+  const gate = new Promise(resolve => { finish = resolve; });
+  let runs = 0;
+  const jobs = createJobs(async (args, {delegationId, onRoute}) => {
+    assert.equal(args.timeoutMs, undefined);
+    runs++;
+    onRoute({provider:'fixture', model:'slow'});
+    await gate;
+    return {delegationId, status:'completed', answer:'done', attempts:[]};
+  });
+  const args = {task:'inspect', requestKey:'bounded-wait'};
+  for (const timeoutMs of [-1, 0.5, 60001, null]) {
+    await assert.rejects(jobs.delegate({...args, timeoutMs}), /timeoutMs/);
+  }
+  assert.equal(runs, 0);
+  const routes = [];
+  const first = await jobs.delegate({...args, timeoutMs:5, compact:true}, route => routes.push(route));
+  assert.equal(first.status, 'running');
+  assert.equal(routes[0].model, 'slow');
+  assert.equal(first.activeRoute.model, 'slow');
+  assert.equal(first.attemptCount, 0);
+  const poll = await jobs.delegate({...args, timeoutMs:0});
+  assert.equal(poll.delegationId, first.delegationId);
+  assert.equal(jobs.spawn({...args, timeoutMs:1}).delegationId, first.delegationId);
+  finish();
+  const [done] = await jobs.wait_many({delegationIds:[first.delegationId]});
+  assert.equal(done.answer, 'done');
+  assert.equal((await jobs.delegate({...args, timeoutMs:0})).answer, 'done');
+  assert.equal(runs, 1);
+});
+
+test('bounded delegate returns early completions and propagates early failures', async () => {
+  const jobs = createJobs(async ({task}, {delegationId}) => {
+    if (task === 'fail') throw Error('fixture failed');
+    return {delegationId, status:'completed', answer:'quick', attempts:[]};
+  });
+  assert.equal((await jobs.delegate({task:'quick',timeoutMs:60000})).answer,'quick');
+  await assert.rejects(jobs.delegate({task:'fail',timeoutMs:60000}),/fixture failed/);
+});

@@ -65,8 +65,11 @@ export function createJobs(run=delegate) {
     if(result.status!=='completed') return result;
     return summarize(summary,attempts,result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : []);
   }
-  async function waitForAny(selected,timeoutMs,compact) {
+  function checkTimeout(timeoutMs) {
     if(!Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>60000) throw Error('timeoutMs must be 0–60000');
+  }
+  async function waitForAny(selected,timeoutMs,compact) {
+    checkTimeout(timeoutMs);
     if(timeoutMs && selected.every(job=>!job.result)) {
       let timer;
       try {
@@ -135,15 +138,22 @@ export function createJobs(run=delegate) {
       }));
       return {scope:'current_mcp_process',total,models,activeWorkers,rateLimits:Array.from(rateLimits.values())};
     },
-    spawn({compact,...args}) {return formatResult(view(initial(args)),compact);},
-    async delegate({compact,...args},onRoute) {
+    spawn({compact,timeoutMs,...args}) {
+      if(timeoutMs!==undefined) checkTimeout(timeoutMs);
+      return formatResult(view(initial(args)),compact);
+    },
+    // timeoutMs (optional, 0–60000) only bounds how long this call waits. It is removed before the assignment is
+    // matched or started, so it never changes requestKey identity. On expiry the running receipt is returned and the
+    // same worker continues; collect it with wait_many. Without timeoutMs the call blocks until the worker settles.
+    async delegate({compact,timeoutMs,...args},onRoute) {
+      if(timeoutMs!==undefined) checkTimeout(timeoutMs);
       const job=initial(args);
       try {
         if(onRoute && !job.result) {
           job.routeListeners.add(onRoute);
           if(job.activeRoute) onRoute(job.activeRoute);
         }
-        const result=await job.done;
+        const result=timeoutMs===undefined ? await job.done : (await waitForAny([job],timeoutMs,false))[0];
         if(result.status==='failed') throw Error(result.reason);
         return formatResult(result,compact);
       } finally {
