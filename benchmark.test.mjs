@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -88,4 +88,16 @@ test('paired log scores use the selected ticket even if the explanation names an
   for (const answer of ['deadbeef 1234abcd', 'Ticket list:\n1234abcd', '**1234abcd', undefined]) {
     assert.equal(selectedTicket(answer), null);
   }
+});
+test('fixed request trace grades the cause and supporting lines independently', async () => {
+  const {score} = await import('./bench/request-trace-score.mjs');
+  const rows = (await readFile(new URL('./bench/fixtures/request-trace.txt', import.meta.url), 'utf8')).split(/\r?\n/);
+  const cause = 'auth_upstream_timeout';
+  assert.match(rows[7], /request=7f3a cause=auth_upstream_timeout /);
+  assert.match(rows[8], /request=7f3a response=504/);
+  assert.deepEqual(score({cause, lines: [8, 9]}), {answerCorrect: true, citationsCorrect: true, passed: true});
+  for (const lines of [[5], [5, 8], [9], [], '8']) {
+    assert.deepEqual(score({cause, lines}), {answerCorrect: true, citationsCorrect: false, passed: false});
+  }
+  assert.deepEqual(score({cause: 'db_pool_exhausted', lines: [8]}), {answerCorrect: false, citationsCorrect: true, passed: false});
 });

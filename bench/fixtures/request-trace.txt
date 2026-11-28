@@ -1,0 +1,10 @@
+INFO request=62aa accepted
+WARN request=62aa db_pool_wait_ms=4800
+INFO request=62aa response=200
+INFO request=7f3a accepted
+WARN request=7f3a db_pool_wait_ms=4800 threshold_ms=5000
+INFO request=7f3a db_pool_acquired
+INFO request=7f3a calling=auth
+ERROR request=7f3a cause=auth_upstream_timeout timeout_ms=30000
+ERROR request=7f3a response=504
+ERROR request=a802 cause=db_pool_exhausted

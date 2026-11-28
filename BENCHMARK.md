@@ -260,3 +260,7 @@ Claude Code and Codex each located the first error in the same synthetic 100-lin
 Claude Code used one Grep directly. Delegation added 210 host tokens and 1.59 seconds. Codex used three host tool calls directly and one when delegating. Delegation saved 86,403 host tokens and 5.91 seconds in that pair. Most of the Codex token difference came from cached reads. The workers also chose different tools for the same question. Claude Code's worker used one text search, while Codex's worker requested an overview and five file reads.
 
 Each cell represents one run. Claude Code ran direct first and Codex ran delegated first. Cache state and tool choices varied. The measurement supports a comparison within each pair. Estimating spend or weekly quota savings requires billing or quota data.
+
+## Fixed request trace for citation scoring
+
+From the checkout, run `node bench/request-trace-score.mjs --prompt` to print the common task. For each host and route, start a fresh workspace containing only a copy of `bench/fixtures/request-trace.txt`. Give it the printed prompt and pipe its final JSON answer to `node bench/request-trace-score.mjs` on stdin. Keep the scorer outside the agent workspace. It reports answer correctness and citation correctness separately and exits successfully when both pass. The fixture includes a slow database warning for the requested trace and a database error for a different request.
