@@ -327,3 +327,19 @@ node scripts/Summarize-Benchmark.mjs baseline.jsonl capture.jsonl | node bench/c
 ```
 
 The report scores each final answer against the cause and cited lines. A positive difference means the capture run used fewer recorded bytes or reported input tokens. A negative difference can occur when the parent retrieves the original output after already receiving the receipt. Missing usage and incomplete traffic yield null for the corresponding comparison. Claude and Codex expose different traffic and usage fields, so pair runs within one host and keep the model and caching conditions alongside any published result. The synthetic replay regression checks this accounting offline. A live comparison still requires a transcript from each arm.
+
+#### Live Claude Code capture check, 2026-11-28
+
+One paired run used Claude Code 2.1.332 with Sonnet 5.5, subscription authentication, fresh workspaces, and identical synthetic logs. The request-trace fixture had a random probe identifier on line 1 and 650 extra health-check lines. Both sessions received the same prompt to run `cat request-trace.txt`, report the identifier if visible in the first result, and diagnose request 7f3a with line citations. Both issued Bash and Grep together. Only the capture arm loaded the Minions PostToolUse hook. Neither arm delegated to a worker.
+
+| Observed per run | Capture off | Capture on |
+|---|---:|---:|
+| Parent tool-result text, bytes | 19,101 | 920 |
+| Tool arguments and result text, bytes | 19,178 | 997 |
+| Reported input tokens | 4 | 4 |
+| Cache read input tokens | 10,260 | 6,488 |
+| Cache creation input tokens | 10,522 | 7,099 |
+
+The baseline Bash result contained the probe identifier, and the model returned it. With capture enabled, the result contained a receipt, the model returned null for the probe, and the saved stdout still contained it. Saved stdout matched the 18,625-byte input file after removing its final LF. Grep returned supporting lines to both parents.
+
+Both answers identified `auth_upstream_timeout`. The baseline included prose before its JSON object. The capture arm cited lines 4 through 9, including three outside the accepted evidence. Both therefore failed the predefined strict score. This pair verifies the Claude hook's behavior on the installed version. Estimating typical token savings or quality requires repeated pairs.
