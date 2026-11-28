@@ -6,8 +6,10 @@ export const prompt = 'Read request-trace.txt. What caused request 7f3a to fail?
 export function score(response) {
   const answerCorrect = response?.cause === 'auth_upstream_timeout';
   const lines = response?.lines;
+  // Line 8 proves the timeout and is required; line 7 (the dependency call) and line 9 (the resulting
+  // failure) are accepted as causal context. Any other line makes the citations incorrect.
   const citationsCorrect = Array.isArray(lines) && lines.includes(8) &&
-    lines.every(line => line === 8 || line === 9);
+    lines.every(line => line === 7 || line === 8 || line === 9);
   return {answerCorrect, citationsCorrect, passed: answerCorrect && citationsCorrect};
 }
 
