@@ -328,6 +328,14 @@ node scripts/Summarize-Benchmark.mjs baseline.jsonl capture.jsonl | node bench/c
 
 The report scores each final answer against the cause and cited lines. A positive difference means the capture run used fewer recorded bytes or reported input tokens. A negative difference can occur when the parent retrieves the original output after already receiving the receipt. Missing usage and incomplete traffic yield null for the corresponding comparison. Claude and Codex expose different traffic and usage fields, so pair runs within one host and keep the model and caching conditions alongside any published result. The synthetic replay regression checks this accounting offline. A live comparison still requires a transcript from each arm.
 
+For a three-arm comparison, run the identical neutral question in fresh sessions with (1) capture off and Minions disabled, (2) capture on with local search only, and (3) capture on with the Minions skill and MCP enabled. Keep the fixture, lead model, and local tools identical. Rotate arm order across repeats. Pass transcripts in that order.
+
+~~~sh
+node scripts/Summarize-Benchmark.mjs ordinary.jsonl local.jsonl enabled.jsonl | node bench/compare-capture.mjs
+~~~
+
+Use localMinusEnabled to compare enabling Minions with local search. An enabled session can solve the task locally. Each arm reports whether the lead called a worker, even when no receipt arrived. A null observation means the transcript could not establish absence. Check outcomes, unmatched calls, and incomplete usage before interpreting worker token totals.
+
 #### Live Claude Code capture check, 2026-11-28
 
 One paired run used Claude Code 2.1.332 with Sonnet 5.5, subscription authentication, fresh workspaces, and identical synthetic logs. The request-trace fixture had a random probe identifier on line 1 and 650 extra health-check lines. Both sessions received the same prompt to run `cat request-trace.txt`, report the identifier if visible in the first result, and diagnose request 7f3a with line citations. Both issued Bash and Grep together. Only the capture arm loaded the Minions PostToolUse hook. Neither arm delegated to a worker.

@@ -28,23 +28,36 @@ function summarizeArm(report) {
     })) : null}),
     cacheReadTokens: tokens('cacheReadTokens'),
     cacheCreationTokens: tokens('cacheCreationTokens'),
+    workerCallObserved: turns.some(turn => turn.calls?.some(call =>
+      /^mcp__free-sidekick__(delegate|spawn|follow_up)$/.test(call.tool))) ? true
+      : completed && turns.every(turn => Array.isArray(turn.calls) && turn[metric].complete === true) ? false : null,
     workerUsage: report.workerUsage
   };
 }
 
-export function compareCapture([baselineReport, captureReport, ...extra]) {
-  if (!baselineReport || !captureReport || extra.length) throw Error('Supply exactly two runs, baseline first');
-  const baseline = summarizeArm(baselineReport);
-  const capture = summarizeArm(captureReport);
-  if (baseline.host !== capture.host) throw Error('Pair runs from the same host');
+function difference(baseline, capture) {
   const delta = key => baseline[key] === null || capture[key] === null ? null : baseline[key] - capture[key];
-  return {baseline, capture, bothPassed: baseline.completed && capture.completed &&
-    baseline.quality.passed && capture.quality.passed, baselineMinusCapture: {
+  return {
     toolResultTextBytes: delta('toolResultTextBytes'), toolTrafficBytes: delta('toolTrafficBytes'),
     reportedInputTokens: delta('reportedInputTokens'), reportedOutputTokens: delta('reportedOutputTokens'),
     ...(baseline.host === 'codex' && {uncachedInputTokens: delta('uncachedInputTokens')}),
     cacheReadTokens: delta('cacheReadTokens'), cacheCreationTokens: delta('cacheCreationTokens')
-  }};
+  };
+}
+
+export function compareCapture(reports) {
+  if (![2, 3].includes(reports.length)) throw Error('Supply two or three runs, baseline first');
+  const arms = reports.map(summarizeArm);
+  if (arms.some(arm => arm.host !== arms[0].host)) throw Error('Compare runs from the same host');
+  const passed = arms.every(arm => arm.completed && arm.quality.passed);
+  if (arms.length === 2) {
+    const [baseline, capture] = arms;
+    return {baseline, capture, bothPassed: passed, baselineMinusCapture: difference(baseline, capture)};
+  }
+  const [ordinary, local, enabled] = arms;
+  return {ordinary, local, enabled, allPassed: passed,
+    ordinaryMinusLocal: difference(ordinary, local), localMinusEnabled: difference(local, enabled),
+    ordinaryMinusEnabled: difference(ordinary, enabled)};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
