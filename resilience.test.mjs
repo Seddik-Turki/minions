@@ -451,3 +451,33 @@ test('Antigravity rejects missing reads and handles depleted plan quota',async()
   const limited=JSON.stringify({event:'result',result:{status:'ERROR',error:'RESOURCE_EXHAUSTED'}});
   assert.throws(()=>parseAccountRun(limited,'',false,true),e=>e.reason==='rate_limited' && e.cooldown>Date.now());
 });
+test('a pinned OpenCode route explains an explicit opt-out separately from a missing CLI', async t => {
+  const keys = ['SIDEKICK_OPENCODE_CLI', 'SIDEKICK_OPENCODE_BIN', 'PATH', 'HOME', 'USERPROFILE', 'LOCALAPPDATA'];
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => { for (const key of keys) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; });
+  const home = path.join(root, 'opencode-state-home');
+  await mkdir(home, {recursive: true});
+  const installed = path.join(home, 'opencode.mjs');
+  await writeFile(installed, 'process.exit(1);');
+  // No PATH entries and an empty profile, so only SIDEKICK_OPENCODE_BIN can locate a CLI.
+  Object.assign(process.env, {PATH: '', HOME: home, USERPROFILE: home, LOCALAPPDATA: home});
+  const pinned = worker => worker.delegate({onlyRoute: 'oc-nemotron', task: 'Find a marker', terminalOutput: 'fixture'});
+
+  // Installed but explicitly turned off: name the setting, never advise installing.
+  Object.assign(process.env, {SIDEKICK_OPENCODE_CLI: '0', SIDEKICK_OPENCODE_BIN: installed});
+  const off = await pinned(await freshWorker('opencode-disabled'));
+  assert.equal(off.status, 'unavailable');
+  assert.equal(off.reasonCode, 'route_disabled');
+  assert.deepEqual(off.attempts, []);
+  assert.match(off.reason, /turned off by SIDEKICK_OPENCODE_CLI=0\. Remove that setting to use route oc-nemotron/);
+  assert.doesNotMatch(off.reason, /Install|not found/);
+
+  // Enabled but no binary anywhere: say it is missing, without blaming the setting.
+  Object.assign(process.env, {SIDEKICK_OPENCODE_CLI: '1', SIDEKICK_OPENCODE_BIN: path.join(home, 'missing-opencode')});
+  const missing = await pinned(await freshWorker('opencode-missing'));
+  assert.equal(missing.status, 'unavailable');
+  assert.equal(missing.reasonCode, 'route_disabled');
+  assert.deepEqual(missing.attempts, []);
+  assert.match(missing.reason, /OpenCode CLI not found\. Install it, or set SIDEKICK_OPENCODE_BIN to its path, to use route oc-nemotron/);
+  assert.doesNotMatch(missing.reason, /SIDEKICK_OPENCODE_CLI=0/);
+});
