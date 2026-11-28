@@ -9,7 +9,7 @@ import {discoverOpenRouter} from './discovery.mjs';
 import {runCodexWorker} from './bin/codex-account.mjs';
 import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
 import {inspectLocalModel, ollamaBase} from './ollama.mjs';
-import {runCliWorker, findOpenCode} from './cli-worker.mjs';
+import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
 const freeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 const activeRoutes = new Map();
@@ -80,12 +80,24 @@ function servedModelMatches(endpoint,route,served) {
   const base=value=>value.split('/').pop().replace(/:free$/,'').toLowerCase();
   return base(name)===base(route.model);
 }// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
-let openCodeBin;
-// Local state of a generic agent-CLI provider: 'disabled' (explicit opt-out), 'missing' or 'found'.
+// Local state of a generic agent-CLI provider: 'disabled' (explicit opt-out), 'missing' or 'found'. Looked up
+// each time, like runCliWorker does, so readiness and the worker always judge the same binary.
 function agentCliState(platform) {
   if(process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return 'disabled';
-  openCodeBin??=findOpenCode();
-  return openCodeBin ? 'found' : 'missing';
+  return findOpenCode() ? 'found' : 'missing';
+}
+// Why an installed OpenCode CLI cannot be used (it lacks the isolation options), or null. Uses the shared,
+// cached "run --help" check; never runs anything when OpenCode is turned off or not installed. A check that
+// timed out is retried at most once a minute, so a hung binary cannot stall every catalog read.
+let openCodeRetryAt=0, openCodeTransientReason=null;
+async function openCodeRefusal() {
+  if(process.env.SIDEKICK_OPENCODE_CLI==='0') return null;
+  const bin=findOpenCode();
+  if(!bin) return null;
+  if(Date.now()<openCodeRetryAt) return openCodeTransientReason;
+  const check=await openCodePreflight(bin);
+  if(check.transient) { openCodeRetryAt=Date.now()+60000; openCodeTransientReason=check.reason; }
+  return check.ok ? null : check.reason;
 }
 function cliAvailable(platform) {
   if(platform==='codex') return Boolean(codexModel);
@@ -169,6 +181,9 @@ const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.
 export async function catalog(routeList=routes) {
   const entries=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
+  // An OpenCode CLI that fails the preflight is not offered: not ready, not in rosters, not selected.
+  const isOpenCodeCli = route => route.transport==='cli' && route.platform==='opencode';
+  const openCodeUnusable = routeList.some(isOpenCodeCli) ? await openCodeRefusal() : null;
   return routeList.map(route => {
     const history = entries.filter(e => e.route === route.profile && e.model === route.model);
     // Earlier releases recorded successful edit proposals under the input modality.
@@ -252,7 +267,9 @@ export async function catalog(routeList=routes) {
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
-    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()], enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform):enabled.includes(route.id), lastAttempt,
+    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()],
+      enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform) && !(isOpenCodeCli(route) && openCodeUnusable):enabled.includes(route.id),
+      ...(isOpenCodeCli(route) && openCodeUnusable ? {unavailableReason:openCodeUnusable} : {}), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
       ...(latestReview?{lastAnswerReview:{at:latestReview.time??null,taskKind:latestReview.taskKind??null,verdict:latestReview.verdict}}:{}),
       // Annotated per read; the stored observation is not changed.
@@ -990,7 +1007,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const candidate=discovered.models[0];
     if(!candidate) return unavailable(discovered.lookupErrors[0]?.error??'No published free tool-capable endpoint found for this model');
     routeList=[openRouterRoute(candidate)];
-  } else if (!onlyRoute && !confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
+  } else if (onlyRoute) {
+    // Checking a pinned provider does not require probing any other worker executable.
+    routeList=routes.filter(route=>route.id===onlyRoute);
+  } else if (!confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
     routeList=[...routes,...await automaticOpenRouterRoutes()];
     signal?.throwIfAborted();
   }
@@ -999,7 +1019,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(selected && !selected.enabled) {
     const endpoint=endpoints[selected.platform];
     let reason;
-    if(selected.transport==='cli' && selected.platform==='opencode')
+    if(selected.unavailableReason) reason=selected.unavailableReason+' Route '+onlyRoute+' is unavailable.';
+    else if(selected.transport==='cli' && selected.platform==='opencode')
       reason=agentCliState('opencode')==='disabled'
         ? 'The OpenCode worker is turned off by SIDEKICK_OPENCODE_CLI=0. Remove that setting to use route '+onlyRoute+'.'
         : 'OpenCode CLI not found. Install it, or set SIDEKICK_OPENCODE_BIN to its path, to use route '+onlyRoute+'.';
