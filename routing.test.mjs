@@ -935,6 +935,39 @@ test('named citations resolve to the supplied log even when line numbers coincid
   const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
   assert.deepEqual(result.sourceLines,[{file:'compile.log',line:2,text:'record 1'},{file:'build[1].log',line:2,text:'record 0'}]);
 });
+test('multi-log receipts keep twelve short citations, omit a thirteenth and stay bounded for large records',async t=>{
+  const files=['west-12.log','east-12.log'];
+  await writeFile(path.join(root,files[0]),Array.from({length:8},(_,i)=>`west ${i+1} ok`).join('\n'));
+  await writeFile(path.join(root,files[1]),Array.from({length:8},(_,i)=>`east ${i+1} ok`).join('\n'));
+  let answer;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:answer}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"ok"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  // Thirteen distinct citations in answer order: west 1-7, then east 1-6.
+  const cited=[...[1,2,3,4,5,6,7].map(line=>[files[0],line]),...[1,2,3,4,5,6].map(line=>[files[1],line])];
+  answer='Findings: '+cited.map(([file,line])=>`(${file}:${line})`).join(', ')+'.';
+  const short=await delegate({task:'Compare both logs',files,onlyRoute:'groq'});
+  assert.equal(short.status,'completed');
+  assert.deepEqual(short.sourceLines,cited.slice(0,12).map(([file,line])=>({file,line,text:`${file.split('-')[0]} ${line} ok`})));
+
+  // Long records: the first six keep their existing 300-character excerpts, and extra entries may use only the
+  // space the first six leave in an 1800-character allowance. Six such excerpts already exceed it.
+  const long=prefix=>Array.from({length:8},(_,i)=>`${prefix} ${i+1} `+'x'.repeat(400)).join('\n');
+  await writeFile(path.join(root,files[0]),long('west'));
+  await writeFile(path.join(root,files[1]),long('east'));
+  const large=await delegate({task:'Compare both logs',files,onlyRoute:'groq'});
+  assert.equal(large.status,'completed');
+  const first=large.sourceLines.slice(0,6), extra=large.sourceLines.slice(6);
+  assert.equal(first.length,6);
+  assert.ok(first.every(entry=>entry.text.length===300 && entry.truncated===true));
+  assert.deepEqual(first.map(({file,line})=>[file,line]),cited.slice(0,6));
+  assert.ok(JSON.stringify(first).length>1800,'the fixture fills the allowance with the first six');
+  assert.deepEqual(extra,[],'no extra citations beyond the allowance');
+});
 test('numbered reads report the first omitted position and permit the next tool call',async t=>{
   const file='paged.txt';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{

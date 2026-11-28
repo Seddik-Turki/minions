@@ -591,7 +591,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
     return records.get(file);
   }
-  if(files.length>1 && files.every(isLog)) {
+  const multipleLogs=files.length>1 && files.every(isLog);
+  if(multipleLogs) {
     // Some workers use file headings and put only the line number and verbatim record in each bullet.
     const quoted=/^[ \t]*[-*] +(?:\*\*)?line +(\d+)(?:\*\*)?:[ \t]*`([^`\r\n]+)`/gim;
     for(const match of answer.matchAll(quoted)) {
@@ -600,13 +601,18 @@ function citedSourceLines(answer,{items,lineStarts}) {
       if(matches.length===1) references.push({file:matches[0],line,offset:match.index});
     }
   }
+  let extraSpace=1800; // JSON characters, including filenames and escaping.
   for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
     const lines=linesFor(file);
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
-    excerpts.push({file,line,text:record.slice(0,300),...(record.length>300?{truncated:true}:{})});
-    if(excerpts.length===6) break;
+    const entry={file,line,text:record.slice(0,300),...(record.length>300?{truncated:true}:{})};
+    const size=JSON.stringify(entry).length+1;
+    if(excerpts.length>=6 && size>extraSpace) continue;
+    excerpts.push(entry);
+    extraSpace-=size;
+    if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return excerpts;
 }
