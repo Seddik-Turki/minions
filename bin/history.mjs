@@ -1,5 +1,20 @@
 import {readFile} from 'node:fs/promises';
 
+// Read-time freshness for a stored rate-limit observation: each window with a valid resetAt
+// gains resetPassed (reset time reached at `now`). Returns a copy; stored values, counts and
+// windows without a valid reset time are left as they are. No refill is inferred.
+export function annotateQuotaFreshness(limits, now = Date.now()) {
+  if (!limits || typeof limits !== 'object' || Array.isArray(limits)) return limits;
+  const snapshot = {...limits};
+  for (const window of ['requestsPerDay', 'tokensPerMinute']) {
+    const value = limits[window];
+    if (!value || typeof value !== 'object') continue;
+    const reset = Date.parse(value.resetAt);
+    if (Number.isFinite(reset)) snapshot[window] = {...value, resetPassed: reset <= now};
+  }
+  return snapshot;
+}
+
 export async function observations(memory) {
   try { return (await readFile(memory,'utf8')).trim().split('\n').flatMap(line => {
     try {
