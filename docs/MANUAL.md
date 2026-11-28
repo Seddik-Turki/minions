@@ -53,6 +53,8 @@ On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encryp
 
 ## Finding new free providers
 
+Ask the host agent directly, for example: “Find a free vision worker outside my current providers. Check the provider’s own quota and overage terms, and ask me before connecting an account or sending a test file.” The parent uses its web search alongside the catalog. For a named provider, `free-sidekick providers inspect <id>` shows what Minions already knows and which integration questions remain. A search can surface providers absent from the catalog.
+
 Ask the host agent to find free workers. It can read `sidekick://providers/free` over MCP for candidate providers and their documentation links. The first read fetches the public catalog. Later reads reuse the user-wide snapshot for 24 hours. If a refresh fails, the resource reports the last observation time and marks the result stale.
 
 The CLI and MCP summaries include `byAccess` counts for catalog entries. `free_variant` identifies an explicit OpenRouter free variant. `paid_subscription` marks products with documented subscription requirements, and `local_runtime` identifies local inference. Listings without reviewed access terms are `unverified`. A free variant still needs a working account, quota, and tool-use probe.
