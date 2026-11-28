@@ -50,6 +50,17 @@ In an exploratory third run, we added the tool name and instructions for passing
 
 A fourth session explicitly asked Claude to delegate both logs with the reminder disabled. One delegation tried five routes. Groq returned HTTP 400, Gemini Lite reached its round limit, the Cloudflare route returned no tool-backed answer, and UnoRouter returned HTTP 429. OpenCode Nemotron returned both correct rows and reported zero cost for its own attempt. Claude followed up with two Grep calls. The parent recorded 8 input, 4,116 cache-write, 27,141 cache-read and 977 output tokens over 83.65 seconds. The explicit request changed the prompt, and these parent counts exclude worker usage. This run establishes that delegation was available and could solve this fixture.
 
+#### Reusing routing history on the same logs
+
+Two fresh Minions MCP servers replayed the explicit delegation above with identical arguments, the same 21 enabled routes, and no pinned or preferred model. The first used a copy of the original delegation's observation file. The second started with empty history. We verified the selected rows and values against the fixture in both answers.
+
+| Initial routing history | First route | Attempts | Correct rows | Elapsed |
+| --- | --- | ---: | ---: | ---: |
+| Previous delegation | OpenCode Nemotron | 1 | 2/2 | 22.22 s |
+| Empty | Groq | 5 | 2/2 | 53.34 s |
+
+With empty history, Groq was rate-limited, Gemini Lite and Cloudflare returned worker errors, and UnoRouter returned an upstream error. OpenCode Nemotron then completed the task. Its successful attempt took about 22 seconds and reported zero cost in each run. Neither run recorded a skipped cooldown attempt. The copied observations contained completions and failures for terminal tasks, with no answer reviews. This pair shows how one prior delegation changed the first choice on a repeated task. The runs were sequential against live providers, so latency and error rates can vary.
+
 ### Codex CLI compatibility check
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
