@@ -75,13 +75,16 @@ function servedModelMatches(endpoint,route,served) {
   return base(name)===base(route.model);
 }// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
 let openCodeBin;
+// Local state of a generic agent-CLI provider: 'disabled' (explicit opt-out), 'missing' or 'found'.
+function agentCliState(platform) {
+  if(process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return 'disabled';
+  openCodeBin??=findOpenCode();
+  return openCodeBin ? 'found' : 'missing';
+}
 function cliAvailable(platform) {
   if(platform==='codex') return Boolean(codexModel);
   if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
-  const endpoint=endpoints[platform];
-  if(!endpoint?.cli || process.env['SIDEKICK_'+platform.toUpperCase()+'_CLI']==='0') return false;
-  openCodeBin??=findOpenCode();
-  return Boolean(openCodeBin);
+  return Boolean(endpoints[platform]?.cli) && agentCliState(platform)==='found';
 }
 async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
@@ -902,7 +905,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const endpoint=endpoints[selected.platform];
     let reason;
     if(selected.transport==='cli' && selected.platform==='opencode')
-      reason='Install the OpenCode CLI and ensure SIDEKICK_OPENCODE_CLI is enabled to use route '+onlyRoute+'.';
+      reason=agentCliState('opencode')==='disabled'
+        ? 'The OpenCode worker is turned off by SIDEKICK_OPENCODE_CLI=0. Remove that setting to use route '+onlyRoute+'.'
+        : 'OpenCode CLI not found. Install it, or set SIDEKICK_OPENCODE_BIN to its path, to use route '+onlyRoute+'.';
     else if(selected.transport==='direct' && endpoint?.optInEnv)
       reason='Set '+endpoint.optInEnv+'=1 to opt in to keyless route '+onlyRoute+'.';
     else if(selected.transport==='direct')
