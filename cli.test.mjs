@@ -55,6 +55,93 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   assert.equal(nvidia.models.find(m => m.id === 'nemotron').card.speed, 'slow');
 });
 
+test('both MCP surfaces explain an empty roster: blocked until reset, on cooldown, or both', async t => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-roster-'));
+  t.after(() => rm(workspace, {recursive: true, force: true}));
+  // doctor-style fake: OpenCode counts as installed because the file exists; serve never runs it here.
+  const fakeOpenCode = path.join(workspace, 'opencode.mjs');
+  await writeFile(fakeOpenCode, "throw Error('must not run');");
+  const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url), 'utf8'));
+  const route = id => routes.find(r => r.id === id);
+  const now = Date.now();
+  const charge = id => ({time: new Date(now - 60000).toISOString(), route: route(id).profile, model: route(id).model,
+    error: 'OpenCode reported a positive cost', reason: 'paid_usage_reported'});
+  const limit = id => ({time: new Date(now - 60000).toISOString(), route: route(id).profile, model: route(id).model,
+    error: 'Provider HTTP 429', reason: 'rate_limited', cooldown: now + 2 * 3600000, cooldownBasis: 'retry-after',
+    providerDeadline: true, cooldownObservedAt: now - 60000});
+  const keyed = ['nemotron', 'groq', 'groq-vision', 'laguna'], openCode = ['oc-deepseek', 'oc-nemotron'];
+  const noKeys = {SIDEKICK_GROQ_FREE_KEY: '', SIDEKICK_NVIDIA_FREE_KEY: ''};
+  const withOpenCode = {SIDEKICK_OPENCODE_CLI: '1', SIDEKICK_OPENCODE_BIN: fakeOpenCode};
+  let run = 0;
+  async function descriptions(extra, records) {
+    const memory = path.join(workspace, 'memory-' + (++run));
+    await writeFile(memory, records.map(r => JSON.stringify(r)).join('\n') + (records.length ? '\n' : ''));
+    const out = {};
+    for (const surface of ['lean', 'full']) {
+      const child = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {
+        env: {...env, ...extra, SIDEKICK_MEMORY: memory, ...(surface === 'full' ? {SIDEKICK_TOOLS: 'full'} : {})}, stdio: ['pipe', 'pipe', 'inherit']});
+      child.stdout.setEncoding('utf8');
+      try {
+        await rpc(child, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+        const list = await rpc(child, {jsonrpc: '2.0', id: 2, method: 'tools/list', params: {}});
+        out[surface] = {delegate: list.result.tools.find(tool => tool.name === 'delegate').description, size: JSON.stringify(list.result).length};
+        if (surface === 'full') out.spawn = list.result.tools.find(tool => tool.name === 'spawn').description;
+      } finally { child.kill(); }
+    }
+    assert.ok(out.lean.size < 4000, 'lean tool list stays under ~1K tokens: ' + out.lean.size);
+    return out;
+  }
+  // Both surfaces end with the same short roster note; check its meaning, not every word.
+  function note(out) {
+    const lean = out.lean.delegate.slice(out.lean.delegate.indexOf('No free model is ready'));
+    assert.ok(lean.startsWith('No free model is ready'), out.lean.delegate);
+    assert.ok(out.full.delegate.endsWith(lean) && out.spawn.endsWith(lean), 'full delegate and spawn share the lean note');
+    for (const avoided of [/rate-limited/, /natively/, /only the user/i, /do not run/i, /returns retryAt/])
+      assert.doesNotMatch(lean, avoided);
+    return lean;
+  }
+  const blockedNote = (text, ids) => {
+    assert.ok(text.includes(ids.join(', ') + ' blocked'), text);
+    assert.match(text, /positive cost; review it with the user before free-sidekick reset <route>/);
+  };
+  const cooldownNote = text => assert.match(text, /on cooldown; check retryAt when present\.$/);
+  // Blocked only: the only enabled routes are OpenCode routes blocked after a reported charge.
+  const blocked = note(await descriptions({...noKeys, ...withOpenCode}, openCode.map(charge)));
+  blockedNote(blocked, openCode);
+  assert.doesNotMatch(blocked, /cooldown|retryAt/);
+  // Cooldown only (two hours, beyond the one-hour horizon).
+  const cooling = note(await descriptions({}, keyed.map(limit)));
+  cooldownNote(cooling);
+  assert.match(cooling, /all on cooldown/);
+  assert.doesNotMatch(cooling, /blocked|reset/);
+  // A cooldown that is not a rate limit (a consent wait) reads the same.
+  const consent = note(await descriptions({}, keyed.map(id => ({...limit(id), reason: 'consent_required', cooldownBasis: 'consent-required'}))));
+  cooldownNote(consent);
+  // Mixed: OpenCode routes blocked, keyed routes on cooldown.
+  const mixed = note(await descriptions(withOpenCode, [...openCode.map(charge), ...keyed.map(limit)]));
+  blockedNote(mixed, openCode);
+  assert.match(mixed, /the rest on cooldown/);
+  cooldownNote(mixed);
+  // One blocked route, the other OpenCode route only on cooldown.
+  const single = note(await descriptions(withOpenCode, [charge('oc-deepseek'), limit('oc-nemotron'), ...keyed.map(limit)]));
+  blockedNote(single, ['oc-deepseek']);
+  assert.doesNotMatch(single, /oc-nemotron/);
+  // A route both blocked and on cooldown is reported as blocked, since only a reset lifts it.
+  blockedNote(note(await descriptions({...noKeys, ...withOpenCode}, [charge('oc-deepseek'), limit('oc-deepseek'), charge('oc-nemotron')])), openCode);
+  // Within the one-hour horizon, a short cooldown still leaves routes listed as ready.
+  const short = await descriptions({}, keyed.map(id => ({...limit(id), cooldown: now + 30 * 60000})));
+  assert.match(short.lean.delegate, /Models \(route IDs for onlyRoute or prefer\): .*groq\(/);
+  assert.match(short.full.delegate, /Free models now: .*groq = /);
+  // Preserved: a working roster lists only ready routes, and an unconfigured setup keeps its wording.
+  const working = await descriptions(withOpenCode, [charge('oc-deepseek')]);
+  assert.match(working.lean.delegate, /Models \(route IDs for onlyRoute or prefer\): .*oc-nemotron\(/);
+  assert.doesNotMatch(working.lean.delegate, /oc-deepseek|reset/);
+  assert.match(working.full.delegate, /Free models now: .*oc-nemotron = /);
+  const unconfigured = await descriptions(noKeys, []);
+  assert.match(unconfigured.lean.delegate, /No free model is available right now\.$/);
+  assert.match(unconfigured.full.delegate, /No free model is configured yet\. Run `free-sidekick doctor` for setup steps\.$/);
+});
+
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
   await mkdir(path.join(workspace, '.codex'));

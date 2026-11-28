@@ -287,12 +287,24 @@ export async function capabilityReport({view='full'}={}) {
 }
 // A compact line per enabled model, read by the parent in the delegate tool description.
 // Kept short because hosts resend tool descriptions on every turn.
+// When no enabled route is ready, say why, in one short text for both tool surfaces. A cooldown may follow a
+// rate limit, a consent wait or another provider reply, and retryAt is not always given (a blocked route rules
+// it out). A block follows a cost OpenCode reported; review it with the user before a reset.
+function noReadyRoute(enabled) {
+  const blocked=enabled.filter(route=>route.blockedUntilReset).map(route=>route.id);
+  const cooldown='on cooldown; check retryAt when present';
+  if(!blocked.length) return `No free model is ready: all ${cooldown}.`;
+  return `No free model is ready: ${blocked.join(', ')} blocked after OpenCode reported a positive cost; `+
+    `review it with the user before free-sidekick reset <route>${blocked.length<enabled.length?`; the rest ${cooldown}`:''}.`;
+}
 export async function modelRoster({compact=false}={}) {
   if(compact) {
     // One short token per model: id(speed,fit[,vision]). Details live in the skill's MODELS.md.
     const horizon=Date.now()+3600000;
-    const ready=(await catalog()).filter(route=>route.enabled && !route.blockedUntilReset && !(route.cooldownUntil>horizon));
-    if(!ready.length) return 'No free model is available right now.';
+    const enabledRoutes=(await catalog()).filter(route=>route.enabled);
+    const ready=enabledRoutes.filter(route=>!route.blockedUntilReset && !(route.cooldownUntil>horizon));
+    if(!enabledRoutes.length) return 'No free model is available right now.';
+    if(!ready.length) return noReadyRoute(enabledRoutes);
     const tag=route=>[route.card?.speed,...(route.fits??[]),...(route.effectiveCapabilities.includes('vision')?['vision']:[])].filter(Boolean).join(',');
     return 'Models (route IDs for onlyRoute or prefer): '+ready.map(route=>`${route.id}(${tag(route)})`).join(' ');
   }
@@ -301,7 +313,7 @@ export async function modelRoster({compact=false}={}) {
   // Routes cooling down for more than an hour are not useful this session.
   const horizon=Date.now()+3600000;
   const enabled=all.filter(route=>!route.blockedUntilReset && !(route.cooldownUntil>horizon));
-  if(!enabled.length) return 'Every free model is rate-limited for now; capabilities lists retry times.';
+  if(!enabled.length) return noReadyRoute(all);
   return 'Free models now: '+enabled.map(route=>{
     const card=route.card??{};
     const fit=route.fits?.length?', best for '+route.fits.join('/'):'';
