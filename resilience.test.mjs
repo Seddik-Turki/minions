@@ -1,3 +1,4 @@
+import './test-support/isolated-profile.mjs';
 // Fault injection: failures in a free provider, the history file or the protocol
 // stream must never stall or break the host (Claude Code / Codex) session.
 import test from 'node:test';
