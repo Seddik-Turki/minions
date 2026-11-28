@@ -35,6 +35,21 @@ Two fresh Claude Code 2.1.332 sessions used Claude Sonnet 5.5, the same Minions 
 
 Token counts are the Claude CLI result's usage for the parent session. This single pair shows the agent continued a short lookup locally with the reminder enabled. It provides no estimate of average savings or behavior on long logs.
 
+#### Two long logs with independent evidence
+
+We repeated the seeded short-lookup design with two 900-row synthetic delivery logs. Each row had the same level and status. Only one acknowledgement per file differed from its sequence number. A direct numeric comparison established the expected findings: west line 177 (713, 712) and east line 721 (361, 360). Both Claude Sonnet 5.5 sessions had Read, Grep and the connected Minions MCP server. Shell execution was unavailable.
+
+| Reminder | Correct findings | Worker calls | Parent input | Cache write | Cache read | Output | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 2/2 | 0 | 8 | 54,311 | 27,093 | 992 | 9.23 s |
+| On | 2/2 | 0 | 14 | 55,205 | 79,141 | 1,609 | 16.87 s |
+
+Both parents read both complete logs, receiving 109,160 bytes across those two tool results. Both added prose around the requested JSON. The reminder entered cooldown in the enabled run. That session also attempted an unavailable Bash call. These were simultaneous runs with synthetic prior activity. A single pair cannot establish an average token or latency effect.
+
+In an exploratory third run, we added the tool name and instructions for passing workspace-relative paths to the threshold advisory. Claude again found both rows locally and made zero worker calls. The shipped advisory retains its original wording.
+
+A fourth session explicitly asked Claude to delegate both logs with the reminder disabled. One delegation tried five routes. Groq returned HTTP 400, Gemini Lite reached its round limit, the Cloudflare route returned no tool-backed answer, and UnoRouter returned HTTP 429. OpenCode Nemotron returned both correct rows and reported zero cost for its own attempt. Claude followed up with two Grep calls. The parent recorded 8 input, 4,116 cache-write, 27,141 cache-read and 977 output tokens over 83.65 seconds. The explicit request changed the prompt, and these parent counts exclude worker usage. This run establishes that delegation was available and could solve this fixture.
+
 ### Codex CLI compatibility check
 
 On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
