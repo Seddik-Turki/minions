@@ -797,7 +797,7 @@ else switch (command) {
       break;
     }
     const {providerInventory,accessCounts}=await import('../discovery.mjs');
-    const {report,file}=await providerInventory({force:true});
+    const {report,file}=await providerInventory({force:true}).catch(error=>fail('providers refresh: '+error.message));
     console.log(JSON.stringify({source:report.source,observedAt:report.observedAt,providers:new Set(report.models.map(m=>m.provider)).size,
       previousObservedAt:report.previousObservedAt,candidates:report.models.length,byAccess:accessCounts(report.models),added:report.added,removed:report.removed,changed:report.changed,file},null,2));
     break;

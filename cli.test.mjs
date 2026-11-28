@@ -1,7 +1,7 @@
 import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn, execFileSync} from 'node:child_process';
+import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {readFileSync, existsSync, realpathSync} from 'node:fs';
 import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -1083,7 +1083,7 @@ test('provider catalog refreshes report material limit, modality and docs change
       appendFileSync(${JSON.stringify(netLog)},String(url)+'\\n');
       const s=JSON.parse(readFileSync(${JSON.stringify(state)},'utf8'));
       if(s.offline) throw Error('offline');
-      return Response.json(s.catalog);
+      return s.raw ? new Response(s.raw) : Response.json(s.catalog);
     };`);
   const model=(id,extra={})=>({id,tool_call:true,cost:{input:0,output:0},...extra});
   const catalog=({doc='https://lab.example/docs',context=128000,input=['text','image'],extra=true}={})=>({lab:{id:'lab',doc,models:{
@@ -1135,6 +1135,29 @@ test('provider catalog refreshes report material limit, modality and docs change
   await writeFile(state,JSON.stringify({offline:true}));
   assert.throws(()=>cli('providers','refresh'),/offline/);
   assert.deepEqual(JSON.parse(cli('providers','changes')).changed,[]);
+  // A 200 response with a broken row must not turn intact entries into removals.
+  const snapshot = await readFile(file, 'utf8');
+  for (const broken of [
+    {models:{}}, {id:'bad',models:'payload-marker'}, {id:'bad',models:[]},
+    {id:'bad',models:{x:null}}, {id:'bad',models:{x:{id:' '}}}
+  ]) {
+    await writeFile(state,JSON.stringify({catalog:{...catalog(),broken}}));
+    const rejected = spawnSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
+    assert.equal(rejected.status,1);
+    assert.match(rejected.stderr,/unexpected format/);
+    assert.doesNotMatch(rejected.stderr,/payload-marker/);
+    assert.equal(await readFile(file,'utf8'),snapshot);
+  }
+  await writeFile(state, JSON.stringify({raw:'payload-marker invalid JSON'}));
+  const malformed = spawnSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
+  assert.equal(malformed.status,1);
+  assert.match(malformed.stderr,/invalid JSON/);
+  assert.doesNotMatch(malformed.stderr,/payload-marker|at file:/);
+  assert.equal(await readFile(file,'utf8'),snapshot);
+  const repriced=await refresh({catalog:{lab:{id:'lab',models:{a:model('a',{cost:{input:1,output:1}})}}}});
+  assert.deepEqual(repriced.removed.map(row=>row.model),['a','b']);
+  const empty=await refresh({catalog:{lab:{id:'lab',models:{}}}});
+  assert.deepEqual(empty.removed,[]);
 });
 test('providers inspect gives a public dossier for supported, catalog-only and unlisted IDs without enabling anything',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-provider-inspect-');

@@ -103,19 +103,42 @@ export function catalogChanges(previous,current) {
   }
   return changed;
 }
+// The whole envelope must be well formed before any diff is derived: a malformed provider or model record could
+// otherwise make tracked models look removed. Empty model maps and well-formed non-free models are legitimate.
+// Messages give positions only, never payload text.
+const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+const identity=value=>typeof value==='string' && value.trim()!=='';
+function validateCatalog(catalog) {
+  const fail=detail=>{throw Error('Provider catalog has an unexpected format: '+detail);};
+  if(!plainObject(catalog)) fail('expected an object of providers');
+  const providers=Object.values(catalog);
+  if(!providers.length) fail('no providers');
+  providers.forEach((p,i)=>{
+    if(!plainObject(p)) fail(`provider ${i+1} is not an object`);
+    if(!identity(p.id)) fail(`provider ${i+1} has no valid id`);
+    if(!plainObject(p.models)) fail(`provider ${i+1} has no model map`);
+    Object.values(p.models).forEach((m,j)=>{
+      if(!plainObject(m)) fail(`provider ${i+1} model ${j+1} is not an object`);
+      if(!identity(m.id)) fail(`provider ${i+1} model ${j+1} has no valid id`);
+    });
+  });
+}
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!response.ok) throw Error('Provider catalog returned HTTP '+response.status);
-  const catalog=await response.json();
-  if(!catalog || typeof catalog!=='object' || Array.isArray(catalog) || !Object.values(catalog).some(p=>p?.models))
-    throw Error('Provider catalog has an unexpected format');
+  let catalog;
+  try { catalog=await response.json(); }
+  catch(error) {
+    if(error instanceof SyntaxError) throw Error('Provider catalog has an unexpected format: invalid JSON');
+    throw error;
+  }
+  validateCatalog(catalog);
   const models=[];
   for(const p of Object.values(catalog)) {
-    for(const model of Object.values(p.models??{})) {
+    for(const model of Object.values(p.models)) {
       const cost=model.cost;
       if(model.tool_call!==true || cost?.input!==0 || cost?.output!==0 || !Object.values(cost).every(n=>n===0)) continue;
-      if(typeof p.id!=='string' || typeof model.id!=='string') continue;
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
         contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }
