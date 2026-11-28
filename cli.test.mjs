@@ -348,6 +348,65 @@ setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
   assert.match(await readFile(memory, 'utf8'), /"kind":"route_cancelled"/, 'the cancel was recorded');
 });
 
+test('at stdin EOF, serve answers pending requests, then cancels background OpenCode work and removes staged inputs', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-eof-'));
+  t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 5}));
+  const workspace = path.join(dir, 'ws');
+  await mkdir(workspace);
+  await writeFile(path.join(workspace, 'build.log'), 'step 1 ok\nERROR E42 disk full\n');
+  await writeFile(path.join(dir, 'offline.mjs'), "globalThis.fetch = async () => { throw Error('offline'); };");
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // One run: start a background OpenCode job, optionally send a final request that is still pending, close stdin.
+  async function run(name, {finalWaitMs, graceMs}) {
+    const info = path.join(dir, name + '-worker.json'), memory = path.join(dir, name + '-memory');
+    // Synthetic OpenCode CLI: records its pid and working folder, then stays busy.
+    await writeFile(path.join(dir, name + '-opencode.mjs'), `import {writeFileSync} from 'node:fs';
+writeFileSync(${JSON.stringify(info)}, JSON.stringify({pid: process.pid, cwd: process.cwd()}));
+setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 30000);`);
+    const server = spawn(process.execPath, [bin, 'serve', '--workspace', workspace], {stdio: ['pipe', 'pipe', 'ignore'], env: {...env,
+      SIDEKICK_GROQ_FREE_KEY: '', SIDEKICK_NVIDIA_FREE_KEY: '', SIDEKICK_OPENCODE_CLI: '1', SIDEKICK_OPENCODE_BIN: path.join(dir, name + '-opencode.mjs'),
+      SIDEKICK_MEMORY: memory, ...(graceMs ? {SIDEKICK_CLOSE_GRACE_MS: String(graceMs)} : {}),
+      NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'offline.mjs')).href}});
+    server.stdout.setEncoding('utf8');
+    let out = '', worker;
+    server.stdout.on('data', chunk => out += chunk);
+    t.after(() => { if (worker && alive(worker.pid)) process.kill(worker.pid); if (server.exitCode === null) server.kill(); });
+    const exited = new Promise(resolve => server.once('exit', code => resolve(code)));
+    await rpc(server, {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
+    const started = await rpc(server, {jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'delegate',
+      arguments: {task: 'First error?', files: ['build.log'], onlyRoute: 'oc-deepseek', background: true}}});
+    const delegationId = JSON.parse(started.result.content[0].text).delegationId;
+    for (let i = 0; i < 300 && !worker; i++) { try { worker = JSON.parse(await readFile(info, 'utf8')); } catch { await sleep(50); } }
+    assert.ok(worker && alive(worker.pid), name + ': the background worker is running');
+    if (finalWaitMs) server.stdin.write(JSON.stringify({jsonrpc: '2.0', id: 3, method: 'tools/call',
+      params: {name: 'wait_many', arguments: {delegationIds: [delegationId], timeoutMs: finalWaitMs}}}) + '\n');
+    server.stdin.end();
+    const closedAt = Date.now();
+    let watchdog;
+    const code = await Promise.race([exited, new Promise(resolve => { watchdog = setTimeout(() => resolve('timeout'), 15000); })])
+      .finally(() => clearTimeout(watchdog));
+    const elapsed = Date.now() - closedAt;
+    assert.equal(code, 0, name + ': the server exits by itself');
+    for (let i = 0; i < 30 && alive(worker.pid); i++) await sleep(100);
+    assert.equal(alive(worker.pid), false, name + ': the background worker was stopped');
+    assert.equal((await import('node:fs')).existsSync(path.dirname(worker.cwd)), false, name + ': staged input copies were removed');
+    assert.match(await readFile(memory, 'utf8'), /"kind":"route_cancelled"/, name + ': the cancel was recorded');
+    const replies = out.split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return {elapsed, final: replies.find(reply => reply.id === 3)};
+  }
+  // A final request accepted before EOF is answered in full, then the background job is cancelled.
+  const pending = await run('pending', {finalWaitMs: 1000});
+  assert.equal(JSON.parse(pending.final.result.content[0].text).workers[0].status, 'running', 'the pending reply was delivered');
+  assert.ok(pending.elapsed >= 900, 'the server waited for the pending reply');
+  // No pending request: shut down at once.
+  const idle = await run('idle', {});
+  assert.ok(idle.elapsed < 5000, 'idle EOF shuts down promptly: ' + idle.elapsed);
+  // A pending request that outlasts the grace period: the bounded grace still cancels and cleans up.
+  const slow = await run('grace', {finalWaitMs: 20000, graceMs: 300});
+  assert.ok(slow.elapsed < 8000, 'the grace period bounds shutdown: ' + slow.elapsed);
+});
+
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async () => {
   const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-install-'));
   await mkdir(path.join(workspace, '.codex'));

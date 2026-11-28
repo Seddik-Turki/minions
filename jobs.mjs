@@ -187,8 +187,11 @@ export function createJobs(run=delegate) {
       }
       return waitForAny(delegationIds.map(lookup),timeoutMs,compact);
     },
+    // Resolves once every cancelled job has settled: its CLI child stopped, staged inputs removed, cancel recorded.
     cancelAll() {
-      for(const job of jobs.values()) if(!job.result) job.controller.abort(Error('Host disconnected'));
+      const running=[...jobs.values()].filter(job=>!job.result);
+      for(const job of running) job.controller.abort(Error('Host disconnected'));
+      return Promise.allSettled(running.map(job=>job.done));
     },
     async cancel({delegationId,turn}) {
       const job=lookup(delegationId);
