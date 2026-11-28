@@ -208,6 +208,17 @@ export async function catalog(routeList=routes,entries) {
     const notes=new Map(entries.filter(e=>e.kind==='capability' && e.model===route.model &&
       (e.route===route.profile || e.route===formerProfile)).map(note=>[note.capability,note]));
     const effectiveCapabilities=route.capabilities.filter(capability=>notes.get(capability)?.supported!==false);
+    const unavailable=route.capabilities.filter(cap=>!effectiveCapabilities.includes(cap));
+    // Match the capabilities needed by a delegation with this input type.
+    const fits=route.fits?.filter(kind=>{
+      if(!effectiveCapabilities.includes('text')) return false;
+      if(kind==='image') return effectiveCapabilities.includes('vision');
+      if(kind==='source' || kind==='terminal') return effectiveCapabilities.includes('tools');
+      if(kind==='edit') return effectiveCapabilities.includes('tools') && effectiveCapabilities.includes('code');
+      return true;
+    });
+    const card=unavailable.length && route.card
+      ? {...route.card,summary:'Unavailable: '+unavailable.join(', ')+'.'} : route.card;
     const attempts=history.filter(e=>!e.kind);
     let lastObservedQuota;
     for(const {rateLimits} of attempts) {
@@ -275,7 +286,7 @@ export async function catalog(routeList=routes,entries) {
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
-    return {...route, transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()],
+    return {...route, ...(fits?{fits}:{}), ...(card?{card}:{}), transport, effectiveCapabilities, performance, cooldownUntil, ...(cooldownUntil && cooldownBasis ? {cooldownBasis} : {}), ...(blockedSince ? {blockedUntilReset:{reason:'paid_usage_reported',since:blockedSince}} : {}), activeJobs:activeRoutes.get(route.id) || 0, notes:[...notes.values()],
       enabled:transport==='direct'?directKey:transport==='cli'?cliAvailable(route.platform) && !(isOpenCodeCli(route) && openCodeUnusable):enabled.includes(route.id),
       ...(isOpenCodeCli(route) && openCodeUnusable ? {unavailableReason:openCodeUnusable} : {}), lastAttempt,
       ...(lastReview?{lastAttemptVerdict:lastReview.verdict}:{}),
