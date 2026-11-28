@@ -21,3 +21,9 @@ Suggested reminder: “Recent reads returned 46 KB across six calls. If you stil
 Compare identical tasks with reminders on and off. Include a short lookup, a long idle gap, a recent delegation and a prolonged log investigation. Record false reminders, parent-visible bytes and tokens, answer and citation correctness, wall time, and worker calls. A higher delegation count by itself does not establish that the reminder helped.
 
 The opt-in Claude Code reminder is implemented. A temporary Claude Code 2.1.332 session surfaced the advisory after five synthetic Bash reads and entered its 20-call cooldown. See the [configuration instructions](MANUAL.md#optional-claude-code-reminder).
+
+### Codex CLI compatibility check
+
+On Windows, Codex CLI 0.171.0-alpha.13.2 listed hooks as stable and enabled. In an ephemeral session with a temporary command hook, a local Minions capabilities call completed via MCP. The diagnostic hook produced neither its local observation file nor the expected model-visible receipt. This control confirms MCP connectivity only. A separate shell control failed at process creation with `registered Core process has no package identity`, before the command printed its marker.
+
+For a native integration test, use a trusted project hook, review its exact definition via `/hooks`, and confirm a handler-side observation as well as a model-visible receipt. The CLI requires review of new or changed non-managed hooks. Check the actual parent and subagent payloads, then run five qualifying shell results as a positive control and a delegation reset before claiming reminder support. The Claude capture response format is host-specific. [Codex hook discovery and trust](https://developers.openai.com/codex/hooks#review-and-trust-hooks)
