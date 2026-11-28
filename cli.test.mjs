@@ -673,7 +673,9 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     // A first-route success keeps the one-shot shape without previousAttempts.
     const oneShot=path.join(root,'one-shot');
     await mkdir(oneShot);
-    const direct=connect(oneShot,{[first.id]:{verified:true,served:{provider:'opencode',model:first.model}}});
+    // The verified executable remains available without the setup shell's override.
+    const direct=connect(oneShot,{[first.id]:{verified:true,served:{provider:'opencode',model:first.model}}},{SIDEKICK_OPENCODE_BIN:''});
+    assert.equal(JSON.parse(await readFile(path.join(home,'.free-sidekick','settings.json'),'utf8')).SIDEKICK_OPENCODE_BIN,fakeBin);
     const directResult=JSON.parse(direct.slice(direct.indexOf('{\n  "verified"')));
     assert.deepEqual(await probed(),[first.id]);
     assert.deepEqual(directResult.worker,{provider:'opencode',model:first.model});
