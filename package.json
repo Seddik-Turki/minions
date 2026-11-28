@@ -1,7 +1,7 @@
 {
   "name": "free-sidekick",
   "version": "0.3.0",
-  "description": "Zero-cost subagents for Claude Code and Codex: delegate logs, terminal output, large files and screenshots to free open models.",
+  "description": "Delegate logs, source files and screenshots to free workers from Claude Code or Codex.",
   "type": "module",
   "bin": {
     "free-sidekick": "bin/free-sidekick.mjs"

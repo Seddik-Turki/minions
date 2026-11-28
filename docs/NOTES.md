@@ -1,6 +1,6 @@
 # Free Sidekick
 
-**Zero-cost subagents for Claude Code and Codex.** Free open models (DeepSeek, Nemotron, GPT-OSS, Qwen, Laguna) read your long logs, raw terminal output, large source files and screenshots, and hand the parent a short answer with line citations. The paid parent never reads the noise, and parallel workers cost nothing.
+**Free workers for Claude Code and Codex.** Workers read logs, source files and screenshots and return cited findings. Each provider sets its own usage limits. The parent uses its own tokens to delegate and verify the answer.
 
 Claude Code and Codex can hand a screenshot, build log or large source file to an independent worker while the parent stays focused on the main task. Ask an ordinary question such as “What failed first in build.log?” The installed project instructions and skill teach both hosts when to delegate.
 
