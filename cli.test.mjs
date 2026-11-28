@@ -2215,3 +2215,39 @@ test('Bash output capture preserves separate streams and only replaces recoverab
   assert.equal(capture(response).trim(),'');
   assert.deepEqual(await readdir(folder,{recursive:true}),entries);
 });
+
+test('provider findings survive CLI retries and concurrent saves and are visible in the MCP dossier', async t => {
+  const {dir:home}=await ownedTempDir(t,'minions-public-research-');
+  const offline=path.join(home,'offline.mjs');
+  await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')}");
+  const opts={env:{...env,HOME:home,USERPROFILE:home,NODE_OPTIONS:'--import='+pathToFileURL(offline).href},encoding:'utf8'};
+  const source='https://example.org/pricing', id='example-lab';
+  const note=['providers','note',id,'--checked-at','2026-11-28','--source',source,'--claim','Example quota requires an account.'];
+  const run=(...args)=>JSON.parse(execFileSync(process.execPath,[bin,...args],opts));
+  assert.equal(run(...note).saved,true);
+  assert.equal(run(...note).saved,false);
+  for (const [index,value] of [[4,'2026-02-30'],[6,'https://user:private@example.org/'],[6,'http://example.org'],[8,'two\nlines']]) {
+    const invalid=[...note]; invalid[index]=value;
+    const res=spawnSync(process.execPath,[bin,...invalid],opts);
+    assert.equal(res.status,1);
+    assert.doesNotMatch(res.stderr,/private@example/);
+  }
+  const url=new URL('./discovery.mjs',import.meta.url).href;
+  const script=`import {saveProviderFinding} from ${JSON.stringify(url)};
+    await Promise.all(Array.from({length:11},(_,i)=>saveProviderFinding('example-lab',{
+      source:'https://example.org/docs',checkedAt:'2026-11-'+String(i+1).padStart(2,'0'),claim:'Finding '+i
+    })));`;
+  execFileSync(process.execPath,['--input-type=module','-e',script],opts);
+  const dossier=run('providers','inspect',id,'--offline');
+  assert.equal(dossier.localResearch.total,12);
+  assert.equal(dossier.localResearch.findings.length,10);
+  assert.equal(dossier.localResearch.findings[0].checkedAt,'2026-11-28');
+  assert.equal(dossier.localResearch.findings.at(-1).checkedAt,'2026-11-03');
+  assert.equal(dossier.localResearch.verified,false);
+  assert.equal(dossier.activation,'none');
+  assert.equal(dossier.userActionToEnable,null);
+  assert.equal(run('providers','inspect','another-lab','--offline').localResearch,undefined);
+  const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/inspect/'+id}})+'\n';
+  const reply=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...opts,input}));
+  assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
+});
