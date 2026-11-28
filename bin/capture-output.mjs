@@ -176,8 +176,8 @@ export function receipt({out, err, stdoutPath, stderrPath}) {
   const lines = ['[minions capture] ' + out + ' bytes of stdout and ' + err + ' bytes of stderr in local capture.'];
   if (stdoutPath) lines.push('stdout: ' + stdoutPath);
   if (stderrPath) lines.push('stderr: ' + stderrPath);
-  lines.push('To inspect the full output, pass these workspace-relative paths in mcp__free-sidekick__delegate files ' +
-    '(or read a narrow range) rather than reprinting it.');
+  lines.push('These files are copies of command output. Known job ID or error? Search the relevant stream locally. For broader questions, pass the relevant paths in ' +
+    'mcp__free-sidekick__delegate files and ask for file and line citations.');
 
   return lines.join('\n');
 }
