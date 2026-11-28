@@ -31,18 +31,6 @@ export function findOpenCode() {
   return candidates.find(file => file && existsSync(file)) ?? null;
 }
 
-// Map harness input names to safe file names inside the worker folder.
-function localName(name) {
-  if (name === '<terminal>') return 'terminal-output.log';
-  if (/^https?:\/\//.test(name)) {
-    const url = new URL(name);
-    return 'docs/' + (url.pathname.split('/').filter(Boolean).slice(-2).join('-') || 'document').replace(/[^\w.-]/g, '_') + '.txt';
-  }
-  const safe = path.normalize(name).replace(/^(\.\.[\\/])+/, '');
-  if (path.isAbsolute(safe) || safe.startsWith('..')) throw Error('Unsafe input name');
-  return safe;
-}
-
 function killTree(child) {
   if (!child.pid || child.exitCode !== null) return;
   if (process.platform === 'win32') execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {});
@@ -53,17 +41,17 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
   const dir = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-'));
-  const names = [];
+  const inputs = new Map();
   try {
     await writeFile(path.join(dir, 'opencode.json'), JSON.stringify(lockedConfig));
+    await mkdir(path.join(dir, 'inputs'));
     for (const [name, content] of items) {
-      const local = localName(name);
-      await mkdir(path.dirname(path.join(dir, local)), {recursive: true});
-      await writeFile(path.join(dir, local), content);
-      names.push(local + (local !== name ? ` (supplied as ${name})` : ''));
+      const staged = 'inputs/' + (inputs.size + 1) + '.txt';
+      await writeFile(path.join(dir, staged), content);
+      inputs.set(staged, name);
     }
-    const prompt = `${task}\n\nInputs in this folder: ${names.join(', ') || 'none'}.\n` +
-      'Read only these files with your read/search tools. Cite file:line for every claim. You cannot run commands or change files; just answer.';
+    const prompt = task + '\n\nInput paths and their source names: ' + JSON.stringify(Object.fromEntries(inputs)) +
+      '\nRead only the staged inputs with your read/search tools. Cite each claim as inputs/N.txt:line. You cannot run commands or change files.';
     const args = ['run', '--standalone', '--model', model, '--agent', 'sidekick', '--format', 'json', '--archived', prompt];
     const receipt = {tools: [], inputTokens: 0, outputTokens: 0, texts: []};
     await new Promise((resolve, reject) => {
@@ -114,7 +102,8 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
         resolve();
       });
     });
-    const answer = receipt.texts.join('\n').trim();
+    const answer = receipt.texts.join('\n').trim().replace(/\binputs[\\/](\d+)\.txt(?=:\d+\b)/g,
+      (match, number) => inputs.get('inputs/' + number + '.txt') ?? match);
     if (!answer) throw Error('Worker returned no answer');
     return {answer, tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
   } finally {
