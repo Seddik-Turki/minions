@@ -7,9 +7,13 @@ const catalogUrl='https://openrouter.ai/api/v1/models';
 const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
 const curatedProviders=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 
+const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+// Tool support is proven only by an actual array that contains the exact string 'tools'. A string such as
+// "no_tools" would match String.prototype.includes, so it is not accepted.
+const supportsTools=row=>Array.isArray(row.supported_parameters) && row.supported_parameters.includes('tools');
 function freeInference(pricing) {
   const zero=value=>value===0 || (typeof value==='string' && /^0(?:\.0+)?$/.test(value));
-  return zero(pricing?.prompt) && zero(pricing?.completion) &&
+  return plainObject(pricing) && zero(pricing.prompt) && zero(pricing.completion) &&
     Object.entries(pricing).every(([key,value])=>key==='discount' || value==null || zero(value));
 }
 
@@ -26,19 +30,21 @@ export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 export async function discoverOpenRouter(onlyModel,signal) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
-  const candidates=inventory.filter(m=>(onlyModel===undefined || m.id===onlyModel) && typeof m.id==='string' && openRouterFreeModelId.test(m.id) &&
-    m.supported_parameters?.includes('tools') && freeInference(m.pricing));
+  // A malformed row is skipped on its own; its healthy siblings stay eligible.
+  const candidates=inventory.filter(m=>plainObject(m) && typeof m.id==='string' && (onlyModel===undefined || m.id===onlyModel) &&
+    openRouterFreeModelId.test(m.id) && supportsTools(m) && freeInference(m.pricing));
   const models=[],lookupErrors=[];
   async function inspect(model) {
     try {
       const url=catalogUrl+'/'+model.id+'/endpoints';
       const detail=await metadata(url,signal);
       if(!Array.isArray(detail?.endpoints)) throw Error('Expected endpoint list');
-      const endpoints=detail.endpoints.filter(e=>e.supported_parameters?.includes('tools') && freeInference(e.pricing));
+      // Malformed endpoint rows are skipped without failing the model's healthy endpoints.
+      const endpoints=detail.endpoints.filter(e=>plainObject(e) && supportsTools(e) && freeInference(e.pricing));
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
         inputModalities:modalityList(model.architecture?.input_modalities),contextLength:model.context_length??null,
-        providers:endpoints.map(e=>e.provider_name),source:url});
+        providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
@@ -106,7 +112,6 @@ export function catalogChanges(previous,current) {
 // The whole envelope must be well formed before any diff is derived: a malformed provider or model record could
 // otherwise make tracked models look removed. Empty model maps and well-formed non-free models are legitimate.
 // Messages give positions only, never payload text.
-const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
 const identity=value=>typeof value==='string' && value.trim()!=='';
 function validateCatalog(catalog) {
   const fail=detail=>{throw Error('Provider catalog has an unexpected format: '+detail);};
