@@ -87,7 +87,16 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
   const runner={antigravity:runAccountWorker,codex:runCodexWorker}[route.platform]??runCliWorker;
-  function recordUsage(input,output) {
+  if(runner===runCliWorker) {
+    receipt.modelIdentitySource='requested_route';
+    receipt.openCodeReportedCost=null;
+  }
+  function recordUsage(input,output,cost) {
+    if(runner===runCliWorker) {
+      if(receipt.requests===0) receipt.openCodeReportedCost=cost;
+      else if(cost===null || receipt.openCodeReportedCost===null) receipt.openCodeReportedCost=null;
+      else receipt.openCodeReportedCost+=cost;
+    }
     receipt.requests++;
     receipt.inputTokens+=input??0;
     receipt.outputTokens+=output??0;
