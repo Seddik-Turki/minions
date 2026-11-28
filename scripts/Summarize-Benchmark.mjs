@@ -77,6 +77,14 @@ function attachReceipts(call,content,id) {
     if(typeof part.text!=='string') continue;
     let payload;
     try {payload=JSON.parse(part.text);} catch {continue;}
+    if(call.tool==='mcp__free-sidekick__review_answer') {
+      const {delegationId,turn,model,taskKind,verdict}=payload??{};
+      if(typeof delegationId==='string' && delegationId && Number.isSafeInteger(turn) && turn>0 &&
+        typeof model==='string' && model && typeof taskKind==='string' && taskKind && ['accepted','incorrect'].includes(verdict)) {
+        call.workerReview={delegationId,turn,model,taskKind,verdict};
+      }
+      continue;
+    }
     const legacyId=call.tool==='mcp__free-sidekick__delegate'?id:null;
     const receipts=(Array.isArray(payload?.workers)?payload.workers:[payload]).map(r=>workerReceipt(r,legacyId)).filter(Boolean);
     if(receipts.length) (call.workerReceipts??=[]).push(...receipts);
@@ -257,7 +265,7 @@ async function summarize(file,allowPartial,historyPath) {
           if(!event.parent_tool_use_id) recordToolUse(traffic,block);
           const call={tool:block.name,insideChild:Boolean(event.parent_tool_use_id)};
           calls.push(call);
-          if(/^mcp__free-sidekick__(delegate|spawn|wait|wait_many|follow_up|cancel)$/.test(block.name)) pendingWorkers.set(block.id,call);
+          if(/^mcp__free-sidekick__(delegate|spawn|wait|wait_many|follow_up|cancel|review_answer)$/.test(block.name)) pendingWorkers.set(block.id,call);
         }
       }
       if(event.type==='user' && Array.isArray(event.message?.content)) {
