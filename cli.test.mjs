@@ -84,6 +84,30 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   assert.equal(await readFile(path.join(workspace, '.sidekick', 'fallback-policy'), 'utf8'), 'FreeOnly');
 });
 
+test('installed host instructions match the skill on targeted search and the lean tool surface', async () => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'sidekick-guidance-'));
+  try {
+    execFileSync(process.execPath, [bin, 'install', '--workspace', workspace], {env});
+    const block = text => text.replace(/\r\n/g, '\n').match(/<!-- free-sidekick:start -->\n([\s\S]*?)\n<!-- free-sidekick:end -->/)[1];
+    const claude = block(await readFile(path.join(workspace, 'CLAUDE.md'), 'utf8'));
+    const agents = block(await readFile(path.join(workspace, 'AGENTS.md'), 'utf8'));
+    assert.equal(agents, claude);
+    // Same default as the skill: known strings are searched first; explicit requests, native replacement and parallel work stay.
+    assert.match(claude, /known error string or name narrows a large log to a few lines, search for it yourself first/);
+    assert.match(claude, /instead of starting a native subagent, and whenever the user asks you to/);
+    assert.match(claude, /`background: true` \(or `spawn` where listed\) and collect results with `wait_many`/);
+    assert.match(await readFile(new URL('./skills/free-sidekick/SKILL.md', import.meta.url), 'utf8'), /try a targeted native search first/);
+    // The repository's tracked host copies are what a fresh install writes.
+    for (const file of ['CLAUDE.md', 'AGENTS.md'])
+      assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
+    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md']) {
+      const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
+      const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
+      assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);
+    }
+  } finally {await rm(workspace, {recursive: true, force: true});}
+});
+
 test('invalid install options fail before changing the workspace',async()=>{
   const workspace=await mkdtemp(path.join(tmpdir(),'minions-invalid-install-'));
   try {
