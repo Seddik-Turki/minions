@@ -148,3 +148,23 @@ test('a native PowerShell result is captured with exact Unicode multiline stdout
   const recovered = await readFile(path.join(workspace, saved));
   assert.ok(recovered.equals(Buffer.from(stdout, 'utf8')), 'recovered stdout is byte-exact, including CRLF and multi-byte characters');
 });
+
+test('native persisted output is passed through untouched with no workspace capture', async t => {
+  const workspace = await tempDir(t, 'minions-combined-ws-');
+  const state = await tempDir(t, 'minions-combined-state-');
+  const env = {MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: state};
+
+  // Claude keeps a 30,000-byte preview inline and the full result in its own file. The path is fictitious
+  // and never created, so any attempt to read or copy it would fail rather than pass silently.
+  const hostFile = path.join(tmpdir(), 'minions-fictitious-host-' + process.pid, 'tool-results', 'toolu_persisted.txt');
+  const preview = ('preview line ' + 'p'.repeat(60) + '\n').repeat(Math.ceil(30000 / 74)).slice(0, 30000);
+  const event = bashEvent('session-persisted', workspace, preview);
+  event.tool_response = {...event.tool_response, persistedOutputPath: hostFile, persistedOutputSize: 276075};
+
+  const {code, output, stderr} = await runHook(event, env);
+  assert.equal(code, 0, stderr);
+  const hook = specific(output);
+  assert.equal(hook.updatedToolOutput, undefined, 'native persisted output is not replaced');
+  assert.ok(!(await readdir(workspace)).includes('minions-captures'), 'no workspace capture folder is created');
+  await assert.rejects(readFile(hostFile), {code: 'ENOENT'}, 'the host path is never created');
+});
