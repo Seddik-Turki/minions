@@ -445,9 +445,32 @@ async function doctor(options) {
 }
 
 // ---------- Entry ----------
+const helpText = `free-sidekick: zero-cost subagents for Claude Code and Codex.
+
+First run:
+  free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
+  free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick connect local --workspace DIR        Installed Ollama with a tool-capable model
+
+Commands:
+  serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
+  install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
+  connect [local|openrouter] [--workspace DIR]  Verify a worker and reuse its setup
+  keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
+  account status groq [--workspace DIR]        Show last observed rate limits
+  account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
+  local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
+  doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  discover openrouter                          List current free tool-capable endpoints
+  providers refresh                            Update the free-model candidate list
+  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
+// A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
+const isHelpFlag = arg => arg === '--help' || arg === '-h';
+const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isHelpFlag);
 const options = parseArgs(rest);
-switch (command) {
+if (helpRequested) console.log(helpText);
+else switch (command) {
   case 'serve':
     await prepareEnvironment(options);
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
@@ -693,27 +716,6 @@ switch (command) {
     }
     if (options._[0] !== 'set' || !options._[1]) fail(`Usage: free-sidekick keys set ${Object.keys(providers).join('|')}`);
     await setKey(options._[1].toLowerCase(), options);
-    break;
-  case 'help': case '--help': case '-h':
-    console.log(`free-sidekick: zero-cost subagents for Claude Code and Codex.
-
-First run:
-  free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
-  free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
-  free-sidekick connect local --workspace DIR        Installed Ollama with a tool-capable model
-
-Commands:
-  serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
-  install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter] [--workspace DIR]  Verify a worker and reuse its setup
-  keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
-  account status groq [--workspace DIR]        Show last observed rate limits
-  account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
-  local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
-  doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter                          List current free tool-capable endpoints
-  providers refresh                            Update the free-model candidate list
-  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`);
     break;
   default: fail(`Unknown command "${command}". Try: free-sidekick help`);
 }
