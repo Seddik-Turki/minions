@@ -591,6 +591,61 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('doctor shows a paid-usage OpenCode block as not ready, with its reason and reset command',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-doctor-blocked-'));
+  try {
+    const netLog=path.join(home,'network.log');
+    await writeFile(path.join(home,'offline.mjs'),
+      "import {appendFileSync} from 'node:fs';globalThis.fetch=async url=>{appendFileSync("+JSON.stringify(netLog)+",String(url)+'\\n');throw Error('offline');};");
+    // doctor only checks that the OpenCode binary exists; it never runs it.
+    const fakeOpenCode=path.join(home,'opencode.mjs');
+    await writeFile(fakeOpenCode,"throw Error('doctor must not run OpenCode');");
+    const memory=path.join(home,'observations.ndjson');
+    const base={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OVH_ANONYMOUS:'0',SIDEKICK_MEMORY:memory,
+      SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:fakeOpenCode,
+      NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+    for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
+    const {spawnSync}=await import('node:child_process');
+    const doctor=()=>spawnSync(process.execPath,[bin,'doctor','--workspace',home],{cwd:home,env:base,encoding:'utf8',timeout:20000}).stdout;
+    const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
+    const route=id=>routes.find(r=>r.id===id);
+    const charged='2026-11-01T10:00:00.000Z';
+    const charge=id=>({time:charged,route:route(id).profile,model:route(id).model,platform:'opencode',
+      error:'OpenCode reported a positive cost',reason:'paid_usage_reported',openCodeReportedCharge:0.002});
+    const rowOf=(out,id)=>out.split('\n').find(l=>l.includes(' '+id+' '));
+    const save=records=>writeFile(memory,records.map(r=>JSON.stringify(r)).join('\n')+'\n');
+
+    // One OpenCode route blocked, the other still ready.
+    await save([charge('oc-deepseek')]);
+    const one=doctor();
+    assert.match(rowOf(one,'oc-deepseek'),/blocked_until_reset .*OpenCode reported a positive cost at 2026-11-01T10:00:00\.000Z; run free-sidekick reset oc-deepseek/);
+    assert.doesNotMatch(rowOf(one,'oc-deepseek'),/ready_to_try|until 20/);
+    assert.match(rowOf(one,'oc-nemotron'),/ready_to_try/);
+    assert.match(one,/ ok OpenCode CLI found: keyless free models/);
+    assert.match(one,/ ok 2 free model route\(s\) enabled, 1 ready to try/);
+
+    // Every OpenCode route blocked: installed, but not presented as usable.
+    await save([charge('oc-deepseek'),charge('oc-nemotron')]);
+    const all=doctor();
+    assert.match(all,/ !! OpenCode CLI found, but no OpenCode route is ready to try/);
+    assert.doesNotMatch(all,/ ok OpenCode CLI found/);
+    assert.match(all,/ !! 2 free model route\(s\) enabled, 0 ready to try/);
+    assert.match(rowOf(all,'oc-nemotron'),/blocked_until_reset .*run free-sidekick reset oc-nemotron/);
+
+    // A later reset for oc-deepseek lifts only that block.
+    await save([charge('oc-deepseek'),charge('oc-nemotron'),
+      {time:'2026-11-02T10:00:00.000Z',route:route('oc-deepseek').profile,model:route('oc-deepseek').model,kind:'cooldown_reset'}]);
+    const reset=doctor();
+    assert.match(rowOf(reset,'oc-deepseek'),/ready_to_try/);
+    assert.doesNotMatch(rowOf(reset,'oc-deepseek'),/positive cost/);
+    assert.match(rowOf(reset,'oc-nemotron'),/blocked_until_reset/);
+    assert.match(reset,/ ok OpenCode CLI found: keyless free models/);
+
+    const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+    assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
+  } finally {await rm(home,{recursive:true,force:true});}
+});
 test('connect preserves an existing fallback choice and defaults only new projects to FreeOnly',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-connect-policy-'));
   try {

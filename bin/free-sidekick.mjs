@@ -450,15 +450,24 @@ async function doctor(options) {
     } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
   }
   const openCode = await openCodeState();
+  const {capabilityReport, ollamaSetupError} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
   else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
-  else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
-  const {capabilityReport, ollamaSetupError} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
+  else {
+    // Installed is not the same as usable: take readiness from the same report as the route rows below.
+    const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
+    if (openCodeRoutes.length && !openCodeRoutes.some(m => m.status === 'ready_to_try'))
+      line(false, 'OpenCode CLI found, but no OpenCode route is ready to try (see the routes below)');
+    else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
+  }
   if (ollamaSetupError) line(false, 'Local Ollama worker: ' + ollamaSetupError);
-  const report = await capabilityReport({view: 'summary'});
-  line(report.enabledRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try`);
-  for (const {provider, models} of report.providers) for (const m of models)
-    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}`);
+  line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try`);
+  for (const {provider, models} of report.providers) for (const m of models) {
+    // A blocked route says why and how to lift it; it has no retry time.
+    const blocked = m.blockedUntilReset ? `  (OpenCode reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
+    console.log(`     ${provider.padEnd(10)} ${m.id.padEnd(12)} ${m.status}${m.retryAt ? ' until ' + m.retryAt : ''}  ${m.card?.name ?? m.model}${blocked}`);
+  }
   const registered = (file, test) => existsSync(file) && test(readFileSync(file, 'utf8'));
   line(registered(path.join(workspace, '.mcp.json'), t => t.includes('free-sidekick') && t.includes('"node"')) || null,
     'Claude Code project registration (.mcp.json)' + (existsSync(path.join(workspace, '.mcp.json')) ? '' : ', or use the plugin'));
