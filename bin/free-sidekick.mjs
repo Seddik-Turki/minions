@@ -424,6 +424,13 @@ ${providerRows.join('\n')}
 `;
 }
 
+// Whether the keyless OpenCode CLI worker is turned off, missing or installed. Local check only.
+async function openCodeState() {
+  if (process.env.SIDEKICK_OPENCODE_CLI === '0') return 'disabled';
+  const {findOpenCode} = await import('../cli-worker.mjs');
+  return findOpenCode() ? 'found' : 'missing';
+}
+
 // ---------- Diagnostics ----------
 async function doctor(options) {
   const workspace = await prepareEnvironment(options);
@@ -442,6 +449,10 @@ async function doctor(options) {
       line(response.ok, `OVH anonymous endpoint ${response.ok ? 'reachable' : 'HTTP ' + response.status}`);
     } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
   }
+  const openCode = await openCodeState();
+  if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
+  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
+  else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
   const {capabilityReport, ollamaSetupError} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   if (ollamaSetupError) line(false, 'Local Ollama worker: ' + ollamaSetupError);
   const report = await capabilityReport({view: 'summary'});
@@ -586,7 +597,11 @@ else switch (command) {
     if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
-      fail('No free worker is configured. Run connect openrouter with the same workspace option to sign in through your browser. Minions saves the key for future projects. For an installed Ollama model, use connect local.');
+      const openCode=await openCodeState();
+      const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
+        : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
+        : 'For keyless hosted models, run connect opencode with the same workspace option. ';
+      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed Ollama model, use connect local.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(receipt.served.provider==='ollama') saveSetting('SIDEKICK_OLLAMA_MODEL',localModel);

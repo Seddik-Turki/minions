@@ -529,9 +529,41 @@ test('connect guides a fresh profile to browser authorization when no route is c
     }),error=>error.status===1 && pattern.test(String(error.stderr)));
     for(const response of ["throw Error('offline')", "return new Response('<html>')", "return Response.json({models:{}})"]) {
       await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{"+response+"};");
-      expectFailure('auto',/No free worker is configured.*connect openrouter.*browser/);
+      // The explicit opt-out is respected: no install advice, just the setting that turned it off.
+      expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*connect openrouter.*browser/s);
       expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
     }
+    await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
+  } finally {await rm(home,{recursive:true,force:true});}
+});
+test('first-run connect and doctor point to keyless OpenCode before account sign-in',async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-keyless-hint-'));
+  try {
+    const netLog=path.join(home,'network.log');
+    await writeFile(path.join(home,'offline.mjs'),
+      "import {appendFileSync} from 'node:fs';globalThis.fetch=async url=>{appendFileSync("+JSON.stringify(netLog)+",String(url)+'\\n');throw Error('offline');};");
+    // No PATH and an empty profile, so no OpenCode CLI can be found; no keys.
+    const base={HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_OVH_ANONYMOUS:'0',
+      NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
+    for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
+    const {spawnSync}=await import('node:child_process');
+    const cli=(env,...args)=>spawnSync(process.execPath,[bin,...args,'--workspace',home],{cwd:home,env,encoding:'utf8',timeout:20000});
+
+    const missing=cli(base,'connect');
+    assert.equal(missing.status,1);
+    assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
+    const doctorMissing=cli(base,'doctor');
+    assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
+
+    const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
+    const doctorOff=cli(disabled,'doctor');
+    assert.match(doctorOff.stdout,/OpenCode CLI worker off \(SIDEKICK_OPENCODE_CLI=0\)/);
+    assert.doesNotMatch(doctorOff.stdout,/install it for keyless/);
+
+    // Only the local Ollama inventory check may be attempted; no provider is contacted.
+    const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
+    assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
 });
