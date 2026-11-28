@@ -1015,3 +1015,98 @@ test('history orders limits against resets by the saved observation time, fallin
   assert.equal(catalog.find(r => r.id === 'groq').cooldownUntil, 0, 'observed before the reset, so cleared');
   assert.equal(catalog.find(r => r.id === 'laguna').cooldownUntil, now + 3600000, 'a legacy record falls back to its time');
 });
+test('a compact receipt keeps a genuine OpenCode charge after another route succeeds, on every retained path', async t => {
+  const fakeDir = path.join(root, 'charge-then-success');
+  await mkdir(fakeDir, {recursive: true});
+  // Every OpenCode step reports a cost; the CLI would keep running, but is stopped at the step.
+  await writeFile(path.join(fakeDir, 'fake.mjs'), `const e=o=>console.log(JSON.stringify(o));
+e({type:'step_start'}); e({type:'step_finish',part:{reason:'tool-calls',cost:0.002,tokens:{input:4,output:1}}});
+setTimeout(()=>{}, 20000);`);
+  process.env.SIDEKICK_OPENCODE_BIN = path.join(fakeDir, 'fake.mjs');
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => { delete process.env.SIDEKICK_OPENCODE_BIN; process.env.SIDEKICK_OPENCODE_CLI = '0'; });
+  const worker = await freshWorker('charge-then-success-memory');
+  const modelOf = id => worker.routes.find(r => r.id === id).model;
+  // Direct routes fail with HTTP 500 until a fourth distinct model, which answers, so the first
+  // charge ends up more than three attempts before the success, outside the previousAttempts window.
+  const seen = new Set();
+  let providerCalls = 0, workerRuns = 0;
+  withFetch(t, async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    providerCalls++;
+    seen.add(body.model);
+    return seen.size >= 4 ? goodReply(body) : new Response('{}', {status: 500});
+  });
+  const {createJobs} = await import('./jobs.mjs');
+  const jobs = createJobs((...call) => { workerRuns++; return worker.delegate(...call); });
+  const args = {task: 'First error?', files: ['build.log'], prefer: 'oc-deepseek', nativeFallback: false, compact: true, requestKey: 'charge-replay'};
+  const reopen = async () => { seen.clear(); for (const id of ['oc-deepseek', 'oc-nemotron', 'nemotron', 'groq', 'groq-vision', 'laguna']) await worker.resetCooldown(id); };
+  const evidence = result => {
+    assert.equal(result.status, 'completed', JSON.stringify(result));
+    assert.equal(result.attempts, undefined, 'compact');
+    const charge = result.openCodeReportedCharges?.find(c => c.route === 'oc-deepseek');
+    assert.deepEqual(charge, {route: 'oc-deepseek', model: modelOf('oc-deepseek'), reportedCost: 0.002}, JSON.stringify(result));
+    assert.match(result.openCodeChargeNote, /not a billing record.*review it with the user before free-sidekick reset <route>/);
+    return result.openCodeReportedCharges;
+  };
+  // Synchronous delegate: the first charge lies outside the three-attempt window but is kept.
+  const done = await jobs.delegate(args);
+  const charges = evidence(done);
+  assert.ok(done.attemptCount > 4 && !done.previousAttempts.some(a => a.route === 'sidekick-oc-deepseek'), 'beyond the window');
+  // A duplicate request with the same requestKey (a host replay after a lost response) returns the same
+  // compact receipt, charge evidence included, without running the worker or calling a provider again.
+  const counts = [workerRuns, providerCalls];
+  const replay = await jobs.delegate(args);
+  assert.deepEqual(replay, done);
+  assert.deepEqual(replay.openCodeReportedCharges, charges);
+  assert.deepEqual([workerRuns, providerCalls], counts, 'no extra worker run or provider request');
+  assert.equal(workerRuns, 1);
+  // Retained paths on the finished job: wait and wait_many.
+  assert.deepEqual((await jobs.wait({delegationId: done.delegationId, compact: true})).openCodeReportedCharges, charges);
+  assert.deepEqual((await jobs.wait_many({delegationIds: [done.delegationId], compact: true}))[0].openCodeReportedCharges, charges);
+  // A follow-up turn that reports a charge again: collected with wait_many.
+  await reopen();
+  const next = jobs.follow_up({delegationId: done.delegationId, afterTurn: 1, task: 'And the step before it?'});
+  evidence((await jobs.wait_many({delegationIds: [next.delegationId], timeoutMs: 30000, compact: true}))[0]);
+  // A background job (delegate with background: true on the lean surface).
+  await reopen();
+  const spawned = jobs.spawn({...args, task: 'First error? again', requestKey: 'charge-spawn'});
+  evidence((await jobs.wait_many({delegationIds: [spawned.delegationId], timeoutMs: 30000, compact: true}))[0]);
+  // A later delegation only skips the blocked routes: no new charge, and the skip is labelled as such.
+  // Only the direct routes' HTTP 500 cooldowns are cleared; the OpenCode blocks stay.
+  seen.clear();
+  for (const id of ['nemotron', 'groq', 'groq-vision', 'laguna']) await worker.resetCooldown(id);
+  const later = await jobs.delegate({...args, task: 'First error? later', requestKey: 'charge-later'});
+  assert.equal(later.status, 'completed');
+  assert.equal(later.openCodeReportedCharges, undefined, JSON.stringify(later));
+  assert.equal(later.openCodeChargeNote, undefined);
+  assert.ok(!JSON.stringify(later.previousAttempts ?? []).includes('paid_usage_reported'), JSON.stringify(later.previousAttempts));
+  const full = await jobs.wait({delegationId: later.delegationId, compact: false});
+  assert.ok(full.attempts.some(a => a.error === 'blocked_until_reset'), 'the skip happened');
+  assert.equal(full.openCodeReportedCharges, undefined, 'full results keep their attempts unchanged');
+});
+test('a skipped blocked route reads blocked_until_reset in compact previousAttempts', async () => {
+  const {createJobs} = await import('./jobs.mjs');
+  const skip = {route: 'sidekick-oc-deepseek', model: 'm', error: 'blocked_until_reset', reason: 'paid_usage_reported', remediation: 'free-sidekick reset oc-deepseek'};
+  const charged = {route: 'sidekick-oc-nemotron', model: 'n', error: 'OpenCode reported a positive cost (0.5)', reason: 'paid_usage_reported', openCodeReportedCharge: 0.5, routeId: 'oc-nemotron'};
+  const jobs = createJobs(async () => ({status: 'completed', switched: true, answer: 'ok', attempts: [skip, charged, {route: 'groq', model: 'g', requests: 2}]}));
+  const result = await jobs.delegate({task: 'x', compact: true});
+  assert.deepEqual(result.previousAttempts.map(a => a.reason), ['blocked_until_reset', 'paid_usage_reported']);
+  assert.deepEqual(result.openCodeReportedCharges, [{route: 'oc-nemotron', model: 'n', reportedCost: 0.5}]);
+  assert.doesNotMatch(JSON.stringify(result), /OpenCode reported a positive cost \(/, 'no raw error text');
+  // Every observed charge is kept, with no cap of its own; unrelated reasons keep their precedence.
+  const charges = [1, 2, 3, 4].map(n => ({route: 'p' + n, model: 'm' + n, error: 'x', reason: 'paid_usage_reported', openCodeReportedCharge: n / 10, routeId: 'r' + n}));
+  const others = [{route: 'a', model: 'a', error: 'time_budget'}, {route: 'b', model: 'b', error: 'cooldown', until: 1},
+    {route: 'c', model: 'c', error: 'cooldown', reason: 'rate_limited'}, {route: 'd', model: 'd', error: 'Provider HTTP 500', reason: 'upstream_error'}];
+  const many = await createJobs(async () => ({status: 'completed', switched: true, answer: 'ok',
+    attempts: [...charges, skip, ...others, {route: 'w', model: 'w', requests: 1}]})).delegate({task: 'z', compact: true});
+  assert.deepEqual(many.openCodeReportedCharges.map(c => c.route), ['r1', 'r2', 'r3', 'r4']);
+  assert.deepEqual(many.previousAttempts.map(a => a.reason), ['cooldown', 'rate_limited', 'upstream_error']);
+  const skips = await createJobs(async () => ({status: 'completed', switched: true, answer: 'ok',
+    attempts: [others[0], others[1], skip, {route: 'w', model: 'w', requests: 1}]})).delegate({task: 'v', compact: true});
+  assert.deepEqual(skips.previousAttempts.map(a => a.reason), ['time_budget', 'cooldown', 'blocked_until_reset']);
+  // A normal receipt stays lean.
+  const plain = await createJobs(async () => ({status: 'completed', switched: false, answer: 'ok', attempts: [{route: 'groq', model: 'g'}]}))
+    .delegate({task: 'y', compact: true});
+  assert.deepEqual(Object.keys(plain).sort(), ['answer', 'attemptCount', 'status', 'switched', 'turn']);
+});
