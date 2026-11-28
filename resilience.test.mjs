@@ -1110,3 +1110,29 @@ test('a skipped blocked route reads blocked_until_reset in compact previousAttem
     .delegate({task: 'y', compact: true});
   assert.deepEqual(Object.keys(plain).sort(), ['answer', 'attemptCount', 'status', 'switched', 'turn']);
 });
+test('a compact follow_up and its replay keep charge notices and run the worker once per turn', async () => {
+  const {createJobs} = await import('./jobs.mjs');
+  let runs = 0;
+  const charged = {route: 'sidekick-oc-deepseek', model: 'm', error: 'raw provider text', reason: 'paid_usage_reported', openCodeReportedCharge: 0.002, routeId: 'oc-deepseek'};
+  const jobs = createJobs(async (assignment, {delegationId}) => {
+    runs++;
+    return {delegationId, status: 'completed', switched: true, answer: 'answer ' + runs, served: {provider: 'groq', model: 'g'},
+      attempts: [charged, {route: 'groq', model: 'g', requests: 2}]};
+  });
+  const first = await jobs.delegate({task: 'x', compact: true});
+  const question = {delegationId: first.delegationId, afterTurn: 1, task: 'y'};
+  const started = jobs.follow_up({...question, compact: true});
+  assert.equal(started.attempts, undefined);
+  const [done] = await jobs.wait_many({delegationIds: [first.delegationId], timeoutMs: 5000, compact: true});
+  const replay = jobs.follow_up({...question, compact: true});
+  assert.deepEqual(replay, done, 'a compact replay matches the compact result of that turn');
+  assert.deepEqual(replay.openCodeReportedCharges, [{route: 'oc-deepseek', model: 'm', reportedCost: 0.002}]);
+  assert.match(replay.openCodeChargeNote, /not a billing record/);
+  assert.doesNotMatch(JSON.stringify(replay), /raw provider text/);
+  assert.equal(runs, 2, 'the replay started no worker');
+  // Without compact the replay keeps the full stored result.
+  assert.equal(jobs.follow_up(question).attempts[0].error, 'raw provider text');
+  assert.equal(runs, 2);
+  // Restrictions are still inherited; compact is not one of them.
+  assert.throws(() => jobs.follow_up({...question, afterTurn: 2, task: 'z', confidential: true, compact: true}), /inherits confidential/);
+});
