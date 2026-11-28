@@ -151,6 +151,10 @@ const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino;
 export async function readCaptureStream(workspace, id, stream) {
   if (!validCaptureId(id)) throw new CaptureError('invalid capture ID; use an ID from free-sidekick captures list');
   if (stream !== 'stdout' && stream !== 'stderr') throw new CaptureError('stream must be stdout or stderr');
+  return readCaptureFile(workspace, id, stream, STREAM_MAX_BYTES);
+}
+
+async function readCaptureFile(workspace, id, stream, maxBytes) {
   const relative = `${DIR_NAME}/${id}.${stream}`;
   const dir = await existingCapturesDirectory(workspace, 'read');
   if (!dir) throw new CaptureError(`${relative} not found: this workspace has no ${DIR_NAME} directory`);
@@ -159,14 +163,14 @@ export async function readCaptureStream(workspace, id, stream) {
   try { before = await lstat(file, {bigint: true}); }
   catch (error) { if (error?.code === 'ENOENT') throw new CaptureError(`${relative} not found`); throw error; }
   if (before.isSymbolicLink() || !before.isFile()) throw new CaptureError(`${relative} is not a regular file; refusing to read it`);
-  const limitError = () => new CaptureError(`${relative} is larger than ${STREAM_MAX_BYTES} bytes; refusing to read it`);
-  if (before.size > BigInt(STREAM_MAX_BYTES)) throw limitError();
+  const limitError = () => new CaptureError(`${relative} is larger than ${maxBytes} bytes; refusing to read it`);
+  if (before.size > BigInt(maxBytes)) throw limitError();
   // O_NOFOLLOW where the platform has it; elsewhere the identity check below catches a swapped-in link.
   const handle = await open(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0));
   try {
     const opened = await handle.stat({bigint: true});
     if (!opened.isFile() || !sameFile(before, opened) || await realpath(file) !== file) throw new CaptureError(`${relative} changed while opening; refusing to read it`);
-    if (opened.size > BigInt(STREAM_MAX_BYTES)) throw limitError();
+    if (opened.size > BigInt(maxBytes)) throw limitError();
     // Read at most one byte past the size seen at open (itself within the cap); a length change means a writer.
     const buffer = Buffer.alloc(Number(opened.size) + 1);
     let length = 0;
@@ -203,6 +207,26 @@ export async function listCaptures(workspace, {limit = LIST_DEFAULT, before} = {
   }
   const ids = [...byId.keys()].filter(id => before === undefined || id < before).sort().reverse(); // stems sort chronologically
   return {captures: ids.slice(0, limit).map(id => ({id, files: byId.get(id).sort()})), truncated: ids.length > limit};
+}
+
+export async function captureUsage(workspace) {
+  const dir = await existingCapturesDirectory(workspace, 'read');
+  const records = [];
+  if (!dir) return records;
+  for (const entry of await readdir(dir, {withFileTypes:true})) {
+    if (!entry.isFile() || !entry.name.endsWith('.usage.json')) continue;
+    const id = entry.name.slice(0, -'.usage.json'.length);
+    if (!validCaptureId(id)) continue;
+    try {
+      const raw = await readCaptureFile(workspace, id, 'usage.json', 1024);
+      const record = JSON.parse(raw.toString('utf8'));
+      if (record?.version === 1 && [record.originalBytes, record.replacementBytes].every(n =>
+        Number.isSafeInteger(n) && n >= 0 && n <= 2 * STREAM_MAX_BYTES)) records.push(record);
+    } catch (error) {
+      if (!(error instanceof SyntaxError || error instanceof CaptureError || error.code === 'ENOENT')) throw error;
+    }
+  }
+  return records;
 }
 
 async function saveExclusive(file, text, created) {
@@ -259,6 +283,13 @@ async function capture(event) {
     stdout: receipt({...decided, stdoutPath, stderrPath}),
     // Small stderr stays inline in full; large stderr keeps its tail so failure details stay visible.
     stderr: decided.err > INLINE_STDERR_MAX ? stderrExcerpt(decided.stderr, stderrPath) : decided.stderr};
+  const metadata = {version:1, time:new Date().toISOString(),
+    originalBytes:decided.out + decided.err, replacementBytes:bytesOf(updated.stdout) + bytesOf(updated.stderr)};
+  if (typeof event.session_id === 'string' && event.session_id.length <= 128) metadata.sessionId = event.session_id;
+  // A measurement failure must never interfere with the successful capture.
+  const sidecars = [];
+  try { await saveExclusive(path.join(safe.dir, base + '.usage.json'), JSON.stringify(metadata), sidecars); }
+  catch { for (const file of sidecars) await rm(file, {force:true}).catch(() => {}); }
   return updated;
 }
 
@@ -271,7 +302,7 @@ async function main() {
   let additionalContext;
   if (process.argv.includes('--remind')) {
     const visibleEvent = updatedToolOutput ? {...event, tool_response: updatedToolOutput} : event;
-    additionalContext = await reminderFor(visibleEvent).catch(() => undefined);
+    additionalContext = await reminderFor(visibleEvent, {captured: Boolean(updatedToolOutput)}).catch(() => undefined);
   }
   if (updatedToolOutput || additionalContext) {
     console.log(JSON.stringify({hookSpecificOutput: {hookEventName: 'PostToolUse', updatedToolOutput, additionalContext}}));

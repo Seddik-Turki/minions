@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises';
 
+export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
+
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt
 // gains resetPassed (reset time reached at `now`). Returns a copy; stored values, counts and
 // windows without a valid reset time are left as they are. No refill is inferred.
@@ -15,7 +17,7 @@ export function annotateQuotaFreshness(limits, now = Date.now()) {
   return snapshot;
 }
 
-export async function observations(memory) {
+export async function observations(memory, {strict=false}={}) {
   try { return (await readFile(memory,'utf8')).trim().split('\n').flatMap(line => {
     try {
       const event=JSON.parse(line);
@@ -23,6 +25,7 @@ export async function observations(memory) {
     } catch { return []; }
   }); } catch (e) {
     // History only tunes ranking; an unreadable file must not take every tool down.
+    if (strict && e.code !== 'ENOENT') throw e;
     if (e.code !== 'ENOENT') process.stderr.write(`free-sidekick: routing history unreadable (${e.code ?? e.message}); continuing without it\n`);
     return [];
   }

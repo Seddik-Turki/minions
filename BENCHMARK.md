@@ -436,3 +436,85 @@ The second trial used the same project with an isolated worker configuration in 
 | 2 | Delegated | 190,042 | 174,464 | 15,578 | 727 |
 
 Uncached input is total input minus cached input. These are the parent's counts; worker tokens are not included. The delegated parent had 5,337 and 4,859 fewer uncached input tokens in the two pairs. Its total input was 4.7 and 5.5 times higher, almost all of it cached input, and its output was 525 and 727 tokens against 16. Billing and weekly quota were unmeasured in both arms. The task was easy, delegation was explicitly requested, and only four trials ran. The baseline pasted the full log inline, and no local-search baseline ran. These runs therefore support no claim of monetary or general savings.
+
+## Matched direct, local-search and delegated runs on one host model (2026-11-29)
+
+We ran 54 fresh headless sessions of Claude Code 2.1.332 with the same model (`claude-sonnet-5-5`) on the fixed request trace. Each session started in a new temporary folder holding only a copy of the fixture, received the scorer's prompt (`node bench/request-trace-score.mjs --prompt`) plus "Reply with only that JSON object and no other text," and was scored by the strict citation rule used in the earlier request-trace runs: cause `auth_upstream_timeout`, line 8 required, lines 7 and 9 allowed, any other line rejected. The matrix is three fixtures by three arms by six repeats. Arm order rotated by repeat, so each arm held each position twice per fixture.
+
+| Fixture | Lines (bytes) | Evidence lines |
+|---|---:|---|
+| small | 660 (18,586) | 7–9, the 650-line padding of the earlier three-arm pilot |
+| large | 6,010 (249,053) | 7–9, followed by 6,000 varied log lines with decoy warnings and errors for other requests |
+| late | 6,010 (249,053) | 6,007–6,009, the same bytes with the trace last; cited lines are scored after subtracting 6,000 |
+
+A default file read returns the first 2,000 lines, so it cannot reach the evidence in the late fixture. The arms:
+
+- **direct:** no Minions in the folder; the prompt only.
+- **neutral:** Minions installed with the project installer (skill, instruction block and MCP server, FreeOnly); the same prompt as direct.
+- **explicit:** Minions installed; the prompt also asks for the delegate tool with the file path, and for the parent to check the cited lines itself.
+
+Every arm had the same local tools (Read, Grep, Glob and read-only shell commands). The Minions arms added `delegate`, `wait_many`, `follow_up` and `review_answer`. The test folders configured no capture or reminder hooks. No run had a permission denial or an unfinished result.
+
+Host tokens are the CLI result's usage, summed as in the earlier sections: input, cache creation, cache reads and output. The cost column is the Claude CLI's own `total_cost_usd` for the run. It prices cache reads below fresh input, so it is an estimate and not billing, and it says nothing about subscription limits. Worker tokens come from the local routing history joined by delegation ID, because compact receipts omit attempts.
+
+| Fixture · arm | Strict passes | Host tokens, median (range) | CLI cost estimate, median | Seconds, median | Host turns, median | Tool-result bytes, median | Runs with a delegation | Worker tokens, six runs |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| small · direct | 6/6 | 71,224 (67,518–71,231) | $0.0831 | 3.9 | 2 | 21,122 | 0 | 0 |
+| small · neutral | 6/6 | 64,251 (60,561–110,857) | $0.0653 | 3.7 | 2 | 257 | 0 | 0 |
+| small · explicit | 5/6 | 105,090 (104,266–152,657) | $0.0839 | 14.9 | 4 | 780 | 6 | 24,594 |
+| large · direct | 6/6 | 147,268 (145,006–148,876) | $0.1373 | 6.0 | 3 | 48,944 | 0 | 0 |
+| large · neutral | 6/6 | 70,374 (62,565–71,299) | $0.0778 | 3.1 | 2 | 257 | 0 | 0 |
+| large · explicit | 6/6 | 166,524 (109,399–229,136) | $0.1182 | 16.7 | 4 | 25,057 | 6 | 34,570 |
+| late · direct | 5/6 | 147,200 (145,497–148,880) | $0.1368 | 5.6 | 3 | 49,001 | 0 | 0 |
+| late · neutral | 5/6 | 67,142 (64,258–71,349) | $0.0718 | 3.3 | 2 | 275 | 0 | 0 |
+| late · explicit | 6/6 | 109,518 (104,572–192,294) | $0.0865 | 15.5 | 4 | 1,063 | 6 | 33,871 |
+
+Exact totals over each arm's 18 runs:
+
+| Arm | Strict / lenient passes | Host tokens | Cache reads | Cache creation | Fresh input | Output | CLI cost estimate | Worker tokens | Wall seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| direct | 17 / 18 | 2,186,067 | 1,530,667 | 651,236 | 96 | 4,068 | $2.120 | 0 | 96 |
+| neutral | 17 / 18 | 1,252,673 | 921,124 | 328,299 | 74 | 3,176 | $1.308 | 0 | 63 |
+| explicit | 17 / 18 | 2,420,948 | 1,933,239 | 480,664 | 124 | 6,921 | $1.822 | 93,035 (85,937 in, 7,098 out) | 290 |
+
+**Quality did not separate the arms.** Each arm passed 17 of 18 under the strict rule. The direct miss (late fixture) was correct JSON inside a Markdown fence, which passes under lenient extraction. The neutral miss (late) and the explicit miss (small) cited the request-accepted line (6,004 and 4), which the scorer rejects, as in the earlier request-trace runs.
+
+**Delegation lost to local search on every fixture.** The neutral arm never delegated (0 of 18 runs) and was the cheapest arm throughout. In 17 of 18 runs it used one targeted Grep; the other used a Grep and a Read. Against it, explicit delegation used 63% to 137% more host tokens at the medians (small +64%, large +137%, late +63%), an estimated 20% to 52% more cost, and took 4.1 to 5.3 times as long.
+
+**Against reading the file, the result was mixed.** The direct arm called Read first in all 18 runs, following the prompt's wording, then added a Grep on the 12 large and late runs. Relative to direct, explicit delegation used 48% more host tokens on the small fixture (+1% estimated cost), 13% more on large (−14% estimated cost), and 26% fewer on late (−37% estimated cost). Late is the only fixture where delegation used fewer host tokens than direct reading. How the parent verified mattered more than the fixture. In 13 of 18 delegated runs it checked with a small search or read: median 108,903 host tokens and $0.0849 (range 104,266–140,772 tokens). In the other 5 it re-read the file, with at least 20 KB of results: median 192,789 tokens and $0.1511.
+
+**The installed text changed behavior without a worker.** The neutral arm differs from direct only by the installed Minions files. Its instruction block says to search for a known error string first. Compared with direct, neutral used 10%, 52% and 54% fewer host tokens (small, large, late) and an estimated 21%, 43% and 48% less cost. We did not isolate which installed file caused this, so the gap is associated with the installed text and not shown to come from any one part of it.
+
+**Overheads in the delegated arm.** Eleven of its 18 sessions began with a `ToolSearch` call to load the delegate tool, which added a host turn (median 4 turns against 3 without). Each delegation used 2,119 to 7,411 worker tokens (median 5,314). All 18 were served by NVIDIA `nemotron-3-ultra-550b-a55b`, and none failed.
+
+### Limits
+
+- This is one task: a known request ID and a cause in a synthetic log. One Grep resolves it, and it is the case the installed instructions tell an agent to search first. It does not test cross-file joins, totals or screenshots. The earlier two-file retry diagnosis did favor delegation over a direct read in one pair. It used a separate task and protocol.
+- One host version, one model, six runs per cell. Sessions ran one after another, fixture by fixture in the order small, large, late, so cache state is uncontrolled.
+- The direct arm followed the prompt's "Read request-trace.txt." A prompt that said "search" would probably make it resemble the neutral arm. The neutral arm is the fair local baseline for judging delegation. The direct arm mainly shows the cost of reading.
+- The explicit prompt asks the parent to delegate and to check the citations, which is the behavior under test. The neutral arm shows what the agent did on its own: it never delegated.
+- Host tokens include cache reads. The cost estimate is not a bill, and subscription limits were not measured. Free worker tokens are not priced.
+- Tool-result bytes are lower bounds for the 11 delegated runs that called `ToolSearch`, whose traffic the summarizer marks incomplete.
+- This comparison has no native-subagent arm, so it does not bear on the native-subagent figures earlier in this document.
+- A single worker route served every delegation, so other routes are unmeasured.
+
+### Equal-quality comparisons by repeat
+
+Pair each explicit delegation with the same fixture and repeat in the comparison arm. Include a pair only when **both** answers pass the strict answer and citation rubric. A win means the explicit run used fewer host tokens including cache traffic. All runs, including quality failures, remain in the table above and in the receipts.
+
+| Fixture | Wins vs direct / qualifying pairs | Wins vs installed parent using search / qualifying pairs |
+|---|---:|---:|
+| Small | 0/5 | 1/5 |
+| Large, evidence first | 3/6 | 0/6 |
+| Large, evidence last | 4/5 | 0/5 |
+
+In the five qualifying late-evidence pairs against direct inspection, the direct parent used 734,285 host tokens in total and delegation used 658,820 (10.3% fewer). The direct parent read and then searched. For the five qualifying pairs against a single targeted search, search used 337,012 tokens and delegation used 571,098. The excluded repeat can differ between comparisons. In the small fixture the one search-arm loss also included a parent Read. No passing single-Grep run lost to its paired delegation. Some later sessions ran after an edit to the body of the project skill. The receipts show no explicit Skill tool invocation; this study does not isolate that edit.
+
+### Reproduce and receipts
+
+```sh
+node bench/matched-direct-vs-minions.mjs run --out DIR --sizes small,large,late --repeats 6
+node bench/matched-direct-vs-minions.mjs report --out DIR --receipts receipts.json
+```
+
+The runner uses `bench/fixtures/padded-trace.mjs` for the fixtures, `scripts/Summarize-Benchmark.mjs` for token and traffic accounting, and the request-trace scorer. It needs a signed-in Claude Code, the `claude-sonnet-5-5` model and a configured free worker, and it writes its transcripts to `DIR`. Compact receipts for all 54 runs are in [`bench/receipts/matched-direct-vs-minions-2026-11-29.json`](bench/receipts/matched-direct-vs-minions-2026-11-29.json). They hold the fixture hashes, the prompts and allowed tools, each run's token, turn, duration, cost-estimate, tool-call, worker and scoring fields, and no transcripts, local paths or file contents. Compared with local search, these runs agree in direction with the single pairs earlier in this document, where delegation added host tokens: +135% on the 480-line log, +34% against native search on the 5,000-line log, and +210 tokens on Claude Code's 100-line lookup.

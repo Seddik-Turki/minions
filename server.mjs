@@ -1,3 +1,4 @@
+import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -15,7 +16,9 @@ const resources=[
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
+  {uri:'sidekick://usage/summary',name:'Local worker usage and estimated capture token equivalents',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
+  {uri:'skill://sidekick-usage/SKILL.md',name:'Minions usage dashboard guide',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/SKILL.md',name:'Free sidekick delegation guide',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/MODELS.md',name:'Free model capabilities and provider policies',mimeType:'text/markdown'},
   {uri:'skill://free-sidekick/REFERENCE.md',name:'Free sidekick reference: inputs, receipts, status codes',mimeType:'text/markdown'}
@@ -42,12 +45,15 @@ async function savedChangesResource() {
     ...lists,
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
+const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
-    description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'}
+    description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
+  {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
+    description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Milliseconds to wait for an initial result. If still running, collect the same worker with wait_many. Omit to wait for completion; background returns immediately.'};
@@ -122,6 +128,12 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(typeof uri==='string' && uri.startsWith(usagePanelPrefix)) {
+        const since=uri.slice(usagePanelPrefix.length);
+        if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
+        result={contents:[{uri,mimeType:'text/plain',text:formatUsage(await usageSummary({since}))}]};
+        break;
+      }
       if(typeof uri==='string' && uri.startsWith(captureBeforePrefix)) {
         const before=uri.slice(captureBeforePrefix.length);
         if(!validCaptureId(before)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a capture ID after /before/.'}};
@@ -139,11 +151,13 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
+        : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary())
         : resource.uri==='sidekick://workspace/captures' ? JSON.stringify(await listCaptures(process.env.SIDEKICK_ROOT))
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
+        : resource.uri==='skill://sidekick-usage/SKILL.md' ? await readFile(new URL('./codex/skills/sidekick-usage/SKILL.md',import.meta.url),'utf8')
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
       break;
