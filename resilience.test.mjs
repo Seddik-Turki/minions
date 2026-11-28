@@ -110,6 +110,41 @@ test('two rejected read rounds hand off to a worker that succeeds with a mixed t
     }
   }
 });
+test('a recorded unsupported capability removes its fit and summary from the capability summary and both rosters', async t => {
+  const worker = await freshWorker('vision-fit');
+  // Offline: nothing here may need the network.
+  withFetch(t, async () => { throw Error('offline'); });
+  const route = worker.routes.find(r => r.id === 'groq-vision');
+  assert.ok(route?.fits?.includes('image'), 'fixture route recommends images');
+  const original = route.card.summary;
+  const note = supported => JSON.stringify({time: new Date().toISOString(), route: route.profile, model: route.model,
+    kind: 'capability', capability: 'vision', supported, source: route.source}) + '\n';
+  const views = async () => {
+    const summary = await worker.capabilityReport({view: 'summary'});
+    const row = summary.providers.flatMap(p => p.models).find(m => m.id === 'groq-vision');
+    const compact = await worker.modelRoster({compact: true});
+    const full = await worker.modelRoster();
+    return {row, compactTag: /(?:^|\s)groq-vision\(([^)]*)\)/.exec(compact)?.[1] ?? null,
+      fullEntry: full.split(' | ').find(entry => /(?:^|\s)groq-vision = /.test(entry)) ?? null};
+  };
+
+  await writeFile(process.env.SIDEKICK_MEMORY, note(false));
+  let seen = await views();
+  assert.ok(seen.row, 'the route stays configured');
+  assert.ok(!(seen.row.bestFor ?? []).includes('image'), JSON.stringify(seen.row.bestFor));
+  assert.equal(seen.row.card?.summary, 'Unavailable: vision.');
+  if (seen.compactTag !== null) assert.doesNotMatch(seen.compactTag, /image|vision/);
+  if (seen.fullEntry !== null) assert.doesNotMatch(seen.fullEntry, /image|screenshot/i);
+
+  // A later supported note restores the curated fit and summary.
+  await writeFile(process.env.SIDEKICK_MEMORY, note(false) + note(true));
+  seen = await views();
+  assert.ok(seen.row.bestFor.includes('image'));
+  assert.equal(seen.row.card.summary, original);
+  assert.match(seen.compactTag ?? '', /image/);
+  assert.match(seen.fullEntry ?? '', /best for image/);
+  assert.ok((seen.fullEntry ?? '').includes(original));
+});
 test('an unreadable history file does not fail a delegation', async t => {
   const dir = path.join(root, 'history-is-a-directory');
   await mkdir(dir);
