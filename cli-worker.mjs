@@ -91,7 +91,8 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
             const tokens=event.part?.tokens;
             const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
             const output=Number.isSafeInteger(tokens?.output) && tokens.output>=0 ? tokens.output : null;
-            onStepUsage?.(input,output);
+            const cost = event.part?.cost;
+            onStepUsage?.(input,output,Number.isFinite(cost) && cost >= 0 ? cost : null);
             receipt.inputTokens=input===null || receipt.inputTokens===null ? null : receipt.inputTokens+input;
             receipt.outputTokens=output===null || receipt.outputTokens===null ? null : receipt.outputTokens+output;
             if (event.part?.reason === 'stop') receipt.texts = stepTexts;
