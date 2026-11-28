@@ -10,6 +10,7 @@
 // else the event's cwd. It must be an absolute path to an existing directory.
 import {reminderFor} from './delegation-reminder.mjs';
 import {randomBytes} from 'node:crypto';
+import {constants as fsConstants} from 'node:fs';
 import {lstat, mkdir, open, readdir, readFile, realpath, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -87,21 +88,73 @@ async function capturesDirectory(root) {
 const CAPTURE_FILE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{12})\.(stdout|stderr)$/;
 export const LIST_DEFAULT = 20, LIST_MAX = 100;
 
-// Read-only listing of saved captures under <workspace>/minions-captures, newest first. Never creates, changes or
-// removes anything (unlike capturesDirectory). A missing directory is an empty list. A captures directory that is a
-// symlink or junction, or reached through one, is refused; linked files and unrelated names inside it are skipped.
-export async function listCaptures(workspace, {limit = LIST_DEFAULT} = {}) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX) throw RangeError(`limit must be an integer from 1 to ${LIST_MAX}`);
+// Errors whose message is safe to show: it names only workspace-relative identifiers.
+export class CaptureError extends Error {}
+
+// The real path of <workspace>/minions-captures, or null when it does not exist. Read-only: creates nothing.
+// Refuses a captures directory that is a symlink or junction, or is reached through one.
+async function existingCapturesDirectory(workspace, action) {
   if (typeof workspace !== 'string' || !path.isAbsolute(workspace)) throw TypeError('workspace must be an absolute path');
   const realRoot = await realpath(workspace);
   if (!(await lstat(realRoot)).isDirectory()) throw Error('workspace is not a directory');
   const dir = path.join(realRoot, DIR_NAME);
   let info;
   try { info = await lstat(dir); }
-  catch (error) { if (error?.code === 'ENOENT') return {captures: [], truncated: false}; throw error; }
+  catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
   if (info.isSymbolicLink() || !info.isDirectory() || await realpath(dir) !== dir) {
-    throw Error(`${DIR_NAME} is not a plain directory in this workspace; refusing to list it`);
+    throw new CaptureError(`${DIR_NAME} is not a plain directory in this workspace; refusing to ${action} it`);
   }
+  return dir;
+}
+
+const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino;
+
+// The exact bytes of one saved stream, read through a single file handle. The ID and stream are validated before
+// anything is read; the file must be a regular file (not a link) whose identity matches the handle that is read,
+// and no larger than the hook's own maximum stream size. Messages name only minions-captures/<id>.<stream>.
+export async function readCaptureStream(workspace, id, stream) {
+  if (typeof id !== 'string' || !CAPTURE_FILE.test(id + '.stdout')) throw new CaptureError('invalid capture ID; use an ID from free-sidekick captures list');
+  if (stream !== 'stdout' && stream !== 'stderr') throw new CaptureError('stream must be stdout or stderr');
+  const relative = `${DIR_NAME}/${id}.${stream}`;
+  const dir = await existingCapturesDirectory(workspace, 'read');
+  if (!dir) throw new CaptureError(`${relative} not found: this workspace has no ${DIR_NAME} directory`);
+  const file = path.join(dir, `${id}.${stream}`);
+  let before;
+  try { before = await lstat(file, {bigint: true}); }
+  catch (error) { if (error?.code === 'ENOENT') throw new CaptureError(`${relative} not found`); throw error; }
+  if (before.isSymbolicLink() || !before.isFile()) throw new CaptureError(`${relative} is not a regular file; refusing to read it`);
+  const limitError = () => new CaptureError(`${relative} is larger than ${STREAM_MAX_BYTES} bytes; refusing to read it`);
+  if (before.size > BigInt(STREAM_MAX_BYTES)) throw limitError();
+  // O_NOFOLLOW where the platform has it; elsewhere the identity check below catches a swapped-in link.
+  const handle = await open(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0));
+  try {
+    const opened = await handle.stat({bigint: true});
+    if (!opened.isFile() || !sameFile(before, opened) || await realpath(file) !== file) throw new CaptureError(`${relative} changed while opening; refusing to read it`);
+    if (opened.size > BigInt(STREAM_MAX_BYTES)) throw limitError();
+    // Read at most one byte past the size seen at open (itself within the cap); a length change means a writer.
+    const buffer = Buffer.alloc(Number(opened.size) + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const {bytesRead} = await handle.read(buffer, length, buffer.length - length, length);
+      if (!bytesRead) break;
+      length += bytesRead;
+    }
+    if (length !== Number(opened.size)) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
+    const after = await lstat(file, {bigint: true}).catch(() => null);
+    if (!after || !sameFile(opened, after) || await realpath(file) !== file) throw new CaptureError(`${relative} was replaced while reading; refusing to use it`);
+    return buffer.subarray(0, length);
+  } finally {
+    await handle.close();
+  }
+}
+
+// Read-only listing of saved captures under <workspace>/minions-captures, newest first. Never creates, changes or
+// removes anything (unlike capturesDirectory). A missing directory is an empty list. A captures directory that is a
+// symlink or junction, or reached through one, is refused; linked files and unrelated names inside it are skipped.
+export async function listCaptures(workspace, {limit = LIST_DEFAULT} = {}) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX) throw RangeError(`limit must be an integer from 1 to ${LIST_MAX}`);
+  const dir = await existingCapturesDirectory(workspace, 'list');
+  if (!dir) return {captures: [], truncated: false};
   const byId = new Map();
   for (const entry of await readdir(dir, {withFileTypes: true})) {
     const match = CAPTURE_FILE.exec(entry.name);

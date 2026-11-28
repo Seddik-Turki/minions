@@ -8,6 +8,7 @@
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
 //   free-sidekick local [list|use <model:tag>|off]     Select a local tool-capable Ollama worker
 //   free-sidekick captures list [--workspace DIR] [--limit N]  Read-only list of saved command captures
+//   free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]  Exact bytes of one saved stream
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
@@ -90,9 +91,9 @@ function antigravityPreference(workspace) {
   const key = createHash('sha256').update(identity).digest('hex');
   return path.join(os.homedir(), '.free-sidekick', 'workspaces', key, 'antigravity');
 }
-function workspaceFrom(options) {
+function workspaceFrom(options, missingMessage) {
   const dir = options.workspace || process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  if (!existsSync(dir)) fail(`Workspace not found: ${dir}`);
+  if (!existsSync(dir)) fail(missingMessage ?? `Workspace not found: ${dir}`);
   return path.resolve(dir);
 }
 
@@ -703,6 +704,7 @@ Commands:
   local [list|use <model:tag>|off]             Select a local tool-capable Ollama worker
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   captures list [--workspace DIR] [--limit N]  List saved command captures, newest first (default 20, max 100); read-only
+  captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
   providers refresh                            Update the free-model candidate list
@@ -736,10 +738,26 @@ else switch (command) {
     break;
   }
   case 'captures': {
-    // Local, read-only metadata: no inference, no settings, and the captures folder is never created.
+    // Local and read-only: no inference, no settings, and the captures folder is never created.
+    const sub = options._[0];
+    if (sub === 'raw') {
+      // Exact saved bytes on stdout, nothing added; every error goes to stderr and names only relative identifiers.
+      const unknown = Object.keys(options).filter(key => !['_', 'workspace'].includes(key));
+      if (options._.length !== 3 || unknown.length || options.workspace === true) fail('Usage: free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]');
+      const [, id, stream] = options._;
+      const {readCaptureStream, CaptureError} = await import('./capture-output.mjs');
+      const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT}, 'Capture workspace not found');
+      let bytes;
+      try { bytes = await readCaptureStream(workspace, id, stream); }
+      catch (error) {
+        fail(`captures raw: ${error instanceof CaptureError ? error.message : `could not read the capture${error?.code ? ` (${error.code})` : ''}`}`);
+      }
+      process.stdout.write(bytes);
+      break;
+    }
     const usage = 'Usage: free-sidekick captures list [--workspace DIR] [--limit N]';
     const unknown = Object.keys(options).filter(key => !['_', 'workspace', 'limit'].includes(key));
-    if (options._.length !== 1 || options._[0] !== 'list' || unknown.length || options.workspace === true) fail(usage);
+    if (options._.length !== 1 || sub !== 'list' || unknown.length || options.workspace === true) fail(usage);
     let limit;
     if (options.limit !== undefined) {
       if (typeof options.limit !== 'string' || !/^\d{1,3}$/.test(options.limit)) fail('--limit must be an integer from 1 to 100');
