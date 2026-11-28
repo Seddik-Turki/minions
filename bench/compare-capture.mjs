@@ -20,6 +20,12 @@ function summarizeArm(report) {
     toolResultTextBytes: completeTraffic ? sum(turns.map(turn => turn[metric].resultTextBytes)) : null,
     toolTrafficBytes: completeTraffic ? sum(turns.map(turn => turn[metric].totalBytes)) : null,
     reportedInputTokens: tokens('inputTokens'),
+    reportedOutputTokens: tokens('outputTokens'),
+    ...(host === 'codex' && {uncachedInputTokens: completed ? sum(turns.map(turn => {
+      const {inputTokens, cacheReadTokens} = turn;
+      return Number.isSafeInteger(inputTokens) && Number.isSafeInteger(cacheReadTokens) && cacheReadTokens >= 0
+        ? inputTokens - cacheReadTokens : null;
+    })) : null}),
     cacheReadTokens: tokens('cacheReadTokens'),
     cacheCreationTokens: tokens('cacheCreationTokens'),
     workerUsage: report.workerUsage
@@ -35,7 +41,8 @@ export function compareCapture([baselineReport, captureReport, ...extra]) {
   return {baseline, capture, bothPassed: baseline.completed && capture.completed &&
     baseline.quality.passed && capture.quality.passed, baselineMinusCapture: {
     toolResultTextBytes: delta('toolResultTextBytes'), toolTrafficBytes: delta('toolTrafficBytes'),
-    reportedInputTokens: delta('reportedInputTokens'),
+    reportedInputTokens: delta('reportedInputTokens'), reportedOutputTokens: delta('reportedOutputTokens'),
+    ...(baseline.host === 'codex' && {uncachedInputTokens: delta('uncachedInputTokens')}),
     cacheReadTokens: delta('cacheReadTokens'), cacheCreationTokens: delta('cacheCreationTokens')
   }};
 }

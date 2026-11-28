@@ -255,3 +255,21 @@ test('paired capture scoring includes lookup failures and raw replay in parent t
   assert.equal(uncertain.bothPassed, false);
   assert.equal(uncertain.baselineMinusCapture.toolResultTextBytes, null);
 });
+
+test('Codex paired usage counts uncached input per turn and preserves missing usage', async () => {
+  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  const turn = (inputTokens, cacheReadTokens) => ({
+    status:'success', inputTokens, cacheReadTokens, outputTokens:3,
+    codexItemTraffic:{complete:true, resultTextBytes:0, totalBytes:0}
+  });
+  const baseline = {results:[turn(20, 8), turn(9, 2)]};
+  const candidate = {results:[turn(16, 12)]};
+  const result = compareCapture([baseline, candidate]);
+  assert.equal(result.baseline.uncachedInputTokens, 19);
+  assert.equal(result.baselineMinusCapture.uncachedInputTokens, 15);
+  assert.equal(result.baselineMinusCapture.reportedOutputTokens, 3);
+  for (const incomplete of [turn(16, null), turn(null, 2), turn(3, 7)]) {
+    candidate.results = [turn(50, 0), incomplete];
+    assert.equal(compareCapture([baseline, candidate]).baselineMinusCapture.uncachedInputTokens, null);
+  }
+});
