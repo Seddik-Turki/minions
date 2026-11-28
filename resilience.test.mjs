@@ -50,6 +50,46 @@ test('a provider returning HTML or broken tool calls fails over to the next mode
   assert.equal(result.attempts[0].reason, 'worker_error');
 });
 
+test('two rejected read rounds hand off to a worker that succeeds with a mixed tool batch', async t => {
+  const worker = await freshWorker('tool-failover');
+  const read = (id, file) => ({id, type: 'function',
+    function: {name: 'read_file', arguments: JSON.stringify({file})}});
+  const providers = [];
+  withFetch(t, async (url, options) => {
+    const {model, messages} = JSON.parse(options.body);
+    const provider = {'api.groq.com': 'groq', 'integrate.api.nvidia.com': 'nvidia'}[new URL(url).hostname];
+    assert.ok(provider, 'unexpected provider endpoint');
+    providers.push(provider);
+    const last = messages.at(-1);
+    let message;
+    if (last.role !== 'tool') {
+      message = {role: 'assistant', tool_calls: [read('initial', 'missing.log')]};
+    } else if (last.tool_call_id === 'initial') {
+      assert.match(last.content, /Tool error/);
+      const calls = [read('retry', 'missing.log')];
+      if (provider === 'nvidia') calls.push(read('hit', 'build.log'));
+      message = {role: 'assistant', tool_calls: calls};
+    } else {
+      assert.equal(last.tool_call_id, 'hit');
+      assert.match(last.content, /ERROR E42 disk full/);
+      assert.equal(messages.at(-2).tool_call_id, 'retry');
+      assert.match(messages.at(-2).content, /Tool error/);
+      message = {role: 'assistant', content: 'build.log:2 ERROR E42 disk full'};
+    }
+    return Response.json({model, choices: [{message}]});
+  });
+  const result = await worker.delegate({task: 'Find the error', files: ['build.log'], prefer: 'groq', nativeFallback: false});
+  assert.equal(result.status, 'completed');
+  assert.equal(result.switched, true);
+  assert.equal(result.served.provider, 'nvidia');
+  assert.deepEqual(providers, ['groq','groq','nvidia','nvidia','nvidia']);
+  const [rejected, completed] = result.attempts;
+  assert.equal(rejected.reason, 'tool_calls_failed');
+  assert.equal(rejected.failedToolCalls, 2);
+  assert.equal(completed.failedToolCalls, 2);
+  assert.deepEqual(completed.tools, ['read_file']);
+  assert.deepEqual(result.sourceLines, [{file:'build.log',line:2,text:'ERROR E42 disk full'}]);
+});
 test('an unreadable history file does not fail a delegation', async t => {
   const dir = path.join(root, 'history-is-a-directory');
   await mkdir(dir);
