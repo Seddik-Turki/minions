@@ -31,6 +31,24 @@ export function findOpenCode() {
   return candidates.find(file => file && existsSync(file)) ?? null;
 }
 
+function openCodeFailure(event) {
+  const status = Number(event.data?.statusCode ?? event.statusCode ?? event.status);
+  const message = String(event.data?.message ?? event.message ?? event.type ?? event.name ?? 'Unknown error');
+  const diagnostic = [event.name, event.type, event.code, event.data?.code, message].filter(Boolean).join(' ');
+  let reason = 'upstream_error';
+  if (status === 429) reason = 'rate_limited';
+  else if (status === 413) reason = 'context_too_large';
+  else if (!(status >= 500)) {
+    if (/rate[ _-]?limit|too many requests|quota[ _-](?:exceeded|exhausted)|resource[ _-]exhausted/i.test(diagnostic))
+      reason = 'rate_limited';
+    else if (/context[ _-](?:length|window|limit).{0,35}(?:exceed|too (?:long|large))|maximum context length/i.test(diagnostic))
+      reason = 'context_too_large';
+    else if (/no[ _-]?route|model.{0,70}(?:not[ _-]?found|unavailable|not available|does not exist)/i.test(diagnostic))
+      reason = 'model_unavailable';
+  }
+  return Object.assign(Error('OpenCode: ' + message.slice(0, 200)), {reason});
+}
+
 function killTree(child) {
   if (!child.pid || child.exitCode !== null) return;
   if (process.platform === 'win32') execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {});
@@ -104,12 +122,7 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
       child.on('close', code => {
         clearTimeout(timer);
         signal?.removeEventListener('abort', onAbort);
-        if (providerError) {
-          const error = Error('OpenCode: ' + String(providerError.message ?? providerError.type).slice(0, 200));
-          error.reason = /no-route|unavailable|not found/i.test(JSON.stringify(providerError)) ? 'model_unavailable'
-            : /rate|limit|quota/i.test(JSON.stringify(providerError)) ? 'rate_limited' : 'upstream_error';
-          return reject(error);
-        }
+        if (providerError) return reject(openCodeFailure(providerError));
         if (code !== 0) return reject(Error(`OpenCode exited with code ${code}`));
         resolve();
       });

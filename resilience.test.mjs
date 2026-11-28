@@ -308,6 +308,28 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.equal(failed.attempts[0].inputTokens,10);
   assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
 });
+test('OpenCode classifies provider error events by status and diagnostic fields', async t => {
+  const {runCliWorker} = await import('./cli-worker.mjs');
+  const bin = path.join(root, 'error-opencode.mjs');
+  await writeFile(bin, "const error=JSON.parse(process.argv.at(-1).split(String.fromCharCode(10))[0]); console.log(JSON.stringify({type:'error',error}));");
+  const previous = process.env.SIDEKICK_OPENCODE_BIN;
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SIDEKICK_OPENCODE_BIN;
+    else process.env.SIDEKICK_OPENCODE_BIN = previous;
+  });
+  for (const [event, reason] of [
+    [{data:{statusCode:429, message:'temporarily unavailable'}}, 'rate_limited'],
+    [{data:{message:'Failed to generate response'}, rateLimitRemaining:10}, 'upstream_error'],
+    [{data:{statusCode:503, message:'Service Unavailable'}}, 'upstream_error'],
+    [{data:{statusCode:404, message:'Model example not found'}}, 'model_unavailable'],
+    [{data:{message:'context limit exceeded: 200000 tokens'}}, 'context_too_large'],
+    [{message:'Quota exhausted'}, 'rate_limited']
+  ]) {
+    await assert.rejects(runCliWorker({model:'fixture',task:JSON.stringify(event),items:[]}),
+      error => error.reason === reason && error.message.includes(event.data?.message ?? event.message));
+  }
+});
 test('replayed tool-call messages carry string content, and tool_choice is omitted where unsupported', async t => {
   const worker = await freshWorker('message-shape');
   process.env.SIDEKICK_COHERE_FREE_KEY = 'synthetic-cohere';
