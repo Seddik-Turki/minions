@@ -707,3 +707,111 @@ test('image bytes reach only routes whose current capabilities include vision', 
   assert.ok(withdrawn.length >= 2, JSON.stringify(changed.attempts));
   for (const a of withdrawn) assert.deepEqual(a.missingCapabilities, ['vision']);
 });
+// Retry timing when cooling routes are mixed with routes that cannot take this input.
+async function visionWithdrawalRun(t, memory, retryAfter) {
+  await writeFile(path.join(root, 'panel.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  process.env.SIDEKICK_GEMINI_FREE_KEY = 'synthetic-gemini';
+  t.after(() => { delete process.env.SIDEKICK_GEMINI_FREE_KEY; });
+  const worker = await freshWorker(memory);
+  const route = id => worker.routes.find(r => r.id === id);
+  const others = worker.routes.filter(r => r.id !== 'groq-vision' && r.capabilities.includes('vision')).map(r => r.id);
+  const calls = new Map();
+  let withdraw = true;
+  withFetch(t, async (url, opts) => {
+    const {model} = JSON.parse(opts.body);
+    calls.set(model, (calls.get(model) ?? 0) + 1);
+    if (model === route('groq-vision').model && withdraw) {
+      withdraw = false;
+      for (const id of others) await worker.remember({model: id, capability: 'vision', supported: false, source: route(id).source});
+    }
+    // A list gives one Retry-After per call to the same model; the last value repeats.
+    const headers = [retryAfter].flat();
+    return new Response('{}', {status: 429, headers: {'retry-after': headers[Math.min(calls.get(model), headers.length) - 1]}});
+  });
+  const {createJobs} = await import('./jobs.mjs');
+  const result = await createJobs(worker.delegate).delegate({task: 'Colors?', images: ['panel.png'], prefer: 'groq-vision', nativeFallback: false, compact: true});
+  return {result, calls, groqVision: route('groq-vision').model, others: others.map(id => route(id).model)};
+}
+test('a route withdrawn mid-delegation does not cancel the short wait or hide retryAt', async t => {
+  // groq-vision first asks for 1 s, then for 120 s after the short wait; the Gemini routes lose vision meanwhile.
+  const {result, calls, groqVision, others} = await visionWithdrawalRun(t, 'withdrawn-short', ['1', '120']);
+  assert.equal(calls.get(groqVision), 2, 'waited once and retried the cooling vision route');
+  for (const model of others) assert.equal(calls.get(model), undefined, model);
+  const limits = result.attempts.filter(a => a.model === groqVision);
+  assert.deepEqual(limits.map(a => a.reason), ['rate_limited', 'rate_limited']);
+  assert.ok(limits[1].cooldown - limits[0].cooldown > 100000, 'the second receipt carries the 120 s limit');
+  const mismatches = result.attempts.filter(a => a.error === 'capability_mismatch');
+  // The two enabled Gemini vision routes, each skipped exactly once and not again after the wait.
+  assert.deepEqual(mismatches.map(a => a.route).sort(), ['sidekick-gemini-flash', 'sidekick-gemini-lite']);
+  for (const a of mismatches) assert.deepEqual(a.missingCapabilities, ['vision']);
+  assert.equal(result.reasonCode, 'retry_after_reset', JSON.stringify(result));
+  assert.equal(result.retryAtRoute, 'groq-vision');
+  assert.equal(result.retryAtBasis, 'retry-after');
+  assert.equal(Date.parse(result.retryAt), limits[1].cooldown);
+});
+test('a withdrawn route beside an hours-long cooldown still yields retryAt without waiting', async t => {
+  const started = Date.now();
+  const {result, calls, groqVision} = await visionWithdrawalRun(t, 'withdrawn-long', '3600');
+  assert.equal(calls.get(groqVision), 1);
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(result.reasonCode, 'retry_after_reset', JSON.stringify(result));
+  assert.equal(result.retryAtRoute, 'groq-vision');
+  assert.ok(Math.abs(Date.parse(result.retryAt) - (started + 3600000)) < 10000, result.retryAt);
+});
+test('a route limited again after the short wait still reports its retry time', async t => {
+  const worker = await freshWorker('limited-twice');
+  let calls = 0;
+  withFetch(t, async () => { calls++; return new Response('{}', {status: 429, headers: {'retry-after': '1'}}); });
+  const result = await worker.delegate({task: 'Summarize the plan', onlyRoute: 'groq'});
+  assert.equal(calls, 2);
+  assert.equal(result.reasonCode, 'retry_after_reset', JSON.stringify(result));
+  assert.equal(result.retryAtRoute, 'groq');
+  assert.ok(Date.parse(result.retryAt) > Date.now());
+});
+test('an oversized input on one route does not cancel the short wait, and is not resent', async t => {
+  const worker = await freshWorker('sized-short');
+  const sized = worker.routes.find(r => r.id === 'groq').model;
+  const calls = new Map();
+  withFetch(t, async (url, opts) => {
+    const {model} = JSON.parse(opts.body);
+    calls.set(model, (calls.get(model) ?? 0) + 1);
+    return model === sized ? Response.json({error: {code: 'context_length_exceeded'}}, {status: 400})
+      : new Response('{}', {status: 429, headers: {'retry-after': '1'}});
+  });
+  const result = await worker.delegate({task: 'Summarize the plan', prefer: 'groq', nativeFallback: false});
+  assert.equal(calls.get(sized), 1);
+  // Limited routes reset at slightly different times, so some may still be cooling after the wait.
+  // Required: the wait happened (some limited route was tried again) and nothing was tried more than twice.
+  const limited = [...calls].filter(([model]) => model !== sized);
+  assert.ok(limited.some(([, n]) => n === 2) && limited.every(([, n]) => n <= 2), JSON.stringify([...calls]));
+  assert.equal(result.reasonCode, 'retry_after_reset', JSON.stringify(result.attempts));
+});
+// A direct non-Groq 403 context_length_exceeded receipt is both oversized and cooling; it must count once.
+async function contextOverlapRun(t, memory, groqReply) {
+  const worker = await freshWorker(memory);
+  const platformOf = new Map(worker.routes.map(r => [r.model, r.platform]));
+  withFetch(t, async (url, opts) => platformOf.get(JSON.parse(opts.body).model) === 'groq' ? groqReply()
+    : Response.json({error: {code: 'context_length_exceeded'}}, {status: 403}));
+  const result = await worker.delegate({task: 'Summarize the plan', nativeFallback: false});
+  const overlap = result.attempts.filter(a => a.reason === 'context_too_large' && a.cooldown > Date.now());
+  assert.ok(overlap.length > 0, 'a receipt carries both an oversize reason and a cooldown');
+  return {worker, result};
+}
+test('an oversized receipt with a cooldown does not mask a hard error as retryable', async t => {
+  const {result} = await contextOverlapRun(t, 'overlap-hard',
+    () => Response.json({error: {code: 'invalid_request_error'}}, {status: 400}));
+  assert.ok(result.attempts.some(a => a.reason === 'request_rejected' && !a.cooldown));
+  assert.equal(result.reasonCode, 'routes_exhausted', JSON.stringify(result.attempts));
+  assert.equal(result.retryAt, undefined);
+});
+test('an oversized receipt with a cooldown neither hides nor replaces a cooling route', async t => {
+  const {worker, result} = await contextOverlapRun(t, 'overlap-live',
+    () => new Response('{}', {status: 429, headers: {'retry-after': '600'}}));
+  const limited = result.attempts.filter(a => a.reason === 'rate_limited');
+  assert.ok(limited.length > 0);
+  assert.equal(result.reasonCode, 'retry_after_reset', JSON.stringify(result.attempts));
+  const idOf = profile => worker.routes.find(r => r.profile === profile).id;
+  assert.ok(limited.map(a => idOf(a.route)).includes(result.retryAtRoute), result.retryAtRoute);
+  assert.equal(Date.parse(result.retryAt), Math.min(...limited.map(a => a.cooldown)));
+  assert.equal(result.retryAtBasis, 'retry-after');
+});
