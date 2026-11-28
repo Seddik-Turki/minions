@@ -177,8 +177,8 @@ async function savedResetAt(route) {
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
-export async function catalog(routeList=routes) {
-  const entries=await observations(memory);
+export async function catalog(routeList=routes,entries) {
+  entries??=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
   // An OpenCode CLI that fails the preflight is not offered: not ready, not in rosters, not selected.
   const isOpenCodeCli = route => route.transport==='cli' && route.platform==='opencode';
@@ -278,8 +278,10 @@ export async function catalog(routeList=routes) {
 }
 export async function capabilityReport({view='full'}={}) {
   if(!['summary','full'].includes(view)) throw Error('Expected summary or full capability view');
-  const all=await catalog();
-  if(view==='full') return all;
+  if(view==='full') return catalog();
+  // One history read serves the configured routes and the discovery-only history below.
+  const entries=await observations(memory);
+  const all=await catalog(routes,entries);
   const now=Date.now();
   const enabled=all.filter(route=>route.enabled);
   const groups=new Map();
@@ -307,8 +309,36 @@ export async function capabilityReport({view='full'}={}) {
         :cooling?{retryAt:new Date(route.cooldownUntil).toISOString()}:{})});
     groups.set(route.platform,models);
   }
+  const discovered=await discoveredModelHistory(entries);
   return {observedAt:new Date(now).toISOString(),configuredProviders:groups.size,enabledRoutes:enabled.length,
-    readyRoutes,fallbackPolicy:await projectFallbackPolicy(),providers:Array.from(groups,([provider,models])=>({provider,models}))};
+    readyRoutes,fallbackPolicy:await projectFallbackPolicy(),providers:Array.from(groups,([provider,models])=>({provider,models})),
+    ...(discovered?{discoveredModelHistory:discovered}:{})};
+}
+// Past results for exact OpenRouter free models that ran only through discovery (never a curated route). Read from
+// saved history alone: no discovery request, and nothing here says the model is available or capable now. These
+// rows never count toward enabled or ready routes and never appear in rosters.
+const DISCOVERED_HISTORY_LIMIT=20;
+async function discoveredModelHistory(entries) {
+  const curated=new Set(routes.filter(route=>route.platform==='openrouter').map(route=>route.model));
+  const lastSeen=new Map();
+  for(const e of entries) {
+    if(e.kind || e.platform!=='openrouter' || e.route!==e.model || typeof e.model!=='string' || !freeModelId.test(e.model) || curated.has(e.model)) continue;
+    const time=Date.parse(e.time);
+    lastSeen.set(e.model,Math.max(lastSeen.get(e.model)??-Infinity,Number.isFinite(time)?time:-Infinity));
+  }
+  if(!lastSeen.size) return null;
+  const latest=[...lastSeen].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,DISCOVERED_HISTORY_LIMIT);
+  // The same per-task aggregation as configured routes, over the same in-memory history.
+  const rows=await catalog(latest.map(([model])=>({id:model,profile:model,model,platform:'openrouter',transport:'direct',
+    tier:'free-model',capabilities:[]})),entries);
+  const models=rows.map((row,i)=>{
+    const observedTasks=Object.entries(row.performance).filter(([,stats])=>stats.attempts || stats.reviewed);
+    return {model:row.model,lastObservedAt:Number.isFinite(latest[i][1])?new Date(latest[i][1]).toISOString():null,
+      ...(observedTasks.length?{performance:Object.fromEntries(observedTasks)}:{}),
+      ...(row.lastAnswerReview?{lastAnswerReview:row.lastAnswerReview}:{})};
+  });
+  return {total:lastSeen.size,models,
+    note:'Past observations only; not current availability or capability. Try one with onlyRoute set to its exact ID.'};
 }
 // A compact line per enabled model, read by the parent in the delegate tool description.
 // Kept short because hosts resend tool descriptions on every turn.
