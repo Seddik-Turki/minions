@@ -245,3 +245,18 @@ The script delegated "First error?", asked the follow-up "Which line?", and wait
 Both replays returned the same retained turn, with identical `answer`, `sourceLines` and `served` fields; every field they share was byte-identical. The 314-byte difference is the full view's `"attempts":[…]` (330 bytes for one attempt) minus the compact view's `"attemptCount":1` (16 bytes). Within that attempt, `delegationId` (53 bytes), `model` and `targetedFiles` (29 each) are the largest fields.
 
 The difference holds for this case only: one completed turn with one attempt, from a deterministic stub. It scales with the number of attempts and with values such as model names and `elapsedMs`. A turn that switched routes would also add `previousAttempts` to the compact view. These are bytes of the tool result body, not tokens, and say nothing about cost.
+
+## Matched direct and delegated log lookup (2026-11-28)
+
+Claude Code and Codex each located the first error in the same synthetic 100-line log, once with local tools and once through Minions. All four fresh sessions returned line 64 and incident code `784fe5f5b856`. Both delegated runs used Groq's `openai/gpt-oss-120b` on the first attempt.
+
+| Host and route | Host input (cached reads included) | Cached reads | Host output | Worker input + output | Wall time |
+|---|---:|---:|---:|---:|---:|
+| Claude Code, direct | 14,509 | 7,150 | 220 | — | 6.62 s |
+| Claude Code, delegated | 14,706 | 11,786 | 233 | 917 + 113 | 8.21 s |
+| Codex, direct | 173,002 | 158,464 | 348 | — | 30.60 s |
+| Codex, delegated | 86,811 | 72,576 | 136 | 5,683 + 394 | 24.69 s |
+
+Claude Code used one Grep directly. Delegation added 210 host tokens and 1.59 seconds. Codex used three host tool calls directly and one when delegating. Delegation saved 86,403 host tokens and 5.91 seconds in that pair. Most of the Codex token difference came from cached reads. The workers also chose different tools for the same question. Claude Code's worker used one text search, while Codex's worker requested an overview and five file reads.
+
+Each cell represents one run. Claude Code ran direct first and Codex ran delegated first. Cache state and tool choices varied. The measurement supports a comparison within each pair. Estimating spend or weekly quota savings requires billing or quota data.
