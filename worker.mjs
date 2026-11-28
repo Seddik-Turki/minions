@@ -178,7 +178,12 @@ export async function catalog(routeList=routes) {
     for(const event of history) {
       if(oldEdits.has(event.delegationId+'/'+(event.turn??1))) event.taskKind='edit';
     }
-    const notes=new Map(history.filter(e=>e.kind==='capability').map(note=>[note.capability,note]));
+    // Capability notes only: an exact OpenRouter free model may have been noted while it was discovery-only,
+    // when its profile was the model ID itself, before it became a curated route. Those notes still describe
+    // the same model. Other history stays with the route's own profile. Notes keep file order: the latest wins.
+    const formerProfile=route.platform==='openrouter' && freeModelId.test(route.model) && route.profile!==route.model ? route.model : route.profile;
+    const notes=new Map(entries.filter(e=>e.kind==='capability' && e.model===route.model &&
+      (e.route===route.profile || e.route===formerProfile)).map(note=>[note.capability,note]));
     const effectiveCapabilities=route.capabilities.filter(capability=>notes.get(capability)?.supported!==false);
     const attempts=history.filter(e=>!e.kind);
     let lastObservedQuota;
