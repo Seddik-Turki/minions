@@ -565,6 +565,9 @@ test('a read-only worker can correct a bad first read but repeated misses releas
   assert.equal(missed.status,'unavailable');
   assert.equal(missed.attempts[0].reason,'tool_calls_failed');
   assert.equal(missed.attempts[0].failedToolCalls,2);
+  assert.equal(missed.reasonCode,'routes_exhausted');
+  assert.equal(missed.attemptReason,'tool_calls_failed');
+  assert.ok(missed.reason.includes(missed.attempts[0].error));
   assert.equal(round,2);
   round=0;
   recover=true;
@@ -578,6 +581,15 @@ test('a read-only worker can correct a bad first read but repeated misses releas
   assert.equal(unsupported.status,'unavailable');
   assert.equal(unsupported.attempts[0].reason,'tool_calls_failed');
   assert.equal(unsupported.attempts[0].failedToolCalls,1);
+  const jobs=createJobs(delegate);
+  round=0;
+  const immediate=await jobs.delegate({...args,compact:true});
+  assert.equal(immediate.attemptReason,'tool_calls_failed');
+  round=0;
+  const handle=jobs.spawn(args);
+  const [background]=await jobs.wait_many({delegationIds:[handle.delegationId],compact:true});
+  assert.equal(background.attemptReason,immediate.attemptReason);
+  assert.equal(background.reason,immediate.reason);
 });
 test('compact source receipts quote cited local code with original line numbers',async t=>{
   const file='delay[1].js';

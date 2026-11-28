@@ -1056,7 +1056,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     reasonCode='retry_after_reset';
     reason=`${resets.length} eligible route(s) report a cooldown; ${sizedOut} rejected the input size. Retry at the earliest observed reset.`;
   }
-  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(onlyRoute?{onlyRoute}:{}),...(canRetryAfterReset?{retryAt:new Date(Math.min(...resets)).toISOString()}:{}),attempts});
+  const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
+  if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason);
+  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...(canRetryAfterReset?{retryAt:new Date(Math.min(...resets)).toISOString()}:{}),attempts});
 }
 
 
