@@ -100,3 +100,31 @@ Fallback behavior is explicit. An ordinary delegation, with no `onlyRoute`, may 
 7. **Verification.** Run `local use`, then `connect local --runtime`, then check the receipt's `served.provider` and `served.model`. Open a project delegation with a short synthetic log and compare the cited line with the log. Report the route, the outcome, the failed step and any usage the receipt shows. Never report a runtime as connected from a model list, a port that answers, or a capability claim in the model's metadata.
 8. **Memory.** Minions saves only the model name and a loopback origin in `~/.free-sidekick/settings.json`. `local off --runtime <runtime>` clears the model. Save an observed capability, such as a missing tool call on a specific model, with `capabilities note <route-id> <capability> supported|unsupported --source <official-https-url>`. Save public findings about a runtime with `providers note`. Keep prompts, file contents and project names out of notes.
 9. **A runtime with no route.** Adding one is a code change in `local-runtimes.mjs`: its ID, default loopback origin, model-list shape and the shared tool-use probe, plus tests that use an independent loopback HTTP fixture. Do it only when the user authorizes the change. Report the missing adapter if they do not.
+
+## Reporting a Minions problem
+
+Use this when Minions itself is at fault: a route that fails for a reason the receipt does not explain, a setup step that does not work as documented, a misleading or missing receipt field, or a defect the user asks you to report. Do not report the user's own project, a provider's rate limit or quota (those are expected), or anything you have not investigated. Never file on your own: every issue needs the user's explicit agreement to its exact text.
+
+### Investigate first
+
+1. Reproduce with the smallest synthetic input, such as a five-line fake log, never the user's files. Run `free-sidekick doctor --workspace <project>` for setup problems.
+2. For an existing delegation, run `free-sidekick feedback evidence <delegation-id> --workspace <project>` to extract a local preview of route IDs, outcomes, reason codes and request counts. Read the receipt: `status`, `reasonCode`, each attempt's route, model and reason code, and `sourceLines`. Check whether REFERENCE.md, MODELS.md or the docs already describe this as a known limit.
+3. Decide the area (`delegation`, `providers`, `capture`, `usage`, `install`, `docs`, `other`) and write a proposed fix only if you can name the cause. A suggestion is welcome. A guess presented as fact is not.
+4. Look for an existing report before drafting: `free-sidekick feedback submit` and the preview's search link both check, but a quick look at open issues saves the user a step.
+
+### What goes in a report
+
+Safe: Minions and Node versions, platform, host, route IDs, status and reason codes, counts, timings, capture IDs, and short log lines that contain no private data. Never include: API keys, tokens, account IDs, prompts or task text, file contents, capture bodies, absolute paths, usernames, emails, or anything from the user's project beyond a short synthetic reproduction. `feedback preview` redacts keys, tokens, URL credentials and queries, emails, the user's name, and absolute paths, but it cannot recognise private prose. Read what you pass in.
+
+### Preview, consent, submit
+
+1. Write the fields to a JSON file in the OS temp folder, not the project, with `title`, `summary`, optional `expected`, `evidence`, `fix`, `area` and `host`. Run `free-sidekick feedback preview --input <file> --workspace <project>`. From a checkout use `node bin/free-sidekick.mjs`.
+2. Show the user the preview exactly as printed: destination repository, title, body, what was redacted and the consent token. Do not summarize it. Ask one yes-or-no question about filing this issue. If they want changes, edit the fields and preview again, because any change produces a new token.
+3. Only after a clear yes, submit in this order:
+   - **Host GitHub tool.** If the host already has a GitHub connector or tool, search the repository's issues for the report key and the title words first. If nothing matches, create the issue with the previewed title and body unchanged, then run `free-sidekick feedback record --consent <token> --url <issue URL>`.
+   - **GitHub CLI.** Otherwise run `free-sidekick feedback submit --consent <token>`. It uses `gh` when installed and signed in, checks the local record and GitHub for duplicates, and creates the issue.
+   - **Browser.** Without `gh`, `submit` prints a prefilled issue link. Give it to the user. They review the form, tick the confirmation box and press Submit, so you never click it for them or enter credentials. Afterwards run `record` with the issue URL they report.
+4. A repeated `submit` for the same token files nothing. Exit code 2 means a possible duplicate: show the matches and suggest adding to that issue. Rerun with `--allow-duplicate` only if the user says this is a different problem.
+5. Report the issue URL. Do not add labels or assignees, comment on other people's issues, or file again for the same problem in this session.
+
+If the repository returns 404 the reporter lacks access, which for an invited beta means accepting the repository invitation. Guide them to do that signed in, and keep the preview text for when it works. In a non-interactive run there is nobody to consent, so print the preview and stop.

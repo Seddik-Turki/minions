@@ -1,0 +1,62 @@
+name: Minions feedback
+description: Report a Minions problem or suggest a fix. Your agent prepared this; read it before you submit.
+title: "[Feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not include keys, tokens, private paths, prompts or file contents. Review the exact text before sharing it. A report only needs diagnostic facts: statuses, reason codes, route IDs and counts.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Delegation and routing
+        - Providers and onboarding
+        - Capture and reminder hooks
+        - Usage dashboard
+        - Installer and host registration
+        - Skill and documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence (sanitized)
+      description: Statuses, reason codes, route IDs and short log lines. No secrets, private paths or file contents.
+      render: text
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Minions version, Node version, platform and host. Filled in by Minions.
+  - type: textarea
+    id: proposed-fix
+    attributes:
+      label: Proposed fix
+      description: A suggestion, if you or your agent have one.
+  - type: input
+    id: report-key
+    attributes:
+      label: Report key
+      description: Filled in by Minions and used to find duplicates. Leave it as it is.
+  - type: checkboxes
+    id: reviewed
+    attributes:
+      label: Confirmation
+      options:
+        - label: I read this text. It contains no keys, tokens, private paths, prompts or file contents.
+          required: true
