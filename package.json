@@ -14,6 +14,7 @@
     "worker.mjs",
     "jobs.mjs",
     "usage.mjs",
+    "feedback.mjs",
     "commands/",
     "codex/prompts/",
     "codex/skills/",
@@ -39,7 +40,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs hook-combination.test.mjs local-runtimes.test.mjs",
+    "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs hook-combination.test.mjs local-runtimes.test.mjs feedback.test.mjs",
     "doctor": "node bin/free-sidekick.mjs doctor",
     "test:package": "node --test package.test.mjs"
   },

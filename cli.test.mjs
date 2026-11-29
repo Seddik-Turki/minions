@@ -65,6 +65,32 @@ function rpc(child, message) {
   });
 }
 
+test('feedback evidence previews only whitelisted fields of the selected delegation',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'minions-feedback-'));
+  const memory=path.join(dir,'history');
+  const attempt={delegationId:'fixture',route:'sidekick-groq',model:'arbitrary private model',error:'private transcript',reason:'private reason',requests:1};
+  await writeFile(memory,[attempt,{...attempt,kind:'route_start'},{...attempt,delegationId:'other'}].map(e=>JSON.stringify(e)).join('\n'));
+  const run=spawnSync(process.execPath,[bin,'feedback','evidence','fixture'],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  assert.doesNotMatch(run.stdout,/private|fixture|sidekick-groq/);
+  assert.deepEqual(JSON.parse(run.stdout).attempts,[{route:'uncatalogued',outcome:'failed',reason:'unclassified',requests:1}]);
+});
+test('provider coverage separates local credentials, trials and catalog routes without leaking values',()=>{
+  const settings={...env,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-private-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:''};
+  const run=spawnSync(process.execPath,[bin,'providers','coverage'],{env:settings,encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  assert.doesNotMatch(run.stdout,/synthetic-private-cf|synthetic-groq/);
+  const rows=JSON.parse(run.stdout).providers;
+  const row=id=>rows.find(p=>p.provider===id);
+  assert.equal(row('groq').state,'configured');
+  assert.ok(row('groq').routeIds.includes('groq'));
+  assert.equal(row('opencode').state,'cli_disabled');
+  assert.ok(row('opencode').routeIds.includes('oc-nemotron'));
+  assert.equal(row('cloudflare').state,'account_id_missing');
+  assert.match(row('cerebras').terms,/trial/i);
+  assert.match(row('cerebras').setup,/keys set cerebras/);
+});
+
 test('the rpc test helper rejects promptly when the server exits before replying, and cleans up', async t => {
   // Fake servers: plain node scripts, so this checks only the harness.
   const fake = code => {

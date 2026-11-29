@@ -795,12 +795,15 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
+  feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter                          List current free tool-capable endpoints
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
+  feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
+  providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
@@ -892,7 +895,56 @@ else switch (command) {
     catch (error) { fail(`captures list: ${error.message}`); }
     break;
   }
+  case 'feedback': {
+    if(options._[0]!=='evidence') {
+      const {runFeedback}=await import('../feedback.mjs');
+      process.exitCode=await runFeedback(options);
+      break;
+    }
+    const [action,id]=options._;
+    if(action!=='evidence' || options._.length!==2 || typeof id!=='string' || options.workspace===true ||
+      Object.keys(options).some(k=>!['_','workspace'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--workspace DIR]');
+    const {observations}=await import('./history.mjs');
+    const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
+    const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
+    const reasons=new Set(['transient_network','timeout','rate_limited','model_unavailable','worker_error','paid_usage_reported','context_too_large','consent_required']);
+    const attempts=history.filter(e=>!e.kind && e.delegationId===id).map(e=>{
+      const route=routes.find(r=>r.profile===e.route && r.model===e.model);
+      return {route:route?.id ?? 'uncatalogued',outcome:e.error?'failed':'completed',
+        ...(e.error?{reason:reasons.has(e.reason)?e.reason:'unclassified'}:{}),
+        ...(Number.isSafeInteger(e.requests) && e.requests>=0?{requests:e.requests}:{})};
+    });
+    if(!attempts.length) fail('No attempt evidence for that delegation in the selected history.');
+    const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
+    console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts},null,2));
+    break;
+  }
   case 'providers': {
+    if(options._[0]==='coverage') {
+      if(options._.length!==1 || options.workspace===true || Object.keys(options).some(k=>!['_','workspace'].includes(k)))
+        fail('Usage: free-sidekick providers coverage [--workspace DIR]');
+      loadWorkspaceEnvironment(options);
+      loadSavedKeys();
+      const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
+      const openCode=await openCodeState();
+      const rows=providerCatalog.map(p=>{
+        const routeIds=routes.filter(r=>r.platform===p.id && ['cli','direct','direct-or-gateway'].includes(r.transport)).map(r=>r.id);
+        let state='configured';
+        let setup;
+        if(p.cli && openCode!=='found') state='cli_'+openCode;
+        else if(p.anonymous && process.env[p.optInEnv]!=='1') state='opt_in_required';
+        else if(p.keyEnv && !process.env[p.keyEnv]) {
+          state='key_missing';
+          setup=p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv && !process.env[p.accountEnv]?' --account <id>':''));
+        } else if(p.accountEnv && !process.env[p.accountEnv]) {
+          state='account_id_missing';
+          setup='free-sidekick keys set-account '+p.id+' --account <id>';
+        }
+        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup};
+      });
+      console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',providers:rows},null,2));
+      break;
+    }
     if(options._[0]==='note') {
       const usage='Usage: free-sidekick providers note <provider-id> --source <public-https-url> --checked-at YYYY-MM-DD --claim "short public finding"';
       const id=String(options._[1]??'').toLowerCase();
