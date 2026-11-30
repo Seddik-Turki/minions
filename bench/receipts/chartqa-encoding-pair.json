@@ -1,0 +1,92 @@
+{
+  "prompt": "Inspect the chart. Return only JSON with lowest (numeric value of the lowest bar), green (two numeric green bar values in descending order), and gap (difference between those green values in percentage points).",
+  "tableUrl": "https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/tables/8127.csv",
+  "upstreamImageUrl": "https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/8127.png",
+  "table": "Entity,Limit its military role,Play a more active military role\r\n2015,68,23\r\n2016,62,29\r\n",
+  "runs": [
+    {
+      "arm": "worker-jpeg",
+      "sha256": "16277716dbf3a8e68963348a05de53d07f3e19c75818cc51db4829778b7dcf18",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n{\n  \"lowest\": 23,\n  \"green\": [29, 23],\n  \"gap\": 6\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 1,
+          "inputTokens": 1188,
+          "outputTokens": 37,
+          "tools": []
+        }
+      ]
+    },
+    {
+      "arm": "upstream-png",
+      "sha256": "daa5534cc75395f66e645278eeb2bdd1765aac6e22f7a48653b6cfc287e895dd",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n{\n  \"lowest\": 23,\n  \"green\": [29, 23],\n  \"gap\": 6\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 1,
+          "inputTokens": 1188,
+          "outputTokens": 37,
+          "tools": []
+        }
+      ]
+    },
+    {
+      "arm": "upstream-png",
+      "sha256": "daa5534cc75395f66e645278eeb2bdd1765aac6e22f7a48653b6cfc287e895dd",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n{\n  \"lowest\": 23,\n  \"green\": [29, 23],\n  \"gap\": 6\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 1,
+          "inputTokens": 1188,
+          "outputTokens": 37,
+          "tools": []
+        }
+      ]
+    },
+    {
+      "arm": "worker-jpeg",
+      "sha256": "16277716dbf3a8e68963348a05de53d07f3e19c75818cc51db4829778b7dcf18",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n{\n  \"lowest\": 23,\n  \"green\": [29, 23],\n  \"gap\": 6\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 1,
+          "inputTokens": 1188,
+          "outputTokens": 37,
+          "tools": []
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "lowest": 23,
+    "green": [
+      29,
+      23
+    ],
+    "gap": 6
+  }
+}
