@@ -952,3 +952,9 @@ A parent extracted matching rows along with their original line numbers and sect
 The excerpt-based call returned all seven verdicts and all seven original line numbers correctly, using 1,157 input and 781 output tokens. An earlier attempt to use the full public guide ended in rate limiting before an answer. Its two attempts recorded partial usage of 6,180/357 and 2,031/234 input/output tokens. The failed run provides no quality baseline.
 
 For similar migrations, keep the guide version, signal type and section heading attached to each candidate rule. Verify a contested recommendation against the original row. This trial tested interpretation of selected rules. It did not check instrumentation output or measure parent token savings.
+
+### Delegating a linked passage directly
+
+A separate Groq GPT-OSS 120B worker received only the [client duration metric passage](https://github.com/open-telemetry/semantic-conventions/blob/v1.29.0/docs/non-normative/http-migration.md#L115-L135) through publicDocs. It used read_file and correctly cited the new metric name on line 119, seconds on line 120, and removal of the socket peer address on line 134. This narrower three-fact task used 2,389 input and 687 output tokens. It does not provide a matched cost comparison with the seven-proposal task.
+
+The model cited the document URL followed by a colon and the original line number, dropping the supplied range fragment. The answer was correct, but its live receipt lacked copied source lines. A regression fixture reproduced the omission. The receipt matcher now recognizes that spelling, associates the excerpt with the original linked range, and ignores requested lines outside the supplied passage.

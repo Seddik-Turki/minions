@@ -312,6 +312,9 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file,line:4,text:'use --brief'},
     {file:second,line:2,text:'revision 3'}
   ]);
+  citationAnswer='See 【'+base+':3】, '+base+':1, and '+base+':5.';
+  const bare=await worker.delegate(args);
+  assert.deepEqual(bare.sourceLines,[{file,line:3,text:'class Example'}]);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
