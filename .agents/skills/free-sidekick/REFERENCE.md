@@ -50,6 +50,10 @@ For chart questions, look for a source table linked by chart ID. Use its values 
 
 Identify the versions actually loaded and the command that fails. For an argument mismatch across packages, give the worker the caller and the method reached at runtime, including any downstream override. Label each excerpt with its package, version and source line. Ask which package owns the incompatible call and which exact version pair the evidence supports. Check the proposed pair against the declared dependency ranges and run the affected command. A passing version pair supports that pair; broader version recommendations need their own evidence.
 
+## Investigating CSV imports
+
+Use a CSV parser on the original stream to filter records by field value. Keep the record ID and its physical source line span when preparing evidence for a worker. A quoted field can span multiple lines or contain text that resembles another record. Check a cited record against its parsed fields before including it in the answer. For a suspected import regression, compare field values through the original and transformed inputs, including embedded line endings.
+
 ## Reviewing localized text
 
 Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.

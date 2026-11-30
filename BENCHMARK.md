@@ -755,3 +755,9 @@ Run the included bench/replay-csv-spectrum.py with the upstream ZIP path as its 
 ### Silent field changes after splitting input into lines
 
 On all twelve fixtures, feeding the CSV reader physical lines with their original endings preserved produced exactly the same records as reading the original stream. Dropping line endings with splitlines() changed a quoted field in three fixtures: newlines.csv (LF), newlines_crlf.csv (CRLF) and quotes_and_newlines.csv (embedded quotes and LF). All three parsed successfully and retained their row counts of 3, 3 and 2. The parsed field values lost their embedded line breaks. A check limited to parse errors or row counts would pass all three. For this symptom, compare the exact field value from the original stream and from the preprocessing step before delegating. Add `--compare-lines` to the replay command above. The pre-existing expected-record discrepancy is scored separately.
+
+### Verifying a cited CSV record
+
+A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
+
+Gemini Flash Lite correctly identified R-23 and its two-line span. It also listed R-99 as a failed record despite explaining that line 3 was inside the first record's quoted note. Its receipt quoted that physical line accurately. Against the parser, the answer had one correct ID and one false positive. The worker used 608 input and 263 output tokens. Use parsed fields to decide membership and physical lines to locate evidence. This small diagnostic does not measure general CSV accuracy or host savings.
