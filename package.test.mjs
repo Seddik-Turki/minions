@@ -18,10 +18,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
-    const readme=await readFile(path.join(installed,'README.md'),'utf8');
-    for(const [,link] of readme.matchAll(/\]\(([^)]+)\)/g)) {
-      const target=link.split('#')[0];
-      if(target && !/^\w+:/.test(target)) await access(path.join(installed,target));
+    for(const doc of ['README.md','BENCHMARK.md','docs/MANUAL.md']) {
+      const location=path.join(installed,doc);
+      const contents=await readFile(location,'utf8');
+      for(const [,link] of contents.matchAll(/\]\(([^)]+)\)/g)) {
+        const target=link.split('#')[0];
+        if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
+      }
     }
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
