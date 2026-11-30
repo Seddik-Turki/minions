@@ -97,6 +97,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const receiptUri=section.match(/\]\((sidekick:\/\/benchmarks\/receipts\/[^)]+)\)/)[1];
     assert.equal(JSON.parse(readBenchmark(receiptUri).result.contents[0].text).expected.B[0],'unknown');
     assert.equal(readBenchmark('sidekick://benchmarks/receipts/../../package.json').error.code,-32002);
+    const fixtureDoc=path.join(installed,'BENCHMARK.md');
+    const fixtureMarkdown=['## Fence boundary fixture','~~~~markdown','### Example inside fence','~~~',
+      '## Short fence is still open','~~~~','```text','### Example inside backticks','```','### Next real topic'].join('\n');
+    await writeFile(fixtureDoc,'\n'+fixtureMarkdown+'\n',{flag:'a'});
+    const fixtureTopics=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text).slice(benchmarkIndex.length);
+    assert.deepEqual(fixtureTopics.map(topic=>topic.title),['Fence boundary fixture','Next real topic']);
+    assert.equal(readBenchmark(fixtureTopics[0].uri).result.contents[0].text,fixtureMarkdown.split('\n### Next real topic')[0]);
     const history=path.join(dir,'usage-fixture.ndjson');
     await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'fixture',turn:1,
       platform:'opencode',model:'fixture',requests:1,inputTokens:317,outputTokens:29,usageComplete:true,openCodeReportedCost:0})+'\n');

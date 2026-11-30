@@ -22,9 +22,23 @@ const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\
   .map(file=>[receiptPrefix+file.split('/').pop(),file]));
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
-  const headings=[...document.matchAll(/^#{2,3} (.+)$/gm)];
+  const headings=[];
+  let fence='';
+  for(const match of document.matchAll(/^ {0,3}(?:(`{3,})|(~{3,})|#{2,3}[ \t]+)([^\r\n]*)/gm)) {
+    const marker=match[1] || match[2];
+    const rest=match[3];
+    if(marker) {
+      if(fence) {
+        if(marker[0]===fence[0] && marker.length>=fence.length && !rest.trim()) fence='';
+      } else if(marker[0]==='~' || !rest.includes('`')) {
+        fence=marker;
+      }
+    } else if(!fence && rest.trim()) {
+      headings.push({title:rest.trimEnd().replace(/[ \t]+#+$/, '').trim(),index:match.index});
+    }
+  }
   return headings.map((heading,index)=>{
-    const title=heading[1].trim();
+    const title=heading.title;
     const uri=benchmarkUri+'/topics/'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
     const text=document.slice(heading.index,headings[index+1]?.index).trim()
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link);
