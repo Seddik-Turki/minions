@@ -57,6 +57,11 @@ def survey(path, display=False):
                 counts["lines_returned"] += len(selected)
                 counts["any_gold_line"] += bool(target & selected)
                 counts["whole_gold_chunk"] += target <= selected
+                tail = set(range(max(0, len(lines) - 20), len(lines)))
+                for label, candidates in (("tail", tail), ("combined", selected | tail)):
+                    counts[f"{label}_lines_returned"] += len(candidates)
+                    counts[f"{label}_any_gold_line"] += bool(target & candidates)
+                    counts[f"{label}_whole_gold_chunk"] += target <= candidates
     return counts
 
 

@@ -616,3 +616,14 @@ To check sensitivity to terminal formatting, repeat with `--display`. This remov
 From the checksum-pinned archive, we selected the first example in sorted annotation-file order (XML order within each file) with 80–400 lines, a unique exact chunk of 1–5 lines, and zero overlap with the fixed search windows. This deliberately selects a search miss. The result was Travis job 172062089 in soulmachine/leetcode (384 lines). We passed the log with terminal styling removed and environment-sensitive lines redacted in place. The worker received the diagnosis question and file, without the label or search result.
 
 The worker identified the missing Rakefile and cited lines 374–375, exactly the annotated span. We checked both lines against the original archive. The receipt's sourceLines included the first line of the range, so verifying the second required a local read. Gemini Lite encountered HTTP 429 after reporting 1,295 input and 70 output tokens (partial usage). OpenCode DeepSeek V4.1 Flash Free completed with 12,466 input and 297 output tokens, reporting zero USD for that attempt. A parent reading the last 20 lines would also see the complete evidence. This single case tests diagnosis and failover. It provides no measured parent-token advantage.
+
+### How often does the end of the log explain the failure?
+
+We added two local comparisons on the same pinned logs. One reads the last 20 lines. The other combines those lines with the fixed search windows and counts overlapping lines once. Each column counts logs where the selected lines contain the entire annotated passage.
+
+| Alignment | Scorable logs | Search windows | Last 20 lines | Both |
+| --- | ---: | ---: | ---: | ---: |
+| Exact | 367 | 74 | 134 | 179 |
+| Display-normalized | 462 | 84 | 143 | 200 |
+
+For the 462 display-normalized logs, combining the reads returned 16,058 lines in total (about 35 per log). It overlapped at least one annotated line in 294 cases and missed the annotation entirely in 168. Tail inspection is a reasonable first step for an unspecified CI failure. A final exit status alone may be insufficient, and a log can have relevant evidence outside both selections. The numbers measure line retrieval only. Both commands documented above now print these comparisons.
