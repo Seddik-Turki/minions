@@ -4,7 +4,11 @@
 
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
-**Compared with a native subagent: 72% fewer host tokens with the same build-log score, and 50% fewer on the timer bug, with a fix that preserved the helper.** One run per arm on each task. The bars count host-reported input and output tokens. Free workers used another 2,027 tokens on the log and 2,776 on the retry bug. **Compared with the parent reading the files itself, the savings were smaller or absent.** On the retry task a direct read also preserved the helper and used 71,985 host tokens, so Side-Kicks used 33% fewer. On the same build log a direct read used 48,067 host tokens and scored 3/3, while delegation used 48,182 and scored 2/3. Later Claude Opus 5.5 pairs on a 480-line log, a 5,000-line log and a three-file trace scored equally, but delegation used 135%, 34% and 1% more host tokens. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
+**The baseline matters.** In two Claude Code pilots, replacing a native subagent with a free worker used 72% fewer host tokens on the build log (both scored 3/3) and 50% fewer on the timer bug (the Minions fix preserved the helper). Each arm ran once per task. The bars count host input and output tokens. The free workers used another 2,027 tokens on the log and 2,776 on the bug. [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
+
+**When the parent can search locally, start there.** In 54 matched Sonnet sessions on one request-trace task, each arm passed the citation rubric in 17 of 18 runs. Across the three fixtures, explicitly delegating used 63% to 137% more host tokens at the median than letting the installed parent choose. That parent searched locally in all 18 runs. These figures measure token usage. Billing and weekly-limit savings depend on the host and were not measured here. [Matched experiment](BENCHMARK.md#matched-direct-local-search-and-delegated-runs-on-one-host-model-2026-11-29)
+
+Direct reads also varied by task. On the timer bug, a direct read preserved the helper using 71,985 host tokens, and Minions used 33% fewer. In a separate build-log comparison, direct reading scored 3/3 using 48,067 host tokens and delegation scored 2/3 using 48,182. Three later Opus pairs scored equally, with delegation using 135%, 34% and 1% more host tokens on a 480-line log, a 5,000-line log and a three-file trace, respectively. [Measurements](BENCHMARK.md)
 
 [Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
@@ -105,7 +109,7 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 
 ![One long Codex thread using a separate free-worker runner: 92% fewer large dumps and 423 requests between compactions, up from 216.](assets/long-session.svg)
 
-**For short lookups, direct search can cost less.** On 12 LongBench questions, Codex answered 7 correctly using direct search and 8 with explicit Side-Kicks delegation. The latter used more parent tokens. On the SWE-bench subset Claude made zero worker calls, even when prompted to delegate. [LongBench results](bench/longbench/SUMMARY.md) · [SWE-bench results](bench/SUMMARY.md)
+**For short lookups, direct search can use fewer host tokens.** On 12 LongBench questions, Codex answered 7 correctly using direct search and 8 with explicit Side-Kicks delegation. The latter used more parent tokens. On the SWE-bench subset Claude made zero worker calls, even when prompted to delegate. [LongBench results](bench/longbench/SUMMARY.md) · [SWE-bench results](bench/SUMMARY.md)
 
 ### Choosing a workflow by task
 
