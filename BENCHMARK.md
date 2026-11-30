@@ -1242,3 +1242,13 @@ Two fresh Gemini Flash Lite workers received the same Windows CPython 3.13 quest
 | Filtered evidence | 2 | 782 | 295 | Four wheel outcomes correct. Named both archives without contradiction and left build and dependency details unknown. |
 
 In this pair the filtered input used 96.5% fewer worker input tokens. The percentage measures worker input across all requests. Neither parent tokens nor billing was measured, and each arm ran once. For a known target, select the artifacts locally first. A delegated support explanation should receive the selection rule as well as the filenames so the worker can judge what an absent match means. The filename filter here is specific to these two inventories. Use a resolver for general wheel compatibility. [Exact prompts, inputs, answers and worker usage](bench/receipts/wheel-inventory-pair.json)
+
+### Check a scheduler after a time-zone database upgrade
+
+We compared the binary time-zone files packaged in [tzdata 2025.1](https://pypi.org/project/tzdata/2025.1/#files) and [2025.2](https://pypi.org/project/tzdata/2025.2/#files). The newer wheel added `America/Coyhaique` and removed no IDs. For 597 shared IDs we compared each ID against itself across releases, at noon UTC on the 15th of each month in 2025 and 2026. All 14,328 sampled offsets matched. The newly added ID was outside that comparison.
+
+A separate check compared a customer’s old and desired zone IDs within the newer release. On January 15, 2025, 09:00 in Santiago and Coyhaique both mapped to 12:00 UTC. On July 15, 09:00 in Santiago mapped to 13:00 UTC and 09:00 in Coyhaique to 12:00 UTC. Keeping Santiago for a Coyhaique customer would run that July job an hour late.
+
+Given six lines of evidence, the Cerebras GPT-OSS-120B worker chose the correct zone and quantified both examples. It also treated the 597 shared zone IDs as job IDs and claimed monthly samples proved identical transition histories. We scored the answer incorrect. It used two requests, 623 input tokens and 1,342 output tokens. For migration reviews, give workers the comparison keys and sampling interval. Verify claims about transitions at the relevant boundaries before changing a schedule.
+
+Reproduce with `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL`. The [script](bench/survey-tzdata.py) verifies both wheel digests and reads their zone data directly, independently of the host database.

@@ -50,6 +50,7 @@
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",
+    "bench/survey-tzdata.py",
     "bench/replay-pytest-matrix.py",
     "bench/replay-windows-wheels.py",
     "bench/receipts/wheel-inventory-pair.json",
