@@ -778,3 +778,36 @@ Gemini Flash Lite correctly identified R-23 and its two-line span. It also liste
 A local audit checked every file in the pinned Django 5.1.4 and Click 8.2.0 wheels. All 3,657 Django payload entries and 20 Click payload entries matched the byte lengths and SHA-256 hashes in their RECORD manifests. Each archive also contained one unhashed RECORD entry for the manifest itself. Archive and manifest path inventories matched, with no duplicate names. In each wheel, flipping one byte in the package initializer in memory preserved the length but failed the digest check.
 
 Run `python bench/check-wheel-records.py DJANGO_WHEEL CLICK_WHEEL` with the wheels linked in the localization and dependency-upgrade sections. The replay first checks each whole archive against its pinned PyPI digest. This distinction matters because a modified payload and a regenerated RECORD can agree internally. Local verification handled both inventories without a worker. When investigating a discrepancy, give the worker the affected path and verified differences if the change itself needs interpretation. The experiment did not measure host-token savings or assess package safety.
+
+## Reviewing SQLite query plans
+
+A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)
+
+```sql
+CREATE TABLE event(tenant INTEGER, stamp INTEGER, payload TEXT);
+WITH RECURSIVE n(i) AS (
+  VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10000
+)
+INSERT INTO event SELECT i%17, i, printf('item-%d',i) FROM n;
+
+CREATE TEMP VIEW latest AS
+  SELECT stamp FROM event WHERE tenant=3 ORDER BY stamp DESC LIMIT 5;
+EXPLAIN QUERY PLAN SELECT stamp FROM latest;
+SELECT stamp FROM latest;
+CREATE INDEX tenant_only ON event(tenant);
+EXPLAIN QUERY PLAN SELECT stamp FROM latest;
+SELECT stamp FROM latest;
+CREATE INDEX tenant_stamp ON event(tenant,stamp);
+EXPLAIN QUERY PLAN SELECT stamp FROM latest;
+SELECT stamp FROM latest;
+```
+
+| Index available | Access reported | Temporary sort reported |
+| --- | --- | --- |
+| None | Table scan | Yes |
+| Tenant only | Index search | Yes |
+| Tenant and stamp | Covering index search | No |
+
+All three returned 9999, 9982, 9965, 9948 and 9931 in that order. Groq GPT-OSS 120B correctly identified both plan transitions from a seven-line excerpt. It then predicted lower runtime and cited row 6 for the timing caveat. Row 6 contained the results. Row 7 said timings were unmeasured. The parent recorded an incorrect verdict for the overall answer. One attempt used 814 input and 551 output tokens.
+
+When reviewing many plan changes, keep the SQL, complete before-and-after plan for each query, and timing observations together. Verify each worker citation and use controlled timing runs to answer latency questions. For a single short plan pair the parent can inspect the rows directly. This trial did not measure parent savings.
