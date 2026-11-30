@@ -1,0 +1,28 @@
+{
+  "task": "These are complete template files from a labeled sample collection. For each ID choose Haml, Scaml, or unknown and cite the evidence. Use unknown if the supplied data cannot distinguish the labels.",
+  "blob": "accbf543a9af9e9f61457d4c7786df6cde69419f",
+  "runs": [
+    {
+      "input": "A\n%p\n  Hello,\n  World!\nB\n%p\n  Hello,\n  World!",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "**A: unknown**  \n**B: unknown**\n\n**Evidence:** The terminal shows two entries (A and B) with identical content:\n```\n%p\n  Hello,\n  World!\n```\nThis syntax (`%tag` followed by indented text) is valid in **both** Haml and Scaml (Scalate’s Haml dialect). Since the supplied examples are indistinguishable and the syntax does not uniquely identify either language, the data cannot distinguish the labels.",
+      "requests": 2,
+      "inputTokens": 600,
+      "outputTokens": 472
+    },
+    {
+      "input": "A: hello.haml\n%p\n  Hello,\n  World!\nB: hello.scaml\n%p\n  Hello,\n  World!",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "**A: hello.haml → Haml**  \nEvidence: The filename explicitly uses the `.haml` extension (line 1: `A: hello.haml`).\n\n**B: hello.scaml → Scaml**  \nEvidence: The filename explicitly uses the `.scaml` extension (line 5: `B: hello.scaml`).\n\nBoth files contain identical content (`%p` followed by indented `Hello,` and `World!`), which is valid syntax for both Haml and Scaml, so the content alone cannot distinguish them. The determination rests on the file extensions provided in the terminal listing.",
+      "requests": 2,
+      "inputTokens": 581,
+      "outputTokens": 296
+    }
+  ]
+}

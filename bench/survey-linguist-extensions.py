@@ -35,6 +35,7 @@ def compare_samples(repo, extensions):
         return subprocess.check_output(["git", "-C", str(repo), *args])
 
     observed = defaultdict(list)
+    blob_paths = defaultdict(list)
     for entry in git("ls-tree", "-rz", commit, "samples/").split(b"\0"):
         if not entry:
             continue
@@ -42,8 +43,16 @@ def compare_samples(repo, extensions):
         if metadata.split()[0] not in (b"100644", b"100755"):
             continue
         path = PurePosixPath(raw_path.decode("utf8"))
-        if len(path.parts) >= 3 and len(extensions.get(path.suffix, ())) > 1:
+        if len(path.parts) < 3:
+            continue
+        blob_paths[metadata.split()[2]].append(path)
+        if len(extensions.get(path.suffix, ())) > 1:
             observed[path.suffix].append(path)
+    cross_label = [paths for paths in blob_paths.values() if len({p.parts[1] for p in paths}) > 1]
+    print(f"{sum(map(len, blob_paths.values()))} regular sample paths, {len(blob_paths)} blobs, "
+          f"{len(cross_label)} blobs under multiple language directories")
+    for paths in cross_label:
+        print("shared content | " + " | ".join(map(str, paths)))
     labels = {suffix: {p.parts[1] for p in paths} for suffix, paths in observed.items()}
     print(f"{sum(map(len, observed.values()))} regular sample files with a shared final suffix; "
           f"{len(observed)} such suffixes observed, {sum(len(names) > 1 for names in labels.values())} in multiple sample directories")
