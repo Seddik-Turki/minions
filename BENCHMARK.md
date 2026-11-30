@@ -698,3 +698,14 @@ We compared Click 8.1.7 and 8.2.0 using their published Python wheels. Across 70
 An isolated runtime check instantiated click.Argument(["name"]) and a click.Context for a demo command. On 8.1.7, argument.make_metavar() returned NAME and argument.make_metavar(ctx) raised TypeError. On 8.2.0, the old call raised TypeError and the context-taking call returned NAME. A Gemini Flash Lite worker given the two signatures and a synthetic caller correctly suggested passing ctx in an 8.2.0 callback with a context available, but also suggested AttributeError as a possible 8.1.7 outcome. The observed exception for this call was TypeError. The worker used 647 input and 183 output tokens. This pilot supports verifying migration advice with the affected call in both versions. Host-token savings remain unmeasured.
 
 Download the [8.1.7 wheel](https://files.pythonhosted.org/packages/00/2e/d53fa4befbf2cfa713304affc7ca780ce4fc1fd8710527771b58311a3229/click-8.1.7-py3-none-any.whl) and [8.2.0 wheel](https://files.pythonhosted.org/packages/a2/58/1f37bf81e3c689cc74ffa42102fa8915b59085f54a6e4a80bc6265c0f6bf/click-8.2.0-py3-none-any.whl). Run `python bench/compare-click-signatures.py OLD_WHEEL NEW_WHEEL` to check the digests and reproduce the static comparison.
+
+### Downstream CLI compatibility
+
+A Typer command with one required string argument reproduced the signature break during help generation. The caller here is Click itself: Click 8.2.0 passes a context to a downstream method override that, in Typer 0.15.3, accepts only self. A change to the application callback would leave this failure in place.
+
+| Typer | Click 8.1.7 | Click 8.2.0 |
+| --- | --- | --- |
+| 0.15.3 | Help displayed NAME, exit 0 | TypeError in TyperArgument.make_metavar, exit 1 |
+| 0.16.0 | Help displayed NAME, exit 0 | Help displayed NAME, exit 0 |
+
+Run `python bench/check-typer-click-help.py CLICK_OLD CLICK_NEW TYPER_OLD TYPER_NEW` with the two Click wheels above and the published [Typer 0.15.3](https://pypi.org/project/typer/0.15.3/#files) and [0.16.0](https://pypi.org/project/typer/0.16.0/#files) wheels. The replay verifies all four hashes and both import locations in each child. The recorded check used Python 3.12 on Windows, typing_extensions 4.16.0, completion disabled and no Rich installation. It exercises one help path. The earlier worker evaluated an application-level caller in a synthetic example; it did not diagnose this downstream reproduction.
