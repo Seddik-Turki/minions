@@ -1,0 +1,182 @@
+{
+  "worker": {
+    "choices": [
+      [
+        909,
+        "A"
+      ],
+      [
+        1123,
+        "A"
+      ],
+      [
+        1077,
+        "A"
+      ],
+      [
+        971,
+        "B"
+      ],
+      [
+        1609,
+        "A"
+      ],
+      [
+        1670,
+        "B"
+      ],
+      [
+        1142,
+        "B"
+      ],
+      [
+        1610,
+        "A"
+      ],
+      [
+        1409,
+        "A"
+      ],
+      [
+        1285,
+        "A"
+      ],
+      [
+        1038,
+        "B"
+      ],
+      [
+        1297,
+        "B"
+      ]
+    ],
+    "correct": 11,
+    "usage": {
+      "input_tokens": 8,
+      "cache_read_input_tokens": 80166,
+      "cache_creation_input_tokens": 15463,
+      "output_tokens": 1163
+    },
+    "hostTotal": 96800,
+    "durationMs": 105096,
+    "worker": {
+      "choices": [
+        [
+          909,
+          "B"
+        ],
+        [
+          1123,
+          "A"
+        ],
+        [
+          1077,
+          "B"
+        ],
+        [
+          971,
+          "B"
+        ],
+        [
+          1609,
+          "A"
+        ],
+        [
+          1670,
+          "B"
+        ],
+        [
+          1142,
+          "B"
+        ],
+        [
+          1610,
+          "A"
+        ],
+        [
+          1409,
+          "A"
+        ],
+        [
+          1285,
+          "A"
+        ],
+        [
+          1038,
+          "B"
+        ],
+        [
+          1297,
+          "B"
+        ]
+      ],
+      "correct": 11,
+      "served": {
+        "provider": "nvidia",
+        "model": "poolside/laguna-xs-2.1"
+      },
+      "attemptCount": 3
+    }
+  },
+  "direct": {
+    "choices": [
+      [
+        909,
+        "A"
+      ],
+      [
+        1123,
+        "A"
+      ],
+      [
+        1077,
+        "A"
+      ],
+      [
+        971,
+        "B"
+      ],
+      [
+        1609,
+        "A"
+      ],
+      [
+        1670,
+        "B"
+      ],
+      [
+        1142,
+        "B"
+      ],
+      [
+        1610,
+        "A"
+      ],
+      [
+        1409,
+        "A"
+      ],
+      [
+        1285,
+        "A"
+      ],
+      [
+        1038,
+        "A"
+      ],
+      [
+        1297,
+        "B"
+      ]
+    ],
+    "correct": 10,
+    "usage": {
+      "input_tokens": 4,
+      "cache_read_input_tokens": 46608,
+      "cache_creation_input_tokens": 12972,
+      "output_tokens": 664
+    },
+    "hostTotal": 60248,
+    "durationMs": 48234
+  }
+}
