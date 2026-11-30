@@ -61,6 +61,7 @@
     "bench/receipts/linguist-extension-review.json",
     "bench/receipts/linguist-sample-review.json",
     "bench/receipts/linguist-midpoint-review.json",
+    "bench/receipts/linguist-keyed-review.json",
     "bench/survey-surefire-retries.py",
     "bench/receipts/surefire-retries.json",
     "bench/receipts/surefire-report-identity.json",

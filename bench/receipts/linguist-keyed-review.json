@@ -1,0 +1,34 @@
+{
+  "spec": {
+    "ids": [
+      "M5.m",
+      "M1.m",
+      "M7.m",
+      "M3.m",
+      "M6.m",
+      "M2.m",
+      "M4.m"
+    ],
+    "labels": [
+      "Limbo",
+      "M",
+      "MATLAB",
+      "MUF",
+      "Mathematica",
+      "Mercury",
+      "Objective-C",
+      "unknown"
+    ]
+  },
+  "task": "Classify each supplied excerpt as Limbo, M, MATLAB, MUF, Mathematica, Mercury, Objective-C, unknown. Return only a JSON array of two-element [exact file ID, language] pairs. Preserve these IDs literally: M5.m, M1.m, M7.m, M3.m, M6.m, M2.m, M4.m. Use unknown when evidence is insufficient.",
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "answer": "[\n  [\"M5.m\", \"Mathematica\"],\n  [\"M1.m\", \"MATLAB\"],\n  [\"M7.m\", \"Limbo\"],\n  [\"M3.m\", \"Objective-C\"],\n  [\"M6.m\", \"MUF\"],\n  [\"M2.m\", \"M\"],\n  [\"M4.m\", \"Mercury\"]\n]",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 995,
+    "outputTokens": 822
+  }
+}

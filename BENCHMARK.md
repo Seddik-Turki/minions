@@ -1475,3 +1475,9 @@ Using the same pinned Linguist tree, we sorted regular .m sample paths by SHA-25
 NVIDIA Nemotron matched **7/7 sample-directory labels**. Each of its seven quoted clues was an exact substring of the corresponding row. It returned row numbers 1–7 in order instead of the literal file IDs M1.m–M7.m. We could score the rows by number; an integration requiring exact filename keys would need validation. This single stratified batch measures neither real-world language frequencies nor performance on arbitrary snippets. Two requests used 889 input and 866 output tokens. Host usage was unmeasured. [Prompt, answer and per-row checks](bench/receipts/linguist-midpoint-review.json)
 
 The existing `--samples-repo` replay now emits both the anonymous rows and a separate key with the original file and first line. Give only the rows beginning with an M-number to the reviewer. [Replay script](bench/survey-linguist-extensions.py)
+
+### Validate file IDs before joining language labels
+
+We reordered the same seven .m excerpts (M5, M1, M7, M3, M6, M2, M4), listed their exact filenames in the prompt and requested JSON pairs. The NVIDIA Nemotron reply passed the bundled batch validator on its first attempt. All seven labels matched the pinned sample directories when joined by file ID. The previous prose response failed validation. As a negative control, rotating the seven labels across the valid IDs still passed structural validation and scored 0/7 against the directory labels. Validate the reply format and check label accuracy separately.
+
+The keyed trial used two requests, 995 input and 822 output tokens. It requested labels only; the preceding trial requested syntax clues as well. These runs do not isolate the effects of row order or prompt format on token use. The fresh-package test runs the installed validator on the saved reply and checks the resulting labels by ID. [Specification, exact prompt, reply and usage](bench/receipts/linguist-keyed-review.json)

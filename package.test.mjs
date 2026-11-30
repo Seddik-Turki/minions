@@ -30,6 +30,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for(const [,script] of benchmark.matchAll(/\b(?:node|python) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
       await access(path.join(installed,script));
     }
+    const keyed=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-keyed-review.json'),'utf8'));
+    const specFile=path.join(dir,'batch-spec.json'), replyFile=path.join(dir,'worker-reply.txt');
+    await writeFile(specFile,JSON.stringify(keyed.spec));
+    await writeFile(replyFile,keyed.answer);
+    const validator=path.join(installed,'skills/free-sidekick/validate-batch.mjs');
+    const pairs=JSON.parse(execFileSync(process.execPath,[validator,specFile,replyFile],{encoding:'utf8'}));
+    assert.deepEqual(pairs.map(([id])=>id),keyed.spec.ids);
+    const midpoint=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-midpoint-review.json'),'utf8'));
+    const expected=new Map(midpoint.review.map(({id},i)=>[id,midpoint.expected[i]]));
+    for (const [id,label] of pairs) assert.equal(label,expected.get(id));
     const scored=execFileSync(process.execPath,[path.join(installed,'bench/request-trace-score.mjs')],{
       cwd:dir,encoding:'utf8',input:JSON.stringify({cause:'auth_upstream_timeout',lines:[8]})
     });
