@@ -1,0 +1,25 @@
+{
+  "terminalOutput": "Git project release review, author header only; pair = (name, email). All merges included.\nGit v2.45.0..v2.46.0: 1040 commits, 72 distinct raw pairs, 69 distinct mailmapped pairs, 72 commits whose pair changed.\nAll history reachable from v2.46.0: 74086 commits, 2540 distinct raw pairs, 2244 distinct mailmapped pairs, 14897 commits whose pair changed.\nMailmap taken from v2.46.0. Co-author trailers, reviewers and contributors without authored commits were not counted.",
+  "task": "Draft one release-note sentence for the interval and one caveat about claiming a headcount. Give line references. Distinguish changed commits from the difference in distinct author pairs.",
+  "served": {
+    "provider": "openrouter",
+    "model": "baidu/ernie-5.5-flash-preview:free"
+  },
+  "answer": "Release-note sentence (interval, from line 2):\n\"Git v2.45.0..v2.46.0 brings 1040 commits from 72 distinct author pairs (69 after mailmapping).\"\n\nCaveat about claiming a headcount (lines 2 and 4):\nDon't state this as a number of people. \"Distinct author pairs\" are name/email pairs, not persons; mailmapping already collapses 72 raw pairs to 69 (line 2), and line 4 says co-author trailers, reviewers, and contributors without authored commits were not counted. So the figure simultaneously overcounts individuals who use multiple name/email variants (raw pairs) and undercounts the true contributor set (excluded non-authored roles) — a headcount claim would be unsupported in either direction.\n\nDistinguishing the two \"72/69\" figures (line 2):\n- Changed commits = 72: a per-commit count of how many of the 1040 commits had a raw pair differing from its mailmapped pair.\n- Difference in distinct author pairs = 72 − 69 = 3: a reduction in the size of the author set after mailmapping.\nThese are different units (commits vs pairs); the shared \"72\" is coincidental with the 72 raw pairs, and neither equals the other.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "Git v2.45.0..v2.46.0: 1040 commits, 72 distinct raw pairs, 69 distinct mailmapped pairs, 72 commits whose pair changed."
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "Mailmap taken from v2.46.0. Co-author trailers, reviewers and contributors without authored commits were not counted."
+    }
+  ],
+  "requests": 2,
+  "inputTokens": 520,
+  "outputTokens": 983,
+  "hostTokens": null
+}
