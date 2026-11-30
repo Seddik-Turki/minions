@@ -627,3 +627,14 @@ We added two local comparisons on the same pinned logs. One reads the last 20 li
 | Display-normalized | 462 | 84 | 143 | 200 |
 
 For the 462 display-normalized logs, combining the reads returned 16,058 lines in total (about 35 per log). It overlapped at least one annotated line in 294 cases and missed the annotation entirely in 168. Tail inspection is a reasonable first step for an unspecified CI failure. A final exit status alone may be insufficient, and a log can have relevant evidence outside both selections. The numbers measure line retrieval only. Both commands documented above now print these comparisons.
+
+### Matched host pilot on Travis job 172062089
+
+Two fresh Claude Code sessions using claude-sonnet-5-5 received identical copies of the 384-line public fixture and the same one-sentence diagnosis request. The second project had Minions installed with FreeOnly fallback and an extra instruction to delegate and verify the citation. Direct ran first. Both correctly identified the missing Rakefile and cited decisive line 375. The delegated arm also cited line 374, completing the two-line human annotation.
+
+| Host arm | Observed tools | Input | Cache write | Cache read | Output | Total host tokens | Wall time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | Glob, Read | 6 | 18,590 | 75,338 | 300 | 94,234 | 4.8 s |
+| Explicit delegation | ToolSearch, delegate, Grep | 10 | 13,473 | 109,104 | 504 | 123,091 | 32.1 s |
+
+The delegate receipt recorded a worker error on NVIDIA Nemotron and completion on OpenCode Nemotron 3.5 Lightning Free. The compact receipt omitted worker token and cost fields. Host totals sum the four displayed usage categories, including repeated cached input; they do not measure billing or quota impact. Explicit delegation used 28,857 more host tokens (31%) in this pair. The direct host chose to read the log, so this comparison measures its actual behavior, not an optimized tail-only approach. One ordered pair on a previously selected keyword-search miss cannot establish a typical CI outcome.
