@@ -709,3 +709,9 @@ A Typer command with one required string argument reproduced the signature break
 | 0.16.0 | Help displayed NAME, exit 0 | Help displayed NAME, exit 0 |
 
 Run `python bench/check-typer-click-help.py CLICK_OLD CLICK_NEW TYPER_OLD TYPER_NEW` with the two Click wheels above and the published [Typer 0.15.3](https://pypi.org/project/typer/0.15.3/#files) and [0.16.0](https://pypi.org/project/typer/0.16.0/#files) wheels. The replay verifies all four hashes and both import locations in each child. The recorded check used Python 3.12 on Windows, typing_extensions 4.16.0, completion disabled and no Rich installation. It exercises one help path. The earlier worker evaluated an application-level caller in a synthetic example; it did not diagnose this downstream reproduction.
+
+### Declared dependency ranges during the transition
+
+The wheels' Requires-Dist metadata tells a different part of the story. Typer 0.15.3 declares click>=8.0.0, which admits the failing Click 8.2.0 pair. The intervening Typer 0.15.4 declares click<8.2,>=8.0.0. Its help command passes on 8.1.7 and still fails when the replay deliberately forces 8.2.0 outside that range. Typer 0.16.0 admits both tested Click versions and passes this help check on both.
+
+For an upgrade review, inspect the declared range and exercise the downstream command. A worker citing the 0.15.4 cap can explain why an ordinary resolver honors that restriction; the cap alone cannot establish that the underlying call was fixed. The replay checks version membership using Python's packaging library and loads the requested wheels directly. It does not run a full dependency resolver. With packaging available in the driver environment, add the [Typer 0.15.4 wheel](https://pypi.org/project/typer/0.15.4/#files) as a fifth argument to replay all six pairs.
