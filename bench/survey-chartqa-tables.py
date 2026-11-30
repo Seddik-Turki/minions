@@ -48,3 +48,32 @@ for batch, extraction in zip(receipt["batches"], receipt["transcription"], stric
     assert values == dict(extraction["verifiedFromImage"]["values"])
     verified += len(values)
 print(f"All {verified} pilot operands match the upstream tables.")
+
+# Color mentions are a lexical proxy. Some questions can be answered without color.
+import re
+import math
+from statistics import mean
+
+colors = re.compile(r"\b(red|orange|yellow|green|blue|purple|pink|brown|black|white|gr[ae]y|cyan|teal)\b", re.I)
+color_rows = [q for q in questions if colors.search(q["query"])]
+print(f"Color-word matches: {len(color_rows)} questions, {len({q['imgname'] for q in color_rows})} charts.")
+
+legend = json.loads((Path(__file__).parent / "receipts/chartqa-legends.json").read_text("utf-8"))
+first, second = legend["legendReads"]
+assert first["answer"] == "More"
+records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/1366.csv"))))
+values = {r["Entity"]: float(r[first["answer"]]) for r in records}
+assert math.isnan(values["China"])
+cell = legend["missingCell"]
+assert int(cell["answer"]) == cell["visuallyVerified"] == 17
+values["China"] = int(cell["answer"])
+key = lambda image, text: next(q["label"] for q in questions if q["imgname"] == image and text in q["query"])
+print("Mean after the visible missing cell is restored:", round(mean(values.values()), 1),
+      "dataset label:", key("1366.png", "average"))
+
+series = json.loads(second["answer"].strip().removeprefix("```json\n").removesuffix("\n```"))
+assert series == {"green": "Top 25% of tweeters", "blue": "Bottom 75% of tweeters"}
+records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/1392.csv"))))
+low = {color: min(float(r[col]) for r in records) for color, col in series.items()}
+print("Ratio of the two series minima:", low["green"] / low["blue"],
+      "dataset label:", key("1392.png", "ratio"))

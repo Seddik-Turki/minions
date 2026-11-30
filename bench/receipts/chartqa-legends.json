@@ -1,0 +1,33 @@
+{
+  "legendReads": [
+    {
+      "chart": "1366",
+      "task": "Which series does green represent? Return exactly the matching CSV column name: More, About the same, or Less. No numbers.",
+      "answer": "More",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1174,
+      "outputTokens": 1
+    },
+    {
+      "chart": "1392",
+      "task": "Which CSV series does each color represent? Return a JSON object with keys green and blue and values chosen from 'Top 25% of tweeters' and 'Bottom 75% of tweeters'. No arithmetic.",
+      "answer": "```json\n{\n  \"green\": \"Top 25% of tweeters\",\n  \"blue\": \"Bottom 75% of tweeters\"\n}\n```",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1181,
+      "outputTokens": 38
+    }
+  ],
+  "missingCell": {
+    "chart": "1366",
+    "row": "China",
+    "column": "More",
+    "visuallyVerified": 17,
+    "answer": "17",
+    "model": "gemini-3.5-flash-lite",
+    "route": "sidekick-gemini-lite",
+    "inputTokens": 1168,
+    "outputTokens": 2
+  }
+}
