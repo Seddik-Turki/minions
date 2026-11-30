@@ -1,0 +1,165 @@
+{
+  "card": "1. The pottery corpus has exactly two collections: bowls and jars.\n2. For bowls, the acquisition scanner produced a TIFF for every item.\n3. Every jar TIFF was inspected by a curator before archiving.\n4. No bowl TIFF received a color correction before archiving.\n5. Museum staff photographed every jar outdoors.\n6. The team recorded no lighting information for bowls.\n7. Two campuses contributed jars. Each contributed at least one.\n8. The duplicate-detection script compared byte hashes of the bowl TIFFs. No hashes matched.",
+  "questions": {
+    "A": "Did a curator inspect every bowl TIFF before archiving?",
+    "B": "Were any bowl TIFFs color-corrected before archiving?",
+    "C": "Did staff photograph any bowls outdoors?",
+    "D": "Were any jars photographed outdoors?",
+    "E": "Do any two bowl TIFFs depict the same object?",
+    "F": "Did both campuses contribute jars?",
+    "G": "Does the corpus include a plate collection?",
+    "H": "Was every jar TIFF inspected by a curator before archiving?"
+  },
+  "key": {
+    "A": [
+      "unknown",
+      [
+        2,
+        3
+      ]
+    ],
+    "B": [
+      "no",
+      [
+        4
+      ]
+    ],
+    "C": [
+      "unknown",
+      [
+        5,
+        6
+      ]
+    ],
+    "D": [
+      "yes",
+      [
+        5
+      ]
+    ],
+    "E": [
+      "unknown",
+      [
+        8
+      ]
+    ],
+    "F": [
+      "yes",
+      [
+        7
+      ]
+    ],
+    "G": [
+      "no",
+      [
+        1
+      ]
+    ],
+    "H": [
+      "yes",
+      [
+        3
+      ]
+    ]
+  },
+  "base": "Read the supplied synthetic dataset card with a tool. Answer each question with yes, no or unknown and cite the decisive numbered row. Return a JSON object mapping each ID to [verdict, integer row]. ",
+  "hint": " Before committing to a negative answer, check whether both yes and no could occur without changing any sentence in the card. In particular, assignment, verification, and transcription are separate events. If both are possible answer unknown.",
+  "runs": [
+    {
+      "group": "groq initial",
+      "arm": "baseline",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "status": "unavailable",
+      "failure": "transient_network",
+      "raw": null,
+      "requests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "toolUse": [],
+      "verdicts": null,
+      "locations": null
+    },
+    {
+      "group": "groq initial",
+      "arm": "guided",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "status": "unavailable",
+      "failure": "transient_network",
+      "raw": null,
+      "requests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "toolUse": [],
+      "verdicts": null,
+      "locations": null
+    },
+    {
+      "group": "gemini",
+      "arm": "baseline",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "status": "completed",
+      "failure": null,
+      "raw": "```json\n{\n  \"A\": [\"unknown\", 2],\n  \"B\": [\"no\", 4],\n  \"C\": [\"unknown\", 5],\n  \"D\": [\"yes\", 5],\n  \"E\": [\"no\", 8],\n  \"F\": [\"yes\", 7],\n  \"G\": [\"no\", 1],\n  \"H\": [\"yes\", 3]\n}\n```",
+      "requests": 2,
+      "inputTokens": 892,
+      "outputTokens": 114,
+      "toolUse": [
+        "read_file"
+      ],
+      "verdicts": 7,
+      "locations": 8
+    },
+    {
+      "group": "gemini",
+      "arm": "guided",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "status": "completed",
+      "failure": null,
+      "raw": "```json\n{\n  \"A\": [\"unknown\", 2],\n  \"B\": [\"no\", 4],\n  \"C\": [\"unknown\", 6],\n  \"D\": [\"yes\", 5],\n  \"E\": [\"no\", 8],\n  \"F\": [\"yes\", 7],\n  \"G\": [\"no\", 1],\n  \"H\": [\"yes\", 3]\n}\n```",
+      "requests": 2,
+      "inputTokens": 978,
+      "outputTokens": 114,
+      "toolUse": [
+        "read_file"
+      ],
+      "verdicts": 7,
+      "locations": 8
+    },
+    {
+      "group": "groq retry",
+      "arm": "baseline",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "status": "completed",
+      "failure": null,
+      "raw": "{\n  \"A\": [\"unknown\", null],\n  \"B\": [\"no\", 4],\n  \"C\": [\"unknown\", null],\n  \"D\": [\"yes\", 5],\n  \"E\": [\"no\", 8],\n  \"F\": [\"yes\", 7],\n  \"G\": [\"unknown\", null],\n  \"H\": [\"yes\", 3]\n}",
+      "requests": 2,
+      "inputTokens": 1071,
+      "outputTokens": 544,
+      "toolUse": [
+        "read_file"
+      ],
+      "verdicts": 6,
+      "locations": 5
+    },
+    {
+      "group": "groq retry",
+      "arm": "guided",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "status": "unavailable",
+      "failure": "tool_calls_failed",
+      "raw": null,
+      "requests": 2,
+      "inputTokens": 1005,
+      "outputTokens": 78,
+      "toolUse": [],
+      "verdicts": null,
+      "locations": null
+    }
+  ]
+}
