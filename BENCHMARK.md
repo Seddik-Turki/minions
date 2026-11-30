@@ -638,3 +638,13 @@ Two fresh Claude Code sessions using claude-sonnet-5-5 received identical copies
 | Explicit delegation | ToolSearch, delegate, Grep | 10 | 13,473 | 109,104 | 504 | 123,091 | 32.1 s |
 
 The delegate receipt recorded a worker error on NVIDIA Nemotron and completion on OpenCode Nemotron 3.5 Lightning Free. The compact receipt omitted worker token and cost fields. Host totals sum the four displayed usage categories, including repeated cached input; they do not measure billing or quota impact. Explicit delegation used 28,857 more host tokens (31%) in this pair. The direct host chose to read the log, so this comparison measures its actual behavior, not an optimized tail-only approach. One ordered pair on a previously selected keyword-search miss cannot establish a typical CI outcome.
+
+## Dependency license inventory and ambiguous reference texts
+
+A dependency inventory may ask which license expression a package explicitly declares. In SPDX license-list-XML v3.25.0, 738 top-level text fixtures in simpleTestForGenerator have 699 distinct byte sequences. Across 15 groups, 54 fixture names share their entire contents with another name. For example, the GPL-2.0-only and GPL-2.0-or-later fixture bytes are identical. Collapsing ASCII whitespace leaves 693 distinct texts and 61 names in 16 groups. Counts describe fixtures including historical names and exceptions. They do not estimate prevalence in packages or implement the complete SPDX matching rules.
+
+Look up explicit declarations locally. When a worker must reconcile long notices or multiple manifests, ask it to cite each declaration, preserve operators and report unknown or conflicting evidence where appropriate. An exact text lookup yielding several candidates cannot by itself resolve which expression a package declared.
+
+In a four-line synthetic check, Gemini Flash Lite recovered both explicit expressions and correctly reported unknown for a third package with only ambiguous matching text. Its three citations matched the supplied lines. The call used 604 input and 113 output tokens. A parent could read the same four lines directly; this checks worker behavior only.
+
+Download the [pinned SPDX archive](https://codeload.github.com/spdx/license-list-XML/zip/f6fb03d8e91cc6f7c40b5cfb6557b520278a37d0) and run `python bench/survey-spdx-fixtures.py PATH_TO_ZIP` to list every collision group. Consult the [SPDX matching guidelines](https://spdx.github.io/spdx-spec/v2.3/license-matching-guidelines-and-templates/) for the broader matching procedure.
