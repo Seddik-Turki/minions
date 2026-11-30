@@ -138,6 +138,18 @@ function cliAvailable(platform) {
   if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
   return Boolean(endpoints[platform]?.cli) && agentCliState(platform)==='found';
 }
+function addWorkerTokens(receipt,input,output) {
+  if(input!=null) {
+    receipt.inputTokens+=input;
+    receipt.inputTokensReported=true;
+  }
+  if(output!=null) {
+    receipt.outputTokens+=output;
+    receipt.outputTokensReported=true;
+  }
+  if(input==null || output==null) receipt.usageComplete=false;
+}
+
 async function workCli(route,task,input,receipt,signal,context,onUsage) {
   if(input.pictures.length) throw Object.assign(Error('CLI workers do not accept images'),{reason:'request_rejected'});
   const question=context?`${task}\n\nPrevious exchange: ${JSON.stringify(context).slice(0,8000)}`:task;
@@ -156,9 +168,7 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
       else receipt.openCodeReportedCost+=cost;
     }
     receipt.requests++;
-    receipt.inputTokens+=input??0;
-    receipt.outputTokens+=output??0;
-    if(input===null || output===null) receipt.usageComplete=false;
+    addWorkerTokens(receipt,input,output);
     onUsage?.(route.platform,route.model,input,output);
   }
   let result,failure;
@@ -974,9 +984,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     const inputTokens=tokenCount(body.usage?.prompt_tokens);
     const outputTokens=tokenCount(body.usage?.completion_tokens);
-    receipt.inputTokens+=inputTokens ?? 0;
-    receipt.outputTokens+=outputTokens ?? 0;
-    if(inputTokens===null || outputTokens===null) receipt.usageComplete=false;
+    addWorkerTokens(receipt,inputTokens,outputTokens);
     onUsage?.(route.platform,route.model,inputTokens,outputTokens);
     if(!m?.tool_calls?.length){
       if(input.editFiles) throw Error('Worker returned no verified line edit');
@@ -1313,7 +1321,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       continue;
     }
     signal?.throwIfAborted();
-    const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,usageComplete:true,tools:[]};
+    const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,inputTokensReported:false,outputTokensReported:false,usageComplete:true,tools:[]};
     const start=Date.now();
     let answer;
     if(needsToolProbe(r) && toolProbeState(r)==='pending') {

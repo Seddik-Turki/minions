@@ -628,6 +628,24 @@ test('compact completed usage covers the serving attempt and preserves incomplet
     assert.deepEqual(result.servedAttemptUsage,expected);
   }
 });
+test('compact provider receipts distinguish omitted counters from reported zero',async t=>{
+  let usage;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    return Response.json({model,usage,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  const jobs=createJobs(delegate);
+  for(const [providerUsage,expected] of [
+    [undefined,{inputTokens:null,outputTokens:null,complete:false}],
+    [{prompt_tokens:0},{inputTokens:0,outputTokens:null,complete:false}],
+    [{completion_tokens:4},{inputTokens:null,outputTokens:4,complete:false}],
+    [{prompt_tokens:0,completion_tokens:0},{inputTokens:0,outputTokens:0,complete:true}]
+  ]) {
+    usage=providerUsage;
+    const result=await jobs.delegate({task:'Reply done',onlyRoute:'groq',compact:true});
+    assert.deepEqual(result.servedAttemptUsage,expected);
+  }
+});
 test('compact switched results summarize the last three earlier attempts with safe codes only',async()=>{
   const secret='PROMPT-TEXT api-key-123 file contents';
   const failed=(i)=>({route:'route-'+i,model:'model-'+i,platform:'mock',reason:'rate_limited',
