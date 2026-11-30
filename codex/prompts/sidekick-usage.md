@@ -11,6 +11,7 @@ Read `sidekick://usage/panel/<period>` from the `free-sidekick` server first, su
 2. Take `periods[<period>]`. If it is `null` (for example `session` when this host session cannot be attributed), say so and show `7d` instead.
 3. Present one compact panel, in this order:
    - **Measured**: delegations (`completed`, `failed`, `cancelled`, `unknownOutcome`), `attempts`, worker tokens (`workerInputTokens` in, `workerOutputTokens` out; add "partly unreported" when `attemptsWithIncompleteUsage` is above 0), `openCodeReportedCostUsd` as the OpenCode-reported subtotal in USD alongside `openCodeAttemptsWithoutCost` as the count of attempts missing cost, captures with `captureBytesRemoved` as capture payload bytes removed, and the five models with the most attempts plus the remaining subtotal.
+   - Within measured worker tokens, show the `unsuccessfulAttempts` subtotal when present, including its attempt count and incomplete-usage count.
    - **Estimated** (label each line "estimate"): `parentInputTokensEquivalent` as the parent input those removed bytes would roughly equal, and `parentInputCostEquivalentUsd` only when it is not null.
 4. Copy numbers exactly. For measured fields, show `null` as "unknown". When `parentInputCostEquivalentUsd` is null, omit the entire estimated dollar line. Do not add a savings percentage, a total "saved", or a comparison the data does not contain: the estimate is a size equivalent, not measured billing.
 5. If the period has no activity, say so in one line and offer the `all` period.

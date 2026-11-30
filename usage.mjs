@@ -9,6 +9,7 @@ function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
   const measured = {delegations:0, completed:0, failed:0, cancelled:0, unknownOutcome:0,
     attempts:0, workerInputTokens:0, workerOutputTokens:0, attemptsWithIncompleteUsage:0,
+    unsuccessfulAttempts:{attempts:0,workerInputTokens:0,workerOutputTokens:0,attemptsWithIncompleteUsage:0},
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
   for (const e of events) {
@@ -28,7 +29,9 @@ function summarize(events, captures, price) {
     const hasOutput = e.outputTokensReported !== false && count(e.outputTokens);
     const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
-    for (const row of [measured,models.get(modelKey)]) {
+    const totals = [measured,models.get(modelKey)];
+    if (e.error || e.reason || e.kind === 'route_cancelled') totals.push(measured.unsuccessfulAttempts);
+    for (const row of totals) {
       row.attempts++;
       if (hasInput) row.workerInputTokens += e.inputTokens;
       if (hasOutput) row.workerOutputTokens += e.outputTokens;
@@ -75,9 +78,11 @@ export function formatUsage(report) {
   if (!period) return 'Minions usage · session attribution unavailable';
   const {measured:m,estimated:e} = period;
   if (!m.delegations && !m.captures) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
+  const unsuccessful = m.unsuccessfulAttempts;
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
     `Worker tokens reported: ${m.workerInputTokens} input / ${m.workerOutputTokens} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
+    ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${unsuccessful.workerInputTokens} input / ${unsuccessful.workerOutputTokens} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
