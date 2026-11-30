@@ -44,6 +44,8 @@ For a release digest, check which labels the project actually uses for documenta
 
 For meaning changes in sentence edits, use worker flags to prioritize editorial review. In the 96-pair PAWS trial the first pass missed ten changes; reviewing the accepted pairs again caught four of them and added six false alarms. If every missed change matters, plan verification for accepted rows too.
 
+For chart questions, look for a source table linked by chart ID. Use its values for local counts and arithmetic. Check the image legend when the question identifies a series by color. For image-only inputs, request labeled values and units, verify the operands, and compute differences locally.
+
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
