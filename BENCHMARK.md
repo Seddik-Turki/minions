@@ -1281,3 +1281,18 @@ Two fresh Claude Sonnet 5.5 sessions reviewed the same seven-line synthetic Pyth
 For this short file, direct review reached the same final quality using 5,324 fewer host tokens. The delegated host used 61% more. Each workflow ran once, direct first, with uncontrolled cache warmth. The delegated prompt added route and verification instructions. Wall times include CLI startup. No billing comparison was made.
 
 Two additional attempts got no worker answer: the isolated server initially lacked a configured Gemini key and a keyless OpenCode attempt timed out. The parent answered from its own read in both. Their usage is retained separately from the completed comparison. [Fixture, instructions, host answers and token breakdowns](bench/receipts/duration-host-pair.json)
+
+### Review a currency display change across locale data
+
+A formatter change forced two fractional digits for every currency. We rendered the same decimal input, `12.34567`, under `en_US` for all 307 currency codes known to Babel 2.17.0, including historical codes. Both arms used the same pattern. Only the currency-specific precision flag changed.
+
+| Usual fraction digits | Codes tested | Rendered strings changed | Example |
+| ---: | ---: | ---: | --- |
+| 0 | 43 | 43 | JPY 12 → JPY 12.35 |
+| 2 | 256 | 0 | USD 12.35 → USD 12.35 |
+| 3 | 6 | 6 | KWD 12.346 → KWD 12.35 |
+| 4 | 2 | 2 | CLF 12.3457 → CLF 12.35 |
+
+Given the local counts and examples, a Gemini Flash Lite worker correctly reported all affected groups and 51 changed strings. It also said the evidence established that persisted amounts were unchanged. The prompt described the *diff* as display-only, which may invite that reading. The experiment exercised a formatter with a supplied decimal and never read or wrote application storage. We marked the answer incorrect for extending its conclusion to persistence. Two worker requests used 794 input tokens and 190 output tokens. Host usage was unmeasured.
+
+Use the real formatter to enumerate visible changes, then give the worker the counts and representative examples to explain. If a release claim covers persistence or downstream calculations, verify those paths separately. Reproduce with `uv run --isolated --no-project --with Babel==2.17.0 python bench/survey-currency-display.py`. [Survey script](bench/survey-currency-display.py)
