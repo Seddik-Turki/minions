@@ -287,7 +287,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
     }
     const {model,messages}=JSON.parse(opts.body);
     const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
-      ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
+      ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file,line:5}],['read_file',{file,line:5,column:1}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
       ? {role:'assistant',content:citationAnswer??JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
       : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
@@ -295,12 +295,16 @@ test('GitHub line links preserve source coordinates and limit all document tools
   });
   const args={task:'Check the linked lines',publicDocs:[file,second],nativeFallback:false};
   const result=await worker.delegate(args);
-  const [overview,read,column,search,outside,secondRead]=JSON.parse(result.answer);
+  const [overview,read,column,search,outside,pastEnd,pastEndColumn,secondRead]=JSON.parse(result.answer);
   assert.deepEqual(JSON.parse(overview).landmarks,['3: class Example']);
   assert.equal(read,'3: class Example\n4: use --brief');
   assert.equal(JSON.parse(column).text,'--brief');
   assert.ok(search.startsWith(file+':4:5 '));
   assert.equal(outside,'No matches');
+  assert.equal(pastEnd,'Tool error: Line outside supplied range');
+  assert.equal(pastEndColumn,pastEnd);
+  assert.equal(result.attempts[0].failedToolCalls,2);
+  assert.equal(result.attempts[0].lastToolFailure,'invalid_line');
   assert.equal(secondRead,'2: revision 1');
   assert.equal(downloads,1);
   const refreshed=await worker.delegate(args);
@@ -947,6 +951,23 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.equal(result.status,'completed');
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
+});
+test('out-of-range local reads alone cannot complete a delegation',async t=>{
+  let start;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model}=JSON.parse(opts.body);
+    const message={role:'assistant',tool_calls:[{id:'r',type:'function',function:{
+      name:'read_file',arguments:JSON.stringify({file:'<terminal>',line:start})
+    }}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(start of [0,-1,3]) {
+    const result=await delegate({task:'Read the marker',terminalOutput:'first\nlast',onlyRoute:'groq'});
+    assert.equal(result.status,'unavailable');
+    assert.equal(result.attemptReason,'tool_calls_failed');
+    assert.equal(result.attempts[0].lastToolFailure,'invalid_line');
+    assert.deepEqual(result.attempts[0].tools,[]);
+  }
 });
 test('a read-only worker can correct a bad first read but repeated misses release the route',async t=>{
   let recover=false, answerEarly=false, round=0;

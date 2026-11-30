@@ -717,6 +717,7 @@ function excerpt(line,index,width) {
 const toolFailureLabels=new Map([
   ['File was not supplied by the parent','file_not_supplied'],
   ['Invalid starting line','invalid_line'],
+  ['Line outside supplied range','invalid_line'],
   ['Supply a file and a valid starting source line','invalid_line'],
   ['Invalid starting column','invalid_column'],
   ['Position outside line','invalid_column'],
@@ -772,6 +773,7 @@ async function tool(name,args,items,lineStarts) {
     const start = args.line ?? first;
     if (!Number.isSafeInteger(start) || start < first) throw Error('Invalid starting line');
     const lines=content.split(/\r?\n/);
+    if(start-first>=lines.length) throw Error('Line outside supplied range');
     if(args.column!==undefined) {
       const column=args.column;
       if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
