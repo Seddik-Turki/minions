@@ -46,6 +46,12 @@ For meaning changes in sentence edits, use worker flags to prioritize editorial 
 
 For chart questions, look for a source table linked by chart ID. Use its values for local counts and arithmetic. Check the image legend when the question identifies a series by color. For image-only inputs, request labeled values and units, verify the operands, and compute differences locally.
 
+## Reviewing localized text
+
+Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
+
+For a short pair the parent can resolve from the source, read it directly. When a batch needs language review, give the worker stable IDs, the source text, the candidates and any relevant UI context. Ask it to quote the disputed wording and explain how the action, quantity or referent changes. Preserve both defects when neither candidate is faithful. Before overriding a choice, identify the source phrase that justifies the change. Use the batch validator above for ID coverage.
+
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
