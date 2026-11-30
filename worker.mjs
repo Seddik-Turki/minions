@@ -893,7 +893,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const syntaxHint=(hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
-  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
+  const citationHint=!input.lineStarts.size ? '' : items.size===1
+    ? ' When citing this document, use 【L27】 with the actual original line number.'
+    : ' When citing a document, append a colon and the original line number to its entire supplied URL.';
+  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
   if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
@@ -926,7 +929,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
-    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
+    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+citationHint+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
     if(isLocalRuntime(route.platform) && !pictures.length) {
       const prompt=[task];
       if(filenames.length) prompt.push('Available file: '+filenames.join(', '));

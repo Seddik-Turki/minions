@@ -13,6 +13,7 @@ const connectAttemptMs = Number(process.env.SIDEKICK_CONNECT_ATTEMPT_MS);
 const validTimeout = Number.isInteger(connectAttemptMs) && connectAttemptMs >= 10 && connectAttemptMs <= 2147483647;
 setDefaultAutoSelectFamilyAttemptTimeout(validTimeout ? connectAttemptMs : Math.max(5000, getDefaultAutoSelectFamilyAttemptTimeout()));
 const jobs=createJobs();
+const receiptEvidence=' Verify claims against sourceLines copied by Minions from the input. Read more if needed.';
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const resources=[
@@ -66,7 +67,7 @@ const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial w
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback. The ID local means any connected local runtime (ollama, lmstudio, llamacpp): the work never reaches a hosted provider, and failover stays among local routes.'};
 const tools=[
-  {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
+  {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.'+receiptEvidence,inputSchema:{type:'object',required:['task'],properties:{
     compact,timeoutMs:initialWait,name:workerName, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
     images:{type:'array',maxItems:3,items:{type:'string'},description:'Relative PNG or JPEG paths. Selects a vision model automatically.'}, terminalOutput:{type:'string',maxLength:250000,description:'Raw captured terminal output. For long runs pass a log path in files.'},
     publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
@@ -171,7 +172,7 @@ async function respond(msg){
     case 'tools/list':{
       if(lean){
         const roster=await modelRoster({compact:true});
-        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Free subagent: a worker on a free route reads logs, test output, big files or screenshots and returns a cited finding. Use instead of a native subagent for read-only investigation; verify its evidence. '+roster}:tool)};
+        result={tools:leanTools.map(tool=>tool.name==='delegate'?{...tool,description:'Use instead of a native subagent for read-only research on logs, files, images and public docs.'+receiptEvidence+' '+roster}:tool)};
       } else {
         const snapshot=await catalog();
         const detailed=await modelRoster({},snapshot);
