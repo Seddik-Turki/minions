@@ -1218,3 +1218,16 @@ We asked fresh workers on the same Cerebras GPT-OSS-120B route to predict each j
 | Renamed and reordered | Predict each exit code | Correct | 4/5 predicted, missed W turning green | 578 / 846 |
 
 The structured answer made the mistaken prediction easy to locate even though its overall decision was correct. Ask for job IDs and predicted outcomes when assessing a change, and check each prediction against an executable comparison. Each trial used two worker requests. These four answers concern the same fixture and do not establish a general prompt advantage or host-token savings.
+
+### Binary wheel availability for free-threaded Python
+
+Can a Windows x64 user download a binary wheel for CPython 3.13? We supplied a worker with both Python version requirements and the complete filenames from [NumPy 2.2.3](https://pypi.org/project/numpy/2.2.3/#files) and [pandas 2.2.3](https://pypi.org/project/pandas/2.2.3/#files). The catalogs listed 54 and 41 wheels respectively, plus one source archive each. Both Python version constraints admit 3.13.
+
+| Release | Ordinary CPython ABI `cp313` | Free-threaded ABI `cp313t` |
+| --- | --- | --- |
+| NumPy 2.2.3 | Wheel downloaded | Wheel downloaded |
+| pandas 2.2.3 | Wheel downloaded | No matching wheel |
+
+Gemini Flash Lite correctly classified all four targets and named each available wheel. It also claimed only pandas had a source archive, overlooking `numpy-2.2.3.tar.gz` in the input. We marked the complete answer incorrect. The worker used eight requests, 23,046 input tokens and 521 output tokens. There was no matched host-token comparison.
+
+For a support question about one target, run pip with the full target tuple, binary-only selection and dependencies disabled. Use the resolver result to answer wheel availability. Check source archive presence separately. Building the project and resolving its dependency graph are separate tests. Replay the four [pip download](https://pip.pypa.io/en/stable/cli/pip_download/) checks with `uv run --no-project --isolated --with pip==25.1.1 python bench/replay-windows-wheels.py`. [Replay script](bench/replay-windows-wheels.py)
