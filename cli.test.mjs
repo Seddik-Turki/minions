@@ -369,7 +369,13 @@ globalThis.fetch=async(url,opts)=>{appendFileSync(${JSON.stringify(netLog)},Stri
     await rpc(child, {jsonrpc: '2.0', id: ++id, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '0'}}});
     const tools = (await rpc(child, {jsonrpc: '2.0', id: ++id, method: 'tools/list', params: {}})).result.tools;
     assert.equal(tools.find(tool => tool.name === 'follow_up').inputSchema.properties.compact.type, 'boolean', surface);
-    const first = await call('delegate', {task: 'First error?', files: ['build.log']});
+    const schema = tools.find(tool => tool.name === 'delegate').inputSchema;
+    const namePattern = new RegExp(schema.properties.name.pattern);
+    assert.ok(namePattern.test('build-reader_1') && namePattern.test('a'.repeat(48)), surface);
+    assert.ok(!namePattern.test('') && !namePattern.test('a'.repeat(49)) && !namePattern.test('two words'), surface);
+    assert.ok(!schema.required.includes('name'), surface);
+    const first = await call('delegate', {name:'build-reader_1', task: 'First error?', files: ['build.log']});
+    assert.equal(first.name, 'build-reader_1', surface);
     assert.equal(first.status, 'completed', JSON.stringify(first));
     const followUp = {delegationId: first.delegationId, afterTurn: 1, task: 'Which line?'};
     const started = await call('follow_up', followUp);
