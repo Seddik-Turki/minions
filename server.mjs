@@ -83,6 +83,7 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
@@ -208,6 +209,16 @@ async function respond(msg){
         } else {
           const sections=await benchmarkSections();
           if(uri===benchmarkUri) text=JSON.stringify(sections.map(({uri,title})=>({uri,title})));
+          else if(uri.startsWith(benchmarkUri+'/find/')) {
+            const encoded=uri.slice((benchmarkUri+'/find/').length);
+            let literal='';
+            try {literal=decodeURIComponent(encoded).trim().toLowerCase();} catch {}
+            if(!literal || literal.length>512 || encoded.includes('/')) {
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
+            }
+            const matches=sections.filter(section=>section.text.toLowerCase().includes(literal));
+            text=JSON.stringify(matches.map(({uri,title})=>({uri,title})));
+          }
           else if(uri.startsWith(benchmarkUri+'/search/')) {
             let query='';
             try {query=decodeURIComponent(uri.slice((benchmarkUri+'/search/').length));} catch {}

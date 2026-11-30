@@ -92,6 +92,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }));
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
+    const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
+    const consumer=findTopics('P-MAP').find(topic=>topic.title==='Consumer check for a missing TypeScript declaration');
+    assert.ok(consumer);
+    assert.ok(findTopics('TS7016').some(topic=>topic.uri===consumer.uri));
+    assert.ok(findTopics('p-map/-/p-map-7.0.2.tgz').some(topic=>topic.uri===consumer.uri));
+    assert.deepEqual(findTopics('unmatched-benchmark-phrase-00429'),[]);
+    assert.equal(readBenchmark('sidekick://benchmarks/find/%ZZ').error.code,-32602);
     const [card]=JSON.parse(readBenchmark('sidekick://benchmarks/search/card%20dataset').result.contents[0].text);
     const section=readBenchmark(card.uri).result.contents[0].text;
     const receiptUri=section.match(/\]\((sidekick:\/\/benchmarks\/receipts\/[^)]+)\)/)[1];

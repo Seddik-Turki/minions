@@ -4,7 +4,7 @@ Read this only when you need a detail the short skill does not cover.
 
 ## Finding measured use cases
 
-Read `sidekick://benchmarks/search/dataset%20card` to find benchmark titles containing those words, or `sidekick://benchmarks` to browse every topic. Open the returned topic URI for its method and limits. Append `/outline` to its receipt URI to see the byte size and available fields. Append `/value/%2Fexpected%2FB%2F0` to read just the first element of `expected.B` when that field exists. Open the base URI for the full receipt.
+Read `sidekick://benchmarks/search/dataset%20card` to find benchmark titles containing those words, or `sidekick://benchmarks` to browse every topic. For an exact package name, diagnostic or phrase inside the text, use `sidekick://benchmarks/find/p-map` or `sidekick://benchmarks/find/TS7016`. The lookup ignores case and preserves punctuation. Percent-encode the query as one URI segment. Open the returned topic URI for its method and limits. Append `/outline` to its receipt URI to see the byte size and available fields. Append `/value/%2Fexpected%2FB%2F0` to read just the first element of `expected.B` when that field exists. Open the base URI for the full receipt.
 
 For a failed tool call, inspect the full attempt receipt (`compact: false`). `lastToolFailure` records the latest failure category when available, including a file outside the supplied inputs or an invalid line or column. Check the final attempt outcome because a worker can correct a failed read on its next call.
 
@@ -49,6 +49,8 @@ A failing command can skip the hook entirely. If you need its full output, redir
 Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Numeric labels must preserve their decimal value through JSON output. Use strings for higher-precision labels. Save the worker's answer text in a separate file.
 
 Run `node validate-batch.mjs spec.json reply.txt` using the script beside this reference. It accepts plain JSON or one enclosing JSON fence, checks every source ID and label, and prints the pairs in source order. An invalid reply exits with status 1. Retry the affected batch with its explicit ID list or inspect the source locally. A passing result verifies the structure. Check label accuracy against the source separately.
+
+For a missing package export, compare the exact archive with the same standalone release. Ask the worker which consumer would exercise the missing file. Verify JavaScript execution and strict type checking separately, including a deliberately wrong type as a control.
 
 For a release digest, check which labels the project actually uses for documentation. Preserve the PR number and repository when filtering across projects. For title-only classification, compare the worker with a local keyword rule on previously labeled rows. Across 300 PRs, handing only the 16 disputed titles to Gemini improved agreement from 285 to 286 and found no additional documentation PRs.
 
