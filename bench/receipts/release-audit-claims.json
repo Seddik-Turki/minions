@@ -111,5 +111,31 @@
     "inputTokens": 1084,
     "outputTokens": 796
   },
-  "note": "The original prompt requested an evidence row for each claim; the additional clarification for unknown claims describes the scoring key."
+  "note": "The original prompt requested an evidence row for each claim; the additional clarification for unknown claims describes the scoring key.",
+  "comparisonRuns": [
+    {
+      "worker": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n{\n  \"A\": [\"supported\", 2],\n  \"B\": [\"supported\", 2],\n  \"C\": [\"contradicted\", 2],\n  \"D\": [\"supported\", 3],\n  \"E\": [\"unknown\", 4],\n  \"F\": [\"contradicted\", 5],\n  \"G\": [\"unknown\", 4],\n  \"H\": [\"unknown\", 4]\n}\n```",
+      "usage": {
+        "input": 927,
+        "output": 116,
+        "complete": true
+      }
+    },
+    {
+      "worker": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "{\"A\": [\"contradicted\", \"1\"], \"B\": [\"supported\", \"2\"], \"C\": [\"contradicted\", \"2\"], \"D\": [\"supported\", \"3\"], \"E\": [\"unknown\", \"4\"], \"F\": [\"contradicted\", \"5\"], \"G\": [\"contradicted\", \"4\"], \"H\": [\"unknown\", \"4\"]}",
+      "usage": {
+        "input": 941,
+        "output": 697,
+        "complete": true
+      }
+    }
+  ]
 }

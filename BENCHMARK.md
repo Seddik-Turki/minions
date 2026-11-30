@@ -1033,3 +1033,15 @@ A free worker reviewed eight proposed release-note sentences against five eviden
 Groq GPT-OSS 120B returned seven correct verdicts and five correct verdict-and-row pairs. It distinguished four references from four distinct files, and recognized that no production error rate had been measured. It treated a claim of six broken references in the original archive as unknown, although the clean baseline refuted that claim. For the two genuinely unknown claims about production, it omitted the row documenting the limits of the audit. One attempt used 1,084 input and 796 output tokens.
 
 The worker can flag unsupported statements for an editor, but a reviewer should check the artifact identity, the counted unit, and the source of any production claim. This was a single synthetic draft reviewed against a fixed audit excerpt. Host savings were unmeasured.
+
+### Replaying the release-note review on other free routes
+
+Two more pinned free routes received the same five evidence rows, eight claims and original prompt. Each ran once. The strict check required a complete JSON object with integer row numbers. A separate content score allowed one enclosing JSON fence and compared an integer row number with its decimal string representation. This second score measures the underlying claims and citations; a strict consumer would reject those formatting differences.
+
+| Served model | Correct verdicts (content) | Correct verdict and row (content) | Exact pairs from strict JSON | Reported worker input / output |
+| --- | ---: | ---: | ---: | ---: |
+| Groq GPT-OSS 120B | 7/8 | 5/8 | 5/8 | 1,084 / 796 |
+| Gemini 3.5 Flash-Lite | 6/8 | 6/8 | 0/8 (enclosing fence) | 927 / 116 |
+| NVIDIA Nemotron 3 Ultra | 8/8 | 8/8 | 0/8 (string row numbers) | 941 / 697 |
+
+Gemini attributed the six broken references to the published archive and treated the claim that the audit measured an error-rate increase as unknown. The evidence explicitly records that no production measurements were taken. Nemotron distinguished those cases and cited every expected row. All three failed the full strict contract, though for different reasons. The fixture includes the two additional raw replies. This comparison supports checking factual accuracy and machine readability separately; one task and one attempt per route provide insufficient evidence for a default routing change.
