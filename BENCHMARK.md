@@ -1231,3 +1231,14 @@ Can a Windows x64 user download a binary wheel for CPython 3.13? We supplied a w
 Gemini Flash Lite correctly classified all four targets and named each available wheel. It also claimed only pandas had a source archive, overlooking `numpy-2.2.3.tar.gz` in the input. We marked the complete answer incorrect. The worker used eight requests, 23,046 input tokens and 521 output tokens. There was no matched host-token comparison.
 
 For a support question about one target, run pip with the full target tuple, binary-only selection and dependencies disabled. Use the resolver result to answer wheel availability. Check source archive presence separately. Building the project and resolving its dependency graph are separate tests. Replay the four [pip download](https://pip.pypa.io/en/stable/cli/pip_download/) checks with `uv run --no-project --isolated --with pip==25.1.1 python bench/replay-windows-wheels.py`. [Replay script](bench/replay-windows-wheels.py)
+
+### Filter release inventories before delegating a support answer
+
+Two fresh Gemini Flash Lite workers received the same Windows CPython 3.13 question. One received the complete sorted release inventories (99 lines). The other received seven lines retaining both Python requirements, every target-specific wheel and both source archives. The filtered headers stated what the selection covered. The four pip checks in the preceding section supplied the wheel answer key.
+
+| Input | Worker requests | Worker input tokens | Worker output tokens | Answer checked against inventories |
+| --- | ---: | ---: | ---: | --- |
+| Complete inventories | 6 | 22,263 | 710 | Four wheel outcomes correct. Said the NumPy archive was not explicitly listed, then correctly named it and its line. |
+| Filtered evidence | 2 | 782 | 295 | Four wheel outcomes correct. Named both archives without contradiction and left build and dependency details unknown. |
+
+In this pair the filtered input used 96.5% fewer worker input tokens. The percentage measures worker input across all requests. Neither parent tokens nor billing was measured, and each arm ran once. For a known target, select the artifacts locally first. A delegated support explanation should receive the selection rule as well as the filenames so the worker can judge what an absent match means. The filename filter here is specific to these two inventories. Use a resolver for general wheel compatibility. [Exact prompts, inputs, answers and worker usage](bench/receipts/wheel-inventory-pair.json)

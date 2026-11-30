@@ -50,6 +50,8 @@ Save the expected source IDs and allowed labels before delegation, for example `
 
 Run `node validate-batch.mjs spec.json reply.txt` using the script beside this reference. It accepts plain JSON or one enclosing JSON fence, checks every source ID and label, and prints the pairs in source order. An invalid reply exits with status 1. Retry the affected batch with its explicit ID list or inspect the source locally. A passing result verifies the structure. Check label accuracy against the source separately.
 
+For a binary package support question, run the resolver for the requested target. If you delegate the explanation, include the selection rule, matching artifacts and source archives. An empty filtered list supports an absence claim only for the target and artifact types the selection covered.
+
 For a missing package export, compare the exact archive with the same standalone release. Ask the worker which consumer would exercise the missing file. Verify JavaScript execution and strict type checking separately, including a deliberately wrong type as a control.
 
 For a strict pytest XPASS, search the test ID locally. Before proposing to remove its expected-failure marker, check the condition, exception filter and strictness setting against the actual CI environment. Give a worker the marker and relevant matrix rows if their interaction needs investigation. Ask for the predicted exit code by job ID after the proposed change. Replay those jobs and compare each prediction, including jobs that were green before the change.

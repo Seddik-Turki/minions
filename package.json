@@ -52,6 +52,7 @@
     "bench/survey-pytest-xfail.py",
     "bench/replay-pytest-matrix.py",
     "bench/replay-windows-wheels.py",
+    "bench/receipts/wheel-inventory-pair.json",
     "bench/replay-p-map-consumer.py",
     "bench/survey-spdx-fixtures.py",
     "bench/vision-controls.mjs",
