@@ -746,6 +746,17 @@ Run `node bench/check-named-parallel.mjs` on a configured machine to start a fre
 
 In the successful run, OpenCode Nemotron 3.5 Lightning Free served both assignments on their first attempts. ci-reader returned CI-819 with 6,946 input and 67 output tokens; docs-reader returned DOC-247 with 6,949 input and 67 output tokens. Both compact receipts indicated complete serving-attempt usage. Earlier harness attempts exposed the workers wrapper and one answer containing a citation alongside the identifier. This exercises correlation and collection. The synthetic lookups are trivial for a parent; no cost or speed advantage was measured.
 
+### Batching the same two trace lookups
+
+Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.
+
+| Groq GPT-OSS 120B, one paired run | Exact trace assignments | Worker input | Worker output | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Two parallel workers | 2/2 | 2,257 | 420 | 1.726 s |
+| One batched worker | 2/2 | 831 | 217 | 2.204 s |
+
+All three workers completed on their first attempt with complete usage reports. Batching used 1,629 fewer worker tokens in this pair. Parallel collection finished 0.478 seconds sooner. Earlier unpaced runs reached Groq's free token limit. On the test laptop Node needed `--network-family-autoselection-attempt-timeout=5000` to reach the provider reliably during this run. The fixed order, one repetition and tiny inputs limit generalization. A direct local search answers both questions easily. Parent usage and billing were unmeasured.
+
 ## Diagnosing CSV import discrepancies
 
 Python csv.DictReader with UTF-8 decoding and newline preservation reproduced the expected JSON for 11 of 12 files in the [pinned CSV Spectrum corpus](https://github.com/max-mapper/csv-spectrum/tree/d30e80f8b99d2eecb3778f1d7b9ed1cb425502ec). The matches include embedded newlines, CRLF, escaped quotes and quoted commas. For location_coordinates the published expectation is a single object, while the parser returns a list of records. Even after comparing the single record, the phone field differs: the parser preserves the CSV value and the expected JSON contains another value. This is evidence to inspect fixture provenance before changing parsing logic.

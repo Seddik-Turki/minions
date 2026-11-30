@@ -7,6 +7,16 @@ import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 
+const compare = process.argv.includes('--compare-batch');
+const onlyRoute = process.argv.find(arg => arg.startsWith('--route='))?.slice(8);
+if (compare && !onlyRoute) throw Error('--compare-batch requires --route=<free route id>');
+const question = 'Read the entire short terminal capture once. Return only a JSON object mapping each bracketed reader name to the trace identifier on its DONE line.';
+function checkMapping(answer, assignments) {
+  const json = answer.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1');
+  assert.deepEqual(JSON.parse(json), Object.fromEntries(assignments.map(a => [a.name, a.marker])));
+}
+const inputFor = a => '[' + a.name + ']\n' + a.input;
+
 const workspace = await mkdtemp(path.join(tmpdir(), 'minions-parallel-check-'));
 const cli = fileURLToPath(new URL('../bin/free-sidekick.mjs', import.meta.url));
 const child = spawn(process.execPath, [cli, 'serve', '--workspace', workspace], {
@@ -40,10 +50,11 @@ try {
     {name:'ci-reader', input:'compile RUNNING\ncompile DONE trace=CI-819', marker:'CI-819'},
     {name:'docs-reader', input:'docs SKIPPED\ndocs DONE trace=DOC-247', marker:'DOC-247'},
   ];
+  const started = performance.now();
   const pending = new Map();
   for (const assignment of assignments) {
     const handle = await call('delegate', {name:assignment.name, background:true, nativeFallback:false,
-      task:'Identify the trace identifier on the DONE line. You may cite the source line.', terminalOutput:assignment.input});
+      onlyRoute, task:compare ? question : 'Identify the trace identifier on the DONE line. You may cite the source line.', terminalOutput:compare ? inputFor(assignment) : assignment.input});
     assert.equal(handle.name, assignment.name);
     assert.equal(handle.status, 'running');
     assert.ok(!pending.has(handle.delegationId));
@@ -59,13 +70,32 @@ try {
       assert.equal(result.name, expected.name);
       if (result.status === 'running') continue;
       assert.equal(result.status, 'completed', JSON.stringify(result));
-      assert.deepEqual([...new Set(result.answer.match(/\b[A-Z]+-\d+\b/g) ?? [])], [expected.marker]);
+      if (compare) checkMapping(result.answer, [expected]);
+      else assert.deepEqual([...new Set(result.answer.match(/\b[A-Z]+-\d+\b/g) ?? [])], [expected.marker]);
       receipts.push({name:result.name, answer:result.answer, served:result.served,
         attempts:result.attemptCount, usage:result.servedAttemptUsage ?? null});
       pending.delete(result.delegationId);
     }
   }
-  console.log(JSON.stringify(receipts, null, 2));
+  if (compare) {
+    const parallelMs = Math.round(performance.now() - started);
+    // Give each arm a fresh per-minute provider quota window. Exclude the wait from latency.
+    await new Promise(resolve => setTimeout(resolve, 61000));
+    const batchStarted = performance.now();
+    const handle = await call('delegate', {name:'batch-reader', background:true, onlyRoute,
+      nativeFallback:false, task:question, terminalOutput:assignments.map(inputFor).join('\n')});
+    let batch;
+    do {
+      const result = await call('wait_many', {delegationIds:[handle.delegationId], timeoutMs:50000, compact:true});
+      [batch] = result.workers;
+    } while (batch.status === 'running');
+    assert.equal(batch.status, 'completed', JSON.stringify(batch));
+    checkMapping(batch.answer, assignments);
+    console.log(JSON.stringify({onlyRoute, parallelMs, parallel:receipts,
+      batchMs:Math.round(performance.now() - batchStarted), batch}, null, 2));
+  } else {
+    console.log(JSON.stringify(receipts, null, 2));
+  }
 } finally {
   child.stdin.end();
   await exited;
