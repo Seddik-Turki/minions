@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 DIGEST = "93e1a7bb457620c288717a28f0e6283b0b0e31aa9f5cc1509173dcc85b8e4f29"
 
 
-def survey(metadata):
+def survey(metadata, arm_log=None):
     files = json.loads(metadata.read_bytes())["urls"]
     rows = sorted((f["filename"], f["requires_python"], f["yanked"]) for f in files)
     if hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest() != DIGEST:
@@ -32,7 +32,17 @@ def survey(metadata):
                            "index", "versions", "numpy", "--no-index", "--find-links", page.as_uri(),
                            "--implementation", "cp", "--python-version", version, "--abi", abi,
                            "--platform", platform, flag, ":all:"]
+                capture = arm_log is not None and platform == "win_arm64" and policy == "binary only"
+                if capture:
+                    command.append("-vv")
                 result = subprocess.run(command, capture_output=True, text=True)
+                if capture:
+                    lines = [line.strip().replace(page.parent.as_uri() + "/", "file:///fixture/")
+                             for line in result.stdout.splitlines() if "Skipping link:" in line or "Found link " in line]
+                    if not lines:
+                        raise ValueError("No verbose pip link decisions found")
+                    with arm_log.open("x", encoding="utf8") as output:
+                        output.write("\n".join(lines) + "\n")
                 if result.returncode == 0 and "2.1.3" in result.stdout:
                     outcome = "candidate"
                 elif result.returncode == 1 and "No matching distribution found" in result.stderr:
@@ -73,7 +83,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("metadata", type=Path, help="JSON from https://pypi.org/pypi/numpy/2.1.3/json")
     parser.add_argument("--native-wheel", type=Path, help="Verify, install and smoke-test the pinned Windows x64 wheel")
+    parser.add_argument("--arm-log", type=Path, help="Write verbose link decisions for the ARM64 binary-only query")
     args = parser.parse_args()
-    survey(args.metadata)
+    survey(args.metadata, args.arm_log)
     if args.native_wheel:
         check_native_wheel(args.native_wheel)

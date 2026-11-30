@@ -1419,3 +1419,11 @@ Four fresh Claude Sonnet 5.5 sessions received the same five candidate-summary l
 | Explicit delegation | 28,523 | 2,377 | 11.3 s, 13.8 s |
 
 Delegation used 2,920 more host tokens (11.4%) at the same score on this fixture. Host totals sum reported input, cache reads, cache creation and output. Worker tokens are separate. These two pairs cover review of the short summary only. They do not measure processing raw installation logs or billed dollars. [Prompts, answers, tool calls and usage](bench/receipts/pip-host-pair.json)
+
+### Diagnose a skipped wheel from verbose pip output
+
+With the same pinned release, pip 26.2.2 emitted 55 link decisions for the Windows ARM64 CPython 3.12 binary-only query. A local search for `cp312-cp312-win_amd64` and `No sources permitted` returned the two decisive lines: the x64 wheel failed the tag check (line 30) and the source archive was excluded by the binary-only policy (line 55). The query listed candidates and performed no source build.
+
+A free worker found and correctly cited both lines. Its introduction nevertheless claimed that pip fell back to both rejected files and that only one tag could match the target. The first claim conflicts with the log. Running `python -m pip --isolated debug --verbose --implementation cp --python-version 3.12 --abi cp312 --platform win_arm64` listed 42 compatible tags, including `cp312-abi3-win_arm64` and `py3-none-any`. Which tags this release shipped is a separate question. We marked the full answer incorrect. OpenRouter reported six requests, 13,170 input tokens and 1,618 output tokens. Host usage was unmeasured. [Worker response and cited lines](bench/receipts/pip-verbose-review.json)
+
+Run `python bench/replay-pip-candidates.py FILE.json --arm-log arm-links.txt` to retain the link decisions from the verbose replay. It strips the temporary index path. Use a fresh output path. [Replay script](bench/replay-pip-candidates.py)

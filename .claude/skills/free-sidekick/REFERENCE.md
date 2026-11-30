@@ -72,7 +72,7 @@ Identify the versions actually loaded and the command that fails. For an argumen
 
 ### Diagnosing a missing Python wheel
 
-Pin the release, installer version, interpreter, ABI and platform. Query binary-only and source-only candidates separately and check the Python requirement. Read a short candidate summary directly, even when comparing two targets. In the five-line pip benchmark, verifying the delegated answer took a parent read in both trials. Consider a worker when a larger diagnostic log still needs investigation. To verify a candidate wheel, check its digest and install it in a fresh environment on the target. Confirm the import came from that environment and exercise one relevant operation. A listed source archive still needs its own build and import check.
+Pin the release, installer version, interpreter, ABI and platform. Query binary-only and source-only candidates separately and check the Python requirement. Read a short candidate summary directly, even when comparing two targets. In the five-line pip benchmark, verifying the delegated answer took a parent read in both trials. For verbose logs, search for the candidate filename and the source-policy diagnostic first. Verify claims about all compatible tags with pip debug for the exact target. Consider a worker when a larger diagnostic log still needs investigation. To verify a candidate wheel, check its digest and install it in a fresh environment on the target. Confirm the import came from that environment and exercise one relevant operation. A listed source archive still needs its own build and import check.
 
 ## Investigating CSV imports
 
