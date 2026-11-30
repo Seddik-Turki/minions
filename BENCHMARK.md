@@ -1133,3 +1133,16 @@ A separate strikethrough control distinguishes the presets even after both setti
 At Minions revision `ffad9b03f57d2bb12f7e80ebd470f45512b14b16`, the repository contained 28 regular Markdown paths with 19 distinct Git blobs. Switching from the commonmark preset to default changed the parsed HTML tree for 19 paths (14 distinct blobs). Matching the two options that reproduced all 652 CommonMark examples still left **17 project paths** different (13 distinct blobs). Disabling the default table rule as well gave identical trees across all 28 paths. A documentation project may rely on those tables: the comparison identifies the affected files; the desired rendering is a separate product decision.
 
 Run `uv run --python 3.12 bench/compare-project-markdown.py . ffad9b0` in a Minions clone containing that revision to list the affected paths for each configuration. Identical tracked content is rendered once. This local comparison uses no worker quota and evaluates HTML fragment structure only.
+
+## Reviewing missing entry points in an npm tarball
+
+A package can build a public entry point successfully and still omit it from the release. In a synthetic npm 11.17.0 package, the root export targeted `./dist/index.cjs` and the `./format` export targeted `./dist/format.mjs`. Both files existed before packing. We packed twice with lifecycle scripts disabled and inspected the complete tar member lists.
+
+| Manifest `files` entries | Members under `package/dist/` |
+| --- | --- |
+| `dist/*.cjs` | `index.cjs` |
+| `dist/*.cjs`, `dist/format.mjs` | `index.cjs`, `format.mjs` |
+
+The Gemini Flash Lite worker identified both shipment outcomes, but described the missing entry as absent from the build tree as well. It did not identify the manifest pattern responsible. We marked the answer incorrect. The worker used two requests, 609 input tokens and 173 output tokens. This single synthetic trial had no matched parent-token baseline.
+
+For literal export targets, compare the manifest paths with the complete packed inventory locally. If a worker helps explain a mismatch, give it separate build and archive inventories, then verify its proposed fix by packing again. This exercise covered two literal targets and did not test conditional or wildcard exports. [npm pack documentation](https://docs.npmjs.com/cli/v11/commands/npm-pack/)
