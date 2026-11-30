@@ -96,6 +96,7 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
   {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
@@ -188,11 +189,18 @@ async function respond(msg){
       const uri=msg.params?.uri;
       if(uri===referenceUri || (typeof uri==='string' && uri.startsWith(referenceUri+'/'))) {
         const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
-        const sections=markdownSections(document,false).map(({title,markdown})=>({title,markdown,uri:referenceUri+'/'+topicId(title)}));
+        const sections=markdownSections(document,false).map(({title,markdown})=>{
+          const uri=referenceUri+'/'+topicId(title);
+          const subsections=markdownSections(markdown).slice(1).map(child=>({
+            title:child.title,uri:uri+'/'+topicId(child.title),markdown:child.markdown
+          }));
+          return {title,uri,markdown,subsections};
+        });
         if(uri===referenceUri) {
-          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(sections.map(({title,uri})=>({title,uri})))}]};
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(sections.map(({title,uri,subsections})=>({title,uri,
+            ...(subsections.length ? {subsections:subsections.map(({title,uri})=>({title,uri}))} : {})})))}]};
         } else {
-          const section=sections.find(s=>s.uri===uri);
+          const section=sections.flatMap(s=>[s,...s.subsections]).find(s=>s.uri===uri);
           if(!section) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown reference section'}};
           result={contents:[{uri,mimeType:'text/markdown',text:section.markdown}]};
         }

@@ -50,7 +50,7 @@ After the first verified worker, or when asked to expand coverage, run `free-sid
 - No preference: `connect --workspace <project>` tries any configured worker.
 - Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
 - OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
-- Local runtimes (Ollama, LM Studio, llama.cpp): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp` and `--model <id>` for an explicitly requested runtime or model. For a runtime Minions does not list, or before loading models, follow **Local runtimes** in REFERENCE.md.
+- Local runtimes (Ollama, LM Studio, llama.cpp): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp` and `--model <id>` for an explicitly requested runtime or model. For offline-only delegation, read `sidekick://reference/local-runtimes/keeping-a-task-on-the-laptop`. Before loading a model or investigating an unlisted runtime, follow **Local runtimes** in REFERENCE.md.
 
 If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 

@@ -92,6 +92,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }));
     const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
+    const local=referenceIndex.find(entry=>entry.title==='Local runtimes');
+    const privacy=local.subsections.find(entry=>entry.title==='Keeping a task on the laptop');
+    const privacyText=readBenchmark(privacy.uri).result.contents[0].text;
+    assert.ok(privacyText.includes('onlyRoute: "local"'));
+    assert.ok(!privacyText.includes('Identifying a runtime'));
+    assert.ok(reference(local.title).includes(privacyText));
+    assert.equal(readBenchmark('sidekick://reference/inputs/keeping-a-task-on-the-laptop').error.code,-32002);
     const feedback=reference('Reporting a Minions problem');
     assert.ok(feedback.includes('### Preview, consent, submit'));
     assert.ok(!feedback.includes('For dependency license inventories'));
