@@ -407,3 +407,17 @@ test('matched-run fixtures keep the evidence where the scorer expects it, and ci
   for (let repeat = 0; repeat < 3; repeat++) order(repeat).forEach((arm, position) => { (positions[arm] ??= new Set()).add(position); });
   for (const arm of ['direct', 'neutral', 'explicit']) assert.equal(positions[arm].size, 3, arm);
 });
+
+test('release audit scores unique answers independently of missing, repeated and extra keys', async()=>{
+  const {scoreReleaseAudit} = await import('./bench/score-release-audit.mjs');
+  const {cases} = JSON.parse(await readFile(new URL('./bench/receipts/release-audit-claims.json', import.meta.url), 'utf8'));
+  const answer = JSON.stringify(Object.fromEntries(cases.map(({id,expected})=>[id,expected])));
+  assert.equal(scoreReleaseAudit(answer).fullStrictFormat,true);
+  const duplicate = answer.replace('{','{"\\u0041":["unknown",1],');
+  assert.equal(scoreReleaseAudit(duplicate).fullStrictFormat,false);
+  assert.equal(scoreReleaseAudit(duplicate).strictCorrectPairs,cases.length-1);
+  assert.equal(scoreReleaseAudit('{"A":["contradicted",1]}').correctContentPairs,1);
+  const extra = answer.replace('{','{"extra":{"A":"escaped \\"A\\": inside"},');
+  assert.equal(scoreReleaseAudit(extra).fullStrictFormat,false);
+  assert.equal(scoreReleaseAudit(extra).strictCorrectPairs,cases.length);
+});
