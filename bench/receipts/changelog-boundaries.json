@@ -1,0 +1,43 @@
+{
+  "url": "https://github.com/olivierlacan/keep-a-changelog/blob/1463cb221aaa3134ee37045741dac420ddebd31e/CHANGELOG.md#L8-L74",
+  "task": "Using the pinned CHANGELOG, identify the release recording A removal of normalize.css, B addition of Danish translation, C introduction of version navigation, D Turkish translation specifically of the Inconsistent Changes section. Return JSON mapping A-D to [version,date,releaseHeadingLine,entryLine], using original GitHub source line numbers.",
+  "key": {
+    "A": [
+      "1.1.1",
+      "2023-03-05",
+      10,
+      48
+    ],
+    "B": [
+      "1.1.0",
+      "2019-02-15",
+      52,
+      56
+    ],
+    "C": [
+      "1.0.0",
+      "2017-06-20",
+      65,
+      70
+    ],
+    "D": [
+      "1.1.1",
+      "2023-03-05",
+      10,
+      20
+    ]
+  },
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "raw": "```json\n{\n  \"A\": [\n    \"1.1.1\",\n    \"2023-03-05\",\n    \"## [1.1.1] - 2023-03-05\",\n    \"- Unused normalize.css file\"\n  ],\n  \"B\": [\n    \"1.1.0\",\n    \"2019-02-15\",\n    \"## [1.1.0] - 2019-02-15\",\n    \"- Danish translation (#297).\"\n  ],\n  \"C\": [\n    \"1.0.0\",\n    \"2017-06-20\",\n    \"## [1.0.0] - 2017-06-20\",\n    \"- Version navigation.\"\n  ],\n  \"D\": [\n    \"1.1.1\",\n    \"2023-03-05\",\n    \"## [1.1.1] - 2023-03-05\",\n    \"- v1.1 \\\"Inconsistent Changes\\\" Turkish translation (#347).\"\n  ]\n}\n```",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 1871,
+    "outputTokens": 360,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
