@@ -63,6 +63,14 @@ export function createJobs(run=delegate) {
     // Running snapshots: every recorded attempt has finished; the in-flight one is activeRoute.
     if(result.status==='running') return summarize(summary,attempts,Array.isArray(attempts) ? attempts.slice(-previousLimit) : []);
     if(result.status!=='completed') return result;
+    const winner=attempts?.at(-1);
+    const reported=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
+    const inputTokens=reported(winner?.inputTokens);
+    const outputTokens=reported(winner?.outputTokens);
+    if(inputTokens!==null || outputTokens!==null) {
+      summary.servedAttemptUsage={inputTokens,outputTokens,complete:winner.usageComplete===true &&
+        inputTokens!==null && outputTokens!==null && !(winner.httpAttempts>winner.requests)};
+    }
     return summarize(summary,attempts,result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : []);
   }
   function checkTimeout(timeoutMs) {

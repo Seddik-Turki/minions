@@ -141,6 +141,8 @@ Run `free-sidekick usage` for the last seven days. Use `--since session|today|7d
 
 If Codex lists the skill but cannot find the resource, check the startup message. “Untrusted project-local configuration is disabled” means Codex skipped the MCP server in the project config. The user controls folder trust. The CLI panel can also be read from the Minions checkout in a regular terminal with `node bin/free-sidekick.mjs usage --workspace "<project>" --since all`.
 
+A completed compact receipt includes `servedAttemptUsage` when the serving attempt has token counters. Its `inputTokens` and `outputTokens` cover that attempt alone. A null counter is unknown, and `complete: false` marks partial accounting. Expand the receipt to inspect individual retries.
+
 A turn can involve several attempts. OpenCode cost is a subtotal of reported amounts. The adjacent count shows how many attempts lacked cost data. Worker token totals include all reported attempts, including retries. The dashboard reports unknown outcomes when older records lack a final result. It reads the configured routing history, which can be shared across projects, and capture metadata in the selected workspace. Capture totals cover runs made with the metadata-enabled hook. Older captures have no recorded replacement size.
 
 The capture figure measures the difference in UTF-8 payload bytes before and after replacement. Minions divides it by four to estimate equivalent parent input tokens. Set `MINIONS_PARENT_INPUT_USD_PER_MILLION` to your own input rate for a dollar equivalent. Measuring actual billing savings requires a comparable baseline.

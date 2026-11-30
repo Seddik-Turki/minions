@@ -614,6 +614,20 @@ test('compact receipts can be expanded without repeating a delegation',async()=>
   assert.deepEqual(await jobs.wait_many({delegationIds:[brief.delegationId],compact:true}),[brief]);
   assert.equal(runs,1);
 });
+test('compact completed usage covers the serving attempt and preserves incomplete counters',async()=>{
+  const cases=[
+    [{inputTokens:300,outputTokens:0,usageComplete:true},{inputTokens:300,outputTokens:0,complete:true}],
+    [{inputTokens:0,outputTokens:null,usageComplete:false},{inputTokens:0,outputTokens:null,complete:false}],
+    [{inputTokens:9,outputTokens:3,usageComplete:true,requests:1,httpAttempts:2},{inputTokens:9,outputTokens:3,complete:false}],
+    [{},undefined]
+  ];
+  for(const [winner,expected] of cases) {
+    const jobs=createJobs(async()=>({status:'completed',switched:true,answer:'ok',
+      attempts:[{inputTokens:700,error:'rate_limited'},winner]}));
+    const result=await jobs.delegate({task:'Read fixture',compact:true});
+    assert.deepEqual(result.servedAttemptUsage,expected);
+  }
+});
 test('compact switched results summarize the last three earlier attempts with safe codes only',async()=>{
   const secret='PROMPT-TEXT api-key-123 file contents';
   const failed=(i)=>({route:'route-'+i,model:'model-'+i,platform:'mock',reason:'rate_limited',
