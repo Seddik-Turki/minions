@@ -1,0 +1,66 @@
+{
+  "task": "For each numbered .m excerpt choose Limbo, M, MATLAB, MUF, Mathematica, Mercury, Objective-C or unknown. Return one compact line per ID with the label and one exact substring copied from the excerpt as evidence. Use unknown if the language is ambiguous.",
+  "expected": [
+    "MATLAB",
+    "M",
+    "Objective-C",
+    "Mercury",
+    "Mathematica",
+    "MUF",
+    "Limbo"
+  ],
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "answer": "1: MATLAB — `% x : matrix, (num, 1)`\n2: M — `;QUIT $zconvert(responseId,\"l\")`\n3: Objective-C — `if([self __isDraggingCell])`\n4: Mercury — `rot13a('u', 'h').`\n5: Mathematica — `(* Mathematica Init File *)`\n6: MUF — `\"@ofail\" colon-err`\n7: Limbo — `c: chan of int;`",
+  "review": [
+    {
+      "id": "M1.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M2.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M3.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M4.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M5.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M6.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    },
+    {
+      "id": "M7.m",
+      "labelCorrect": true,
+      "quoteExact": true,
+      "idVerbatim": false
+    }
+  ],
+  "usage": {
+    "requests": 2,
+    "inputTokens": 889,
+    "outputTokens": 866
+  }
+}

@@ -201,4 +201,4 @@ For rollback questions, collect revert subjects and target mentions locally. Com
 
 ## Repository language inventories
 
-For language shares, collect classifications and byte sizes for the files in scope. Extension counts alone can identify candidates. For ambiguous cases give the worker the filename, relevant content and applicable repository overrides, and check its reasoning against classifier output. For a batch, ask for one label and a visible syntax clue per file, allow an unknown label, and verify any quoted clue against the excerpt.
+For language shares, collect classifications and byte sizes for the files in scope. Extension counts alone can identify candidates. For ambiguous cases give the worker the filename, relevant content and applicable repository overrides, and check its reasoning against classifier output. For a batch, require the original file ID, a label or unknown, and one exact substring per excerpt. Validate IDs before joining results to files, then check each quoted clue against its source row.

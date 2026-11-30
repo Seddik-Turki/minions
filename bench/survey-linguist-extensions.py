@@ -54,6 +54,17 @@ def compare_samples(repo, extensions):
         lines = git("show", f"{commit}:samples/{name}").decode().splitlines()
         print(label + ".rs | " + " | ".join(lines[start - 1:start + 2]))
 
+    seen = set()
+    for sample in sorted(observed[".m"], key=lambda p: sha256(str(p).encode()).digest()):
+        language = sample.parts[1]
+        if language in seen:
+            continue
+        seen.add(language)
+        lines = git("show", f"{commit}:{sample}").decode("utf8").splitlines()
+        start = max(0, (len(lines) - 3) // 2)
+        print(f"M{len(seen)}.m | " + " | ".join(lines[start:start + 3]))
+        print(f"key M{len(seen)}.m | {sample} | source line {start + 1}")
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
