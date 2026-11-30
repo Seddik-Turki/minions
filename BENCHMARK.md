@@ -1351,3 +1351,16 @@ We built two synthetic Git trees with 512 unchanged entries, 32 uniquely identif
 The UnoRouter GPT-OSS-120B worker explained the count difference and correctly computed the net change. It also claimed the two paths within a `-z` rename record use a tab separator and that R100 proves the developer performed a move. Both claims failed the fixture: Git emitted NUL-delimited fields, and the replay produced R100 using independently constructed snapshots without issuing a move command. We marked the answer incorrect. Two worker requests used 585 input and 540 output tokens. Host usage was unmeasured.
 
 Parse `git diff-tree --name-status -z` locally, consuming both paths for a rename. When delegating the explanation, label counts as records, paths or net changes and verify claims about the original operation separately. Run `python bench/replay-git-renames.py` with Git on PATH. [Fixture and checks](bench/replay-git-renames.py)
+
+### Compare rename thresholds on two Git releases
+
+Between [Git v2.45.0](https://github.com/git/git/tree/786a3e4b8d754d2b14b1208b98eeb0a554ef19a8) and [v2.46.0](https://github.com/git/git/tree/39bf06adf96da25b87c9aa7d35a32ef3683eb4a4), recursive tree entries rose from 4,465 to 4,509. We compared the same commit IDs five times with Git 2.54.0 for Windows, using NUL-delimited records and unlimited rename candidates.
+
+| Rename detection | Adds | Deletes | Modifies | Renames | Records | Distinct affected paths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Disabled, 100%, or 96% | 61 | 17 | 863 | 0 | 941 | 941 |
+| 95% or 50% | 60 | 16 | 863 | 1 | 940 | 941 |
+
+At 95%, Git paired `t/unit-tests/t-basic.c` with `t/helper/test-example-tap.c` and reported R095. At 96% the pair appeared as an addition and a deletion. The net gain stayed at 44 paths. A release note that reports a rename count should keep the comparison commits and detection threshold with the count.
+
+Run `python bench/replay-git-renames.py --git-releases PATH_TO_GIT_REPO` against a repository containing both pinned commits. Only the two release snapshots are needed. The script checks additions minus deletions against the independent tree-entry difference. This replay used local Git commands and made no worker calls. [Replay script](bench/replay-git-renames.py)

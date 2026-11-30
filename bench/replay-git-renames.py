@@ -1,4 +1,5 @@
 """Replay Git rename accounting with control characters in legal Git tree names."""
+import argparse
 from collections import Counter
 import json
 import subprocess
@@ -21,6 +22,30 @@ def inventory(data):
         old = next(fields).decode("utf8")
         paths = [old, next(fields).decode("utf8")] if status.startswith((b"R", b"C")) else [old]
         yield status.decode(), paths
+
+
+def compare_releases(repo):
+    commits = ("786a3e4b8d754d2b14b1208b98eeb0a554ef19a8", "39bf06adf96da25b87c9aa7d35a32ef3683eb4a4")
+    sizes = [git(repo, "ls-tree", "-r", "-z", "--name-only", commit).count(b"\0") for commit in commits]
+    print("Git v2.45.0 to v2.46.0 tree entries", *sizes)
+    for mode in ("--no-renames", "--find-renames=100%", "--find-renames=96%", "--find-renames=95%", "--find-renames=50%"):
+        rows = list(inventory(git(repo, "diff-tree", "-r", "--no-commit-id", "--name-status", "-z",
+                                  "-l0", mode, *commits)))
+        counts = Counter(status[0] for status, _ in rows)
+        paths = {path for _, names in rows for path in names}
+        print(mode, "counts", dict(sorted(counts.items())), "records", len(rows), "paths", len(paths))
+        assert counts["A"] - counts["D"] == sizes[1] - sizes[0]
+        edited = [(status, names) for status, names in rows if status.startswith("R") and status != "R100"]
+        if edited:
+            print("first edited rename", json.dumps(edited[0]))
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--git-releases", metavar="REPO", help="Compare pinned Git v2.45.0 and v2.46.0 commits in REPO.")
+args = parser.parse_args()
+if args.git_releases:
+    compare_releases(args.git_releases)
+    raise SystemExit(0)
 
 
 with TemporaryDirectory() as repo:
