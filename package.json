@@ -57,6 +57,8 @@
     "bench/survey-normalized-labels.mjs",
     "bench/replay-git-renames.py",
     "bench/survey-git-authors.py",
+    "bench/survey-plural-coverage.mjs",
+    "bench/receipts/plural-coverage-review.json",
     "bench/survey-linguist-extensions.py",
     "bench/receipts/linguist-extension-review.json",
     "bench/receipts/linguist-sample-review.json",

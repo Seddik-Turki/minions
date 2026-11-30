@@ -80,6 +80,8 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 ## Reviewing localized text
 
+For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Compare the selected categories with the message catalog before claiming missing translations.
+
 Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
 
 For a short pair the parent can resolve from the source, read it directly. When a batch needs language review, give the worker stable IDs, the source text, the candidates and any relevant UI context. Ask it to quote the disputed wording and explain how the action, quantity or referent changes. Preserve both defects when neither candidate is faithful. Before overriding a choice, identify the source phrase that justifies the change. Use the batch validator above for ID coverage.
