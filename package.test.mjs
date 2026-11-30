@@ -26,6 +26,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
       }
     }
+    const benchmark=await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
+    for(const [,script] of benchmark.matchAll(/\b(?:node|python) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
+      await access(path.join(installed,script));
+    }
+    const scored=execFileSync(process.execPath,[path.join(installed,'bench/request-trace-score.mjs')],{
+      cwd:dir,encoding:'utf8',input:JSON.stringify({cause:'auth_upstream_timeout',lines:[8]})
+    });
+    assert.equal(JSON.parse(scored).passed,true);
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
     const cli=path.join(installed,'bin','free-sidekick.mjs');
