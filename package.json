@@ -66,6 +66,7 @@
     "bench/check-diagnostic-placeholders.mjs",
     "bench/check-ts-localized-cli.mjs",
     "bench/check-node-exports.mjs",
+    "bench/check-rxjs-source-maps.mjs",
     "bench/score-ragtruth-summary.mjs",
     "bench/score-ragtruth-quotes.py",
     "bench/survey-chartqa-tables.py",

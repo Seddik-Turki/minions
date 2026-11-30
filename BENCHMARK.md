@@ -1006,3 +1006,18 @@ Compile each version with TypeScript 5.9.3 using `tsc --target es2022 --module c
 A free Groq GPT-OSS 120B worker read the two stack frames, source excerpts and hash comparison. It correctly chose line 5 and identified the three-line shift, but said the JS hash established that the map could be trusted. The replay directly contradicts that claim. The worker also cited input row 5 for the throw, which appeared on row 6 of the excerpt and line 5 of the TypeScript file. The parent recorded an incorrect verdict. One attempt used 850 input and 464 output tokens.
 
 For release triage, pair the map and source with the exact build. When giving a worker multiple coordinate systems, label the stack frame, source line and excerpt row separately and check the returned citation against the appropriate artifact. This synthetic trial measured no parent token savings.
+
+### Auditing source availability in a shipped package
+
+A local inventory of the published RxJS 7.8.2 tarball checked 1,001 source maps in four dist directories. Each map named a packaged output whose final sourceMappingURL pointed back to the map. Each map also contained one source reference that resolved to a packaged file. None contained embedded source text. The references resolved to 251 distinct source files across the four builds.
+
+| Directory under dist | Maps | Outputs linking back | Source references resolved |
+| --- | ---: | ---: | ---: |
+| cjs | 250 | 250 | 250 |
+| esm | 251 | 251 | 251 |
+| esm5 | 250 | 250 | 250 |
+| types | 250 | 250 | 250 |
+
+A relative-path comparison found internal/umd.js.map in esm only when compared with cjs. The types count includes declaration maps. The counts describe the four named directories. They establish that a consumer with the unpacked tarball has the referenced sources; they do not establish that a deployed service ships those files or that each mapping points to the correct statement.
+
+Obtain the archive with `npm pack rxjs@7.8.2 --ignore-scripts`, extract it, and run `node bench/check-rxjs-source-maps.mjs ./package`. The observed archive SHA-256 was 2312f8ffd9726ffd7bd53ea12c5f13663d09a3dc3326f448c70b88f5ef6fac82. The inventory required zero worker calls. For a large release, resolve output and source paths locally before sending any discrepant cases to a worker. [Published RxJS release](https://www.npmjs.com/package/rxjs/v/7.8.2)
