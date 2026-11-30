@@ -39,7 +39,27 @@ def replay(path):
         print(validator.__name__, [(v, validator(schema, registry=Registry()).is_valid(v)) for v in (5, 10, "5")])
 
 
+def check_repairs():
+    definition = {"amount": {"type": "integer"}}
+    worker = {"$defs": definition, "definitions": definition,
+              "$ref": "#/$defs/amount", "minimum": 10}
+    portable = {"definitions": definition,
+                "allOf": [{"$ref": "#/definitions/amount"}, {"minimum": 10}]}
+    cases = [(5, False), (9, False), (10, True), (11, True), (10.0, True),
+             (10.5, False), ("10", False), (True, False), (None, False),
+             ([], False), ({}, False)]
+    for name, candidate in (("worker", worker), ("portable", portable)):
+        for dialect in (Draft7Validator, Draft202012Validator):
+            dialect.check_schema(candidate)
+            check = dialect(candidate, registry=Registry())
+            misses = [value for value, expected in cases if check.is_valid(value) != expected]
+            print(name, dialect.__name__, "mismatches", misses, "of", len(cases))
+            if name == "portable" and misses:
+                raise AssertionError("portable repair failed its contract")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     replay(parser.parse_args().archive)
+    check_repairs()
