@@ -1,4 +1,6 @@
 """Check ChartQA table coverage and the pilot operands at a pinned upstream revision."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 import json
@@ -12,6 +14,10 @@ api = "https://api.github.com/repos/vis-nlp/ChartQA"
 def read(url):
     with urlopen(Request(url, headers={"User-Agent": "minions-chartqa-replay"}), timeout=60) as response:
         return response.read().decode("utf-8-sig")
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--sample-cells", action="store_true", help="Inspect every tenth human-test chart by CSV filename.")
+args = parser.parse_args()
 
 entries = json.loads(read(f"{api}/contents/ChartQA%20Dataset/test?ref={rev}"))
 tree_url = next(entry["git_url"] for entry in entries if entry["name"] == "tables")
@@ -77,3 +83,36 @@ records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/1392.csv"))))
 low = {color: min(float(r[col]) for r in records) for color, col in series.items()}
 print("Ratio of the two series minima:", low["green"] / low["blue"],
       "dataset label:", key("1392.png", "ratio"))
+
+if args.sample_cells:
+    names = sorted({filename(q) for q in covered})[::10]
+
+    def inspect_table(name):
+        records = list(csv.reader(io.StringIO(read(f"{raw}/tables/{name}"))))
+        header, rows = records[0], records[1:]
+        markers = []
+        short = extra = expected = 0
+        for index, row in enumerate(rows, 1):
+            expected += len(header) - 1
+            short += max(0, len(header) - max(len(row), 1))
+            extra += max(0, len(row) - len(header))
+            for col, value in enumerate(row[1:len(header)], 1):
+                if value.strip().casefold() in {"", "nan", "n/a", "null"}:
+                    markers.append((index, header[col], value))
+        return name, expected, short, extra, markers
+
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        reports = list(workers.map(inspect_table, names))
+    for name, expected, short, extra, markers in reports:
+        if short or extra or markers:
+            print(name, {"short": short, "extra": extra, "markers": markers})
+    print({"sampled_tables": len(reports), "expected_nonkey_cells": sum(r[1] for r in reports),
+           "tables_with_markers": sum(bool(r[4]) for r in reports),
+           "explicit_markers": sum(len(r[4]) for r in reports),
+           "short_row_cells": sum(r[2] for r in reports), "extra_row_cells": sum(r[3] for r in reports)})
+
+    absent = legend["absentPoint"]
+    records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/{absent['chart']}.csv"))))
+    record = next(row for row in records if row["Entity"] == absent["row"])
+    assert math.isnan(float(record[absent["column"]]))
+    assert json.loads(absent["answer"]) is None

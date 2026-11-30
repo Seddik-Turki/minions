@@ -29,5 +29,16 @@
     "route": "sidekick-gemini-lite",
     "inputTokens": 1168,
     "outputTokens": 2
+  },
+  "absentPoint": {
+    "chart": "04960398003706",
+    "row": "Georgia",
+    "column": "1991",
+    "task": "Look only at Georgia in 1991. Return the exact printed numeric label if one is explicitly shown for that cell. Otherwise return null. Do not interpolate.",
+    "answer": "null",
+    "route": "sidekick-gemini-lite",
+    "model": "gemini-3.5-flash-lite",
+    "inputTokens": 1189,
+    "outputTokens": 1
   }
 }
