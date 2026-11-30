@@ -1,0 +1,61 @@
+"""Replay Git rename accounting with control characters in legal Git tree names."""
+from collections import Counter
+import json
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def git(repo, *args, data=b""):
+    return subprocess.check_output(["git", "-C", repo, *args], input=data)
+
+
+def make_tree(repo, files):
+    # All entries are blobs. Sort by raw pathname bytes for a canonical tree.
+    records = [b"100644 blob " + oid + b"\t" + name + b"\0" for name, oid in sorted(files.items())]
+    return git(repo, "mktree", "-z", data=b"".join(records)).decode().strip()
+
+
+def inventory(data):
+    fields = iter(data.removesuffix(b"\0").split(b"\0"))
+    for status in fields:
+        old = next(fields).decode("utf8")
+        paths = [old, next(fields).decode("utf8")] if status.startswith((b"R", b"C")) else [old]
+        yield status.decode(), paths
+
+
+with TemporaryDirectory() as repo:
+    git(repo, "init", "--bare", "--quiet")
+    def blob(body):
+        return git(repo, "hash-object", "-w", "--stdin", data=body.encode()).strip()
+
+    # Reuse a single unchanged blob; changed entries have distinct identities.
+    unchanged = blob("unchanged")
+    base = {f"stable-{i:04}.txt".encode(): unchanged for i in range(512)}
+    head = base.copy()
+    for i in range(32):
+        oid = blob(f"rename {i}\n")
+        src = f"old-{i}.txt" if i else "old\tname.txt"
+        dst = f"new-{i}.txt" if i else "caf\u00e9\nname.txt"
+        base[src.encode()] = head[dst.encode()] = oid
+    for i in range(10):
+        name = f"modify-{i}.txt".encode()
+        base[name], head[name] = blob(f"before {i}"), blob(f"after {i}")
+    for i in range(7):
+        base[f"delete-{i}.txt".encode()] = blob(f"deleted {i}")
+    for i in range(5):
+        head[f"add-{i}.txt".encode()] = blob(f"added {i}")
+
+    trees = [make_tree(repo, entries) for entries in [base, head]]
+    for mode in ["--find-renames=100%", "--no-renames"]:
+        data = git(repo, "diff-tree", "--no-commit-id", "--name-status", "-z", mode, *trees)
+        rows = list(inventory(data))
+        counts = Counter(code for code, paths in rows)
+        print(mode, "statuses", dict(sorted(counts.items())), "records", len(rows),
+              "distinct pathnames", len({path for _, paths in rows for path in paths}))
+        if mode.startswith("--find"):
+            assert ("R100", ["old\tname.txt", "caf\u00e9\nname.txt"]) in rows
+            print("special record", json.dumps(["R100", "old\tname.txt", "caf\u00e9\nname.txt"]))
+            assert counts == {"R100": 32, "M": 10, "A": 5, "D": 7}
+        else:
+            assert counts == {"M": 10, "A": 37, "D": 39}
+    print("tracked paths", len(base), "->", len(head))

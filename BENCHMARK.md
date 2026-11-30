@@ -1338,3 +1338,16 @@ Both forms matched precomposed é with e plus a combining acute accent. NFC kept
 A free UnoRouter GPT-OSS-120B worker chose NFC, distinguished differing outputs from collisions, and identified the correct original column. We accepted those three requested judgments. Its suggestion that the corpus proportion could estimate how often a variant appears needs qualification: this is conformance data, not a production sample. Two requests used 458 input and 460 output tokens. The experiment did not measure host-token savings or change Minions’ literal search behavior.
 
 For lookup reviews, ask which distinctions the caller must preserve and which representation its offsets index. Retain original positions or a verified mapping when citations refer to the original source. Run `node bench/survey-normalized-labels.mjs NormalizationTest.txt` with a Unicode 17-compatible runtime. [Digest-checked replay](bench/survey-normalized-labels.mjs)
+
+### Interpret Git rename counts in a release review
+
+We built two synthetic Git trees with 512 unchanged entries, 32 uniquely identifiable identical-content moves, ten modifications, five additions and seven deletions. One move used a literal tab in the old path and a newline in the new one. The replay creates tree objects directly, so those pathnames also work on hosts whose filesystems prohibit them.
+
+| Diff of the same two trees | Reported additions + deletions | All status records | Distinct affected pathnames | Net tracked paths |
+| --- | ---: | ---: | ---: | ---: |
+| Exact rename detection | 5 + 7 | 54 | 86 | −2 |
+| Rename detection disabled | 37 + 39 | 86 | 86 | −2 |
+
+The UnoRouter GPT-OSS-120B worker explained the count difference and correctly computed the net change. It also claimed the two paths within a `-z` rename record use a tab separator and that R100 proves the developer performed a move. Both claims failed the fixture: Git emitted NUL-delimited fields, and the replay produced R100 using independently constructed snapshots without issuing a move command. We marked the answer incorrect. Two worker requests used 585 input and 540 output tokens. Host usage was unmeasured.
+
+Parse `git diff-tree --name-status -z` locally, consuming both paths for a rename. When delegating the explanation, label counts as records, paths or net changes and verify claims about the original operation separately. Run `python bench/replay-git-renames.py` with Git on PATH. [Fixture and checks](bench/replay-git-renames.py)

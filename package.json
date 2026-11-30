@@ -55,6 +55,7 @@
     "bench/survey-currency-display.py",
     "bench/survey-emoji-truncation.mjs",
     "bench/survey-normalized-labels.mjs",
+    "bench/replay-git-renames.py",
     "bench/compare-babel-currency.py",
     "bench/receipts/duration-host-pair.json",
     "bench/replay-pytest-matrix.py",
