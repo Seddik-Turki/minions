@@ -1268,3 +1268,16 @@ Across 1,410 Python files under the package directory in the [pandas 2.2.3 sourc
 We gave a Gemini Flash Lite worker three synthetic Python functions and a proposed blanket replacement. It correctly recommended changing the elapsed-time function, preserving the component tuple, and requesting the missing wire contract for an encoder. For one day plus five seconds the original tuple is `(1, 5, 0)`; replacing its middle element yields `(1, 86405.0, 0)`. The tuple still has three elements, but reconstructing the duration now counts the day twice. The replay also checks a negative microsecond and an exact day.
 
 When delegating unit reviews, supply the consumer contract and ask for an input on which the two implementations differ. Treat an unknown contract as an open question. This single worker used two requests, 667 input tokens and 303 output tokens. The trial measured verdicts without a host-token baseline. Replay with `python bench/survey-duration-fields.py pandas-2.2.3.tar.gz`. [Survey and executable comparisons](bench/survey-duration-fields.py)
+
+### Direct and delegated host review of duration fields
+
+Two fresh Claude Sonnet 5.5 sessions reviewed the same seven-line synthetic Python file. Both gave the correct three verdicts and both tuples. Direct Claude used one Read. In the delegated session Claude read the file, obtained a Gemini Flash Lite review, and corrected the worker’s erroneous prediction that the replacement would leave the tuple unchanged.
+
+| Completed workflow | Host tokens including cache creation and reads | Elapsed | Worker tokens |
+| --- | ---: | ---: | ---: |
+| Direct | 8,709 | 8.2 s | 0 |
+| Explicit delegation with parent verification | 14,033 | 9.9 s | 1,016 input + 208 output |
+
+For this short file, direct review reached the same final quality using 5,324 fewer host tokens. The delegated host used 61% more. Each workflow ran once, direct first, with uncontrolled cache warmth. The delegated prompt added route and verification instructions. Wall times include CLI startup. No billing comparison was made.
+
+Two additional attempts got no worker answer: the isolated server initially lacked a configured Gemini key and a keyless OpenCode attempt timed out. The parent answered from its own read in both. Their usage is retained separately from the completed comparison. [Fixture, instructions, host answers and token breakdowns](bench/receipts/duration-host-pair.json)

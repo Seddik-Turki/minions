@@ -1,0 +1,107 @@
+{
+  "fixture": "# All arguments are datetime.timedelta.\n# A: elapsed seconds including days, sign and fractions\ndef elapsed(delta): return delta.seconds\n# B: days, whole seconds within day, and remaining microseconds\ndef fields(delta): return delta.days, delta.seconds, delta.microseconds\n# C: wire contract and caller unavailable\ndef encode(delta): return delta.seconds\n",
+  "prompt": "Read duration.py. Review replacing .seconds with .total_seconds() for A, B, C. Return only three verdicts in order (change/keep/unknown), plus old and new B tuple for timedelta(days=1,seconds=5).",
+  "runs": [
+    {
+      "arm": "direct",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "answer": "**Verdicts**\n1. A: change\n2. B: keep\n3. C: unknown\n\n**B tuple for `timedelta(days=1, seconds=5)`**\n- Old: `(1, 5, 0)`\n- New (if replaced anyway): `(1, 86405.0, 0)`. This double-counts the day, so B should keep `.seconds`.",
+      "tools": [
+        "Read"
+      ],
+      "workers": [],
+      "seconds": 8.2,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 311,
+        "cache_read_input_tokens": 5748,
+        "cache_creation_input_tokens": 2646
+      },
+      "instruction": ""
+    },
+    {
+      "arm": "delegated",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "answer": "The worker review didn't run. The `gemini-lite` route is disabled because no gemini key is set, and fallback was off. These verdicts are my own, checked against `duration.py`.\n\n1. A: **change**. Its comment asks for elapsed seconds including days, sign and fractions, and `.seconds` drops all three.\n2. B: **keep**. It deliberately returns the separate `days`, `seconds` and `microseconds` fields.\n3. C: **unknown**. It is a wire contract and the caller isn't available, so the change can't be judged safe.\n\nB tuple for `timedelta(days=1, seconds=5)`:\n- Old: `(1, 5, 0)`\n- New: if B were switched to `.total_seconds()`, the seconds field would become `86405.0`, giving `(1, 86405.0, 0)`. That is wrong, which is why B stays as it is.",
+      "tools": [
+        "Read",
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [],
+      "seconds": 14.3,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 616,
+        "cache_read_input_tokens": 5948,
+        "cache_creation_input_tokens": 6669
+      },
+      "instruction": " Use mcp__free-sidekick__delegate on files=[\"duration.py\"] with onlyRoute=\"gemini-lite\", nativeFallback=false and compact=false for a worker review; verify the answer yourself."
+    },
+    {
+      "arm": "delegated",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "answer": "The worker timed out, so these verdicts are my own reading of `duration.py`.\n\n1. A: change. The comment asks for elapsed seconds including days, sign and fractions. `.total_seconds()` does that and `.seconds` doesn't.\n2. B: keep. It deliberately returns the three separate fields, so `.seconds` is correct here. `.total_seconds()` would lose the day and microsecond split.\n3. C: unknown. The wire contract and the caller aren't available, so the right change can't be determined.\n\nB tuple for `timedelta(days=1, seconds=5)`:\n- Old (current code, kept): `(1, 5, 0)`\n- New: `(1, 5, 0)`, unchanged. If B were changed to use `.total_seconds()`, the seconds value would become `86405.0`.",
+      "tools": [
+        "Read",
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [],
+      "seconds": 54.3,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 597,
+        "cache_read_input_tokens": 9287,
+        "cache_creation_input_tokens": 3571
+      },
+      "instruction": " Use mcp__free-sidekick__delegate on files=[\"duration.py\"] with onlyRoute=\"oc-nemotron\", nativeFallback=false and compact=false for a worker review; verify the answer yourself."
+    },
+    {
+      "arm": "delegated",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "answer": "1. A: change\n2. B: keep\n3. C: unknown\n\nB tuple for `timedelta(days=1, seconds=5)`:\n- Old: `(1, 5, 0)`\n- New: `(1, 86405.0, 0)`\n\nI checked the worker's answer against `duration.py`. Its three verdicts are correct. Its \"new\" tuple was wrong: it said the new result would be `(1, 5, 0)`, then described a single float. Replacing only the middle field gives `(1, 86405.0, 0)`. That double-counts the day, so B should keep `.seconds`.",
+      "tools": [
+        "Read",
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite"
+          },
+          "answer": "* A: **change** \u2014 `.seconds` only gives the seconds within the day (ignoring days), whereas the comment specifies \"elapsed seconds including days, sign and fractions\", which requires `.total_seconds()`.\n* B: **keep** \u2014 The comment and return structure (`days`, `seconds`, `microseconds`) indicate it wants the decomposed components of the timedelta, not the total floating-point seconds. \n  * Old result: `(1, 5, 0)`\n  * New result: `(1, 5, 0)` (if replaced with `.total_seconds()`, it would return a single float `86405.0`, changing the tuple structure and breaking the intent).\n* C: **unknown** \u2014 The wire contract and caller are unavailable, so it is unclear whether the consumer expects a total duration in seconds (float) or just the seconds component of the timedelta.",
+          "attempts": [
+            {
+              "route": "sidekick-gemini-lite",
+              "model": "gemini-3.5-flash-lite",
+              "requests": 2,
+              "inputTokens": 1016,
+              "outputTokens": 208,
+              "usageComplete": true,
+              "tools": [
+                "overview"
+              ]
+            }
+          ]
+        }
+      ],
+      "seconds": 9.9,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 626,
+        "cache_read_input_tokens": 6133,
+        "cache_creation_input_tokens": 7270
+      },
+      "instruction": " Use mcp__free-sidekick__delegate on files=[\"duration.py\"] with onlyRoute=\"gemini-lite\", nativeFallback=false and compact=false for a worker review; verify the answer yourself."
+    }
+  ]
+}
