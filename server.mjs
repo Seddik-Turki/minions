@@ -85,6 +85,8 @@ const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
+  {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
@@ -171,8 +173,34 @@ async function respond(msg){
       if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
         let text;
         let mimeType='application/json';
-        if(receiptFiles.has(uri)) {
-          text=await readFile(new URL(receiptFiles.get(uri),import.meta.url),'utf8');
+        if(uri.startsWith(receiptPrefix)) {
+          const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|value\/([^/]+))$/);
+          const file=receiptFiles.get(projection ? receiptPrefix+projection[1] : uri);
+          if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+          const bytes=await readFile(new URL('./'+file,import.meta.url));
+          if(projection) {
+            let value=JSON.parse(bytes.toString('utf8'));
+            if(projection[2]==='outline') {
+              value={bytes:bytes.length,...(Array.isArray(value) ? {length:value.length} : {keys:Object.keys(value)})};
+            } else {
+              let pointer;
+              try { pointer=decodeURIComponent(projection[3]); } catch { /* invalid pointer */ }
+              if(!pointer?.startsWith('/') || /~(?![01])/.test(pointer)) {
+                return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
+              }
+              for(const token of pointer.slice(1).split('/')) {
+                const key=token.replace(/~1/g,'/').replace(/~0/g,'~');
+                if(value===null || typeof value!=='object' || !Object.hasOwn(value,key)
+                  || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) {
+                  return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
+                }
+                value=value[key];
+              }
+            }
+            result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
+            break;
+          }
+          text=bytes.toString('utf8');
         } else {
           const sections=await benchmarkSections();
           if(uri===benchmarkUri) text=JSON.stringify(sections.map(({uri,title})=>({uri,title})));

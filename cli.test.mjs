@@ -1684,6 +1684,8 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[
     ['sidekick://benchmarks/search/{query}','application/json'],
     ['sidekick://benchmarks/topics/{id}','text/markdown'],
+    ['sidekick://benchmarks/receipts/{file}/outline','application/json'],
+    ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
     [prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);

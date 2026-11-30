@@ -96,6 +96,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const section=readBenchmark(card.uri).result.contents[0].text;
     const receiptUri=section.match(/\]\((sidekick:\/\/benchmarks\/receipts\/[^)]+)\)/)[1];
     assert.equal(JSON.parse(readBenchmark(receiptUri).result.contents[0].text).expected.B[0],'unknown');
+    const outline=JSON.parse(readBenchmark(receiptUri+'/outline').result.contents[0].text);
+    assert.ok(outline.keys.includes('expected'));
+    assert.equal(outline.bytes,Buffer.byteLength(readBenchmark(receiptUri).result.contents[0].text));
+    assert.equal(readBenchmark(receiptUri+'/value/%2Fexpected%2FB%2F0').result.contents[0].text,JSON.stringify('unknown'));
+    assert.equal(readBenchmark(receiptUri+'/value/%2Fexpected%2FB%2Flength').error.code,-32002);
+    assert.equal(readBenchmark(receiptUri+'/value/%ZZ').error.code,-32602);
     assert.equal(readBenchmark('sidekick://benchmarks/receipts/../../package.json').error.code,-32002);
     const fixtureDoc=path.join(installed,'BENCHMARK.md');
     const fixtureMarkdown=['## Fence boundary fixture','~~~~markdown','### Example inside fence','~~~',
