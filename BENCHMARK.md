@@ -648,3 +648,11 @@ Look up explicit declarations locally. When a worker must reconcile long notices
 In a four-line synthetic check, Gemini Flash Lite recovered both explicit expressions and correctly reported unknown for a third package with only ambiguous matching text. Its three citations matched the supplied lines. The call used 604 input and 113 output tokens. A parent could read the same four lines directly; this checks worker behavior only.
 
 Download the [pinned SPDX archive](https://codeload.github.com/spdx/license-list-XML/zip/f6fb03d8e91cc6f7c40b5cfb6557b520278a37d0) and run `python bench/survey-spdx-fixtures.py PATH_TO_ZIP` to list every collision group. Consult the [SPDX matching guidelines](https://spdx.github.io/spdx-spec/v2.3/license-matching-guidelines-and-templates/) for the broader matching procedure.
+
+### Published dependency inventory
+
+For the npm CLI 10.9.2 tarball, we enumerated manifests at installed dependency paths (including nested and scoped packages) and joined them to the tagged source lockfile by path. Of 215 bundled dependency locations, 214 had an identical version and license string in both sources. Thirteen of these matches required following a workspace link to its lockfile entry. Comparing only the link object would have incorrectly flagged all thirteen.
+
+The remaining package, qrcode-terminal, has a legacy licenses array with the literal type "Apache 2.0" at manifest lines 20–21. Its lock entry has no license field. Preserve the legacy declaration and its provenance. Reporting an inferred standardized identifier as the literal manifest value would lose information. The entire inventory was obtained locally with zero worker calls. This checks recorded metadata for one release; it does not verify the license terms of every bundled file.
+
+Download the [registry tarball](https://registry.npmjs.org/npm/-/npm-10.9.2.tgz) and [source lockfile](https://raw.githubusercontent.com/npm/cli/a3041941586b6fb8ed7403fe3c24d81138a96005/package-lock.json). Run `python bench/survey-npm-license-inventory.py TARBALL LOCKFILE`. The script verifies both input digests.
