@@ -71,6 +71,7 @@
     "bench/receipts/dataset-card-scope.json",
     "bench/receipts/dataset-card-transfer.json",
     "bench/receipts/pep-decisions.json",
+    "bench/receipts/pep-decisions-sample.json",
     "bench/receipts/changelog-boundaries.json",
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",

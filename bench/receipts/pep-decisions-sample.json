@@ -1,0 +1,132 @@
+{
+  "selection": "Zero-based offsets 60, 115, 175 in the pinned survey --locations output; one bounded section each.",
+  "task": "Read only this linked passage. In under 85 words report (1) the disposition of the alternative, (2) the alternative considered, (3) the reasons given. If an alternative or reason is not identified in the passage, say so. Cite original lines for each finding.",
+  "samples": [
+    {
+      "pep": "0639",
+      "url": "https://github.com/python/peps/blob/4a98ef2d6cccc1d5c610166e5afba145f3690b0c/peps/pep-0639.rst#L809-L814",
+      "key": "No named alternative or specific reason in range; refers to separate page."
+    },
+    {
+      "pep": "0713",
+      "url": "https://github.com/python/peps/blob/4a98ef2d6cccc1d5c610166e5afba145f3690b0c/peps/pep-0713.rst#L189-L198",
+      "key": "All special methods on modules rejected; backward compatibility risk and lower utility than __call__."
+    },
+    {
+      "pep": "0792",
+      "url": "https://github.com/python/peps/blob/4a98ef2d6cccc1d5c610166e5afba145f3690b0c/peps/pep-0792.rst#L324-L372",
+      "key": "Reserved keys rejected; no standard semantics or compatibility and no HTML equivalent."
+    }
+  ],
+  "runs": [
+    {
+      "pep": "0639",
+      "route": "groq",
+      "status": "unavailable",
+      "answer": null,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1375,
+          "outputTokens": 484,
+          "tools": [],
+          "reason": "tool_calls_failed"
+        }
+      ]
+    },
+    {
+      "pep": "0713",
+      "route": "groq",
+      "status": "unavailable",
+      "answer": null,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1169,
+          "outputTokens": 267,
+          "tools": [],
+          "reason": "tool_calls_failed"
+        }
+      ]
+    },
+    {
+      "pep": "0792",
+      "route": "groq",
+      "status": "unavailable",
+      "answer": null,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1192,
+          "outputTokens": 250,
+          "tools": [],
+          "reason": "tool_calls_failed"
+        }
+      ]
+    },
+    {
+      "pep": "0639",
+      "route": "gemini-lite",
+      "status": "completed",
+      "answer": "Based on the provided passage:\n(1) **Disposition of the alternative:** The alternatives were considered and rejected (lines 812–813).\n(2) **Alternative considered:** Specific alternatives are not identified in the passage (lines 812–813 mention only \"Many alternative ideas\").\n(3) **Reasons given:** Specific reasons are not given in the passage; the text only states that an exhaustive list and rationale can be found on a separate page (lines 813–814).",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "requests": 7,
+          "inputTokens": 6064,
+          "outputTokens": 681,
+          "tools": [
+            "read_file",
+            "read_file",
+            "read_file",
+            "read_file",
+            "read_file",
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "pep": "0713",
+      "route": "gemini-lite",
+      "status": "completed",
+      "answer": "(1) Disposition: Rejected (Line 189). \n(2) Alternative considered: The passage does not identify a specific alternative (lines 189–198 contain only a section heading). \n(3) Reasons given: Not identified in the passage.",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "requests": 4,
+          "inputTokens": 2644,
+          "outputTokens": 344,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "pep": "0792",
+      "route": "gemini-lite",
+      "status": "completed",
+      "answer": "(1) The disposition of the alternative is that it is a rejected idea (line 324). \n(2) The alternative considered is avoiding standardizing project status markers directly and instead using existing mechanisms (specifically \"reserved\" keys with a leading underscore) to communicate them in a non-standard fashion (lines 330-332, 337). \n(3) The reasons given are that standards-aligned tools may find using a reserved key unacceptable due to a lack of standard semantics, and that the approach only suits the JSON simple index with no HTML equivalent (lines 363–369).",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 1680,
+          "outputTokens": 224,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "0639": "Correctly identified the external reference and omitted rationale.",
+    "0713": "Correct rejection heading, missed explicit alternative and both reasons in lines 192–198.",
+    "0792": "Correct disposition, alternative and both reasons."
+  }
+}
