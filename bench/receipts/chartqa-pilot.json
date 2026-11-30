@@ -82,5 +82,142 @@
       "inputTokens": 1198,
       "outputTokens": 28
     }
+  ],
+  "transcription": [
+    {
+      "questionRows": [
+        0,
+        1
+      ],
+      "prompt": "Transcribe all bars in top-to-bottom order, using the commodity names as labels. Return JSON only: {\"unit\":\"percent\" or \"index\",\"values\":[[label, numeric value], ...]}. Give the displayed values without calculating differences.",
+      "verifiedFromImage": {
+        "unit": "index",
+        "values": [
+          [
+            "Lamb",
+            103.7
+          ],
+          [
+            "Corn",
+            103.13
+          ],
+          [
+            "Barley",
+            102.46
+          ],
+          [
+            "Rye",
+            87.37
+          ],
+          [
+            "Beef",
+            85.27
+          ],
+          [
+            "Wheat",
+            83.73
+          ],
+          [
+            "Coffee",
+            82.2
+          ],
+          [
+            "Tea",
+            68.48
+          ],
+          [
+            "Peanuts",
+            64.71
+          ],
+          [
+            "Palm oil",
+            57.6
+          ],
+          [
+            "Pork",
+            55.36
+          ],
+          [
+            "Rice",
+            42.48
+          ],
+          [
+            "Sugar",
+            25.56
+          ],
+          [
+            "Cocoa",
+            18.81
+          ]
+        ]
+      },
+      "answer": "```json\n{\"unit\":\"index\",\"values\":[[\"Lamb\",103.7],[\"Corn\",103.13],[\"Barley\",102.46],[\"Rye\",87.37],[\"Beef\",85.27],[\"Wheat\",83.73],[\"Coffee\",82.2],[\"Tea\",68.48],[\"Peanuts\",64.71],[\"Palm oil\",57.6],[\"Pork\",55.36],[\"Rice\",42.48],[\"Sugar\",25.56],[\"Cocoa\",18.81]]}\n```",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1206,
+      "outputTokens": 145
+    },
+    {
+      "questionRows": [
+        2,
+        3
+      ],
+      "prompt": "Transcribe all bars in top-to-bottom order, using country names as labels. Return JSON only: {\"unit\":\"percent\" or \"index\",\"values\":[[label, numeric value], ...]}. Give the displayed values without calculating differences.",
+      "verifiedFromImage": {
+        "unit": "percent",
+        "values": [
+          [
+            "Mauritania",
+            0.48
+          ],
+          [
+            "Fiji",
+            0.38
+          ],
+          [
+            "Madagascar",
+            0.21
+          ]
+        ]
+      },
+      "answer": "```json\n{\"unit\":\"percent\",\"values\":[[\"Mauritania\",0.48],[\"Fiji\",0.38],[\"Madagascar\",0.21]]}\n```",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1205,
+      "outputTokens": 40
+    },
+    {
+      "questionRows": [
+        4,
+        5
+      ],
+      "prompt": "Transcribe both segments for each year. Use the labels 2016 limit, 2016 active, 2015 limit, 2015 active in that order. Return JSON only: {\"unit\":\"percent\" or \"index\",\"values\":[[label, numeric value], ...]}. Give the displayed values without calculating differences.",
+      "verifiedFromImage": {
+        "unit": "percent",
+        "values": [
+          [
+            "2016 limit",
+            62
+          ],
+          [
+            "2016 active",
+            29
+          ],
+          [
+            "2015 limit",
+            68
+          ],
+          [
+            "2015 active",
+            23
+          ]
+        ]
+      },
+      "answer": "```json\n{\"unit\":\"percent\",\"values\":[[\"2016 limit\",62],[\"2016 active\",29],[\"2015 limit\",68],[\"2015 active\",23]]}\n```",
+      "model": "gemini-3.5-flash-lite",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1222,
+      "outputTokens": 53
+    }
   ]
 }
