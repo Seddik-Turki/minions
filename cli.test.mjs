@@ -651,7 +651,7 @@ test('installed host instructions match the skill on targeted search and the lea
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
       assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
-    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md']) {
+    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md', 'validate-batch.mjs']) {
       const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
       const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
       assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);
@@ -2655,4 +2655,24 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/inspect/'+id}})+'\n';
   const reply=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...opts,input}));
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
+});
+
+test('classification batch validator preserves IDs and rejects unmappable answers', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'minions-batch-'));
+  t.after(() => rm(cwd, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs', import.meta.url));
+  await writeFile(path.join(cwd, 'spec.json'), JSON.stringify({ids: ['Q-07', 'Q-02'], labels: [0, 1]}));
+  async function run(answer) {
+    await writeFile(path.join(cwd, 'reply.txt'), answer);
+    return spawnSync(process.execPath, [script, 'spec.json', 'reply.txt'], {cwd, encoding: 'utf8'});
+  }
+  const valid = await run('```json\r\n[["Q-02",1],["Q-07",0]]\r\n```');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.deepEqual(JSON.parse(valid.stdout), [['Q-07', 0], ['Q-02', 1]]);
+  for (const answer of ['[["1",0],["2",1]]', '[["Q-07",0],["Q-07",1]]',
+    '[["Q-07",0]]', '[["Q-07","0"],["Q-02",1]]', 'Here: [["Q-07",0],["Q-02",1]]']) {
+    const rejected = await run(answer);
+    assert.equal(rejected.status, 1, answer);
+    assert.equal(rejected.stdout, '');
+  }
 });

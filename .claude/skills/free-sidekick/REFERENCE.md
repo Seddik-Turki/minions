@@ -34,6 +34,12 @@ Claude Code may instead keep a short preview and write the full result to its ow
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
+## Validating a classification batch
+
+Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Save the worker's answer text in a separate file.
+
+Run `node validate-batch.mjs spec.json reply.txt` using the script beside this reference. It accepts plain JSON or one enclosing JSON fence, checks every source ID and label, and prints the pairs in source order. An invalid reply exits with status 1. Retry the affected batch with its explicit ID list or inspect the source locally. A passing result verifies the structure. Check label accuracy against the source separately.
+
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
