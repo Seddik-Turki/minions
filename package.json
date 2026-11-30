@@ -57,6 +57,8 @@
     "bench/survey-normalized-labels.mjs",
     "bench/replay-git-renames.py",
     "bench/survey-git-authors.py",
+    "bench/survey-surefire-retries.py",
+    "bench/receipts/surefire-retries.json",
     "bench/replay-pip-candidates.py",
     "bench/receipts/pip-candidates.json",
     "bench/receipts/pip-host-pair.json",

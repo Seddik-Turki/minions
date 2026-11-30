@@ -191,6 +191,10 @@ For dependency license inventories, look up individual identifiers locally in th
 
 For release contributor counts, pin the commit range and mailmap, verify history coverage and count author pairs locally. When delegating release-note wording, share aggregate figures and specify which roles the count includes. Commit counts, distinct identities and unique people measure different things.
 
+## CI test retries
+
+For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. Give the worker the counts and relevant exception excerpts when a failure needs interpretation. The whole build verdict needs build-level evidence.
+
 ## Release rollback reviews
 
 For rollback questions, collect revert subjects and target mentions locally. Compare commit IDs before adding counts from different searches. Give a worker the grouped evidence when release-note wording needs review. Verify the patch or deployment separately if the question concerns an actual rollback.
