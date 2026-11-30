@@ -1924,3 +1924,37 @@ test('catalog discovery checks all advertised prices across context tiers', asyn
   assert.deepEqual(result.models.map(row=>row.model), ['both','flat','legacy','tiered']);
   assert.ok(result.models.every(row=>row.access==='unverified'));
 });
+
+test('line tools and citations distinguish empty files, line terminators and blank excerpt lines',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'physical-lines-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const {delegate}=await import('./worker.mjs?fixture=physical-lines');
+  const file='physical-lines.txt';
+  const url='https://github.com/example/docs/blob/main/guide.md#L2-L2';
+  let target=file, pastEnd;
+  t.mock.method(globalThis,'fetch',async(input,opts)=>{
+    if(String(input).startsWith('https://raw.githubusercontent.com/')) return new Response('first\n\nlast\n');
+    const {messages,model}=JSON.parse(opts.body);
+    const toolResults=messages.filter(m=>m.role==='tool').map(m=>m.content);
+    const calls=[['overview',{file:target}],['read_file',{file:target}],['read_file',{file:target,line:pastEnd}]];
+    const message=toolResults.length
+      ? {role:'assistant',content:JSON.stringify({toolResults,citations:[target+':1',target+':2',target+':3']})}
+      : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const [source,count,read] of [['',0,'Empty file (0 lines)'],['last\r\n',1,'1: last'],['last\n\n',2,'1: last\n2: '],[null,1,'2: ']]) {
+    target=source===null?url:file;
+    if(source!==null) await writeFile(path.join(root,file),source);
+    const first=source===null?2:1;
+    pastEnd=first+count;
+    const inputs=source===null?{publicDocs:[url]}:{files:[file]};
+    const result=await delegate({task:'Read the passage',onlyRoute:'groq',...inputs});
+    assert.equal(result.status,'completed');
+    const [overview,page,error]=JSON.parse(result.answer).toolResults;
+    assert.equal(JSON.parse(overview).lines,count);
+    assert.equal(page,read);
+    assert.equal(error,'Tool error: Line outside supplied range');
+    assert.deepEqual((result.sourceLines??[]).map(s=>s.line),Array.from({length:count},(_,i)=>first+i));
+  }
+});
