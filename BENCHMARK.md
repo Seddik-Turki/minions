@@ -1205,3 +1205,16 @@ A worker received the conditional marker and five observed pytest job summaries.
 Removing the marker fixed B and broke A. Both suites had three red jobs, so an aggregate failure count would also have missed the regression. When a worker proposes relaxing or removing a CI rule, compare outcomes by job ID before accepting the change. The Cerebras GPT-OSS-120B worker used two requests, 495 input tokens and 1,339 output tokens. Its recommendation was scored incorrect. This single trial measured diagnosis and repair quality without a host-token baseline.
 
 Replay all ten executions with `uv run --no-project --isolated --with pytest==8.3.5 python bench/replay-pytest-matrix.py`. [Fixture and expected results](bench/replay-pytest-matrix.py)
+
+### Predict CI outcomes before recommending a marker change
+
+We asked fresh workers on the same Cerebras GPT-OSS-120B route to predict each job’s exit code after removing the marker, identify newly red and newly green jobs, and return the decision as JSON. We repeated the question after renaming and reordering the five rows. The second mapping was K=D, P=C, R=A, T=E and W=B. Workers saw only the marked results. The answer key came from executing the unmarked tests.
+
+| Input | Prompt | Global removal decision | Other scored evidence | Worker input / output tokens |
+| --- | --- | --- | --- | ---: |
+| Original | Explain and recommend (preceding trial) | Incorrect | Correctly classified all current statuses | 495 / 1,339 |
+| Original | Predict each exit code | Correct | 5/5 predicted, both changed jobs correct | 577 / 980 |
+| Renamed and reordered | Explain and recommend | Correct | Identified both affected jobs | 496 / 1,213 |
+| Renamed and reordered | Predict each exit code | Correct | 4/5 predicted, missed W turning green | 578 / 846 |
+
+The structured answer made the mistaken prediction easy to locate even though its overall decision was correct. Ask for job IDs and predicted outcomes when assessing a change, and check each prediction against an executable comparison. Each trial used two worker requests. These four answers concern the same fixture and do not establish a general prompt advantage or host-token savings.
