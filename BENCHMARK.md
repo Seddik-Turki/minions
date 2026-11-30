@@ -1252,3 +1252,11 @@ A separate check compared a customer’s old and desired zone IDs within the new
 Given six lines of evidence, the Cerebras GPT-OSS-120B worker chose the correct zone and quantified both examples. It also treated the 597 shared zone IDs as job IDs and claimed monthly samples proved identical transition histories. We scored the answer incorrect. It used two requests, 623 input tokens and 1,342 output tokens. For migration reviews, give workers the comparison keys and sampling interval. Verify claims about transitions at the relevant boundaries before changing a schedule.
 
 Reproduce with `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL`. The [script](bench/survey-tzdata.py) verifies both wheel digests and reads their zone data directly, independently of the host database.
+
+### Verify a historical offset claim against the release files
+
+Of the 597 zone IDs shared by the two pinned wheels, only `Asia/Tehran` and `Iran` had different binary files. Testing noon UTC every day from 1900 through 2024 found 51 differing offsets out of 45,656 samples for each ID. At noon UTC on November 11, 1978, the old release gave 16:00 local and the new release gave 15:30. This supplies a counterexample to the claim that recent monthly agreement implies identical histories.
+
+A fresh Cerebras GPT-OSS-120B worker saw the noon results and correctly rejected that claim. It called noon on November 11 the exact transition instant and gave November 15 as the first differing noon. Both were wrong. Checking every second from the preceding noon showed the offset results first diverged in that window at **20:00 UTC on November 10**, sixteen hours before the observed noon sample. We marked the answer incorrect. Two requests used 588 input tokens and 601 output tokens.
+
+When a worker infers an event time from sampled observations, ask what the observations actually bound. Verify the boundary locally if an exact timestamp matters. The same [pinned-wheel replay](bench/survey-tzdata.py) prints the sampled differences and the second-level check.
