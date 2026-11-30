@@ -137,5 +137,6 @@
         "complete": true
       }
     }
-  ]
+  ],
+  "answer": "{\n  \"A\": [\"unknown\", null],\n  \"B\": [\"supported\", 2],\n  \"C\": [\"contradicted\", 2],\n  \"D\": [\"supported\", 3],\n  \"E\": [\"unknown\", null],\n  \"F\": [\"contradicted\", 5],\n  \"G\": [\"contradicted\", 4],\n  \"H\": [\"unknown\", null]\n}"
 }
