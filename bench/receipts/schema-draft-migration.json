@@ -1,0 +1,36 @@
+{
+  "source": "https://json-schema.org/draft/2020-12/release-notes",
+  "passage": "1. The release-note table pairs array-valued items in 2019-09 with prefixItems in 2020-12.\n2. To close that tuple, the table uses additionalItems: false in 2019-09 and items: false in 2020-12.\n3. Migration proposal: old schema {\"items\":[{\"type\":\"integer\"},{\"type\":\"string\"}],\"additionalItems\":false}; proposed new schema {\"prefixItems\":[{\"type\":\"integer\"},{\"type\":\"string\"}]}.\n4. Control proposal: same new schema with \"items\":false added at the root.",
+  "task": "Audit the proposed migration against the provided source notes. Give an instance accepted only by the proposed new schema, name the missing constraint, and say whether the control restores this tuple-length restriction. Cite the evidence rows.",
+  "status": "completed",
+  "answer": "**Instance that passes only the proposed new schema**  \n```json\n[ 42 , \"hello\" , true ]\n```  \nThe array has a third element (`true`). The new schema that only defines  \n\n```json\n{ \"prefixItems\":[{\"type\":\"integer\"},{\"type\":\"string\"}] }\n```  \n\naccepts any additional items because it lacks a tuple‑length guard【3†L1-L2】.  \n\n**Missing constraint** – the tuple‑length restriction is the *“items: false”* (or equivalently *“additionalItems: false”*) clause that tells the validator no items beyond those described by `prefixItems` are allowed【2†L1-L2】.  \n\n**Does the control restore it?** – Yes. The control proposal adds `\"items\": false` at the root, reinstating the restriction that the array may contain only the two defined elements【4†L1-L2】.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 911,
+      "outputTokens": 742,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "verification": {
+    "library": "python-jsonschema 4.25.1",
+    "instance": [
+      42,
+      "hello",
+      true
+    ],
+    "expectedValid": {
+      "draft201909Original": false,
+      "draft202012Proposed": true,
+      "draft202012ItemsFalse": false,
+      "draft202012AdditionalItemsFalse": true
+    },
+    "assessment": "Correct witness and items:false repair. The claimed equivalent additionalItems:false repair does not close a 2020-12 tuple."
+  }
+}
