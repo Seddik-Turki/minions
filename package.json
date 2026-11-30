@@ -57,6 +57,8 @@
     "bench/survey-normalized-labels.mjs",
     "bench/replay-git-renames.py",
     "bench/survey-git-authors.py",
+    "bench/survey-linguist-extensions.py",
+    "bench/receipts/linguist-extension-review.json",
     "bench/survey-surefire-retries.py",
     "bench/receipts/surefire-retries.json",
     "bench/receipts/surefire-report-identity.json",
