@@ -2,7 +2,7 @@ import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
+import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
@@ -56,7 +56,7 @@ const resourceTemplates=[
     description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
-const workerName={type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name shown in receipts.'};
+const workerName={type:'string',pattern:workerNamePattern.source,description:'Optional worker name shown in receipts.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial wait in ms. Collect running jobs with wait_many. Omit to wait for completion.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback. The ID local means any connected local runtime (ollama, lmstudio, llamacpp): the work never reaches a hosted provider, and failover stays among local routes.'};

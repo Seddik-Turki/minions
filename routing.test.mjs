@@ -598,6 +598,24 @@ test('JSON validation reports an unsampled syntax error and physical JSONL recor
   const good=await validate('records.jsonl','null\n\nfalse\n');
   assert.deepEqual(good,{file:'records.jsonl',valid:true,records:2});
 });
+test('parallel worker names survive collection and invalid names never reserve a handle',async()=>{
+  let calls=0;
+  const jobs=createJobs(async({name},{delegationId})=>{
+    calls++;
+    return {status:'completed',name,delegationId,answer:'ok',attempts:[]};
+  });
+  for(const name of ['',null,42,'two words','x'.repeat(49)]) {
+    assert.throws(()=>jobs.spawn({task:'check',name,requestKey:'one'}),/Worker name/);
+  }
+  assert.deepEqual(jobs.session_usage().activeWorkers,[]);
+  const first=jobs.spawn({task:'check',name:'logs',requestKey:'one'});
+  const second=jobs.spawn({task:'check',name:'docs'});
+  assert.deepEqual([first.name,second.name],['logs','docs']);
+  const ids=[second.delegationId,first.delegationId];
+  const done=await jobs.wait_many({delegationIds:ids,compact:true});
+  assert.deepEqual(done.map(r=>[r.name,r.delegationId]),[['docs',ids[0]],['logs',ids[1]]]);
+  assert.equal(calls,2);
+});
 test('compact receipts can be expanded without repeating a delegation',async()=>{
   let runs=0;
   const jobs=createJobs(async(args,{delegationId})=>{

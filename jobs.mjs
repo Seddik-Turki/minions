@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {delegate} from './worker.mjs';
+import {delegate,workerNamePattern} from './worker.mjs';
 
 // A handle identifies a conversation within this MCP process. Each new turn
 // gets its own state so a late wait/cancel cannot affect its successor.
@@ -124,6 +124,8 @@ export function createJobs(run=delegate) {
     return job;
   }
   function initial(args) {
+    if(args.name!==undefined && (typeof args.name!=='string' || !workerNamePattern.test(args.name)))
+      throw Error('Worker name must contain 1–48 letters, digits, underscores or hyphens');
     if (args.requestKey !== undefined) {
       if (typeof args.requestKey !== 'string' || !/^[a-zA-Z0-9_-]{1,96}$/.test(args.requestKey)) {
         throw Error('requestKey must contain 1–96 letters, digits, underscores or hyphens');

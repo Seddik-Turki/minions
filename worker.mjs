@@ -1119,6 +1119,8 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
+export const workerNamePattern=/^[a-zA-Z0-9_-]{1,48}$/;
+
 export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
@@ -1133,7 +1135,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     throw Error('Supply excludeModels as an array of served model IDs');
   const excluded=new Set(excludeModels);
   if((catalogModel && excluded.has(onlyRoute)) || routes.some(r=>(r.id===prefer || r.id===onlyRoute) && excluded.has(r.model))) throw Error('Selected route uses an excluded model');
-  if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!/^[a-zA-Z0-9_-]{1,48}$/.test(name)) throw Error('Invalid delegation arguments');
+  if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!workerNamePattern.test(name)) throw Error('Invalid delegation arguments');
   if(!Array.isArray(images)||images.length>3||typeof terminalOutput!=='string'||terminalOutput.length>250000) throw Error('Invalid image list or terminal output');
   images=[...new Set([...images,...files.filter(f=>typeof f==='string' && /\.(png|jpe?g)$/i.test(f))])];
   if(images.length>3) throw Error('Maximum three images');
