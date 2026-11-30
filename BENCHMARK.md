@@ -811,3 +811,14 @@ SELECT stamp FROM latest;
 All three returned 9999, 9982, 9965, 9948 and 9931 in that order. Groq GPT-OSS 120B correctly identified both plan transitions from a seven-line excerpt. It then predicted lower runtime and cited row 6 for the timing caveat. Row 6 contained the results. Row 7 said timings were unmeasured. The parent recorded an incorrect verdict for the overall answer. One attempt used 814 input and 551 output tokens.
 
 When reviewing many plan changes, keep the SQL, complete before-and-after plan for each query, and timing observations together. Verify each worker citation and use controlled timing runs to answer latency questions. For a single short plan pair the parent can inspect the rows directly. This trial did not measure parent savings.
+
+### Checking a performance claim against timing evidence
+
+Two follow-up Groq GPT-OSS 120B delegations used synthetic timing records. Each asked for a verdict per case and the exact input line supporting it. The first batch included missing timings, a slower candidate (8 to 11 ms), and a faster one (12 to 7 ms). The second interleaved four cases, reversed the order of the two values, included an equal median, and placed performance targets beside observations. The worker returned all seven expected verdicts and all seven expected line numbers. The parent accepted both answers.
+
+| Synthetic batch | Correct verdict and line | Worker input | Worker output |
+| --- | ---: | ---: | ---: |
+| Three cases | 3/3 | 889 | 279 |
+| Four interleaved cases | 4/4 | 835 | 537 |
+
+These numbers exercise how a worker reads supplied measurements. The elapsed times in these fixtures were invented. The trials used different tasks from the open-ended plan explanation, so the difference in scores cannot establish a prompt effect. A local comparison is sufficient when the relevant values are already isolated.
