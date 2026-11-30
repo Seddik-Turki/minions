@@ -649,6 +649,15 @@ function sourceRecords(text,isExcerpt=false) {
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
+const citationSegments=new Intl.Segmenter('en',{granularity:'grapheme'});
+function citationPreview(record) {
+  const limit=300;
+  if(record.length<=limit) return {text:record};
+  // Include the code point at the cutoff without passing a potentially huge line to ICU.
+  const prefix=record.slice(0,limit+2);
+  const end=citationSegments.segment(prefix).containing(limit).index;
+  return {text:record.slice(0,end),truncated:true};
+}
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
@@ -717,7 +726,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
-    const entry={file,line,text:record.slice(0,300),...(record.length>300?{truncated:true}:{})};
+    const entry={file,line,...citationPreview(record)};
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length>=6 && size>extraSpace) continue;
     excerpts.push(entry);

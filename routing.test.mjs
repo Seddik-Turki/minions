@@ -1097,6 +1097,28 @@ test('local citation ranges include short spans once and bound broad spans',asyn
   const result=await createJobs(delegate).delegate({task:'Find cited records',files:[file],onlyRoute:'groq',compact:true});
   assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line})));
 });
+test('citation previews end at a complete grapheme and leave the original line readable',async t=>{
+  const file='unicode.log';
+  const emoji='\u{1f469}\u200d\u{1f527}';
+  const records=['a'.repeat(299)+emoji, 'b'.repeat(298)+emoji,
+    'c'.repeat(299)+'e\u0301', 'd'.repeat(295)+emoji+'x', emoji+'\u0301'.repeat(300)];
+  await writeFile(path.join(root,file),records.join('\n'));
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    let message;
+    if(messages.at(-1).role==='tool') {
+      assert.ok(messages.at(-1).content.includes(records[0]));
+      message={role:'assistant',content:'See unicode.log:1-5.'};
+    } else {
+      message={role:'assistant',tool_calls:[{id:'read',type:'function',function:{
+        name:'read_file',arguments:JSON.stringify({file,line:1,column:1})}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Review the five labels',files:[file],onlyRoute:'groq'});
+  const expected=['a'.repeat(299),'b'.repeat(298),'c'.repeat(299),'d'.repeat(295)+emoji,''];
+  assert.deepEqual(result.sourceLines,expected.map((text,i)=>({file,line:i+1,text,truncated:true})));
+});
 test('multi-log receipts keep twelve short citations, omit a thirteenth and stay bounded for large records',async t=>{
   const files=['west-12.log','east-12.log'];
   await writeFile(path.join(root,files[0]),Array.from({length:8},(_,i)=>`west ${i+1} ok`).join('\n'));
