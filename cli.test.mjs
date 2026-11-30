@@ -2676,3 +2676,24 @@ test('classification batch validator preserves IDs and rejects unmappable answer
     assert.equal(rejected.stdout, '');
   }
 });
+
+test('batch labels retain their decimal value through JSON parsing and output', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'minions-decimal-label-'));
+  t.after(() => rm(cwd, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs', import.meta.url));
+  await writeFile(path.join(cwd, 'spec.json'), '{"ids":["a"],"labels":[0,1,0.125,9007199254740992]}');
+  for (const [literal, expectedStatus] of [
+    ['9007199254740993', 1], ['1.0000000000000001', 1], ['1e-400', 1], ['1e400', 1],
+    ['1.00', 0], ['125e-3', 0], ['0.000e-500', 0], ['9007199254740992', 0]
+  ]) {
+    await writeFile(path.join(cwd, 'reply.json'), '[["a",' + literal + ']]');
+    const run = spawnSync(process.execPath, [script, 'spec.json', 'reply.json'], {cwd, encoding: 'utf8'});
+    assert.equal(run.status, expectedStatus, literal + ': ' + run.stderr);
+    if (expectedStatus === 1) assert.match(run.stderr, /loses precision/);
+    else assert.deepEqual(JSON.parse(run.stdout), [['a', Number(literal)]]);
+  }
+  await writeFile(path.join(cwd, 'spec.json'), '{"ids":["a"],"labels":[9007199254740993]}');
+  const run = spawnSync(process.execPath, [script, 'spec.json', 'reply.json'], {cwd, encoding: 'utf8'});
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /loses precision/);
+});
