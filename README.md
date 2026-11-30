@@ -107,6 +107,16 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 
 **For short lookups, direct search can cost less.** On 12 LongBench questions, Codex answered 7 correctly using direct search and 8 with explicit Side-Kicks delegation. The latter used more parent tokens. On the SWE-bench subset Claude made zero worker calls, even when prompted to delegate. [LongBench results](bench/longbench/SUMMARY.md) · [SWE-bench results](bench/SUMMARY.md)
 
+### Choosing a workflow by task
+
+| Task | What to try first | Benchmark result |
+| --- | --- | --- |
+| Diagnose a failed CI job | Read the last 20 lines and search for failure messages. Delegate if the cause is still unclear. | Together those reads recovered the whole annotated passage in 200 of 462 scorable logs. In one matched run, both hosts found the missing Rakefile. Explicit delegation used 31% more host tokens. [CI measurements](BENCHMARK.md#finding-failure-evidence-in-public-ci-logs) |
+| Answer questions about a chart | Read the source table locally. Ask a vision worker for a missing printed value or a legend mapping, then calculate locally. | On three images, a worker transcribed all 21 checked values. Local calculations answered 6/6 questions correctly. Direct worker answers scored 5/6. Host usage was unmeasured. [Chart pilot](BENCHMARK.md#reading-values-and-differences-from-chart-images) |
+| Review a summary against its source | Ask for the exact passage supporting a disputed claim and verify it against the source. | On six drafts, direct review scored 4/6 using 60,569 host tokens. Verified delegation scored 5/6 using 158,828. [Summary review](BENCHMARK.md#reviewing-summaries-against-their-source-articles) |
+| Prepare release notes from merged PRs | Use existing labels. For unlabeled titles, test a local rule against the project's labeled history. | Sending 16 disputed titles to a worker improved agreement with recorded labels from 285/300 to 286/300. Host usage was unmeasured. [PR classification](BENCHMARK.md#selecting-documentation-prs-for-release-notes) |
+| Inventory dependency license declarations | Join shipped manifests to the lockfile and follow workspace links. Inspect legacy fields when a declaration is missing. | A local scan accounted for all 215 bundled dependency locations in npm 10.9.2 with zero worker calls. [Package inventory](BENCHMARK.md#published-dependency-inventory) |
+
 ## Explore the repo
 
 | If you want to… | Start here |
