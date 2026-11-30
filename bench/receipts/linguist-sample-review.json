@@ -1,0 +1,20 @@
+{
+  "task": "Classify each blind .rs excerpt A–E as Rust, XML, RenderScript, or unknown. For each, cite the row and one visible syntax clue. Return five compact lines only.",
+  "expected": [
+    "XML",
+    "Rust",
+    "RenderScript",
+    "Rust",
+    "Rust"
+  ],
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "answer": "A.rs → XML (row 1) — `<?xml version=\"1.0\"?>`\nB.rs → Rust (row 2) — `extern crate foo;`\nC.rs → RenderScript (row 3) — `#pragma rs java_package_name(...)`\nD.rs → Rust (row 4) — `use cell::Cell;`\nE.rs → Rust (row 5) — `use self::Entry::*;`",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 729,
+    "outputTokens": 422
+  }
+}
