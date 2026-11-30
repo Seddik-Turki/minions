@@ -20,6 +20,9 @@ const benchmarkUri='sidekick://benchmarks';
 const receiptPrefix=benchmarkUri+'/receipts/';
 const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\.json$/.test(file))
   .map(file=>[receiptPrefix+file.split('/').pop(),file]));
+const replayPrefix=benchmarkUri+'/replays/';
+const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1)$/.test(file))
+  .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
   const headings=[];
@@ -40,9 +43,11 @@ async function benchmarkSections() {
   return headings.map((heading,index)=>{
     const title=heading.title;
     const uri=benchmarkUri+'/topics/'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    const text=document.slice(heading.index,headings[index+1]?.index).trim()
-      .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link);
-    return {title,uri,text};
+    const markdown=document.slice(heading.index,headings[index+1]?.index).trim();
+    const text=markdown
+      .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
+      .replace(/\]\(bench\/([\w.-]+\.(?:mjs|py|ps1))\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
+    return {title,uri,text,markdown};
   });
 }
 const resources=[
@@ -86,6 +91,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
+  {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
@@ -174,7 +180,12 @@ async function respond(msg){
       if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
         let text;
         let mimeType='application/json';
-        if(uri.startsWith(receiptPrefix)) {
+        if(uri.startsWith(replayPrefix)) {
+          const file=replayFiles.get(uri);
+          if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+          mimeType='text/plain';
+          text=await readFile(new URL('./'+file,import.meta.url),'utf8');
+        } else if(uri.startsWith(receiptPrefix)) {
           const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|value\/([^/]+))$/);
           const file=receiptFiles.get(projection ? receiptPrefix+projection[1] : uri);
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
@@ -216,7 +227,7 @@ async function respond(msg){
             if(!literal || literal.length>512 || encoded.includes('/')) {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
             }
-            const matches=sections.filter(section=>section.text.toLowerCase().includes(literal));
+            const matches=sections.filter(section=>section.markdown.toLowerCase().includes(literal) || section.text.toLowerCase().includes(literal));
             text=JSON.stringify(matches.map(({uri,title})=>({uri,title})));
           }
           else if(uri.startsWith(benchmarkUri+'/search/')) {

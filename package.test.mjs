@@ -95,6 +95,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
     const consumer=findTopics('P-MAP').find(topic=>topic.title==='Consumer check for a missing TypeScript declaration');
     assert.ok(consumer);
+    const replayUri='sidekick://benchmarks/replays/replay-p-map-consumer.py';
+    assert.ok(readBenchmark(consumer.uri).result.contents[0].text.includes(']('+replayUri+')'));
+    assert.ok(findTopics(replayUri).some(topic=>topic.uri===consumer.uri));
+    assert.ok(findTopics('bench/replay-p-map-consumer.py').some(topic=>topic.uri===consumer.uri));
+    const replay=await readFile(path.join(installed,'bench','replay-p-map-consumer.py'),'utf8');
+    assert.deepEqual(readBenchmark(replayUri).result.contents,[{uri:replayUri,mimeType:'text/plain',text:replay}]);
+    for(const name of ['../server.mjs','%2e%2e%2fserver.mjs','missing.py']) {
+      assert.equal(readBenchmark('sidekick://benchmarks/replays/'+name).error.code,-32002);
+    }
     assert.ok(findTopics('TS7016').some(topic=>topic.uri===consumer.uri));
     assert.ok(findTopics('p-map/-/p-map-7.0.2.tgz').some(topic=>topic.uri===consumer.uri));
     assert.deepEqual(findTopics('unmatched-benchmark-phrase-00429'),[]);
