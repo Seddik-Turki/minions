@@ -903,3 +903,17 @@ Groq GPT-OSS 120B returned the exact rule line and listed owners for seven of se
 A separate pull-request fixture supplied the same base file and two proposed head-branch additions assigning packages/examples/note.md to @writers and guides/start.md to @general. Asked for the current PR owners, the same model applied both proposed changes. Under the base file, the note has an empty owner list and the guide has @editors and @design. The worker correctly identified the general owner for .github/CODEOWNERS, spelling all returned handles without their @ prefix. The parent marked this answer incorrect. The attempt used 884 input and 584 output tokens.
 
 Resolve the base revision and file location locally before sending a large changed-path list for review. Ask for each winning rule line and verify it against that revision. Use separate inputs when assessing how a proposed policy would change ownership after merge. These were synthetic lookups; no reviewers were contacted and host savings were unmeasured.
+
+## Diagnosing Node conditional package exports
+
+Run `node bench/check-node-exports.mjs` to create a temporary synthetic package and execute twelve imports and requires. Each module returns its own filename. Four fresh Node processes per subpath cover ordinary import, ordinary require, import with the development condition, and require with that condition. The replay checks loaded values and error codes. [Node conditional exports](https://nodejs.org/api/packages.html#conditional-exports)
+
+| Export | Import | Require | Development import | Development require |
+| --- | --- | --- | --- | --- |
+| Root | common.cjs | common.cjs | common.cjs | common.cjs |
+| ./mode | fallback.cjs | cjs.cjs | dev.mjs | cjs.cjs |
+| ./feature | feature.cjs | feature.cjs | ERR_PACKAGE_PATH_NOT_EXPORTED | ERR_PACKAGE_PATH_NOT_EXPORTED |
+
+On Node 24.19.0 the root's first condition, node, matches both module systems. In ./mode the development object contains only an import entry. For a development require that nested object yields no match, so resolution continues to the outer require entry. In ./feature an explicit null target blocks the export under development.
+
+Groq GPT-OSS 120B predicted 7/12 outcomes correctly from the manifest. It missed the entire root row and the nested development require. It also inserted comments in the requested JSON, preventing strict parsing. The first turn used 948 input and 2,031 output tokens. After receiving the observed outcomes the same worker correctly described the explicit null target, but claimed ./mode had no development entry while citing its nested import. Its follow-up used 1,933 input and 1,214 output tokens. Both turns received an incorrect verdict. For resolution questions, run the consuming import or require with the reported runtime and conditions. Check any proposed explanation against the ordered manifest. Parent savings were unmeasured.
