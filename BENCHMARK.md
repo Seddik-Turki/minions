@@ -1388,3 +1388,17 @@ In 74,086 commits reachable from [Git v2.46.0](https://github.com/git/git/tree/3
 For v2.45.0..v2.46.0, the strict body pattern found zero matches in 1,040 commits. Four subjects matched and four commits had flexible body mentions. **Only three commits belonged to both groups.** A count of four in each group conceals five distinct candidates. The [replay](bench/survey-git-reverts.py) groups by commit before computing the intersection. Run `python bench/survey-git-reverts.py PATH_TO_GIT_REPO` with complete commit history through v2.46.0.
 
 We withheld the intersection from the worker and gave it five lines of definitions and marginal totals. It correctly declined to infer overlap, asked for a per-commit mapping and calculated 178. It also described marker tallies as lower bounds on rollbacks. That claim requires verification of the matches: a message alone does not establish the effect of a patch or a production deployment. The OpenRouter worker used 580 input and 1,526 output tokens in two requests. Host usage was unmeasured. [Worker input, answer and usage](bench/receipts/git-revert-counts.json)
+
+### Diagnose a missing wheel for a specific target
+
+We replayed pip 26.2.2 candidate selection against all 55 published [NumPy 2.1.3 release files](https://pypi.org/pypi/numpy/2.1.3/json). Each file declared Python >=3.10. The local index preserved filenames and Python requirements for all 54 wheels and one source archive. Each row used an explicit CPython version, ABI and platform.
+
+| Target | Binary-only candidate | Source-only candidate |
+| --- | --- | --- |
+| CPython 3.12, Windows x64 | yes | yes |
+| CPython 3.12, Windows ARM64 | no | yes |
+| CPython 3.9, Windows x64 | no | no |
+
+The source archive remained eligible on ARM64 with Python 3.12. On Python 3.9 the release's interpreter requirement excluded the archive too. A free worker correctly distinguished those outcomes and cited the evidence that no installation or fallback had run. It also said there were no ARM64 wheels for any interpreter. We verified that separately against every release filename; the single CPython 3.12 query alone could only establish the absence of a compatible candidate for that target. Two OpenRouter requests used 537 input and 1,320 output tokens. No host-token baseline was measured. [Worker evidence](bench/receipts/pip-candidates.json)
+
+Save the linked release JSON and run `python bench/replay-pip-candidates.py FILE.json` with pip installed. The replay verifies the digest of the sorted filename, Python requirement and yanked-status rows and runs six offline queries. It downloads no distributions. [Replay](bench/replay-pip-candidates.py) · [Platform compatibility tags](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/)
