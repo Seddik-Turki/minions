@@ -10,7 +10,15 @@ from zipfile import ZipFile
 FAILURE = re.compile(r"\b(?:error|failed|failure|exception|fatal|panic)\b", re.I)
 
 
-def survey(path):
+SGR = re.compile(r"\x1b\[[0-9;:]*m")
+
+
+def display_line(line):
+    """Ignore terminal colors and outer horizontal padding, retaining one source line."""
+    return SGR.sub("", line).strip(" \t")
+
+
+def survey(path, display=False):
     if hashlib.md5(path.read_bytes()).hexdigest() != "aafa45079bdae44e340f4474ca5c4340":
         raise ValueError("Expected LogChunks 1.0.0 from Zenodo record 3632351")
     counts = Counter()
@@ -30,8 +38,12 @@ def survey(path):
                 if not gold:
                     counts["empty_annotation"] += 1
                     continue
-                starts = [i for i, line in enumerate(lines)
-                          if line == gold[0] and lines[i:i + len(gold)] == gold]
+                comparable = lines
+                if display:
+                    comparable = [display_line(line) for line in lines]
+                    gold = [display_line(line) for line in gold]
+                starts = [i for i, line in enumerate(comparable)
+                          if line == gold[0] and comparable[i:i + len(gold)] == gold]
                 if len(starts) != 1:
                     counts["ambiguous" if starts else "no_exact_match"] += 1
                     continue
@@ -51,5 +63,8 @@ def survey(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    for key, value in sorted(survey(parser.parse_args().archive).items()):
+    parser.add_argument("--display", action="store_true",
+                        help="compare lines ignoring SGR colors and outer spaces/tabs")
+    args = parser.parse_args()
+    for key, value in sorted(survey(args.archive, args.display).items()):
         print(f"{key}: {value}")
