@@ -49,11 +49,13 @@ for (const file of files) {
   }
 }
 const changes = [];
+const pairs = process.argv[3] === '--pairs' ? [] : undefined;
 let comparable = 0, ambiguous = 0;
 for (const [older,newer] of groups.values()) {
   if (!older.length || !newer.length) continue;
   if ([older,newer].some(rows => new Set(rows.map(row=>row.valid)).size > 1)) { ambiguous++; continue; }
   comparable++;
+  pairs?.push({older:older[0],newer:newer[0]});
   if (older[0].valid !== newer[0].valid) changes.push({older:older[0],newer:newer[0]});
 }
-console.log(JSON.stringify({revision,files:files.length,cases,comparable,ambiguous,changes},null,2));
+console.log(JSON.stringify({revision,files:files.length,cases,comparable,ambiguous,changes,pairs},null,2));
