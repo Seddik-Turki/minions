@@ -989,3 +989,20 @@ With the MCP delegate description also explaining that Minions copies sourceLine
 In the earlier receipt, the line about removal of the socket peer address did not identify the metric it belonged to. On the same 115–135 passage, the parent explicitly asked for the heading that establishes scope and all three fact lines. Groq GPT-OSS 120B cited lines 115, 119, 120 and 134. All four receipt entries exactly matched the independently downloaded source. Line 115 identifies the HTTP client duration metric, so the parent can now verify which signal the removal applies to. This one worker call reported 1,386 input and 261 output tokens.
 
 Two separate attempts to compare the span and metric passages in a single delegation ended in tool-call failures (1,200/214 and 1,212/226 reported input/output tokens). A subsequent span-only call timed out before returning a receipt. Consequently the successful metric result establishes single-passage scope verification only. The comparison produced no worker answer and no host-savings measurement.
+
+## Tracing a stack frame across two TypeScript builds
+
+Two synthetic builds produced byte-identical JavaScript and different mappings back to TypeScript. Release A contained the following calc.ts. Release B added three one-line comments above the function.
+
+```typescript
+function calculate(): never {
+  throw new Error("fixture-stop");
+}
+calculate();
+```
+
+Compile each version with TypeScript 5.9.3 using `tsc --target es2022 --module commonjs --sourceMap --removeComments --outDir out calc.ts`. Save release A's out/calc.js.map before compiling B. Run `node --enable-source-maps out/calc.js` with release B's source and emitted JS, first with its matching map and then with the saved map substituted at the same path. The thrown error is intentional. On Node 24.19.0 the matching map gave calc.ts:5:9, the throw statement. The earlier map gave calc.ts:2:9, a comment in B. The SHA-256 hashes of the JavaScript were equal.
+
+A free Groq GPT-OSS 120B worker read the two stack frames, source excerpts and hash comparison. It correctly chose line 5 and identified the three-line shift, but said the JS hash established that the map could be trusted. The replay directly contradicts that claim. The worker also cited input row 5 for the throw, which appeared on row 6 of the excerpt and line 5 of the TypeScript file. The parent recorded an incorrect verdict. One attempt used 850 input and 464 output tokens.
+
+For release triage, pair the map and source with the exact build. When giving a worker multiple coordinate systems, label the stack frame, source line and excerpt row separately and check the returned citation against the appropriate artifact. This synthetic trial measured no parent token savings.
