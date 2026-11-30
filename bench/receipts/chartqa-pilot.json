@@ -1,0 +1,86 @@
+{
+  "dataset": "HuggingFaceM4/ChartQA",
+  "config": "default",
+  "split": "test",
+  "selection": "First six rows in dataset order; one public image for each pair of questions.",
+  "batches": [
+    {
+      "imageSha256": "b986643f98b6195fa7176bb6591d256daa4dfb906ea706d4f487c123ff3486ad",
+      "rows": [
+        {
+          "id": "Q0",
+          "row": 0,
+          "question": "How many food item is shown in the bar graph?",
+          "labels": [
+            "14"
+          ]
+        },
+        {
+          "id": "Q1",
+          "row": 1,
+          "question": "What is the difference in value between Lamb and Corn?",
+          "labels": [
+            "0.57"
+          ]
+        }
+      ],
+      "answer": "```json\n[\n  [\"Q0\", \"14\"],\n  [\"Q1\", \"0.57\"]\n]\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1204,
+      "outputTokens": 30
+    },
+    {
+      "imageSha256": "c3d54c82ff54f80abec3472dccc98de941c42bbb621ec38368ad426cea1aef05",
+      "rows": [
+        {
+          "id": "Q2",
+          "row": 2,
+          "question": "How many bars are shown in the chart?",
+          "labels": [
+            "3"
+          ]
+        },
+        {
+          "id": "Q3",
+          "row": 3,
+          "question": "Is the sum value of Madagascar more then Fiji?",
+          "labels": [
+            "No"
+          ]
+        }
+      ],
+      "answer": "```json\n[\n  [\"Q2\", \"3\"],\n  [\"Q3\", \"No\"]\n]\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1201,
+      "outputTokens": 26
+    },
+    {
+      "imageSha256": "16277716dbf3a8e68963348a05de53d07f3e19c75818cc51db4829778b7dcf18",
+      "rows": [
+        {
+          "id": "Q4",
+          "row": 4,
+          "question": "What's the value of the lowest bar?",
+          "labels": [
+            "23"
+          ]
+        },
+        {
+          "id": "Q5",
+          "row": 5,
+          "question": "What is the difference between the highest and the lowest green bar??",
+          "labels": [
+            "6"
+          ]
+        }
+      ],
+      "answer": "```json\n[\n  [\"Q4\", \"23\"],\n  [\"Q5\", \"6%\"]\n]\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1198,
+      "outputTokens": 28
+    }
+  ]
+}
