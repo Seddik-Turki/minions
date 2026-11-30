@@ -876,3 +876,9 @@ node bench/check-diagnostic-placeholders.mjs en.json typescript-5.9.3.tgz runtim
 Use a local join on the full runtime key for coverage and retain the numeric code for tracing renames. This release comparison needed no worker call.
 
 Run `node bench/check-ts-localized-cli.mjs ./package` against an extracted, trusted 5.9.3 release to reproduce the runtime check. The replay creates an isolated CommonJS project and compiles it in two modes. The node16/verbatimModuleSyntax case produces 1286 and 1295. The preserve/isolatedModules case produces 1293. Each mode first records the English output. For all 13 other locales, the three affected messages exactly matched their English counterparts (39/39 comparisons), while the TS2322 control differed from English in every localized compilation (26/26). This verifies the visible fallback for these codes without evaluating translation quality across the rest of the catalog.
+
+## Usage dashboard compatibility across host and server versions
+
+Fresh Claude Code and Codex sessions used the newer usage instructions with a local server from commit 99337b2. Seven synthetic models each had one attempt. The server panel listed five model rows and reported seven attempts. Each host read the all-time summary after reading the panel and recovered the remaining two rows. Both reported 91 input tokens, 14 output tokens and one partially reported attempt. Their remaining-model subtotal was two attempts, 31 input tokens, four output tokens and one partially reported attempt. The observed tool traces contained no worker delegation.
+
+The first Claude run printed an unknown estimated dollar equivalent. The command now explicitly omits that line when the parent price is unset. A second fresh Claude run omitted it, as did the Codex run. These checks exercised one older server and an all-time report with synthetic activity.
