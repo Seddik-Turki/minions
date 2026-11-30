@@ -38,3 +38,28 @@ for (const run of host.runs) {
   if (run.run === 'connected-delegate') assert.equal(run.served[0].model, 'gemini-3.5-flash-lite');
   console.log(run.run, {correct, total: rows.length, tokens, durationMs: run.durationMs, listUsd: usage.costUSD});
 }
+
+for (const route of new Set(trial.routeChecks.map(run => run.onlyRoute))) {
+  let completed = 0, caught = 0, missed = 0, extra = 0, clean = 0;
+  for (const run of trial.routeChecks.filter(run => run.onlyRoute === route)) {
+    if (run.status !== 'completed') {
+      assert.equal(run.status, 'unavailable');
+      assert.ok(run.reasonCode);
+      continue;
+    }
+    const batch = trial.batches.find(batch => batch.source === run.source);
+    const pairs = JSON.parse(run.answer);
+    assert.deepEqual(pairs.map(([id]) => id).sort(), batch.rows.map(row => row.id).sort());
+    const predictions = new Map(pairs);
+    for (const row of batch.rows) {
+      const vote = predictions.get(row.id);
+      assert.ok(vote === 0 || vote === 1);
+      if (row.flag && vote) caught++;
+      else if (row.flag) missed++;
+      else if (vote) extra++;
+      else clean++;
+    }
+    completed++;
+  }
+  console.log(route, completed ? {completed, caught, missed, extra, clean} : {completed});
+}

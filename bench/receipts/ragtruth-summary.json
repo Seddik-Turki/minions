@@ -72,5 +72,180 @@
       "inputTokens": 1277,
       "outputTokens": 96
     }
+  ],
+  "routeChecks": [
+    {
+      "onlyRoute": "oc-deepseek",
+      "source": "15652",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "attempts": [
+        {
+          "route": "sidekick-oc-deepseek",
+          "model": "opencode/deepseek-v4.1-flash-free",
+          "error": "cooldown"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "oc-deepseek",
+      "source": "11817",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "attempts": [
+        {
+          "route": "sidekick-oc-deepseek",
+          "model": "opencode/deepseek-v4.1-flash-free",
+          "requests": 1,
+          "inputTokens": 5996,
+          "outputTokens": 48,
+          "tools": [],
+          "usageComplete": true,
+          "reason": "rate_limited",
+          "error": "rate_limited",
+          "openCodeReportedCost": 0,
+          "modelIdentitySource": "requested_route"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "oc-nemotron",
+      "source": "15652",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "attempts": [
+        {
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "requests": 1,
+          "inputTokens": 6612,
+          "outputTokens": 28,
+          "tools": [],
+          "usageComplete": true,
+          "reason": "rate_limited",
+          "error": "rate_limited",
+          "openCodeReportedCost": 0,
+          "modelIdentitySource": "requested_route"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "oc-nemotron",
+      "source": "11817",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "attempts": [
+        {
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "error": "cooldown"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "groq",
+      "source": "15652",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 3,
+          "inputTokens": 2264,
+          "outputTokens": 256,
+          "tools": [
+            "read_file",
+            "read_file",
+            "read_file"
+          ],
+          "usageComplete": false,
+          "reason": "rate_limited",
+          "error": "rate_limited"
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1054,
+          "outputTokens": 131,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": false,
+          "reason": "rate_limited",
+          "error": "rate_limited"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "groq",
+      "source": "11817",
+      "status": "unavailable",
+      "reasonCode": "routes_exhausted",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 4,
+          "inputTokens": 3423,
+          "outputTokens": 367,
+          "tools": [
+            "read_file",
+            "read_file",
+            "read_file"
+          ],
+          "usageComplete": false,
+          "reason": "request_rejected",
+          "error": "request_rejected"
+        }
+      ]
+    },
+    {
+      "onlyRoute": "nemotron",
+      "source": "15652",
+      "status": "completed",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "[[\"354\",0],[\"355\",1],[\"356\",0],[\"357\",0],[\"358\",0],[\"359\",1]]",
+      "attempts": [
+        {
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1414,
+          "outputTokens": 1508,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "onlyRoute": "nemotron",
+      "source": "11817",
+      "status": "completed",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "[[\"2118\",0],[\"2119\",0],[\"2120\",0],[\"2121\",1],[\"2122\",1],[\"2123\",0]]",
+      "attempts": [
+        {
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1376,
+          "outputTokens": 1466,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    }
   ]
 }
