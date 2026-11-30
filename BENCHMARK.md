@@ -854,3 +854,23 @@ For a replay, save the linked English source as en.json, obtain the package with
 Only the four flagged pairs went to Groq GPT-OSS 120B for interpretation. In French diagnostic 2653, the translation inserts the abstract member's name as the class expression's name as well. In Russian 7022 and Traditional Chinese 2588 and 2540, the extra occurrence refers back to the same entity. A blanket prohibition on repeated placeholders would flag all four equally.
 
 The worker identified the French role mismatch and distinguished the three repeated references. It also claimed the English and Russian messages both contained two occurrences. The English message contains one. The parent recorded an incorrect verdict for the full answer. This one completed attempt used 1,001 input and 846 output tokens. Count placeholders locally, then use workers for the language judgment and check their examples against the original strings. Parent savings and the recall of the structural filter for translation defects were unmeasured.
+
+### Checking whether the compiler can use a translation
+
+The same four placeholder differences, including their exact source and translated text, were already present in TypeScript 5.8.3. Comparing by code alone missed a separate regression in 5.9.3. A translated diagnostic can retain its numeric code while its full message key differs from the key requested by the compiler.
+
+| Release | Matched by code | Missing code/locale pairs | Present code with stale runtime key |
+| --- | ---: | ---: | ---: |
+| 5.8.3 | 27,339 | 0 | 0 |
+| 5.9.3 | 27,560 | 13 | 26 |
+
+In 5.9.3, code 1295 was absent in all 13 locales. Codes 1286 and 1293 had a stale key in each locale. A live French CLI check emitted 1286 and 1295 in English while emitting 2322 in French during the same compilation. The stored key comparison also covers 1293; the CLI fixture exercised 1286 and 1295.
+
+To replay, obtain the npm archive and English source from the same release. From an extracted, trusted official TypeScript package, export the keys and pass the JSON as the optional third argument. The checker itself reads the supplied archive as data.
+
+```sh
+node -e "const ts=require('./package/lib/typescript.js'); console.log(JSON.stringify(Object.fromEntries(Object.values(ts.Diagnostics).map(d=>[d.code,d.key]))))" > runtime-keys.json
+node bench/check-diagnostic-placeholders.mjs en.json typescript-5.9.3.tgz runtime-keys.json
+```
+
+Use a local join on the full runtime key for coverage and retain the numeric code for tracing renames. This release comparison needed no worker call.
