@@ -1189,3 +1189,19 @@ We parsed every regular Python file under a directory named `tests` in the sourc
 For example, NumPy gates a complex-number conversion marker on `IS_PYPY`. A passing CPython run alone cannot establish that the PyPy expectation is obsolete. [NumPy test at the release tag](https://github.com/numpy/numpy/blob/v2.2.3/numpy/_core/tests/test_array_coercion.py#L292)
 
 These are overlapping source-code counts. The survey excludes aliases, bare markers and expectations applied by test hooks. It records supplied arguments without evaluating them or determining how many test instances ran. Reproduce with `python bench/survey-pytest-xfail.py numpy-2.2.3.tar.gz pandas-2.2.3.tar.gz`. The [survey script](bench/survey-pytest-xfail.py) verifies both archive digests.
+
+### Test a worker’s proposed marker removal across a CI matrix
+
+A worker received the conditional marker and five observed pytest job summaries. It classified every exit status correctly and recommended removing the marker globally. We applied that exact change to the synthetic fixture and reran each job with pytest 8.3.5.
+
+| Job | Engine and test outcome | With strict legacy-only ValueError expectation | After marker removal |
+| --- | --- | --- | --- |
+| A | Legacy, ValueError | Green, expected failure | Red, ordinary failure |
+| B | Legacy, success | Red, strict unexpected pass | Green, ordinary pass |
+| C | Legacy, TypeError | Red, exception outside filter | Red |
+| D | Modern, success | Green | Green |
+| E | Modern, ValueError | Red, condition inactive | Red |
+
+Removing the marker fixed B and broke A. Both suites had three red jobs, so an aggregate failure count would also have missed the regression. When a worker proposes relaxing or removing a CI rule, compare outcomes by job ID before accepting the change. The Cerebras GPT-OSS-120B worker used two requests, 495 input tokens and 1,339 output tokens. Its recommendation was scored incorrect. This single trial measured diagnosis and repair quality without a host-token baseline.
+
+Replay all ten executions with `uv run --no-project --isolated --with pytest==8.3.5 python bench/replay-pytest-matrix.py`. [Fixture and expected results](bench/replay-pytest-matrix.py)

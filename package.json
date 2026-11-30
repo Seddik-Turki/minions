@@ -50,6 +50,7 @@
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",
+    "bench/replay-pytest-matrix.py",
     "bench/replay-p-map-consumer.py",
     "bench/survey-spdx-fixtures.py",
     "bench/vision-controls.mjs",
