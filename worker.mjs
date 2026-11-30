@@ -894,8 +894,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
   const citationHint=!input.lineStarts.size ? '' : items.size===1
-    ? ' When citing this document, use 【L27】 with the actual original line number.'
-    : ' When citing a document, append a colon and the original line number to its entire supplied URL.';
+    ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
+    : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
