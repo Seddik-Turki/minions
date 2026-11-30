@@ -14,7 +14,9 @@ Direct reads also varied by task. On the timer bug, a direct read preserved the 
 
 ## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
 
-> The build failed after the timer change. Send one sidekick to find the first error in the build log and another to trace the timer units. While they work, check the caller. Bring back the lines that explain the failure.
+> The build failed after the timer change. Search the build log locally for the error first. If the units are still unclear, have a sidekick trace the delay from the config through the helper to the scheduler and cite each conversion. While it works, check the caller. Verify the cited lines and run the timer test before changing the code.
+
+To see how a similar task was measured, ask your agent to read `sidekick://benchmarks/find/retry.cjs` and open the **Structured code edit** result. This searches the installed benchmark text locally. The [timer experiment](BENCHMARK.md#structured-code-edit) shows the proposed change and how the parent checked its effect on both the scheduler and the helper.
 
 The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
