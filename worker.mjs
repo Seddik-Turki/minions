@@ -713,6 +713,16 @@ function excerpt(line,index,width) {
   const start=Math.max(0,index-Math.floor(width/4));
   return (start?'…':'')+line.slice(start,start+width)+(start+width<line.length?'…':'');
 }
+// Receipts retain only fixed diagnostic labels. Tool errors can quote private input.
+const toolFailureLabels=new Map([
+  ['File was not supplied by the parent','file_not_supplied'],
+  ['Invalid starting line','invalid_line'],
+  ['Supply a file and a valid starting source line','invalid_line'],
+  ['Invalid starting column','invalid_column'],
+  ['Position outside line','invalid_column'],
+  ['Unknown tool or unsupported file','unsupported_tool_or_file']
+]);
+
 async function tool(name,args,items,lineStarts) {
   if (name === 'search_text' && typeof args.text === 'string' && args.text.length) {
     if(args.file!==undefined && !items.has(args.file)) throw Error('File was not supplied by the parent');
@@ -1060,7 +1070,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       }
       catch(e){
         receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
+        receipt.lastToolFailure=toolFailureLabels.get(e.message) ?? (e instanceof SyntaxError?'invalid_syntax':'other');
         result='Tool error: '+e.message;
+        if(receipt.lastToolFailure==='file_not_supplied' && items.size===1) {
+          result+=' Use this exact file argument: '+JSON.stringify(filenames[0]);
+        }
       }
       if(result.length>=1024) {
         const earlier=priorOutputs.get(result);

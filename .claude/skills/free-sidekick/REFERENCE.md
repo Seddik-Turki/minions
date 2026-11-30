@@ -6,6 +6,8 @@ Read this only when you need a detail the short skill does not cover.
 
 Read `sidekick://benchmarks/search/dataset%20card` to find benchmark titles containing those words, or `sidekick://benchmarks` to browse every topic. Open the returned topic URI for its method and limits. Follow its receipt URI to inspect the packaged evidence locally.
 
+For a failed tool call, inspect the full attempt receipt (`compact: false`). `lastToolFailure` records the latest failure category when available, including a file outside the supplied inputs or an invalid line or column. Check the final attempt outcome because a worker can correct a failed read on its next call.
+
 ## Inputs
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).

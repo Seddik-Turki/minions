@@ -953,6 +953,7 @@ test('a read-only worker can correct a bad first read but repeated misses releas
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model}=JSON.parse(opts.body);
     round++;
+    if(round===2) assert.match(JSON.parse(opts.body).messages.at(-1).content,/Use this exact file argument: "<terminal>"/);
     const file=recover && round===2?'<terminal>':'not-supplied';
     const message=round>=3 || (round===2 && answerEarly)?{role:'assistant',content:'Found the marker'}:
       {role:'assistant',tool_calls:[{id:'r'+round,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
@@ -963,6 +964,7 @@ test('a read-only worker can correct a bad first read but repeated misses releas
   assert.equal(missed.status,'unavailable');
   assert.equal(missed.attempts[0].reason,'tool_calls_failed');
   assert.equal(missed.attempts[0].failedToolCalls,2);
+  assert.equal(missed.attempts[0].lastToolFailure,'file_not_supplied');
   assert.equal(missed.reasonCode,'routes_exhausted');
   assert.equal(missed.attemptReason,'tool_calls_failed');
   assert.ok(missed.reason.includes(missed.attempts[0].error));
