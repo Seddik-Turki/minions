@@ -1039,6 +1039,19 @@ test('named citations resolve to the supplied log even when line numbers coincid
   const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
   assert.deepEqual(result.sourceLines,[{file:'compile.log',line:2,text:'record 1'},{file:'build[1].log',line:2,text:'record 0'}]);
 });
+test('single terminal receipts quote numbered source citations in answer order',async t=>{
+  const capture='exit=1\nFAILURES\ntest_zero_prefix\n[XPASS(strict)]\nsummary\nFAILED\n1 failed';
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】.'}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"XPASS"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Explain CI',terminalOutput:capture,onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[3,4,1,5].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1]})));
+});
+
 test('local citation ranges include short spans once and bound broad spans',async t=>{
   const file='range.log';
   await writeFile(path.join(root,file),Array.from({length:12},(_,i)=>'record '+(i+1)).join('\n'));

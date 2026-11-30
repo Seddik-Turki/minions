@@ -675,6 +675,18 @@ function citedSourceLines(answer,{items,lineStarts}) {
       references.push({file:files[0],line:Number(match[1] ?? match[2]),offset:match.index});
     }
   }
+  if(files.length===1 && files[0]==='<terminal>') {
+    // Some workers label the sole capture as source 1 in bracketed citations.
+    for(const match of answer.matchAll(/【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】/g)) {
+      const first=Number(match[1]);
+      const last=Number(match[2] ?? match[1]);
+      if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
+      references.push({file:'<terminal>',line:first,offset:match.index});
+      if(last-first<6) {
+        for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index});
+      }
+    }
+  }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
       // A traceback can cite a source file's line number inside a log.
