@@ -179,8 +179,10 @@ async function respond(msg){
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
           const bytes=await readFile(new URL('./'+file,import.meta.url));
           if(projection) {
-            let value=JSON.parse(bytes.toString('utf8'));
+            const source=bytes.toString('utf8');
+            let value;
             if(projection[2]==='outline') {
+              value=JSON.parse(source);
               value={bytes:bytes.length,...(Array.isArray(value) ? {length:value.length} : {keys:Object.keys(value)})};
             } else {
               let pointer;
@@ -188,9 +190,11 @@ async function respond(msg){
               if(!pointer?.startsWith('/') || /~(?![01])/.test(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
               }
+              // Preserve the receipt's original numeric precision and exponent notation.
+              value=JSON.parse(source,(_key,item,context)=>typeof item==='number' ? JSON.rawJSON(context.source) : item);
               for(const token of pointer.slice(1).split('/')) {
                 const key=token.replace(/~1/g,'/').replace(/~0/g,'~');
-                if(value===null || typeof value!=='object' || !Object.hasOwn(value,key)
+                if(value===null || typeof value!=='object' || JSON.isRawJSON(value) || !Object.hasOwn(value,key)
                   || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) {
                   return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
                 }
