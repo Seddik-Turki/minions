@@ -1176,3 +1176,16 @@ A synthetic pytest 8.3.5 suite had 512 passing round-trip cases and one test, `t
 Given the seven-line strict-run excerpt, a Cerebras GPT-OSS-120B worker correctly named the test, explained the successful assertion and failing job, and limited its conclusion to the observed run. The receipt returned the exit-status line as structured evidence. We checked the test identifier and XPASS marker directly in the capture before accepting the answer. The numbered bracket citations in that answer exposed a receipt parsing gap. A regression test now checks that source 1 in a single terminal capture resolves to the original lines, including short ranges. Two requests used 486 input tokens and 413 output tokens. The receipt supplied no dollar cost.
 
 For this recognizable marker, a local search for `XPASS(strict)` plus the test summary is sufficient for triage. The experiment tested the worker’s interpretation of the excerpt. It had no matched host-token comparison, and it tested no production parser bug.
+
+### Conditional expected failures in NumPy and pandas
+
+We parsed every regular Python file under a directory named `tests` in the source archives for [NumPy 2.2.3](https://pypi.org/project/numpy/2.2.3/#files) and [pandas 2.2.3](https://pypi.org/project/pandas/2.2.3/#files). Of 535 explicit `pytest.mark.xfail(...)` calls, 126 supplied a positional argument or a named `condition`. A worker investigating one unexpected pass should identify the affected interpreter, platform or dependency version before proposing to remove its marker.
+
+| Release | Files parsed | Marker calls | Condition argument | Explicit strict setting | Exception filter |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| NumPy 2.2.3 | 255 | 57 | 44 | 8 | 1 |
+| pandas 2.2.3 | 1,112 | 478 | 82 | 47 | 55 |
+
+For example, NumPy gates a complex-number conversion marker on `IS_PYPY`. A passing CPython run alone cannot establish that the PyPy expectation is obsolete. [NumPy test at the release tag](https://github.com/numpy/numpy/blob/v2.2.3/numpy/_core/tests/test_array_coercion.py#L292)
+
+These are overlapping source-code counts. The survey excludes aliases, bare markers and expectations applied by test hooks. It records supplied arguments without evaluating them or determining how many test instances ran. Reproduce with `python bench/survey-pytest-xfail.py numpy-2.2.3.tar.gz pandas-2.2.3.tar.gz`. The [survey script](bench/survey-pytest-xfail.py) verifies both archive digests.
