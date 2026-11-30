@@ -666,8 +666,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0].startsWith('https://')) {
-    for(const match of answer.matchAll(/【L([1-9]\d*)】/g)) {
-      references.push({file:files[0],line:Number(match[1]),offset:match.index});
+    for(const match of answer.matchAll(/【L([1-9]\d*)】|\bsee\s+line\s+([1-9]\d*)\b/gi)) {
+      references.push({file:files[0],line:Number(match[1] ?? match[2]),offset:match.index});
     }
   }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
