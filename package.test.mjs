@@ -86,6 +86,17 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,env,encoding:'utf8',timeout:20000,input:JSON.stringify({jsonrpc:'2.0',id:3,
         method:'resources/read',params:{uri:skillUri}})+'\n'});
     assert.deepEqual(JSON.parse(readSkill).result?.contents,[{uri:skillUri,mimeType:'text/markdown',text:usageSkill}]);
+    const readBenchmark=uri=>JSON.parse(execFileSync(claudeRegistration.command,claudeRegistration.args,{
+      cwd:dir,env,encoding:'utf8',timeout:20000,
+      input:JSON.stringify({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri}})+'\n'
+    }));
+    const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
+    assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
+    const [card]=JSON.parse(readBenchmark('sidekick://benchmarks/search/card%20dataset').result.contents[0].text);
+    const section=readBenchmark(card.uri).result.contents[0].text;
+    const receiptUri=section.match(/\]\((sidekick:\/\/benchmarks\/receipts\/[^)]+)\)/)[1];
+    assert.equal(JSON.parse(readBenchmark(receiptUri).result.contents[0].text).expected.B[0],'unknown');
+    assert.equal(readBenchmark('sidekick://benchmarks/receipts/../../package.json').error.code,-32002);
     const history=path.join(dir,'usage-fixture.ndjson');
     await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'fixture',turn:1,
       platform:'opencode',model:'fixture',requests:1,inputTokens:317,outputTokens:29,usageComplete:true,openCodeReportedCost:0})+'\n');

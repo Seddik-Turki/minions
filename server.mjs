@@ -15,8 +15,24 @@ setDefaultAutoSelectFamilyAttemptTimeout(validTimeout ? connectAttemptMs : Math.
 const jobs=createJobs();
 const receiptEvidence=' Verify claims against sourceLines copied by Minions from the input. Read more if needed.';
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
-const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const {version,files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const benchmarkUri='sidekick://benchmarks';
+const receiptPrefix=benchmarkUri+'/receipts/';
+const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\.json$/.test(file))
+  .map(file=>[receiptPrefix+file.split('/').pop(),file]));
+async function benchmarkSections() {
+  const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
+  const headings=[...document.matchAll(/^#{2,3} (.+)$/gm)];
+  return headings.map((heading,index)=>{
+    const title=heading[1].trim();
+    const uri=benchmarkUri+'/topics/'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    const text=document.slice(heading.index,headings[index+1]?.index).trim()
+      .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link);
+    return {title,uri,text};
+  });
+}
 const resources=[
+  {uri:benchmarkUri,name:'Index of packaged benchmark topics and evidence',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
@@ -53,6 +69,9 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
+  {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
@@ -135,6 +154,30 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
+        let text;
+        let mimeType='application/json';
+        if(receiptFiles.has(uri)) {
+          text=await readFile(new URL(receiptFiles.get(uri),import.meta.url),'utf8');
+        } else {
+          const sections=await benchmarkSections();
+          if(uri===benchmarkUri) text=JSON.stringify(sections.map(({uri,title})=>({uri,title})));
+          else if(uri.startsWith(benchmarkUri+'/search/')) {
+            let query='';
+            try {query=decodeURIComponent(uri.slice((benchmarkUri+'/search/').length));} catch {}
+            const terms=query.toLowerCase().match(/[a-z0-9]+/g);
+            if(!terms || query.length>512 || query.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}};
+            text=JSON.stringify(sections.filter(s=>terms.every(term=>s.title.toLowerCase().includes(term))).map(({uri,title})=>({uri,title})));
+          } else {
+            const topic=sections.find(s=>s.uri===uri);
+            if(!topic) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+            mimeType='text/markdown';
+            text=topic.text;
+          }
+        }
+        result={contents:[{uri,mimeType,text}]};
+        break;
+      }
       if(typeof uri==='string' && uri.startsWith(usagePanelPrefix)) {
         const since=uri.slice(usagePanelPrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};

@@ -2,6 +2,10 @@
 
 Read this only when you need a detail the short skill does not cover.
 
+## Finding measured use cases
+
+Read `sidekick://benchmarks/search/dataset%20card` to find benchmark titles containing those words, or `sidekick://benchmarks` to browse every topic. Open the returned topic URI for its method and limits. Follow its receipt URI to inspect the packaged evidence locally.
+
 ## Inputs
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
