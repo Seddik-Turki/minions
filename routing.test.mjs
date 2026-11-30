@@ -1937,7 +1937,10 @@ test('line tools and citations distinguish empty files, line terminators and bla
     if(String(input).startsWith('https://raw.githubusercontent.com/')) return new Response('first\n\nlast\n');
     const {messages,model}=JSON.parse(opts.body);
     const toolResults=messages.filter(m=>m.role==='tool').map(m=>m.content);
-    const calls=[['overview',{file:target}],['read_file',{file:target}],['read_file',{file:target,line:pastEnd}]];
+    const calls=[['overview',{file:target}],['read_file',{file:target}],['read_file',{file:target,line:pastEnd}],
+      ['search_text',{file:target,text:'missing',line:pastEnd}],
+      ['search_text',{file:target,text:'missing',line:pastEnd,reverse:true}],
+      ['search_text',{file:target,text:'missing'}]];
     const message=toolResults.length
       ? {role:'assistant',content:JSON.stringify({toolResults,citations:[target+':1',target+':2',target+':3']})}
       : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
@@ -1951,9 +1954,13 @@ test('line tools and citations distinguish empty files, line terminators and bla
     const inputs=source===null?{publicDocs:[url]}:{files:[file]};
     const result=await delegate({task:'Read the passage',onlyRoute:'groq',...inputs});
     assert.equal(result.status,'completed');
-    const [overview,page,error]=JSON.parse(result.answer).toolResults;
+    const [overview,page,error,forward,reverse,whole]=JSON.parse(result.answer).toolResults;
     assert.equal(JSON.parse(overview).lines,count);
     assert.equal(page,read);
+    assert.equal(forward,error);
+    assert.equal(reverse,error);
+    assert.equal(whole,'No matches');
+    assert.equal(result.attempts[0].failedToolCalls,3);
     assert.equal(error,'Tool error: Line outside supplied range');
     assert.deepEqual((result.sourceLines??[]).map(s=>s.line),Array.from({length:count},(_,i)=>first+i));
   }

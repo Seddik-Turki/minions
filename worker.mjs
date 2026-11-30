@@ -743,6 +743,7 @@ async function tool(name,args,items,lineStarts) {
       const first=lineStarts.get(file)??1;
       const lines=sourceRecords(content,lineStarts.has(file));
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
+      if(args.line!==undefined && start>=lines.length) throw Error('Line outside supplied range');
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
         const index=line.indexOf(args.text);
