@@ -62,6 +62,7 @@
     "bench/replay-windows-wheels.py",
     "bench/receipts/wheel-inventory-pair.json",
     "bench/replay-p-map-consumer.py",
+    "bench/survey-spdx-catalogs.py",
     "bench/survey-spdx-fixtures.py",
     "bench/vision-controls.mjs",
     "bench/vision-fixture.mjs",

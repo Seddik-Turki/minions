@@ -174,3 +174,5 @@ Safe: Minions and Node versions, platform, host, route IDs, status and reason co
 5. Report the issue URL. Do not add labels or assignees, comment on other people's issues, or file again for the same problem in this session.
 
 If the repository returns 404 the reporter lacks access, which for an invited beta means accepting the repository invitation. Guide them to do that signed in, and keep the preview text for when it works. In a non-interactive run there is nobody to consent, so print the preview and stop.
+
+For dependency license inventories, look up individual identifiers locally in the pinned license and exception catalogs. Preserve the field role and deprecation flag. Resolve custom references from the supplied inventory. A worker can explain ambiguous rows using those facts and the original declaration.
