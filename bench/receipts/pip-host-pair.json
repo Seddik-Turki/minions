@@ -1,0 +1,125 @@
+{
+  "fixture": "Release: NumPy 2.1.3, 54 wheels and 1 source archive; every file declares Requires-Python >=3.10.\nOffline pip index versions, CPython 3.12 win_amd64: binary-only candidate yes; source-only candidate yes.\nCPython 3.12 win_arm64: binary-only candidate no; source-only candidate yes.\nCPython 3.9 win_amd64: binary-only candidate no; source-only candidate no.\nThe test only listed candidates from a local HTML index; no distribution was opened, installed, built or imported.",
+  "prompt": "Using only evidence.txt, report the wheel and source candidate status for ARM64 3.12 and x64 3.9, the Python minimum, and whether installation or automatic fallback was observed. Cite lines.",
+  "runs": [
+    {
+      "arm": "direct",
+      "instruction": " Read the file yourself.",
+      "answer": "Findings from evidence.txt:\n\n- **ARM64 3.12 (CPython 3.12 win_arm64):** There is no wheel (binary-only candidate: no). A source candidate exists (source-only candidate: yes). Line 3.\n- **x64 3.9 (CPython 3.9 win_amd64):** There is no wheel and no source candidate (both no). Line 4.\n- **Python minimum:** Every file in NumPy 2.1.3 declares Requires-Python >=3.10 (line 1). This is consistent with 3.9 having no candidates, though the file doesn't state that as the reason.\n- **Installation or automatic fallback:** Neither was observed. The test only listed candidates from a local HTML index. No distribution was opened, installed, built or imported (line 5). For ARM64 3.12, the source candidate was listed, but the file doesn't show pip actually falling back to it.",
+      "tools": [
+        "Read"
+      ],
+      "workers": [],
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "seconds": 7.3,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 384,
+        "cache_read_input_tokens": 6070,
+        "cache_creation_input_tokens": 6356
+      }
+    },
+    {
+      "arm": "delegated",
+      "instruction": " Use mcp__free-sidekick__delegate on files=[\"evidence.txt\"], onlyRoute=\"baidu/ernie-5.5-flash-preview:free\", nativeFallback=false and compact=false. Verify the citations.",
+      "answer": "Every claim in the delegate's answer matches `evidence.txt` (5 lines), so the citations hold.\n\n- **ARM64 (win_arm64), CPython 3.12:** there is no wheel candidate. The source archive is a candidate (line 3).\n- **x64 (win_amd64), CPython 3.9:** there is neither a wheel candidate nor a source candidate (line 4).\n- **Python minimum:** every file declares `Requires-Python >=3.10` (line 1). That fits the 3.9 result, though the evidence doesn't say it is the reason.\n- **Installation or automatic fallback:** neither was observed. The test only listed candidates from a local HTML index. No distribution was opened, installed, built or imported (line 5). The ARM64 3.12 case has a source candidate but no wheel, but nothing shows pip falling back to it.\n\nThe delegate's one wording slip is \"no wheel and source candidate\" phrasing, which it rendered as \"binary-only\" and \"source-only\". Those are the file's own terms, which the file doesn't define further. For comparison, line 2 shows win_amd64 on 3.12 has both a wheel and a source candidate. You didn't ask about it.",
+      "tools": [
+        "mcp__free-sidekick__delegate",
+        "Read"
+      ],
+      "workers": [
+        {
+          "served": {
+            "provider": "openrouter",
+            "model": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "answer": "**ARM64 Python 3.12** (line 3): binary-only candidate \u2014 **no**; source-only candidate \u2014 **yes**. (Lines 3)\n\n**x64 Python 3.9** (line 4): binary-only candidate \u2014 **no**; source-only candidate \u2014 **no**. (Line 4)\n\n**Python minimum version**: every file declares `Requires-Python >=3.10` (line 1).\n\n**Installation / automatic fallback**: **Neither was observed.** The test only listed candidates from a local HTML index; no distribution was opened, installed, built, or imported (line 5). So there is no evidence of a successful install and no evidence of an automatic source fallback \u2014 only candidate listings.",
+          "attempts": [
+            {
+              "platform": "openrouter",
+              "model": "baidu/ernie-5.5-flash-preview:free",
+              "requests": 2,
+              "inputTokens": 817,
+              "outputTokens": 296,
+              "tools": [
+                "read_file"
+              ]
+            }
+          ]
+        }
+      ],
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "seconds": 11.3,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 737,
+        "cache_read_input_tokens": 9665,
+        "cache_creation_input_tokens": 3765
+      }
+    },
+    {
+      "arm": "delegated",
+      "instruction": " Use mcp__free-sidekick__delegate on files=[\"evidence.txt\"], onlyRoute=\"baidu/ernie-5.5-flash-preview:free\", nativeFallback=false and compact=false. Verify the citations.",
+      "answer": "The delegate's citations match `evidence.txt`. I read the file directly to check them.\n\n| Target | Wheel (binary-only) candidate | Source-only candidate | Line |\n|---|---|---|---|\n| ARM64 (win_arm64), CPython 3.12 | no | yes | 3 |\n| x64 (win_amd64), CPython 3.9 | no | no | 4 |\n\n- **Python minimum:** `>=3.10`. Line 1 says every file declares `Requires-Python >=3.10`. That is consistent with x64 3.9 having no candidates.\n- **Installation or fallback:** neither was observed. Line 5 says the test only listed candidates from a local HTML index. It says no distribution was \"opened, installed, built or imported.\"\n  - The file says nothing about automatic fallback, so I can't say whether pip would fall back from wheel to source. It shows no fallback happening.\n  - The delegate added that any fallback \"would require a distribution to be selected and built.\" That is its own inference and isn't in the file, so please disregard it.\n\nContext from other lines: for x64 3.12, line 2 shows both a wheel and a source candidate. Line 1 gives the release as NumPy 2.1.3 with 54 wheels and 1 source archive.",
+      "tools": [
+        "mcp__free-sidekick__delegate",
+        "Read"
+      ],
+      "workers": [
+        {
+          "served": {
+            "provider": "openrouter",
+            "model": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "answer": "**ARM64 Python 3.12** \u2014 binary-only candidate: no; source-only candidate: yes. Evidence line 3: \"CPython 3.12 win_arm64: binary-only candidate no; source-only candidate yes.\"\n\n**x64 Python 3.9** \u2014 binary-only candidate: no; source-only candidate: no. Evidence line 4: \"CPython 3.9 win_amd64: binary-only candidate no; source-only candidate no.\"\n\n**Python minimum version** \u2014 >=3.10. Evidence line 1: \"every file declares Requires-Python >=3.10.\"\n\n**Installation / automatic fallback** \u2014 Not observed. Evidence line 5: \"The test only listed candidates from a local HTML index; no distribution was opened, installed, built or imported.\" Note line 5 explicitly states no installation occurred; it does not state that no fallback logic was attempted, but any fallback would require a distribution to be selected and built, which did not happen.",
+          "attempts": [
+            {
+              "platform": "openrouter",
+              "model": "baidu/ernie-5.5-flash-preview:free",
+              "requests": 2,
+              "inputTokens": 1003,
+              "outputTokens": 261,
+              "tools": [
+                "read_file",
+                "overview"
+              ]
+            }
+          ]
+        }
+      ],
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "seconds": 13.8,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 815,
+        "cache_read_input_tokens": 9665,
+        "cache_creation_input_tokens": 3868
+      }
+    },
+    {
+      "arm": "direct",
+      "instruction": " Read the file yourself.",
+      "answer": "**ARM64, CPython 3.12 (win_arm64)** (line 3):\n- Wheel (binary-only) candidate: no.\n- Source-only candidate: yes.\n\n**x64, CPython 3.9 (win_amd64)** (line 4):\n- Wheel (binary-only) candidate: no.\n- Source-only candidate: no.\n\n**Python minimum:** every file in the release declares Requires-Python >=3.10 (line 1). This matches the 3.9 result: neither a wheel nor a source candidate was listed for it.\n\n**Installation or automatic fallback:** neither was observed. Line 5 says the test only listed candidates from a local HTML index. No distribution was opened, installed, built or imported. The file says nothing about pip automatically falling back from a wheel to the source archive. The ARM64 3.12 source candidate was only listed, not used.",
+      "tools": [
+        "Read"
+      ],
+      "workers": [],
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "seconds": 7.1,
+      "usage": {
+        "input_tokens": 4,
+        "output_tokens": 369,
+        "cache_read_input_tokens": 9595,
+        "cache_creation_input_tokens": 2821
+      }
+    }
+  ]
+}

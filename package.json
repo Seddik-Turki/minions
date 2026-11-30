@@ -59,6 +59,7 @@
     "bench/survey-git-authors.py",
     "bench/replay-pip-candidates.py",
     "bench/receipts/pip-candidates.json",
+    "bench/receipts/pip-host-pair.json",
     "bench/survey-git-reverts.py",
     "bench/receipts/git-revert-counts.json",
     "bench/receipts/git-author-counts.json",

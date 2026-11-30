@@ -1408,3 +1408,14 @@ Save the linked release JSON and run `python bench/replay-pip-candidates.py FILE
 For the Windows x64 row above, we downloaded the [CPython 3.12 wheel](https://files.pythonhosted.org/packages/a6/84/fa11dad3404b7634aaab50733581ce11e5350383311ea7a7010f464c0170/numpy-2.1.3-cp312-cp312-win_amd64.whl) and verified its published SHA-256 (`0d30c543f02e84e92c4b1f415b7c6b5326cbe45ee7882b6b77db7195fb971e3a`). On 64-bit Windows with CPython 3.12.16, pip 26.2.2 installed that artifact offline into a new temporary virtual environment. An isolated interpreter imported NumPy 2.1.3 from inside the environment and computed 32 for the dot product of [1, 2, 3] and [4, 5, 6].
 
 Run `python bench/replay-pip-candidates.py FILE.json --native-wheel PATH_TO_WHEEL` on CPython 3.12 for Windows x64. This extends the six candidate checks with one installation and one numerical smoke test. The ARM64 source build and runtime behavior on other targets remain unverified. No worker or host-model call was needed to run the checks. [Replay](bench/replay-pip-candidates.py)
+
+### Compare direct and delegated pip candidate review
+
+Four fresh Claude Sonnet 5.5 sessions received the same five candidate-summary lines and question, with Read and the same Minions MCP server available. We ran direct, delegated, delegated, direct. Both delegated sessions used the pinned OpenRouter ERNIE free worker and then read the five lines themselves. All four host answers correctly reported the wheel and source status for both targets, the Python minimum, and the absence of an observed install or fallback. Each cited the relevant lines (3, 4, 1 and 5).
+
+| Review | Host tokens across two runs | Worker tokens | Wall time per run |
+| --- | ---: | ---: | --- |
+| Direct read | 25,603 | 0 | 7.3 s, 7.1 s |
+| Explicit delegation | 28,523 | 2,377 | 11.3 s, 13.8 s |
+
+Delegation used 2,920 more host tokens (11.4%) at the same score on this fixture. Host totals sum reported input, cache reads, cache creation and output. Worker tokens are separate. These two pairs cover review of the short summary only. They do not measure processing raw installation logs or billed dollars. [Prompts, answers, tool calls and usage](bench/receipts/pip-host-pair.json)
