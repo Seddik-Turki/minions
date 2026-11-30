@@ -932,3 +932,23 @@ node --conditions=browser --input-type=commonjs -e "console.log(require.resolve(
 On Node 24.19.0 both import commands selected dist/esm/index.js and both require commands selected dist/cjs/index.js. Adding browser left node active, and the first matching branch still won. The npm tarball used here had SHA-256 ec2013a661d5d449a872f259453bd59f1e0f30b60c57048949405b71914a1dc7. [Published package manifest](https://unpkg.com/uuid@11.1.0/package.json)
 
 Groq GPT-OSS 120B received the package's export map and returned valid JSON with both ordinary targets correct. It predicted browser builds for the two custom-condition commands, scoring 2/4. The attempt used 896 input and 1,007 output tokens. This checks Node's resolver only; bundlers have their own resolution settings. Parent usage was unmeasured.
+
+## Reviewing HTTP telemetry migration proposals
+
+The pinned OpenTelemetry guide compares the v1.20.0 HTTP conventions with stable v1.23.1. The same old attribute can have different migration rules for spans and metrics. A search for its name can therefore return several plausible answers. [Migration guide used for this trial](https://github.com/open-telemetry/semantic-conventions/blob/v1.29.0/docs/non-normative/http-migration.md)
+
+A parent extracted matching rows along with their original line numbers and section headings. It supplied the client metric unit conversion separately with its original line number. A Groq GPT-OSS 120B worker judged the following proposals and cited one original line for each. The parent checked the verdict and line together against the pinned source.
+
+| Proposed change | Verdict | Guide line |
+| --- | --- | ---: |
+| Map socket peer address to network peer address on a client span | Accept | 55 |
+| Apply the same rename to the client duration metric | Reject | 134 |
+| Use a known HTTP client IP for the client address on a server span | Accept | 91 |
+| Put the entire request target, including query, into the path field | Reject | 89 |
+| Keep the client duration metric in milliseconds | Reject | 120 |
+| Retain the HTTP route on a server span | Accept | 88 |
+| Use the dual-emission option for a phased rollout | Accept | 21 |
+
+The excerpt-based call returned all seven verdicts and all seven original line numbers correctly, using 1,157 input and 781 output tokens. An earlier attempt to use the full public guide ended in rate limiting before an answer. Its two attempts recorded partial usage of 6,180/357 and 2,031/234 input/output tokens. The failed run provides no quality baseline.
+
+For similar migrations, keep the guide version, signal type and section heading attached to each candidate rule. Verify a contested recommendation against the original row. This trial tested interpretation of selected rules. It did not check instrumentation output or measure parent token savings.
