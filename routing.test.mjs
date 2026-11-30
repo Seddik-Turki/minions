@@ -887,6 +887,7 @@ test('a file-scoped search can reach matches hidden by the cross-file hit limit'
   });
   const result=await delegate({task:'Locate the final error',files:['noisy.log','target.log'],onlyRoute:'groq'});
   const [all,scoped,unknown]=JSON.parse(result.answer);
+  assert.equal(result.attempts.at(-1).partialSearches,1);
   assert.equal(all.split('\n').length,31);
   assert.match(all,/More matches exist/);
   assert.doesNotMatch(all,/target\.log/);
@@ -922,16 +923,18 @@ test('wheel inventory searches distinguish a partial page from complete narrow r
   const receipt=JSON.parse(await readFile(new URL('./bench/receipts/wheel-inventory-pair.json',import.meta.url),'utf8'));
   const capture=receipt.runs.find(run=>run.arm==='full').input;
   const rows=capture.split('\n');
+  let queries=['.whl','win_amd64.whl','.tar.gz'];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const results=messages.filter(m=>m.role==='tool');
     const message=results.length ? {role:'assistant',content:JSON.stringify(results.map(r=>r.content))}
-      : {role:'assistant',tool_calls:['.whl','win_amd64.whl','.tar.gz'].map((text,i)=>({
-        id:String(i),type:'function',function:{name:'search_text',arguments:JSON.stringify({text})}
+      : {role:'assistant',tool_calls:queries.map((text,i)=>({
+        id:String(i),type:'function',function:{name:'search_text',arguments:JSON.stringify({text,...(text==='.tar.gz'?{limit:2}:{})})}
       }))};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Find wheel inventory records',terminalOutput:capture,onlyRoute:'groq'});
+  assert.equal(result.attempts.at(-1).partialSearches,1);
   const [broad,windows,archives]=JSON.parse(result.answer);
   const wheelLines=rows.flatMap((text,i)=>text.includes('.whl')?[i+1]:[]);
   assert.equal(wheelLines.length,95);
@@ -941,6 +944,9 @@ test('wheel inventory searches distinguish a partial page from complete narrow r
   assert.equal(archives.split('\n').length,2);
   assert.match(archives,/numpy-2\.2\.3\.tar\.gz/);
   assert.match(archives,/pandas-2\.2\.3\.tar\.gz/);
+  queries=['.tar.gz','absent-archive'];
+  const narrow=await delegate({task:'Find source archives',terminalOutput:capture,onlyRoute:'groq'});
+  assert.equal(narrow.attempts.at(-1).partialSearches,0);
 });
 
 test('syntax checks honor the .js module mode and use the inspected snapshot',async t=>{

@@ -1090,7 +1090,13 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.targetedFiles??=[];
           if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
         }
-        if(result.endsWith('\n'+multiFileSearchNotice) || /\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
+        if(call.function.name==='search_text') {
+          const partial=result.endsWith('\n'+multiFileSearchNotice) || /\n\[Continue search_text at line \d+\]$/.test(result);
+          receipt.partialSearches=(receipt.partialSearches??0)+Number(partial);
+          if(partial) allowFollowUpTools=true;
+        } else if(/\n\[Continue read_file at line \d+(?:, column \d+)?\]$/.test(result)) {
+          allowFollowUpTools=true;
+        }
       }
       catch(e){
         receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
