@@ -40,7 +40,7 @@
     <g transform="translate(40 264)">
       <path d="M0 0H820" stroke="#706654" stroke-dasharray="6 5"/>
       <text y="34" font-size="24" font-weight="750">Two-file timer bug</text>
-      <text y="60" font-size="18">Only the Side-Kicks fix preserved the helper</text>
+      <text y="60" font-size="18">The native child’s fix broke the helper</text>
       <text x="0" y="92" font-size="17" font-weight="600">Native child</text>
       <rect x="116" y="77" width="269.79" height="18" rx="2" fill="#344866" stroke="#202534" stroke-width="2"/>
       <rect x="116" y="77" width="269.79" height="18" rx="2" fill="url(#ink)"/>
