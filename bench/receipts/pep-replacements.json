@@ -1,0 +1,19 @@
+{
+  "url": "https://github.com/python/peps/blob/4a98ef2d6cccc1d5c610166e5afba145f3690b0c/peps/pep-0426.rst#L8-L41",
+  "task": "Explain why a dependency catalog should not infer that metadata version 2.0 shipped from PEP 426's Replaces field. Identify the chosen successor, the format it retained, and what happened to the proposed redesign. Cite original lines. Under 90 words.",
+  "status": "completed",
+  "model": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "PEP‑426 is withdrawn (status line 8) and only *Replaces* PEP‑345 (line 16) while being *Superseded‑By* PEP‑566 (line 17). PEP‑566 retained the basic “Key:Value” core‑metadata format (lines 24‑26) and added a JSON‑compatible translation. Consequently the ground‑up redesign proposed in PEP‑426 was withdrawn (lines 23‑26) and never shipped.",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 3,
+      "inputTokens": 2342,
+      "outputTokens": 975
+    }
+  ]
+}
