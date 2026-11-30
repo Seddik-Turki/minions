@@ -40,8 +40,15 @@ def compare():
     print("matched locale/amount pairs", len(shared) * len(AMOUNTS))
     for group, rows in differences.items():
         print(group, len(rows), "locale/amount pairs;", len({row[0] for row in rows}), "distinct locales")
-        for row in rows[:4]:
-            print(json.dumps(row, ensure_ascii=True))
+    # Keep the positive and negative examples together when two locales share a change.
+    transitions = {}
+    for locale in shared:
+        if old[locale] != new[locale]:
+            key = (tuple(old[locale]), tuple(new[locale]))
+            transitions.setdefault(key, []).append(locale)
+    print("distinct before/after pairs of renderings", len(transitions))
+    for (before, after), locales in transitions.items():
+        print(json.dumps({"locales": locales, "before": before, "after": after}, ensure_ascii=True))
 
 
 if __name__ == "__main__":

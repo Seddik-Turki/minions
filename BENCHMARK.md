@@ -1306,3 +1306,9 @@ In South African English (`en_ZA`), the positive output changed its grouping com
 A Gemini Flash Lite worker read the summary and examples. It located the negative sign correctly and recognized that ignoring spaces would leave differences. It reported 28 changed comparisons against 1,042 locales, mixing two units in the denominator. We marked the answer incorrect. Two requests used 769 input and 276 output tokens. For matrix reviews, compute and label both the number of entities and the number of matched cases before asking a worker to explain the examples. No host-token comparison was run.
 
 Run `python bench/compare-babel-currency.py` with uv on PATH. It runs the two pinned Babel versions in separate environments. These counts concern the two USD inputs and the default currency display settings used in the replay.
+
+### Group locale changes without losing distinct examples
+
+The first four changed locale/amount rows in sort order covered two locale IDs. Grouping locales by both old and both new rendered strings produced five groups covering all 14 affected IDs. This exposed three changes missing from the four-row sample: five locales shortened the currency symbol from US$ to $, three reversed their decimal and grouping separators, and three switched their grouping separator from a nonbreaking space to U+2019.
+
+A fresh Gemini Flash Lite worker received the grouped rows and locally computed denominators. It reported both 28/2,084 changed comparisons and 14/1,042 affected locales, and correctly identified all five symbol-only locale IDs, both IDs that moved the negative sign and all three using U+2019 grouping. We checked its cited rows against the [replay output](bench/compare-babel-currency.py) and accepted the answer. Two requests used 1,124 input and 273 output tokens. This was one trial with a revised prompt and more evidence. It does not isolate the effect of grouping or measure host-token savings.

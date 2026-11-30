@@ -56,6 +56,8 @@ For a missing package export, compare the exact archive with the same standalone
 
 For a strict pytest XPASS, search the test ID locally. Before proposing to remove its expected-failure marker, check the condition, exception filter and strictness setting against the actual CI environment. Give a worker the marker and relevant matrix rows if their interaction needs investigation. Ask for the predicted exit code by job ID after the proposed change. Replay those jobs and compare each prediction, including jobs that were green before the change.
 
+For a snapshot migration, group identical before/after outputs locally and keep the IDs in each group. Give the worker one example per distinct change plus separate counts of entities and test cases. Preserve whitespace and Unicode escapes when the rendered difference matters.
+
 For a release digest, check which labels the project actually uses for documentation. Preserve the PR number and repository when filtering across projects. For title-only classification, compare the worker with a local keyword rule on previously labeled rows. Across 300 PRs, handing only the 16 disputed titles to Gemini improved agreement from 285 to 286 and found no additional documentation PRs.
 
 For meaning changes in sentence edits, use worker flags to prioritize editorial review. In the 96-pair PAWS trial the first pass missed ten changes; reviewing the accepted pairs again caught four of them and added six false alarms. If every missed change matters, plan verification for accepted rows too.
