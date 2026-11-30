@@ -1,0 +1,39 @@
+{
+  "task": "Review three actual HTML output changes for a text/html consumer. For each example say whether it only changes void-element serialization or changes the reader-visible document structure. Give brief concrete evidence. Do not infer quality or performance from this.",
+  "data": [
+    {
+      "id": 43,
+      "before": "<hr />\n<hr />\n<hr />\n",
+      "after": "<hr>\n<hr>\n<hr>\n"
+    },
+    {
+      "id": 148,
+      "before": "<table><tr><td>\n<pre>\n**Hello**,\n<p><em>world</em>.\n</pre></p>\n</td></tr></table>\n",
+      "after": "<p>&lt;table&gt;&lt;tr&gt;&lt;td&gt;\n&lt;pre&gt;\n<strong>Hello</strong>,</p>\n<p><em>world</em>.\n&lt;/pre&gt;\n&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</p>\n"
+    },
+    {
+      "id": 572,
+      "before": "<p><img src=\"/url\" alt=\"foo\" title=\"title\" /></p>\n",
+      "after": "<p><img src=\"/url\" alt=\"foo\" title=\"title\"></p>\n"
+    }
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "status": "completed",
+  "answer": "**Example ID 43** – *void‑element serialization only*  \n- **Before** (line 4): `<hr />` …  \n- **After** (line 5): `<hr>` …  \nThe change is just the removal of the self‑closing “/” on the `<hr>` void element. No tags are added, removed, or reordered, so the document structure that a reader would see is unchanged.  \n\n**Example ID 572** – *void‑element serialization only*  \n- **Before** (line 14): `<p><img src=\"/url\" alt=\"foo\" title=\"title\" /></p>`  \n- **After** (line 15): `<p><img src=\"/url\" alt=\"foo\" title=\"title\"></p>`  \nAgain the only difference is the slash in the `<img>` void element being dropped. The surrounding `<p>` and the image’s attributes stay the same, so the visible structure is identical.  \n\n**Example ID 148** – *reader‑visible document structure changes*  \n- **Before** (line 9): `<table><tr><td>\\n<pre>\\n**Hello**,` …  \n- **After** (line 10): `<p>&lt;table&gt;&lt;tr&gt;&lt;td&gt;\\n&lt;pre&gt;\\n<strong>Hello</strong>,</p>\\n<p><em>world</em>.\\n&lt;/pre&gt;\\n&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</p>`  \nHere the markup is radically altered: the original `<table>`, `<pre>`, and surrounding tags are escaped (`&lt;…&gt;`), the markdown `**Hello**` is turned into a `<strong>` element, and the content is re‑wrapped in `<p>` elements. This changes the element hierarchy and the text that a parser would expose, not merely the serialization of a void element.  ",
+  "usage": [
+    {
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 1003,
+      "outputTokens": 830
+    }
+  ],
+  "verifiedChangedTrees": {
+    "43": false,
+    "148": true,
+    "572": false
+  }
+}
