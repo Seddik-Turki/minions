@@ -23,8 +23,8 @@ const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\
 const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
-async function benchmarkSections() {
-  const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
+const referenceUri='sidekick://reference';
+function markdownSections(document,includeSubheadings=true) {
   const headings=[];
   let fence='';
   for(const match of document.matchAll(/^ {0,3}(?:(`{3,})|(~{3,})|#{2,3}[ \t]+)([^\r\n]*)/gm)) {
@@ -36,14 +36,21 @@ async function benchmarkSections() {
       } else if(marker[0]==='~' || !rest.includes('`')) {
         fence=marker;
       }
-    } else if(!fence && rest.trim()) {
+    } else if(!fence && rest.trim() && (includeSubheadings || /^ {0,3}##[ \t]/.test(match[0]))) {
       headings.push({title:rest.trimEnd().replace(/[ \t]+#+$/, '').trim(),index:match.index});
     }
   }
   return headings.map((heading,index)=>{
-    const title=heading.title;
-    const uri=benchmarkUri+'/topics/'+title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    const markdown=document.slice(heading.index,headings[index+1]?.index).trim();
+    return {title:heading.title,markdown:document.slice(heading.index,headings[index+1]?.index).trim()};
+  });
+}
+function topicId(title) {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+}
+async function benchmarkSections() {
+  const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
+  return markdownSections(document).map(({title,markdown})=>{
+    const uri=benchmarkUri+'/topics/'+topicId(title);
     const text=markdown
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
       .replace(/\]\(bench\/([\w.-]+\.(?:mjs|py|ps1))\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
@@ -51,6 +58,7 @@ async function benchmarkSections() {
   });
 }
 const resources=[
+  {uri:referenceUri,name:'Index of delegation reference sections',mimeType:'application/json'},
   {uri:benchmarkUri,name:'Index of packaged benchmark topics and evidence',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
@@ -88,6 +96,7 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
@@ -177,6 +186,18 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(uri===referenceUri || (typeof uri==='string' && uri.startsWith(referenceUri+'/'))) {
+        const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
+        const sections=markdownSections(document,false).map(({title,markdown})=>({title,markdown,uri:referenceUri+'/'+topicId(title)}));
+        if(uri===referenceUri) {
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(sections.map(({title,uri})=>({title,uri})))}]};
+        } else {
+          const section=sections.find(s=>s.uri===uri);
+          if(!section) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown reference section'}};
+          result={contents:[{uri,mimeType:'text/markdown',text:section.markdown}]};
+        }
+        break;
+      }
       if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
         let text;
         let mimeType='application/json';

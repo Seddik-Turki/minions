@@ -90,6 +90,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,env,encoding:'utf8',timeout:20000,
       input:JSON.stringify({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri}})+'\n'
     }));
+    const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
+    const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
+    const feedback=reference('Reporting a Minions problem');
+    assert.ok(feedback.includes('### Preview, consent, submit'));
+    assert.ok(!feedback.includes('For dependency license inventories'));
+    assert.match(reference('Release contributor counts'),/pin the commit range and mailmap/);
+    assert.equal(readBenchmark('sidekick://reference/missing').error.code,-32002);
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
