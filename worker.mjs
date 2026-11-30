@@ -632,7 +632,17 @@ function citedSourceLines(answer,{items,lineStarts}) {
       ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
       : literal+':';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
-    for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
+    for(const m of answer.matchAll(pattern)) {
+      const first=Number(m[1]);
+      references.push({file,line:first,offset:m.index});
+      if(file.startsWith('https://') || !Number.isSafeInteger(first) || first<1) continue;
+      const suffix=answer.slice(m.index+m[0].length,m.index+m[0].length+24);
+      const range=/^[-–](\d+)\b(?!:)/.exec(suffix);
+      const last=Number(range?.[1]);
+      // Broad citations keep their first line. Short ranges fit the six-entry receipt.
+      if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
+      for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
+    }
   }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {

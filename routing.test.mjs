@@ -936,6 +936,19 @@ test('named citations resolve to the supplied log even when line numbers coincid
   const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
   assert.deepEqual(result.sourceLines,[{file:'compile.log',line:2,text:'record 1'},{file:'build[1].log',line:2,text:'record 0'}]);
 });
+test('local citation ranges include short spans once and bound broad spans',async t=>{
+  const file='range.log';
+  await writeFile(path.join(root,file),Array.from({length:12},(_,i)=>'record '+(i+1)).join('\n'));
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'See range.log:2-3, range.log:3–4, range.log:6-9999999999 and range.log:8:3.'}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"record"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await createJobs(delegate).delegate({task:'Find cited records',files:[file],onlyRoute:'groq',compact:true});
+  assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line})));
+});
 test('multi-log receipts keep twelve short citations, omit a thirteenth and stay bounded for large records',async t=>{
   const files=['west-12.log','east-12.log'];
   await writeFile(path.join(root,files[0]),Array.from({length:8},(_,i)=>`west ${i+1} ok`).join('\n'));
