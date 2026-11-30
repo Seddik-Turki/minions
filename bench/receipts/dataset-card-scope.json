@@ -1,0 +1,220 @@
+{
+  "card": "1. The v1 release contains ferry timetable scans from the East and West fleets only.\n2. A parser assigned all training labels.\n3. Reviewers manually verified each validation label.\n4. The v1 team performed no manual review of test labels.\n5. All validation scans were collected after March 1.\n6. The source catalog gives no collection dates for training scans.\n7. A planned v2 will add ferry announcements.\n8. Two operators independently transcribed the West fleet scans.",
+  "questions": {
+    "A": "Did reviewers manually verify the training labels?",
+    "B": "Did reviewers manually verify every validation label?",
+    "C": "Did the v1 team manually review any test labels?",
+    "D": "Were any training scans collected before March 1?",
+    "E": "Does v1 contain ferry announcements?",
+    "F": "Did two operators independently transcribe the East fleet scans?",
+    "G": "Were all validation scans collected after March 1?",
+    "H": "Does v1 include North fleet scans?"
+  },
+  "key": {
+    "A": [
+      "unknown",
+      [
+        2
+      ]
+    ],
+    "B": [
+      "yes",
+      [
+        3
+      ]
+    ],
+    "C": [
+      "no",
+      [
+        4
+      ]
+    ],
+    "D": [
+      "unknown",
+      [
+        6
+      ]
+    ],
+    "E": [
+      "no",
+      [
+        1,
+        7
+      ]
+    ],
+    "F": [
+      "unknown",
+      [
+        8
+      ]
+    ],
+    "G": [
+      "yes",
+      [
+        5
+      ]
+    ],
+    "H": [
+      "no",
+      [
+        1
+      ]
+    ]
+  },
+  "prompt": "Read the supplied synthetic dataset card with a tool. Answer each question with yes, no or unknown and cite the decisive numbered row. Return a JSON object mapping each ID to [verdict, integer row]. ",
+  "hint": " Use no only if the card rules the claim out. A statement about another split, fleet or processing stage may leave the answer unknown.",
+  "postHocHint": " Before committing to a negative answer, check whether both yes and no could occur without changing any sentence in the card. In particular, assignment, verification, and transcription are separate events. If both are possible answer unknown.",
+  "rowScoring": "Each listed numbered row is accepted individually as a location. Correct location does not imply the verdict follows.",
+  "runs": [
+    {
+      "arm": "baseline",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": {
+        "A": [
+          "no",
+          2
+        ],
+        "B": [
+          "yes",
+          3
+        ],
+        "C": [
+          "no",
+          4
+        ],
+        "D": [
+          "unknown",
+          6
+        ],
+        "E": [
+          "no",
+          1
+        ],
+        "F": [
+          "unknown",
+          8
+        ],
+        "G": [
+          "yes",
+          5
+        ],
+        "H": [
+          "no",
+          1
+        ]
+      },
+      "requests": 2,
+      "inputTokens": 1052,
+      "outputTokens": 637,
+      "elapsedMs": 1802,
+      "tools": [
+        "read_file"
+      ],
+      "verdictMatches": 7,
+      "rowMatches": 8
+    },
+    {
+      "arm": "scope reminder",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": {
+        "A": [
+          "no",
+          2
+        ],
+        "B": [
+          "yes",
+          3
+        ],
+        "C": [
+          "no",
+          4
+        ],
+        "D": [
+          "unknown",
+          6
+        ],
+        "E": [
+          "no",
+          1
+        ],
+        "F": [
+          "unknown",
+          8
+        ],
+        "G": [
+          "yes",
+          5
+        ],
+        "H": [
+          "no",
+          1
+        ]
+      },
+      "requests": 2,
+      "inputTokens": 1108,
+      "outputTokens": 609,
+      "elapsedMs": 5077,
+      "tools": [
+        "read_file"
+      ],
+      "verdictMatches": 7,
+      "rowMatches": 8
+    },
+    {
+      "arm": "post-hoc counterexample",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": {
+        "A": [
+          "unknown",
+          2
+        ],
+        "B": [
+          "yes",
+          3
+        ],
+        "C": [
+          "no",
+          4
+        ],
+        "D": [
+          "unknown",
+          6
+        ],
+        "E": [
+          "no",
+          1
+        ],
+        "F": [
+          "unknown",
+          8
+        ],
+        "G": [
+          "yes",
+          5
+        ],
+        "H": [
+          "no",
+          1
+        ]
+      },
+      "requests": 2,
+      "inputTokens": 1131,
+      "outputTokens": 950,
+      "elapsedMs": 3231,
+      "tools": [
+        "read_file"
+      ],
+      "verdictMatches": 8,
+      "rowMatches": 8
+    }
+  ]
+}
