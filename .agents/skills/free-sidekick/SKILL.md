@@ -19,6 +19,8 @@ For Node package entry points, run `import.meta.resolve` or `require.resolve` fr
 
 For performance reviews, ask for the observed change and the line containing comparable measurements. Report missing timings as unknown. A plan change or a target speedup alone supports no claim about measured latency.
 
+When reviewing a documentation claim, check what the cited passage establishes about the named objects and process. Different file hashes establish a byte-level difference. Two scans can still depict the same object. If the passage leaves both answers possible, report unknown.
+
 After checking the evidence, record the verdict with `review_answer` when available. If review is unavailable, deliver the verified finding. For parallel work, `wait_many` waits up to 50 seconds by default. Pass only unfinished worker IDs on the next wait.
 
 If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. Details: REFERENCE.md and MODELS.md beside this file.
