@@ -1296,3 +1296,13 @@ A formatter change forced two fractional digits for every currency. We rendered 
 Given the local counts and examples, a Gemini Flash Lite worker correctly reported all affected groups and 51 changed strings. It also said the evidence established that persisted amounts were unchanged. The prompt described the *diff* as display-only, which may invite that reading. The experiment exercised a formatter with a supplied decimal and never read or wrote application storage. We marked the answer incorrect for extending its conclusion to persistence. Two worker requests used 794 input tokens and 190 output tokens. Host usage was unmeasured.
 
 Use the real formatter to enumerate visible changes, then give the worker the counts and representative examples to explain. If a release claim covers persistence or downstream calculations, verify those paths separately. Reproduce with `uv run --isolated --no-project --with Babel==2.17.0 python bench/survey-currency-display.py`. [Survey script](bench/survey-currency-display.py)
+
+### Review locale snapshots across Babel releases
+
+With the USD amounts 12,345.67 and −12,345.67 held constant, upgrading Babel 2.16.0 to 2.17.0 changed **28 of 2,084 locale/amount pairs** across 14 of the 1,042 shared locale IDs. The inventory gained 24 IDs and lost one, excluded from the matched counts. Removing Unicode space separators (Zs) and format controls (Cf) from each side left all 28 differences detectable.
+
+In South African English (`en_ZA`), the positive output changed its grouping comma to a nonbreaking space and its decimal point to a comma. In Interlingue (`ie`), the negative sign also moved from before the currency symbol to immediately before the digits. The [replay](bench/compare-babel-currency.py) prints escaped strings so the exact separators can be inspected.
+
+A Gemini Flash Lite worker read the summary and examples. It located the negative sign correctly and recognized that ignoring spaces would leave differences. It reported 28 changed comparisons against 1,042 locales, mixing two units in the denominator. We marked the answer incorrect. Two requests used 769 input and 276 output tokens. For matrix reviews, compute and label both the number of entities and the number of matched cases before asking a worker to explain the examples. No host-token comparison was run.
+
+Run `python bench/compare-babel-currency.py` with uv on PATH. It runs the two pinned Babel versions in separate environments. These counts concern the two USD inputs and the default currency display settings used in the replay.
