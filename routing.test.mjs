@@ -887,7 +887,8 @@ test('a file-scoped search can reach matches hidden by the cross-file hit limit'
   });
   const result=await delegate({task:'Locate the final error',files:['noisy.log','target.log'],onlyRoute:'groq'});
   const [all,scoped,unknown]=JSON.parse(result.answer);
-  assert.equal(all.split('\n').length,30);
+  assert.equal(all.split('\n').length,31);
+  assert.match(all,/More matches exist/);
   assert.doesNotMatch(all,/target\.log/);
   assert.equal(scoped,'target.log:2:7 final error');
   assert.match(unknown,/File was not supplied/);
@@ -899,7 +900,7 @@ test('scoped log searches continue from the first omitted match in either direct
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model,tools}=JSON.parse(opts.body);
     const results=messages.filter(m=>m.role==='tool');
-    const args={text:'error',file,reverse};
+    const args={text:'error',...(reverse?{file}:{}),reverse};
     if(results.length===1) {
       assert.ok(tools.some(t=>t.function.name==='search_text'));
       const [,line]=results[0].content.match(/\[Continue search_text at line (\d+)\]$/);
@@ -917,6 +918,31 @@ test('scoped log searches continue from the first omitted match in either direct
   const backwards=await delegate({task:'Read matches newest first',files:[file],onlyRoute:'groq'});
   assert.equal(backwards.answer,'retry-history.log:1:1 error retried');
 });
+test('wheel inventory searches distinguish a partial page from complete narrow results',async t=>{
+  const receipt=JSON.parse(await readFile(new URL('./bench/receipts/wheel-inventory-pair.json',import.meta.url),'utf8'));
+  const capture=receipt.runs.find(run=>run.arm==='full').input;
+  const rows=capture.split('\n');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    const message=results.length ? {role:'assistant',content:JSON.stringify(results.map(r=>r.content))}
+      : {role:'assistant',tool_calls:['.whl','win_amd64.whl','.tar.gz'].map((text,i)=>({
+        id:String(i),type:'function',function:{name:'search_text',arguments:JSON.stringify({text})}
+      }))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Find wheel inventory records',terminalOutput:capture,onlyRoute:'groq'});
+  const [broad,windows,archives]=JSON.parse(result.answer);
+  const wheelLines=rows.flatMap((text,i)=>text.includes('.whl')?[i+1]:[]);
+  assert.equal(wheelLines.length,95);
+  assert.equal(broad.split('\n').length,31);
+  assert.ok(broad.endsWith('[Continue search_text at line '+wheelLines[30]+']'));
+  assert.equal(windows.split('\n').length,11);
+  assert.equal(archives.split('\n').length,2);
+  assert.match(archives,/numpy-2\.2\.3\.tar\.gz/);
+  assert.match(archives,/pandas-2\.2\.3\.tar\.gz/);
+});
+
 test('syntax checks honor the .js module mode and use the inspected snapshot',async t=>{
   const file='legacy.js';
   const source='with (context) { log(value); }';

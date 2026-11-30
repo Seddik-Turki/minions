@@ -513,7 +513,7 @@ const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with nod
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Supply a one-based column to read a 1024-character window on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits start with file:line:column.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
@@ -741,17 +741,20 @@ const toolFailureLabels=new Map([
   ['Unknown tool or unsupported file','unsupported_tool_or_file']
 ]);
 
+const multiFileSearchNotice='[More matches exist. Search each file separately to see all matches.]';
+
 async function tool(name,args,items,lineStarts) {
   if (name === 'search_text' && typeof args.text === 'string' && args.text.length) {
-    if(args.file!==undefined && !items.has(args.file)) throw Error('File was not supplied by the parent');
+    const scope=args.file===undefined && items.size===1 ? items.keys().next().value : args.file;
+    if(scope!==undefined && !items.has(scope)) throw Error('File was not supplied by the parent');
     if(args.reverse!==undefined && typeof args.reverse!=='boolean') throw Error('reverse must be a boolean');
-    if(args.reverse && args.file===undefined) throw Error('Supply a file for reverse search');
-    if(args.line!==undefined && (args.file===undefined || !Number.isSafeInteger(args.line) || args.line<(lineStarts.get(args.file)??1))) throw Error('Supply a file and a valid starting source line');
+    if(args.reverse && scope===undefined) throw Error('Supply a file for reverse search');
+    if(args.line!==undefined && (scope===undefined || !Number.isSafeInteger(args.line) || args.line<(lineStarts.get(scope)??1))) throw Error('Supply a file and a valid starting source line');
     const hits=[];
     const limit=args.limit===undefined?30:args.limit;
     if(!Number.isInteger(limit) || limit<1 || limit>30) throw Error('Search limit must be an integer from 1 to 30');
     for (const [file,content] of items) {
-      if(args.file!==undefined && file!==args.file) continue;
+      if(scope!==undefined && file!==scope) continue;
       const first=lineStarts.get(file)??1;
       const lines=sourceRecords(content,lineStarts.has(file));
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
@@ -760,9 +763,9 @@ async function tool(name,args,items,lineStarts) {
         const line=lines[i];
         const index=line.indexOf(args.text);
         if(index<0) continue;
+        if(hits.length===limit && scope===undefined) return hits.join('\n')+'\n'+multiFileSearchNotice;
         if(hits.length===limit) return hits.join('\n')+'\n[Continue search_text at line '+(first+i)+']';
         hits.push(file+':'+(first+i)+':'+(index+1)+' '+excerpt(line,index,300));
-        if(hits.length===limit && args.file===undefined) return hits.join('\n');
       }
     }
     return hits.join('\n') || 'No matches';
@@ -1087,7 +1090,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.targetedFiles??=[];
           if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
         }
-        if(/\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
+        if(result.endsWith('\n'+multiFileSearchNotice) || /\n\[Continue (?:read_file|search_text) at line \d+(?:, column \d+)?\]$/.test(result)) allowFollowUpTools=true;
       }
       catch(e){
         receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
