@@ -72,7 +72,7 @@ Identify the versions actually loaded and the command that fails. For an argumen
 
 ### Diagnosing a missing Python wheel
 
-Pin the release, installer version, interpreter, ABI and platform. Query binary-only and source-only candidates separately and check the Python requirement. Give the worker the paired results if several environments need an explanation. A listed source archive still needs a build and import check before reporting success.
+Pin the release, installer version, interpreter, ABI and platform. Query binary-only and source-only candidates separately and check the Python requirement. Give the worker the paired results if several environments need an explanation. To verify a candidate wheel, check its digest and install it in a fresh environment on the target. Confirm the import came from that environment and exercise one relevant operation. A listed source archive still needs its own build and import check.
 
 ## Investigating CSV imports
 

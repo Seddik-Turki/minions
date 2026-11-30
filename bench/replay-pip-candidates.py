@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import sysconfig
+import venv
 from tempfile import TemporaryDirectory
 
 DIGEST = "93e1a7bb457620c288717a28f0e6283b0b0e31aa9f5cc1509173dcc85b8e4f29"
@@ -40,7 +42,38 @@ def survey(metadata):
                 print(f"CPython {version} {abi} {platform} | {policy} | {outcome}")
 
 
+def check_native_wheel(wheel):
+    expected_name = "numpy-2.1.3-cp312-cp312-win_amd64.whl"
+    expected_digest = "0d30c543f02e84e92c4b1f415b7c6b5326cbe45ee7882b6b77db7195fb971e3a"
+    if wheel.name != expected_name or hashlib.sha256(wheel.read_bytes()).hexdigest() != expected_digest:
+        raise ValueError("Native wheel filename or SHA-256 differs from the published artifact")
+    if (sys.implementation.name, sys.version_info[:2], sysconfig.get_platform()) != ("cpython", (3, 12), "win-amd64"):
+        raise SystemExit("The native smoke test requires CPython 3.12 for Windows x64")
+
+    with TemporaryDirectory() as directory:
+        venv.EnvBuilder(with_pip=False).create(directory)
+        python = Path(directory) / "Scripts" / "python.exe"
+        subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check",
+                        "--python", str(python), "install", "--no-index", "--no-deps",
+                        str(wheel.resolve())], check=True)
+        smoke = """
+from pathlib import Path
+import sys
+import numpy as np
+assert Path(np.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+assert np.__version__ == "2.1.3"
+result = np.dot([1, 2, 3], [4, 5, 6])
+assert result == 32
+print(f"Isolated import: NumPy {np.__version__}; dot product: {result}")
+"""
+        subprocess.run([str(python), "-I", "-c", smoke], cwd=directory, check=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("metadata", type=Path, help="JSON from https://pypi.org/pypi/numpy/2.1.3/json")
-    survey(parser.parse_args().metadata)
+    parser.add_argument("--native-wheel", type=Path, help="Verify, install and smoke-test the pinned Windows x64 wheel")
+    args = parser.parse_args()
+    survey(args.metadata)
+    if args.native_wheel:
+        check_native_wheel(args.native_wheel)
