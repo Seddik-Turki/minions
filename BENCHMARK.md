@@ -917,3 +917,18 @@ Run `node bench/check-node-exports.mjs` to create a temporary synthetic package 
 On Node 24.19.0 the root's first condition, node, matches both module systems. In ./mode the development object contains only an import entry. For a development require that nested object yields no match, so resolution continues to the outer require entry. In ./feature an explicit null target blocks the export under development.
 
 Groq GPT-OSS 120B predicted 7/12 outcomes correctly from the manifest. It missed the entire root row and the nested development require. It also inserted comments in the requested JSON, preventing strict parsing. The first turn used 948 input and 2,031 output tokens. After receiving the observed outcomes the same worker correctly described the explicit null target, but claimed ./mode had no development entry while citing its nested import. Its follow-up used 1,933 input and 1,214 output tokens. Both turns received an incorrect verdict. For resolution questions, run the consuming import or require with the reported runtime and conditions. Check any proposed explanation against the ordered manifest. Parent savings were unmeasured.
+
+### Resolving the published uuid package
+
+In uuid 11.1.0 the root export lists nested node and browser branches in that order. In a temporary consumer with this package installed, the following commands printed the selected entry points without loading package code.
+
+```sh
+node --input-type=module -e "console.log(import.meta.resolve('uuid'))"
+node --input-type=commonjs -e "console.log(require.resolve('uuid'))"
+node --conditions=browser --input-type=module -e "console.log(import.meta.resolve('uuid'))"
+node --conditions=browser --input-type=commonjs -e "console.log(require.resolve('uuid'))"
+```
+
+On Node 24.19.0 both import commands selected dist/esm/index.js and both require commands selected dist/cjs/index.js. Adding browser left node active, and the first matching branch still won. The npm tarball used here had SHA-256 ec2013a661d5d449a872f259453bd59f1e0f30b60c57048949405b71914a1dc7. [Published package manifest](https://unpkg.com/uuid@11.1.0/package.json)
+
+Groq GPT-OSS 120B received the package's export map and returned valid JSON with both ordinary targets correct. It predicted browser builds for the two custom-condition commands, scoring 2/4. The attempt used 896 input and 1,007 output tokens. This checks Node's resolver only; bundlers have their own resolution settings. Parent usage was unmeasured.
