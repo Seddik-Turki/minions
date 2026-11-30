@@ -822,3 +822,25 @@ Two follow-up Groq GPT-OSS 120B delegations used synthetic timing records. Each 
 | Four interleaved cases | 4/4 | 835 | 537 |
 
 These numbers exercise how a worker reads supplied measurements. The elapsed times in these fixtures were invented. The trials used different tasks from the open-ended plan explanation, so the difference in scores cannot establish a prompt effect. A local comparison is sufficient when the relevant values are already isolated.
+
+### Comparing mixed-unit Google Benchmark records
+
+A synthetic fixture projected the fields below from the shape of Google Benchmark aggregate records. The snapshot column identifies the baseline or candidate. The reporter emits separate real and CPU times and identifies the aggregation and unit. [Google Benchmark JSON reporter](https://github.com/google/benchmark/blob/main/src/json_reporter.cc)
+
+```text
+snapshot run_name aggregate_name real_time cpu_time time_unit
+base parse/4 median 1200 700 ns
+candidate parse/4 mean 2 1 us
+base sort/8 median 3 1 us
+candidate parse/4 median 1 0.9 us
+candidate sort/8 median 3400 700 ns
+base load/2 median 2 1 ms
+candidate load/2 mean 1.2 1 ms
+candidate load/4 median 1 1 ms
+```
+
+For each requested run, the local calculation selected the median from each snapshot, converted real time to nanoseconds, and subtracted baseline from candidate. The expected changes were −200 ns for parse/4 and +400 ns for sort/8. For load/2 the candidate median was missing. The load/4 result belongs to a different workload.
+
+Groq GPT-OSS 120B received the table above. It substituted CPU time for real time on one side of each numeric comparison and returned −300 ns and +2,400 ns. It correctly recognized the missing pair. Its response also included a fenced object and prose despite the request for JSON only. This attempt used 864 input and 611 output tokens.
+
+For a second call the parent selected just the median rows and projected each into a JSON object with snapshot, run name and median real time in nanoseconds. Given the same question, the same route returned a parseable JSON object with all three expected values, using 866 input and 228 output tokens. Both verdicts were checked locally. These were single synthetic trials with one model. For this numeric comparison alone, the parent already has everything needed to compute the result while preparing the data. Delegate interpretation only when it warrants the extra call.
