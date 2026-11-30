@@ -1,0 +1,249 @@
+{
+  "repository": "scikit-learn/scikit-learn",
+  "selection": "Closed issues API page 5, sorted by creation descending, 100 entries. Kept merged pull requests, excluded titles containing 'update lock files' case-insensitively. Snapshot IDs are fixed because page membership changes.",
+  "task": "From each merged scikit-learn PR title, predict whether it carries the Documentation label. Return a JSON array of [source ID string, label] pairs using the exact supplied IDs and integer labels 1 for Documentation or 0 otherwise. Cover every ID.",
+  "rows": [
+    {
+      "id": "34948",
+      "title": "Bump min deps for 1.10",
+      "documentation": false
+    },
+    {
+      "id": "34944",
+      "title": "DOC/CI Speed up plot_randomized_search.py example",
+      "documentation": true
+    },
+    {
+      "id": "34936",
+      "title": "CI Speed-up doc builds",
+      "documentation": false
+    },
+    {
+      "id": "34934",
+      "title": "DOC Fix examples comparing OpenML categorical labels to string literals",
+      "documentation": true
+    },
+    {
+      "id": "34933",
+      "title": "CI Turn sphinx warnings into errors on pushes to main",
+      "documentation": false
+    },
+    {
+      "id": "34931",
+      "title": "MNT Add new members to the contributor experience team",
+      "documentation": true
+    },
+    {
+      "id": "34930",
+      "title": "MNT Update SECURITY.md after 1.9.1",
+      "documentation": false
+    },
+    {
+      "id": "34929",
+      "title": "CI: Add `continue-on-error` in linting comment action",
+      "documentation": false
+    },
+    {
+      "id": "34928",
+      "title": "MNT Replace deprecated scipy.stats.mstats.mquantiles with np.quantile",
+      "documentation": false
+    },
+    {
+      "id": "34927",
+      "title": "DOC Backport news update for 1.9.1 (#34924)",
+      "documentation": true
+    },
+    {
+      "id": "34924",
+      "title": "DOC Update news for 1.9.1",
+      "documentation": true
+    },
+    {
+      "id": "34922",
+      "title": "DOC fix MaxAbsScaler fit parameter descriptions",
+      "documentation": true
+    },
+    {
+      "id": "34921",
+      "title": "DOC Forward changelog from 1.9.X",
+      "documentation": true
+    },
+    {
+      "id": "34918",
+      "title": "CI Upgrade `cython-lint` version",
+      "documentation": false
+    },
+    {
+      "id": "34917",
+      "title": "CI Use `cibuildwheel.toml` for wheel building",
+      "documentation": false
+    },
+    {
+      "id": "34916",
+      "title": "DOC Mark dev index as orphan",
+      "documentation": true
+    },
+    {
+      "id": "34915",
+      "title": "DOC Fix wikipedia principal eigenvector example references",
+      "documentation": true
+    },
+    {
+      "id": "34906",
+      "title": "DOC Tweak git shortlog command for release contributors",
+      "documentation": true
+    },
+    {
+      "id": "34905",
+      "title": "Release 1.9.1",
+      "documentation": false
+    },
+    {
+      "id": "34904",
+      "title": "TST Add common tests for callback support",
+      "documentation": false
+    },
+    {
+      "id": "34902",
+      "title": "FIX Fix OpenML dataset parsing with pandas>=3.1.0.dev0",
+      "documentation": false
+    },
+    {
+      "id": "34899",
+      "title": "DOC Clarify primal and dual formulations in Ridge solvers",
+      "documentation": true
+    },
+    {
+      "id": "34886",
+      "title": "MNT Remove unused scripts from maint_tools",
+      "documentation": false
+    },
+    {
+      "id": "34876",
+      "title": "FIX avoid non-inlined isnan() calls in tree/HGB hot loops",
+      "documentation": false
+    },
+    {
+      "id": "34872",
+      "title": "FIX Restore path compression in UnionFind.fast_find",
+      "documentation": false
+    },
+    {
+      "id": "34870",
+      "title": "FIX Callback transport don't store connections forever",
+      "documentation": false
+    },
+    {
+      "id": "34862",
+      "title": "MNT Use triage bot token in CUDA update-lock-file workflow",
+      "documentation": false
+    },
+    {
+      "id": "34861",
+      "title": "FIX OneHotEncoder warning for columns without infrequent categories",
+      "documentation": false
+    },
+    {
+      "id": "34856",
+      "title": "MNT Callback transport actually free the accept thread on closing a listener",
+      "documentation": false
+    },
+    {
+      "id": "34854",
+      "title": "MNT replace array-api-extra `nan` reduction functions",
+      "documentation": false
+    },
+    {
+      "id": "34851",
+      "title": "MNT bump array-api-extra to v0.11.2",
+      "documentation": false
+    },
+    {
+      "id": "34838",
+      "title": "DOC Document that HGBT min_samples_leaf ignores sample_weight",
+      "documentation": true
+    },
+    {
+      "id": "34837",
+      "title": "MNT Don't cache the signature of the bound callback hook",
+      "documentation": false
+    },
+    {
+      "id": "34833",
+      "title": "MAINT Change how internally trees encode categorical features to align with HGBT",
+      "documentation": false
+    },
+    {
+      "id": "34832",
+      "title": "ENH Add categorical support for the forests",
+      "documentation": false
+    },
+    {
+      "id": "34826",
+      "title": "DOC Add links to metadata routing user guide",
+      "documentation": true
+    },
+    {
+      "id": "34824",
+      "title": "TST Add array API scorer and cross_validate integration tests",
+      "documentation": false
+    }
+  ],
+  "batches": [
+    {
+      "ids": [
+        "34948",
+        "34944",
+        "34936",
+        "34934",
+        "34933",
+        "34931",
+        "34930",
+        "34929",
+        "34928",
+        "34927",
+        "34924",
+        "34922",
+        "34921",
+        "34918",
+        "34917",
+        "34916",
+        "34915",
+        "34906",
+        "34905"
+      ],
+      "answer": "```json\n[\n  [\"34948\", 0],\n  [\"34944\", 1],\n  [\"34936\", 0],\n  [\"34934\", 1],\n  [\"34933\", 0],\n  [\"34931\", 0],\n  [\"34930\", 0],\n  [\"34929\", 0],\n  [\"34928\", 0],\n  [\"34927\", 1],\n  [\"34924\", 1],\n  [\"34922\", 1],\n  [\"34921\", 1],\n  [\"34918\", 0],\n  [\"34917\", 0],\n  [\"34916\", 1],\n  [\"34915\", 1],\n  [\"34906\", 1],\n  [\"34905\", 0]\n]\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1040,
+      "outputTokens": 254
+    },
+    {
+      "ids": [
+        "34904",
+        "34902",
+        "34899",
+        "34886",
+        "34876",
+        "34872",
+        "34870",
+        "34862",
+        "34861",
+        "34856",
+        "34854",
+        "34851",
+        "34838",
+        "34837",
+        "34833",
+        "34832",
+        "34826",
+        "34824"
+      ],
+      "answer": "```json\n[\n  [\"34904\", 0],\n  [\"34902\", 0],\n  [\"34899\", 1],\n  [\"34886\", 0],\n  [\"34876\", 0],\n  [\"34872\", 0],\n  [\"34870\", 0],\n  [\"34862\", 0],\n  [\"34861\", 0],\n  [\"34856\", 0],\n  [\"34854\", 0],\n  [\"34851\", 0],\n  [\"34838\", 1],\n  [\"34837\", 0],\n  [\"34833\", 0],\n  [\"34832\", 0],\n  [\"34826\", 1],\n  [\"34824\", 0]\n]\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1038,
+      "outputTokens": 242
+    }
+  ]
+}

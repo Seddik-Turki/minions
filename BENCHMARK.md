@@ -544,3 +544,11 @@ node bench/score-paws-second-review.mjs
 ```
 
 [Initial receipts](bench/receipts/paws-meaning.json) · [Replication receipts](bench/receipts/paws-meaning-replication.json) · [Second review and retry](bench/receipts/paws-second-review.json)
+
+## Selecting documentation PRs for release notes
+
+Two samples asked whether merged PR titles predict the documentation labels applied by maintainers. In the initial 37 scikit-learn PRs, Gemini Flash Lite and a DOC-prefix rule made the same predictions, finding 12/13 documentation PRs with zero false positives. A second snapshot covered 300 merged PRs from pandas, NumPy, Matplotlib, SciPy and scikit-learn. The prefix found 35/50 labeled PRs with six false positives. A generic expression proposed by Claude Code without access to the sampled titles or labels found 46/50 with eleven false positives. The expression runs locally and is included in the replay.
+
+SciPy had the most missed prefix matches, so we sent all 64 of its titles to Gemini in four batches. The worker and the broader expression made identical predictions: both found 17/20 documentation PRs and flagged zero extra PRs. The worker used 4,132 input and 884 output tokens. Its answers passed the installed batch validator. The broader expression also introduced three false positives in the 34-PR scikit-learn snapshot, where the prefix alone matched every label. For retrospective digests, use recorded labels directly when available. For title-only triage, evaluate a local rule on the project's historical labels before allocating a worker.
+
+These snapshots measure agreement with labels at collection time. The worker comparison in the second snapshot covers only SciPy. Editor effort, parent tokens and savings were unmeasured. Run `node bench/score-pr-documentation.mjs` for the original pilot and add `--cross-project` for the 300-PR snapshot. [Pilot](bench/receipts/pr-documentation-label.json) · [Five-project snapshot and worker answers](bench/receipts/pr-documentation-cross-project.json)

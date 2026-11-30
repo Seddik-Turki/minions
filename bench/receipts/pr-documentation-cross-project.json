@@ -1,0 +1,1650 @@
+{
+  "selection": "Page 6 of 100 closed issues ordered by creation descending per project. Retained merged PRs except titles containing 'update lock files' case-insensitively. Selected SciPy by greatest absolute prefix misses.",
+  "projects": [
+    {
+      "repository": "pandas-dev/pandas",
+      "documentationLabels": [
+        "Docs"
+      ],
+      "rows": [
+        {
+          "id": "71329",
+          "title": "BUG: DataFrame.dropna subset with partial MultiIndex key (GH#17737)",
+          "documentation": false
+        },
+        {
+          "id": "71328",
+          "title": "ENH: warn when to_json/to_xml compression is ignored without a path (GH#32326)",
+          "documentation": false
+        },
+        {
+          "id": "71327",
+          "title": "TST: groupby rolling with sort=False keeps group order (GH 50296)",
+          "documentation": false
+        },
+        {
+          "id": "71326",
+          "title": "BUG: read_html and other readers fail on URLs with non-ASCII characters (GH#21499)",
+          "documentation": false
+        },
+        {
+          "id": "71325",
+          "title": "BUG: to_json writes floats near float64 max that read back as inf (GH#21454)",
+          "documentation": false
+        },
+        {
+          "id": "71324",
+          "title": "BUG: in-place ops upcast when other has labels not in self (GH#12755)",
+          "documentation": false
+        },
+        {
+          "id": "71323",
+          "title": "BUG: DataFrame.loc with a list of partial tuples on a MultiIndex (GH#16083)",
+          "documentation": false
+        },
+        {
+          "id": "71322",
+          "title": "BUG: read_json(orient=\"table\") raising for tz-naive datetime fields with offsets (GH#52595)",
+          "documentation": false
+        },
+        {
+          "id": "71321",
+          "title": "PERF: avoid per-element group labels in nullable DataFrame axis=1 red…",
+          "documentation": false
+        },
+        {
+          "id": "71310",
+          "title": "TST: make the ujson tracemalloc leak tests ignore unrelated allocations",
+          "documentation": false
+        },
+        {
+          "id": "71306",
+          "title": "BUG: clearer TypeError for invalid non-string freq in to_offset",
+          "documentation": false
+        },
+        {
+          "id": "71304",
+          "title": "TST: add test for groupby nlargest/nsmallest with as_index=False",
+          "documentation": false
+        },
+        {
+          "id": "71301",
+          "title": "CI: Refactor failing pandas stub tests notification",
+          "documentation": false
+        },
+        {
+          "id": "71300",
+          "title": "DOC: fix outdated anchors in code comments",
+          "documentation": false
+        },
+        {
+          "id": "71299",
+          "title": "TST: Speed up slow tests",
+          "documentation": false
+        },
+        {
+          "id": "71297",
+          "title": "CI: Address more zimzor alerts",
+          "documentation": false
+        },
+        {
+          "id": "71296",
+          "title": "CI: Test with Python 3.14t, misc pixi.toml cleanups",
+          "documentation": false
+        },
+        {
+          "id": "71294",
+          "title": "Backport PR #71171 on branch 3.1.x (BUG: read_xml iterparse resolving external entities on lxml < 6.1 (CVE-2026-41066))",
+          "documentation": false
+        },
+        {
+          "id": "71293",
+          "title": "TST: replace the flaky replace tracemalloc tests with a peakmem benchmark",
+          "documentation": false
+        },
+        {
+          "id": "71287",
+          "title": "BUG: DataFrame.from_dict with None in tuple keys",
+          "documentation": false
+        },
+        {
+          "id": "71285",
+          "title": "CI: Update pixi.lock",
+          "documentation": false
+        },
+        {
+          "id": "71283",
+          "title": "CI: re-add the OpenSSF Scorecard workflow (GH#48566)",
+          "documentation": false
+        },
+        {
+          "id": "71271",
+          "title": "BUG: read_html with bs4/html5lib dropping tables with identical content (#49934)",
+          "documentation": false
+        },
+        {
+          "id": "71267",
+          "title": "PERF: speed up multi-column DataFrame.explode",
+          "documentation": false
+        },
+        {
+          "id": "71266",
+          "title": "WEB/DOC: Deduplicate content between the website and the docs",
+          "documentation": true
+        },
+        {
+          "id": "71261",
+          "title": "BUG: resample on a tz-aware index with bin edges in a DST gap or fold (GH#62601)",
+          "documentation": false
+        },
+        {
+          "id": "71251",
+          "title": "DOC: point to rdata and pyreadr for R data files (GH#40287)",
+          "documentation": true
+        },
+        {
+          "id": "71250",
+          "title": "TST: read_csv C parser line counter past 2**31 lines (GH#12228)",
+          "documentation": false
+        },
+        {
+          "id": "71249",
+          "title": "TST: read_csv names the unparseable value with thousands and float dtype (GH#41117)",
+          "documentation": false
+        },
+        {
+          "id": "71248",
+          "title": "BUG: DataFrame.from_records ignoring falsy exclude/index labels (GH#18679)",
+          "documentation": false
+        },
+        {
+          "id": "71236",
+          "title": "BUG: table schema display printed a traceback for unserializable data (GH#16848)",
+          "documentation": false
+        },
+        {
+          "id": "71235",
+          "title": "BUG: loc setitem with a partial MultiIndex key sets NaN (GH#43719)",
+          "documentation": false
+        },
+        {
+          "id": "71234",
+          "title": "BUG: eval/query with Timestamp or Timedelta scalar arithmetic (GH#52559)",
+          "documentation": false
+        },
+        {
+          "id": "71233",
+          "title": "DOC: note read_csv may advance a file handle past nrows (GH#17155)",
+          "documentation": true
+        },
+        {
+          "id": "71232",
+          "title": "BUG: DataFrame.ffill/bfill with axis=1 and inplace=True not modifying…",
+          "documentation": false
+        },
+        {
+          "id": "71231",
+          "title": "BUG: time-based Rolling.cov/corr with mismatched other index (GH#62937)",
+          "documentation": false
+        },
+        {
+          "id": "71230",
+          "title": "TST: DataFrame.isin with a Series of mixed str/non-str values (GH#35565)",
+          "documentation": false
+        },
+        {
+          "id": "71229",
+          "title": "BUG: DataFrame.loc/at setitem of a list-like into a new column at a single row (GH#30649)",
+          "documentation": false
+        },
+        {
+          "id": "71228",
+          "title": "BUG: eval/query with numexpr on object or string columns (GH#27639)",
+          "documentation": false
+        },
+        {
+          "id": "71227",
+          "title": "BUG: groupby min/max/cummin/cummax return inf for all-NaN nullable float groups (GH#59106)",
+          "documentation": false
+        },
+        {
+          "id": "71226",
+          "title": "TST: set_levels with level= raises on duplicate level values (GH#16214)",
+          "documentation": false
+        },
+        {
+          "id": "71222",
+          "title": "BUG: from_dataframe with allow_copy=False always raising for Arrow PyCapsule objects (GH#71189)",
+          "documentation": false
+        },
+        {
+          "id": "71217",
+          "title": "DOC: Fix docs signature for the SemiMonthEnd and SemiMonthBegin constructors",
+          "documentation": false
+        },
+        {
+          "id": "71212",
+          "title": "DOC: Fix non-raising set_flags example and wrong-length df.add list",
+          "documentation": false
+        },
+        {
+          "id": "71193",
+          "title": "DOC: Fix docs signature for the CustomBusinessMonthEnd and CustomBusinessMonthBegin",
+          "documentation": false
+        },
+        {
+          "id": "71191",
+          "title": "CI: skip the build/test workflows for PRs that only change code-scanning workflows",
+          "documentation": false
+        },
+        {
+          "id": "71187",
+          "title": "CI: run CodeQL without a build so the c-cpp analysis stops failing",
+          "documentation": false
+        },
+        {
+          "id": "71186",
+          "title": "BUG: isin missing numpy datetimelike scalars in mixed lists",
+          "documentation": false
+        },
+        {
+          "id": "71185",
+          "title": "TST: read_fwf converters with leading blank fields (GH#10616)",
+          "documentation": false
+        },
+        {
+          "id": "71184",
+          "title": "TST: merge with index on one side and key column on the other (GH#17257)",
+          "documentation": false
+        },
+        {
+          "id": "71183",
+          "title": "TST: irregular series overlaid on a regular time-series plot (GH#29705)",
+          "documentation": false
+        },
+        {
+          "id": "71182",
+          "title": "TST: to_dict keeps object-dtype datetimes unboxed in every orient (GH#29824)",
+          "documentation": false
+        },
+        {
+          "id": "71181",
+          "title": "TST: np.isin with pandas scalar classes (GH#31080)",
+          "documentation": false
+        },
+        {
+          "id": "71180",
+          "title": "ENH: add Categorical.to_dense preserving the categories' dtype (GH#26410)",
+          "documentation": false
+        },
+        {
+          "id": "71179",
+          "title": "BUG: handle Unicode thousands and decimal markers in read_csv",
+          "documentation": false
+        },
+        {
+          "id": "71178",
+          "title": "BUG: Execute required initialization imports under lazy imports",
+          "documentation": false
+        },
+        {
+          "id": "71177",
+          "title": "TST: setitem of an object with __iter__ but no __len__ into an object cell (GH#63225)",
+          "documentation": false
+        },
+        {
+          "id": "71176",
+          "title": "DEPR: complex comparisons and clip (GH#43770)",
+          "documentation": false
+        },
+        {
+          "id": "71175",
+          "title": "DOC: add version notes for filter parameters",
+          "documentation": true
+        },
+        {
+          "id": "71174",
+          "title": "DOC: warn that read_xml/to_xml stylesheets must be trusted",
+          "documentation": true
+        },
+        {
+          "id": "71171",
+          "title": "BUG: read_xml iterparse resolving external entities on lxml < 6.1 (CVE-2026-41066)",
+          "documentation": false
+        },
+        {
+          "id": "71170",
+          "title": "Bump pypa/cibuildwheel from 4.2.1 to 4.3.0",
+          "documentation": false
+        },
+        {
+          "id": "71169",
+          "title": "Bump prefix-dev/setup-pixi from 0.10.2 to 0.11.0 in /.github/actions/setup-pixi",
+          "documentation": false
+        },
+        {
+          "id": "71168",
+          "title": "Bump prefix-dev/setup-pixi from 0.10.2 to 0.11.0",
+          "documentation": false
+        },
+        {
+          "id": "71167",
+          "title": "Bump actions/upload-artifact from 7.0.1 to 7.0.2",
+          "documentation": false
+        },
+        {
+          "id": "71166",
+          "title": "Bump actions/setup-node from 7.0.0 to 7.1.0",
+          "documentation": false
+        },
+        {
+          "id": "71165",
+          "title": "BUG: use _constructor in SeriesGroupBy._transform_general",
+          "documentation": false
+        },
+        {
+          "id": "71164",
+          "title": "Backport PR #68927 on branch 3.1.x (BUG: tm.assert_* raised TypeError for zerodim numpy arrays subclasses)",
+          "documentation": false
+        },
+        {
+          "id": "71162",
+          "title": "BUG: Tick.__ne__ with array or NA operands",
+          "documentation": false
+        }
+      ]
+    },
+    {
+      "repository": "numpy/numpy",
+      "documentationLabels": [
+        "04 - Documentation"
+      ],
+      "rows": [
+        {
+          "id": "32889",
+          "title": "BUG: make SeedSequence.spawn thread safe",
+          "documentation": false
+        },
+        {
+          "id": "32888",
+          "title": "MAINT: Update vendored-meson to match main.",
+          "documentation": false
+        },
+        {
+          "id": "32887",
+          "title": "TYP: ``strings.translate``: fix types of ``table`` and ``deletechars``",
+          "documentation": false
+        },
+        {
+          "id": "32886",
+          "title": "TYP: ``testing.run_threaded``: fix callable signature and ``prepare_args`` type",
+          "documentation": false
+        },
+        {
+          "id": "32885",
+          "title": "MAINT: Bump hypothesis from 6.168.1 to 6.168.3 in /requirements in the python-deps group",
+          "documentation": false
+        },
+        {
+          "id": "32884",
+          "title": "TYP: ``busdaycalendar`` accept ``str`` dates for ``holidays``",
+          "documentation": false
+        },
+        {
+          "id": "32883",
+          "title": "TYP: ``shares_memory``/``may_share_memory`` accept ``int | None``",
+          "documentation": false
+        },
+        {
+          "id": "32882",
+          "title": "TYP: ``NpzFile.f`` type fix",
+          "documentation": false
+        },
+        {
+          "id": "32881",
+          "title": "TYP: ``arrayprint`` accepts ``float`` for ``threshold`` and ``linewdth``",
+          "documentation": false
+        },
+        {
+          "id": "32879",
+          "title": "TYP: ``ndarray.flat`` missing setter",
+          "documentation": false
+        },
+        {
+          "id": "32878",
+          "title": "TST: Make buffer-info corruption test thread-safe",
+          "documentation": false
+        },
+        {
+          "id": "32877",
+          "title": "TYP: ``isscalar``  type narrowing fix",
+          "documentation": false
+        },
+        {
+          "id": "32876",
+          "title": "TYP: prefer ``__array_ufunc__`` over generic array-likes in binary ufuncs",
+          "documentation": false
+        },
+        {
+          "id": "32875",
+          "title": "TYP/MAINT: bump ``mypy`` to ``2.4.0``",
+          "documentation": false
+        },
+        {
+          "id": "32872",
+          "title": "TYP: prefer ``__array_ufunc__`` over generic array-likes in unary ufuncs",
+          "documentation": false
+        },
+        {
+          "id": "32871",
+          "title": "ENH: Update pythoncapi-compat and add Limited API fallbacks for `Py_SETREF`",
+          "documentation": false
+        },
+        {
+          "id": "32867",
+          "title": "BUG: `ndarray.resize` for large structured dtypes",
+          "documentation": false
+        },
+        {
+          "id": "32866",
+          "title": "DOC: remove obsolete FFT normalization version notices",
+          "documentation": true
+        },
+        {
+          "id": "32863",
+          "title": "CI: macos-14 image is being retired",
+          "documentation": false
+        },
+        {
+          "id": "32861",
+          "title": "REV: Revert changes to broadcasting of arrays",
+          "documentation": false
+        },
+        {
+          "id": "32859",
+          "title": "MAINT: Bump ruff from 0.16.8 to 0.16.9 in /requirements in the python-deps group",
+          "documentation": false
+        },
+        {
+          "id": "32858",
+          "title": "ENH: Use Limited API equivalents for a few CPython API uses",
+          "documentation": false
+        },
+        {
+          "id": "32857",
+          "title": "ENH: Add missing C standard includes for Limited API builds",
+          "documentation": false
+        },
+        {
+          "id": "32855",
+          "title": "DOC,TST: Fix code snippets in subclassing ndarray (User Guide docs) and stop xfailing it in tutorial doctests",
+          "documentation": true
+        },
+        {
+          "id": "32851",
+          "title": "BUG: check elf_aux_info() return value in CPU feature detection",
+          "documentation": false
+        },
+        {
+          "id": "32850",
+          "title": "TYP: ``poly1d`` generic type and more precise dtypes",
+          "documentation": false
+        },
+        {
+          "id": "32849",
+          "title": "TYP: replace private ``_Array*D`` aliases with the new ``numpy.typing`` ones",
+          "documentation": false
+        },
+        {
+          "id": "32848",
+          "title": "BUG: implement two-arg clongdouble constructor",
+          "documentation": false
+        },
+        {
+          "id": "32847",
+          "title": "DOC: clarify cdouble constructor docstring",
+          "documentation": true
+        },
+        {
+          "id": "32846",
+          "title": "TYP: ``polynomial`` remove incorrect shape-type aliases",
+          "documentation": false
+        },
+        {
+          "id": "32845",
+          "title": "TYP: ``polynomial.*line`` inline callable protocol as function",
+          "documentation": false
+        },
+        {
+          "id": "32844",
+          "title": "TYP: ``polynomial.*{add,sub,mul,div}`` inline callable protocols as functions",
+          "documentation": false
+        },
+        {
+          "id": "32843",
+          "title": "TYP: ``polynomial.*{fromroots,pow}`` inline callable protocols as functions",
+          "documentation": false
+        },
+        {
+          "id": "32842",
+          "title": "TYP: ``polynomial.*{mulx,2poly}`` and ``poly2*`` inline callable protocols as functions",
+          "documentation": false
+        },
+        {
+          "id": "32841",
+          "title": "MAINT: Bump the github-actions group across 1 directory with 7 updates",
+          "documentation": false
+        },
+        {
+          "id": "32840",
+          "title": "MAINT: Bump hypothesis from 6.168.0 to 6.168.1 in /requirements in the python-deps group",
+          "documentation": false
+        },
+        {
+          "id": "32839",
+          "title": "TYP: ``polynomial.*{gauss,companion,roots}`` inline callable protocols as functions",
+          "documentation": false
+        },
+        {
+          "id": "32838",
+          "title": "DOC: Document that ufuncs don't work on structured/record arrays",
+          "documentation": true
+        },
+        {
+          "id": "32837",
+          "title": "TYP: new ``numpy.typing`` shape-typed array aliases",
+          "documentation": false
+        },
+        {
+          "id": "32836",
+          "title": "TYP: ``polynomial.*val`` widen promoted complex array dtype",
+          "documentation": false
+        },
+        {
+          "id": "32835",
+          "title": "TYP/DOC: release notes for the main ``numpy`` namespace shape-typing improvements",
+          "documentation": true
+        },
+        {
+          "id": "32831",
+          "title": "MAINT: Update GitHub release procedure.",
+          "documentation": true
+        },
+        {
+          "id": "32829",
+          "title": "TYP/DOC: release note for the ``polynomial`` shape-typing and dtype improvements",
+          "documentation": true
+        },
+        {
+          "id": "32828",
+          "title": "TYP: ``polynomial.*vander{2,3}d`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32827",
+          "title": "TYP: ``polynomial.*grid{2,3}d`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32826",
+          "title": "DOC: note that cpu-baseline=none does not disable CPU dispatch",
+          "documentation": true
+        },
+        {
+          "id": "32825",
+          "title": "TYP: ``polynomial.*val{2,3,n}d`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32824",
+          "title": "DOC: note RandomState.multinomial stream change fixed in 2.5.0",
+          "documentation": true
+        },
+        {
+          "id": "32823",
+          "title": "BUG: convert broadcast_arrays inputs before handing them to nditer",
+          "documentation": false
+        },
+        {
+          "id": "32822",
+          "title": "TYP: ``polynomial.*weight`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32820",
+          "title": "TYP: ``polynomial.*int`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32818",
+          "title": "TYP: ``polynomial.*der`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32816",
+          "title": "TYP: ``polynomial.chebyshev.chebinterpolate`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32815",
+          "title": "TYP: ``polynomial.polynomial.polyvalfromroots`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32814",
+          "title": "TYP: ``polynomial.*vander`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32813",
+          "title": "REV: Revert \"DOC: fix and clarify cdouble and clongdouble constructors\"",
+          "documentation": false
+        },
+        {
+          "id": "32812",
+          "title": "ENH: add a special case for division by zero in complex reciprocal loop",
+          "documentation": false
+        },
+        {
+          "id": "32811",
+          "title": "BUG: `count_nonzero`, `lexsort` for large dtypes",
+          "documentation": false
+        },
+        {
+          "id": "32810",
+          "title": "TYP: ``polynomial.*fit`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32806",
+          "title": "TYP: ``polynomial.*val`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32804",
+          "title": "TYP: ``polynomial.polyutils.mapdomain`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32803",
+          "title": "TYP: ``polynomial.*.__call__`` shape-typing",
+          "documentation": false
+        },
+        {
+          "id": "32802",
+          "title": "BUG: avoid undefined shift in rational test dtype",
+          "documentation": false
+        },
+        {
+          "id": "32800",
+          "title": "ENH: Use vectorcall instead of the CallOneArg/CallMethod helpers",
+          "documentation": false
+        },
+        {
+          "id": "32799",
+          "title": "ENH: Replace private and legacy CPython API with public equivalents",
+          "documentation": false
+        },
+        {
+          "id": "32798",
+          "title": "DOC: clarify fromstring requires sep argument",
+          "documentation": true
+        },
+        {
+          "id": "32797",
+          "title": "BLD: vendor meson-1.12.1",
+          "documentation": false
+        },
+        {
+          "id": "32795",
+          "title": "DOC: fix and clarify cdouble and clongdouble constructors",
+          "documentation": false
+        },
+        {
+          "id": "32791",
+          "title": "BUG: Fix canonicalization/promotion of nested subarray types (#32761)",
+          "documentation": false
+        },
+        {
+          "id": "32785",
+          "title": "API: include dtype classes in code gen, C API hash",
+          "documentation": false
+        },
+        {
+          "id": "32783",
+          "title": "MAINT/TYP: fix ruff error in stubs",
+          "documentation": false
+        },
+        {
+          "id": "32782",
+          "title": "TYP: `random.RandomState.randn`: fix copy paste type test error",
+          "documentation": false
+        },
+        {
+          "id": "32781",
+          "title": "TYP: ``random.RandomState.rand[n]`` accept ``np.integer``",
+          "documentation": false
+        },
+        {
+          "id": "32780",
+          "title": "TYP: ``finfo`` accept ``dtype[complex128]``",
+          "documentation": false
+        },
+        {
+          "id": "32779",
+          "title": "TYP: ``polynomial.*.{coef,linspace}`` gradual dtypes",
+          "documentation": false
+        },
+        {
+          "id": "32778",
+          "title": "TYP: ``histogram*`` propagate ``bins`` dtype",
+          "documentation": false
+        },
+        {
+          "id": "32776",
+          "title": "TYP: ``linalg.eig[vals]`` doesn't return floating dtypes (anymore)",
+          "documentation": false
+        },
+        {
+          "id": "32774",
+          "title": "TYP: ``ndarray.{real,imag}`` pyright workaround for ``dtype[Any]``",
+          "documentation": false
+        },
+        {
+          "id": "32773",
+          "title": "TYP: fix ``np.as*array`` inference of nested list literals",
+          "documentation": false
+        },
+        {
+          "id": "32771",
+          "title": "TYP: Fix np.gradient return type when axis is passed",
+          "documentation": false
+        }
+      ]
+    },
+    {
+      "repository": "matplotlib/matplotlib",
+      "documentationLabels": [
+        "Documentation: user guide",
+        "Documentation: API",
+        "Documentation: examples"
+      ],
+      "rows": [
+        {
+          "id": "32038",
+          "title": "Fix occasional misalignment in reported mouse position (also fixes a bug with canvas height)",
+          "documentation": false
+        },
+        {
+          "id": "32037",
+          "title": "Bump the actions group with 3 updates",
+          "documentation": false
+        },
+        {
+          "id": "32036",
+          "title": "Backport PR #31894 on branch v3.11.x (check transform mesh shape in _get_transform_mesh)",
+          "documentation": false
+        },
+        {
+          "id": "32034",
+          "title": "Backport PR #31975 on branch v3.11.x (pdf/ps: Stop retaining glyph indices in font subsets)",
+          "documentation": false
+        },
+        {
+          "id": "32033",
+          "title": "Backport PR #32032 on branch v3.11.x (MNT: remove redundant imports)",
+          "documentation": false
+        },
+        {
+          "id": "32032",
+          "title": "MNT: remove redundant imports",
+          "documentation": false
+        },
+        {
+          "id": "32031",
+          "title": "Backport PR #31967 on branch v3.11.x (Fix NoNorm cursor formatting for uint8 images)",
+          "documentation": false
+        },
+        {
+          "id": "32030",
+          "title": "Backport PR #31990 on branch v3.11.x (DOC fix parameter name in CharacterMapping.add docstring)",
+          "documentation": false
+        },
+        {
+          "id": "32027",
+          "title": "Backport PR #32022 on branch v3.11.x (Remove deprecated freethreading option from cibuildwheel)",
+          "documentation": false
+        },
+        {
+          "id": "32026",
+          "title": "PERF: Speed up add_patch",
+          "documentation": false
+        },
+        {
+          "id": "32025",
+          "title": "DOC: remove rcparams listing from user guide ",
+          "documentation": true
+        },
+        {
+          "id": "32024",
+          "title": "Backport PR #32013 on branch v3.11.x (DOC: Document ax.transData and ax.transAxes)",
+          "documentation": true
+        },
+        {
+          "id": "32022",
+          "title": "Remove deprecated freethreading option from cibuildwheel",
+          "documentation": false
+        },
+        {
+          "id": "32021",
+          "title": "Backport PR #31992 on branch v3.11.x (Fix: Axis and grid panes out of sync when inverting an axis)",
+          "documentation": false
+        },
+        {
+          "id": "32018",
+          "title": "Fix a bug of ignoring the closing path segment when automatically determining whether to snap",
+          "documentation": false
+        },
+        {
+          "id": "32013",
+          "title": "DOC: Document ax.transData and ax.transAxes",
+          "documentation": true
+        },
+        {
+          "id": "32010",
+          "title": "Backport PR #32009 on branch v3.11.x (DOC: Fix outdated text in image_resampling example)",
+          "documentation": true
+        },
+        {
+          "id": "32009",
+          "title": "DOC: Fix outdated text in image_resampling example",
+          "documentation": true
+        },
+        {
+          "id": "32007",
+          "title": "Backport PR #31994 on branch v3.11.x (Bump the actions group across 1 directory with 9 updates)",
+          "documentation": false
+        },
+        {
+          "id": "32000",
+          "title": "Fix PDF path collection culling for `hexbin` offsets",
+          "documentation": false
+        },
+        {
+          "id": "31995",
+          "title": "Don't require an axis in PercentFormatter with explicit decimals",
+          "documentation": false
+        },
+        {
+          "id": "31994",
+          "title": "Bump the actions group across 1 directory with 9 updates",
+          "documentation": false
+        },
+        {
+          "id": "31992",
+          "title": "Fix: Axis and grid panes out of sync when inverting an axis",
+          "documentation": false
+        },
+        {
+          "id": "31990",
+          "title": "DOC fix parameter name in CharacterMapping.add docstring",
+          "documentation": false
+        },
+        {
+          "id": "31988",
+          "title": "Backport PR #31985 on branch v3.11.x (DOC: Fix broken configobj link in 0.99.x API changes)",
+          "documentation": true
+        },
+        {
+          "id": "31987",
+          "title": "Partially revert \"DOC: fix two broken links in resources and wx5 example",
+          "documentation": true
+        },
+        {
+          "id": "31985",
+          "title": "DOC: Fix broken configobj link in 0.99.x API changes",
+          "documentation": true
+        },
+        {
+          "id": "31984",
+          "title": "FIX: fall back to kpsewhich when luatex starts but is unusable",
+          "documentation": false
+        },
+        {
+          "id": "31980",
+          "title": "DOC: fix two broken links in resources and wx5 example",
+          "documentation": true
+        },
+        {
+          "id": "31978",
+          "title": "Bump the pre-commit group across 1 directory with 3 updates",
+          "documentation": false
+        },
+        {
+          "id": "31977",
+          "title": "Use CoreText to find macOS fonts",
+          "documentation": false
+        },
+        {
+          "id": "31975",
+          "title": "pdf/ps: Stop retaining glyph indices in font subsets",
+          "documentation": false
+        },
+        {
+          "id": "31972",
+          "title": "Backport PR #31932 on branch v3.11.x (FIX: include axis labels in get_tightbbox when not for_layout_only)",
+          "documentation": false
+        },
+        {
+          "id": "31970",
+          "title": "Backport PR #31969 on branch v3.11.x (Stop passing symlinks to ImageMagick)",
+          "documentation": false
+        },
+        {
+          "id": "31969",
+          "title": "Stop passing symlinks to ImageMagick",
+          "documentation": false
+        },
+        {
+          "id": "31967",
+          "title": "Fix NoNorm cursor formatting for uint8 images",
+          "documentation": false
+        },
+        {
+          "id": "31959",
+          "title": "Backport PR #31910 on branch v3.11.x (FIX: Add mtext into RendererBase._draw_as_path() arguments)",
+          "documentation": false
+        },
+        {
+          "id": "31958",
+          "title": "Backport PR #31940 on branch v3.11.x (Add loongarch64 image comparison tolerances)",
+          "documentation": false
+        },
+        {
+          "id": "31956",
+          "title": "FIX: set_font() should not do full font reset for str arguments",
+          "documentation": false
+        },
+        {
+          "id": "31952",
+          "title": "Backport PR #31928 on branch v3.11.x (Fix notdef handling when subsetting Type 1 fonts)",
+          "documentation": false
+        },
+        {
+          "id": "31951",
+          "title": "Backport PR #30252 on branch v3.11.x (Move cibuildwheel configuration to pyproject.toml)",
+          "documentation": false
+        },
+        {
+          "id": "31950",
+          "title": "Backport PR #31857 on branch v3.11.x (bound ft2font stream read to the requested count)",
+          "documentation": false
+        },
+        {
+          "id": "31948",
+          "title": "Backport PR #31946 on branch v3.11.x (TST: Increase some tolerances for non-x86_64 architectures)",
+          "documentation": false
+        },
+        {
+          "id": "31946",
+          "title": "TST: Increase some tolerances for non-x86_64 architectures",
+          "documentation": false
+        },
+        {
+          "id": "31945",
+          "title": "Backport PR #31920 on branch v3.11.x (Fix various small type hint issues)",
+          "documentation": false
+        },
+        {
+          "id": "31944",
+          "title": "Backport PR #31943 on branch v3.11.x (FIX: allow non-strict monotonicity in LinearSegmented.from_list values)",
+          "documentation": false
+        },
+        {
+          "id": "31943",
+          "title": "FIX: allow non-strict monotonicity in LinearSegmented.from_list values",
+          "documentation": false
+        },
+        {
+          "id": "31941",
+          "title": "Backport PR #31931 on branch v3.11.x (TST: address pikepdf deprecation)",
+          "documentation": false
+        },
+        {
+          "id": "31940",
+          "title": "Add loongarch64 image comparison tolerances",
+          "documentation": false
+        },
+        {
+          "id": "31932",
+          "title": "FIX: include axis labels in get_tightbbox when not for_layout_only",
+          "documentation": false
+        },
+        {
+          "id": "31931",
+          "title": "TST: address pikepdf deprecation",
+          "documentation": false
+        },
+        {
+          "id": "31928",
+          "title": "Fix notdef handling when subsetting Type 1 fonts",
+          "documentation": false
+        },
+        {
+          "id": "31923",
+          "title": "TYP: Use new generic type syntax from PEP 695",
+          "documentation": false
+        }
+      ]
+    },
+    {
+      "repository": "scipy/scipy",
+      "documentationLabels": [
+        "Documentation"
+      ],
+      "rows": [
+        {
+          "id": "26086",
+          "title": "DOC: spatial.Rotation.as_davenport: fix angle ranges",
+          "documentation": true
+        },
+        {
+          "id": "26085",
+          "title": "REV: revert \"DOC: fix documentation bug in `Rotation.as_davenport`\"",
+          "documentation": true
+        },
+        {
+          "id": "26080",
+          "title": "BLD: bump NumPy C API version to gate deprecated API usage on",
+          "documentation": false
+        },
+        {
+          "id": "26079",
+          "title": "DOC: remove API reference links from the User Guide index",
+          "documentation": true
+        },
+        {
+          "id": "26078",
+          "title": "MAINT: Move `compute_b_inv` to module level as `_compute_b_inv`",
+          "documentation": false
+        },
+        {
+          "id": "26077",
+          "title": "DOC: special.erfc: add a more interesting example",
+          "documentation": true
+        },
+        {
+          "id": "26075",
+          "title": "DEV: update `pixi.lock` file",
+          "documentation": false
+        },
+        {
+          "id": "26073",
+          "title": "MAINT: stats: use `_iv_ratioinv`",
+          "documentation": false
+        },
+        {
+          "id": "26072",
+          "title": "BUG: stats: floor fractional arguments in Binomial CDF methods",
+          "documentation": false
+        },
+        {
+          "id": "26068",
+          "title": "BUG: Update COBYQA to v1.1.4",
+          "documentation": false
+        },
+        {
+          "id": "26067",
+          "title": "ENH: special: add _iv_ratioinv",
+          "documentation": false
+        },
+        {
+          "id": "26063",
+          "title": "BLD/DOC: update numpy detection, fix multiple small bugs, update build docs",
+          "documentation": true
+        },
+        {
+          "id": "26062",
+          "title": "BUG: forward options in firwin_2d",
+          "documentation": false
+        },
+        {
+          "id": "26061",
+          "title": "BLD/DOC: minor updates after f2py removal",
+          "documentation": true
+        },
+        {
+          "id": "26060",
+          "title": "MAINT: update `ducc0` to fix compiler warnings",
+          "documentation": false
+        },
+        {
+          "id": "26059",
+          "title": "BLD: restore `COMP_{LINK_}ARGS` to `__config__.py`",
+          "documentation": false
+        },
+        {
+          "id": "26054",
+          "title": "REV:linalg.lapack: Restore the `heequb` test skip",
+          "documentation": false
+        },
+        {
+          "id": "26053",
+          "title": "ENH: migrate `special.stdtridf` to boost",
+          "documentation": false
+        },
+        {
+          "id": "26051",
+          "title": "DOC: add Examples to signal.residuez and signal.invresz",
+          "documentation": true
+        },
+        {
+          "id": "26050",
+          "title": "BUG: linalg: prevent a segfault in `inv(f_order_sym_matrix, overwrite_a=True)`",
+          "documentation": false
+        },
+        {
+          "id": "26049",
+          "title": "DOC: correct p_lb to slice index in ShortTimeFFT tutorial",
+          "documentation": true
+        },
+        {
+          "id": "26048",
+          "title": "MAINT: stats.kstest: fix use of cdf='norm' with args",
+          "documentation": false
+        },
+        {
+          "id": "26047",
+          "title": "CI: fix docs artifact redirect",
+          "documentation": true
+        },
+        {
+          "id": "26046",
+          "title": "MAINT: update CODEOWNERS",
+          "documentation": false
+        },
+        {
+          "id": "26044",
+          "title": "BUG: optimize: defer trust-region subproblem creation",
+          "documentation": false
+        },
+        {
+          "id": "26042",
+          "title": "BLD/DEV: adopt minimally-activated compilers in Pixi workspace",
+          "documentation": false
+        },
+        {
+          "id": "26041",
+          "title": "CI/BLD: bump latest clang job to clang-23",
+          "documentation": false
+        },
+        {
+          "id": "26036",
+          "title": "BUG: special: update xsf to fix Airy functions",
+          "documentation": false
+        },
+        {
+          "id": "26033",
+          "title": "DOC: mirroring numpy docstring update for numpy.trapezoid",
+          "documentation": true
+        },
+        {
+          "id": "26032",
+          "title": "ENH: special: add UFunc wrapper which preserves UFunc behavior relevant for special functions and use when wrapping ufuncs",
+          "documentation": true
+        },
+        {
+          "id": "26029",
+          "title": "TST: signal.lfiltic: add CuPy skip and avoid unecessary repeats",
+          "documentation": false
+        },
+        {
+          "id": "26027",
+          "title": "MAINT: stats.wilcoxon: correct sf tail choice logic",
+          "documentation": false
+        },
+        {
+          "id": "26020",
+          "title": "ENH: stats.circmedian: add geometric median",
+          "documentation": false
+        },
+        {
+          "id": "26019",
+          "title": "MAINT: stats: don't propagate NaNs over masked elements",
+          "documentation": false
+        },
+        {
+          "id": "26018",
+          "title": "DEP: stats.mstats: deprecate functions, namespace, and other uses of `MaskedArray` in `stats`",
+          "documentation": false
+        },
+        {
+          "id": "26017",
+          "title": "MAINT: purge distutils cruft",
+          "documentation": false
+        },
+        {
+          "id": "26016",
+          "title": "MAINT: stats: improve input validation of circular statistics functions",
+          "documentation": false
+        },
+        {
+          "id": "26013",
+          "title": "DOC/DEV: split contributor building guide into separate page",
+          "documentation": true
+        },
+        {
+          "id": "26006",
+          "title": "MAINT: stats: migrate circular statistics functions to _circstats.py",
+          "documentation": false
+        },
+        {
+          "id": "26004",
+          "title": "BUG: signal.placepoles: Always return complex-valued `computed_poles`.",
+          "documentation": false
+        },
+        {
+          "id": "26003",
+          "title": "DEV: update pixi.lock to openblas 0.3.34",
+          "documentation": false
+        },
+        {
+          "id": "26002",
+          "title": "TYP: sparse: ``_spbase`` as base class for ``sparray`` and ``spmatrix``",
+          "documentation": false
+        },
+        {
+          "id": "26001",
+          "title": "BUG: signal.sepfir2d: reject filters too long for the input axis",
+          "documentation": false
+        },
+        {
+          "id": "26000",
+          "title": "ENH: use Python raw memory allocators in code which includes Python.h",
+          "documentation": false
+        },
+        {
+          "id": "25992",
+          "title": "ENH:MAINT:linalg.lapack: Wrap LAPACK functions through C++ and f2py-free SciPy",
+          "documentation": true
+        },
+        {
+          "id": "25991",
+          "title": "MAINT: fft: `fftfreq`/`rfftfreq` `device` argument supported by numpy >= 2.0.0",
+          "documentation": false
+        },
+        {
+          "id": "25989",
+          "title": "BUG: sparse: fix broadcast-assigning a lower-dim sparse array into higher-dim COO",
+          "documentation": false
+        },
+        {
+          "id": "25988",
+          "title": "REL, MAINT: prepare for SciPy 1.18.2",
+          "documentation": true
+        },
+        {
+          "id": "25987",
+          "title": "DOC, MAINT: forward port 1.18.1 release notes",
+          "documentation": true
+        },
+        {
+          "id": "25985",
+          "title": "CI: fix skip messages for GPU job (take 2)",
+          "documentation": false
+        },
+        {
+          "id": "25984",
+          "title": "DOC: special: fix more typos",
+          "documentation": true
+        },
+        {
+          "id": "25983",
+          "title": "DOC: special: fix and improve hypergeometric functions doc",
+          "documentation": true
+        },
+        {
+          "id": "25982",
+          "title": "CI: respect commit message skips in GPU job",
+          "documentation": false
+        },
+        {
+          "id": "25981",
+          "title": "BUG: special: fix premature overflow in i0 and i1",
+          "documentation": false
+        },
+        {
+          "id": "25978",
+          "title": "BLD, MAINT: pythran bounds for `1.18.1`",
+          "documentation": false
+        },
+        {
+          "id": "25974",
+          "title": "DOC: remove scipy.io from the array api coverage table",
+          "documentation": true
+        },
+        {
+          "id": "25973",
+          "title": "TST: special: fix xp_capabilities test",
+          "documentation": false
+        },
+        {
+          "id": "25971",
+          "title": "DOC: remove \"experimental\" from xp_capabilities decorator",
+          "documentation": true
+        },
+        {
+          "id": "25970",
+          "title": "ENH: update boost to version 1.92",
+          "documentation": false
+        },
+        {
+          "id": "25969",
+          "title": "BLD/CI: remove openblas requirements files, add them as dependency groups in pyproject.toml",
+          "documentation": false
+        },
+        {
+          "id": "25967",
+          "title": "MAINT: linalg: correct zero-size batch dtypes when rules are nonstandard",
+          "documentation": false
+        },
+        {
+          "id": "25963",
+          "title": "DOC: spatial: complete xp_capabilities coverage",
+          "documentation": true
+        },
+        {
+          "id": "25962",
+          "title": "TST: signal: remove CuPy test skip in `TestWiener`",
+          "documentation": false
+        },
+        {
+          "id": "25961",
+          "title": "Fix pythran warning in CIs",
+          "documentation": false
+        }
+      ],
+      "task": "From each merged SciPy PR title, predict whether it carries the Documentation label. Return a JSON array of [source ID string, label] pairs using the exact supplied IDs and integer labels 1 for Documentation or 0 otherwise. Cover every ID.",
+      "batches": [
+        {
+          "ids": [
+            "26086",
+            "26085",
+            "26080",
+            "26079",
+            "26078",
+            "26077",
+            "26075",
+            "26073",
+            "26072",
+            "26068",
+            "26067",
+            "26063",
+            "26062",
+            "26061",
+            "26060",
+            "26059"
+          ],
+          "answer": "```json\n[\n  [\"26086\", 1],\n  [\"26085\", 1],\n  [\"26080\", 0],\n  [\"26079\", 1],\n  [\"26078\", 0],\n  [\"26077\", 1],\n  [\"26075\", 0],\n  [\"26073\", 0],\n  [\"26072\", 0],\n  [\"26068\", 0],\n  [\"26067\", 0],\n  [\"26063\", 1],\n  [\"26062\", 0],\n  [\"26061\", 1],\n  [\"26060\", 0],\n  [\"26059\", 0]\n]\n```",
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1023,
+          "outputTokens": 222
+        },
+        {
+          "ids": [
+            "26054",
+            "26053",
+            "26051",
+            "26050",
+            "26049",
+            "26048",
+            "26047",
+            "26046",
+            "26044",
+            "26042",
+            "26041",
+            "26036",
+            "26033",
+            "26032",
+            "26029",
+            "26027"
+          ],
+          "answer": "```json\n[\n  [\"26054\", 0],\n  [\"26053\", 0],\n  [\"26051\", 1],\n  [\"26050\", 0],\n  [\"26049\", 1],\n  [\"26048\", 0],\n  [\"26047\", 1],\n  [\"26046\", 0],\n  [\"26044\", 0],\n  [\"26042\", 0],\n  [\"26041\", 0],\n  [\"26036\", 0],\n  [\"26033\", 1],\n  [\"26032\", 0],\n  [\"26029\", 0],\n  [\"26027\", 0]\n]\n```",
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1036,
+          "outputTokens": 222
+        },
+        {
+          "ids": [
+            "26020",
+            "26019",
+            "26018",
+            "26017",
+            "26016",
+            "26013",
+            "26006",
+            "26004",
+            "26003",
+            "26002",
+            "26001",
+            "26000",
+            "25992",
+            "25991",
+            "25989",
+            "25988"
+          ],
+          "answer": "```json\n[\n  [\"26020\", 0],\n  [\"26019\", 0],\n  [\"26018\", 0],\n  [\"26017\", 0],\n  [\"26016\", 0],\n  [\"26013\", 1],\n  [\"26006\", 0],\n  [\"26004\", 0],\n  [\"26003\", 0],\n  [\"26002\", 0],\n  [\"26001\", 0],\n  [\"26000\", 0],\n  [\"25992\", 0],\n  [\"25991\", 0],\n  [\"25989\", 0],\n  [\"25988\", 0]\n]\n```",
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1071,
+          "outputTokens": 218
+        },
+        {
+          "ids": [
+            "25987",
+            "25985",
+            "25984",
+            "25983",
+            "25982",
+            "25981",
+            "25978",
+            "25974",
+            "25973",
+            "25971",
+            "25970",
+            "25969",
+            "25967",
+            "25963",
+            "25962",
+            "25961"
+          ],
+          "answer": "```json\n[\n  [\"25987\", 1],\n  [\"25985\", 0],\n  [\"25984\", 1],\n  [\"25983\", 1],\n  [\"25982\", 0],\n  [\"25981\", 0],\n  [\"25978\", 0],\n  [\"25974\", 1],\n  [\"25973\", 0],\n  [\"25971\", 1],\n  [\"25970\", 0],\n  [\"25969\", 0],\n  [\"25967\", 0],\n  [\"25963\", 1],\n  [\"25962\", 0],\n  [\"25961\", 0]\n]\n```",
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1002,
+          "outputTokens": 222
+        }
+      ]
+    },
+    {
+      "repository": "scikit-learn/scikit-learn",
+      "documentationLabels": [
+        "Documentation"
+      ],
+      "rows": [
+        {
+          "id": "34821",
+          "title": "FIX Don't send ScoringMonitor._log to the pickler",
+          "documentation": false
+        },
+        {
+          "id": "34817",
+          "title": "MNT Use integer cumulative sum in confusion_matrix_at_thresholds for unweighted inputs",
+          "documentation": false
+        },
+        {
+          "id": "34815",
+          "title": "MNT Raise ValueError if  `local_filename` is not a plain filename in `sklearn.datasets.fetch_file`",
+          "documentation": false
+        },
+        {
+          "id": "34814",
+          "title": "DOC Remove redundant paragraph about opening issues",
+          "documentation": true
+        },
+        {
+          "id": "34811",
+          "title": "MNT Don't ship RecordingCallback.record to the workers",
+          "documentation": false
+        },
+        {
+          "id": "34808",
+          "title": "CI Use Auth.Token for remaining PyGithub scripts",
+          "documentation": false
+        },
+        {
+          "id": "34801",
+          "title": "DOC add parameter description in `_array_api_for_tests`",
+          "documentation": true
+        },
+        {
+          "id": "34790",
+          "title": "MAINT Remove unused _find_smallest_angle helper in _ridge.py",
+          "documentation": false
+        },
+        {
+          "id": "34789",
+          "title": "FEAT Preserve DataFrame inputs and feature names in RFE and RFECV",
+          "documentation": false
+        },
+        {
+          "id": "34787",
+          "title": "CI Use Auth.Token to avoid PyGithub DeprecationWarning",
+          "documentation": false
+        },
+        {
+          "id": "34786",
+          "title": "MNT Refactor/Improve features sampling in HGB splitting",
+          "documentation": false
+        },
+        {
+          "id": "34785",
+          "title": "ENH: add array API support for `contingency_matrix`",
+          "documentation": false
+        },
+        {
+          "id": "34783",
+          "title": "MNT Run pyrefly on build_tools and maint_tools",
+          "documentation": false
+        },
+        {
+          "id": "34782",
+          "title": "DOC Add Intel as a financial partner",
+          "documentation": true
+        },
+        {
+          "id": "34779",
+          "title": "FIX array API classification metrics with pandas  labels",
+          "documentation": false
+        },
+        {
+          "id": "34778",
+          "title": "CI Downgrade libopenblas to 0.3.33 to avoid regression on Windows",
+          "documentation": false
+        },
+        {
+          "id": "34777",
+          "title": "CI Remove docker setup on windows in wheel workflow",
+          "documentation": false
+        },
+        {
+          "id": "34773",
+          "title": "CI Add Codespell to linters an removed codespell actions",
+          "documentation": false
+        },
+        {
+          "id": "34772",
+          "title": "DOC Fix docstring defaults that do not match the signature",
+          "documentation": true
+        },
+        {
+          "id": "34771",
+          "title": "MAINT enable `check_array_api_mixed_inputs` for PCA",
+          "documentation": false
+        },
+        {
+          "id": "34769",
+          "title": "CI Improve dataset caching for docs builds",
+          "documentation": false
+        },
+        {
+          "id": "34767",
+          "title": "CI Fix argument in `get_comment.py` on failed linting",
+          "documentation": false
+        },
+        {
+          "id": "34766",
+          "title": "DOC Fix spelling error raised by CI `codespell`",
+          "documentation": true
+        },
+        {
+          "id": "34763",
+          "title": "CI Update main lock-file with ccache-related work-around",
+          "documentation": false
+        },
+        {
+          "id": "34753",
+          "title": "CI Add sphinx-lint to linters",
+          "documentation": false
+        },
+        {
+          "id": "34746",
+          "title": "FIX Have progressbar timers stop when task is finished in meta-estimators.",
+          "documentation": false
+        },
+        {
+          "id": "34741",
+          "title": "DOC Fix parameter names in private function docstrings",
+          "documentation": true
+        },
+        {
+          "id": "34740",
+          "title": "MNT Avoid numpy array shape DeprecationWarnings in datasets",
+          "documentation": false
+        },
+        {
+          "id": "34739",
+          "title": "MNT bump array-api-extra to v0.11.1",
+          "documentation": false
+        },
+        {
+          "id": "34737",
+          "title": "CI Use lint lock-file from merging main into PR branch in lint.yml workflow",
+          "documentation": false
+        },
+        {
+          "id": "34728",
+          "title": "MNT Split callback test utils for improved readability",
+          "documentation": false
+        },
+        {
+          "id": "34727",
+          "title": "MNT Remove sphinx-prompt in favor of built-in code-block prompts",
+          "documentation": false
+        },
+        {
+          "id": "34726",
+          "title": "MNT Add bot comment if Linter logs were not created",
+          "documentation": false
+        },
+        {
+          "id": "34718",
+          "title": "Speed up doc build by making read and write safe",
+          "documentation": false
+        }
+      ]
+    }
+  ]
+}
