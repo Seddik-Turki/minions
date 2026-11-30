@@ -41,6 +41,7 @@
     "bench/compare-click-signatures.py",
     "bench/matched-direct-vs-minions.mjs",
     "bench/paired-build-logs.mjs",
+    "bench/replay-csv-spectrum.py",
     "bench/replay-schema-dialects.py",
     "bench/request-trace-score.mjs",
     "bench/sample-aces-pairs.py",
