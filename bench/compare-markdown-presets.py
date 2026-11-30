@@ -26,6 +26,15 @@ def tree(node):
 examples = json.loads(raw)
 original = MarkdownIt("commonmark")
 candidate = MarkdownIt("default")
+# Hold the default preset fixed while restoring each option separately and together.
+overrides = {
+    "html": {"html": True},
+    "xhtmlOut": {"xhtmlOut": True},
+    "both": {"html": True, "xhtmlOut": True},
+}
+variants = {name: MarkdownIt("default", options) for name, options in overrides.items()}
+variant_differences = {name: {"serialized": 0, "tree": 0} for name in variants}
+
 changes = []
 sections = Counter()
 changed_trees = []
@@ -35,13 +44,25 @@ for item in examples:
     after = candidate.render(item["markdown"])
     matches["commonmark"] += before == item["html"]
     matches["default"] += after == item["html"]
+    baseline_tree = tree(html5lib.parseFragment(before))
+    for name, renderer in variants.items():
+        result = renderer.render(item["markdown"])
+        if result != before:
+            variant_differences[name]["serialized"] += 1
+            variant_differences[name]["tree"] += tree(html5lib.parseFragment(result)) != baseline_tree
     if before != after:
         changes.append(item["example"])
-        if tree(html5lib.parseFragment(before)) != tree(html5lib.parseFragment(after)):
+        if baseline_tree != tree(html5lib.parseFragment(after)):
             changed_trees.append(item["example"])
         sections[item["section"]] += 1
 
+# This extension is outside the CommonMark example corpus.
+control = "~~deleted~~"
+extension_control = {"markdown": control, "commonmark": original.render(control),
+                     "defaultWithBoth": variants["both"].render(control)}
+
 print(json.dumps({"rendererVersion": version("markdown-it-py"), "corpusSha256": digest,
+                  "settingDifferencesFromCommonmark": variant_differences, "extensionControl": extension_control,
                   "examples": len(examples), "exactHtmlMatches": matches,
                   "changedHtmlCount": len(changes), "changedTreeCount": len(changed_trees),
                   "changedTreeExamples": changed_trees, "changedBySection": sections, "changedExamples": changes}, indent=2))
