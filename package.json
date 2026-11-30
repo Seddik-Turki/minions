@@ -67,6 +67,7 @@
     "bench/check-ts-localized-cli.mjs",
     "bench/check-node-exports.mjs",
     "bench/check-rxjs-source-maps.mjs",
+    "bench/receipts/release-audit-claims.json",
     "bench/score-ragtruth-summary.mjs",
     "bench/score-ragtruth-quotes.py",
     "bench/survey-chartqa-tables.py",

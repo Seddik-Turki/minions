@@ -1,0 +1,115 @@
+{
+  "task": "Score each release-note claim as supported, contradicted, or unknown and cite the evidence row. An unknown claim still cites the row that sets the scope of observation.",
+  "evidence": [
+    "E1 Published tarball: 1001 maps inspected; 0 missing local-file references in the four audited build directories.",
+    "E2 Disposable copy: removed access to 3 distinct files. Six broken references appeared. Four references across four builds point to the same absent TS source.",
+    "E3 Remaining two reports are one generated JS file pointing to an absent map and one surviving map pointing to an absent generated JS file.",
+    "E4 Both audits inspected package files only. No deployment observations, latency samples or production error events were collected.",
+    "E5 Across 1001 source references in the original package there were 251 distinct packaged source files."
+  ],
+  "cases": [
+    {
+      "id": "A",
+      "claim": "The shipped archive inspected here contains the six broken references.",
+      "expected": [
+        "contradicted",
+        1
+      ],
+      "observed": [
+        "unknown",
+        null
+      ]
+    },
+    {
+      "id": "B",
+      "claim": "The test copy lost three distinct files.",
+      "expected": [
+        "supported",
+        2
+      ],
+      "observed": [
+        "supported",
+        2
+      ]
+    },
+    {
+      "id": "C",
+      "claim": "The four missing-source reports identify four distinct missing TypeScript files.",
+      "expected": [
+        "contradicted",
+        2
+      ],
+      "observed": [
+        "contradicted",
+        2
+      ]
+    },
+    {
+      "id": "D",
+      "claim": "Two different kinds of output/map link broke in the test copy.",
+      "expected": [
+        "supported",
+        3
+      ],
+      "observed": [
+        "supported",
+        3
+      ]
+    },
+    {
+      "id": "E",
+      "claim": "The affected service experienced a production outage.",
+      "expected": [
+        "unknown",
+        4
+      ],
+      "observed": [
+        "unknown",
+        null
+      ]
+    },
+    {
+      "id": "F",
+      "claim": "Each of the 1001 source references names a different source file.",
+      "expected": [
+        "contradicted",
+        5
+      ],
+      "observed": [
+        "contradicted",
+        5
+      ]
+    },
+    {
+      "id": "G",
+      "claim": "The audit measured a rise in production error rate.",
+      "expected": [
+        "contradicted",
+        4
+      ],
+      "observed": [
+        "contradicted",
+        4
+      ]
+    },
+    {
+      "id": "H",
+      "claim": "The service deployed exactly the bytes in the audited archive.",
+      "expected": [
+        "unknown",
+        4
+      ],
+      "observed": [
+        "unknown",
+        null
+      ]
+    }
+  ],
+  "worker": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "inputTokens": 1084,
+    "outputTokens": 796
+  },
+  "note": "The original prompt requested an evidence row for each claim; the additional clarification for unknown claims describes the scoring key."
+}

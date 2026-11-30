@@ -1025,3 +1025,11 @@ Obtain the archive with `npm pack rxjs@7.8.2 --ignore-scripts`, extract it, and 
 The replay also checks outgoing local sourceMappingURL links on JavaScript and declaration files. Iterating only the surviving maps would miss an output pointing to a missing map. The report counts discrepancies by kind and includes up to 20 examples with both relative paths.
 
 In a disposable copy, withholding the CommonJS filter.js.map produced one missing-map report; withholding the ESM take.js produced one missing-output report. Withholding src/internal/operators/map.ts produced four missing-source reports, one in each build directory. All six reported paths matched the three deliberate changes. The original package had zero discrepancies. These counts apply to the package's local file references and do not check inline or remote maps.
+
+### Reviewing claims drawn from an artifact audit
+
+A free worker reviewed eight proposed release-note sentences against five evidence rows summarizing the RxJS inventory and its disposable control. The scoring key was set before delegation. Each answer required a verdict and the evidence row that supported it or explained the limits of the observation. [Fixture, expected answers and worker output](bench/receipts/release-audit-claims.json)
+
+Groq GPT-OSS 120B returned seven correct verdicts and five correct verdict-and-row pairs. It distinguished four references from four distinct files, and recognized that no production error rate had been measured. It treated a claim of six broken references in the original archive as unknown, although the clean baseline refuted that claim. For the two genuinely unknown claims about production, it omitted the row documenting the limits of the audit. One attempt used 1,084 input and 796 output tokens.
+
+The worker can flag unsupported statements for an editor, but a reviewer should check the artifact identity, the counted unit, and the source of any production claim. This was a single synthetic draft reviewed against a fixed audit excerpt. Host savings were unmeasured.
