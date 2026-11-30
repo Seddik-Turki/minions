@@ -1870,6 +1870,13 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
+  assert.doesNotMatch(out, /different Minions installation/);
+  const alternate = path.join(dir, 'alternate', 'bin', 'free-sidekick.mjs');
+  await mkdir(path.dirname(alternate), {recursive: true});
+  await writeFile(alternate, "throw Error('doctor must never execute this file');");
+  out = await doctor({[projectToml]: tomlEntry(alternate)});
+  assert.ok(out.includes('Registered launcher uses a different Minions installation: ' + alternate), out);
+  assert.ok(out.includes('Its default .env comes from that installation.'), out);
   // The reverse, and a directory in place of the launcher.
   out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
   assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);

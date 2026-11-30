@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -749,10 +749,21 @@ async function doctor(options) {
       try { if (statSync(launcher).isFile()) continue; } catch {}
       return {state:'stale',script:launcher};
     }
-    return {state:'verified',script};
+    try {
+      const differentInstall = path.relative(realpathSync.native(binPath), realpathSync.native(script)) !== '';
+      return {state:'verified',script,differentInstall};
+    } catch {
+      return {state:'unknown',note:'launcher path could not be resolved; not checked'};
+    }
   };
   const showRegistration = (what, status, reinstall) => {
-    if (status.state === 'verified') line(true, `${what}: launcher found`);
+    if (status.state === 'verified') {
+      line(true, `${what}: launcher found`);
+      if (status.differentInstall) {
+        line(null, `Registered launcher uses a different Minions installation: ${status.script}`);
+        console.log('     Its default .env comes from that installation. Check provider availability using the registered launcher and the host environment.');
+      }
+    }
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
