@@ -6,7 +6,7 @@ Read this only when you need a detail the short skill does not cover.
 
 Read `sidekick://benchmarks/search/dataset%20card` to find benchmark titles containing those words, or `sidekick://benchmarks` to browse every topic. For an exact package name, diagnostic or phrase inside the text, use `sidekick://benchmarks/find/p-map` or `sidekick://benchmarks/find/TS7016`. The lookup ignores case and preserves punctuation. Percent-encode the query as one URI segment. Open the returned topic URI for its method and limits. Read a linked replay URI to inspect the exact packaged script as text. Append `/outline` to its receipt URI to see the byte size and available fields. Append `/value/%2Fexpected%2FB%2F0` to read just the first element of `expected.B` when that field exists. Open the base URI for the full receipt.
 
-For a failed tool call, inspect the full attempt receipt (`compact: false`). `lastToolFailure` records the latest failure category when available, including a file outside the supplied inputs or an invalid line or column. Check the final attempt outcome because a worker can correct a failed read on its next call.
+For a failed tool call, inspect the full attempt receipt (`compact: false`). `toolFailureCounts` gives counts by category for each attempt with tool failures, and `lastToolFailure` identifies the latest category. For example, `invalid_search_limit` means the worker requested a limit outside the supported integer range of 1–30. Older receipts may carry only a total or the latest category. Check the final attempt outcome because a worker can correct a failed read on its next call.
 
 ## Schema migration reviews
 

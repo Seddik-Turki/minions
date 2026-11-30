@@ -747,6 +747,9 @@ const toolFailureLabels=new Map([
   ['Supply a file and a valid starting source line','invalid_line'],
   ['Invalid starting column','invalid_column'],
   ['Position outside line','invalid_column'],
+  ['Search limit must be an integer from 1 to 30','invalid_search_limit'],
+  ['reverse must be a boolean','invalid_search_direction'],
+  ['Supply a file for reverse search','missing_search_scope'],
   ['Unknown tool or unsupported file','unsupported_tool_or_file']
 ]);
 
@@ -1110,6 +1113,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       catch(e){
         receipt.failedToolCalls=(receipt.failedToolCalls??0)+1;
         receipt.lastToolFailure=toolFailureLabels.get(e.message) ?? (e instanceof SyntaxError?'invalid_syntax':'other');
+        receipt.toolFailureCounts??={};
+        const category=receipt.lastToolFailure;
+        receipt.toolFailureCounts[category]=(receipt.toolFailureCounts[category]??0)+1;
         result='Tool error: '+e.message;
         if(receipt.lastToolFailure==='file_not_supplied' && items.size===1) {
           result+=' Use this exact file argument: '+JSON.stringify(filenames[0]);

@@ -984,6 +984,27 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
 });
+test('full receipt counts each failure category after a successful correction',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const calls=[
+      ['search_text',{text:'marker',limit:31}],
+      ['read_file',{file:'private-wrong-name'}],
+      ['search_text',{text:'marker',limit:0}],
+      ['read_file',{file:'<terminal>'}]
+    ];
+    const message=messages.some(m=>m.role==='tool') ? {role:'assistant',content:'marker on line 1'} :
+      {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Locate marker',terminalOutput:'marker',onlyRoute:'groq'});
+  assert.equal(result.status,'completed');
+  const [attempt]=result.attempts;
+  assert.equal(attempt.failedToolCalls,3);
+  assert.equal(attempt.lastToolFailure,'invalid_search_limit');
+  assert.deepEqual(attempt.toolFailureCounts,{invalid_search_limit:2,file_not_supplied:1});
+  assert.deepEqual(attempt.tools,['read_file']);
+});
 test('out-of-range local reads alone cannot complete a delegation',async t=>{
   let start;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
