@@ -665,6 +665,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
       for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
     }
   }
+  if(files.length===1 && files[0].startsWith('https://')) {
+    for(const match of answer.matchAll(/【L([1-9]\d*)】/g)) {
+      references.push({file:files[0],line:Number(match[1]),offset:match.index});
+    }
+  }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
       // A traceback can cite a source file's line number inside a log.

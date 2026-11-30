@@ -960,3 +960,18 @@ A separate Groq GPT-OSS 120B worker received only the [client duration metric pa
 The model cited the document URL followed by a colon and the original line number, dropping the supplied range fragment. The answer was correct, but its live receipt lacked copied source lines. A regression fixture reproduced the omission. The receipt matcher now recognizes that spelling, associates the excerpt with the original linked range, and ignores requested lines outside the supplied passage.
 
 A fresh MCP server running commit bdf3b74 repeated the three-fact question with the same pinned passage. Groq GPT-OSS 120B cited the unfragmented document URL followed by :119, :120 and :134. All three sourceLines entries retained the supplied range URL and exactly matched the original lines in a separate download. This live attempt used 1,511 input and 608 output tokens. The first verification script constructed an incorrect raw URL and failed after receiving the receipt. The independent check used the correct source URL and the same receipt, without repeating the worker call.
+
+### Parent cost of looking up three known lines
+
+Four fresh headless Claude Code sessions answered the same three factual questions about lines 115–135 with Sonnet 5.5 as lead. Both direct reads returned three correct facts and line numbers. The first delegation supplied the whole local file with a range instruction; both Groq attempts hit a rate limit and the parent recovered with Read. The second delegation supplied the range as a publicDocs link. Its worker returned all three correct facts with bare bracketed line citations. The parent qualified the answer as unverified when the receipt had no copied excerpts. It also attempted additional verification, and Claude reported Haiku usage for that session.
+
+| Input and workflow | Host tokens including cache | Host wall time | Evidence outcome |
+| --- | ---: | ---: | --- |
+| Local document, direct Read | 58,780 | 3.43 s | 3/3 verified |
+| Local document, delegate then recover with Read | 92,241 | 22.13 s | 3/3 verified by parent read |
+| Public range, delegate | 163,355 | 20.71 s | 3/3 factual answers; parent reported incomplete verification |
+| Local copy of same public range, direct Read | 58,851 | 3.24 s | 3/3 verified |
+
+Totals sum input, cache reads, cache creation and output across all host models in the CLI report. Worker usage is separate. The local-file attempts recorded partial usage of 8,679 input and 447 output tokens combined. The successful range worker reported 2,297 input and 591 output. Both arms had the same local document and MCP registration. Tool instructions differed by workflow. The public-range trial verified delegation before the direct arm; the local-file trial ran the direct arm first. These are single pairs with different cache states. A targeted local read used fewer host tokens in both pairs.
+
+The public-range result exposed another receipt format: a worker cited each fact as 【L119】, 【L120】 or 【L134】. Minions now resolves those references for a single public document and checks the supplied range. A regression test verifies that multiple inputs and out-of-range lines yield no excerpt for these abbreviated citations. The host measurements above precede this fix.
