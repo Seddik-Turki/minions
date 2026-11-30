@@ -664,3 +664,11 @@ An offline scan of Django 5.1.4 read 98 compiled core gettext catalogs. In 3,418
 A separate synthetic French review preserved placeholders while changing one action. Gemini Flash Lite correctly flagged Keep translated as Supprimer (delete), and accepted Delete/Supprimer and Hide/Masquer. It identified the pair IDs and relevant words; the receipt contained no machine-extracted source lines. We verified the returned words against the three inputs. The completed worker used 610 input and 104 output tokens. This control tests an obvious meaning reversal in one language. Translation accuracy on Django and parent-token savings remain unmeasured.
 
 For localization triage, check placeholder contracts locally. When intent is in doubt, give a language worker the source, translation and UI context, and ask for the disputed phrase and its meaning. Download the [pinned Django wheel](https://files.pythonhosted.org/packages/58/0b/8a4ab2c02982df4ed41e29f28f189459a7eba37899438e6bea7f39db793b/Django-5.1.4-py3-none-any.whl) and run `python bench/survey-django-translations.py PATH_TO_WHEEL` to reproduce the structural scan.
+
+### Blinded French translation preference pilot
+
+From the [pinned ACES challenge set](https://huggingface.co/datasets/nikitam/ACES/tree/b497a6456957a5660ac20b8cac5b5222eb9b669c), we sampled six English-to-French rows with distinct candidates and a maximum of 180 characters per field. The worker received only the row IDs, English sources and two French choices, with the preferred answer assigned to A three times and B three times. Gemini Flash Lite matched the dataset preference on all six. Its returned choices in sample order were 1464 A, 1445 A, 1460 B, 1300 B, 1373 B and 1071 A. The two model requests used 1,492 input and 87 output tokens.
+
+Several contrasts can be resolved by checking names, dates or percentages. The task supplies a better and a worse translation for each source. Detecting problems in a single production translation is a different task. This small public sample leaves generalization, possible model familiarity and comparative host usage open.
+
+Run `python bench/sample-aces-pairs.py challenge_set.jsonl` for the exact worker input, and add `--key` for the answer key. The script checks the dataset digest.
