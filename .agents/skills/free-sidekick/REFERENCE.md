@@ -182,3 +182,7 @@ For dependency license inventories, look up individual identifiers locally in th
 ## Release contributor counts
 
 For release contributor counts, pin the commit range and mailmap, verify history coverage and count author pairs locally. When delegating release-note wording, share aggregate figures and specify which roles the count includes. Commit counts, distinct identities and unique people measure different things.
+
+## Release rollback reviews
+
+For rollback questions, collect revert subjects and target mentions locally. Compare commit IDs before adding counts from different searches. Give a worker the grouped evidence when release-note wording needs review. Verify the patch or deployment separately if the question concerns an actual rollback.
