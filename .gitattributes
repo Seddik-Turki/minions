@@ -1,1 +1,10 @@
-/bin/free-sidekick.mjs text eol=lf
+# Keep released text byte-identical under either core.autocrlf setting.
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.svg text eol=lf
+*.html text eol=lf
+/bench/fixtures/request-trace.txt text eol=lf
+/demo/asset-build.log text eol=lf
