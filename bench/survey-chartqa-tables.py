@@ -5,6 +5,8 @@ import csv
 import io
 import json
 from pathlib import Path
+from urllib.parse import quote
+from collections import Counter
 from urllib.request import Request, urlopen
 
 rev = "044eabfc306abfe9340c5741f0093aefc5973d06"
@@ -16,7 +18,9 @@ def read(url):
         return response.read().decode("utf-8-sig")
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--sample-cells", action="store_true", help="Inspect every tenth human-test chart by CSV filename.")
+scope = parser.add_mutually_exclusive_group()
+scope.add_argument("--all-cells", action="store_true", help="Inspect every human-test CSV.")
+scope.add_argument("--sample-cells", action="store_true", help="Inspect every tenth human-test chart by CSV filename.")
 args = parser.parse_args()
 
 entries = json.loads(read(f"{api}/contents/ChartQA%20Dataset/test?ref={rev}"))
@@ -42,7 +46,7 @@ for batch, extraction in zip(receipt["batches"], receipt["transcription"], stric
         files.add(filename(q))
     assert len(files) == 1
     name = files.pop()
-    rows = list(csv.reader(io.StringIO(read(f"{raw}/tables/{name}"))))
+    rows = list(csv.reader(io.StringIO(read(f"{raw}/tables/{quote(name)}"))))
     header, body = rows[0], rows[1:]
     if name == "8127.csv":
         # Legend identification is from the pilot image, not encoded as a color in CSV.
@@ -84,11 +88,13 @@ low = {color: min(float(r[col]) for r in records) for color, col in series.items
 print("Ratio of the two series minima:", low["green"] / low["blue"],
       "dataset label:", key("1392.png", "ratio"))
 
-if args.sample_cells:
-    names = sorted({filename(q) for q in covered})[::10]
+if args.sample_cells or args.all_cells:
+    names = sorted({filename(q) for q in covered})
+    if args.sample_cells:
+        names = names[::10]
 
     def inspect_table(name):
-        records = list(csv.reader(io.StringIO(read(f"{raw}/tables/{name}"))))
+        records = list(csv.reader(io.StringIO(read(f"{raw}/tables/{quote(name)}"))))
         header, rows = records[0], records[1:]
         markers = []
         short = extra = expected = 0
@@ -104,13 +110,14 @@ if args.sample_cells:
     with ThreadPoolExecutor(max_workers=4) as workers:
         reports = list(workers.map(inspect_table, names))
     for name, expected, short, extra, markers in reports:
-        if short or extra or markers:
+        if args.sample_cells and (short or extra or markers):
             print(name, {"short": short, "extra": extra, "markers": markers})
     print({"sampled_tables": len(reports), "expected_nonkey_cells": sum(r[1] for r in reports),
            "tables_with_markers": sum(bool(r[4]) for r in reports),
            "explicit_markers": sum(len(r[4]) for r in reports),
            "short_row_cells": sum(r[2] for r in reports), "extra_row_cells": sum(r[3] for r in reports)})
 
+    print("Marker spellings:", dict(Counter(value for *_, markers in reports for _, _, value in markers)))
     absent = legend["absentPoint"]
     records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/{absent['chart']}.csv"))))
     record = next(row for row in records if row["Entity"] == absent["row"])
