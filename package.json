@@ -58,6 +58,8 @@
     "bench/replay-git-renames.py",
     "bench/survey-git-authors.py",
     "bench/survey-plural-coverage.mjs",
+    "bench/replay-i18next-fallback.mjs",
+    "bench/receipts/i18next-fallback-review.json",
     "bench/receipts/plural-coverage-review.json",
     "bench/survey-linguist-extensions.py",
     "bench/receipts/linguist-extension-review.json",

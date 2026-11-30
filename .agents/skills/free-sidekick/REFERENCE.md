@@ -80,7 +80,7 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 ## Reviewing localized text
 
-For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Compare the selected categories with the message catalog before claiming missing translations.
+For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Check the resolved language and exact key alongside rendered text. Matching output can hide a change in fallback, and an explicit zero key can override the cardinal category. Check wording against the translation requirement.
 
 Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
 

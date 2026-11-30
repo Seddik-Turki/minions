@@ -1497,3 +1497,11 @@ On Node 24.19.0 (ICU 78.3, CLDR 48.0), two- and three-letter base language tags 
 In Polish, the default rules assigned 1, 2 and 5 to one, few and many. Both 1.5 with default options and 1 with minimumFractionDigits set to 1 selected other. NVIDIA Nemotron correctly explained the option-dependent result and declined to infer missing translations or overlap from marginal totals alone. It also suggested that any noninteger could stand in for 1.5. A direct counterexample was 1.0001, which selected one under the default precision. Its proposed 0 selected many, a category already covered by 5. Two requests used 822 input and 912 output tokens. Host usage was unmeasured. [Worker evidence](bench/receipts/plural-coverage-review.json)
 
 Run `node bench/survey-plural-coverage.mjs` to reproduce the per-locale results and Polish checks. Record runtime and locale-data versions when comparing output. [Replay](bench/survey-plural-coverage.mjs)
+
+### Detect a translation fallback hidden by identical text
+
+Using i18next 23.16.8 with synthetic Polish and English catalogs, we queried five quantities before and after adding Polish `items_other`. For 1.5, the rendered text stayed “items” in both runs. The resolver's `usedLng` changed from en to pl, confirming that the local key was now selected. For zero, Polish cardinal selection returned many, but i18next selected the explicit `items_zero` key in both runs. A rendered-text assertion alone would miss the first change. [i18next plural handling](https://www.i18next.com/translation-function/plurals)
+
+NVIDIA Nemotron correctly cited all four relevant rows. It then claimed the completed catalog still lacked the Polish key or used fallback. The fixture explicitly contains the key and the resolver selected pl. Whether its text is suitable requires a translation requirement or language review. We marked the conclusion incorrect. Two requests used 772 input and 1,291 output tokens. Host usage was unmeasured. [Worker input and answer](bench/receipts/i18next-fallback-review.json)
+
+Install the pinned dependency into a temporary prefix with `npm install --prefix TEMP_PREFIX --no-save --ignore-scripts i18next@23.16.8`. Run `node bench/replay-i18next-fallback.mjs TEMP_PREFIX` for all ten lookups. The benchmark dependency is separate from the Minions installation. [Replay](bench/replay-i18next-fallback.mjs)
