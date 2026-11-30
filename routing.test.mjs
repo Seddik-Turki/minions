@@ -372,6 +372,28 @@ test('repeated missing-model responses back off across restarts and reset after 
   missing=true;
   assert.equal((await worker.delegate(args)).attempts[0].recheckMs,120000);
 });
+test('connect failures remain visible without penalizing the route',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'connect-failure-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=connect-failure');
+  const args={task:'Reply done',onlyRoute:'groq'};
+  const causes=['ETIMEDOUT','ENETUNREACH'].map(code=>Object.assign(new Error(code),{code}));
+  const failures=[causes[0],new AggregateError(causes)];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(failures.length) throw new TypeError('fetch failed',{cause:failures.shift()});
+    return Response.json({model:JSON.parse(opts.body).model,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  for(let i=0;i<2;i++) {
+    const result=await worker.delegate(args);
+    assert.equal(result.attempts[0].reason,'transient_network');
+    const route=(await worker.catalog()).find(r=>r.id==='groq');
+    assert.equal(route.cooldownUntil,0);
+    assert.equal(route.lastAttempt,undefined);
+    assert.equal(route.performance.text.attempts,0);
+  }
+  assert.equal((await worker.delegate(args)).status,'completed');
+});
 test('an exact route never substitutes another worker or hands off to a native agent',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'exact-route-memory');

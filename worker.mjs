@@ -12,6 +12,16 @@ import {ollamaBase} from './ollama.mjs';
 import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
+function isTransientFetchFailure(error) {
+  if (error.message !== 'fetch failed') return false;
+  function isConnectError(cause) {
+    if (!cause) return false;
+    if (['ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause.code)) return true;
+    if (Array.isArray(cause.errors) && cause.errors.length) return cause.errors.every(isConnectError);
+    return isConnectError(cause.cause);
+  }
+  return isConnectError(error.cause);
+}
 const activeRoutes = new Map();
 // Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
 // minimum wait and is honored in full; `free-sidekick reset <route>` clears it early.
@@ -269,7 +279,8 @@ export async function catalog(routeList=routes,entries) {
     for(const {rateLimits} of attempts) {
       if(rateLimits?.observedAt && (!lastObservedQuota || rateLimits.observedAt>=lastObservedQuota.observedAt)) lastObservedQuota=rateLimits;
     }
-    const lastAttempt = attempts.at(-1);
+    const routeOutcomes = attempts.filter(e => e.reason !== 'transient_network');
+    const lastAttempt = routeOutcomes.at(-1);
     const latestReview=reviewHistory.at(-1);
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
       e.delegationId===lastAttempt.delegationId && (e.turn??1)===(lastAttempt.turn??1));
@@ -315,7 +326,7 @@ export async function catalog(routeList=routes,entries) {
       history.findLast(e => e.reason === 'paid_usage_reported' && Date.parse(e.time) > resetAt)?.time;
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
-      const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
+      const recent=routeOutcomes.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
       for(const review of reviewHistory) {
@@ -1356,7 +1367,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         signal.throwIfAborted();
       }
       receipt.error=e.message;
-      receipt.reason=e.reason || (e.name==='TimeoutError'?'timeout':'worker_error');
+      receipt.reason=e.reason || (isTransientFetchFailure(e) ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
       if(receipt.reason==='rate_limited') {
         limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {

@@ -7,6 +7,11 @@ import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
+import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
+
+const connectAttemptMs = Number(process.env.SIDEKICK_CONNECT_ATTEMPT_MS);
+const validTimeout = Number.isInteger(connectAttemptMs) && connectAttemptMs >= 10 && connectAttemptMs <= 2147483647;
+setDefaultAutoSelectFamilyAttemptTimeout(validTimeout ? connectAttemptMs : Math.max(5000, getDefaultAutoSelectFamilyAttemptTimeout()));
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
