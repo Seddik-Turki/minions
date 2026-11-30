@@ -59,6 +59,7 @@
     "bench/survey-git-authors.py",
     "bench/survey-surefire-retries.py",
     "bench/receipts/surefire-retries.json",
+    "bench/receipts/surefire-retry-details.json",
     "bench/replay-pip-candidates.py",
     "bench/receipts/pip-candidates.json",
     "bench/receipts/pip-host-pair.json",

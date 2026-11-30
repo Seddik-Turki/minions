@@ -1,0 +1,28 @@
+{
+  "fixture": "TEST-org.acme.FlakyTest.xml | testFlaky | flakyFailure | org.opentest4j.AssertionFailedError | expected: <1> but was: <0> | at org.acme.FlakyTest.testFlaky(FlakyTest.java:18)\nTEST-org.acme.FlakyTest.xml | testFlaky | flakyFailure | org.opentest4j.AssertionFailedError | expected: <1> but was: <3> | at org.acme.FlakyTest.testFlaky(FlakyTest.java:18)\nTEST-org.acme.FlakyTest.xml | testFlaky | flakyFailure | org.opentest4j.AssertionFailedError | expected: <1> but was: <4> | at org.acme.FlakyTest.testFlaky(FlakyTest.java:18)\nTEST-org.acme.FlakyTest.xml | testFlaky | flakyError | org.opentest4j.AssertionFailedError | expected: <1> but was: <0> | at org.acme.FlakyTest.testFlaky(FlakyTest.java:18)",
+  "runs": [
+    {
+      "task": "Compare these four extracted retry records. Cite rows for the shared assertion site, expected and observed values in order, and the difference between the element types for the repeated value. Do these rows establish why the values varied?",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "**Shared assertion site** (all four rows): `org.acme.FlakyTest.testFlaky(FlakyTest.java:18)`\n\n**Expected value** (all rows): `<1>` (integer)\n\n**Observed values in order**:\n- Row 1: `<0>` (integer) — `flakyFailure`\n- Row 2: `<3>` (integer) — `flakyFailure`\n- Row 3: `<4>` (integer) — `flakyFailure`\n- Row 4: `<0>` (integer) — `flakyError`\n\n**Difference between element types for the repeated value** (`<0>` appears in rows 1 and 4): *none* — both occurrences are integers.\n\n**Do these rows establish why the values varied?**  \nNo. The records only show the varying observed values (0, 3, 4, 0) across retries; they do not contain any diagnostic information (e.g., state, timing, concurrency details) that would explain *why* the test produced different results.",
+      "requests": 2,
+      "inputTokens": 816,
+      "outputTokens": 593
+    },
+    {
+      "task": "Compare the four rows. Cite the shared Java frame and the expected and actual values in order. For the two rows with actual value 0, name each XML tag from column 3 and say whether those tags differ. Can the root cause be determined?",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "**Comparison of the four rows**\n\n| Row | XML file | Test method | Column 3 tag | Exception | Expected | Actual | Java frame |\n|-----|----------|-------------|--------------|-----------|----------|--------|------------|\n| 1 | TEST-org.acme.FlakyTest.xml | testFlaky | **flakyFailure** | AssertionFailedError | `<1>` | `<0>` | `org.acme.FlakyTest.testFlaky(FlakyTest.java:18)` |\n| 2 | TEST-org.acme.FlakyTest.xml | testFlaky | **flakyFailure** | AssertionFailedError | `<1>` | `<3>` | `org.acme.FlakyTest.testFlaky(FlakyTest.java:18)` |\n| 3 | TEST-org.acme.FlakyTest.xml | testFlaky | **flakyFailure** | AssertionFailedError | `<1>` | `<4>` | `org.acme.FlakyTest.testFlaky(FlakyTest.java:18)` |\n| 4 | TEST-org.acme.FlakyTest.xml | testFlaky | **flakyError** | AssertionFailedError | `<1>` | `<0>` | `org.acme.FlakyTest.testFlaky(FlakyTest.java:18)` |\n\n**Shared Java frame** (identical in all four rows):  \n`at org.acme.FlakyTest.testFlaky(FlakyTest.java:18)`\n\n**Expected and actual values in order**  \n- Expected (all rows): `<1>`  \n- Actual values: `<0>`, `<3>`, `<4>`, `<0>`\n\n**Two rows with actual value 0 — column-3 tags and whether they differ**  \n- Row 1 tag: **`flakyFailure`**  \n- Row 4 tag: **`flakyError`**  \n- **They differ** (`flakyFailure` ≠ `flakyError`).\n\n**Can the root cause be determined?**  \nNo. The data shows a **flaky test**: the same line (`FlakyTest.java:18`) produces four different actual values (`0, 3, 4, 0`) across runs while the expected value remains `1`. The varying results and the two distinct failure tags (`flakyFailure` vs. `flakyError`) confirm non-deterministic behavior, but without the test source code or execution context (e.g., concurrency, external state, uninitialized variables), the specific root cause cannot be identified from this output alone.",
+      "requests": 2,
+      "inputTokens": 829,
+      "outputTokens": 1185
+    }
+  ],
+  "hostTokens": null
+}

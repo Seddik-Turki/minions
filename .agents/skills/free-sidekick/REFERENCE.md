@@ -193,7 +193,7 @@ For release contributor counts, pin the commit range and mailmap, verify history
 
 ## CI test retries
 
-For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. Give the worker the counts and relevant exception excerpts when a failure needs interpretation. The whole build verdict needs build-level evidence.
+For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. For retry comparisons, extract the XML tag, exception class, assertion message and first test-class frame. Name the column being compared and count distinct observed values locally. Send excerpts to a worker when the remaining question needs interpretation. The whole build verdict needs build-level evidence.
 
 ## Release rollback reviews
 
