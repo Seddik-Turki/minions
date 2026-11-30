@@ -916,7 +916,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const large=[...items.values()].some(value=>value.length>10000);
   const filenames=[...items.keys()];
   const hasJson=filenames.some(file=>jsonFile.test(file));
-  const availableTools=[...functions];
+  const availableTools=structuredClone(functions);
+  if(filenames.length===1 && filenames[0]==='<terminal>') {
+    for(const tool of availableTools) {
+      tool.function.parameters.properties.file={type:'string',enum:['<terminal>']};
+    }
+  }
   if(filenames.some(file=>jsFile.test(file))) availableTools.push(checkJsTool);
   if(hasJson) availableTools.push(checkJsonTool);
   const capture=items.get('<terminal>');

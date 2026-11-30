@@ -984,6 +984,30 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
 });
+test('capture tool schemas identify the terminal input without restricting mixed assignments',async t=>{
+  const file='capture-companion.txt';
+  await writeFile(path.join(root,file),'companion');
+  let terminalOnly=true;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    let message={role:'assistant',content:'Located marker.'};
+    if(!messages.some(m=>m.role==='tool')) {
+      for(const tool of tools) {
+        assert.deepEqual(tool.function.parameters.properties.file.enum,terminalOnly?['<terminal>']:undefined);
+      }
+      const search=tools.find(t=>t.function.name==='search_text');
+      assert.deepEqual(search.function.parameters.required,['text']);
+      message={role:'assistant',tool_calls:[{id:'r',type:'function',function:{
+        name:'read_file',arguments:JSON.stringify({file:terminalOnly?'<terminal>':file})
+      }}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Locate marker',terminalOutput:'marker\n'.repeat(1700),onlyRoute:'groq'};
+  assert.equal((await delegate(args)).status,'completed');
+  terminalOnly=false;
+  assert.equal((await delegate({...args,files:[file]})).status,'completed');
+});
 test('full receipt counts each failure category after a successful correction',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model,messages}=JSON.parse(opts.body);
