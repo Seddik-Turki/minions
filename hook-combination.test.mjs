@@ -518,3 +518,28 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
 });
+
+test('usage panel accounts for every model when more than five have activity', async t => {
+  const {usageSummary, formatUsage} = await import('./usage.mjs');
+  const workspace = await tempDir(t, 'minions-usage-overflow-');
+  const memory = path.join(workspace, 'history.ndjson');
+  const now = Date.now();
+  const events = [];
+  for (let index = 0; index < 7; index++) {
+    for (let attempt = 0; attempt < (index < 5 ? 2 : 1); attempt++) {
+      events.push({time: new Date(now).toISOString(), delegationId: index + '-' + attempt,
+        platform: 'provider', model: 'm' + index, inputTokens: index + 1, outputTokens: 1,
+        outputTokensReported: index !== 0, usageComplete: index !== 6});
+    }
+  }
+  await writeFile(memory, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+  const report = await usageSummary({workspace, memory, now});
+  const panel = formatUsage(report);
+  assert.equal(report.periods['7d'].measured.models.length, 7);
+  assert.match(panel, /Five models with the most attempts/);
+  assert.match(panel, /Other models \(2\) · 2 attempts · 13 in \/ 2 out · usage incomplete on 1\/2/);
+  assert.match(panel, /43 input \/ 10 output/);
+  assert.match(panel, /provider\/m0 · 2 attempts · 2 in \/ 0 out · usage incomplete on 2\/2/);
+  assert.equal(report.periods['7d'].measured.attemptsWithIncompleteUsage, 3);
+  assert.doesNotMatch(panel, /provider\/m[56]/);
+});

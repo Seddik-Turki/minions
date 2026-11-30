@@ -24,12 +24,14 @@ function summarize(events, captures, price) {
     if (!models.has(modelKey)) models.set(modelKey,{provider,model,attempts:0,
       workerInputTokens:0,workerOutputTokens:0,attemptsWithIncompleteUsage:0});
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
-    const incomplete = e.usageComplete !== true || !count(e.inputTokens) || !count(e.outputTokens) ||
+    const hasInput = e.inputTokensReported !== false && count(e.inputTokens);
+    const hasOutput = e.outputTokensReported !== false && count(e.outputTokens);
+    const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
     for (const row of [measured,models.get(modelKey)]) {
       row.attempts++;
-      if (count(e.inputTokens)) row.workerInputTokens += e.inputTokens;
-      if (count(e.outputTokens)) row.workerOutputTokens += e.outputTokens;
+      if (hasInput) row.workerInputTokens += e.inputTokens;
+      if (hasOutput) row.workerOutputTokens += e.outputTokens;
       if (incomplete) row.attemptsWithIncompleteUsage++;
     }
     if (provider === 'opencode') {
@@ -78,7 +80,25 @@ export function formatUsage(report) {
     `Worker tokens reported: ${m.workerInputTokens} input / ${m.workerOutputTokens} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
-  for (const model of m.models.slice(0,5)) lines.push(`${model.provider}/${model.model} · ${model.attempts} attempts · ${model.workerInputTokens} in / ${model.workerOutputTokens} out`);
+  const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
+  const remaining = m.models.slice(5);
+  if (remaining.length) {
+    lines.push('Five models with the most attempts');
+    const subtotal = {label: 'Other models (' + remaining.length + ')', attempts: 0,
+      workerInputTokens: 0, workerOutputTokens: 0, attemptsWithIncompleteUsage: 0};
+    for (const model of remaining) {
+      subtotal.attempts += model.attempts;
+      subtotal.workerInputTokens += model.workerInputTokens;
+      subtotal.workerOutputTokens += model.workerOutputTokens;
+      subtotal.attemptsWithIncompleteUsage += model.attemptsWithIncompleteUsage;
+    }
+    displayed.push(subtotal);
+  }
+  for (const model of displayed) {
+    const partial = model.attemptsWithIncompleteUsage;
+    const coverage = partial ? ` · usage incomplete on ${partial}/${model.attempts}` : '';
+    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${model.workerInputTokens} in / ${model.workerOutputTokens} out${coverage}`);
+  }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
   return lines.join('\n');
