@@ -864,7 +864,7 @@ The same four placeholder differences, including their exact source and translat
 | 5.8.3 | 27,339 | 0 | 0 |
 | 5.9.3 | 27,560 | 13 | 26 |
 
-In 5.9.3, code 1295 was absent in all 13 locales. Codes 1286 and 1293 had a stale key in each locale. A live French CLI check emitted 1286 and 1295 in English while emitting 2322 in French during the same compilation. The stored key comparison also covers 1293; the CLI fixture exercised 1286 and 1295.
+In 5.9.3, code 1295 was absent in all 13 locales. Codes 1286 and 1293 had a stale key in each locale. A live French CLI check emitted 1286 and 1295 in English while emitting 2322 in French during the same compilation. A second CLI fixture exercised all three codes across every packaged locale.
 
 To replay, obtain the npm archive and English source from the same release. From an extracted, trusted official TypeScript package, export the keys and pass the JSON as the optional third argument. The checker itself reads the supplied archive as data.
 
@@ -874,3 +874,5 @@ node bench/check-diagnostic-placeholders.mjs en.json typescript-5.9.3.tgz runtim
 ```
 
 Use a local join on the full runtime key for coverage and retain the numeric code for tracing renames. This release comparison needed no worker call.
+
+Run `node bench/check-ts-localized-cli.mjs ./package` against an extracted, trusted 5.9.3 release to reproduce the runtime check. The replay creates an isolated CommonJS project and compiles it in two modes. The node16/verbatimModuleSyntax case produces 1286 and 1295. The preserve/isolatedModules case produces 1293. Each mode first records the English output. For all 13 other locales, the three affected messages exactly matched their English counterparts (39/39 comparisons), while the TS2322 control differed from English in every localized compilation (26/26). This verifies the visible fallback for these codes without evaluating translation quality across the rest of the catalog.
