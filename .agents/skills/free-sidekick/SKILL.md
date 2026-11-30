@@ -21,6 +21,8 @@ When the user names a model, provider or keyless route, set `onlyRoute` to that 
 
 For classification batches, ask for exact source IDs and use the bundled validate-batch.mjs checker described in REFERENCE.md.
 
+For retrospective classification, filter recorded labels locally when they answer the question. When only titles are available, compare a local rule against previously labeled examples before delegating.
+
 ## Usage and savings
 
 When asked what Minions did or saved, read `sidekick://usage/summary` and select the requested period (default `7d`). Report completed turns, attempts, reported worker tokens, OpenCode cost coverage and measured capture bytes. Label parent token and dollar equivalents as estimates. If session attribution is unavailable, say so before showing the seven-day view.
