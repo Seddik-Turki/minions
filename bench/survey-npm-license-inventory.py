@@ -13,6 +13,57 @@ LOCK_SHA256 = "37a8a0f6a7e9fc9cbf008a36ba4c7b4401dba48af02ea407f0462cac2da62cf7"
 PACKAGE = re.compile(r"package/((?:node_modules/(?:@[^/]+/)?[^/]+/)*node_modules/(?:@[^/]+/)?[^/]+)/package\.json")
 
 
+def export_leaves(value):
+    """Visit every declared branch, including inactive conditions and fallbacks."""
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from export_leaves(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from export_leaves(child)
+    else:
+        yield value
+
+
+def audit_exports(bundle):
+    if hashlib.sha512(bundle.read_bytes()).digest() != base64.b64decode(TARBALL_SHA512):
+        raise ValueError("Expected npm 10.9.2 tarball")
+    counts = Counter()
+    absent_paths = set()
+    with tarfile.open(bundle, "r:gz") as archive:
+        members = {m.name: m for m in archive.getmembers() if m.isfile()}
+        for path, member in members.items():
+            if not PACKAGE.fullmatch(path):
+                continue
+            counts["dependency manifests"] += 1
+            manifest = json.load(archive.extractfile(member))
+            if "exports" not in manifest:
+                continue
+            counts["manifests with exports"] += 1
+            for target in export_leaves(manifest["exports"]):
+                if target is None:
+                    counts["null leaves"] += 1
+                elif not isinstance(target, str) or not target.startswith("./"):
+                    counts["other leaves"] += 1
+                elif "*" in target:
+                    counts["pattern leaves"] += 1
+                else:
+                    name = path.rsplit("/", 1)[0] + "/" + target[2:]
+                    if name in members:
+                        counts["literal leaves with a regular file"] += 1
+                    else:
+                        counts["literal leaves without a regular file"] += 1
+                        absent_paths.add(name)
+                        category = ("declarations" if target.endswith(".d.ts") else
+                                    "TypeScript source" if target.endswith(".ts") else "other")
+                        counts[f"unmatched leaves, {category}"] += 1
+                        if category == "other":
+                            print(path, target)
+    counts["distinct unmatched paths within bundle"] = len(absent_paths)
+    for key, count in sorted(counts.items()):
+        print(f"{key}: {count}")
+
+
 def audit(bundle, lock):
     if hashlib.sha512(bundle.read_bytes()).digest() != base64.b64decode(TARBALL_SHA512):
         raise ValueError("Expected npm 10.9.2 tarball")
@@ -58,6 +109,12 @@ def audit(bundle, lock):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
-    parser.add_argument("lock", type=Path)
+    parser.add_argument("lock", type=Path, nargs="?")
+    parser.add_argument("--exports", action="store_true", help="Inspect package export targets in the archive")
     args = parser.parse_args()
-    audit(args.bundle, args.lock)
+    if args.exports:
+        audit_exports(args.bundle)
+    elif args.lock is None:
+        parser.error("supply a lockfile for the license inventory or select --exports")
+    else:
+        audit(args.bundle, args.lock)

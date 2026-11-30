@@ -1146,3 +1146,11 @@ A package can build a public entry point successfully and still omit it from the
 The Gemini Flash Lite worker identified both shipment outcomes, but described the missing entry as absent from the build tree as well. It did not identify the manifest pattern responsible. We marked the answer incorrect. The worker used two requests, 609 input tokens and 173 output tokens. This single synthetic trial had no matched parent-token baseline.
 
 For literal export targets, compare the manifest paths with the complete packed inventory locally. If a worker helps explain a mismatch, give it separate build and archive inventories, then verify its proposed fix by packing again. This exercise covered two literal targets and did not test conditional or wildcard exports. [npm pack documentation](https://docs.npmjs.com/cli/v11/commands/npm-pack/)
+
+### Export declarations across 215 bundled dependency locations
+
+The [npm 10.9.2 release archive](https://registry.npmjs.org/npm/-/npm-10.9.2.tgz) contained 215 dependency manifests, of which 48 declared exports. Counting each occurrence across conditions and aliases, 205 literal targets matched a regular archive member and 221 did not. One additional target contained a wildcard and was left unresolved.
+
+The 221 unmatched occurrences represented 141 distinct paths within the bundle. Of the occurrences, 138 named TypeScript declaration files, 82 named other TypeScript source files, and one named the directory `./` in the bundled `diff` package. Repeated references to one file can therefore account for several apparent omissions. These results describe npm's bundled copies. Establishing an impact on a consumer requires testing its import, require or type-check operation under the relevant conditions.
+
+Replay with `python bench/survey-npm-license-inventory.py --exports TARBALL`. The script checks the archive digest, includes nested and scoped dependency locations, and compares paths without executing package code. Use those local counts to narrow any worker question to a particular consumer and export branch.
