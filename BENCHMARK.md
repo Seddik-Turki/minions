@@ -882,3 +882,24 @@ Run `node bench/check-ts-localized-cli.mjs ./package` against an extracted, trus
 Fresh Claude Code and Codex sessions used the newer usage instructions with a local server from commit 99337b2. Seven synthetic models each had one attempt. The server panel listed five model rows and reported seven attempts. Each host read the all-time summary after reading the panel and recovered the remaining two rows. Both reported 91 input tokens, 14 output tokens and one partially reported attempt. Their remaining-model subtotal was two attempts, 31 input tokens, four output tokens and one partially reported attempt. The observed tool traces contained no worker delegation.
 
 The first Claude run printed an unknown estimated dollar equivalent. The command now explicitly omits that line when the parent price is unset. A second fresh Claude run omitted it, as did the Codex run. These checks exercised one older server and an all-time report with synthetic activity.
+
+## Finding reviewers from CODEOWNERS
+
+For a pull request, select the CODEOWNERS file from the base revision. GitHub searches the .github directory, repository root and docs directory in that order. Within the selected file, the last matching pattern supplies the owners. [GitHub code owner rules](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+
+A synthetic six-line file tested directory depth, case, an empty owner list, and a later exception.
+
+```text
+* @general
+/guides/ @writers
+guides/* @editors @design
+/packages/ @packages
+/packages/examples/
+/packages/examples/demo.md @demo
+```
+
+Groq GPT-OSS 120B returned the exact rule line and listed owners for seven of seven paths. In order, guides/start.md, guides/linux/setup.md, packages/tool/readme.md, packages/examples/note.md, packages/examples/demo.md, other/guides/start.md and Guides/start.md matched lines 3, 2, 4, 5, 6, 1 and 1. This attempt used 850 input and 1,079 output tokens.
+
+A separate pull-request fixture supplied the same base file and two proposed head-branch additions assigning packages/examples/note.md to @writers and guides/start.md to @general. Asked for the current PR owners, the same model applied both proposed changes. Under the base file, the note has an empty owner list and the guide has @editors and @design. The worker correctly identified the general owner for .github/CODEOWNERS, spelling all returned handles without their @ prefix. The parent marked this answer incorrect. The attempt used 884 input and 584 output tokens.
+
+Resolve the base revision and file location locally before sending a large changed-path list for review. Ask for each winning rule line and verify it against that revision. Use separate inputs when assessing how a proposed policy would change ownership after merge. These were synthetic lookups; no reviewers were contacted and host savings were unmeasured.
