@@ -33,6 +33,7 @@
     "retry-delay-pilot.json",
     "bench/receipts/ragtruth-quotes.json",
     "bench/receipts/ragtruth-summary.json",
+    "bench/receipts/ragtruth-host-pair.json",
     "bench/survey-ragtruth-numbers.mjs",
     "bench/score-ragtruth-summary.mjs",
     "bench/score-ragtruth-quotes.py",

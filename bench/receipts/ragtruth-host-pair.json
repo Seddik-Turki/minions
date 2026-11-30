@@ -1,0 +1,141 @@
+{
+  "source": "15652",
+  "order": [
+    "delegate",
+    "direct",
+    "connected-direct",
+    "connected-delegate"
+  ],
+  "setup": "In the initial pair the pinned Gemini route was disabled. The parent reported a direct fallback. The second pair supplied the existing worker configuration to the MCP server only.",
+  "runs": [
+    {
+      "run": "delegate",
+      "prompt": "Use the free-sidekick delegate tool with onlyRoute gemini-lite and input.json. Verify the result before answering. Identify every draft adding an unsupported or contradictory factual claim relative to the supplied article. Omission alone is fine. Return only a JSON array of flagged draft ID strings.",
+      "tools": [
+        "ToolSearch",
+        "Glob",
+        "Bash",
+        "Read",
+        "mcp__free-sidekick__delegate"
+      ],
+      "served": [],
+      "finalArray": "[\"355\", \"356\", \"359\"]",
+      "strictJson": false,
+      "durationMs": 14309,
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 10,
+          "outputTokens": 1118,
+          "cacheReadInputTokens": 109893,
+          "cacheCreationInputTokens": 15297,
+          "webSearchRequests": 0,
+          "costUSD": 0.07779580000000001,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 396,
+          "cacheCreationEphemeral5mInputTokens": 3721,
+          "cacheCreationEphemeral1hInputTokens": 11576,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      }
+    },
+    {
+      "run": "direct",
+      "prompt": "Read input.json directly and do the review yourself. Identify every draft adding an unsupported or contradictory factual claim relative to the supplied article. Omission alone is fine. Return only a JSON array of flagged draft ID strings.",
+      "tools": [
+        "Read"
+      ],
+      "served": [],
+      "finalArray": "[\"355\", \"359\"]",
+      "strictJson": true,
+      "durationMs": 6909,
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 4,
+          "outputTokens": 521,
+          "cacheReadInputTokens": 49256,
+          "cacheCreationInputTokens": 10867,
+          "webSearchRequests": 0,
+          "costUSD": 0.0517981,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 412,
+          "cacheCreationEphemeral5mInputTokens": 1209,
+          "cacheCreationEphemeral1hInputTokens": 9658,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      }
+    },
+    {
+      "run": "connected-direct",
+      "prompt": "Read input.json directly and do the review yourself. Identify every draft adding an unsupported or contradictory factual claim relative to the supplied article. Omission alone is fine. Return only a JSON array of flagged draft ID strings.",
+      "tools": [
+        "Read"
+      ],
+      "served": [],
+      "finalArray": "[\"355\", \"359\"]",
+      "strictJson": true,
+      "durationMs": 6679,
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 4,
+          "outputTokens": 442,
+          "cacheReadInputTokens": 60123,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.010440300000000001,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 333,
+          "cacheCreationEphemeral5mInputTokens": 0,
+          "cacheCreationEphemeral1hInputTokens": 0,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      }
+    },
+    {
+      "run": "connected-delegate",
+      "prompt": "Use the free-sidekick delegate tool with onlyRoute gemini-lite and input.json. Verify the result before answering. Identify every draft adding an unsupported or contradictory factual claim relative to the supplied article. Omission alone is fine. Return only a JSON array of flagged draft ID strings.",
+      "tools": [
+        "ToolSearch",
+        "Glob",
+        "Bash",
+        "Bash",
+        "mcp__free-sidekick__delegate"
+      ],
+      "served": [
+        {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        }
+      ],
+      "finalArray": "[\"355\", \"356\", \"359\"]",
+      "strictJson": true,
+      "durationMs": 16086,
+      "modelUsage": {
+        "claude-sonnet-5-5": {
+          "inputTokens": 12,
+          "outputTokens": 681,
+          "cacheReadInputTokens": 153590,
+          "cacheCreationInputTokens": 4545,
+          "webSearchRequests": 0,
+          "costUSD": 0.0335555,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "thinkingTokens": 239,
+          "cacheCreationEphemeral5mInputTokens": 4545,
+          "cacheCreationEphemeral1hInputTokens": 0,
+          "canonicalModel": "claude-sonnet-5-5",
+          "provider": "firstParty",
+          "costBasis": "list"
+        }
+      }
+    }
+  ]
+}

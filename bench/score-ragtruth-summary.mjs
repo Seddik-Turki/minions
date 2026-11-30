@@ -26,3 +26,15 @@ for (const batch of trial.batches) {
   }
 }
 console.log({caught, missed, extra, clean, correct: caught + clean, alwaysAcceptCorrect: extra + clean});
+
+const host = JSON.parse(readFileSync(new URL('./receipts/ragtruth-host-pair.json', import.meta.url)));
+const rows = trial.batches.find(batch => batch.source === host.source).rows;
+for (const run of host.runs) {
+  const flags = JSON.parse(run.finalArray);
+  assert.deepEqual(rows.filter(row => flags.includes(row.id)).map(row => row.id), flags);
+  const correct = rows.filter(row => flags.includes(row.id) === row.flag).length;
+  const usage = run.modelUsage['claude-sonnet-5-5'];
+  const tokens = usage.inputTokens + usage.outputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens;
+  if (run.run === 'connected-delegate') assert.equal(run.served[0].model, 'gemini-3.5-flash-lite');
+  console.log(run.run, {correct, total: rows.length, tokens, durationMs: run.durationMs, listUsd: usage.costUSD});
+}

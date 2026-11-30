@@ -578,3 +578,5 @@ python bench/score-ragtruth-quotes.py DATASET_DIR/response.jsonl
 ```
 
 [Binary replies](bench/receipts/ragtruth-summary.json) · [Quote replies](bench/receipts/ragtruth-quotes.json)
+
+A fresh Claude Code Sonnet 5.5 pair reviewed the six national-park drafts. Direct review scored 4/6 (one missed marked draft and one extra flag) in 6.7 seconds with 60,569 host tokens. The parent using a verified Gemini Flash Lite worker scored 5/6 (both marked drafts found, one extra flag) in 16.1 seconds with 158,828 host tokens. Host totals include cache reads and writes. CLI list-price estimates were $0.0104 and $0.0336. The delegated workflow included tool discovery and two shell calls. An initial setup attempt had no enabled Gemini route and the parent answered directly; both initial runs are retained in the receipt and excluded from the connected comparison. One pair with different cache states establishes neither equal-quality savings nor a repeatable accuracy gain. [Host prompts, tool names and usage](bench/receipts/ragtruth-host-pair.json)
