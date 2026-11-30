@@ -1168,3 +1168,11 @@ We tested one unmatched target from the 215-location survey. The bundled copy of
 The standalone declaration supplied enough information to catch the deliberately wrong result type. The observed impact in the bundled copy was on strict TypeScript consumption. This experiment exercised one export in an isolated consumer. It does not measure npm CLI failures or delegation savings.
 
 Download the two pinned archives and run `npm exec --yes --package=typescript@5.8.3 -- python bench/replay-p-map-consumer.py npm-10.9.2.tgz p-map-7.0.2.tgz`. The [replay script](bench/replay-p-map-consumer.py) checks both archive digests and the compiler version.
+
+### Triage a strict pytest XPASS in CI
+
+A synthetic pytest 8.3.5 suite had 512 passing round-trip cases and one test, `test_ranges.py::test_zero_prefix`, marked `xfail` with the reason “leading zero parsing.” Its assertion was `int("01") == 1`. With `-o xfail_strict=true`, pytest printed `[XPASS(strict)] leading zero parsing`, reported one failure and 512 passes, and exited 1. Running the same suite with `-o xfail_strict=false` yielded 512 passes, one unexpected pass and exit 0. Only the strictness option changed. [pytest marker semantics](https://docs.pytest.org/en/stable/how-to/skipping.html#strict-parameter)
+
+Given the seven-line strict-run excerpt, a Cerebras GPT-OSS-120B worker correctly named the test, explained the successful assertion and failing job, and limited its conclusion to the observed run. The receipt returned the exit-status line as structured evidence. We checked the test identifier and XPASS marker directly in the capture before accepting the answer. Two requests used 486 input tokens and 413 output tokens. The receipt supplied no dollar cost.
+
+For this recognizable marker, a local search for `XPASS(strict)` plus the test summary is sufficient for triage. The experiment tested the worker’s interpretation of the excerpt. It had no matched host-token comparison, and it tested no production parser bug.
