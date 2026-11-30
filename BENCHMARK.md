@@ -518,3 +518,29 @@ node bench/matched-direct-vs-minions.mjs report --out DIR --receipts receipts.js
 ```
 
 The runner uses `bench/fixtures/padded-trace.mjs` for the fixtures, `scripts/Summarize-Benchmark.mjs` for token and traffic accounting, and the request-trace scorer. It needs a signed-in Claude Code, the `claude-sonnet-5-5` model and a configured free worker, and it writes its transcripts to `DIR`. Compact receipts for all 54 runs are in [`bench/receipts/matched-direct-vs-minions-2026-11-29.json`](bench/receipts/matched-direct-vs-minions-2026-11-29.json). They hold the fixture hashes, the prompts and allowed tools, each run's token, turn, duration, cost-estimate, tool-call, worker and scoring fields, and no transcripts, local paths or file contents. Compared with local search, these runs agree in direction with the single pairs earlier in this document, where delegation added host tokens: +135% on the 480-line log, +34% against native search on the 5,000-line log, and +210 tokens on Claude Code's 100-line lookup.
+
+## Screening edits for changes in meaning
+
+Can a free worker flag sentence rewrites that need an editor? Gemini Flash Lite saw sentence pairs and source IDs from the human-labeled PAWS-Wiki test split. The prompt asked whether the meanings were equivalent. Labels stayed with the scorer. The pilot used 24 consecutive pairs. A replication took twelve pairs from each of eight evenly spaced offsets in the same split. [PAWS by Zhang, Baldridge and He](https://github.com/google-research-datasets/paws)
+
+| Measure | Pilot | Replication |
+| --- | ---: | ---: |
+| Worker agreement with human labels | 21/24 | 80/96 |
+| Local word-multiset rule agreement | 12/24 | 46/96 |
+| Meaning changes flagged | 10/12 | 39/49 |
+| Paraphrases incorrectly flagged | 1/12 | 6/47 |
+| Reported worker tokens (input / output) | 2,712 / 314 | 10,931 / 1,260 |
+
+In a second review, fresh workers on the same route saw the 51 accepted pairs with the sentences reversed and the batches regrouped. The combined review queue grew from 45 to 55 items and caught four additional changes. Six more paraphrases were flagged, and six real changes still escaped both passes. The second pass used another 7,710 input and 814 output tokens. These public samples measure prioritization accuracy. Parent tokens, editor time and prior model exposure to the dataset are unknown.
+
+One 12-item reply used positions 1 through 12 in place of the source IDs. A retry listing the exact IDs restored a usable mapping. The replay retains the invalid reply and includes its tokens. For new tasks, the installed skill provides validate-batch.mjs for answers requested as arrays of ID-label pairs. The historical replies here used objects.
+
+Replay the frozen answers locally with Node. Add `--verify-source` to either of the first two commands to check labels and the word-comparison baseline against the public dataset mirror.
+
+```sh
+node bench/score-paws-meaning.mjs
+node bench/score-paws-meaning.mjs --replication
+node bench/score-paws-second-review.mjs
+```
+
+[Initial receipts](bench/receipts/paws-meaning.json) · [Replication receipts](bench/receipts/paws-meaning-replication.json) · [Second review and retry](bench/receipts/paws-second-review.json)
