@@ -600,3 +600,11 @@ A systematic sample took every tenth CSV in the sorted list of 625 human-test ch
 For the first affected table in filename order, the Georgia series begins after 1991. Its 1991 CSV cell was NaN and visual inspection found no point or printed value for that year. Asked for an exact printed value or null, Gemini Flash Lite returned null (1,189 input tokens, one output token). Preserve an absent observation when the image provides no value. Run the table survey with `--sample-cells` to replay the sampling rule and inspect its findings. [Source chart](https://github.com/vis-nlp/ChartQA/blob/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/04960398003706.png)
 
 The full survey covered all 625 human-test tables. Across 7,959 expected cells after the first column, 71 tables contained 290 explicit missing-value markers, all NaN. Every row matched its header width. These checks cannot detect omitted rows or columns, or establish which missing cells have a value visible in the image. Run `python bench/survey-chartqa-tables.py --all-cells` to reproduce the counts.
+
+## Finding failure evidence in public CI logs
+
+LogChunks 1.0.0 contains 797 manually annotated Travis CI logs. The offline baseline searched for six fixed failure words, took the first three and last three matches, and kept each match with two lines of surrounding context. It never used the authors' search keywords or chunk annotations to select lines.
+
+Of 797 annotations, 367 matched a unique contiguous sequence of exact lines after decoding and splitting lines. Another 414 had no exact match and 16 matched multiple locations. Across the 367 scorable cases, the search returned 5,950 of 1,007,438 log lines. It retrieved at least one annotated line in 163 cases (44.4%) and the entire annotated chunk in 74 (20.2%). Partial overlap can be an uninformative stack frame. Even complete retrieval does not establish a correct diagnosis. Exclusions may materially bias the result.
+
+Download LogChunks.zip from the [authors' release](https://zenodo.org/records/3632351) and run `python bench/survey-logchunks.py PATH_TO_ZIP`. The script checks the release checksum. This baseline measures evidence retrieval. A matched parent-search and verified-worker comparison is still needed to measure diagnosis quality and host usage.
