@@ -2710,3 +2710,30 @@ test('batch labels retain their decimal value through JSON parsing and output', 
   assert.equal(run.status, 1);
   assert.match(run.stderr, /loses precision/);
 });
+
+test('CLI and MCP usage panels reconcile the same history for the selected period',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-usage-hosts-');
+  const memory=path.join(home,'history.ndjson');
+  const now=Date.now();
+  const events=Array.from({length:7},(_,i)=>({
+    time:new Date(now-(i===6?10:1)*86400000).toISOString(), delegationId:'turn-'+i,
+    platform:'provider', model:'model-'+i, inputTokens:10, outputTokens:2,
+    outputTokensReported:i!==5, usageComplete:true,
+  }));
+  await writeFile(memory,events.map(event=>JSON.stringify(event)).join('\n')+'\n');
+  const childEnv={...env,SIDEKICK_MEMORY:memory};
+  for(const [period,attempts,other] of [['7d',6,1],['all',7,2]]){
+    const options={env:childEnv,encoding:'utf8',timeout:15000};
+    const cli=execFileSync(process.execPath,[bin,'usage','--workspace',home,'--since',period],options).trimEnd();
+    const uri='sidekick://usage/panel/'+period;
+    const request={jsonrpc:'2.0',id:1,method:'resources/read',params:{uri}};
+    const response=execFileSync(process.execPath,[bin,'serve','--workspace',home],
+      {...options,input:JSON.stringify(request)+'\n'});
+    const [resource]=JSON.parse(response).result.contents;
+    assert.equal(resource.text,cli);
+    assert.equal(resource.uri,uri);
+    assert.ok(cli.includes(attempts+' delegation turns · '+attempts+' attempts'));
+    assert.ok(cli.includes('Other models ('+other+')'));
+    assert.ok(cli.includes('usage incomplete on 1/'+other));
+  }
+});
