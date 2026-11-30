@@ -93,6 +93,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
+    const inventory=findTopics('LicenseRef-Internal').find(topic=>topic.title.includes('dependency inventory'));
+    assert.ok(inventory);
+    const inventoryText=readBenchmark(inventory.uri).result.contents[0].text;
+    const inventoryReceipt='sidekick://benchmarks/receipts/spdx-inventory.json';
+    assert.ok(inventoryText.includes(']('+inventoryReceipt+')'));
+    assert.ok(inventoryText.includes('](sidekick://benchmarks/replays/survey-spdx-catalogs.py)'));
+    assert.equal(readBenchmark(inventoryReceipt+'/value/%2Fusage%2Frequests').result.contents[0].text,'2');
     const consumer=findTopics('P-MAP').find(topic=>topic.title==='Consumer check for a missing TypeScript declaration');
     assert.ok(consumer);
     const replayUri='sidekick://benchmarks/replays/replay-p-map-consumer.py';
