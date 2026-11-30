@@ -1,0 +1,45 @@
+"""Replay selected local JSON Schema conformance fixtures under two dialects."""
+import argparse
+import hashlib
+from importlib.metadata import version
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+from jsonschema import Draft7Validator, Draft202012Validator
+from referencing import Registry
+
+REVISION = "3fd78f0414f164251f040e7aa9c0b386ebc06971"
+FILES = ("type", "properties", "required", "enum", "const", "anyOf", "allOf",
+         "oneOf", "not", "items", "contains", "patternProperties", "additionalProperties")
+
+
+def replay(path):
+    if version("jsonschema") != "4.25.1":
+        raise ValueError("Expected jsonschema 4.25.1")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7":
+        raise ValueError("Expected pinned JSON-Schema-Test-Suite archive")
+    with ZipFile(path) as archive:
+        for dialect, validator in (("draft7", Draft7Validator), ("draft2020-12", Draft202012Validator)):
+            total = matched = 0
+            for name in FILES:
+                filename = f"JSON-Schema-Test-Suite-{REVISION}/tests/{dialect}/{name}.json"
+                for group in json.loads(archive.read(filename)):
+                    check = validator(group["schema"], registry=Registry())
+                    for case in group["tests"]:
+                        total += 1
+                        if check.is_valid(case["data"]) == case["valid"]:
+                            matched += 1
+                        else:
+                            print(name, group["description"], case["description"])
+            print(dialect, matched, "/", total)
+    schema = {"definitions": {"amount": {"type": "integer"}},
+              "$ref": "#/definitions/amount", "minimum": 10}
+    for validator in (Draft7Validator, Draft202012Validator):
+        print(validator.__name__, [(v, validator(schema, registry=Registry()).is_valid(v)) for v in (5, 10, "5")])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    replay(parser.parse_args().archive)
