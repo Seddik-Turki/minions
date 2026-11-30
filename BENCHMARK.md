@@ -554,3 +554,27 @@ SciPy had the most missed prefix matches, so we sent all 64 of its titles to Gem
 These snapshots measure agreement with labels at collection time. The worker comparison in the second snapshot covers only SciPy. Editor effort, parent tokens and savings were unmeasured. Run `node bench/score-pr-documentation.mjs` for the original pilot and add `--cross-project` for the 300-PR snapshot. [Pilot](bench/receipts/pr-documentation-label.json) · [Five-project snapshot and worker answers](bench/receipts/pr-documentation-cross-project.json)
 
 The two local rules disagreed on 16 of the 300 PRs. A single Gemini Flash Lite call received only those titles and repository names, with labels withheld. Keeping the local decisions for the other 284 gave 286/300 correct versus 285/300 for the broader rule alone. Both found 46 of the 50 documentation PRs. Delegation removed one false positive, leaving ten. The extra call used 1,174 input and 314 output tokens. On this snapshot, disagreement filtering reduced the worker input to 16 titles, but yielded little improvement over local classification. This is a retrospective test on the same snapshot; it does not measure parent tokens or editor time.
+
+## Reviewing summaries against their source articles
+
+RAGTruth provides human-marked spans in generated drafts. We treated a draft as flagged when it contained at least one marked span. Two short articles (travel and entertainment) each had six good-quality test drafts. Gemini Flash Lite received only the article and drafts. In the binary trial it flagged two of four annotated drafts and one of eight unmarked drafts. In a fresh quote-location trial it returned three verbatim passages. All three occurred uniquely in the corresponding drafts; two overlapped human-marked spans, neither matched the exact boundaries, and the remaining quote came from an unmarked draft. The binary calls used 2,579 input and 182 output tokens; the quote calls used 2,679 input and 191 output tokens. [Pinned RAGTruth corpus](https://github.com/ParticleMedia/RAGTruth/tree/c103204b9ce28d6bbad859304bf30de72b8ed8fe/dataset)
+
+A local rule flagged drafts containing a digit-written number absent from the source after normalizing thousands separators. Here are the results on the same twelve drafts, with queues scored against annotations.
+
+| Review queue | Annotated drafts found (of 4) | Unmarked drafts flagged (of 8) |
+| --- | ---: | ---: |
+| Numeric rule | 4 | 0 |
+| Gemini binary review | 2 | 1 |
+| Either method flags | 4 | 1 |
+
+The pilot overstates the general performance of the numeric rule. Across all 900 summary test drafts from 150 articles, it flagged 229 drafts, of which 66 had an annotation and 163 were unmarked. It missed 138 of 204 annotated drafts. In only 25 flagged drafts did a novel numeric token also appear inside a marked span. Use a verified quote to locate the claim for inspection. An unflagged draft still needs verification when factual accuracy matters. Worker generalization beyond the two articles, editor time and host-token savings remain unmeasured.
+
+The following commands take the pinned source_info.jsonl and response.jsonl files in DATASET_DIR. The numeric survey checks the hashes of both. The two pilot receipts contain the worker replies and row IDs.
+
+```sh
+node bench/survey-ragtruth-numbers.mjs DATASET_DIR --matched
+node bench/score-ragtruth-summary.mjs DATASET_DIR/response.jsonl
+python bench/score-ragtruth-quotes.py DATASET_DIR/response.jsonl
+```
+
+[Binary replies](bench/receipts/ragtruth-summary.json) · [Quote replies](bench/receipts/ragtruth-quotes.json)
