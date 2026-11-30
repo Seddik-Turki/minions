@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 from functools import cache
+from importlib.metadata import version
 from pathlib import Path
 
 from jsonschema import Draft201909Validator, Draft202012Validator
@@ -44,6 +45,7 @@ def run(rows, draft, validator):
 
 print(json.dumps({
     "revision": revision,
+    "validatorVersion": version("jsonschema"),
     "comparable": manifest["comparable"],
     "2019-09": run(manifest["pairs"], "older", Draft201909Validator),
     "2020-12": run(manifest["pairs"], "newer", Draft202012Validator),
