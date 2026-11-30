@@ -1154,3 +1154,17 @@ The [npm 10.9.2 release archive](https://registry.npmjs.org/npm/-/npm-10.9.2.tgz
 The 221 unmatched occurrences represented 141 distinct paths within the bundle. Of the occurrences, 138 named TypeScript declaration files, 82 named other TypeScript source files, and one named the directory `./` in the bundled `diff` package. Repeated references to one file can therefore account for several apparent omissions. These results describe npm's bundled copies. Establishing an impact on a consumer requires testing its import, require or type-check operation under the relevant conditions.
 
 Replay with `python bench/survey-npm-license-inventory.py --exports TARBALL`. The script checks the archive digest, includes nested and scoped dependency locations, and compares paths without executing package code. Use those local counts to narrow any worker question to a particular consumer and export branch.
+
+### Consumer check for a missing TypeScript declaration
+
+We tested one unmatched target from the 215-location survey. The bundled copy of `p-map@7.0.2` under `cacache` declares separate type and default export targets. We copied its manifest and available entry files into an isolated consumer and repeated the checks with the same files from the [standalone release](https://registry.npmjs.org/p-map/-/p-map-7.0.2.tgz).
+
+| Consumer operation | Standalone p-map | Copy bundled with npm 10.9.2 |
+| --- | --- | --- |
+| Node 24.19 ESM import, double two numbers | Returned `[4,6]` | Returned `[4,6]` |
+| TypeScript 5.8.3 strict NodeNext, assign result to `number[]` | Passed | Missing declarations (TS7016) and untyped callback parameter (TS7006) |
+| Same check, deliberately assign result to `string[]` | Rejected the assignment (TS2322) | Same missing-type diagnostics |
+
+The standalone declaration supplied enough information to catch the deliberately wrong result type. The observed impact in the bundled copy was on strict TypeScript consumption. This experiment exercised one export in an isolated consumer. It does not measure npm CLI failures or delegation savings.
+
+Download the two pinned archives and run `npm exec --yes --package=typescript@5.8.3 -- python bench/replay-p-map-consumer.py npm-10.9.2.tgz p-map-7.0.2.tgz`. The [replay script](bench/replay-p-map-consumer.py) checks both archive digests and the compiler version.

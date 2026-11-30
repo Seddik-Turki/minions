@@ -50,6 +50,8 @@ Save the expected source IDs and allowed labels before delegation, for example `
 
 Run `node validate-batch.mjs spec.json reply.txt` using the script beside this reference. It accepts plain JSON or one enclosing JSON fence, checks every source ID and label, and prints the pairs in source order. An invalid reply exits with status 1. Retry the affected batch with its explicit ID list or inspect the source locally. A passing result verifies the structure. Check label accuracy against the source separately.
 
+For a missing package export, compare the exact archive with the same standalone release. Ask the worker which consumer would exercise the missing file. Verify JavaScript execution and strict type checking separately, including a deliberately wrong type as a control.
+
 For a release digest, check which labels the project actually uses for documentation. Preserve the PR number and repository when filtering across projects. For title-only classification, compare the worker with a local keyword rule on previously labeled rows. Across 300 PRs, handing only the 16 disputed titles to Gemini improved agreement from 285 to 286 and found no additional documentation PRs.
 
 For meaning changes in sentence edits, use worker flags to prioritize editorial review. In the 96-pair PAWS trial the first pass missed ten changes; reviewing the accepted pairs again caught four of them and added six false alarms. If every missed change matters, plan verification for accepted rows too.
