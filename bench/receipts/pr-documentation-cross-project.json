@@ -1646,5 +1646,31 @@
         }
       ]
     }
-  ]
+  ],
+  "disagreements": {
+    "task": "For each merged pull request predict whether maintainers applied a documentation label using only its repository and title. Return a JSON array of [exact source ID string, integer label] pairs. Use 1 for documentation and 0 otherwise. Include each supplied ID once.",
+    "ids": [
+      "pandas-dev/pandas#71266",
+      "numpy/numpy#32835",
+      "numpy/numpy#32829",
+      "numpy/numpy#32813",
+      "matplotlib/matplotlib#32030",
+      "matplotlib/matplotlib#32024",
+      "matplotlib/matplotlib#32010",
+      "matplotlib/matplotlib#31988",
+      "matplotlib/matplotlib#31987",
+      "scipy/scipy#26085",
+      "scipy/scipy#26063",
+      "scipy/scipy#26061",
+      "scipy/scipy#26047",
+      "scikit-learn/scikit-learn#34769",
+      "scikit-learn/scikit-learn#34726",
+      "scikit-learn/scikit-learn#34718"
+    ],
+    "answer": "```json\n[\n  [\"pandas-dev/pandas#71266\", 1],\n  [\"numpy/numpy#32835\", 1],\n  [\"numpy/numpy#32829\", 1],\n  [\"numpy/numpy#32813\", 1],\n  [\"matplotlib/matplotlib#32030\", 1],\n  [\"matplotlib/matplotlib#32024\", 1],\n  [\"matplotlib/matplotlib#32010\", 1],\n  [\"matplotlib/matplotlib#31988\", 1],\n  [\"matplotlib/matplotlib#31987\", 1],\n  [\"scipy/scipy#26085\", 1],\n  [\"scipy/scipy#26063\", 1],\n  [\"scipy/scipy#26061\", 1],\n  [\"scipy/scipy#26047\", 1],\n  [\"scikit-learn/scikit-learn#34769\", 1],\n  [\"scikit-learn/scikit-learn#34726\", 0],\n  [\"scikit-learn/scikit-learn#34718\", 1]\n]\n```",
+    "route": "sidekick-gemini-lite",
+    "model": "gemini-3.5-flash-lite",
+    "inputTokens": 1174,
+    "outputTokens": 314
+  }
 }

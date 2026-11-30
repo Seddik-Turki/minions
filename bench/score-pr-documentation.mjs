@@ -13,15 +13,17 @@ const validator = fileURLToPath(new URL('../skills/free-sidekick/validate-batch.
 const dir = mkdtempSync(join(tmpdir(), 'minions-label-trial-'));
 // Claude Code proposed this rule from a generic task description without the sampled titles or labels.
 const documentationTerms = new RegExp("\\b(docs?|documentation|documented|documenting|document|readme|changelog|change log|release notes?|javadoc|jsdoc|docstrings?|typo|typos|spelling|spellcheck|comments?|tutorials?|guides?|manual|man pages?|wiki|faq|api reference|examples? (?:in|to) (?:the )?docs?|clarif(?:y|ies|ied)|reword|rephrase|proofread|contributing|code of conduct)\\b", 'i');
+function checkedRows(batch) {
+  const spec = join(dir, 'spec.json'), answer = join(dir, 'answer.txt');
+  writeFileSync(spec, JSON.stringify({ids: batch.ids, labels: [0, 1]}));
+  writeFileSync(answer, batch.answer);
+  return JSON.parse(execFileSync(process.execPath, [validator, spec, answer], {encoding: 'utf8'}));
+}
 function score(trial) {
   if (trial.batches) assert.deepEqual(trial.batches.flatMap(batch => batch.ids), trial.rows.map(row => row.id));
   const predictions = new Map();
   for (const batch of trial.batches ?? []) {
-    const spec = join(dir, 'spec.json'), answer = join(dir, 'answer.txt');
-    writeFileSync(spec, JSON.stringify({ids: batch.ids, labels: [0, 1]}));
-    writeFileSync(answer, batch.answer);
-    const checked = JSON.parse(execFileSync(process.execPath, [validator, spec, answer], {encoding: 'utf8'}));
-    for (const [id, label] of checked) {
+    for (const [id, label] of checkedRows(batch)) {
       assert.ok(!predictions.has(id));
       predictions.set(id, Boolean(label));
     }
@@ -37,7 +39,24 @@ function score(trial) {
     console.log(trial.repository, name, {correct: trial.rows.length - missed.length - extra.length, total: trial.rows.length, missed, extra});
   }
 }
+function scoreDisagreements(projects, batch) {
+  const rows = projects.flatMap(project => project.rows.map(row => ({
+    ...row, id: project.repository + '#' + row.id
+  })));
+  const disputed = rows.filter(row => /^DOC\b/i.test(row.title) !== documentationTerms.test(row.title));
+  assert.deepEqual(disputed.map(row => row.id), batch.ids);
+  const votes = new Map(checkedRows(batch));
+  const stats = {correct: 0, missed: 0, extra: 0, delegated: votes.size, total: rows.length};
+  for (const row of rows) {
+    const prediction = votes.has(row.id) ? Boolean(votes.get(row.id)) : documentationTerms.test(row.title);
+    if (prediction === row.documentation) stats.correct++;
+    else if (row.documentation) stats.missed++;
+    else stats.extra++;
+  }
+  console.log('Delegate only disagreements', stats);
+}
 try {
+  if (crossProject) scoreDisagreements(trials, receipt.disagreements);
   for (const trial of trials) score(trial);
 } finally {
   rmSync(dir, {recursive: true, force: true});
