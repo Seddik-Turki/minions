@@ -67,6 +67,7 @@
     "bench/check-ts-localized-cli.mjs",
     "bench/check-node-exports.mjs",
     "bench/check-rxjs-source-maps.mjs",
+    "bench/receipts/dataset-card-review.json",
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
     "bench/score-ragtruth-summary.mjs",
