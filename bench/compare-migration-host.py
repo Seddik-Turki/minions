@@ -25,6 +25,19 @@ def run(arm, fixture):
         return run_host(workspace, arm, fixture["task"] + "\n" + evidence + "\n" + instruction)
 
 
+def worker_measurements(receipt):
+    """Keep usage evidence from full failure receipts as well as compact successes."""
+    summary = {key: receipt.get(key) for key in ("status", "served", "servedAttemptUsage", "attemptCount")}
+    attempts = receipt.get("attempts")
+    if isinstance(attempts, list):
+        summary["attemptCount"] = len(attempts)
+        fields = ("platform", "route", "model", "requests", "httpAttempts", "inputTokens",
+                  "outputTokens", "inputTokensReported", "outputTokensReported", "usageComplete")
+        summary["attemptUsage"] = [{key: attempt[key] for key in fields if key in attempt}
+                                   for attempt in attempts]
+    return summary
+
+
 def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     args = ["claude", "-p", prompt, "--model", MODEL, "--strict-mcp-config", "--mcp-config",
             "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
@@ -50,7 +63,7 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
                     except (ValueError, TypeError):
                         continue
                     if isinstance(w, dict) and "delegationId" in w:
-                        workers.append({k: w.get(k) for k in ["status","served","servedAttemptUsage","attemptCount"]})
+                        workers.append(worker_measurements(w))
     usage = {k: final.get("usage", {}).get(k) for k in
              ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
     ok = proc.returncode == 0 and final.get("is_error") is False
