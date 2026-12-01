@@ -74,6 +74,8 @@
     "bench/receipts/act-link-purpose.json",
     "bench/receipts/act-button-names.json",
     "bench/receipts/grouped-admission-interpretation.json",
+    "bench/replay-scheduler-dispatch.mjs",
+    "bench/receipts/scheduler-dispatch-audit.json",
     "bench/replay-cronos-policy.mjs",
     "bench/receipts/cronos-policy-review.json",
     "bench/survey-wall-clock.mjs",
