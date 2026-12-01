@@ -134,7 +134,7 @@ For a short pair the parent can resolve from the source, read it directly. When 
 
 In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
 
-For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.
+For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.
 
 For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
 
