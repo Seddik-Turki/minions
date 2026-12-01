@@ -479,7 +479,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'delegations', 'failed', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
       'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -489,6 +489,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual([week.delegations, week.completed, week.failed, week.cancelled, week.unknownOutcome], [5, 2, 1, 1, 1]);
   assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
   assert.deepEqual(week.unsuccessfulAttempts,{attempts:2,workerInputTokens:0,workerOutputTokens:0,attemptsWithInputTokens:0,attemptsWithOutputTokens:0,attemptsWithIncompleteUsage:2});
+  assert.equal(week.completedWithUnsuccessfulAttempts, 1);
   assert.equal(week.openCodeReportedCostUsd, 0);
   assert.equal(week.openCodeAttemptsWithoutCost, 1);
   assert.equal(week.attemptsWithIncompleteUsage, 2, 'cancelled and legacy unreported HTTP attempts');
@@ -515,6 +516,7 @@ test('usage summary contract: measured figures from history and capture metadata
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
   const text = formatUsage(priced);
+  assert.match(text, /Completed turns with an unsuccessful attempt in this period: 1 of 2/);
   assert.match(text, /unsuccessful attempts reported unknown input \/ unknown output/);
   assert.match(text, /Estimated parent input equivalent/);
   assert.match(text, /Estimated input cost equivalent/);

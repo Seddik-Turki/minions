@@ -12,7 +12,8 @@ function tokenTotals() {
 
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
-  const measured = {delegations:0, completed:0, failed:0, cancelled:0, unknownOutcome:0,
+  const unsuccessfulTurns = new Set();
+  const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, failed:0, cancelled:0, unknownOutcome:0,
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(),
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
@@ -37,7 +38,10 @@ function summarize(events, captures, price) {
     const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
     const totals = [measured,modelRow];
-    if (e.error || e.reason || e.kind === 'route_cancelled') totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
+    if (e.error || e.reason || e.kind === 'route_cancelled') {
+      unsuccessfulTurns.add(key);
+      totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
+    }
     for (const row of totals) {
       row.attempts++;
       if (hasInput) { row.workerInputTokens += e.inputTokens; row.attemptsWithInputTokens++; }
@@ -51,7 +55,10 @@ function summarize(events, captures, price) {
     }
   }
   measured.delegations = turns.size;
-  for (const outcome of turns.values()) measured[outcome]++;
+  for (const [key,outcome] of turns) {
+    measured[outcome]++;
+    if (outcome === 'completed' && unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
+  }
   measured.models = [...models.values()].sort((a,b)=>b.attempts-a.attempts || a.model.localeCompare(b.model));
   for (const c of captures) {
     measured.captureOriginalBytes += c.originalBytes;
@@ -91,6 +98,7 @@ export function formatUsage(report) {
   const unsuccessful = m.unsuccessfulAttempts;
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
