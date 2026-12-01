@@ -41,6 +41,40 @@ test('an assignment can bound automatic failover before using a local fallback',
   assert.equal(models.size,1);
 });
 
+test('a follow-up enforces the original route cap on its own turn',async t=>{
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'follow-up-cap');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=follow-up-cap');
+  const jobs=createJobs(worker.delegate);
+  let reject=false;
+  const rejected=[];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    if(reject) {
+      rejected.push(model);
+      return Response.json({error:{message:'unsupported request'}},{status:400});
+    }
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:'sample'} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{
+        name:'read_file',arguments:'{"file":"<terminal>"}'
+      }}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const first=await jobs.delegate({task:'Read the record',terminalOutput:'sample',prefer:'groq',
+    nativeFallback:false,maxRouteAttempts:1});
+  assert.equal(first.status,'completed');
+  const next={delegationId:first.delegationId,afterTurn:first.turn,task:'Check it again'};
+  assert.throws(()=>jobs.follow_up({...next,maxRouteAttempts:2}),/inherits maxRouteAttempts/);
+  reject=true;
+  const second=await jobs.wait(jobs.follow_up(next));
+  assert.equal(second.turn,2);
+  assert.equal(second.status,'unavailable');
+  assert.equal(second.reasonCode,'route_attempt_limit');
+  assert.equal(second.attempts.filter(attempt=>attempt.platform).length,1);
+  assert.equal(rejected.length,1);
+});
+
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');
