@@ -1,6 +1,6 @@
 """Replay Git rename accounting with control characters in legal Git tree names."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 import subprocess
 from tempfile import TemporaryDirectory
@@ -45,29 +45,35 @@ def compare_exact_candidates(repo):
     commits = ("0cc81280367df838c4b199f8f0378837165071c2", "67e412ff7bf1098dcf23bdf4c55ffb7ebd3759a1")
     flags = ("diff-tree", "-r", "--no-commit-id", "--raw", "--no-abbrev", "-z")
     fields = iter(git(repo, *flags, "--no-renames", *commits).split(b"\0")[:-1])
-    removed, added = Counter(), Counter()
+    removed, added = defaultdict(list), defaultdict(list)
     for header in fields:
-        next(fields)  # Consume the pathname, including any embedded tabs or newlines.
+        path = next(fields).decode("utf8", "surrogateescape")
         _, _, old, new, status = header.split()
         if status == b"D":
-            removed[old] += 1
+            removed[old].append(path)
         elif status == b"A":
-            added[new] += 1
-    chosen = Counter()
+            added[new].append(path)
+    chosen = defaultdict(list)
     fields = iter(git(repo, *flags, "--find-renames=100%", "--rename-empty", "-l0", *commits).split(b"\0")[:-1])
     for header in fields:
-        next(fields)
+        source = next(fields).decode("utf8", "surrogateescape")
         _, _, old, new, status = header.split()
         if status.startswith(b"R"):
-            next(fields)
+            destination = next(fields).decode("utf8", "surrogateescape")
             if status != b"R100" or old != new:
                 raise ValueError("Unexpected non-identical rename")
-            chosen[old] += 1
+            chosen[old].append({"from": source, "to": destination})
     matches = removed.keys() & added.keys()
-    ambiguous = [oid for oid in sorted(matches) if removed[oid] > 1 or added[oid] > 1]
-    print(json.dumps(dict(commits=commits, matchingObjectIds=len(matches), reportedRenames=sum(chosen.values()),
-                          ambiguous=[dict(blob=oid.decode(), removed=removed[oid], added=added[oid],
-                                          reportedRenames=chosen[oid]) for oid in ambiguous]), indent=2))
+    ambiguous = []
+    for oid in sorted(matches):
+        sources, destinations = removed[oid], added[oid]
+        if len(sources) > 1 or len(destinations) > 1:
+            pairs = chosen[oid]
+            ambiguous.append(dict(blob=oid.decode(), removed=len(sources), added=len(destinations),
+                                  reportedRenames=len(pairs), removedPaths=sources, addedPaths=destinations,
+                                  selectedPairs=pairs))
+    print(json.dumps(dict(commits=commits, matchingObjectIds=len(matches),
+                          reportedRenames=sum(map(len, chosen.values())), ambiguous=ambiguous), indent=2))
 
 
 parser = argparse.ArgumentParser(description=__doc__)

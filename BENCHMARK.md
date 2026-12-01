@@ -1470,6 +1470,8 @@ Between CPython commits `0cc81280367df838c4b199f8f0378837165071c2` and `67e412ff
 
 For a release review, retain Git's selected paths and check how often their blob IDs occur among additions and deletions. Describe an ambiguous pairing as Git's match. To attribute a specific developer action, inspect the intervening history. Run `python bench/replay-git-renames.py --cpython-exact CHECKOUT` with both snapshots available. This comparison reads local Git objects and uses zero worker calls. [Rename replay](bench/replay-git-renames.py)
 
+The replay lists each ambiguous group's removed paths, added paths and Git-selected pairs. For the nonempty blob, Git paired the removed `test_lib2to3/__main__.py` with `test_interpreters/__main__.py`; `test_io/__main__.py` and `test_profiling/__main__.py` had the same blob ID. All four paths are under `Lib/test/`. Given those three evidence rows, a Groq GPT-OSS 120B worker named the selected destination and both alternatives correctly, then attributed the three identical files to a developer duplicating the original. The snapshots do not identify who created them or how. The parent marked the answer incorrect on attribution. Two requests used 827 input and 488 output tokens. This wording trial did not measure host savings.
+
 ### Review license and exception identifiers in a dependency inventory
 
 We indexed all 738 entries in the pinned SPDX 3.25.0 catalogs by exact identifier. Of 666 license IDs, 32 carry a deprecation flag. Of 72 exception IDs, one carries that flag. Catalog membership, role and deprecation are separate checks. These counts describe this release of the catalogs. They do not measure how often packages declare deprecated IDs.
