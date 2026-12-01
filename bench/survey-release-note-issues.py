@@ -14,20 +14,39 @@ def survey(repo, revision):
                                      text=True).strip()
     data = subprocess.check_output(git + ["archive", "--format=zip", commit, "Misc/NEWS.d"])
     groups = defaultdict(list)
+    bodies = defaultdict(set)
     releases = 0
     with ZipFile(io.BytesIO(data)) as archive:
         for name in sorted(archive.namelist()):
             if not re.fullmatch(r"Misc/NEWS\.d/\d[^/]*\.rst", name):
                 continue
             releases += 1
-            for line, value in enumerate(archive.read(name).decode("utf-8").splitlines(), 1):
+            lines = archive.read(name).decode("utf-8").splitlines()
+            for line, value in enumerate(lines, 1):
                 match = re.fullmatch(r"\.\. gh-issue: (\d+)", value)
                 if match:
-                    groups[name, match[1]].append(line)
+                    key = (name, match[1])
+                    groups[key].append(line)
+                    start = line
+                    while start < len(lines) and lines[start].startswith(".. "):
+                        start += 1
+                    if start == len(lines) or lines[start] != "":
+                        raise ValueError(f"Unexpected header at {name}:{line}")
+                    end = start + 1
+                    while end < len(lines):
+                        if (lines[end] == ".." and end + 2 < len(lines)
+                                and lines[end + 1] == "" and re.match(r"\.\. (?:date|bpo|gh-issue|cve): ", lines[end + 2])):
+                            break
+                        end += 1
+                    body = "\n".join(lines[start + 1:end]).strip("\n")
+                    if not body:
+                        raise ValueError(f"Empty entry at {name}:{line}")
+                    bodies[key].add(body)
     repeated = {key: lines for key, lines in groups.items() if len(lines) > 1}
     return dict(commit=commit, releaseFiles=releases, issueRows=sum(map(len, groups.values())),
                 distinctReleaseIssuePairs=len(groups), repeatedPairs=len(repeated),
-                repeated=[dict(file=name, issue=issue, lines=lines) for (name, issue), lines in repeated.items()])
+                duplicateBodyOccurrences=sum(len(lines) - len(bodies[key]) for key, lines in repeated.items()),
+                repeated=[dict(file=name, issue=issue, lines=lines, distinctBodies=len(bodies[name, issue])) for (name, issue), lines in repeated.items()])
 
 
 if __name__ == "__main__":
