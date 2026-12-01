@@ -661,13 +661,21 @@ function citationPreview(record) {
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
-  for(const file of files) {
+  // A citation to "nightly build.log" also matches "build.log" at the same end offset.
+  const localFiles=files.filter(file=>!file.startsWith('https://')).sort((a,b)=>b.length-a.length);
+  const localCitationEnds=new Set();
+  for(const file of [...localFiles,...files.filter(file=>file.startsWith('https://'))]) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?![:-]))))'
       : literal+':';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
+      if(!file.startsWith('https://')) {
+        const end=m.index+m[0].length;
+        if(localCitationEnds.has(end)) continue;
+        localCitationEnds.add(end);
+      }
       const first=Number(m[1]);
       references.push({file,line:first,offset:m.index});
       if(file.startsWith('https://') || !Number.isSafeInteger(first) || first<1) continue;

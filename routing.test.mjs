@@ -1116,6 +1116,24 @@ test('named citations resolve to the supplied log even when line numbers coincid
   const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
   assert.deepEqual(result.sourceLines,[{file:'compile.log',line:2,text:'record 1'},{file:'build[1].log',line:2,text:'record 0'}]);
 });
+test('a spaced filename takes precedence over its shorter filename suffix',async t=>{
+  const files=['build.log','nightly build.log'];
+  for (const file of files) await writeFile(path.join(root,file),file+' first\n'+file+' second');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'See nightly build.log:1-2 and build.log:2.'}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"second"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Compare logs',files,onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[
+    {file:files[1],line:1,text:'nightly build.log first'},
+    {file:files[1],line:2,text:'nightly build.log second'},
+    {file:files[0],line:2,text:'build.log second'}
+  ]);
+});
+
 test('single terminal receipts quote numbered source citations in answer order',async t=>{
   const capture='exit=1\nFAILURES\ntest_zero_prefix\n[XPASS(strict)]\nsummary\nFAILED\n1 failed';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
