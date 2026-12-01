@@ -206,3 +206,7 @@ For rollback questions, collect revert subjects and target mentions locally. Com
 ## Repository language inventories
 
 For language shares, collect classifications and byte sizes for the files in scope. Extension counts alone can identify candidates. When files share a content hash, retain their paths and applicable overrides before reusing a language label. For ambiguous cases give the worker the filename, relevant content and applicable repository overrides, and check its reasoning against classifier output. For a batch, require the original file ID, a label or unknown, and one exact substring per excerpt. Validate IDs before joining results to files, then check each quoted clue against its source row.
+
+## Package inventories
+
+Count lockfile locations, distinct package names and name/version pairs locally before delegating an inventory claim for review. Include the scope with the counts. For claims about shipped dependencies, inspect package manifests inside the exact published archive.
