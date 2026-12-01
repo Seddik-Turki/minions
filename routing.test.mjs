@@ -321,7 +321,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.deepEqual(bare.sourceLines,[{file,line:3,text:'class Example'}]);
   citationAnswer='Review '+base+'#L3-L5 and '+base+'#L3-L2.';
   const span=await worker.delegate(args);
-  assert.deepEqual(span.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  assert.deepEqual(span.sourceLines,[{file,line:3,text:'class Example',partialRange:{citedEndLine:5,suppliedEndLine:4}},{file,line:4,text:'use --brief'}]);
   citationAnswer='Review '+base+'#L3-L4.';
   const longer=base+'#L2-L5';
   const subset=await worker.delegate({...args,publicDocs:[longer,second]});
@@ -1167,12 +1167,12 @@ test('single terminal receipts quote numbered source citations in answer order',
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】. Also 【1:6】, repeated 【1:3】, unknown 【2:7】.'}
+      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Later range 【1†L1-L8】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】. Also 【1:6】, repeated 【1:3】, unknown 【2:7】.'}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"XPASS"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Explain CI',terminalOutput:capture,onlyRoute:'groq'});
-  assert.deepEqual(result.sourceLines,[3,4,1,5,6].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1]})));
+  assert.deepEqual(result.sourceLines,[3,4,1,5,6].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1],...(line===1?{partialRange:{citedEndLine:8,suppliedEndLine:7}}:{})})));
 });
 
 test('local citation ranges include short spans once and bound broad spans',async t=>{
@@ -1186,7 +1186,7 @@ test('local citation ranges include short spans once and bound broad spans',asyn
     return Response.json({model,choices:[{message}]});
   });
   const result=await createJobs(delegate).delegate({task:'Find cited records',files:[file],onlyRoute:'groq',compact:true});
-  assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line})));
+  assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line,...(line===6?{partialRange:{citedEndLine:9999999999,suppliedEndLine:12}}:{})})));
 });
 test('citation previews end at a complete grapheme and leave the original line readable',async t=>{
   const file='unicode.log';

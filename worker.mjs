@@ -667,6 +667,14 @@ function citationPreview(record) {
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
+  const rangeEnds=new Map();
+  function addStart(file,line,last,offset) {
+    references.push({file,line,offset});
+    if(Number.isSafeInteger(last) && last>line) {
+      const key=JSON.stringify([file,line]);
+      rangeEnds.set(key,Math.max(last,rangeEnds.get(key)??0));
+    }
+  }
   // A citation to "nightly build.log" also matches "build.log" at the same end offset.
   const localFiles=files.filter(file=>!file.startsWith('https://')).sort((a,b)=>b.length-a.length);
   const localCitationEnds=new Set();
@@ -690,7 +698,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
         : /^[-–](\d+)\b(?!:)/.exec(suffix);
       const last=Number(range?.[1]);
       if(anchor && range && last<first) continue;
-      references.push({file,line:first,offset:m.index});
+      addStart(file,first,last,m.index);
       // Broad citations keep their first line. Short ranges fit the six-entry receipt.
       if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
       for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
@@ -707,7 +715,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       const first=Number(match[1] ?? match[3]);
       const last=Number(match[2] ?? first);
       if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
-      references.push({file:'<terminal>',line:first,offset:match.index});
+      addStart('<terminal>',first,last,match.index);
       if(last-first<6) {
         for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index});
       }
@@ -744,6 +752,9 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
     const entry={file,line,...citationPreview(record)};
+    const citedEndLine=rangeEnds.get(JSON.stringify([file,line]));
+    const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
+    if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length>=6 && size>extraSpace) continue;
     excerpts.push(entry);
