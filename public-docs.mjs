@@ -15,7 +15,7 @@ export async function discoverDocs({repository,query='',limit=3},request=fetch) 
   const terms=[...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
   const candidates=[];
   for(const {path,type,size,mode} of listing.tree) {
-    if(type!=='blob' || !['100644','100755'].includes(mode) || size>512*1024 || !/\.(mdx?|rst|txt)$/i.test(path)) continue;
+    if(type!=='blob' || !['100644','100755'].includes(mode) || size>512*1024 || !/\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path)) continue;
     const lower=path.toLowerCase();
     const name=lower.split('/').at(-1);
     if(!terms.every(term=>lower.includes(term))) continue;

@@ -928,7 +928,7 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
   process.env.SIDEKICK_MEMORY=path.join(root,'docs-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
   const worker=await import('./worker.mjs?fixture=docs');
-  const source='https://github.com/example/docs/blob/main/guide.md';
+  const source='https://github.com/example/docs/blob/main/guide.adoc';
   let downloads=0,oversized=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)==='https://api.github.com/repos/example/docs/readme'){
@@ -937,7 +937,7 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
       return Response.json({html_url:'https://github.com/example/docs/blob/trunk/docs/README.rst',
         encoding:'base64',size:content.length,content:content.toString('base64')});
     }
-    if(String(url)==='https://raw.githubusercontent.com/example/docs/main/guide.md'){
+    if(String(url)==='https://raw.githubusercontent.com/example/docs/main/guide.adoc'){
       downloads++;
       assert.equal(opts.redirect,'error');
       assert.equal(opts.headers,undefined);

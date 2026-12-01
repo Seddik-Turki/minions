@@ -1838,3 +1838,14 @@ Run `python bench/compare-manifest-host.py OLD.tgz NEW.tgz NEW_OUTPUT.json` with
 ### Discovering a nested field from object keys
 
 Two NVIDIA Nemotron assignments received the full BCD 6.0.0 web app manifest subtree in one minified file and the name of the display feature. Neither prompt supplied the final pointer. The first began at the document root and ended without an answer after seven successful JSON reads and eight provider requests (13,650 input / 634 output tokens). The second began at the named feature and was told to use the usual MDN metadata layout. It returned `/display/__compat/support/chrome/version_added` and the string `"39"`, confirmed by the scalar receipt and the package data. It used six JSON reads and seven requests (13,509 input / 726 output tokens). These single runs had different instructions. They show a working discovery path and the cost of successive lookups on this route. Parent usage was unmeasured.
+
+### Applying benchmark rules to incomplete measurements
+
+Two independent workers received the same [pinned MLPerf Inference rules](https://github.com/mlcommons/inference_policies/blob/d3eba2f21026d868ad65cdcad2bb81e4a17ce3d3/inference_rules.adoc#L326-L337) and a hypothetical Edge submission with a single-stream P99 of 25 ms. The initial public-document requests rejected the AsciiDoc extension before any provider attempt. After enabling the format, both questions ran through the local MCP server on the NVIDIA Nemotron route with failover disabled.
+
+| Question | Worker outcome | Requests | Worker tokens (input / output) |
+| --- | --- | ---: | ---: |
+| May the submission infer multistream latency, and what is it? | Correct. The worker returned 200 ms and cited lines 330–331. | 3 | 6,099 / 603 |
+| Can it infer offline throughput from that P99 when the mean is missing? | Incomplete answer after seven successful tool calls. The parent verified line 336 requires 1,000 divided by mean latency in milliseconds. | 8 | 34,482 / 975 |
+
+These two trials exercise applying a rule and recognizing a missing prerequisite. One worker answered correctly. A local search for “inferred from a single stream” finds both formulas, so direct search is a practical first step for this document. Host-token savings and billing were unmeasured.
