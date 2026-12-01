@@ -2394,3 +2394,9 @@ With npm 11.17.0, three independent copies of the synthetic publisher produced t
 | Contains previous build | Ignored | None | Original bytes | Yes |
 
 For a release review, choose the evidence that answers the question. A script-disabled preview inventories the current files. To see the output of a clean build with hooks enabled, use a fresh disposable publisher and record both the hook trace and the resulting inventory. A listed path can refer to an older build. The [offline replay](bench/replay-npm-lifecycle.py) checks file contents as well as list membership.
+
+#### Do matching preview and release file lists establish identical package bytes?
+
+On npm 11.17.0, a synthetic prepare hook wrote a five-byte build label into `prepared.txt`. A dry run and a real pack with the same label produced identical `files` rows and identical `integrity` values. Changing only the hook input from `alpha` to `bravo` for the next real pack left every file row identical to the preview, but changed the archive integrity. The replay independently computed SHA-512 over both real tarballs and checked the bytes of the generated member.
+
+For release comparison, check the actual tarball against the expected integrity locally. If the digest differs, inspect individual members before attributing the difference to a build step. The changed hook input explains the difference in this controlled replay. An archive digest alone cannot identify the changed member. [Preview and release replay](bench/replay-npm-lifecycle.py)

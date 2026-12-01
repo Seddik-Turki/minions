@@ -1,4 +1,6 @@
 """Trace hooks in a synthetic npm pack and offline consumer install."""
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,6 +8,32 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+
+
+def compare_pack_integrity(npm, publisher, root, env):
+    probe = root / "integrity-publisher"
+    shutil.copytree(publisher, probe)
+    hook = probe / "hook.cjs"
+    hook.write_text("require('node:fs').writeFileSync('prepared.txt', process.env.MINIONS_BUILD_LABEL);\n",
+                    encoding="utf8")
+
+    def pack(label, flags):
+        output = subprocess.check_output([npm, "pack", "--json", "--pack-destination", str(root), *flags],
+                                         cwd=probe, env={**env, "MINIONS_BUILD_LABEL": label}, timeout=60)
+        return json.loads(output)[0]
+
+    preview = pack("alpha", ["--dry-run"])
+    for label in ("alpha", "bravo"):
+        actual = pack(label, [])
+        archive = root / actual["filename"]
+        digest = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
+        assert actual["integrity"] == "sha512-" + digest
+        with tarfile.open(archive) as tar:
+            assert tar.extractfile("package/prepared.txt").read() == label.encode()
+        assert preview["files"] == actual["files"]
+        same = preview["integrity"] == actual["integrity"]
+        assert same == (label == "alpha")
+        print(f"preview alpha, pack {label}: file rows identical, integrity matches={same}")
 
 
 def replay():
@@ -55,6 +83,7 @@ def replay():
             assert not list(probe.glob("*.tgz"))
             print(f"dry-run ignoreScripts={ignore} prebuilt={prebuilt}: {events}, marker={expected!r}")
 
+        compare_pack_integrity(npm, publisher, root, env)
         events = run(publisher, ["pack", "--pack-destination", str(root), "--silent"])
         archive = root / "minions-hook-fixture-1.0.0.tgz"
         with tarfile.open(archive) as tar:
