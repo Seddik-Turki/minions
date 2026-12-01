@@ -1,0 +1,101 @@
+{
+  "classId": "test_parser.ParserTests",
+  "methods": [
+    "test_parse_ok",
+    "test_parse_okay",
+    "test_parse_ok_edge",
+    "test_reparse_ok",
+    "test_Parse_ok",
+    "test_format_ok",
+    "test_emit_header",
+    "test_emit_footer"
+  ],
+  "invocations": [
+    [
+      "A",
+      [
+        "test_parse_ok"
+      ]
+    ],
+    [
+      "B",
+      [
+        "test_parse_ok*"
+      ]
+    ],
+    [
+      "C",
+      [
+        "*test_parse_ok"
+      ]
+    ],
+    [
+      "D",
+      [
+        "test_emit_header"
+      ]
+    ],
+    [
+      "E",
+      [
+        "test_Parse_ok",
+        "test_emit_footer"
+      ]
+    ]
+  ],
+  "task": "Predict Python 3.12 python -m unittest -v test_parser results. Each invocation is [ID, list of separately supplied -k arguments]. Map each ID to an array containing just the selected method names. Return only a JSON object. An empty array means zero selected.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "{\n  \"A\": [\"test_parse_ok\"],\n  \"B\": [\"test_parse_ok\", \"test_parse_okay\", \"test_parse_ok_edge\"],\n  \"C\": [\"test_parse_ok\"],\n  \"D\": [\"test_emit_header\"],\n  \"E\": [\"test_Parse_ok\", \"test_emit_footer\"]\n}",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 869,
+      "outputTokens": 616,
+      "usageComplete": true
+    }
+  ],
+  "python": "3.12.14",
+  "observed": {
+    "A": {
+      "selected": [
+        "test_parse_ok",
+        "test_parse_ok_edge",
+        "test_parse_okay"
+      ],
+      "exitCode": 0,
+      "exact": false
+    },
+    "B": {
+      "selected": [],
+      "exitCode": 5,
+      "exact": false
+    },
+    "C": {
+      "selected": [
+        "test_parse_ok"
+      ],
+      "exitCode": 0,
+      "exact": true
+    },
+    "D": {
+      "selected": [
+        "test_emit_header"
+      ],
+      "exitCode": 0,
+      "exact": true
+    },
+    "E": {
+      "selected": [
+        "test_Parse_ok",
+        "test_emit_footer"
+      ],
+      "exitCode": 0,
+      "exact": true
+    }
+  }
+}

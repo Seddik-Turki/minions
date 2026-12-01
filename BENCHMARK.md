@@ -2071,3 +2071,14 @@ For CI review, give the worker the outer runner status and the labeled expected/
 Doctest compares expected and observed text using runner flags and per-example directives. We scanned module, class and function docstrings across 690 Python source files in a Windows CPython 3.12.14 standard-library installation, excluding site-packages and test directories. The parser found 1,569 examples, 983 with expected output. Sixteen contained explicit directives: seven enabled ELLIPSIS, two NORMALIZE_WHITESPACE, two IGNORE_EXCEPTION_DETAIL and five SKIP. These counts describe this installation and omit flags supplied by an external runner. No docstring code was executed. [Survey](bench/survey-doctest.py) · [Python doctest option flags](https://docs.python.org/3.12/library/doctest.html#option-flags)
 
 A Groq GPT-OSS 120B worker reviewed eight synthetic expected/observed pairs with their flags. It matched Python’s OutputChecker in seven. The missing distinction was directional: with default flags expected `1` accepts observed `True`, while expected `True` rejects observed `1`. Use the local comparator to settle output matching, preserving the argument order and flags. This tests output comparisons only. A skipped example or expected exception requires the enclosing runner’s semantics. The worker used 955 input and 1,170 output tokens in two requests. Host savings were unmeasured. [Cases, worker labels and reference verdicts](bench/receipts/doctest-output.json)
+
+### Predicting which regression tests a CI command selects
+
+Claude Code suggested testing substring collisions with an unrelated unique-name control. In a synthetic eight-method suite, we ran five Python 3.12.14 unittest invocations and recorded the method names that actually executed. A Groq GPT-OSS 120B worker predicted the exact selection for three invocations, including the unique-name control and repeated filters. It missed both of these cases:
+
+| Filter | Worker prediction | Executed |
+|---|---|---|
+| `-k test_parse_ok` | One exact method | Three methods containing that substring |
+| `-k 'test_parse_ok*'` | The same three methods | Zero methods, process exit 5 |
+
+A plain filter searches by case-sensitive substring. With an asterisk the pattern is matched against the fully qualified test name, which begins with the module and class in this suite. The quoted wildcard above was passed literally. For a claimed regression check, establish which tests ran before interpreting the result. The worker used 869 input and 616 output tokens in two requests. These five cases measure selection accuracy only. [Python unittest CLI](https://docs.python.org/3.12/library/unittest.html#command-line-options) · [Run the local replay](bench/replay-unittest-selection.py) · [Worker answer and executed test IDs](bench/receipts/unittest-selection.json)
