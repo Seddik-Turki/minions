@@ -395,3 +395,7 @@ For known untracked paths, use Git to check ignore status and retrieve the rule 
 ## Reviewing Git line endings
 
 Use `git ls-files --eol` for the index, current working file and attributes. Keep a predicted fresh checkout separate from the observed working bytes. If the distinction affects an edit, verify checkout bytes using a separate temporary destination. For release archives, compare the shipped member bytes with their tree blobs and record the archive-generation settings. Line-ending conversion and revision substitution can both change bytes while preserving paths. [Line-ending replay](sidekick://benchmarks/topics/reviewing-git-line-ending-policy-across-checkouts)
+
+## Reviewing clean merges
+
+Run the same behavior check on the merge base, both parents and the merged result. A failing parent changes whether the failure can be attributed to the merge. When the interaction needs interpretation, give the worker the relevant changes, the contract and the four outcomes. Check any proposed fix against the contract boundary. [Clean merge replay](sidekick://benchmarks/topics/reviewing-behavior-after-a-clean-merge)

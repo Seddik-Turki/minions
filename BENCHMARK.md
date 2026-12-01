@@ -2566,6 +2566,19 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Reviewing behavior after a clean merge
+
+A study mined 117,218 merge scenarios from 208 Java projects and used merging, compilation and testing to distinguish textual conflicts from build and test conflicts. The Minions replay below is a synthetic control inspired by that distinction. [A Characterization Study of Merge Conflicts in Java Projects](https://people.cs.vt.edu/nm8247/publications/Bowen-TOSEM-2022.pdf)
+
+Run `python bench/replay-clean-merge.py` with Git installed. The replay builds two three-way merges using git merge-file. The left branch changes worker count, the right changes batch size, and the contract limits their product to 24. Both merges exit successfully. Applying the same check to all four states isolates the interaction.
+
+| Case | Base | Left | Right | Merged | Merged verdict |
+| --- | ---: | ---: | ---: | ---: | --- |
+| A | 8 | 16 | 16 | 32 | Exceeds 24 |
+| B | 8 | 16 | 12 | 24 | Meets limit |
+
+Gemini 3.5 Flash Lite received the contract and branch changes without the measured products. It identified the interaction and classified both pairs correctly, including the inclusive boundary in B. For B it gave the right branch's two operands without spelling out their product. The executable replay checks all eight products locally. The worker used 651 input and 450 output tokens over two requests. This small trial did not measure host-token savings or performance on real merge conflicts.
+
 ## Reviewing Git line-ending policy across checkouts
 
 Of 41 named templates in the pinned gitattributes corpus, 18 had a noncomment rule line with an explicit eol=lf or eol=crlf token. The Common template requests CRLF for CSV and LF for shell scripts. The replay applies that template in a temporary repository with core.autocrlf=false. It creates a CSV with LF and a shell script with CRLF, stages them and writes a fresh copy from the index to a separate directory. Run `python bench/survey-git-eol.py ARCHIVE.zip` with the [pinned template archive](https://codeload.github.com/gitattributes/gitattributes/zip/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4).
