@@ -125,6 +125,48 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.equal((await worker.delegate(automatic)).served.model,model);
   assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
 });
+test('OpenRouter discovery failover sends only explicit free IDs with zero price caps',async t=>{
+  const memory=process.env.SIDEKICK_MEMORY;
+  const discovery=process.env.SIDEKICK_OPENROUTER_DISCOVERY;
+  const key=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+  t.after(()=>{
+    process.env.SIDEKICK_MEMORY=memory;
+    if(discovery===undefined) delete process.env.SIDEKICK_OPENROUTER_DISCOVERY;
+    else process.env.SIDEKICK_OPENROUTER_DISCOVERY=discovery;
+    if(key===undefined) delete process.env.SIDEKICK_OPENROUTER_FREE_KEY;
+    else process.env.SIDEKICK_OPENROUTER_FREE_KEY=key;
+  });
+  process.env.SIDEKICK_MEMORY=path.join(root,'discovered-free-failover');
+  process.env.SIDEKICK_OPENROUTER_FREE_KEY='synthetic';
+  process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
+  const worker=await import('./worker.mjs?fixture=discovered-free-failover');
+  const free=['fixture/first:free','fixture/second:free'];
+  const candidates=[...free,'openrouter/auto','openrouter/free','fixture/paid'];
+  const metadata={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(url.endsWith('/models')) return Response.json({data:candidates.map(id=>({id,...metadata}))});
+    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[metadata]}});
+    const body=JSON.parse(options.body);
+    calls.push(body);
+    if(body.model===calls[0].model) return Response.json({error:{message:'unavailable'}},{status:404});
+    const message=body.messages.length===2
+      ? {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}
+      : {role:'assistant',content:'Marker at <terminal>:1'};
+    return Response.json({model:body.model,choices:[{message}]});
+  });
+  const result=await worker.delegate({task:'Find the marker',terminalOutput:'Marker',
+    excludeModels:worker.routes.map(r=>r.model),nativeFallback:false});
+  assert.equal(result.status,'completed');
+  assert.equal(calls.length,3);
+  assert.deepEqual(new Set(calls.map(body=>body.model)),new Set(free));
+  assert.equal(calls[1].model,calls[2].model);
+  assert.equal(result.served.model,calls[2].model);
+  for(const body of calls) {
+    assert.equal(Object.hasOwn(body,'models'),false);
+    assert.deepEqual(body.provider.max_price,{prompt:0,completion:0,request:0,image:0});
+  }
+});
 test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID candidates',async t=>{
   const {openRouterFreeModelId}=await import('./discovery.mjs');
   const original=process.env.SIDEKICK_OPENROUTER_FREE_KEY;
@@ -132,7 +174,7 @@ test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID c
   t.after(()=>{if(original!==undefined) process.env.SIDEKICK_OPENROUTER_FREE_KEY=original;});
   let requests=0;
   t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('unexpected request');});
-  const ids=['lab/new-model:free','lab/no-suffix','lab/x:free:extra','bad id/y:free'];
+  const ids=['lab/new-model:free','lab/no-suffix','lab/x:free:extra','bad id/y:free','openrouter/auto','openrouter/free'];
   assert.deepEqual(ids.filter(id=>openRouterFreeModelId.test(id)),['lab/new-model:free']);
   for(const id of ids) {
     const pin=()=>delegate({task:'Read the marker',terminalOutput:'sample',onlyRoute:id,nativeFallback:false});
