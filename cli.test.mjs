@@ -2803,6 +2803,10 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
     assert.equal(detail.uri, detailUri);
     const full = JSON.parse(execFileSync(process.execPath,[bin,'usage','--workspace',home,'--since',period,'--json'],options));
     assert.deepEqual(JSON.parse(detail.text), {...full,periods:{[period]:full.periods[period]}});
+    const selected = execFileSync(process.execPath,[bin,'usage','--workspace',home,'--since',period,'--json-period'],options);
+    assert.deepEqual(JSON.parse(selected), JSON.parse(detail.text));
+    assert.deepEqual(Object.keys(full.periods).sort(), ['30d','7d','all','session','today']);
+
     assert.equal(resource.text,cli);
     assert.equal(resource.uri,uri);
     assert.ok(cli.includes(attempts+' delegation turns · '+attempts+' attempts'));
