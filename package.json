@@ -136,6 +136,8 @@
     "bench/receipts/surefire-retry-details.json",
     "bench/replay-pip-candidates.py",
     "bench/replay-pip-yanks.py",
+    "bench/survey-python-requirements.py",
+    "bench/receipts/python-requirements.json",
     "bench/receipts/pypi-yanks.json",
     "bench/receipts/pip-candidates.json",
     "bench/receipts/pip-host-pair.json",
