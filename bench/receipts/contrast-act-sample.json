@@ -1,0 +1,59 @@
+{
+  "source": "https://www.w3.org/WAI/standards-guidelines/act/rules/afw4f7/",
+  "selection": "Purposive sample, three examples from each published outcome. Inputs are paraphrased observations.",
+  "cases": [
+    {
+      "sourceAnchor": "failed-example-8",
+      "observation": "Two visible paragraphs: a description at 12.6:1, followed by an informative typeface sample at 3.85:1.",
+      "expected": "FAIL"
+    },
+    {
+      "sourceAnchor": "inapplicable-example-4",
+      "observation": "Only content is text inside an SVG text element.",
+      "expected": "INAPPLICABLE"
+    },
+    {
+      "sourceAnchor": "passed-example-7",
+      "observation": "The paragraph displays a meaningless pattern of punctuation and symbols against gray.",
+      "expected": "PASS"
+    },
+    {
+      "sourceAnchor": "failed-example-4",
+      "observation": "A paragraph uses translucent black on white. Its effective contrast is 2.1:1.",
+      "expected": "FAIL"
+    },
+    {
+      "sourceAnchor": "passed-example-6",
+      "observation": "14pt bold paragraph. Effective contrast 3.6:1.",
+      "expected": "PASS"
+    },
+    {
+      "sourceAnchor": "inapplicable-example-5",
+      "observation": "The only visible writing is baked into a PNG in an img element with alt text. Image loaded.",
+      "expected": "INAPPLICABLE"
+    },
+    {
+      "sourceAnchor": "failed-example-10",
+      "observation": "An enabled div with role=button displays its label at 3.85:1.",
+      "expected": "FAIL"
+    },
+    {
+      "sourceAnchor": "inapplicable-example-2",
+      "observation": "The only paragraph is positioned completely off screen.",
+      "expected": "INAPPLICABLE"
+    },
+    {
+      "sourceAnchor": "passed-example-9",
+      "observation": "Words inside an open shadow root render at 12.6:1. The host itself contributes no words.",
+      "expected": "PASS"
+    }
+  ],
+  "task": "Classify each case under ACT rule afw4f7 for HTML text-node contrast. Use PASS, FAIL, or INAPPLICABLE. The rule targets visible characters of text nodes with an HTML element parent in the flat tree. Pure decoration and non-language characters can satisfy the expectation. Normal text needs 4.5:1, large text 3:1 (18pt regular or 14pt bold). Unless specified, text is normal weight and 12pt. Return just the nine labels in case order.",
+  "input": "1. Two visible paragraphs: a description at 12.6:1, followed by an informative typeface sample at 3.85:1.\n2. Only content is text inside an SVG text element.\n3. The paragraph displays a meaningless pattern of punctuation and symbols against gray.\n4. A paragraph uses translucent black on white. Its effective contrast is 2.1:1.\n5. 14pt bold paragraph. Effective contrast 3.6:1.\n6. The only visible writing is baked into a PNG in an img element with alt text. Image loaded.\n7. An enabled div with role=button displays its label at 3.85:1.\n8. The only paragraph is positioned completely off screen.\n9. Words inside an open shadow root render at 12.6:1. The host itself contributes no words.",
+  "answer": "FAIL, INAPPLICABLE, PASS, FAIL, PASS, INAPPLICABLE, FAIL, INAPPLICABLE, PASS",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 1061,
+  "outputTokens": 802
+}
