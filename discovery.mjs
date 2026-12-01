@@ -50,7 +50,10 @@ export async function discoverOpenRouter(onlyModel,signal) {
       const endpoints=detail.endpoints.filter(e=>plainObject(e) && supportsTools(e) && freeInference(e.pricing));
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
-        inputModalities:modalityList(model.architecture?.input_modalities),contextLength:model.context_length??null,
+        inputModalities:modalityList(model.architecture?.input_modalities),contextLength:contextLimit(model.context_length),
+        endpointLimits:endpoints.map(e=>({provider:typeof e.provider_name==='string' ? e.provider_name : null,
+          contextLength:contextLimit(e.context_length),maxPromptTokens:contextLimit(e.max_prompt_tokens),
+          maxCompletionTokens:contextLimit(e.max_completion_tokens)})),
         providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
