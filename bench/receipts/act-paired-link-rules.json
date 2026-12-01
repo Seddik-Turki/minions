@@ -1,0 +1,77 @@
+{
+  "revision": "4ce3d61b6f7b04cbf2df0082a3446e97248b9124",
+  "rules": [
+    "5effbb",
+    "aizyf1"
+  ],
+  "selection": "All shared testcaseIds in sorted order. Use the 5effbb HTML with a neutral title and whitespace collapsed per case.",
+  "task": "Classify each HTML fixture twice. A: ACT 5effbb: semantic link purpose is clear with its programmatically determined link context. B: ACT aizyf1: semantic link's accessible name alone describes its purpose. Both apply to exposed semantic links with nonempty names. If no targets use INAPPLICABLE. If any target fails use FAIL; otherwise PASS. Output exactly one row per case as case-number A B.",
+  "cases": [
+    {
+      "id": "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd",
+      "context": "passed",
+      "nameOnly": "passed"
+    },
+    {
+      "id": "474db50232349ade7714e41c88af801d1f1e378b",
+      "context": "passed",
+      "nameOnly": "passed"
+    },
+    {
+      "id": "771c36b9967faec9926af86041d834b4a108a52e",
+      "context": "passed",
+      "nameOnly": "failed"
+    },
+    {
+      "id": "9863e3ea603a1bdde28e5b94f8675579e33a16d7",
+      "context": "passed",
+      "nameOnly": "passed"
+    },
+    {
+      "id": "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9",
+      "context": "inapplicable",
+      "nameOnly": "inapplicable"
+    },
+    {
+      "id": "b130285915a8ca42926a11553a5791f44b65d487",
+      "context": "passed",
+      "nameOnly": "failed"
+    },
+    {
+      "id": "b2a671d96ac510ccc6e34dd58a141d13bb196508",
+      "context": "failed",
+      "nameOnly": "failed"
+    },
+    {
+      "id": "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788",
+      "context": "failed",
+      "nameOnly": "failed"
+    },
+    {
+      "id": "c7661d61606728f898297f6e69f68af3d5b6c6d0",
+      "context": "passed",
+      "nameOnly": "passed"
+    },
+    {
+      "id": "ca563b842b32b8fc79ac872f8fc4e799fcf76072",
+      "context": "inapplicable",
+      "nameOnly": "inapplicable"
+    },
+    {
+      "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
+      "context": "inapplicable",
+      "nameOnly": "inapplicable"
+    },
+    {
+      "id": "e6a7c924092d2351c3a5b4361ccde7917ad23c66",
+      "context": "failed",
+      "nameOnly": "failed"
+    }
+  ],
+  "answer": "Case 1 A PASS B PASS [<terminal>:1]  \nCase 2 A PASS B PASS [<terminal>:2]  \nCase 3 A PASS B FAIL [<terminal>:3]  \nCase 4 A PASS B PASS [<terminal>:4]  \nCase 5 A INAPPLICABLE B INAPPLICABLE [<terminal>:5]  \nCase 6 A PASS B FAIL [<terminal>:6]  \nCase 7 A FAIL B FAIL [<terminal>:7]  \nCase 8 A FAIL B FAIL [<terminal>:8]  \nCase 9 A PASS B PASS [<terminal>:9]  \nCase 10 A INAPPLICABLE B INAPPLICABLE [<terminal>:10]  \nCase 11 A INAPPLICABLE B INAPPLICABLE [<terminal>:11]  \nCase 12 A FAIL B FAIL [<terminal>:12]",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 2111,
+  "outputTokens": 1706
+}

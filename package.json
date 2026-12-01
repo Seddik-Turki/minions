@@ -69,6 +69,7 @@
     "bench/receipts/flight-weather-join.json",
     "bench/receipts/flight-weather-sql.json",
     "bench/replay-act-buttons.mjs",
+    "bench/receipts/act-paired-link-rules.json",
     "bench/receipts/act-link-purpose.json",
     "bench/receipts/act-button-names.json",
     "bench/survey-act-cases.py",
