@@ -28,3 +28,6 @@ jobs:
       - name: Replay the flight-weather SQL scorer offline
         if: runner.os == 'Linux'
         run: python3 bench/test-flight-weather-scoring.py
+      - name: Verify benchmark receipt accounting offline
+        if: runner.os == 'Linux'
+        run: python3 bench/test_host_measurements.py
