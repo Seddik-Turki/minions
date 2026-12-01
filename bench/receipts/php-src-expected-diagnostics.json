@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/php/php-src",
+  "tag": "php-8.4.0",
+  "survey": {
+    "commit": "b437f2b32eb364c9496d24abcc734272e5c9c980",
+    "phptFiles": 19984,
+    "inlineModes": {
+      "EXPECTF": 7162,
+      "EXPECT": 12751,
+      "EXPECTREGEX": 62
+    },
+    "filesWithEitherBanner": 0,
+    "filesByBanner": {},
+    "filesWithDiagnostic": 4345,
+    "filesByDiagnostic": {
+      "Warning": 1760,
+      "Deprecated": 641,
+      "Notice": 184,
+      "Fatal error": 1844,
+      "Parse error": 131
+    }
+  }
+}

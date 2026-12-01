@@ -1995,3 +1995,17 @@ The checker reuses one temporary ZIP on disk for each rule deletion. On the two 
 A CLI test can expect the program under test to print a failure. At [this PHPUnit revision](https://github.com/sebastianbergmann/phpunit/tree/dcef8267f9f36a0674238db0eb69f9e9520206cc), a scan of 2,026 tracked PHPT files found 2,016 with one recognizable inline output expectation. Of these, 138 expectations contained a whole line reading `FAILURES!` and 83 contained `ERRORS!`. These are fixture contents. They carry no observation of a test run. The survey excludes external expected output and files with ambiguous expectation headings. [Reproduce the scan](bench/survey-phpt-expectations.py) · [PHP test format](https://qa.php.net/phpt_details.php)
 
 Given four synthetic literal stdout comparisons, Groq GPT-OSS 120B agreed with the local checker on all four. A matching failure banner passed the comparison, unexpected success output failed it and a missing observation remained unknown. Use the local comparator for literal output. For formatted or regex expectations, consult the runner’s comparison and final result before diagnosing an enclosing failure. This trial measured neither PHPT execution nor host-token savings. [Cases, answer and worker usage](bench/receipts/phpt-expected-banners.json)
+
+#### Expected diagnostics in the PHP runtime suite
+
+Across all 19,984 tracked PHPT fixtures in [PHP 8.4.0](https://github.com/php/php-src/tree/b437f2b32eb364c9496d24abcc734272e5c9c980), 19,975 had one recognizable inline output expectation. Of those, 4,345 (21.8%) contained at least one line beginning with one of the five literal diagnostic prefixes below. Each count is the number of files. A fixture can expect several kinds.
+
+| Expected prefix | Files |
+|---|---:|
+| Fatal error | 1,844 |
+| Warning | 1,760 |
+| Deprecated | 641 |
+| Notice | 184 |
+| Parse error | 131 |
+
+For CI review, give the worker the outer runner status and the labeled expected/actual diff. A search hit on a fatal error in fixture text alone cannot settle the outcome. The scan counted lines beginning with the exact, case-sensitive prefix followed by a colon, inside inline EXPECT, EXPECTF or EXPECTREGEX bodies. It did not execute PHP or estimate a false-alarm rate on real CI logs. Reproduce with `python bench/survey-phpt-expectations.py CHECKOUT php-8.4.0`. [Machine-readable results](bench/receipts/php-src-expected-diagnostics.json)
