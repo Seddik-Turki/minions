@@ -1,0 +1,45 @@
+{
+  "checkout": "c586e725470d09b22dd49d2fdaaf47c3e3eba209",
+  "inputSha256": {
+    "jobs": "0ee81483ebadd7f677acf35f81cd557ad4e76885ca023a7a0b2324251ac29540",
+    "artifacts": "375d5f811fe5866740ef7dbce026d1a30b434116544aa3110b94f858cae2de1b"
+  },
+  "arguments": {
+    "task": "From jobs.json and artifacts.json, give the recorded Archive logs outcome for the free-threading TSan job, identify sanitizer families with artifacts, and say whether this inventory establishes why a TSan artifact is absent. Cite the job ID and sanitizer artifact IDs. Use find_json_records on /jobs with name equal to Sanitizers / TSan (free-threading), then on that job's steps with name equal to Archive logs. Read the job id and matched step conclusion by JSON Pointer. Read artifacts.json /total_count and each artifact name and id. Batch independent field reads; avoid reading whole files.",
+    "files": [
+      "jobs.json",
+      "artifacts.json"
+    ],
+    "maxRouteAttempts": 1,
+    "nativeFallback": false,
+    "compact": false,
+    "onlyRoute": "laguna"
+  },
+  "status": "unavailable",
+  "reasonCode": "routes_exhausted",
+  "elapsedSeconds": 9.703,
+  "answer": null,
+  "jsonEvidence": [],
+  "attempts": [
+    {
+      "platform": "nvidia",
+      "model": "poolside/laguna-xs-2.1",
+      "route": "laguna",
+      "reason": "worker_error",
+      "requests": 8,
+      "httpAttempts": 8,
+      "inputTokens": 44472,
+      "outputTokens": 408,
+      "usageComplete": true,
+      "tools": [
+        "read_file",
+        "find_json_records",
+        "read_json_value",
+        "read_json_value",
+        "read_file",
+        "read_json_value",
+        "read_file"
+      ]
+    }
+  ]
+}

@@ -196,6 +196,7 @@
     "bench/receipts/compact-inventory-host-pair.json",
     "bench/receipts/raw-inventory-host-pair.json",
     "bench/receipts/raw-inventory-route-cap.json",
+    "bench/receipts/raw-inventory-json-brief.json",
     "bench/receipts/ci-gate-host-pair.json",
     "bench/receipts/ci-gate-host-reverse.json",
     "bench/receipts/python-star-exports.json",
