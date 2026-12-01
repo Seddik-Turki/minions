@@ -101,6 +101,7 @@ async function savedChangesResource() {
     ...lists,
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
+const usagePeriodPrefix='sidekick://usage/summary/';
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
@@ -119,6 +120,8 @@ const resourceTemplates=[
     mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
     description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
+  {uriTemplate:usagePeriodPrefix+'{period}',name:'usage-summary-period',title:'Usage detail for one period',
+    description:'Measured and estimated usage, including every model, for session, today, 7d, 30d, or all.',mimeType:'application/json'},
   {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
     description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
@@ -300,10 +303,14 @@ async function respond(msg){
         result={contents:[{uri,mimeType,text}]};
         break;
       }
-      if(typeof uri==='string' && uri.startsWith(usagePanelPrefix)) {
-        const since=uri.slice(usagePanelPrefix.length);
+      const usagePrefix = [usagePeriodPrefix,usagePanelPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
+      if (usagePrefix) {
+        const since=uri.slice(usagePrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
-        result={contents:[{uri,mimeType:'text/plain',text:formatUsage(await usageSummary({since}))}]};
+        const report = await usageSummary({since,selectedOnly:true});
+        const panel = usagePrefix === usagePanelPrefix;
+        result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
+          text:panel ? formatUsage(report) : JSON.stringify(report)}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(captureBeforePrefix)) {

@@ -1693,7 +1693,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/outline','application/json'],
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
-    [prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    [prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -2794,6 +2794,15 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
     const response=execFileSync(process.execPath,[bin,'serve','--workspace',home],
       {...options,input:JSON.stringify(request)+'\n'});
     const [resource]=JSON.parse(response).result.contents;
+    const detailUri = 'sidekick://usage/summary/' + period;
+    const detailRequest = {...request, params:{uri:detailUri}};
+    const detailResponse = execFileSync(process.execPath, [bin,'serve','--workspace',home],
+      {...options,input:JSON.stringify(detailRequest)+'\n'});
+    const [detail] = JSON.parse(detailResponse).result.contents;
+    assert.equal(detail.mimeType, 'application/json');
+    assert.equal(detail.uri, detailUri);
+    const full = JSON.parse(execFileSync(process.execPath,[bin,'usage','--workspace',home,'--since',period,'--json'],options));
+    assert.deepEqual(JSON.parse(detail.text), {...full,periods:{[period]:full.periods[period]}});
     assert.equal(resource.text,cli);
     assert.equal(resource.uri,uri);
     assert.ok(cli.includes(attempts+' delegation turns · '+attempts+' attempts'));

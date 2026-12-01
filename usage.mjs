@@ -64,7 +64,7 @@ function summarize(events, captures, price) {
 }
 
 export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || process.cwd(),memory=process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson'),
-  sessionId=currentSession(),since='7d',now=Date.now()}={}) {
+  sessionId=currentSession(),since='7d',now=Date.now(),selectedOnly=false}={}) {
   const midnight = new Date(now);
   midnight.setHours(0,0,0,0);
   const starts = {session:0,today:+midnight,'7d':now-7*86400000,'30d':now-30*86400000,all:0};
@@ -74,6 +74,7 @@ export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || proce
   const price = rate && Number.isFinite(Number(rate)) && Number(rate)>=0 ? Number(rate) : null;
   const periods = {};
   for (const [period,start] of Object.entries(starts)) {
+    if (selectedOnly && period !== since) continue;
     const include = e => Date.parse(e.time)>=start && Date.parse(e.time)<=now && (period!=='session' || e.sessionId===sessionId);
     periods[period] = period==='session' && !sessionId ? null : summarize(events.filter(include),captures.filter(include),price);
   }
