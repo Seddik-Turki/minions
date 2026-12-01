@@ -391,6 +391,9 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
   const ambiguous=await worker.delegate(args);
   assert.equal(ambiguous.sourceLines,undefined);
+  citationAnswer='Excerpt line 1 maps to original **line 3** and the qualification is original **line 4**. Outside: original line 5.';
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[file]})).sourceLines,single.sourceLines);
+  assert.equal((await worker.delegate(args)).sourceLines,undefined);
   citationAnswer='Title lines 3–4:  \n  `class Example`\n  `use --brief`';
   const labeled=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(labeled.sourceLines,single.sourceLines);
