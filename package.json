@@ -191,6 +191,7 @@
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
+    "bench/replay-git-push-options.py",
     "bench/replay-unittest-subtests.py",
     "bench/survey-platform-availability.py",
     "bench/survey-release-note-issues.py",
