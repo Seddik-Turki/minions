@@ -1,10 +1,10 @@
 """Find string-format examples with matching inputs and different evaluation modes."""
+import argparse
 from collections import Counter, defaultdict
 import io
 import json
 from pathlib import Path, PurePosixPath
 import subprocess
-import sys
 from zipfile import ZipFile
 
 REVISION = "e2a68a15cd490750fd6b95e604e4054d7d978d1f"
@@ -43,5 +43,26 @@ def survey(repo):
                 pairs=pairs)
 
 
+def replay(report):
+    from importlib.metadata import version
+    from jsonschema import Draft202012Validator
+
+    checker = Draft202012Validator.FORMAT_CHECKER
+    for row in report["pairs"]:
+        schema = {"format": row["format"]}
+        row["registered"] = row["format"] in checker.checkers
+        row["defaultValid"] = Draft202012Validator(schema).is_valid(row["instance"])
+        row["checkedValid"] = Draft202012Validator(schema, format_checker=checker).is_valid(row["instance"])
+    report["runtime"] = {"validator": "Draft202012Validator", "jsonschema": version("jsonschema"),
+                         "registeredFormats": sorted(checker.checkers)}
+
+
 if __name__ == "__main__":
-    print(json.dumps(survey(Path(sys.argv[1])), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repo", type=Path)
+    parser.add_argument("--validate", action="store_true", help="run both modes using installed python-jsonschema")
+    args = parser.parse_args()
+    report = survey(args.repo)
+    if args.validate:
+        replay(report)
+    print(json.dumps(report, indent=2))
