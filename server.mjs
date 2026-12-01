@@ -104,6 +104,7 @@ const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
   {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
+  {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
@@ -255,15 +256,25 @@ async function respond(msg){
         } else {
           const sections=await benchmarkSections();
           if(uri===benchmarkUri) text=JSON.stringify(sections.map(({uri,title})=>({uri,title})));
-          else if(uri.startsWith(benchmarkUri+'/find/')) {
-            const encoded=uri.slice((benchmarkUri+'/find/').length);
+          else if(uri.startsWith(benchmarkUri+'/find/') || uri.startsWith(benchmarkUri+'/find-page/')) {
+            const paged=uri.startsWith(benchmarkUri+'/find-page/');
+            const prefix=benchmarkUri+(paged ? '/find-page/' : '/find/');
+            const path=uri.slice(prefix.length);
+            const slash=path.indexOf('/');
+            const page=paged ? Number(path.slice(0,slash)) : 1;
+            if(paged && (slash<1 || !/^[1-9]\d*$/.test(path.slice(0,slash)) || !Number.isSafeInteger(page))) {
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a positive page number before the search phrase.'}};
+            }
+            const encoded=paged ? path.slice(slash+1) : path;
             let literal='';
             try {literal=decodeURIComponent(encoded).trim().toLowerCase();} catch {}
             if(!literal || literal.length>512 || encoded.includes('/')) {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
             }
             const matches=sections.filter(section=>section.markdown.toLowerCase().includes(literal) || section.text.toLowerCase().includes(literal));
-            text=JSON.stringify(matches.map(({uri,title})=>({uri,title})));
+            const start=paged ? (page-1)*10 : 0;
+            const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
+            text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);
           }
           else if(uri.startsWith(benchmarkUri+'/search/')) {
             let query='';

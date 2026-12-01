@@ -1684,6 +1684,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[
     ['sidekick://reference/{id}/{subsection}','text/markdown'],
     ['sidekick://reference/{id}','text/markdown'],
+    ['sidekick://benchmarks/find-page/{page}/{literal}','application/json'],
     ['sidekick://benchmarks/find/{literal}','application/json'],
     ['sidekick://benchmarks/search/{query}','application/json'],
     ['sidekick://benchmarks/topics/{id}','text/markdown'],

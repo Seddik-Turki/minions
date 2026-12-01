@@ -138,6 +138,21 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';
     assert.ok(flightText.includes(']('+flightReplay+')'));
     assert.match(readBenchmark(flightReplay).result.contents[0].text,/def rank95/);
+    const allWorkers=findTopics('worker');
+    const pageUri='sidekick://benchmarks/find-page/';
+    const page=uri=>JSON.parse(readBenchmark(uri).result.contents[0].text);
+    const first=page(pageUri+'1/worker');
+    assert.equal(first.total,allWorkers.length);
+    assert.deepEqual(first.items,allWorkers.slice(0,10));
+    assert.deepEqual(page(first.next).items,allWorkers.slice(10,20));
+    const lastPage=Math.ceil(allWorkers.length/10);
+    const last=page(pageUri+lastPage+'/worker');
+    assert.deepEqual(last.items,allWorkers.slice((lastPage-1)*10));
+    assert.equal(last.next,null);
+    assert.deepEqual(page(pageUri+'1/unknown-phrase-00429'),{total:0,items:[],next:null});
+    for(const suffix of ['0/worker','2.5/worker','1','1/%ZZ','1/foo/bar']) {
+      assert.equal(readBenchmark(pageUri+suffix).error.code,-32602);
+    }
     const inventory=findTopics('LicenseRef-Internal').find(topic=>topic.title.includes('dependency inventory'));
     assert.ok(inventory);
     const inventoryText=readBenchmark(inventory.uri).result.contents[0].text;
