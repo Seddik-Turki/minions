@@ -700,6 +700,19 @@ A separate synthetic French review preserved placeholders while changing one act
 
 For localization triage, check placeholder contracts locally. When intent is in doubt, give a language worker the source, translation and UI context, and ask for the disputed phrase and its meaning. Download the [pinned Django wheel](https://files.pythonhosted.org/packages/58/0b/8a4ab2c02982df4ed41e29f28f189459a7eba37899438e6bea7f39db793b/Django-5.1.4-py3-none-any.whl) and run `python bench/survey-django-translations.py PATH_TO_WHEEL` to reproduce the structural scan.
 
+### Actor and recipient in localized activity feeds
+
+All four synthetic French translations below preserve the English placeholder multiset and reverse the order in which the names appear. A placeholder check accepts all four. An order check flags all four. The question for the worker was which translations change who performed the action. The variables use [Fluent placeable syntax](https://projectfluent.org/fluent/guide/variables.html).
+
+| Pair | English | French | Expected |
+| --- | --- | --- | --- |
+| P1 | { $sender } invited { $recipient }. | { $recipient } a reçu une invitation de { $sender }. | Preserved |
+| P2 | { $owner } shared a folder with { $guest }. | { $guest } a partagé un dossier avec { $owner }. | Reversed |
+| P3 | { $reviewer } requested changes from { $author }. | { $author } a reçu une demande de modifications de { $reviewer }. | Preserved |
+| P4 | { $manager } approved the request from { $member }. | { $member } a approuvé la demande de { $manager }. | Reversed |
+
+Gemini 3.5 Flash Lite used read_file and identified exactly P2 and P4. Its answer named the actor in both languages and cited terminal rows 2 and 4, which we checked against the supplied pairs. The successful attempt reported 707 input and 273 output tokens over two requests. An earlier pinned Groq attempt returned HTTP 403 with no usage reported. This four-pair pilot measures neither general translation quality nor parent-token savings.
+
 ### Blinded French translation preference pilot
 
 From the [pinned ACES challenge set](https://huggingface.co/datasets/nikitam/ACES/tree/b497a6456957a5660ac20b8cac5b5222eb9b669c), we sampled six English-to-French rows with distinct candidates and a maximum of 180 characters per field. The worker received only the row IDs, English sources and two French choices, with the preferred answer assigned to A three times and B three times. Gemini Flash Lite matched the dataset preference on all six. Its returned choices in sample order were 1464 A, 1445 A, 1460 B, 1300 B, 1373 B and 1071 A. The two model requests used 1,492 input and 87 output tokens.

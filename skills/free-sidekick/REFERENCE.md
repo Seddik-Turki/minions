@@ -115,7 +115,7 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Check the resolved language and exact key alongside rendered text. Matching output can hide a change in fallback, and an explicit zero key can override the cardinal category. Check wording against the translation requirement.
 
-Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
+Check format placeholders locally. For messages with multiple people, compare who performs and receives each action in both languages. A correct translation can reverse the order of the names. Ask the worker to identify the roles and cite the disputed message IDs. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
 
 For a short pair the parent can resolve from the source, read it directly. When a batch needs language review, give the worker stable IDs, the source text, the candidates and any relevant UI context. Ask it to quote the disputed wording and explain how the action, quantity or referent changes. Preserve both defects when neither candidate is faithful. Before overriding a choice, identify the source phrase that justifies the change. Use the batch validator above for ID coverage.
 
