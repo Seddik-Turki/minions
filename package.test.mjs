@@ -21,6 +21,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for(const doc of ['README.md','BENCHMARK.md','docs/MANUAL.md']) {
       const location=path.join(installed,doc);
       const contents=await readFile(location,'utf8');
+      for(const [,src] of contents.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["']/gi)) {
+        if (!/^\w+:/.test(src)) await access(path.resolve(path.dirname(location),src));
+      }
       for(const [,link] of contents.matchAll(/\]\(([^)]+)\)/g)) {
         const target=link.split('#')[0];
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
