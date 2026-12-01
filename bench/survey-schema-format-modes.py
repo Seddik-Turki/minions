@@ -43,8 +43,9 @@ def survey(repo):
                 pairs=pairs)
 
 
-def replay(report):
-    from importlib.metadata import version
+def replay(report, record_environment=False):
+    import platform
+    from importlib.metadata import distributions, version
     from jsonschema import Draft202012Validator
 
     checker = Draft202012Validator.FORMAT_CHECKER
@@ -55,14 +56,24 @@ def replay(report):
         row["checkedValid"] = Draft202012Validator(schema, format_checker=checker).is_valid(row["instance"])
     report["runtime"] = {"validator": "Draft202012Validator", "jsonschema": version("jsonschema"),
                          "registeredFormats": sorted(checker.checkers)}
+    if record_environment:
+        report["runtime"]["python"] = platform.python_version()
+        report["runtime"]["installedDistributions"] = sorted(
+            ({"name": dist.metadata["Name"], "version": dist.version} for dist in distributions()),
+            key=lambda entry: (entry["name"].lower(), entry["version"]),
+        )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path)
     parser.add_argument("--validate", action="store_true", help="run both modes using installed python-jsonschema")
+    parser.add_argument("--record-environment", action="store_true",
+                        help="include installed distribution names and versions from an isolated validation environment")
     args = parser.parse_args()
+    if args.record_environment and not args.validate:
+        parser.error("--record-environment requires --validate")
     report = survey(args.repo)
     if args.validate:
-        replay(report)
+        replay(report, args.record_environment)
     print(json.dumps(report, indent=2))
