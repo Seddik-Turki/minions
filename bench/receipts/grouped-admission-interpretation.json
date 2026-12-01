@@ -1,0 +1,11 @@
+{
+  "task": "Review the claim that X retains an admission advantage after standardization and that this establishes causality. Give a two-sentence verdict citing the relevant source lines. Use the supplied estimates.",
+  "input": "Crude admission rates: X 44.5%, Y 30.4%.\nRates standardized to the combined department mix: X 38.7%, Y 43.0%.\nWithin departments: X higher in C and E; Y higher in A, B, D and F.\nDesign: observational counts across six departments; no individual covariates.",
+  "answer": "X does not retain an admission advantage after standardization: the crude rates show X higher (44.5 % vs 30.4 %) but once standardized to the combined department mix the rates reverse (38.7 % for X vs 43.0 % for Y)【1:1-2】. Consequently, the observed shift cannot be taken as evidence of a causal effect, especially given the purely observational design with no individual covariates【1:3-4】.",
+  "status": "completed",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 792,
+  "outputTokens": 274
+}

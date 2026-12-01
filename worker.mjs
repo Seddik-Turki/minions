@@ -711,9 +711,9 @@ function citedSourceLines(answer,{items,lineStarts}) {
   }
   if(files.length===1 && files[0]==='<terminal>') {
     // Some workers label the sole capture as source 1 in bracketed citations.
-    for(const match of answer.matchAll(/【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】|【1:([1-9]\d*)】/g)) {
+    for(const match of answer.matchAll(/【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】|【1:([1-9]\d*)(?:[-–]([1-9]\d*))?】/g)) {
       const first=Number(match[1] ?? match[3]);
-      const last=Number(match[2] ?? first);
+      const last=Number(match[2] ?? match[4] ?? first);
       if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
       addStart('<terminal>',first,last,match.index);
       if(last-first<6) {
