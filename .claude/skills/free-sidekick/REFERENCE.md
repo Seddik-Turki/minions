@@ -10,6 +10,10 @@ For literature screening, group repeated DOI values locally. For distinct DOIs w
 
 For a failed tool call, inspect the full attempt receipt (`compact: false`). `toolFailureCounts` gives counts by category for each attempt with tool failures, and `lastToolFailure` identifies the latest category. For example, `invalid_search_limit` means the worker requested a limit outside the supported integer range of 1–30. Older receipts may carry only a total or the latest category. Check the final attempt outcome because a worker can correct a failed read on its next call.
 
+## Investigating a delayed CI gate
+
+Read a short gate definition locally to count prerequisites and identify allowed failures. In a one-pair Claude Code trial on a 32-line gate, the delegated parent read the file again and used more host tokens. To investigate a delay, obtain the job timestamps for that run and attempt. If many logs remain, ask a worker to trace one dependency chain with exact job names, outcomes and times. Verify the finish order locally.
+
 ## Schema migration reviews
 
 If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.

@@ -191,6 +191,7 @@
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
+    "bench/receipts/ci-gate-host-pair.json",
     "bench/receipts/python-star-exports.json",
     "bench/receipts/python-export-release.json",
     "bench/survey-unittest-names.py",
