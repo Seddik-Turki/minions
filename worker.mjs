@@ -742,11 +742,22 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0].startsWith('https://')) {
-    for(const match of answer.matchAll(/【L([1-9]\d*)】|\b(?:see\s+|original\s+(?:\*\*)?)line\s+([1-9]\d*)\b/gi)) {
-      references.push({file:files[0],line:Number(match[1] ?? match[2]),offset:match.index});
+    const file=files[0];
+    const group=/【(L[1-9]\d*(?:[-–]L[1-9]\d*)?(?:,[ \t]*L[1-9]\d*(?:[-–]L[1-9]\d*)?)*)】/gi;
+    for(const match of answer.matchAll(group)) {
+      for(const span of match[1].matchAll(/L([1-9]\d*)(?:[-–]L([1-9]\d*))?/gi)) {
+        const first=Number(span[1]),last=Number(span[2]??span[1]);
+        if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
+        addStart(file,first,last,match.index);
+        if(last-first<6) {
+          for(let line=first+1;line<=last;line++) references.push({file,line,offset:match.index});
+        }
+      }
+    }
+    for(const match of answer.matchAll(/\b(?:see\s+|original\s+(?:\*\*)?)line\s+([1-9]\d*)\b/gi)) {
+      references.push({file,line:Number(match[1]),offset:match.index});
     }
     // Accept a labeled range only when each quoted line matches at its claimed location.
-    const file=files[0];
     const quotedRange=/\blines? ([1-9]\d*)(?:[-–]([1-9]\d*))?:[ \t]*\r?\n((?:[ \t]*`[^`\r\n]+`[ \t]*(?:\r?\n|$)){1,6})/gi;
     const start=lineStarts.get(file)??1;
     for(const match of answer.matchAll(quotedRange)) {

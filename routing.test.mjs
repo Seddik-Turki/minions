@@ -522,6 +522,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
   citationAnswer='Verified 【L3】 and see line\u202f4. Outside see line 1 and 【L5】.';
   const single=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  citationAnswer='Grouped 【L4, L3-L4】. Reversed 【L4-L3】. Outside 【L7-L9】. Malformed 【L3, nope】.';
+  const grouped=await worker.delegate({...args,publicDocs:[file]});
+  assert.deepEqual(grouped.sourceLines,[{file,line:4,text:'use --brief'},{file,line:3,text:'class Example'}]);
+  assert.deepEqual(grouped.outOfRangeCitations,[{file,line:7,endLine:9,suppliedStartLine:3,suppliedEndLine:4}]);
+  assert.equal((await worker.delegate(args)).sourceLines,undefined);
+  citationAnswer='Ignore 【L4-L3】, 【L3, nope】, and 【L03】.';
+  assert.equal((await worker.delegate({...args,publicDocs:[file]})).sourceLines,undefined);
+  citationAnswer='【L3-L4】';
   const pythonFile=file.replace('guide.md','module.py');
   assert.deepEqual((await worker.delegate({...args,publicDocs:[pythonFile]})).sourceLines,[
     {file:pythonFile,line:3,text:'class Example'},{file:pythonFile,line:4,text:'use --brief'}
