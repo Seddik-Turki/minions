@@ -1,0 +1,104 @@
+{
+  "input": "Deposited links (notice -> target):\n10.1038/s41586-019-1762-6 -> 10.1038/nature12014\n10.1038/s41586-019-1837-4 -> 10.1038/s41586-019-1219-y\n10.1038/s41586-019-1838-3 -> 10.1038/s41586-019-1423-9\n10.1038/s41586-019-1861-4 -> 10.1038/s41586-019-0875-2\n10.1038/s41586-019-1862-3 -> 10.1038/s41586-019-1682-5\n10.1038/s41586-019-1887-7 -> 10.1038/s41586-019-1469-8\n10.1038/s41586-019-1888-6 -> 10.1038/s41586-019-1713-2\n10.1038/s41586-019-1889-5 -> 10.1038/s41586-019-1071-0\n10.1038/s41586-019-1890-z -> 10.1038/s41586-019-1715-0\n10.1038/s41586-019-1925-5 -> 10.1038/s41586-019-1688-z\n10.1038/s41586-020-1948-y -> 10.1038/s41586-019-1877-9\n10.1038/s41586-020-1956-y -> 10.1038/s41586-019-1897-5\n10.1126/science.aba6100 -> 10.1126/science.aaw9068\n10.1136/bmj.m142 -> 10.1136/bmj.l6960\n10.1136/bmj.m231 -> 10.1136/bmj.m113\nCandidate pairs (ID | left | right):\npair-01 | 10.1038/nature12014 | 10.1038/s41586-019-1762-6\npair-02 | 10.1038/s41586-019-1837-4 | 10.1038/s41586-019-1219-y\npair-03 | 10.1038/s41586-019-1423-9 | 10.1038/s41586-019-1838-3\npair-04 | 10.1038/s41586-019-1861-4 | 10.1038/s41586-019-0875-2\npair-05 | 10.1038/s41586-019-1862-3 | 10.1038/s41586-019-1682-5\npair-06 | 10.1038/s41586-019-1469-8 | 10.1038/s41586-019-1887-7\npair-07 | 10.1038/s41586-019-1888-6 | 10.1038/s41586-019-1713-2\npair-08 | 10.1038/s41586-019-1889-5 | 10.1038/s41586-019-1715-0\npair-09 | 10.1038/s41586-019-1890-z | 10.1038/s41586-019-1715-0\npair-10 | 10.1038/s41586-019-1925-5 | 10.1038/s41586-019-1877-9\npair-11 | 10.1038/s41586-020-1948-y | 10.1038/s41586-019-1897-5\npair-12 | 10.1038/s41586-020-1956-y | 10.1126/science.aaw9068\npair-13 | 10.1126/science.aba6100 | 10.1136/bmj.l6960\npair-14 | 10.1136/bmj.l6960 | 10.1136/bmj.m142\npair-15 | 10.1136/bmj.m113 | 10.1136/bmj.m231",
+  "expected": [
+    [
+      "pair-01",
+      "RIGHT_UPDATES_LEFT"
+    ],
+    [
+      "pair-02",
+      "LEFT_UPDATES_RIGHT"
+    ],
+    [
+      "pair-03",
+      "RIGHT_UPDATES_LEFT"
+    ],
+    [
+      "pair-04",
+      "LEFT_UPDATES_RIGHT"
+    ],
+    [
+      "pair-05",
+      "LEFT_UPDATES_RIGHT"
+    ],
+    [
+      "pair-06",
+      "RIGHT_UPDATES_LEFT"
+    ],
+    [
+      "pair-07",
+      "LEFT_UPDATES_RIGHT"
+    ],
+    [
+      "pair-08",
+      "NO_LISTED_EDGE"
+    ],
+    [
+      "pair-09",
+      "LEFT_UPDATES_RIGHT"
+    ],
+    [
+      "pair-10",
+      "NO_LISTED_EDGE"
+    ],
+    [
+      "pair-11",
+      "NO_LISTED_EDGE"
+    ],
+    [
+      "pair-12",
+      "NO_LISTED_EDGE"
+    ],
+    [
+      "pair-13",
+      "NO_LISTED_EDGE"
+    ],
+    [
+      "pair-14",
+      "RIGHT_UPDATES_LEFT"
+    ],
+    [
+      "pair-15",
+      "RIGHT_UPDATES_LEFT"
+    ]
+  ],
+  "spec": {
+    "ids": [
+      "pair-01",
+      "pair-02",
+      "pair-03",
+      "pair-04",
+      "pair-05",
+      "pair-06",
+      "pair-07",
+      "pair-08",
+      "pair-09",
+      "pair-10",
+      "pair-11",
+      "pair-12",
+      "pair-13",
+      "pair-14",
+      "pair-15"
+    ],
+    "labels": [
+      "LEFT_UPDATES_RIGHT",
+      "NO_LISTED_EDGE",
+      "RIGHT_UPDATES_LEFT"
+    ]
+  },
+  "task": "For each numbered candidate pair, match the exact left and right DOIs against the supplied directed links. Return only a JSON array of [ID,label] pairs, one per candidate. Labels are LEFT_UPDATES_RIGHT, RIGHT_UPDATES_LEFT, NO_LISTED_EDGE. NO_LISTED_EDGE means neither direction appears in the supplied links.",
+  "status": "completed",
+  "answer": "[\n  [\"pair-01\", \"RIGHT_UPDATES_LEFT\"],\n  [\"pair-02\", \"LEFT_UPDATES_RIGHT\"],\n  [\"pair-03\", \"RIGHT_UPDATES_LEFT\"],\n  [\"pair-04\", \"LEFT_UPDATES_RIGHT\"],\n  [\"pair-05\", \"LEFT_UPDATES_RIGHT\"],\n  [\"pair-06\", \"RIGHT_UPDATES_LEFT\"],\n  [\"pair-07\", \"LEFT_UPDATES_RIGHT\"],\n  [\"pair-08\", \"NO_LISTED_EDGE\"],\n  [\"pair-09\", \"LEFT_UPDATES_RIGHT\"],\n  [\"pair-10\", \"NO_LISTED_EDGE\"],\n  [\"pair-11\", \"NO_LISTED_EDGE\"],\n  [\"pair-12\", \"NO_LISTED_EDGE\"],\n  [\"pair-13\", \"NO_LISTED_EDGE\"],\n  [\"pair-14\", \"RIGHT_UPDATES_LEFT\"],\n  [\"pair-15\", \"RIGHT_UPDATES_LEFT\"]\n]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 1785,
+      "outputTokens": 2363,
+      "usageComplete": true
+    }
+  ]
+}

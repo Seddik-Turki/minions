@@ -140,6 +140,7 @@
     "bench/survey-crossref-titles.py",
     "bench/receipts/crossref-titles.json",
     "bench/receipts/crossref-updates.json",
+    "bench/receipts/crossref-pair-review.json",
     "bench/receipts/python-requirements.json",
     "bench/receipts/pypi-yanks.json",
     "bench/receipts/pip-candidates.json",
