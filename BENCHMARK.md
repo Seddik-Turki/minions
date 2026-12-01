@@ -792,6 +792,12 @@ We submitted two synthetic CI records to the pinned Groq GPT-OSS 120B route. Eac
 
 Concurrency was slower by 0.89 s in round one and faster by 2.09 s in round two. Only the first parallel arm produced both exact answers. In its second run the worker identified the correct stage but changed the hyphen and appended a citation. Sequential runs returned the runner label and attempt number respectively. All four catalog answers were correct. Two rounds on short records establish neither a general latency advantage nor a causal effect on accuracy. Parent usage and billing were unmeasured. [Inputs, exact answers, order, timing and worker usage](bench/receipts/parallel-sequential-ci.json)
 
+#### Combining both CI records in one assignment
+
+Two later Groq trials supplied the same records together, reversing their order for the second trial. Each first response used two provider requests. With billing first, the model returned JSON comments and used null for the required string `none`. The local validator rejected the reply. With catalog first, both labels passed exact scoring. Two runs cannot establish an order effect.
+
+A follow-up provided the parser error and reiterated the existing output contract. It recovered both exact labels. The failed batch plus recovery consumed four requests, 2,007 input and 596 output tokens, and 12.96 seconds of worker-call time. The clean batch consumed two requests, 862 input and 291 output tokens, and 7.12 seconds. The earlier parallel round that returned both exact answers used four requests and 1,506 input plus 208 output tokens. Count retries when comparing workflows. The batch runs used a different response format and ran later, so these timings cannot isolate a scheduling effect. [Both replies, follow-up and usage](bench/receipts/combined-ci-stages.json)
+
 ### Batching the same two trace lookups
 
 Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.

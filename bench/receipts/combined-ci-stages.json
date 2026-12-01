@@ -1,0 +1,69 @@
+{
+  "source": "parallel-sequential-ci.json",
+  "task": "For each release job, identify the stage in the failed outer run, or none if all outer runs passed. Return only a JSON array of [release job, stage name] pairs. Copy the job and stage names exactly.",
+  "runs": [
+    {
+      "order": [
+        "billing",
+        "catalog"
+      ],
+      "elapsedMs": 6856,
+      "answer": "[\n  [\"billing\", \"export-csv\"],  // lines 4‑5 show the failed outer run for billing\n  [\"catalog\", null]           // lines 7‑11 show all outer runs for catalog passed\n]",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 849,
+          "outputTokens": 347,
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "order": [
+        "catalog",
+        "billing"
+      ],
+      "elapsedMs": 7122,
+      "answer": "[\n  [\"catalog\", \"none\"],\n  [\"billing\", \"export-csv\"]\n]",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 862,
+          "outputTokens": 291,
+          "usageComplete": true
+        }
+      ]
+    }
+  ],
+  "retryOfFirstRun": {
+    "task": "The validator rejected the reply because JSON does not support // comments. Recheck the two records. Return only valid JSON pairs. Use the exact string \"none\" for a job with all outer runs passing.",
+    "elapsedMs": 6106,
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+    "attempts": [
+      {
+        "route": "groq",
+        "requests": 2,
+        "inputTokens": 1158,
+        "outputTokens": 249,
+        "usageComplete": true
+      }
+    ]
+  }
+}
