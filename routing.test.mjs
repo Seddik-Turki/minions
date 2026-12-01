@@ -1018,6 +1018,24 @@ test('capture tool schemas identify the terminal input without restricting mixed
   terminalOnly=false;
   assert.equal((await delegate({...args,files:[file]})).status,'completed');
 });
+test('a requested JSON batch keeps its format instructions after the evidence read',async t=>{
+  const prompts=[];
+  t.mock.method(globalThis,'fetch',async(_url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    prompts.push(messages[0].content);
+    const message=messages.some(m=>m.role==='tool')
+      ? {role:'assistant',content:'[["item","PASS"]]'}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{
+        name:'read_file',arguments:JSON.stringify({file:'<terminal>'})
+      }}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Return only JSON pairs.',terminalOutput:'item passed',onlyRoute:'groq'});
+  assert.deepEqual(JSON.parse(result.answer),[['item','PASS']]);
+  assert.equal(prompts.length,2);
+  for(const prompt of prompts) assert.match(prompt,/only valid JSON matching the requested structure/);
+  assert.match(prompts[1],/In prose, cite the file/);
+});
 test('full receipt counts each failure category after a successful correction',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model,messages}=JSON.parse(opts.body);

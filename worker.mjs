@@ -943,7 +943,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
-    items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. Cite filenames and line numbers.':
+    items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. In prose, cite filenames and line numbers.':
     'For a single small file, call read_file first. Batch independent tool calls.';
   let editTool;
   if(input.editFiles) {
@@ -958,7 +958,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const citationHint=!input.lineStarts.size ? '' : items.size===1
     ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
     : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
-  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
+  const formatHint=' For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields.';
+  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'+formatHint},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
   if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
@@ -991,7 +992,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
-    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+citationHint+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
+    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {
       const prompt=[task];
       if(filenames.length) prompt.push('Available file: '+filenames.join(', '));
