@@ -1,0 +1,37 @@
+{
+  "taskFixture": "flight-weather-sql.json",
+  "runs": [
+    {
+      "arm": "delegated",
+      "model": "claude-sonnet-5-5",
+      "answer": "```sql\nSELECT f.flight_id,\n       w.weather_id\nFROM   flights AS f\nLEFT JOIN weather AS w\n       ON f.origin = w.origin\n      AND f.time_hour = w.time_hour;\n```",
+      "tools": [
+        "ToolSearch",
+        "mcp__free-sidekick__delegate"
+      ],
+      "input": 8,
+      "cacheWrite": 12897,
+      "cacheRead": 77274,
+      "output": 456,
+      "cliCostEstimateUsd": 0.0613459
+    },
+    {
+      "arm": "direct",
+      "model": "claude-sonnet-5-5",
+      "answer": "SELECT f.flight_id, w.weather_id\nFROM flights f\nLEFT JOIN weather w ON w.origin = f.origin AND w.time_hour = f.time_hour;",
+      "tools": [],
+      "input": 2,
+      "cacheWrite": 9277,
+      "cacheRead": 19784,
+      "output": 65,
+      "cliCostEstimateUsd": 0.0397404
+    }
+  ],
+  "worker": {
+    "route": "groq",
+    "requests": 2,
+    "model": "openai/gpt-oss-120b",
+    "inputTokens": 971,
+    "outputTokens": 279
+  }
+}

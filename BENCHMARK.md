@@ -1587,3 +1587,14 @@ Download the pinned [flights](https://raw.githubusercontent.com/vincentarelbundo
 The replay now compares the weather CSV row numbers returned for each individual flight. Both composite keys selected the same weather row for 335,220 flights and returned no match for the same 1,556 flights. Zero flights had different match lists. This establishes equivalence on these pinned inputs. A two-row control with swapped calendar hours gave two different matches even though both joins retained two rows.
 
 In a fresh Groq GPT-OSS 120B call, the prompt supplied the two table schemas and required every flight ID exactly once, with a null weather ID for an unmatched flight. The worker returned a left join on origin and timestamp. The replay executes the saved SELECT in an in-memory SQLite database and checks every output pair against a separate mapping built from the CSVs. All 336,776 flight IDs occurred once, with the correct weather ID or null, including all 1,556 unmatched flights. Run the replay with `--verify-sql`. This call used 826 input and 159 output tokens. The task and output format changed from the earlier recommendation, so this single success cannot isolate the effect of the wording. [Exact prompt, query and usage](bench/receipts/flight-weather-sql.json)
+
+### Direct and delegated host SQL generation
+
+Two fresh Claude Code 2.1.332 sessions (Sonnet 5.5) received the identical two-table schema and SQL contract from the worker trial. The delegated arm ran first with an instruction to use Groq through Minions. The direct arm had the same server available and an instruction to answer without tools. Each returned one SELECT. The delegated answer included a Markdown SQL fence, which the replay stripped before execution. Both queries returned all 336,776 expected flight/weather pairs.
+
+| Arm | Host tokens including cache reads and writes | Claude CLI cost estimate | Worker tokens |
+| --- | ---: | ---: | ---: |
+| Direct | 29,128 | $0.03974 | 0 |
+| Explicit delegation | 90,635 | $0.06135 | 1,250 |
+
+The direct arm called no tools. The delegated arm loaded the tool and called it once. Groq used two requests (971 input and 279 output tokens). The large dataset was used only for scoring; the generation prompt was short in both arms. One pair in fixed order gives no estimate of run-to-run variance. The cost figures are CLI estimates, and subscription usage was unmeasured. Run the flight/weather replay with `--verify-host-sql` to validate both saved queries. [Host answers, tool calls and usage](bench/receipts/flight-weather-host-sql.json)

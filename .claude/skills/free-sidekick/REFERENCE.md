@@ -225,4 +225,4 @@ Specify the population, percentile convention and threshold. For nearest-rank p9
 
 ## Reviewing a data join
 
-State which input rows must survive. Count input rows with zero, one and multiple matches for each candidate key. Verify the proposed join type against those counts. To check whether two keys match the same records, compare the matched row identifiers for each input row.
+State which input rows must survive. Count input rows with zero, one and multiple matches for each candidate key. Verify the proposed join type against those counts. To check whether two keys match the same records, compare the matched row identifiers for each input row. For a short SQL contract with a known key, generate the join directly and check it locally. A large validation dataset can still fit a small generation task.

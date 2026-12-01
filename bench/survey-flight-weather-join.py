@@ -100,9 +100,18 @@ if __name__ == "__main__":
     parser.add_argument("flights", type=Path)
     parser.add_argument("weather", type=Path)
     parser.add_argument("--verify-sql", action="store_true", help="Verify the saved worker query in SQLite")
+    parser.add_argument("--verify-host-sql", action="store_true", help="Verify both saved Claude Code queries")
     args = parser.parse_args()
     audit(args.flights, args.weather)
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
         verify_sql(args.flights, args.weather, sql)
+    if args.verify_host_sql:
+        report = Path(__file__).with_name("receipts") / "flight-weather-host-sql.json"
+        for run in json.loads(report.read_text(encoding="utf-8"))["runs"]:
+            print(run["arm"])
+            sql = run["answer"].strip()
+            if sql.startswith("```sql\n") and sql.endswith("\n```"):
+                sql = sql[7:-4]
+            verify_sql(args.flights, args.weather, sql)
