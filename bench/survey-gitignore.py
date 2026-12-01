@@ -26,9 +26,9 @@ def replay(archive):
     env = {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     with tempfile.TemporaryDirectory() as temp:
-        def git(*args):
+        def git(*args, data=None, binary=False):
             return subprocess.run(["git", "-c", "core.excludesFile=" + os.devnull, *args],
-                                  cwd=temp, env=env, capture_output=True, text=True)
+                                  cwd=temp, env=env, capture_output=True, input=data, text=not binary)
         git("init", "--quiet").check_returncode()
         Path(temp, ".gitignore").write_bytes(rules)
         cases = {".env.local": True, ".env.example": False, "src/.env.example": False,
@@ -42,6 +42,38 @@ def replay(archive):
             assert status.returncode == (0 if expected else 1), (name, status)
             reason = git("check-ignore", "--no-index", "--verbose", "--", name)
             print(name, "ignored" if expected else "visible", reason.stdout.strip() or "(no rule)")
+
+        # Stage only an empty synthetic fixture inside this disposable repository.
+        git("add", "--force", "--", ".env.local").check_returncode()
+        assert git("ls-files", "--error-unmatch", "--", ".env.local").returncode == 0
+        assert git("check-ignore", "--quiet", "--", ".env.local").returncode == 1
+        assert git("check-ignore", "--no-index", "--quiet", "--", ".env.local").returncode == 0
+
+        # Input paths need not exist for this rule query. Each group has all four
+        # outcomes below, including visible paths with and without a matching rule.
+        records = []
+        for i in range(256):
+            directory = f"café {i:03}"
+            records.extend([
+                (f"{directory}/.env.local", b".env.*"),
+                (f"{directory}/.env.example", b"!.env.example"),
+                (f"node_modules/{directory}/.env.example", b"node_modules/"),
+                (f"{directory}/read me.txt", b""),
+            ])
+        payload = b"".join(name.encode("utf-8") + b"\0" for name, _ in records)
+        batch = git("check-ignore", "--no-index", "--verbose", "--non-matching", "-z", "--stdin",
+                    data=payload, binary=True)
+        batch.check_returncode()
+        fields = batch.stdout.split(b"\0")
+        assert fields.pop() == b"" and len(fields) == 4 * len(records)
+        for i, (name, expected_rule) in enumerate(records):
+            source, line, pattern, actual_name = fields[4*i:4*i+4]
+            assert actual_name == name.encode("utf-8") and pattern == expected_rule
+            if pattern:
+                assert source == b".gitignore" and line.isdigit()
+            else:
+                assert (source, line) == (b"", b"")
+        print(len(records), "ordered path and pattern records verified; tracked-file distinction verified")
 
 
 if __name__ == "__main__":

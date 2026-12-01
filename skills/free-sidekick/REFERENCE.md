@@ -390,4 +390,4 @@ For email attachment handoffs, inventory MIME parts locally and distinguish inli
 
 ## Checking Git ignore rules
 
-For known untracked paths, use Git to check ignore status and retrieve the rule with verbose output. A verbose match can be a negated pattern. Inspect ancestor directory exclusions before changing an exception. If the question concerns already tracked files, check index membership separately. [Template survey and replay](sidekick://benchmarks/topics/checking-ignore-rules-for-a-repository-inventory)
+For known untracked paths, use Git to check ignore status and retrieve the rule with verbose output. A verbose match can be a negated pattern. Inspect ancestor directory exclusions before changing an exception. If the question concerns already tracked files, check index membership separately. For inventories, pass the candidate paths to `git check-ignore --no-index --verbose --non-matching -z --stdin` and parse four NUL-delimited fields per path. Keep explicit exceptions separate from paths with no matching rule. [Template survey and replay](sidekick://benchmarks/topics/checking-ignore-rules-for-a-repository-inventory)

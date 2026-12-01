@@ -2568,6 +2568,12 @@ The replay builds an isolated repository with the complete Node template and sev
 
 Given the relevant rules and the seven paths, Gemini 3.5 Flash Lite agreed on six final decisions. It initially called src/.env.example visible but reversed itself and incorrectly described the slashless exception as root-only. Git resolved the question locally without inference. The worker used 1,830 input and 757 output tokens in four requests. This comparison measures path verdicts only. [Pinned Node template](https://github.com/github/gitignore/blob/5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4/Node.gitignore)
 
+### Listing tracked paths and matching ignore rules in bulk
+
+The same replay stages the empty .env.local fixture in its temporary repository. Git lists the path in the index and ordinary check-ignore returns status 1 for it. With --no-index the rule query returns status 0. A matching ignore rule therefore cannot establish that a file is absent from the index.
+
+One local batch query then checks 1,024 hypothetical paths containing spaces and accented characters, using four cases in each of 256 directories. Git returns 512 positive matches, 256 explicit exceptions and 256 paths with no matching rule. The replay verifies every pathname byte and pattern in input order, including empty rule fields. Use NUL-delimited input and verbose non-matching output when every requested path needs a result. No worker calls or host-token measurements were made for this control. [Git check-ignore output format](https://git-scm.com/docs/git-check-ignore#_output)
+
 ## Checking resource ownership after a context manager exits
 
 In 755 Python files under CPython 3.12.0 Lib outside test and tests directories, an AST scan counted 86 synchronous methods defined directly on classes with the name __exit__. This inventory excludes inherited methods, generated context managers and C implementations. It identifies review candidates without classifying their resource behavior.
