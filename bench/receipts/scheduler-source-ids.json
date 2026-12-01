@@ -1,0 +1,36 @@
+{
+  "initial": {
+    "task": "Review the complete selected records. Return only JSON with keys candidateRows, distinctDispatches, distinctStartedAttempts, distinctSuccessfulAttempts (counts), duplicateDispatch (boolean), repeatedStartEvidence (both source IDs), retryEvidence (failed attempt and subsequent start source IDs), and successEvidence (one source ID). Copy source IDs exactly as printed, in chronological order.",
+    "input": "SRC-17 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-38 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-61 audit job=nightly slot=S1 event=dispatch dispatch=D9\nSRC-80 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-129 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-208 audit job=nightly slot=S1 event=failed dispatch=D9 attempt=A1\nSRC-415 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A2 record=R2\nSRC-596 audit job=nightly slot=S1 event=complete dispatch=D9 attempt=A2",
+    "answer": "{\n  \"candidateRows\": 2,\n  \"distinctDispatches\": 1,\n  \"distinctStartedAttempts\": 2,\n  \"distinctSuccessfulAttempts\": 1,\n  \"duplicateDispatch\": true,\n  \"repeatedStartEvidence\": [\"SRC-80\", \"SRC-129\"],\n  \"retryEvidence\": [\"SRC-208\", \"SRC-415\"],\n  \"successEvidence\": \"SRC-596\"\n}",
+    "status": "completed",
+    "route": "groq",
+    "model": "openai/gpt-oss-120b",
+    "requests": 2,
+    "inputTokens": 971,
+    "outputTokens": 502
+  },
+  "definedTask": "Review the complete selected records. Return only JSON with keys candidateRows, distinctDispatches, distinctStartedAttempts, distinctSuccessfulAttempts (counts), duplicateDispatch (boolean), repeatedStartEvidence (both source IDs), retryEvidence (failed attempt and subsequent start source IDs), and successEvidence (one source ID). Copy source IDs exactly as printed, in chronological order. A duplicate dispatch means two or more distinct dispatch IDs for the same job and scheduled slot. Repeated start records can share a dispatch ID.",
+  "definedTrials": [
+    {
+      "input": "SRC-17 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-38 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-61 audit job=nightly slot=S1 event=dispatch dispatch=D9\nSRC-80 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-129 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-208 audit job=nightly slot=S1 event=failed dispatch=D9 attempt=A1\nSRC-415 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A2 record=R2\nSRC-596 audit job=nightly slot=S1 event=complete dispatch=D9 attempt=A2",
+      "answer": "{\n  \"candidateRows\": 2,\n  \"distinctDispatches\": 1,\n  \"distinctStartedAttempts\": 2,\n  \"distinctSuccessfulAttempts\": 1,\n  \"duplicateDispatch\": false,\n  \"repeatedStartEvidence\": [\"SRC-80\", \"SRC-129\"],\n  \"retryEvidence\": [\"SRC-208\", \"SRC-415\"],\n  \"successEvidence\": \"SRC-596\"\n}",
+      "status": "completed",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1048,
+      "outputTokens": 527
+    },
+    {
+      "input": "SRC-17 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-38 audit job=nightly slot=S1 event=candidate utc=05:45Z\nSRC-61 audit job=nightly slot=S1 event=dispatch dispatch=D9\nSRC-72 audit job=nightly slot=S1 event=dispatch dispatch=D10\nSRC-80 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-129 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A1 record=R1\nSRC-208 audit job=nightly slot=S1 event=failed dispatch=D9 attempt=A1\nSRC-415 audit job=nightly slot=S1 event=start dispatch=D9 attempt=A2 record=R2\nSRC-596 audit job=nightly slot=S1 event=complete dispatch=D9 attempt=A2",
+      "answer": "{\n  \"candidateRows\": 2,\n  \"distinctDispatches\": 2,\n  \"distinctStartedAttempts\": 2,\n  \"distinctSuccessfulAttempts\": 1,\n  \"duplicateDispatch\": true,\n  \"repeatedStartEvidence\": [\"SRC-80\", \"SRC-129\"],\n  \"retryEvidence\": [\"SRC-208\", \"SRC-415\"],\n  \"successEvidence\": \"SRC-596\"\n}",
+      "status": "completed",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1321,
+      "outputTokens": 551
+    }
+  ]
+}
