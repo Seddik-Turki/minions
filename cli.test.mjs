@@ -199,6 +199,7 @@ test('serve answers the MCP handshake and lists enabled free models in the deleg
   assert.match(delegate.description, /Use instead of a native subagent/);
   assert.match(delegate.description, /nemotron\(slow,source\)/);
   assert.match(delegate.description, /groq\(fast,terminal\)/);
+  assert.match(delegate.inputSchema.properties.maxRouteAttempts.description,/nativeFallback:false/);
   assert.doesNotMatch(delegate.description, /(^| )deepseek\(/, 'OVH disabled in this test');
   // Hidden tools still answer when called by name.
   const summary = await rpc(child, {jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'capabilities', arguments: {view: 'summary'}}});
