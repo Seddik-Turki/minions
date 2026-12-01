@@ -1,0 +1,10 @@
+{
+  "task": "Review this benchmark design. Which partition can support an evaluation on unseen fixture IDs? Quantify the affected fraction of held-out rows in each. State what cannot be inferred about model accuracy or unseen markup from the supplied data. Give a short answer.",
+  "input": "Corpus 1211 rule/fixture rows. Assignment: SHA256(key) modulo 5 equal to zero is held out. A key=rule/id, 241 held-out rows, 31 held-out rows whose fixture id appears in development. B key=id, 252 held-out rows, zero held-out rows whose fixture id appears in development. Labels may vary across rules. No predictions or markup comparisons supplied.",
+  "answer": "**Partition that can evaluate on truly unseen fixture IDs:** **B** (key = id).  \n\n**Affected fractions of held‑out rows**  \n- **A (key = rule/id):** 241 held‑out rows, of which 31 share a fixture‑id with the development set → unseen‑fixture rows = 241 − 31 = 210 → **210 / 241 ≈ 87 %** of held‑out rows have unseen fixture IDs. 【1†L1-L2】  \n- **B (key = id):** 252 held‑out rows, **0** rows share a fixture‑id with development → **252 / 252 = 100 %** of held‑out rows have unseen fixture IDs. 【1†L1-L2】\n\n**What cannot be inferred:**  \n- No predictions or markup are provided, so **model accuracy** (e.g., precision/recall) cannot be derived.  \n- Because markup comparisons are absent, **performance on unseen markup** (how the model handles new rule syntax or layout) cannot be assessed.  \n\nThus, only the fractions of rows with unseen fixture IDs are known; any conclusions about actual model performance or markup generalisation are not possible from the supplied data.",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 822,
+  "outputTokens": 655
+}
