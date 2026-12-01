@@ -1605,6 +1605,16 @@ Two independent NVIDIA Nemotron calls received the same question and the same te
 
 The `--samples-repo` [replay](bench/survey-linguist-extensions.py) groups regular files by Git blob ID across language directories. For file-level labels, preserve the path and applicable repository overrides when reusing a classification for repeated content.
 
+### Audit overnight departures in a transit schedule
+
+A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
+
+The half-open service-time interval from 00:00 to 02:00 contained 2,808 rows. The interval from 24:00 to 26:00 contained 118,318. These counts describe templates in the feed. A passenger query for a particular calendar date also needs active service IDs, calendar exceptions, stop selection and the applicable timezone.
+
+For a synthetic Saturday 01:00 lookup on a non-DST day, NVIDIA Nemotron correctly selected the Friday-only trip at 25:00 and the Saturday-only trip at 01:00. It excluded the Friday-only trip at 01:00. Its two quoted rows matched the fixture when checked directly. The worker used two requests, 649 input tokens and 1,459 output tokens. Host-token savings were unmeasured.
+
+Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run `python bench/survey-gtfs-departures.py PATH_TO_ZIP`. The [offline replay](bench/survey-gtfs-departures.py) streams the stop-time table and reports the archive digest. The measured archive SHA-256 was `b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af`. The download URL tracks later releases.
+
 ### Review a language-tag migration against the IANA registry
 
 The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
