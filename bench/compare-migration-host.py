@@ -33,8 +33,12 @@ DIAGNOSTIC_CODES = frozenset("""
     tool_probe_failed request_rejected context_too_large timeout transient_network cooldown
     rate_limited paid_usage_reported consent_required cancelled route_disabled capability_mismatch
     all_models_excluded no_routes_configured no_confidential_route retry_after_reset
-    route_attempt_limit routes_exhausted time_budget
+    route_attempt_limit routes_exhausted time_budget quota_exhausted credentials_rejected
+    access_denied model_unavailable upstream_error blocked_until_reset
 """.split())
+
+
+PROVIDER_CODES = frozenset(("tool_use_failed", "context_length_exceeded", "invalid_request_error", "consent_required"))
 
 
 def diagnostic_fields(record, *keys):
@@ -57,6 +61,9 @@ def worker_measurements(receipt):
             if isinstance(attempt, dict):
                 measurement.update({key: attempt[key] for key in fields if key in attempt})
                 measurement.update(diagnostic_fields(attempt, "reason"))
+                code = attempt.get("providerCode")
+                if isinstance(code, str) and code in PROVIDER_CODES:
+                    measurement["providerCode"] = code
             summary["attemptUsage"].append(measurement)
     return summary
 
@@ -84,17 +91,33 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
             "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
             "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     proc = subprocess.run(args, cwd=workspace, text=True, encoding="utf8", capture_output=True, timeout=240)
-    events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    events = []
+    skipped = 0
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            skipped += 1
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+        else:
+            skipped += 1
     final = next((e for e in reversed(events) if e.get("type") == "result"), {})
     calls, workers = [], []
     for event in events:
         message = event.get("message")
         if not isinstance(message, dict):
             continue
-        for item in message.get("content", []):
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        for item in content:
             if not isinstance(item, dict):
                 continue
-            if item.get("type") == "tool_use":
+            if item.get("type") == "tool_use" and isinstance(item.get("name"), str):
                 calls.append(item["name"])
             if item.get("type") == "tool_result":
                 content = item.get("content", [])
@@ -109,12 +132,15 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
                         continue
                     if isinstance(w, dict) and "delegationId" in w:
                         workers.append(worker_measurements(w))
-    usage = {k: final.get("usage", {}).get(k) for k in
+    final_usage = final.get("usage") if isinstance(final.get("usage"), dict) else {}
+    usage = {k: final_usage.get(k) for k in
              ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
+    denials = final.get("permission_denials", [])
     ok = proc.returncode == 0 and final.get("is_error") is False
     return {"arm": arm, "benchmarkCheckout": provenance, "completed": ok, "answer": final.get("result", "") if ok else "",
             "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
-            "stop": final.get("terminal_reason"), "permissionDenials": len(final.get("permission_denials", []))}
+            "stop": final.get("terminal_reason"), "skippedStreamLines": skipped,
+            "permissionDenials": len(denials) if isinstance(denials, list) else None}
 
 
 def main():

@@ -52,6 +52,32 @@ class WorkerMeasurementsTest(unittest.TestCase):
         self.assertNotIn("reasonCode", unknown)
         self.assertNotIn("attemptReason", unknown)
 
+    def test_provider_diagnostics_are_allowlisted(self):
+        for reason in ("quota_exhausted", "credentials_rejected", "access_denied", "model_unavailable",
+                       "upstream_error", "blocked_until_reset"):
+            receipt = worker_measurements({"reasonCode": reason, "attempts": [
+                {"reason": reason, "providerCode": "tool_use_failed"},
+                {"providerCode": "private_customer_name"}, {"providerCode": ["invalid"]}]})
+            self.assertEqual(receipt["reasonCode"], reason)
+            self.assertEqual(receipt["attemptUsage"], [{"reason": reason, "providerCode": "tool_use_failed"}, {}, {}])
+
+    def test_host_stream_tolerates_noise_and_missing_fields(self):
+        parts = ["private banner", "null", "", json.dumps({"message": {"content": None}}),
+                 json.dumps({"message": {"content": [{"type": "tool_use"}, {"type": "tool_use", "name": "Read"}]}})]
+        for result in ([], [{"type": "result", "is_error": False, "result": "answer", "usage": None,
+                             "permission_denials": None}]):
+            stream = "\n".join(parts + list(map(json.dumps, result)))
+            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):
+                run = host["run_host"](Path("."), "direct", "offline fixture")
+            self.assertEqual(run["completed"], bool(result))
+            self.assertEqual(run["calls"], ["Read"])
+            self.assertEqual(run["skippedStreamLines"], 2)
+            self.assertTrue(all(value is None for value in run["usage"].values()))
+            self.assertNotIn("private banner", json.dumps(run))
+            if result:
+                self.assertIsNone(run["permissionDenials"])
+                self.assertEqual(run["answer"], "answer")
+
     def test_zero_null_and_absent_usage(self):
         attempts = [{"outputTokens": 0}, {"outputTokens": None}, {}]
         summary = worker_measurements({"status": "failed", "attempts": attempts})
