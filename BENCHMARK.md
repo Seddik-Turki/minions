@@ -512,6 +512,8 @@ In the five qualifying late-evidence pairs against direct inspection, the direct
 
 Elapsed time changed the trade-off for interactive debugging. Across the 16 qualifying comparisons with direct inspection, delegation used fewer host tokens in seven and finished faster in zero. Against the installed parent, it used fewer host tokens in one of 16 and finished faster in zero. The lower CLI price estimate tracked the host-token win in each individual pair. The two baselines reuse delegated runs. These comparisons describe foreground latency on this trace. Background work overlapping an independent parent task needs a separate measurement.
 
+Fresh input (ordinary input plus cache creation) and cache reads can move in opposite directions. On the small fixture, delegation used fewer fresh input tokens in three of five qualifying pairs against direct inspection. It used fewer total host tokens in zero of five. In the late-evidence pairs against direct inspection, delegation used 128,357 fresh input tokens versus 214,203 and 528,423 cache-read tokens versus 518,787. Against targeted search on that same fixture, delegation used more fresh input and more cache-read tokens in every qualifying pair. These are host usage counters. The receipt contains no subscription quota measurement.
+
 Recompute the per-fixture counts from the published receipt without a provider account:
 
 ```sh

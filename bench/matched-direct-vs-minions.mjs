@@ -121,9 +121,10 @@ function summarize(file, size) {
   if (result.status !== 0 || !end) return {incomplete: true, reason: (result.stderr || 'no result event').split('\n')[0].slice(0, 160)};
   const [report] = JSON.parse(result.stdout);
   const turn = report.results[0], usage = end.usage ?? {};
-  const tokens = {input: usage.input_tokens ?? 0, cacheCreation: usage.cache_creation_input_tokens ?? 0,
-    cacheRead: usage.cache_read_input_tokens ?? 0, output: usage.output_tokens ?? 0};
-  tokens.total = sum(Object.values(tokens));
+  const tokens = {input: usage.input_tokens ?? null, cacheCreation: usage.cache_creation_input_tokens ?? null,
+    cacheRead: usage.cache_read_input_tokens ?? null, output: usage.output_tokens ?? null};
+  const counters = Object.values(tokens);
+  tokens.total = counters.every(Number.isFinite) ? sum(counters) : null;
   let answer;
   try { answer = JSON.parse(turn.answer); } catch { /* strict scoring fails an unparseable answer */ }
   const tools = {};
@@ -153,8 +154,8 @@ function comparePairs(args) {
     if (byKey.has(key)) throw Error('Duplicate run: ' + key);
     byKey.set(key, run);
   }
-  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster |');
-  console.log('|---|---|---:|---:|---:|---:|');
+  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster | Fewer fresh input tokens | Fewer cache-read tokens |');
+  console.log('|---|---|---:|---:|---:|---:|---:|---:|');
   for (const size of new Set(runs.map(run => run.size))) {
     for (const arm of ['direct', 'neutral']) {
       const pairs = [];
@@ -167,7 +168,10 @@ function comparePairs(args) {
         return measured.filter(([worker, baseline]) => worker < baseline).length + '/' + measured.length;
       }
       console.log('| ' + [size, arm, pairs.length, wins(r => r.tokens?.total),
-        wins(r => r.cliCostUsd), wins(r => r.durationMs)].join(' | ') + ' |');
+        wins(r => r.cliCostUsd), wins(r => r.durationMs),
+        wins(({tokens}) => Number.isFinite(tokens?.input) && Number.isFinite(tokens?.cacheCreation)
+          ? tokens.input + tokens.cacheCreation : undefined),
+        wins(r => r.tokens?.cacheRead)].join(' | ') + ' |');
     }
   }
 }
@@ -185,7 +189,12 @@ function report(args) {
   const rows = [];
   for (const [key, list] of groups) {
     const ok = list.filter(run => !run.incomplete);
-    const stat = pick => ok.length ? `${median(ok.map(pick)).toLocaleString('en-US')} (${Math.min(...ok.map(pick)).toLocaleString('en-US')}–${Math.max(...ok.map(pick)).toLocaleString('en-US')})` : 'n/a';
+    const stat = pick => {
+      const values = ok.map(pick).filter(Number.isFinite);
+      if (!values.length) return 'n/a';
+      const coverage = values.length === ok.length ? '' : ` [${values.length}/${ok.length} reported]`;
+      return `${median(values).toLocaleString('en-US')} (${Math.min(...values).toLocaleString('en-US')}–${Math.max(...values).toLocaleString('en-US')})${coverage}`;
+    };
     rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${stat(r => r.parentToolResultBytes ?? 0)} | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${stat(r => (r.worker.inputTokens ?? 0) + (r.worker.outputTokens ?? 0))} |`);
   }
   console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes | Host turns | Seconds | Runs with a worker call | Worker tokens |');
