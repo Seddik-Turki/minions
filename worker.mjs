@@ -1,4 +1,4 @@
-import {readJsonPointer,validJsonPointer} from './json-pointer.mjs';
+import {findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
@@ -516,6 +516,7 @@ const proposeLineTool=fn('propose_line_edit','Return one replacement for a numbe
 const jsonFile=/\.(?:json|jsonl|ndjson)$/i;
 const checkJsonTool=fn('check_json','Validate a complete supplied JSON file or every nonblank JSONL/NDJSON record locally. Returns the first parser error with its location when available.',{file:str},['file']);
 const readJsonTool=fn('read_json_value','Look up a field in a complete .json file by exact JSON Pointer, e.g. /jobs/317/status. Use ~1 for / and ~0 for ~ in keys. Returns a scalar or a container size.',{file:str,pointer:str},['file','pointer']);
+const findJsonTool=fn('find_json_records','Find array indices with an exact scalar field value. Use a JSON Pointer to the array (empty string for root), a field name and a JSON literal as text (e.g. 42 for a number, \"job-42\" including quotes for a string). Numeric spelling must match. Continue at nextStart when present.',{file:str,pointer:str,field:str,literal:str,start:{type:'integer',minimum:0}},['file','pointer','field','literal']);
 const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
 const functions = [
@@ -801,6 +802,9 @@ const toolFailureLabels=new Map([
   ['Supply a file and a valid starting source line','invalid_line'],
   ['Expected a slash-prefixed JSON Pointer','invalid_json_pointer'],
   ['JSON field not found','unknown_json_field'],
+  ['Expected a field and JSON scalar literal','invalid_json_match'],
+  ['Invalid array start','invalid_json_start'],
+  ['Expected a JSON array','expected_json_array'],
   ['Invalid starting column','invalid_column'],
   ['Position outside line','invalid_column'],
   ['Search limit must be an integer from 1 to 30','invalid_search_limit'],
@@ -884,6 +888,7 @@ async function tool(name,args,items,lineStarts) {
     }
     return page;
   }
+  if(name==='find_json_records' && /\.json$/i.test(args.file)) return JSON.stringify(findJsonRecords(content,args));
   if(name==='read_json_value' && /\.json$/i.test(args.file)) {
     if(!validJsonPointer(args.pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
     const value=readJsonPointer(content,args.pointer);
@@ -992,13 +997,14 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   }
   if(filenames.some(file=>jsFile.test(file))) availableTools.push(checkJsTool);
   if(hasJson) availableTools.push(checkJsonTool);
-  if(filenames.some(file=>/\.json$/i.test(file))) availableTools.push(readJsonTool);
+  if(filenames.some(file=>/\.json$/i.test(file))) availableTools.push(readJsonTool,findJsonTool);
   const capture=items.get('<terminal>');
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
+    filenames.length===1 && availableTools.includes(readJsonTool)?'Start with the JSON tool appropriate for a structured lookup or syntax check. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
     items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. In prose, cite filenames and line numbers.':
@@ -1010,7 +1016,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     availableTools.push(editTool);
     allowFollowUpTools=true;
   }
-  const syntaxHint=(availableTools.includes(readJsonTool)?' For a known JSON field path, use read_json_value directly and cite the pointer.':'')+
+  const syntaxHint=(availableTools.includes(readJsonTool)?' For a known JSON field path, use read_json_value directly and cite the pointer. For a record ID, find_json_records locates matching indices before you read their fields.':'')+
     (hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';

@@ -612,6 +612,22 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
   assert.equal(expired.lastResult.status,'failed');
   assert.deepEqual(await worker.capabilityReport(),await worker.catalog());
 });
+test('JSON record search pages exact typed IDs without rounding or coercion',async()=>{
+  const {findJsonRecords}=await import('./json-pointer.mjs');
+  const objects=['null','{"id":null}','{"id":"9007199254740993"}','{"id":9007199254740992}',
+    ...Array(21).fill('{"id":9007199254740993}'),'{"id":1e2}','{"id":100}','{}'];
+  const source='{"tasks/list":['+objects.join(',')+']}';
+  const lookup=(literal,start)=>findJsonRecords(source,{pointer:'/tasks~1list',field:'id',literal,start});
+  assert.deepEqual(lookup('9007199254740993'),{indices:Array.from({length:20},(_,i)=>i+4),nextStart:24});
+  assert.deepEqual(lookup('9007199254740993',24),{indices:[24],nextStart:null});
+  assert.deepEqual(lookup('"9007199254740993"').indices,[2]);
+  assert.deepEqual(lookup('1e2').indices,[25]);
+  assert.deepEqual(lookup('null').indices,[1]);
+  assert.deepEqual(findJsonRecords('[{"id":false}]',{pointer:'',field:'id',literal:'false'}).indices,[0]);
+  assert.throws(()=>lookup('[]'),/scalar literal/);
+  assert.throws(()=>lookup('1',-1),/array start/);
+});
+
 test('JSON worker lookup returns exact bounded evidence from a large supplied report',async t=>{
   const file='build-report.json';
   const jobs=Array.from({length:500},(_,i)=>({status:'done',id:i}));

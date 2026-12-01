@@ -14,7 +14,7 @@ Record the old and target dialects and validator versions. Run the project’s e
 
 ## Inputs
 
-For a known field in a supplied `.json` report, give the worker its JSON Pointer, such as `/jobs/317/status`. Its `read_json_value` tool reads that field locally and returns the exact scalar, the number of entries in a container, or the encoded length of an oversized scalar. Verify the pointer against the source report. For a single known field the parent can also query it directly.
+For a known field in a supplied `.json` report, give the worker its JSON Pointer, such as `/jobs/317/status`. Its `read_json_value` tool reads that field locally and returns the exact scalar, the number of entries in a container, or the encoded length of an oversized scalar. Verify the pointer against the source report. For a single known field the parent can also query it directly. When a report supplies an ID instead of an array index, use `find_json_records` on the array and ID field. Preserve all matching indices, follow `nextStart` for additional pages, then read the needed fields for each attempt.
 
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
