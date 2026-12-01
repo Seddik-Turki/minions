@@ -282,6 +282,10 @@ For a resolver conflict, collect the exact version pin, selected extras and targ
 
 Count lockfile locations, distinct package names and name/version pairs locally before delegating an inventory claim for review. Include the scope with the counts. For claims about shipped dependencies, inspect package manifests inside the exact published archive.
 
+### Verifying npm package versions
+
+For a release inventory, read the version at the exact manifest path in the tarball. For a CommonJS runtime question, resolve the installed specifier from the actual caller and check the returned path. A declared name can resolve to a different installed copy, and package exports can block a manifest lookup even when the file shipped. If a worker reviews an ambiguous case, include the caller, installed name, expected path and observed resolution or error. [Archive-wide lookup results](sidekick://benchmarks/search/commonjs%20lookup)
+
 ## Combining CI line coverage
 
 Match the source revision, file identities and executable lines across shards. For separate checkouts, inspect the paths retained after combining. Two absolute paths can leave one source file split into two partial records. Record paths relative to a consistent project root when the source and revision match. Compute the union of covered file/line pairs locally. When a dashboard retains only percentages or counts, ask which overlaps are known before reporting a combined percentage. Use a worker to review disputed interpretations after collecting the line sets or bounds.
