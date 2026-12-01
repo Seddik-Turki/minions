@@ -56,9 +56,9 @@ test('release lookups resolve the requested revision once and never substitute H
   assert.equal(paths.length,3);
 });
 
-test('citation discovery selects the conventional CFF filename',async()=>{
-  const tree=['CITATION.cff','docs/CITATION.cff','other.cff','NotCitation.cff'].map(path=>({path,type:'blob',mode:'100644',size:20}));
-  const result=await discoverDocs({repository:'https://github.com/org/repo',query:'cff'},async url=>
+test('citation discovery selects conventional CFF and BibTeX filenames',async()=>{
+  const tree=['CITATION.cff','docs/CITATION.cff','CITATION.bib','references.bib','other.cff','NotCitation.cff','NotCitation.bib'].map(path=>({path,type:'blob',mode:'100644',size:20}));
+  const result=await discoverDocs({repository:'https://github.com/org/repo',query:'citation'},async url=>
     Response.json(url.endsWith('/commits/HEAD')?{sha:'a'.repeat(40),commit:{tree:{sha:'b'.repeat(40)}}}:{tree,truncated:false}));
-  assert.deepEqual(result.documents.map(doc=>doc.path),['CITATION.cff','docs/CITATION.cff']);
+  assert.deepEqual(result.documents.map(doc=>doc.path),['CITATION.bib','CITATION.cff','docs/CITATION.cff']);
 });

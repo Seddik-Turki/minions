@@ -598,7 +598,7 @@ function publicDocumentUrl(source) {
     url.pathname=url.pathname.replace(/^(\/[^/]+\/[^/]+)\/blob\//,'$1/');
   }
   if(url.hostname!=='raw.githubusercontent.com' || !/^\/[^/]+\/[^/]+\/[^/]+\/.+/.test(url.pathname) || !readableDocumentPath(url.pathname))
-    throw Error('Expected a public GitHub Markdown, reStructuredText, AsciiDoc, CITATION.cff or text file');
+    throw Error('Expected a public GitHub Markdown, reStructuredText, AsciiDoc, CITATION.cff, CITATION.bib or text file');
   if(!url.hash) return {url};
   const match=/^#L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(url.hash);
   if(!match) throw Error('Expected a GitHub line anchor such as #L10-L15');

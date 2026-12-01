@@ -1,5 +1,5 @@
 export function readableDocumentPath(path) {
-  return /\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path) || /(?:^|\/)CITATION\.cff$/i.test(path);
+  return /\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path) || /(?:^|\/)CITATION\.(?:cff|bib)$/i.test(path);
 }
 
 export async function discoverDocs({repository,revision='HEAD',query='',directory='',limit=3},request=fetch) {

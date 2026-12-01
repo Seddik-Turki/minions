@@ -948,6 +948,7 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
       return Response.json({html_url:'https://github.com/example/docs/blob/trunk/docs/README.rst',
         encoding:'base64',size:content.length,content:content.toString('base64')});
     }
+    if(String(url)==='https://raw.githubusercontent.com/example/docs/main/CITATION.bib') return new Response('Title\nDOI option --brief');
     if(String(url)==='https://raw.githubusercontent.com/example/docs/main/guide.adoc'){
       downloads++;
       assert.equal(opts.redirect,'error');
@@ -971,6 +972,9 @@ test('public GitHub docs are bounded, fetched once per turn and searchable by th
   const readme=await worker.delegate({...args,publicDocs:['https://github.com/example/docs/']});
   assert.ok(readme.answer.startsWith('https://github.com/example/docs/blob/trunk/docs/README.rst:2:9 '));
   await assert.rejects(worker.delegate({...args,publicDocs:[source.replace('github.com','example.org')]}),/Expected a public GitHub/);
+  const bib=source.replace('guide.adoc','CITATION.bib');
+  const cited=await worker.delegate({...args,publicDocs:[bib]});
+  assert.ok(cited.answer.startsWith(bib+':2:12 '));
   oversized=true;
   await assert.rejects(worker.delegate(args),/512 KiB/);
 });
