@@ -84,13 +84,13 @@ export function compareOpenRouterCatalogs(inventory, directory) {
   };
 }
 
-export async function openRouterDiscoveryReport({compare = false, model} = {}) {
+export async function openRouterDiscoveryReport({compare = false, model} = {}, signal) {
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
   if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
     throw Error('model must be an exact OpenRouter publisher/model:free ID');
   }
-  if (!compare) return discoverOpenRouter(model);
-  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(model), advertisedFreeModels()]);
+  if (!compare) return discoverOpenRouter(model, signal);
+  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(model, signal), advertisedFreeModels()]);
   if (primary.status === 'rejected') throw primary.reason;
   const inventory = primary.value;
   if (directory.status === 'rejected') {

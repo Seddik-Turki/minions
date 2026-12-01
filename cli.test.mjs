@@ -1041,8 +1041,10 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
         case '/api/v1/key':
           assert.equal(opts.headers.Authorization,'Bearer '+key);
           return Response.json({data:{free_model_daily_requests:{used:0,remaining:8,limit:8}}});
-        case '/api/v1/models':return Response.json({data:[{...row,id:model}]});
-        case '/api/v1/models/'+model+'/endpoints':return Response.json({data:{endpoints:[{...row,provider_name:'fixture'}]}});
+        case '/api/v1/models':return Response.json({data:process.env.TEST_INVENTORY==='empty'?[]:[{...row,id:model}]});
+        case '/api/v1/models/'+model+'/endpoints':
+          if(process.env.TEST_INVENTORY==='outage') return new Response(null,{status:503});
+          return Response.json({data:{endpoints:[{...row,provider_name:'fixture'}]}});
         case '/api/v1/chat/completions':{
           assert.equal(opts.headers.Authorization,'Bearer '+key);
           const tool=body.messages.find(m=>m.role==='tool');
@@ -1063,7 +1065,15 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
     assert.doesNotMatch(rejected.stdout,/openrouter\.ai\/auth/);
     assert.deepEqual(await readdir(workspace),[]);
   }
-  const child=spawn(process.execPath,[bin,'connect','openrouter','--model',model,'--workspace',workspace,'--host','codex'],
+  for(const [inventory,reason] of [['empty',/No matching free tool-capable/],['outage',/endpoint checks failed/]]) {
+    const rejected=spawnSync(process.execPath,[bin,'connect','openrouter','--workspace',workspace],
+      {env:{...isolated,TEST_INVENTORY:inventory},cwd:workspace,encoding:'utf8',timeout:5000});
+    assert.equal(rejected.status,1,rejected.error?.message);
+    assert.match(rejected.stderr,reason);
+    assert.doesNotMatch(rejected.stdout,/openrouter\.ai\/auth/);
+    assert.deepEqual(await readdir(workspace),[]);
+  }
+  const child=spawn(process.execPath,[bin,'connect','openrouter','--workspace',workspace,'--host','codex'],
     {env:isolated,cwd:workspace,stdio:'pipe',windowsHide:true});
   t.after(()=>{if(child.exitCode===null) child.kill();});
   let stdout='',stderr='',approval;

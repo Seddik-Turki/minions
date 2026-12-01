@@ -1030,12 +1030,15 @@ else switch (command) {
         .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
       if(!openCodeRoutes.length) fail(options.model?`No OpenCode route matches ${options.model}.`:'No OpenCode routes are configured.');
     }
+    function requireOpenRouterCandidates(inventory) {
+      if(inventory.models.length) return;
+      fail(inventory.exclusionReason ?? (inventory.lookupErrors.length
+        ? 'OpenRouter endpoint checks failed. Retry discovery later.'
+        : 'No matching free tool-capable OpenRouter models were found.'));
+    }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
-      if(options.model!==undefined) {
-        const {openRouterDiscoveryReport}=await import('../discovery.mjs');
-        const inventory=await openRouterDiscoveryReport({model:options.model});
-        if(!inventory.models.length) fail(inventory.exclusionReason);
-      }
+      const {openRouterDiscoveryReport}=await import('../discovery.mjs');
+      requireOpenRouterCandidates(await openRouterDiscoveryReport({model:options.model},AbortSignal.timeout(20000)));
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
@@ -1095,11 +1098,12 @@ else switch (command) {
       if(!cap) fail('OpenRouter has fewer than two free requests left today. One tool-use probe needs two.');
       const {discoverOpenRouter}=await import('../discovery.mjs');
       const inventory=await discoverOpenRouter(options.model,AbortSignal.timeout(20000));
+      requireOpenRouterCandidates(inventory);
       const priority=m=>m.model===env.SIDEKICK_OPENROUTER_LAST_MODEL?2:m.route?1:0;
       routes=inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model);
       env.SIDEKICK_WORKER_ROUNDS='2';
       env.SIDEKICK_MAX_RESET_WAIT_MS='1';
-      if(!routes.length) fail(inventory.exclusionReason ?? (inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.'));
+
     }
     let receipt;
     const tried=[];
