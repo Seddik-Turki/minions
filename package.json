@@ -188,6 +188,8 @@
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
     "bench/survey-week-sql.sql",
+    "bench/survey-unittest-names.py",
+    "bench/receipts/cpython-unittest-names.json",
     "bench/replay-unittest-selection.py",
     "bench/receipts/unittest-selection.json",
     "bench/survey-doctest.py",

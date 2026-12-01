@@ -51,7 +51,7 @@ Check the answer against `sourceLines`. Separate streams preserve line order wit
 
 Claude Code may instead keep a short preview and write the full result to its own file, named in `persistedOutputPath`. That file is outside the workspace, so `delegate.files` cannot read it, and the hook leaves it untouched. Read a narrow range with the host's file tool, or ask the user before copying it into the workspace.
 
-For fixed-format logs, search the record heading with enough trailing context to include the entire record. Check the format before assuming a fixed number of lines. When reviewing snapshot or CLI test failures, send the outer runner verdict and the labeled expected/actual diff. A diagnostic copied from the expected section can describe a passing comparison.
+For fixed-format logs, search the record heading with enough trailing context to include the entire record. Check the format before assuming a fixed number of lines. For a regression claimed to pass under a unittest filter, verify the executed test IDs. A bare method name can match several cases, and a wildcard can match none. When reviewing snapshot or CLI test failures, send the outer runner verdict and the labeled expected/actual diff. A diagnostic copied from the expected section can describe a passing comparison.
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 

@@ -1,0 +1,38 @@
+{
+  "revision": "0cc81280367df838c4b199f8f0378837165071c2",
+  "sourceFiles": 1052,
+  "unparsedFiles": 9,
+  "candidateIds": 16167,
+  "distinctMethodNames": 13797,
+  "repeatedMethodNames": 1072,
+  "sampledNames": 200,
+  "sampleMatchingMultipleIds": 38,
+  "sampleMatchingAdditionalIdsBeyondExactName": 31,
+  "mostMatchesInSample": [
+    {
+      "name": "test_add",
+      "exactNameIds": 11,
+      "substringIds": 82
+    },
+    {
+      "name": "test_vararg",
+      "exactNameIds": 1,
+      "substringIds": 37
+    },
+    {
+      "name": "test_cycle",
+      "exactNameIds": 8,
+      "substringIds": 14
+    },
+    {
+      "name": "test_syntax_error",
+      "exactNameIds": 4,
+      "substringIds": 10
+    },
+    {
+      "name": "test_interface",
+      "exactNameIds": 4,
+      "substringIds": 8
+    }
+  ]
+}

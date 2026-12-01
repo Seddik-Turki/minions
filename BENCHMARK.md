@@ -2082,3 +2082,11 @@ Claude Code suggested testing substring collisions with an unrelated unique-name
 | `-k 'test_parse_ok*'` | The same three methods | Zero methods, process exit 5 |
 
 A plain filter searches by case-sensitive substring. With an asterisk the pattern is matched against the fully qualified test name, which begins with the module and class in this suite. The quoted wildcard above was passed literally. For a claimed regression check, establish which tests ran before interpreting the result. The worker used 869 input and 616 output tokens in two requests. These five cases measure selection accuracy only. [Python unittest CLI](https://docs.python.org/3.12/library/unittest.html#command-line-options) · [Run the local replay](bench/replay-unittest-selection.py) · [Worker answer and executed test IDs](bench/receipts/unittest-selection.json)
+
+#### How often does a method name identify several source candidates?
+
+At [CPython v3.12.10](https://github.com/python/cpython/tree/0cc81280367df838c4b199f8f0378837165071c2/Lib/test), we scanned 1,052 Python source files under Lib/test. Nine did not parse in the survey interpreter. Top-level classes directly naming TestCase or unittest.TestCase as a base supplied 16,167 distinct candidate IDs for methods beginning with `test_`. Of 13,797 distinct bare method names, 1,072 occurred in multiple candidate IDs.
+
+We sorted distinct method names by the SHA-256 digest of their UTF-8 spelling and took the first 200. Case-sensitive substring matching against the full candidate IDs selected several IDs for 38 names. For 31 names it also matched IDs whose method name differed from the filter. For example, exactly one method was named `test_vararg`, but that string occurred in 37 candidate IDs.
+
+Use the fully qualified test ID to target one known regression, then verify the executed IDs in the runner output. These are source candidates. Imports, inherited or generated tests, loader hooks, command scope and runtime skips can change the executed set. This survey neither imported nor ran upstream code. [Survey script](bench/survey-unittest-names.py) · [Counts and matching examples](bench/receipts/cpython-unittest-names.json)
