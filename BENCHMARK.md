@@ -1605,6 +1605,16 @@ Two independent NVIDIA Nemotron calls received the same question and the same te
 
 The `--samples-repo` [replay](bench/survey-linguist-extensions.py) groups regular files by Git blob ID across language directories. For file-level labels, preserve the path and applicable repository overrides when reusing a classification for repeated content.
 
+### Review a language-tag migration against the IANA registry
+
+The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
+
+In a synthetic queue whose policy permits only explicit replacements of deprecated components, `iw` becomes `he`, and `en-BU` becomes `en-MM`. Flag `nl-AN` for review: the region record lists multiple alternatives in a comment. Retain `sh` under this policy: its record has a comment about modern usage and no deprecation date. These examples exercise component replacement in four specified tags. General BCP 47 canonicalization requires a tag-aware implementation.
+
+The local registry lookup settled all four cases. Three free-route attempts produced no worker answer: OpenCode Nemotron was rate-limited (6,586 input and 28 output tokens, $0 reported), Groq denied access (zero completed requests), and OpenRouter Flint returned a worker error after two requests (447 input and 2,566 output tokens). There is no worker quality or savings result for this queue.
+
+Download the registry and run `python bench/survey-language-subtags.py PATH_TO_REGISTRY`. The [replay](bench/survey-language-subtags.py) prints the snapshot date, digest, counts and fields for the four examples. The measured SHA-256 was `8e63b8727190f7cf5749eab38213958292d08d81da84efadf252ad2186aad113`.
+
 ### Review plural-form coverage in quantity messages
 
 On Node 24.19.0 (ICU 78.3, CLDR 48.0), two- and three-letter base language tags resolved to 217 distinct supported locales using lookup matching. For cardinal rules, adding nonintegral tenths through 200.9 reached categories absent from the integer 0–200 baseline in nine locales. Adding one million reached a new category in nine other locales. The lists were disjoint on this runtime. These finite probes measure category coverage for the specified values and options. They cannot establish translation completeness. [CLDR plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
