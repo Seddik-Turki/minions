@@ -77,6 +77,19 @@ function scoreDisagreements(projects, batch) {
   console.log('Blind agreement audit', {sample: sample.length, labeledDocs: sample.filter(row => row.documentation).length,
     localErrors: localErrors.map(row => row.id), workerErrors: workerErrors.map(row => row.id)});
 
+  const paths = JSON.parse(readFileSync(new URL('./receipts/pr-agreement-paths.json', import.meta.url)));
+  const ids = paths.rows.map(row => row.id);
+  assert.deepEqual(ids, audit.ids);
+  const pathLabels = new Map(checkedRows({ids, answer: paths.answer}));
+  const changes = sample.filter(row => pathLabels.get(row.id) !== labels.get(row.id));
+  const correctedPaths = changes.filter(row => Boolean(pathLabels.get(row.id)) === row.documentation);
+  const introducedPaths = changes.filter(row => Boolean(pathLabels.get(row.id)) !== row.documentation);
+  console.log('Changed-file audit', {
+    correct: sample.length - workerErrors.length + correctedPaths.length - introducedPaths.length,
+    corrected: correctedPaths.map(row => row.id), introduced: introducedPaths.map(row => row.id)
+  });
+
+
 }
 try {
   if (crossProject) scoreDisagreements(trials, receipt.disagreements);

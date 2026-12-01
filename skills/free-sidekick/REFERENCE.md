@@ -217,4 +217,4 @@ Match the source revision, file identities and executable lines across shards. F
 
 ## Selecting cases for worker review
 
-On a labeled validation set, count how many local errors fall inside the subset you would send. Every error outside that subset survives even a perfect worker review. Compare decisions by item ID and report errors corrected and introduced separately. For unlabeled data, sample some cases where the rules agree before estimating the benefit of disagreement-only review.
+On a labeled validation set, count how many local errors fall inside the subset you would send. Every error outside that subset survives even a perfect worker review. Compare decisions by item ID and report errors corrected and introduced separately. For unlabeled data, sample some cases where the rules agree before estimating the benefit of disagreement-only review. When predicting PR labels, distinguish a changed documentation file from the project assigning a documentation label. Release notes often accompany implementation changes.

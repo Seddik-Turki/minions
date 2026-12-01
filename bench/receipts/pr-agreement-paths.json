@@ -1,0 +1,305 @@
+{
+  "task": "Predict whether each merged pull request carried its repository's documentation label from the title and changed-file paths (first eight returned per PR; more=true means additional files exist). Return a JSON array of [ID,0 or 1] in input order. 1 means documentation. No commentary.",
+  "source": "GitHub pull request files API, page 1, first 8 filenames in response order; more indicates a ninth filename was returned",
+  "rows": [
+    {
+      "id": "matplotlib/matplotlib#32022",
+      "paths": [
+        ".github/workflows/wasm.yml",
+        "pyproject.toml"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71261",
+      "paths": [
+        "doc/source/whatsnew/v3.2.0.rst",
+        "pandas/core/resample.py",
+        "pandas/tests/resample/test_datetime_index.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34766",
+      "paths": [
+        "doc/modules/clustering.rst"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71181",
+      "paths": [
+        "pandas/tests/test_algos.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scipy/scipy#26041",
+      "paths": [
+        ".github/workflows/linux.yml",
+        "meson.build",
+        "pixi.lock",
+        "pixi.toml",
+        "scipy/meson.build",
+        "scipy/special/ellint_carlson_cpp_lite/_rf.hh",
+        "scipy/special/ellint_carlson_cpp_lite/_rg.hh",
+        "scipy/special/ellint_carlson_cpp_lite/_rj.hh"
+      ],
+      "more": true
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34801",
+      "paths": [
+        "sklearn/utils/_testing.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34789",
+      "paths": [
+        "doc/whats_new/upcoming_changes/sklearn.feature_selection/34789.enhancement.rst",
+        "sklearn/feature_selection/_rfe.py",
+        "sklearn/feature_selection/tests/test_rfe.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71168",
+      "paths": [
+        ".github/workflows/update-pixi-lock.yml"
+      ],
+      "more": false
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34785",
+      "paths": [
+        "doc/modules/array_api.rst",
+        "doc/whats_new/upcoming_changes/array-api/34785.feature.rst",
+        "sklearn/metrics/cluster/_supervised.py",
+        "sklearn/metrics/cluster/tests/test_common.py",
+        "sklearn/metrics/cluster/tests/test_supervised.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "matplotlib/matplotlib#32000",
+      "paths": [
+        "lib/matplotlib/backends/backend_pdf.py",
+        "lib/matplotlib/tests/test_backend_pdf.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34771",
+      "paths": [
+        "sklearn/utils/_test_common/instance_generator.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scipy/scipy#26006",
+      "paths": [
+        "scipy/stats/_circstats.py",
+        "scipy/stats/_morestats.py",
+        "scipy/stats/_multivariate.py",
+        "scipy/stats/tests/test_circstats.py",
+        "scipy/stats/tests/test_morestats.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71250",
+      "paths": [
+        "pandas/tests/io/parser/test_c_parser_only.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scipy/scipy#26032",
+      "paths": [
+        "doc/source/conf.py",
+        "scipy/special/__init__.py",
+        "scipy/special/_mathieu.py",
+        "scipy/special/_support_alternative_backends.py",
+        "scipy/special/_ufunc_tools.py",
+        "scipy/special/tests/test_support_alternative_backends.py",
+        "scipy/special/tests/test_ufunc_infra.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71164",
+      "paths": [
+        "pandas/_libs/testing.pyx",
+        "pandas/tests/util/test_assert_almost_equal.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "matplotlib/matplotlib#31985",
+      "paths": [
+        "doc/api/prev_api_changes/api_changes_0.99.x.rst"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32887",
+      "paths": [
+        "numpy/_core/defchararray.pyi",
+        "numpy/_core/strings.pyi",
+        "numpy/typing/tests/data/reveal/char.pyi",
+        "numpy/typing/tests/data/reveal/strings.pyi"
+      ],
+      "more": false
+    },
+    {
+      "id": "pandas-dev/pandas#71251",
+      "paths": [
+        "doc/source/user_guide/io.rst"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32866",
+      "paths": [
+        "numpy/fft/_pocketfft.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32804",
+      "paths": [
+        "numpy/polynomial/polyutils.pyi",
+        "numpy/typing/tests/data/reveal/polynomial_polyutils.pyi"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32831",
+      "paths": [
+        "doc/HOWTO_RELEASE.rst",
+        "doc/RELEASE_WALKTHROUGH.rst",
+        "doc/source/release/template.rst",
+        "pyproject.toml"
+      ],
+      "more": false
+    },
+    {
+      "id": "scipy/scipy#25984",
+      "paths": [
+        "scipy/special/_special_ufuncs_docs.cpp"
+      ],
+      "more": false
+    },
+    {
+      "id": "matplotlib/matplotlib#31941",
+      "paths": [
+        "lib/matplotlib/tests/test_backend_pdf.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "scipy/scipy#26019",
+      "paths": [
+        "scipy/stats/_axis_nan_policy.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32773",
+      "paths": [
+        "numpy/_core/multiarray.pyi",
+        "numpy/typing/tests/data/reveal/array_constructors.pyi"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32846",
+      "paths": [
+        "numpy/polynomial/_polybase.pyi",
+        "numpy/polynomial/_polytypes.pyi",
+        "numpy/polynomial/chebyshev.pyi",
+        "numpy/polynomial/hermite.pyi",
+        "numpy/polynomial/hermite_e.pyi",
+        "numpy/polynomial/laguerre.pyi",
+        "numpy/polynomial/legendre.pyi",
+        "numpy/polynomial/polynomial.pyi"
+      ],
+      "more": true
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34779",
+      "paths": [
+        "doc/whats_new/upcoming_changes/array-api/34779.fix.rst",
+        "sklearn/metrics/tests/test_common.py",
+        "sklearn/utils/_array_api.py"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32844",
+      "paths": [
+        "numpy/polynomial/_polytypes.pyi",
+        "numpy/polynomial/chebyshev.pyi",
+        "numpy/polynomial/hermite.pyi",
+        "numpy/polynomial/hermite_e.pyi",
+        "numpy/polynomial/laguerre.pyi",
+        "numpy/polynomial/legendre.pyi",
+        "numpy/polynomial/polynomial.pyi",
+        "numpy/polynomial/polyutils.pyi"
+      ],
+      "more": true
+    },
+    {
+      "id": "numpy/numpy#32884",
+      "paths": [
+        "numpy/_core/multiarray.pyi",
+        "numpy/typing/tests/data/reveal/multiarray.pyi"
+      ],
+      "more": false
+    },
+    {
+      "id": "scikit-learn/scikit-learn#34728",
+      "paths": [
+        "sklearn/callback/tests/_common/__init__.py",
+        "sklearn/callback/tests/_common/callbacks.py",
+        "sklearn/callback/tests/_common/estimators.py",
+        "sklearn/callback/tests/test_callback_context.py",
+        "sklearn/callback/tests/test_callback_support.py",
+        "sklearn/callback/tests/test_pickle.py",
+        "sklearn/callback/tests/test_progressbar.py",
+        "sklearn/callback/tests/test_scoring_monitor.py"
+      ],
+      "more": true
+    },
+    {
+      "id": "pandas-dev/pandas#71296",
+      "paths": [
+        ".github/workflows/unit-tests.yml",
+        "pixi.lock",
+        "pixi.toml"
+      ],
+      "more": false
+    },
+    {
+      "id": "numpy/numpy#32820",
+      "paths": [
+        "numpy/polynomial/_polytypes.pyi",
+        "numpy/polynomial/chebyshev.pyi",
+        "numpy/polynomial/hermite.pyi",
+        "numpy/polynomial/hermite_e.pyi",
+        "numpy/polynomial/laguerre.pyi",
+        "numpy/polynomial/legendre.pyi",
+        "numpy/polynomial/polynomial.pyi",
+        "numpy/typing/tests/data/reveal/polynomial_series.pyi"
+      ],
+      "more": false
+    }
+  ],
+  "answer": "[\n  [\"matplotlib/matplotlib#32022\",0],\n  [\"pandas-dev/pandas#71261\",1],\n  [\"scikit-learn/scikit-learn#34766\",1],\n  [\"pandas-dev/pandas#71181\",0],\n  [\"scipy/scipy#26041\",0],\n  [\"scikit-learn/scikit-learn#34801\",1],\n  [\"scikit-learn/scikit-learn#34789\",1],\n  [\"pandas-dev/pandas#71168\",0],\n  [\"scikit-learn/scikit-learn#34785\",1],\n  [\"matplotlib/matplotlib#32000\",0],\n  [\"scikit-learn/scikit-learn#34771\",0],\n  [\"scipy/scipy#26006\",0],\n  [\"pandas-dev/pandas#71250\",0],\n  [\"scipy/scipy#26032\",1],\n  [\"pandas-dev/pandas#71164\",0],\n  [\"matplotlib/matplotlib#31985\",1],\n  [\"numpy/numpy#32887\",0],\n  [\"pandas-dev/pandas#71251\",1],\n  [\"numpy/numpy#32866\",1],\n  [\"numpy/numpy#32804\",0],\n  [\"numpy/numpy#32831\",1],\n  [\"scipy/scipy#25984\",1],\n  [\"matplotlib/matplotlib#31941\",0],\n  [\"scipy/scipy#26019\",0],\n  [\"numpy/numpy#32773\",0],\n  [\"numpy/numpy#32846\",0],\n  [\"scikit-learn/scikit-learn#34779\",1],\n  [\"numpy/numpy#32844\",0],\n  [\"numpy/numpy#32884\",0],\n  [\"scikit-learn/scikit-learn#34728\",0],\n  [\"pandas-dev/pandas#71296\",0],\n  [\"numpy/numpy#32820\",0]\n]",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "inputTokens": 3058,
+  "outputTokens": 2194,
+  "requests": 2
+}

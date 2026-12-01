@@ -143,6 +143,7 @@
     "bench/receipts/pr-documentation-label.json",
     "bench/receipts/pr-documentation-cross-project.json",
     "bench/receipts/pr-agreement-audit.json",
+    "bench/receipts/pr-agreement-paths.json",
     "bench/score-paws-meaning.mjs",
     "bench/score-paws-second-review.mjs",
     "bench/receipts/paws-meaning.json",
