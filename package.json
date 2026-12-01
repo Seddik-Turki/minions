@@ -62,6 +62,7 @@
     "bench/survey-npm-lock-locations.py",
     "bench/replay-batch-retry.mjs",
     "bench/receipts/batch-retry.json",
+    "bench/receipts/pooled-latency.json",
     "bench/replay-shard-coverage.py",
     "bench/receipts/shard-line-coverage.json",
     "bench/receipts/npm-lock-locations.json",

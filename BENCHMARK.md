@@ -1555,3 +1555,9 @@ A synthetic CI classification batch contained 24 job IDs with initial and final 
 | Missing 3 jobs | 1,082 and 992 | Both merged replies 24/24 correct. |
 
 Across two runs per arm, partial retries used 2,074 worker tokens versus 3,562 for whole-batch retries (42% fewer). This measures retry-stage worker usage only. The retained labels were correct by construction. A merge validates IDs and allowed labels but preserves any valid-looking mistakes in the retained rows. Host tokens, billing, and the frequency of incomplete batches were unmeasured. Run `node bench/replay-batch-retry.mjs` to check all four saved replies with the validator. [Raw replies and usage](bench/receipts/batch-retry.json)
+
+## Reviewing a latency target across load-test shards
+
+Two synthetic 100-request shards reported nearest-rank p95 values of 10 and 100 ms. Could the release meet a pooled p95 target of 50 ms? Both reconstructions in the fixture have those same per-shard summaries. In X, 194 of the 200 requests took 10 ms. In Y, only 189 did. Sorting the combined observations and reading rank 190 gives 10 ms for X and 100 ms for Y. The archived summaries alone leave the verdict unknown.
+
+Groq GPT-OSS 120B returned all three verdicts, both shard percentiles and the pooled ranks correctly. Its bracketed source citations used the form 【1:3】. The receipt parser now recognizes this form for a single terminal capture. The worker used 865 input and 833 output tokens over two requests. For an actual release, check the percentile convention and population first, then compute the pooled result from raw measurements or verify that the available histogram bounds settle the target. This synthetic trial assessed accuracy only. [Input, answer and usage](bench/receipts/pooled-latency.json)

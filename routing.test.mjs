@@ -1149,12 +1149,12 @@ test('single terminal receipts quote numbered source citations in answer order',
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】.'}
+      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】. Also 【1:6】, repeated 【1:3】, unknown 【2:7】.'}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"XPASS"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Explain CI',terminalOutput:capture,onlyRoute:'groq'});
-  assert.deepEqual(result.sourceLines,[3,4,1,5].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1]})));
+  assert.deepEqual(result.sourceLines,[3,4,1,5,6].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1]})));
 });
 
 test('local citation ranges include short spans once and bound broad spans',async t=>{
