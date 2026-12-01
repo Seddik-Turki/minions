@@ -232,3 +232,9 @@ State which input rows must survive. Count input rows with zero, one and multipl
 Check simple threshold comparisons locally. For a batch with disputed exceptions, give the worker stable row IDs, the exact rule being tested, measured contrast ratios, computed font size and weight, visibility, and the control's enabled state. For backgrounds that vary behind the text, include the measurement coverage. A single passing pixel leaves the rest unresolved.
 
 Ask for one verdict per row and the observation that supports it. Keep an out-of-scope result distinct from a pass: SVG text, for example, lies outside ACT rule afw4f7 for HTML text nodes. Recheck exceptions against the rule and return incomplete measurements to the browser for inspection. The published trials measured classification quality on supplied facts. Host-token savings remain unmeasured.
+
+## Checking accessible button names
+
+For ACT rule 97a4e1, inspect exposed button roles and their computed accessible names in the browser. Check the DOM input type to exclude image buttons from this rule. Record each remaining button with an empty name. An enabled, focusable button can retain its button role despite an explicit role of none. Inspect the computed role before dismissing a finding.
+
+One headless Edge replay matched all 17 published fixture outcomes. A worker reading blinded HTML matched 16/17 on its completed attempt. If a worker helps explain a disputed result, give it the observed role, name and relevant DOM attributes, then verify its explanation against the inspected element. Other rules and browsers need their own checks.
