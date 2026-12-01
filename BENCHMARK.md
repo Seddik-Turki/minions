@@ -2560,6 +2560,17 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Reviewing Git line-ending policy across checkouts
+
+Of 41 named templates in the pinned gitattributes corpus, 18 had a noncomment rule line with an explicit eol=lf or eol=crlf token. The Common template requests CRLF for CSV and LF for shell scripts. The replay applies that template in a temporary repository with core.autocrlf=false. It creates a CSV with LF and a shell script with CRLF, stages them and writes a fresh copy from the index to a separate directory. Run `python bench/survey-git-eol.py ARCHIVE.zip` with the [pinned template archive](https://codeload.github.com/gitattributes/gitattributes/zip/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4).
+
+| File | Staged bytes | Working file after staging | Fresh copy from index |
+| --- | --- | --- | --- |
+| data.csv | LF | LF | CRLF |
+| build.sh | LF | CRLF | LF |
+
+The replay asserts all six byte sequences. Given only the two ls-files --eol rows, Gemini 3.5 Flash Lite correctly identified all six endings and explained why staged LF alone cannot establish working-file conformance. It used 625 input and 316 output tokens across two requests. Local Git and byte inspection supplied the baseline without inference. This measured interpretation accuracy on two controlled files; host-token savings were not measured. [Common template](https://github.com/gitattributes/gitattributes/blob/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4/Common.gitattributes)
+
 ## Checking ignore rules for a repository inventory
 
 Across 316 named .gitignore templates in the pinned github/gitignore archive, 42 contained lines beginning with an exclamation mark, with 252 such lines overall. These counts describe the templates, not how frequently a rule matches in real projects. Run `python bench/survey-gitignore.py ARCHIVE.zip` with Git installed and the [pinned template archive](https://codeload.github.com/github/gitignore/zip/5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4).
