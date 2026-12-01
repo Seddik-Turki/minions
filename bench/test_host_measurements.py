@@ -2,6 +2,7 @@
 import json
 import runpy
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,21 @@ worker_measurements = host["worker_measurements"]
 
 
 class WorkerMeasurementsTest(unittest.TestCase):
+    def test_checkout_evidence_survives_missing_git_and_local_edits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "bin").mkdir()
+            for name in ("bin/free-sidekick.mjs", "worker.mjs", "server.mjs"):
+                (root / name).write_bytes(b"")
+            before = host["checkout_provenance"](root)
+            self.assertIsNone(before["headCommit"])
+            self.assertEqual(before["sourceSha256"]["worker.mjs"],
+                             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+            (root / "worker.mjs").write_bytes(b"updated")
+            after = host["checkout_provenance"](root)
+            self.assertNotEqual(before["sourceSha256"]["worker.mjs"], after["sourceSha256"]["worker.mjs"])
+            self.assertEqual(before["sourceSha256"]["server.mjs"], after["sourceSha256"]["server.mjs"])
+
     def test_failed_attempt_evidence(self):
         receipt = {"status": "unavailable", "attempts": [
             {"requests": 1, "inputTokens": 0, "inputTokensReported": True,

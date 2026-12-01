@@ -1,7 +1,9 @@
 """Run five matched Claude Code pairs on the fixed MDN migration-claims rubric."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -38,7 +40,25 @@ def worker_measurements(receipt):
     return summary
 
 
+def checkout_provenance(root):
+    """Identify the benchmark checkout and the exact bytes of the three server sources."""
+    hashes = {}
+    for name in ("bin/free-sidekick.mjs", "server.mjs", "worker.mjs"):
+        hashes[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()
+    commit = None
+    if (root / ".git").exists():
+        try:
+            rev = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+                                 capture_output=True, text=True, timeout=5)
+            if rev.returncode == 0 and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", rev.stdout.strip()):
+                commit = rev.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return {"headCommit": commit, "sourceSha256": hashes}
+
+
 def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
+    provenance = checkout_provenance(ROOT)
     args = ["claude", "-p", prompt, "--model", MODEL, "--strict-mcp-config", "--mcp-config",
             "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
             "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
@@ -71,7 +91,7 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     usage = {k: final.get("usage", {}).get(k) for k in
              ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
     ok = proc.returncode == 0 and final.get("is_error") is False
-    return {"arm": arm, "completed": ok, "answer": final.get("result", "") if ok else "",
+    return {"arm": arm, "benchmarkCheckout": provenance, "completed": ok, "answer": final.get("result", "") if ok else "",
             "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
             "stop": final.get("terminal_reason"), "permissionDenials": len(final.get("permission_denials", []))}
 
