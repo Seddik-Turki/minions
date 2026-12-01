@@ -681,6 +681,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
   const rangeEnds=new Map();
+  const records=new Map();
   function addStart(file,line,last,offset,column) {
     references.push({file,line,offset,column});
     if(Number.isSafeInteger(last) && last>line) {
@@ -722,6 +723,23 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(/【L([1-9]\d*)】|\bsee\s+line\s+([1-9]\d*)\b/gi)) {
       references.push({file:files[0],line:Number(match[1] ?? match[2]),offset:match.index});
     }
+    // Accept a labeled range only when each quoted line matches at its claimed location.
+    const file=files[0];
+    const quotedRange=/\blines? ([1-9]\d*)(?:[-–]([1-9]\d*))?:[ \t]*\r?\n((?:[ \t]*`[^`\r\n]+`[ \t]*(?:\r?\n|$)){1,6})/gi;
+    const start=lineStarts.get(file)??1;
+    for(const match of answer.matchAll(quotedRange)) {
+      const first=Number(match[1]),last=Number(match[2]??match[1]);
+      const quotes=[...match[3].matchAll(/`([^`\r\n]+)`/g)].map(m=>m[1]);
+      if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last-first+1!==quotes.length) continue;
+      const lines=linesFor(file);
+      // Markdown excerpts often omit a common indent. Preserve relative indentation inside the block.
+      const firstLine=lines[first-start];
+      if(firstLine===undefined || !firstLine.endsWith(quotes[0])) continue;
+      const indent=firstLine.slice(0,firstLine.length-quotes[0].length);
+      if(/^[ \t]*$/.test(indent) && quotes.every((quote,i)=>lines[first-start+i]===indent+quote)) {
+        for(let line=first;line<=last;line++) references.push({file,line,offset:match.index});
+      }
+    }
   }
   if(files.length===1 && files[0]==='<terminal>') {
     // Some workers label the sole capture as source 1 in bracketed citations.
@@ -744,7 +762,6 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   const excerpts=[];
-  const records=new Map();
   function linesFor(file) {
     if(!records.has(file)) records.set(file,sourceRecords(items.get(file),lineStarts.has(file)));
     return records.get(file);

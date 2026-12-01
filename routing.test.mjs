@@ -280,10 +280,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const second=raw+'#L2';
   let downloads=0;
   let citationAnswer;
+  let commonIndent='';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
-      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\nuse --brief\r\noutside\r\n');
+      return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
     const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
@@ -334,6 +335,16 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
   const ambiguous=await worker.delegate(args);
   assert.equal(ambiguous.sourceLines,undefined);
+  citationAnswer='Title lines 3–4:  \n  `class Example`\n  `use --brief`';
+  const labeled=await worker.delegate({...args,publicDocs:[file]});
+  assert.deepEqual(labeled.sourceLines,single.sourceLines);
+  assert.equal((await worker.delegate(args)).sourceLines,undefined);
+  commonIndent='  ';
+  const dedented=await worker.delegate({...args,publicDocs:[file]});
+  assert.deepEqual(dedented.sourceLines.map(line=>line.text),['  class Example','  use --brief']);
+  commonIndent='';
+  citationAnswer='Title lines 3–4:\n  `class Example`\n  `different text`';
+  assert.equal((await worker.delegate({...args,publicDocs:[file]})).sourceLines,undefined);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
