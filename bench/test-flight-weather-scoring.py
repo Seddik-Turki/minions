@@ -1,4 +1,5 @@
 """Negative controls for the flight-weather SQL scorer (standard library only)."""
+import json
 from pathlib import Path
 import runpy
 import tempfile
@@ -6,6 +7,29 @@ import unittest
 
 
 class FlightWeatherScoringTest(unittest.TestCase):
+    def test_visibility_receipt(self):
+        bench = Path(__file__).parent
+        verify = runpy.run_path(str(bench / "survey-flight-weather-join.py"))["verify_sql"]
+        receipt = json.loads((bench / "receipts/flight-visibility-sql.json").read_text(encoding="utf-8"))
+        sql = receipt["answer"].strip().removeprefix("```sql\n").removesuffix("\n```")
+        with tempfile.TemporaryDirectory() as name:
+            flights = Path(name) / "flights.csv"
+            weather = Path(name) / "weather.csv"
+            flights.write_text("rownames,origin,time_hour\n1,JFK,01\n2,JFK,02\n3,LGA,01\n4,LGA,02\n",
+                               encoding="utf-8")
+            weather.write_text("rownames,origin,time_hour,visib\n9,JFK,01,2.9\n10,JFK,02,3\n11,LGA,01,\n",
+                               encoding="utf-8")
+            verify(flights, weather, sql, visibility_below=3)
+            base = ("SELECT flight_id, weather_id FROM flights f LEFT JOIN weather w "
+                    "ON f.origin = w.origin AND f.time_hour = w.time_hour ")
+            for clause, reason in [
+                ("AND w.visib <= 3", "Wrong weather"),
+                ("AND COALESCE(w.visib, 0) < 3", "Wrong weather"),
+                ("WHERE w.visib < 3", "Missing"),
+            ]:
+                with self.subTest(clause=clause), self.assertRaisesRegex(ValueError, reason):
+                    verify(flights, weather, base + clause, visibility_below=3)
+
     def test_invalid_queries(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
