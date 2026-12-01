@@ -1,0 +1,248 @@
+{
+  "host": "Claude Code 2.1.332",
+  "fixture": "parallel-sequential-ci.json",
+  "setupFailure": {
+    "arm": "direct",
+    "completed": false,
+    "answer": "",
+    "usage": {
+      "input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 0
+    },
+    "durationMs": 335,
+    "calls": [],
+    "workers": [],
+    "stop": "api_error",
+    "permissionDenials": 0,
+    "exact": false
+  },
+  "conditions": [
+    {
+      "modelRequested": "claude-sonnet-5-5",
+      "task": "For each release job, identify the stage in the failed outer run, or none if all outer runs passed. Return only a JSON array of [release job, stage name] pairs. Copy the job and stage names exactly.",
+      "runs": [
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 2,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 5351,
+            "output_tokens": 22
+          },
+          "durationMs": 1109,
+          "calls": [],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 4,
+            "cache_read_input_tokens": 8017,
+            "cache_creation_input_tokens": 3443,
+            "output_tokens": 471
+          },
+          "durationMs": 6319,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read"
+          ],
+          "workers": [
+            {
+              "status": "completed",
+              "served": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "servedAttemptUsage": {
+                "inputTokens": 2393,
+                "outputTokens": 417,
+                "complete": true
+              },
+              "attemptCount": 1
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "[\"billing\",\"export-csv\"] is correct. The worker returned `null` for catalog, so I changed that to the string \"none\" to match your wording.\n\nI couldn't open `evidence.txt` because the Read tool is disabled in this session. I checked the worker's answer against the job text in your message instead. Billing's failed outer run is attempt 2, whose stage is export-csv. All of catalog's outer runs passed.\n\n[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 4,
+            "cache_read_input_tokens": 8017,
+            "cache_creation_input_tokens": 3469,
+            "output_tokens": 772
+          },
+          "durationMs": 7582,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read"
+          ],
+          "workers": [
+            {
+              "status": "completed",
+              "served": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "servedAttemptUsage": {
+                "inputTokens": 1493,
+                "outputTokens": 328,
+                "complete": true
+              },
+              "attemptCount": 1
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": false
+        },
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 2,
+            "cache_read_input_tokens": 2630,
+            "cache_creation_input_tokens": 2719,
+            "output_tokens": 22
+          },
+          "durationMs": 1663,
+          "calls": [],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        }
+      ],
+      "parentReadEnabled": false
+    },
+    {
+      "modelRequested": "claude-sonnet-5-5",
+      "task": "For each release job, identify the stage in the failed outer run, or none if all outer runs passed. Return only a JSON array of [release job, stage name] pairs. Copy the job and stage names exactly.",
+      "parentReadEnabled": true,
+      "runs": [
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 2,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 6065,
+            "output_tokens": 22
+          },
+          "durationMs": 963,
+          "calls": [],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "The groq delegation failed with a provider HTTP 400 (`tool_use_failed`), so I read `evidence.txt` myself. It matches the job data in your message.\n\n- **billing:** the outer runner failed on attempt 2, at `export-csv`.\n- **catalog:** both outer runs passed, so the answer is none.\n\n[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 6,
+            "cache_read_input_tokens": 16435,
+            "cache_creation_input_tokens": 3973,
+            "output_tokens": 567
+          },
+          "durationMs": 13665,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read"
+          ],
+          "workers": [
+            {
+              "status": "unavailable",
+              "served": null,
+              "servedAttemptUsage": null,
+              "attemptCount": 1,
+              "attemptUsage": [
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 7,
+                  "httpAttempts": 8,
+                  "inputTokens": 5595,
+                  "outputTokens": 293,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                }
+              ]
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": false
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 4,
+            "cache_read_input_tokens": 9443,
+            "cache_creation_input_tokens": 3593,
+            "output_tokens": 461
+          },
+          "durationMs": 4890,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read"
+          ],
+          "workers": [
+            {
+              "status": "completed",
+              "served": {
+                "provider": "groq",
+                "model": "openai/gpt-oss-120b"
+              },
+              "servedAttemptUsage": {
+                "inputTokens": 1251,
+                "outputTokens": 500,
+                "complete": true
+              },
+              "attemptCount": 1
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        },
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 2,
+            "cache_read_input_tokens": 3342,
+            "cache_creation_input_tokens": 2723,
+            "output_tokens": 22
+          },
+          "durationMs": 922,
+          "calls": [],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "exact": true
+        }
+      ]
+    }
+  ]
+}

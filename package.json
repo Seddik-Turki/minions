@@ -190,6 +190,8 @@
     "bench/survey-week-sql.sql",
     "bench/survey-phpt-expectations.py",
     "bench/receipts/php-src-expected-diagnostics.json",
+    "bench/compare-ci-stages-host.py",
+    "bench/receipts/ci-stages-host.json",
     "bench/receipts/combined-ci-stages.json",
     "bench/receipts/parallel-sequential-ci.json",
     "bench/receipts/phpt-expected-banners.json",

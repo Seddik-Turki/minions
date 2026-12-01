@@ -798,6 +798,19 @@ Two later Groq trials supplied the same records together, reversing their order 
 
 A follow-up provided the parser error and reiterated the existing output contract. It recovered both exact labels. The failed batch plus recovery consumed four requests, 2,007 input and 596 output tokens, and 12.96 seconds of worker-call time. The clean batch consumed two requests, 862 input and 291 output tokens, and 7.12 seconds. The earlier parallel round that returned both exact answers used four requests and 1,506 input plus 208 output tokens. Count retries when comparing workflows. The batch runs used a different response format and ran later, so these timings cannot isolate a scheduling effect. [Both replies, follow-up and usage](bench/receipts/combined-ci-stages.json)
 
+#### Parent-token comparison on the same CI records
+
+Eight fresh signed-in Claude Code 2.1.332 sessions requested Sonnet 5.5. Both arms received the two records inline. The direct arm answered locally. The delegated arm was asked to send both jobs to a pinned Groq worker and verify the answer. Each four-run block used direct/delegated/delegated/direct order. Strict scoring required exactly the two correct JSON pairs, allowing either order. Host tokens include input, cache creation, cache reads and output.
+
+| Parent file reads | Direct strict passes and host tokens | Delegated strict passes and host tokens |
+|---|---|---|
+| Disabled | 2/2 · 5,375 and 5,373 | 1/2 · 11,935 and 12,262 |
+| Enabled | 2/2 · 6,089 and 6,089 | 1/2 · 20,981 and 13,501 |
+
+With reads enabled, the equally correct second pair used 6,089 host tokens directly versus 13,501 with delegation, plus 1,751 worker tokens. In the other delegated run Groq failed, the parent read the file, and its correct labels were accompanied by prose. The failed worker receipt reported partial usage. With reads disabled, the other strict miss also added prose. The first setup attempt used an API-key override and ended before recording any tokens. It is retained separately from the signed-in runs.
+
+For this short task the evidence already fits in the prompt. Direct review scored all four answers exactly and used fewer host tokens in every pair. This experiment does not measure billing or the cost of obtaining evidence from a large unseen log. Reproduce with `python bench/compare-ci-stages-host.py OUTPUT.json`, adding `--allow-read` for the second condition. [Host answers, calls, usage and worker outcomes](bench/receipts/ci-stages-host.json)
+
 ### Batching the same two trace lookups
 
 Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.
