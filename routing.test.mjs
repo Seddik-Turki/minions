@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter} from './discovery.mjs';
+import {compareOpenRouterCatalogs,discoverOpenRouter} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');
@@ -203,6 +203,16 @@ test('a nonzero JSON price rounded to zero never qualifies a catalog route as fr
   });
   assert.deepEqual((await discoverOpenRouter()).models.map(m=>m.model),['lab/zero:free']);
   assert.deepEqual((await advertisedFreeModels()).models.map(m=>m.model),['zero']);
+});
+test('catalog comparison separates failed endpoint lookups from directory-only listings',()=>{
+  const models=['common','directory','unknown'].map(id=>({provider:'openrouter',model:'fixture/'+id+':free'}));
+  models.push({provider:'other',model:'fixture/unrelated:free'},{provider:'openrouter',model:'openrouter/free'});
+  const inventory={models:[{model:'fixture/common:free'},{model:'fixture/endpoint:free'}],
+    lookupErrors:[{model:'fixture/unknown:free'}]};
+  const comparison=compareOpenRouterCatalogs(inventory,{source:'directory',observedAt:'sample',models});
+  assert.deepEqual(comparison,{directorySource:'directory',directoryObservedAt:'sample',
+    both:['fixture/common:free'],endpointOnly:['fixture/endpoint:free'],
+    directoryOnly:['fixture/directory:free'],unresolved:['fixture/unknown:free']});
 });
 test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
   const pricing={prompt:'0',completion:'0'};

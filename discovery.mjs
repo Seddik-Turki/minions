@@ -59,6 +59,22 @@ export async function discoverOpenRouter(onlyModel,signal) {
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
   return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
 }
+// Compare only explicit OpenRouter free variants. A failed endpoint lookup leaves the
+// model unresolved even when models.dev lists it with zero pricing.
+export function compareOpenRouterCatalogs(inventory, directory) {
+  const listed = new Set(directory.models.filter(row => row.provider === 'openrouter' &&
+    openRouterFreeModelId.test(row.model)).map(row => row.model));
+  const checked = new Set(inventory.models.map(row => row.model));
+  const unresolved = new Set(inventory.lookupErrors.map(row => row.model));
+  return {
+    directorySource: directory.source, directoryObservedAt: directory.observedAt,
+    both: [...checked].filter(id => listed.has(id)).sort(),
+    endpointOnly: [...checked].filter(id => !listed.has(id)).sort(),
+    directoryOnly: [...listed].filter(id => !checked.has(id) && !unresolved.has(id)).sort(),
+    unresolved: [...unresolved].sort(),
+  };
+}
+
 // Match the product identifier exactly: some vendors offer both paid and free products.
 const subscriptionSources=new Map([
   ['opencode-go','https://opencode.ai/docs/console/go/'],
