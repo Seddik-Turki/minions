@@ -45,6 +45,7 @@ def survey(path, day=None):
             current = active_services(archive, day)
             services = {r["trip_id"]: r["service_id"] for r in records(archive, "trips.txt")}
             current_count = previous_count = 0
+            pickup_types = dict.fromkeys(('0', '1', '2', '3'), 0)
         reader = csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
         if not {"departure_time", "trip_id"} <= set(reader.fieldnames or []):
             raise ValueError("stop_times.txt needs departure_time and trip_id")
@@ -64,8 +65,15 @@ def survey(path, day=None):
                 before.add(row["trip_id"])
             if day and (hour < 2 or 24 <= hour < 26):
                 service = services[row["trip_id"]]
-                current_count += hour < 2 and service in current
-                previous_count += hour >= 24 and service in previous
+                on_current = hour < 2 and service in current
+                on_previous = hour >= 24 and service in previous
+                current_count += on_current
+                previous_count += on_previous
+                if on_current or on_previous:
+                    pickup = row.get("pickup_type") or "0"
+                    if pickup not in pickup_types:
+                        raise ValueError(f"unknown pickup_type {pickup} at record {rows}")
+                    pickup_types[pickup] += 1
             early += hour < 2
             late += 24 <= hour < 26
     with path.open("rb") as source:
@@ -76,7 +84,7 @@ def survey(path, day=None):
                 departuresFrom00To02=early, departuresFrom24To26=late)
     if day:
         result["twoServiceDayWindow"] = dict(date=day.isoformat(), currentService00To02=current_count,
-                                             previousService24To26=previous_count)
+                                             previousService24To26=previous_count, pickupTypeCounts=pickup_types)
     return result
 
 
