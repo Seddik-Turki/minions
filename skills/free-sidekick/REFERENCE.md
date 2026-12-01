@@ -228,6 +228,12 @@ Decide what should be unseen at evaluation time. If the same fixture is labeled 
 
 Count held-out examples by rule and expected outcome, including zero counts. Before claiming a worker detects failures for a rule, check that the evaluation includes failures for that rule. If the interpretation is disputed, give the worker the counts and the proposed claim. Verify its numerator, denominator and cited rows locally before publishing.
 
+## Investigating a recurring job at a clock change
+
+Collect the local schedule, IANA timezone, scheduler version and gap/overlap settings. Enumerate the matching UTC instants locally, then query the configured scheduler for its next two times. If the second timestamp repeats the first, query again at the first instant and one second later to locate the boundary.
+
+To investigate an actual skipped or duplicated job, match scheduled instants with dispatch records and job or attempt IDs. A worker can review a large execution log for those IDs and cite the matching lines. With only schedule calculations, report which times the scheduler returned and leave the execution count open.
+
 ## Reviewing aggregate-rate claims
 
 Calculate crude rates from summed numerators and denominators. For a comparison under a common mix, apply the same explicit group weights to each set of within-group rates. For a short table, do the arithmetic locally. If the interpretation is disputed, give the worker the verified rates, weights and study design, and ask which claims those observations support.
