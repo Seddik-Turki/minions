@@ -1544,3 +1544,14 @@ Groq GPT-OSS 120B correctly rejected both the average (75%) and sum (150%) as an
 A second replay exercised coverage.py 7.6.12 on an eight-statement Python module. Two runs selected different branches and each covered six statements. After `coverage combine`, the JSON report listed the same eight executed lines as an independent run that selected both branches. The replay checks the exact line identities in all four reports. It uses one revision and one file path and measures statement coverage only. Run `uv run --no-project --with coverage==7.6.12 python bench/replay-shard-coverage.py` to reproduce it. [Replay script](bench/replay-shard-coverage.py)
 
 The replay also copies identical source files into two checkout directories. With absolute paths, coverage.py successfully combined the data files but retained two fixture records with six executed lines each. With `relative_files = True` during collection and each runner started at its own checkout root, the combined data contained one fixture record with all eight lines. The replay inspects the saved line sets directly. In CI, verify the revision and relative file identity before merging results from different machines.
+
+## Recovering a partially answered batch
+
+A synthetic CI classification batch contained 24 job IDs with initial and final exit codes. We constructed an incomplete reply from 21 correct labels, omitting the same three IDs for both comparisons. Groq GPT-OSS 120B then received either all 24 jobs or just the missing three, with the same labeling instruction. Four fresh delegations ran in full, partial, partial, full order. The installed validator checked each raw reply and merged partial retries with the retained rows. The scorer also checked every final label against the job's final exit code.
+
+| Retry input | Worker tokens per run (input + output) | Final batch outcome |
+| --- | --- | --- |
+| All 24 jobs | 1,799 and 1,763 | First reply rejected for invalid JSON (escaped quotes). Second reply 24/24 correct. |
+| Missing 3 jobs | 1,082 and 992 | Both merged replies 24/24 correct. |
+
+Across two runs per arm, partial retries used 2,074 worker tokens versus 3,562 for whole-batch retries (42% fewer). This measures retry-stage worker usage only. The retained labels were correct by construction. A merge validates IDs and allowed labels but preserves any valid-looking mistakes in the retained rows. Host tokens, billing, and the frequency of incomplete batches were unmeasured. Run `node bench/replay-batch-retry.mjs` to check all four saved replies with the validator. [Raw replies and usage](bench/receipts/batch-retry.json)

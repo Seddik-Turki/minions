@@ -1,0 +1,173 @@
+{
+  "task": "For each supplied synthetic CI job, label its final exit status: 1 for failed (nonzero final exit), 0 for passed. Return only a JSON array of [job ID, numeric label] pairs. Keep the input order.",
+  "jobs": [
+    {
+      "id": "ci-101",
+      "initial": 1,
+      "final": 1
+    },
+    {
+      "id": "ci-118",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-135",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-111",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-128",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-104",
+      "initial": 1,
+      "final": 1
+    },
+    {
+      "id": "ci-121",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-138",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-114",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-131",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-107",
+      "initial": 1,
+      "final": 0
+    },
+    {
+      "id": "ci-124",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-141",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-117",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-134",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-110",
+      "initial": 1,
+      "final": 0
+    },
+    {
+      "id": "ci-127",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-103",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-120",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-137",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-113",
+      "initial": 1,
+      "final": 0
+    },
+    {
+      "id": "ci-130",
+      "initial": 0,
+      "final": 0
+    },
+    {
+      "id": "ci-106",
+      "initial": 0,
+      "final": 1
+    },
+    {
+      "id": "ci-123",
+      "initial": 0,
+      "final": 0
+    }
+  ],
+  "missing": [
+    "ci-118",
+    "ci-107",
+    "ci-137"
+  ],
+  "runs": [
+    {
+      "arm": "full",
+      "expectedOutcome": "invalid_json",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "answer": "[[\\\"ci-101\\\",1],[\\\"ci-118\\\",0],[\\\"ci-135\\\",1],[\\\"ci-111\\\",0],[\\\"ci-128\\\",0],[\\\"ci-104\\\",1],[\\\"ci-121\\\",0],[\\\"ci-138\\\",0],[\\\"ci-114\\\",1],[\\\"ci-131\\\",0],[\\\"ci-107\\\",0],[\\\"ci-124\\\",1],[\\\"ci-141\\\",0],[\\\"ci-117\\\",1],[\\\"ci-134\\\",0],[\\\"ci-110\\\",0],[\\\"ci-127\\\",1],[\\\"ci-103\\\",0],[\\\"ci-120\\\",0],[\\\"ci-137\\\",1],[\\\"ci-113\\\",0],[\\\"ci-130\\\",0],[\\\"ci-106\\\",1],[\\\"ci-123\\\",0]]",
+      "inputTokens": 1107,
+      "outputTokens": 692,
+      "usageComplete": true,
+      "requests": 2
+    },
+    {
+      "arm": "partial",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "answer": "[[\"ci-118\",0],[\"ci-107\",0],[\"ci-137\",1]]",
+      "inputTokens": 781,
+      "outputTokens": 301,
+      "usageComplete": true,
+      "requests": 2
+    },
+    {
+      "arm": "partial",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "answer": "[[\"ci-118\",0],[\"ci-107\",0],[\"ci-137\",1]]",
+      "inputTokens": 788,
+      "outputTokens": 204,
+      "usageComplete": true,
+      "requests": 2
+    },
+    {
+      "arm": "full",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "answer": "[\n  [\"ci-101\", 1],\n  [\"ci-118\", 0],\n  [\"ci-135\", 1],\n  [\"ci-111\", 0],\n  [\"ci-128\", 0],\n  [\"ci-104\", 1],\n  [\"ci-121\", 0],\n  [\"ci-138\", 0],\n  [\"ci-114\", 1],\n  [\"ci-131\", 0],\n  [\"ci-107\", 0],\n  [\"ci-124\", 1],\n  [\"ci-141\", 0],\n  [\"ci-117\", 1],\n  [\"ci-134\", 0],\n  [\"ci-110\", 0],\n  [\"ci-127\", 1],\n  [\"ci-103\", 0],\n  [\"ci-120\", 0],\n  [\"ci-137\", 1],\n  [\"ci-113\", 0],\n  [\"ci-130\", 0],\n  [\"ci-106\", 1],\n  [\"ci-123\", 0]\n]",
+      "inputTokens": 1080,
+      "outputTokens": 683,
+      "usageComplete": true,
+      "requests": 2
+    }
+  ]
+}
