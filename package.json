@@ -73,6 +73,7 @@
     "bench/receipts/act-paired-link-rules.json",
     "bench/receipts/act-link-purpose.json",
     "bench/receipts/act-button-names.json",
+    "bench/receipts/grouped-admission-rates.json",
     "bench/receipts/act-split-review.json",
     "bench/survey-act-cases.py",
     "bench/receipts/contrast-act-sample.json",
