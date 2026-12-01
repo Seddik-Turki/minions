@@ -31,13 +31,14 @@ function parseLabels(text) {
 
 try {
   const args = process.argv.slice(2);
-  const mode = ['--merge', '--score'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--check-spec', '--merge', '--score'].includes(args[0]) ? args.shift() : 'validate';
   const specFile = args.shift();
   const keyFile = mode === '--score' ? args.shift() : undefined;
   const replyFiles = args;
-  if (!specFile || !replyFiles.length || (mode === '--merge' && replyFiles.length < 2) ||
+  if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
+      (mode === '--score' && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (mode === 'validate' && replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
   }
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const { ids, labels } = parseLabels(read(specFile));
@@ -72,14 +73,17 @@ try {
     if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
     return result;
   }
-  const result = validatedLabels(replyFiles);
-  if (mode === '--score') {
+  if (mode === '--check-spec') {
+    console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
+  } else if (mode === '--score') {
+    const result = validatedLabels(replyFiles);
     const key = validatedLabels([keyFile]);
     const mismatches = ids.filter(id => result.get(id) !== key.get(id))
       .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
     console.log(JSON.stringify({total: ids.length, correct: ids.length - mismatches.length, mismatches}));
     if (mismatches.length) process.exitCode = 2;
   } else {
+    const result = validatedLabels(replyFiles);
     console.log(JSON.stringify(ids.map(id => [id, result.get(id)])));
   }
 } catch (error) {
