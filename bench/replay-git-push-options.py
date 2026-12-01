@@ -33,14 +33,19 @@ def replay(root):
             git(sender, "config", "--unset-all", "push.pushOption")
             git(sender, "config", "--add", "push.pushOption", "")
         git(sender, "config", "--add", "push.pushOption", "team=release")
-        git(sender, "commit", "-q", "--allow-empty", "-m", "fixture")
-        git(sender, "push", "-q", receiver.as_uri(), "HEAD:refs/heads/fixture")
         scalar = git(sender, "config", "--get", "push.pushOption").splitlines()
         rows = git(sender, "config", "--get-all", "push.pushOption").splitlines()
-        observed = (receiver / "observed").read_text().splitlines()
-        expected = ["team=release"] if reset else ["channel=stable", "review=required", "team=release"]
-        assert observed == expected and scalar == ["team=release"]
-        results.append(dict(reset=reset, scalar=scalar, configured=rows, received=observed))
+        config_options = ["team=release"] if reset else ["channel=stable", "review=required", "team=release"]
+        for cli_options in ([], ["pipeline=nightly", "review=manual"]):
+            git(sender, "commit", "-q", "--allow-empty", "-m", "fixture")
+            observation = receiver / "observed"
+            observation.unlink(missing_ok=True)
+            flags = ["--push-option=" + option for option in cli_options]
+            git(sender, "push", "-q", *flags, receiver.as_uri(), "HEAD:refs/heads/fixture")
+            observed = observation.read_text().splitlines()
+            assert observed == (cli_options or config_options) and scalar == ["team=release"]
+            results.append(dict(reset=reset, scalar=scalar, configured=rows,
+                                commandLineOptions=cli_options, received=observed))
     return results
 
 

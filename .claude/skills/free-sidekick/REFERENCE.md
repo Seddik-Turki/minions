@@ -252,6 +252,10 @@ A successful method can iterate over an empty matrix. For an exact case count, c
 
 For rollback questions, collect revert subjects and target mentions locally. Compare commit IDs before adding counts from different searches. Give a worker the grouped evidence when release-note wording needs review. Verify the patch or deployment separately if the question concerns an actual rollback.
 
+## Reviewing Git push options
+
+For `push.pushOption`, collect the actual push flags and the ordered values from `git config --show-scope --get-all push.pushOption`. Preserve empty entries. If the command supplies explicit push options, their order determines what is sent. Otherwise, a higher-priority empty configuration entry can clear inherited options. Use the local receiver replay to check synthetic settings; share only the option values needed for the question. [Receiver replay and worker trial](sidekick://benchmarks/search/configured%20options%20receiver)
+
 ## Repository language inventories
 
 For language shares, collect classifications and byte sizes for the files in scope. Extension counts alone can identify candidates. When files share a content hash, retain their paths and applicable overrides before reusing a language label. For ambiguous cases give the worker the filename, relevant content and applicable repository overrides, and check its reasoning against classifier output. For a batch, require the original file ID, a label or unknown, and one exact substring per excerpt. Validate IDs before joining results to files, then check each quoted clue against its source row.
