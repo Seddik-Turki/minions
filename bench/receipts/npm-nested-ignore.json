@@ -1,0 +1,14 @@
+{
+  "input": "package.json: main=dist/index.cjs; files=[\"dist\"]. dist/.npmignore contains greeting.txt.\nTracked files: dist/.npmignore, dist/greeting.txt, dist/index.cjs, package.json. In publisher checkout the reader returns hello.\nNested ignore present: packed dist/index.cjs and package.json. Fresh consumer import returns a function. Invoking reader: MODULE_NOT_FOUND.\nOnly change: remove greeting.txt rule from dist/.npmignore. Fresh pack contains dist/greeting.txt, dist/index.cjs and package.json. Fresh consumer import returns a function. Invoking reader: hello.",
+  "task": "Review the claim that this is an entry-point import failure. Identify the first failing consumer operation, the single repair actually verified and the evidence a release smoke test should assert. Cite rows. Do not speculate about other repairs.",
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "answer": "**First failing consumer operation** — Row 3: `Invoking reader: MODULE_NOT_FOUND`\n\n**Single repair actually verified** — Row 4: `Only change: remove greeting.txt rule from dist/.npmignore`\n\n**Evidence a release smoke test should assert** — Row 4: `Invoking reader: hello` (after the fix, the consumer import returns a function and invoking the reader yields \"hello\")",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 736,
+    "outputTokens": 509
+  }
+}

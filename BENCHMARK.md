@@ -1505,3 +1505,16 @@ Using i18next 23.16.8 with synthetic Polish and English catalogs, we queried fiv
 NVIDIA Nemotron correctly cited all four relevant rows. It then claimed the completed catalog still lacked the Polish key or used fallback. The fixture explicitly contains the key and the resolver selected pl. Whether its text is suitable requires a translation requirement or language review. We marked the conclusion incorrect. Two requests used 772 input and 1,291 output tokens. Host usage was unmeasured. [Worker input and answer](bench/receipts/i18next-fallback-review.json)
 
 Install the pinned dependency into a temporary prefix with `npm install --prefix TEMP_PREFIX --no-save --ignore-scripts i18next@23.16.8`. Run `node bench/replay-i18next-fallback.mjs TEMP_PREFIX` for all ten lookups. The replay compares every lookup row with the saved worker input and exits with an error on a difference. As a negative control, removing the completed Polish key preserved all ten rendered strings but changed the final resolved language from pl to en. The assertion caught that row. The benchmark dependency is separate from the Minions installation. [Replay](bench/replay-i18next-fallback.mjs)
+
+### Verify a runtime asset in the installed npm package
+
+A synthetic publisher tracked an entry point and a text asset under dist. Its package manifest included dist, while a nested dist/.npmignore excluded greeting.txt. The exported reader returned “hello” in the publisher checkout. With npm 11.17.0, we packed a real tarball and installed it offline into a fresh consumer for each variant.
+
+| Nested rule | Packed text asset | Import result | Calling the imported reader |
+| --- | --- | --- | --- |
+| Exclude greeting.txt | absent | function | MODULE_NOT_FOUND |
+| Remove that exclusion | present | function | hello |
+
+The pinned NVIDIA Nemotron worker correctly identified the first failing operation, the single repair actually tested, and the result a consumer smoke test should assert. It used 736 input and 509 output tokens across two requests. This fixture has no matched host-token or billing baseline. [Worker input and answer](bench/receipts/npm-nested-ignore.json)
+
+Run `python bench/replay-npm-nested-ignore.py` with Git, Node and npm available. The replay checks both package inventories, both imports and both invocations without publishing or installing into the user's project. [Replay](bench/replay-npm-nested-ignore.py) · [npm package file rules](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#files)

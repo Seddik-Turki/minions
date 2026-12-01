@@ -52,6 +52,8 @@ Run `node validate-batch.mjs spec.json reply.txt` using the script beside this r
 
 For a binary package support question, run the resolver for the requested target. If you delegate the explanation, include the selection rule, matching artifacts and source archives. An empty filtered list supports an absence claim only for the target and artifact types the selection covered.
 
+For a missing runtime asset, compare tracked paths with the packed inventory. Install the exact tarball in a fresh consumer, import the entry point and invoke the operation that loads the asset. Check nested ignore rules when a listed directory ships only some files.
+
 For a missing package export, compare the exact archive with the same standalone release. Ask the worker which consumer would exercise the missing file. Verify JavaScript execution and strict type checking separately, including a deliberately wrong type as a control.
 
 For a strict pytest XPASS, search the test ID locally. Before proposing to remove its expected-failure marker, check the condition, exception filter and strictness setting against the actual CI environment. Give a worker the marker and relevant matrix rows if their interaction needs investigation. Ask for the predicted exit code by job ID after the proposed change. Replay those jobs and compare each prediction, including jobs that were green before the change.

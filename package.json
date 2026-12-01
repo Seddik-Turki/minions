@@ -57,6 +57,8 @@
     "bench/survey-normalized-labels.mjs",
     "bench/replay-git-renames.py",
     "bench/survey-git-authors.py",
+    "bench/replay-npm-nested-ignore.py",
+    "bench/receipts/npm-nested-ignore.json",
     "bench/survey-plural-coverage.mjs",
     "bench/replay-i18next-fallback.mjs",
     "bench/receipts/i18next-fallback-review.json",
