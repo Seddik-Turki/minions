@@ -1757,3 +1757,17 @@ The button result shows why overall accuracy alone is insufficient for accessibi
 A release report can describe the final patch or count every intermediate change. Over the 100 first-parent steps from Minions `b1de04a` to `740d120`, the endpoint diff counted 4,729 added and 202 removed lines. Summing the individual commit diffs counted 4,869 added and 342 removed. Both give net growth of 4,527 lines. Cumulative churn (additions plus removals) was 5,211 versus 4,931. Neither report had binary rows. Repeating both measurements with exact rename detection gave the same totals as disabling it. The four rows identify a difference between counting methods; attributing it to particular edits requires their patches. [Git diff options](https://git-scm.com/docs/git-diff)
 
 Run `python bench/compare-release-churn.py PATH_TO_MINIONS_CHECKOUT` with the pinned commit and its history available. A Groq GPT-OSS 120B worker received only the four aggregate rows, rejected the draft attribution to exact rename detection, and correctly calculated both the 140-addition gap and the 280-line churn gap. It used two requests, 909 input tokens and 491 output tokens. The local replay already supplies the evidence needed for a short release report. No host-token comparison was run. [Worker question, evidence and answer](bench/receipts/release-churn.json)
+
+## Looking up known fields in a minified JSON report
+
+Six fresh worker assignments used Groq GPT-OSS 120B and the same 13,412-byte build report containing 500 jobs. Both prompts supplied the numeric job ID and exact JSON Pointer. One asked for a structured field lookup and the other for text search. The scorer required the plain status value. Run order alternated by job. This compares two worker instructions on a known path; it does not test discovering the right job, native parent search, or host-token savings.
+
+| Job | Expected status | Pointer lookup (worker tokens) | Text search (worker tokens) |
+|---|---|---:|---:|
+| 117 | deferred | Correct, 1,382 | Correct, 3,750 |
+| 317 | cancelled | Correct, 1,374 | Correct, 3,752 |
+| 417 | skipped | Correct, 1,413 | Unavailable after two attempts, 2,913 reported |
+
+Both methods answered the first two jobs correctly. Across those pairs the pointer workflow used 2,756 worker tokens and four provider requests; the search workflow used 7,502 and eight. Each successful search assignment also called `read_file`. The third search assignment returned no answer, and its receipt does not establish the cause. On this report, supplying the known pointer helped the worker conserve provider quota. For a standalone value the parent can perform the lookup locally.
+
+Run `python bench/compare-json-lookup.py` from a checkout with the Groq route configured to repeat the worker trial. The script creates the report locally and prints the measured results. [Prompts, answers, tool calls and usage](bench/receipts/json-lookup.json)

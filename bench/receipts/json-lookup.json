@@ -1,0 +1,154 @@
+{
+  "reportBytes": 13412,
+  "runs": [
+    {
+      "index": 117,
+      "method": "pointer",
+      "expected": "deferred",
+      "task": "In build-report.json, job id 117 is at /jobs/117/status. Return only the status value as plain text. Use read_json_value at the given pointer.",
+      "status": "completed",
+      "answer": "deferred",
+      "exact": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "tools": [
+            "read_json_value"
+          ],
+          "requests": 2,
+          "inputTokens": 1308,
+          "outputTokens": 74
+        }
+      ]
+    },
+    {
+      "index": 117,
+      "method": "search",
+      "expected": "deferred",
+      "task": "In build-report.json, job id 117 is at /jobs/117/status. Return only the status value as plain text. Use search_text for the exact id field and read its neighboring status.",
+      "status": "completed",
+      "answer": "deferred",
+      "exact": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "tools": [
+            "search_text",
+            "search_text",
+            "read_file"
+          ],
+          "requests": 4,
+          "inputTokens": 3531,
+          "outputTokens": 219
+        }
+      ]
+    },
+    {
+      "index": 317,
+      "method": "search",
+      "expected": "cancelled",
+      "task": "In build-report.json, job id 317 is at /jobs/317/status. Return only the status value as plain text. Use search_text for the exact id field and read its neighboring status.",
+      "status": "completed",
+      "answer": "cancelled",
+      "exact": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "tools": [
+            "search_text",
+            "search_text",
+            "read_file"
+          ],
+          "requests": 4,
+          "inputTokens": 3528,
+          "outputTokens": 224
+        }
+      ]
+    },
+    {
+      "index": 317,
+      "method": "pointer",
+      "expected": "cancelled",
+      "task": "In build-report.json, job id 317 is at /jobs/317/status. Return only the status value as plain text. Use read_json_value at the given pointer.",
+      "status": "completed",
+      "answer": "cancelled",
+      "exact": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "tools": [
+            "read_json_value"
+          ],
+          "requests": 2,
+          "inputTokens": 1304,
+          "outputTokens": 70
+        }
+      ]
+    },
+    {
+      "index": 417,
+      "method": "pointer",
+      "expected": "skipped",
+      "task": "In build-report.json, job id 417 is at /jobs/417/status. Return only the status value as plain text. Use read_json_value at the given pointer.",
+      "status": "completed",
+      "answer": "skipped",
+      "exact": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "tools": [
+            "read_json_value"
+          ],
+          "requests": 2,
+          "inputTokens": 1306,
+          "outputTokens": 107
+        }
+      ]
+    },
+    {
+      "index": 417,
+      "method": "search",
+      "expected": "skipped",
+      "task": "In build-report.json, job id 417 is at /jobs/417/status. Return only the status value as plain text. Use search_text for the exact id field and read its neighboring status.",
+      "status": "unavailable",
+      "answer": "",
+      "exact": false,
+      "served": null,
+      "attempts": [
+        {
+          "tools": [
+            "search_text",
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 1335,
+          "outputTokens": 134
+        },
+        {
+          "tools": [
+            "search_text",
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 1322,
+          "outputTokens": 122
+        }
+      ]
+    }
+  ]
+}
