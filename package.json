@@ -191,6 +191,7 @@
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
+    "bench/survey-release-note-issues.py",
     "bench/measure-sanitizer-inventory.py",
     "bench/receipts/cpython-sanitizer-artifacts.json",
     "bench/receipts/compact-inventory-host-pair.json",
