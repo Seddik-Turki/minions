@@ -211,6 +211,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(hits.some(hit => readBenchmark(hit.uri).result.contents[0].text.includes('](' + replay + ')')), title);
       assert.equal(readBenchmark(replay).result.contents[0].text, await readFile(path.join(installed, 'bench', filename), 'utf8'));
     }
+    for(const [title,script] of [
+      ['Reviewing context-manager cleanup','survey-context-cleanup.py'],
+      ['Reviewing mutable-default warnings','survey-mutable-defaults.py'],
+      ['Reviewing email attachments','survey-cpython-email.py']
+    ]) {
+      const topic=reference(title).match(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/)[1];
+      const text=readBenchmark(topic).result.contents[0].text;
+      assert.ok(text.includes('](sidekick://benchmarks/replays/'+script+')'),title);
+    }
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);

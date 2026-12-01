@@ -40,6 +40,18 @@ For a known field in a supplied `.json` report, give the worker its JSON Pointer
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. When a table row changes meaning by section, include the heading in the range and ask the worker to cite both the heading and the row. With the full tool set, `discover_docs` finds document paths in a repository. For release comparisons, set `revision` separately for each release and keep the returned commit URLs with the evidence. If the listing is truncated, narrow it with `directory`. For software citation research, check for CITATION.cff or CITATION.bib at the requested release. If neither exists, search the release documentation for the project’s citation instructions. For a preferred title and journal DOI, search the citation block locally first. Both Astropy host comparisons used fewer host tokens that way. Pass both the release label and commit URL when delegating. Check the preferred citation's title and journal DOI separately from the software and preprint identifiers.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+### Locating workspace reports
+
+In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
+
+### Reading public Python source excerpts
+
+For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
+
+### Reading SARIF lint reports
+
+For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
+
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
 
@@ -131,18 +143,6 @@ For a short pair the parent can resolve from the source, read it directly. When 
 - `follow_up` with `delegationId`, `afterTurn` (the returned turn) and a new `task` reuses the same inputs; the worker sees its previous answer.
 
 ## Receipts and status
-
-In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
-
-For context-manager cleanup, follow ownership from construction through exit. Verify wrapper state, underlying resource usability, output finalization and exception propagation independently. Include caller-supplied resources when the API accepts them.
-
-For mutable-default warnings, ask which object is mutated and when the function is defined. Check repeated calls on the same instance and a fresh instance. Ask for the expected output under the stated contract, then compare it with the observed output locally before acting on a fix recommendation. Copying a mapping, caching a class and counting within one enclosing operation have different consequences.
-
-For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.
-
-For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
-
-For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
 
 For structured report lookups, compare the answer with `jsonEvidence` in the receipt. Each entry names the supplied file and JSON Pointer. Its `scalarJson` contains the serialized value read by the serving worker's tool, including the original spelling of a number. Up to six short scalar reads are included. Check any missing evidence directly.
 
@@ -375,3 +375,15 @@ For a named API, search the documentation for that symbol locally. Read the avai
 ### Reviewing repeated issues in release notes
 
 Group entries locally by release and issue number, keeping each distinct body, its section and original lines. When several entries share a key, ask a worker which changes each passage describes and verify its citations before merging them. Identical issue numbers can cover changes to different parts of the release. [CPython release-note survey](sidekick://benchmarks/search/deduplicate%20notes%20by%20issue)
+
+## Reviewing context-manager cleanup
+
+For context-manager cleanup, follow ownership from construction through exit. Verify wrapper state, underlying resource usability, output finalization and exception propagation independently. Include caller-supplied resources when the API accepts them. [Resource ownership replay](sidekick://benchmarks/topics/checking-resource-ownership-after-a-context-manager-exits)
+
+## Reviewing mutable-default warnings
+
+For mutable-default warnings, ask which object is mutated and when the function is defined. Check repeated calls on the same instance and a fresh instance. Ask for the expected output under the stated contract, then compare it with the observed output locally before acting on a fix recommendation. Copying a mapping, caching a class and counting within one enclosing operation have different consequences. [Mutable-default survey and controls](sidekick://benchmarks/topics/reviewing-python-mutable-default-warnings)
+
+## Reviewing email attachments
+
+For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message. [Attachment triage and corpus replay](sidekick://benchmarks/topics/email-attachment-handoff)
