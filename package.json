@@ -110,6 +110,8 @@
     "bench/receipts/linguist-midpoint-review.json",
     "bench/receipts/linguist-keyed-review.json",
     "bench/survey-surefire-retries.py",
+    "bench/compare-zip-builds.py",
+    "bench/receipts/zip-build-comparison.json",
     "bench/receipts/background-release-review.json",
     "bench/receipts/surefire-attempt-times.json",
     "bench/receipts/surefire-retries.json",

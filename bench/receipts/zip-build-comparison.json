@@ -1,0 +1,17 @@
+{
+  "fixture": "variant | archive SHA256 | reordered | changed payloads | changed times | changed modes\nbaseline | cabf37136bc9f775896f9e03b8e9d79e9f029ad839f64d0ec72d5e6b4cffb8eb | False | 0 | 0 | 0\nB | 0f22a65695b7730167567d28e3c51dc58322c63e093f3dd3cc5615f54fad6c4e | True | 0 | 0 | 0\nC | f8dfad64770fcfaa4b101c9b89267d94905a6dabb546fcee37a3e8af7ad64a00 | False | 0 | 1024 | 0\nD | 41088b1a3d4cf8a82e516e839873860968b7ed23e26bc0caa7758f65fcb76d4d | False | 0 | 0 | 1\nE | 109d4e9f0ce82aa35d7eb246035b5b5e86d697fc0fa78766141fd47de430b501 | False | 1 | 0 | 0",
+  "task": "Compare ZIP builds B–E with baseline. Which differ in payload? Which metadata-only change could alter whether a file can execute after unpacking, and what extra evidence would confirm that? Cite each row. Keep under 130 words.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "- **Payload differences** – Only build **E** shows a changed payload (row 6: “changed payloads = 1”). Builds B, C, and D all have “changed payloads = 0” (rows 3‑5).\n\n- **Metadata‑only change that could affect execution** – A change in file **modes** can toggle the executable flag. Build **D** records a mode change (row 5: “changed modes = 1”).\n\n- **Extra evidence needed** – A post‑unpack listing of the file’s permission bits (e.g., `ls -l` or a diff of mode values) showing the executable bit set or cleared would confirm whether the mode change actually makes the file runnable.",
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 1082,
+      "outputTokens": 582
+    }
+  ],
+  "verdict": "accepted for payload and permission-bit triage"
+}
