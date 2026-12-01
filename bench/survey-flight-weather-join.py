@@ -63,14 +63,12 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def verify_sql(flights, weather):
+def verify_sql(flights, weather, sql):
     def records(path):
         with path.open(encoding="utf-8", newline="") as stream:
             for row in csv.DictReader(stream):
                 yield int(row["rownames"]), row["origin"], row["time_hour"]
 
-    report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
-    sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
     db = sqlite3.connect(":memory:")
     try:
         for name, id_column, source in [("flights", "flight_id", flights), ("weather", "weather_id", weather)]:
@@ -80,14 +78,18 @@ def verify_sql(flights, weather):
         expected = {fid: by_key.get((origin, hour)) for fid, origin, hour in records(flights)}
         db.execute("PRAGMA query_only = ON")
         result = db.execute(sql)
-        assert [col[0] for col in result.description] == ["flight_id", "weather_id"]
+        if [col[0] for col in result.description] != ["flight_id", "weather_id"]:
+            raise ValueError("Expected columns flight_id and weather_id")
         count = missing = 0
         for flight_id, weather_id in result:
-            assert flight_id in expected, f"Unexpected or duplicate flight {flight_id}"
-            assert expected.pop(flight_id) == weather_id, f"Wrong weather for flight {flight_id}"
+            if flight_id not in expected:
+                raise ValueError(f"Unexpected or duplicate flight {flight_id}")
+            if expected.pop(flight_id) != weather_id:
+                raise ValueError(f"Wrong weather for flight {flight_id}")
             count += 1
             missing += weather_id is None
-        assert not expected, f"Missing {len(expected)} flight IDs"
+        if expected:
+            raise ValueError(f"Missing {len(expected)} flight IDs")
         print(f"Verified worker SQL: {count} unique flight IDs, {missing} null weather IDs.")
     finally:
         db.close()
@@ -101,4 +103,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     audit(args.flights, args.weather)
     if args.verify_sql:
-        verify_sql(args.flights, args.weather)
+        report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
+        sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
+        verify_sql(args.flights, args.weather, sql)
