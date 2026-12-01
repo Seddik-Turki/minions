@@ -1,0 +1,100 @@
+{
+  "observedAt": "2026-12-01T18:03:03.8997597Z",
+  "run": {
+    "id": 46703909179,
+    "head_sha": "67e412ff7bf1098dcf23bdf4c55ffb7ebd3759a1",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success"
+  },
+  "totalJobs": 50,
+  "sanitizerJobs": [
+    {
+      "id": 142844877134,
+      "name": "Sanitizers / ASan",
+      "conclusion": "success",
+      "archiveSteps": [
+        {
+          "number": 18,
+          "name": "Archive logs",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 142844877179,
+      "name": "Sanitizers / TSan",
+      "conclusion": "success",
+      "archiveSteps": [
+        {
+          "number": 18,
+          "name": "Archive logs",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 142844877403,
+      "name": "Sanitizers / MSan",
+      "conclusion": "success",
+      "archiveSteps": [
+        {
+          "number": 18,
+          "name": "Archive logs",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 142844877534,
+      "name": "Sanitizers / UBSan",
+      "conclusion": "success",
+      "archiveSteps": [
+        {
+          "number": 18,
+          "name": "Archive logs",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 142844878305,
+      "name": "Sanitizers / TSan (free-threading)",
+      "conclusion": "success",
+      "archiveSteps": [
+        {
+          "number": 18,
+          "name": "Archive logs",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "totalArtifacts": 4,
+  "artifacts": [
+    {
+      "id": 15520486865,
+      "name": "MSan-logs-default",
+      "size_in_bytes": 209,
+      "expired": false
+    },
+    {
+      "id": 15519540940,
+      "name": "UBSan-logs-default",
+      "size_in_bytes": 1201,
+      "expired": false
+    },
+    {
+      "id": 15519486729,
+      "name": "ASan-logs-default",
+      "size_in_bytes": 2563,
+      "expired": false
+    },
+    {
+      "id": 15517986378,
+      "name": "html-ids-head.json.gz",
+      "size_in_bytes": 136823,
+      "expired": false
+    }
+  ]
+}

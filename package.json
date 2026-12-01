@@ -191,6 +191,7 @@
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
+    "bench/receipts/cpython-sanitizer-artifacts.json",
     "bench/receipts/ci-gate-host-pair.json",
     "bench/receipts/ci-gate-host-reverse.json",
     "bench/receipts/python-star-exports.json",
