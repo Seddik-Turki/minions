@@ -403,3 +403,7 @@ Run the same behavior check on the merge base, both parents and the merged resul
 ## Reviewing trace latency
 
 Group spans by trace and parent, clip direct-child intervals to the parent window, and compute their union locally. Use the packaged survey-span-overlap.py replay with --file on a local OTLP JSON export to select parent IDs and interval totals. Use --top N to bound the handoff by the largest excess of summed child duration over covered wall time. Keep the total overlappingParents count with the selected rows. Share only the authorized evidence needed to explain the overlap. Report missing parent windows separately. Even when every observed parent link resolves, qualify the result as coverage of the supplied spans. Uncovered wall time needs additional evidence before it can be attributed to processing or waits. Claims about latency improvements require dependency evidence or measurement. [Span overlap replay](sidekick://benchmarks/topics/interpreting-overlapping-trace-spans)
+
+## Reviewing SQLite access paths
+
+Check whether the plan reports SCAN or SEARCH as well as whether the index covers the query. Verify the ordered rows under the actual data-format contract before recommending a predicate rewrite. A shorter plan or fewer progress callbacks alone cannot establish elapsed-time speedup. [Range-search replay](sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches)

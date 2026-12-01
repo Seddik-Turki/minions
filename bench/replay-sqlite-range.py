@@ -1,0 +1,44 @@
+"""Compare two equivalent date predicates on a fixed-width ISO date corpus."""
+import datetime
+import sqlite3
+
+
+def run(db, predicate, parameters):
+    sql = "SELECT stamp, id FROM events WHERE " + predicate + " ORDER BY stamp, id"
+    plan = [row[3] for row in db.execute("EXPLAIN QUERY PLAN " + sql, parameters)]
+    steps = 0
+    def progress():
+        nonlocal steps
+        steps += 1
+        return 0
+    db.set_progress_handler(progress, 1)
+    try:
+        rows = list(db.execute(sql, parameters))
+    finally:
+        db.set_progress_handler(None, 0)
+    return rows, plan, steps
+
+
+def replay():
+    db = sqlite3.connect(":memory:", cached_statements=0)
+    try:
+        db.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, stamp TEXT NOT NULL, payload TEXT)")
+        start = datetime.date(2024, 1, 1)
+        db.executemany("INSERT INTO events VALUES (?, ?, ?)",
+                       ((i, (start + datetime.timedelta(days=i % 366)).isoformat(), "x" * 64)
+                        for i in range(36600)))
+        db.execute("CREATE INDEX by_stamp ON events(stamp)")
+        db.execute("ANALYZE")
+        scan = run(db, "substr(stamp, 1, 7) = ?", ("2024-02",))
+        seek = run(db, "stamp >= ? AND stamp < ?", ("2024-02-01", "2024-03-01"))
+        expected = sorted(((start + datetime.timedelta(days=i % 366)).isoformat(), i)
+                          for i in range(36600) if 31 <= i % 366 < 60)
+        assert scan[0] == seek[0] == expected
+        for name, (rows, plan, steps) in [("prefix", scan), ("range", seek)]:
+            print(sqlite3.sqlite_version, name, plan, len(rows), "rows;", steps, "progress callbacks")
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    replay()

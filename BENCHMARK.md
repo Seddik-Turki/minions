@@ -2566,6 +2566,17 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Distinguishing covering index scans from range searches
+
+Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.
+
+| SQLite 3.53.1 plan | Reported access | Progress callbacks at interval one |
+| --- | --- | ---: |
+| Prefix expression | SCAN using covering index | 155,112 |
+| Half-open range | SEARCH using covering index with two bounds | 14,520 |
+
+The index supplies the date and the row ID in both cases. Only the second plan reports a bounded index search. The counts cover execution with the local progress handler enabled and are version-specific. Wall time was not measured. Given the predicates and plan lines, Gemini 3.5 Flash Lite distinguished both access paths and correctly qualified the scope of the rewrite. It used 676 input and 176 output tokens across two requests. No parent-token comparison was run. [SQLite query-plan guide](https://sqlite.org/eqp.html)
+
 ## Interpreting overlapping trace spans
 
 OpenTelemetry spans carry a parent ID and start and end timestamps. To measure how much of a parent's wall-clock window its observed children cover, clip the direct-child intervals to that window and measure their union. Run `python bench/survey-span-overlap.py JAEGER_UI_CHECKOUT` on a clone containing the [pinned Jaeger UI fixtures](https://github.com/jaegertracing/jaeger-ui/tree/ca1ef95aefb2985fcf58d9bf04086c5c71aa1fa9/packages/jaeger-ui/src/components/TracePage). In three selected fixtures with 74 spans, 42 spans had at least one observed direct child. One parent had overlapping child intervals inside its window. This measures the fixtures only. [OpenTelemetry trace model](https://opentelemetry.io/docs/concepts/signals/traces/)
