@@ -1609,6 +1609,29 @@ test('log searches preserve overwritten progress frames and expose distant error
   assert.equal(result.answer.match(/ERROR E451 missing map/g)?.length,2);
   assert.ok(result.answer.length<700);
 });
+test('Unicode at search preview boundaries leaves complete text and an exact source column',async t=>{
+  const emoji='\u{1f527}';
+  const prefix='a'.repeat(400)+emoji+'b'.repeat(74);
+  const capture=prefix+'ERROR'+'c'.repeat(219)+'e\u0301'+'z'.repeat(50);
+  const expectedColumn=prefix.length+1;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    let message;
+    if(messages.at(-1).role==='tool') {
+      assert.equal(messages.at(-1).content,
+        `<terminal>:1:${expectedColumn} …${'b'.repeat(74)}ERROR${'c'.repeat(219)}…`);
+      message={role:'assistant',content:`See <terminal>:1:${expectedColumn}`};
+    } else {
+      message={role:'assistant',tool_calls:[{id:'hit',type:'function',function:{name:'search_text',arguments:'{"text":"ERROR"}'}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Locate ERROR',terminalOutput:capture,onlyRoute:'groq'});
+  assert.equal(result.status,'completed');
+  assert.equal(result.sourceLines[0].column,expectedColumn);
+  assert.ok(result.sourceLines[0].text.startsWith('ERROR'));
+});
+
 test('bullet line citations attach excerpts only for exact quotes that match one supplied log',async t=>{
   // Two 200-row delivery logs. Each has one unique seq/ack mismatch; line 50 is identical in both files.
   const row=(batch,n,seq=n,ack=n)=>`INFO delivery batch=${batch} seq=${seq} ack=${ack} status=accepted`;

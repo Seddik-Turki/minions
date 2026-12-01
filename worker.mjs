@@ -775,8 +775,21 @@ function citedSourceLines(answer,{items,lineStarts}) {
   return excerpts;
 }
 function excerpt(line,index,width) {
-  const start=Math.max(0,index-Math.floor(width/4));
-  return (start?'…':'')+line.slice(start,start+width)+(start+width<line.length?'…':'');
+  let start=Math.max(0,index-Math.floor(width/4));
+  let end=Math.min(line.length,start+width);
+  if(start===0 && end===line.length) return line;
+  const segments=citationSegments.segment(line);
+  if(start>0) {
+    const first=segments.containing(start);
+    if(first.index<start) {
+      const after=first.index+first.segment.length;
+      // Keep a matching cluster that still fits when the left edge moves back.
+      start=after<=index ? after : first.index;
+      if(after>index) end=Math.min(line.length,start+width);
+    }
+  }
+  if(end<line.length) end=segments.containing(end).index;
+  return (start?'…':'')+line.slice(start,end)+(end<line.length?'…':'');
 }
 // Receipts retain only fixed diagnostic labels. Tool errors can quote private input.
 const toolFailureLabels=new Map([
