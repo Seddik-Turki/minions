@@ -1,0 +1,11 @@
+{
+  "task": "Review this recurring-job design: the scheduler will always run exactly once at the specified local time, and all repeated times have UTC instants one hour apart. Use the computed candidates to check both claims. Identify gap and overlap policies the specification leaves open, and distinguish candidate instants from actual executions. Answer in at most 100 words.",
+  "input": "tzdata 2026b\n{\"zone\":\"America/New_York\",\"date\":\"2024-03-10\",\"clock\":\"02:15\",\"matches\":[]}\n{\"zone\":\"America/New_York\",\"date\":\"2024-11-03\",\"clock\":\"01:45\",\"matches\":[\"2024-11-03T05:45:00.000Z\",\"2024-11-03T06:45:00.000Z\"]}\n{\"zone\":\"Australia/Lord_Howe\",\"date\":\"2024-04-07\",\"clock\":\"01:45\",\"matches\":[\"2024-04-06T14:45:00.000Z\",\"2024-04-06T15:15:00.000Z\"]}\n{\"zone\":\"Australia/Lord_Howe\",\"date\":\"2024-10-06\",\"clock\":\"02:15\",\"matches\":[]}\n{\"zone\":\"Asia/Kolkata\",\"date\":\"2024-11-03\",\"clock\":\"01:45\",\"matches\":[\"2024-11-02T20:15:00.000Z\"]}",
+  "answer": "The data show the scheduler’s two promises are violated.\n\n* **Exactly‑once at the local clock** – Gaps and overlaps occur. In New York the spring‑forward 02:15 on 2024‑03‑10 has no UTC candidate (line 2) and the fall‑back 01:45 on 2024‑11‑03 yields two candidates 05:45 Z and 06:45 Z (line 3), so the job would run zero or twice. Lord Howe’s 01:45 on 2024‑04‑07 also gives two candidates (line 4).  \n\n* **Repeated times one hour apart** – Not true. Lord Howe’s two candidates on 2024‑04‑07 are 30 min apart (line 4), not one hour.\n\n**Missing policies** – The spec leaves open how to treat *gaps* (no candidate) and *overlaps* (multiple candidates).  \n\n**Candidate vs. execution** – The “matches” arrays are the computed UTC candidate instants; the actual execution times depend on whatever gap/overlap policy is later chosen.",
+  "status": "completed",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 1011,
+  "outputTokens": 633
+}

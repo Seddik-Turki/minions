@@ -74,6 +74,8 @@
     "bench/receipts/act-link-purpose.json",
     "bench/receipts/act-button-names.json",
     "bench/receipts/grouped-admission-interpretation.json",
+    "bench/survey-wall-clock.mjs",
+    "bench/receipts/wall-clock-review.json",
     "bench/receipts/grouped-admission-host.json",
     "bench/receipts/grouped-admission-rates.json",
     "bench/receipts/act-split-review.json",
