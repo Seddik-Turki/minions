@@ -897,6 +897,8 @@ Fresh Claude Code and Codex sessions used the newer usage instructions with a lo
 
 The first Claude run printed an unknown estimated dollar equivalent. The command now explicitly omits that line when the parent price is unset. A second fresh Claude run omitted it, as did the Codex run. These checks exercised one older server and an all-time report with synthetic activity.
 
+A fresh Claude Code 2.1.332 session ran `/sidekick-usage all` with the command from commit 48645a1 and an isolated server from 4a376a1. One synthetic attempt reported zero input tokens and omitted output usage. The older panel showed zero in both directions and one incomplete attempt. Its summary had no per-direction reporting counts. Claude described both zeros as reported subtotals with unknown coverage and included one completed turn and one attempt. A direct MCP read against the newer server using the same history returned one contributing input attempt and zero contributing output attempts. This case exercised the Claude fallback; the older summary alone cannot distinguish the two directions.
+
 ## Finding reviewers from CODEOWNERS
 
 For a pull request, select the CODEOWNERS file from the base revision. GitHub searches the .github directory, repository root and docs directory in that order. Within the selected file, the last matching pattern supplies the owners. [GitHub code owner rules](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
