@@ -1611,6 +1611,18 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const compact=await createJobs(delegate).delegate({...args,compact:true});
   assert.deepEqual(compact.sourceLines,[{file:'<terminal>',line:2,text:'candidates'}]);
   assert.deepEqual(compact.outOfRangeCitations,[{file:'<terminal>',line:11,endLine:12,suppliedStartLine:1,suppliedEndLine:3}]);
+  answer='**Terminal Row 9 (P1):**\n(terminal:7) (terminal:30) (terminal:7) (terminal:2)';
+  const singles=await createJobs(delegate).delegate({...args,compact:true});
+  assert.deepEqual(singles.outOfRangeCitations.map(c=>[c.line,c.endLine]).sort((a,b)=>a[0]-b[0]),[[7,7],[9,9],[30,30]]);
+  assert.equal(singles.outOfRangeCitationsTruncated,undefined);
+  answer=Array.from({length:6},(_,i)=>'(terminal:'+(10+i)+')').join(' ')+' (terminal:10)';
+  assert.equal((await delegate(args)).outOfRangeCitationsTruncated,undefined);
+  answer+=' (terminal:20) (terminal:3)';
+  const overflow=await createJobs(delegate).delegate({...args,compact:true});
+  assert.equal(overflow.outOfRangeCitations.length,6);
+  assert.equal(overflow.outOfRangeCitationsTruncated,true);
+  assert.deepEqual(overflow.sourceLines,[{file:'<terminal>',line:3,text:'selected'}]);
+
   answer='Partial (lines 2-8).';
   assert.deepEqual((await delegate(args)).sourceLines,[{file:'<terminal>',line:2,text:'candidates',
     partialRange:{citedEndLine:8,suppliedEndLine:3}}]);

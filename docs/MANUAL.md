@@ -31,7 +31,7 @@ To check the Claude Code integration after project registration, create a small 
 
 > Use the Minions delegate tool to read the verification word from marker.log. Set onlyRoute to oc-deepseek and compact to false. Return the word and its file:line citation.
 
-For text and terminal answers, `sourceLines` quotes the supplied evidence. A recognized multi-line citation wholly outside a supplied file or excerpt can appear in `outOfRangeCitations`, with the requested and supplied line bounds. Check the original source before relying on that claim. The receipt includes up to six distinct out-of-range diagnostics.
+For text and terminal answers, `sourceLines` quotes the supplied evidence. An explicit line or range citation wholly outside a supplied file or excerpt can appear in `outOfRangeCitations`, with the requested and supplied line bounds. Check the original source before relying on that claim. The receipt includes up to six distinct out-of-range diagnostics and sets `outOfRangeCitationsTruncated` when additional distinct diagnostics were omitted.
 
 Check the tool result for a completed OpenCode attempt, a recorded read, and a matching `sourceLines` entry. In a headless Claude Code test on 2026-11-28 with built-in tools disabled, the parent made one delegation and returned the correct random value and `marker.log:2`. OpenCode reported zero worker cost. The parent used its usual Claude plan.
 

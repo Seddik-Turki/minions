@@ -698,18 +698,21 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const rangeEnds=new Map();
   const records=new Map();
   const outOfRangeCitations=[];
-  function addStart(file,line,last,offset,column) {
+  let outOfRangeCitationsTruncated=false;
+  function addStart(file,line,last,offset,column,ambiguousExcerpt=false) {
+    if(!Number.isSafeInteger(line) || line<1) return;
     references.push({file,line,offset,column});
-    if(Number.isSafeInteger(last) && last>line) {
+    const endLine=Number.isSafeInteger(last) ? last : line;
+    if(endLine>line) {
       const key=JSON.stringify([file,line]);
-      rangeEnds.set(key,Math.max(last,rangeEnds.get(key)??0));
-      const suppliedStartLine=lineStarts.get(file)??1;
-      const suppliedEndLine=suppliedStartLine+linesFor(file).length-1;
-      if ((last<suppliedStartLine || line>suppliedEndLine) && outOfRangeCitations.length<6 &&
-          !outOfRangeCitations.some(c=>c.file===file && c.line===line && c.endLine===last)) {
-        outOfRangeCitations.push({file,line,endLine:last,suppliedStartLine,suppliedEndLine});
-      }
+      rangeEnds.set(key,Math.max(endLine,rangeEnds.get(key)??0));
     }
+    const suppliedStartLine=lineStarts.get(file)??1;
+    const suppliedEndLine=suppliedStartLine+linesFor(file).length-1;
+    if(ambiguousExcerpt || (endLine>=suppliedStartLine && line<=suppliedEndLine)) return;
+    if(outOfRangeCitations.some(c=>c.file===file && c.line===line && c.endLine===endLine)) return;
+    if(outOfRangeCitations.length===6) outOfRangeCitationsTruncated=true;
+    else outOfRangeCitations.push({file,line,endLine,suppliedStartLine,suppliedEndLine});
   }
   // A citation to "nightly build.log" also matches "build.log" at the same end offset.
   const localFiles=files.filter(file=>!file.startsWith('https://')).sort((a,b)=>b.length-a.length);
@@ -735,7 +738,10 @@ function citedSourceLines(answer,{items,lineStarts}) {
       const last=Number(range?.[1]);
       if(anchor && range && last<first) continue;
       const column=anchor ? undefined : Number(/^:(\d+)\b/.exec(suffix)?.[1]);
-      addStart(file,first,last,m.index,column);
+      // A bare URL may refer to another supplied excerpt of the same document.
+      const ambiguousExcerpt=file.startsWith('https://') && file.includes('#') && !m[0].includes(file+':') &&
+        files.some(other=>other!==file && other.split('#')[0]===file.split('#')[0]);
+      addStart(file,first,last,m.index,column,ambiguousExcerpt);
       // Broad citations keep their first line. Short ranges fit the six-entry receipt.
       if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
       for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
@@ -776,12 +782,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
   }
   if(files.length===1 && files[0]==='<terminal>') {
     for(const match of answer.matchAll(/\(terminal:([1-9]\d*)\)/g)) {
-      references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
+      addStart('<terminal>',Number(match[1]),undefined,match.index);
     }
     // A worker can introduce its analysis with a citation heading, e.g. "**Terminal Row 2 (P2):**".
     const rowHeading=/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?terminal[ \t]+row[ \t]+([1-9]\d*)(?:[ \t]+\([A-Za-z0-9_-]+\))?:(?:\*\*)?[ \t]*\r?$/gim;
     for(const match of answer.matchAll(rowHeading)) {
-      references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
+      addStart('<terminal>',Number(match[1]),undefined,match.index);
     }
     // Workers sometimes label verbatim terminal excerpts as rows in a Markdown list.
     const quotedRow=/^[ \t]*[-*][ \t]+row[^\S\r\n]+([1-9]\d*):[ \t]*`([^`\r\n]+)`/gim;
@@ -849,7 +855,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
-    ...(outOfRangeCitations.length?{outOfRangeCitations}:{})};
+    ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
+    ...(outOfRangeCitationsTruncated?{outOfRangeCitationsTruncated:true}:{})};
 }
 function excerpt(line,index,width) {
   let start=Math.max(0,index-Math.floor(width/4));
