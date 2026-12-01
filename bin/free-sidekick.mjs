@@ -661,9 +661,10 @@ ${providerRows.join('\n')}
 
 // Whether the keyless OpenCode CLI worker is turned off, missing or installed. Local check only.
 async function openCodeState() {
-  if (process.env.SIDEKICK_OPENCODE_CLI === '0') return 'disabled';
-  const {findOpenCode} = await import('../cli-worker.mjs');
-  return findOpenCode() ? 'found' : 'missing';
+  if (process.env.SIDEKICK_OPENCODE_CLI === '0') return {state: 'disabled'};
+  const {discoverOpenCode} = await import('../cli-worker.mjs');
+  const discovery = discoverOpenCode();
+  return {...discovery, state: discovery.bin ? 'found' : 'missing'};
 }
 
 // ---------- Diagnostics ----------
@@ -695,7 +696,11 @@ async function doctor(options) {
       line(response.ok, `OVH anonymous endpoint ${response.ok ? 'reachable' : 'HTTP ' + response.status}`);
     } catch (error) { line(false, `OVH anonymous endpoint unreachable: ${error.message}`); }
   }
-  const openCode = await openCodeState();
+  const {state: openCode, bin, ignoredOverride} = await openCodeState();
+  if (ignoredOverride) {
+    const fallback = bin ? 'Selected fallback launcher: ' + bin : 'No fallback launcher was found.';
+    line(false, 'SIDEKICK_OPENCODE_BIN is unusable. ' + fallback);
+  }
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
@@ -939,7 +944,7 @@ else switch (command) {
       loadWorkspaceEnvironment(options);
       loadSavedKeys();
       const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
-      const openCode=await openCodeState();
+      const {state:openCode}=await openCodeState();
       const rows=providerCatalog.map(p=>{
         const routeIds=routes.filter(r=>r.platform===p.id && ['cli','direct','direct-or-gateway'].includes(r.transport)).map(r=>r.id);
         let state='configured';
@@ -1114,7 +1119,7 @@ else switch (command) {
     if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
-      const openCode=await openCodeState();
+      const {state:openCode}=await openCodeState();
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';

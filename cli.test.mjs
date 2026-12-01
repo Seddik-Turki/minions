@@ -1850,6 +1850,16 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.match(doctorOff.stdout,/OpenCode CLI worker off \(SIDEKICK_OPENCODE_CLI=0\)/);
     assert.doesNotMatch(doctorOff.stdout,/install it for keyless/);
 
+    const override = {...base, SIDEKICK_OPENCODE_BIN:path.join(home,'absent-launcher')};
+    assert.match(cli(override,'doctor').stdout,/SIDEKICK_OPENCODE_BIN is unusable. No fallback launcher was found/);
+    const toolsDir=path.join(home,'tools');
+    await mkdir(toolsDir);
+    const launcher=path.join(toolsDir,process.platform==='win32'?'opencode.exe':'opencode');
+    await writeFile(launcher,'synthetic launcher',{mode:0o755});
+    const fallback=cli({...override,PATH:toolsDir},'doctor');
+    assert.ok(fallback.stdout.includes('Selected fallback launcher: '+launcher));
+    assert.doesNotMatch(cli({...override,SIDEKICK_OPENCODE_CLI:'0'},'doctor').stdout,/unusable/);
+
     // Only the local Ollama inventory check may be attempted; no provider is contacted.
     const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
     assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));

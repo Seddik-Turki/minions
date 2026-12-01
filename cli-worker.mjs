@@ -43,7 +43,7 @@ function npmGlobalOpenCode(dir) {
     return exe.toLowerCase().startsWith(packageDir.toLowerCase() + path.sep) && statSync(exe).isFile() ? exe : null;
   } catch { return null; }
 }
-export function findOpenCode() {
+export function discoverOpenCode() {
   const windows = process.platform === 'win32';
   const configured = process.env.SIDEKICK_OPENCODE_BIN;
   let configuredBin = configured;
@@ -51,21 +51,27 @@ export function findOpenCode() {
     configuredBin = windows && /^opencode\.(cmd|ps1)$/i.test(path.basename(configured)) && regularFile(configured)
       ? npmGlobalOpenCode(path.dirname(configured)) : null;
   }
-  const candidates = [configuredBin,
+  const runnable = file => regularFile(file, windows ? undefined : nodeScript.test(file) ? constants.R_OK : constants.X_OK);
+  if (configuredBin && runnable(configuredBin)) return {bin: path.resolve(configuredBin), ignoredOverride: false};
+  const ignoredOverride = Boolean(configured);
+  const candidates = [
     windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
-  const runnable = file => regularFile(file, windows ? undefined : nodeScript.test(file) ? constants.R_OK : constants.X_OK);
   const found = candidates.find(file => file && runnable(file));
-  if (found) return path.resolve(found);
+  if (found) return {bin: path.resolve(found), ignoredOverride};
   for (const entry of (process.env.PATH ?? '').split(path.delimiter)) {
     const dir = windows && entry.startsWith('"') && entry.endsWith('"') ? entry.slice(1, -1) : entry;
     if (!dir) continue;
     const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
-    if (runnable(exe)) return path.resolve(exe);
+    if (runnable(exe)) return {bin: path.resolve(exe), ignoredOverride};
     const npm = windows ? npmGlobalOpenCode(dir) : null;
-    if (npm) return npm;
+    if (npm) return {bin: npm, ignoredOverride};
   }
-  return null;
+  return {bin: null, ignoredOverride};
+}
+
+export function findOpenCode() {
+  return discoverOpenCode().bin;
 }
 
 // The isolated worker needs every one of these `opencode run` options (see the notes at the top). Older
