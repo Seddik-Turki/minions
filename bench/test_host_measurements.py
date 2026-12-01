@@ -39,7 +39,8 @@ class WorkerMeasurementsTest(unittest.TestCase):
         failure = {"status": "unavailable", "attempts": [42, {"requests": 2, "error": "private detail"}]}
         results = [{"type": "text", "text": json.dumps(dict(receipt, delegationId=str(i)))}
                    for i, receipt in enumerate([compact, failure])]
-        events = [{"type": "user", "message": {"content": [{"type": "tool_result", "content": results}]}},
+        parts = [None, 17, "private noise", {"type": "image"}, results[0], results[1]["text"]]
+        events = [{"type": "user", "message": {"content": [{"type": "tool_result", "content": parts}]}},
                   {"type": "result", "is_error": False, "result": "parent recovered"}]
         stream = "\n".join(map(json.dumps, events))
         with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):

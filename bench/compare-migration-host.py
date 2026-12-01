@@ -57,10 +57,14 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
                 calls.append(item["name"])
             if item.get("type") == "tool_result":
                 content = item.get("content", [])
-                for part in content if isinstance(content, list) else [{"text": content}]:
+                parts = content if isinstance(content, list) else [content]
+                for part in parts:
+                    text = part.get("text") if isinstance(part, dict) else part
+                    if not isinstance(text, str):
+                        continue
                     try:
-                        w = json.loads(part.get("text", ""))
-                    except (ValueError, TypeError):
+                        w = json.loads(text)
+                    except ValueError:
                         continue
                     if isinstance(w, dict) and "delegationId" in w:
                         workers.append(worker_measurements(w))
