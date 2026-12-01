@@ -8,5 +8,16 @@
   "inputTokens": 4287,
   "outputTokens": 910,
   "route": "groq",
-  "model": "openai/gpt-oss-120b"
+  "model": "openai/gpt-oss-120b",
+  "task": "Apply two link-purpose rules to each fixture. 5effbb tests whether link purpose is clear in programmatically determined context. aizyf1 tests whether the accessible name alone describes the purpose. Reply with only a JSON array of four [ID,label] pairs. IDs are F1/5effbb, F1/aizyf1, F2/5effbb, F2/aizyf1. Use PASS, FAIL or INAPPLICABLE.",
+  "patchedWorkerCommit": "942b7e1",
+  "patchedWorkerReplay": {
+    "answer": "[[\"F1/5effbb\",\"PASS\"],[\"F1/aizyf1\",\"FAIL\"],[\"F2/5effbb\",\"PASS\"],[\"F2/aizyf1\",\"PASS\"]]",
+    "status": "completed",
+    "route": "groq",
+    "model": "openai/gpt-oss-120b",
+    "requests": 2,
+    "inputTokens": 1193,
+    "outputTokens": 644
+  }
 }
