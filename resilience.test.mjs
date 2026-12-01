@@ -332,16 +332,19 @@ test('direct Groq can follow a small-file overview with a read before its final 
 });
 test('empty answers after a successful read distinguish an output limit from an empty stop', async t => {
   const worker = await freshWorker('empty-final-answer');
-  let finishReason = 'length';
+  let finishReason = 'length', content = null;
   withFetch(t, async (_url, opts) => {
     const body = JSON.parse(opts.body);
     if (body.messages.at(-1).role !== 'tool') return goodReply(body);
-    return Response.json({model:body.model, choices:[{message:{role:'assistant',content:null},finish_reason:finishReason}]});
+    return Response.json({model:body.model, choices:[{message:{role:'assistant',content},finish_reason:finishReason}]});
   });
-  for (const [finish,reason] of [['length','output_limit'],['stop','empty_answer']]) {
+  for (const [finish,text,reason] of [['length',null,'output_limit'],['length','Partial sentence','output_limit'],['stop',null,'empty_answer']]) {
     finishReason = finish;
+    content = text;
     const result = await worker.delegate({task:'First error?', files:['build.log'], onlyRoute:'groq'});
     assert.equal(result.status, 'unavailable');
+    assert.equal(result.attemptReason, reason);
+    if (reason === 'output_limit') assert.match(result.reason, /Request fewer findings/);
     assert.equal(result.attempts[0].reason, reason);
     assert.ok(result.attempts[0].tools.includes('read_file'));
     assert.equal(result.answer, undefined);

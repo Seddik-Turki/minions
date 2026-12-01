@@ -1093,7 +1093,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       if(!visionOnly && !selfContained && !receipt.tools.length) throw Error('Worker returned no tool-backed answer');
       if(typeof m?.content!=='string' || !m.content.trim()) {
         const hitLimit=body.choices?.[0]?.finish_reason==='length';
-        throw Object.assign(Error(hitLimit?'Worker reached the output limit before returning answer text':'Worker returned no final answer text'),
+        throw Object.assign(Error(hitLimit?'Worker reached the output limit before returning answer text. Request fewer findings or finish from the source evidence.':'Worker returned no final answer text'),
           {reason:hitLimit?'output_limit':'empty_answer'});
       }
       if(/<\s*(?:[｜|]DSML[｜|]|(?:ernie:)?tool_call\b|function_call\b)/i.test(m.content)) {
@@ -1103,7 +1103,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         continue;
       }
       if(body.choices[0].finish_reason==='length') {
-        if(m.content.trim().length<200) throw Error('Incomplete worker answer');
+        if(m.content.trim().length<200) throw Object.assign(
+          Error('Worker reached the output limit with a short incomplete answer. Request fewer findings or finish from the source evidence.'),
+          {reason:'output_limit'});
         receipt.truncated=true;
         return m.content.trimEnd()+'\n\n[Answer truncated at the worker output limit; ask a narrower follow_up for the rest.]';
       }

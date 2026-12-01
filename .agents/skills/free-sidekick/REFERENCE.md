@@ -113,6 +113,7 @@ For a short pair the parent can resolve from the source, read it directly. When 
 - `completed`: use the answer after checking its evidence.
 - `native_fallback`: every free model failed; use your native subagent once if the user's cost preference allows, otherwise do it yourself.
 - `unavailable`: see `reasonCode` (`time_budget`, `no_routes_configured`, `no_confidential_route`, `capability_mismatch`, `retry_after_reset`); report `reason`/`retryAt`, do not loop.
+- On an unavailable pinned route, inspect `attemptReason`. An `output_limit` means the provider exhausted the answer budget. Request fewer findings or finish locally. An `empty_answer` means the response contained no final answer text. Check the recorded tools before assuming the worker missed the source.
 - `needs_input`: supply the missing artifact or continue without the worker.
 
 ## Provider research and integration
