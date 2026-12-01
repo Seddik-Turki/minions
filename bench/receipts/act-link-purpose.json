@@ -1,0 +1,104 @@
+{
+  "revision": "4ce3d61b6f7b04cbf2df0082a3446e97248b9124",
+  "rule": "5effbb",
+  "selection": "All fixtures sorted by testcaseId. Replace document title with Fixture, collapse whitespace runs to one space, prefix each line with Case N:.",
+  "task": "Apply W3C ACT 5effbb, link in context is descriptive. For each HTML fixture return only the case number and PASS, FAIL or INAPPLICABLE. Judge whether each exposed semantic link's purpose is clear in its programmatically determined link context. Any failing link makes the fixture FAIL. No exposed links means INAPPLICABLE.",
+  "cases": [
+    {
+      "id": "2eb4856e68c4cf8b3ed55f7d34b08ad4ae8b3fdd",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "43730455b69439980b95151be477ca594e0d7556",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "45d884e81c4ef8234cfbd85d259dd6a64685c9d2",
+      "expected": "failed",
+      "returned": "PASS"
+    },
+    {
+      "id": "474db50232349ade7714e41c88af801d1f1e378b",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "4e89fcc7903980482fe12350f864ca75963d6efd",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "771c36b9967faec9926af86041d834b4a108a52e",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "9863e3ea603a1bdde28e5b94f8675579e33a16d7",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "98f0638a038a244b0bde70ff316cde1be7ce9a3b",
+      "expected": "failed",
+      "returned": "PASS"
+    },
+    {
+      "id": "a1e9ff296f0728e180aeb920beacb26bf88ddb12",
+      "expected": "passed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "afcf56e62d62b8f69b4a2881475f625a1ed7ecf9",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "b130285915a8ca42926a11553a5791f44b65d487",
+      "expected": "passed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "b2a671d96ac510ccc6e34dd58a141d13bb196508",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "bf3ba787eb7a6819ea1a6adccdfd1f30842ed788",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "c7661d61606728f898297f6e69f68af3d5b6c6d0",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "ca563b842b32b8fc79ac872f8fc4e799fcf76072",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "e4f70ef2843c6239d0bebe46b97a682bd901e749",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "e64416f9e9792cd76b77ee209a26269d47c3ff97",
+      "expected": "inapplicable",
+      "returned": "PASS"
+    },
+    {
+      "id": "e6a7c924092d2351c3a5b4361ccde7917ad23c66",
+      "expected": "failed",
+      "returned": "FAIL"
+    }
+  ],
+  "answer": "Case 1 – PASS  \nCase 2 – FAIL  \nCase 3 – PASS  \nCase 4 – PASS  \nCase 5 – PASS  \nCase 6 – PASS  \nCase 7 – PASS  \nCase 8 – PASS  \nCase 9 – FAIL  \nCase 10 – INAPPLICABLE  \nCase 11 – FAIL  \nCase 12 – FAIL  \nCase 13 – FAIL  \nCase 14 – PASS  \nCase 15 – INAPPLICABLE  \nCase 16 – PASS  \nCase 17 – PASS  \nCase 18 – FAIL",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 2975,
+  "outputTokens": 1425
+}
