@@ -125,6 +125,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
+    const [flight]=JSON.parse(readBenchmark('sidekick://benchmarks/search/monthly%20targets').result.contents[0].text);
+    const flightText=readBenchmark(flight.uri).result.contents[0].text;
+    const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';
+    assert.ok(flightText.includes(']('+flightReplay+')'));
+    assert.match(readBenchmark(flightReplay).result.contents[0].text,/def rank95/);
     const inventory=findTopics('LicenseRef-Internal').find(topic=>topic.title.includes('dependency inventory'));
     assert.ok(inventory);
     const inventoryText=readBenchmark(inventory.uri).result.contents[0].text;

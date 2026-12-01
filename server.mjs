@@ -51,9 +51,15 @@ async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
   return markdownSections(document).map(({title,markdown})=>{
     const uri=benchmarkUri+'/topics/'+topicId(title);
-    const text=markdown
+    let text=markdown
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
       .replace(/\]\(bench\/([\w.-]+\.(?:mjs|py|ps1))\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
+    const replayLinks=new Set();
+    for(const match of markdown.matchAll(/\b(?:node|python) bench\/([\w.-]+\.(?:mjs|py))\b/g)) {
+      const name=match[1], replay=replayPrefix+name;
+      if(replayFiles.has(replay) && !text.includes(']('+replay+')')) replayLinks.add('['+name+']('+replay+')');
+    }
+    if(replayLinks.size) text+='\n\n'+[...replayLinks].join(' · ');
     return {title,uri,text,markdown};
   });
 }
