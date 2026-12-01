@@ -1416,7 +1416,7 @@ test('escaped terminal source names in a recorded answer resolve to original lin
 });
 
 test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
-  const answer='Selected destination (terminal:3), other candidates (terminal:2). Outside (terminal:4).';
+  let answer='Selected destination (terminal:3), other candidates (terminal:2). Outside (terminal:4).';
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool' ? {role:'assistant',content:answer} :
@@ -1426,6 +1426,15 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const args={task:'Review the rename',terminalOutput:'removed\ncandidates\nselected',onlyRoute:'groq'};
   const result=await delegate(args);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
+  for(const dash of ['-', '\u2011', '\u2013']) {
+    answer=`Counts (lines 1${dash}2). Removed targets (terminal:3). Ignore (lines 3-1) and (app.js lines 4-5).`;
+    assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[1,2,3]);
+  }
+  answer='Ignore (lines 3-1) and (app.js lines 1-2).';
+  assert.equal((await delegate(args)).sourceLines,undefined);
+  answer='Partial (lines 2-8).';
+  assert.deepEqual((await delegate(args)).sourceLines,[{file:'<terminal>',line:2,text:'candidates',
+    partialRange:{citedEndLine:8,suppliedEndLine:3}}]);
   await writeFile(path.join(root,'also-present.log'),'additional evidence');
   assert.equal((await delegate({...args,files:['also-present.log']})).sourceLines,undefined);
 });

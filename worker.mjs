@@ -745,14 +745,20 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(/\(terminal:([1-9]\d*)\)/g)) {
       references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
     }
-    // Some workers label the sole capture as source 1 in bracketed citations.
-    for(const match of answer.matchAll(/【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】|【1:([1-9]\d*)(?:[-–]([1-9]\d*))?】/g)) {
-      const first=Number(match[1] ?? match[3]);
-      const last=Number(match[2] ?? match[4] ?? first);
-      if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
-      addStart('<terminal>',first,last,match.index);
-      if(last-first<6) {
-        for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index});
+    // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
+    const ranges=[
+      /【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】/g,
+      /【1:([1-9]\d*)(?:[-–]([1-9]\d*))?】/g,
+      /\(lines\s+([1-9]\d*)\s*[-\u2010\u2011\u2013]\s*([1-9]\d*)\)/gi,
+    ];
+    for(const pattern of ranges) {
+      for(const match of answer.matchAll(pattern)) {
+        const first=Number(match[1]),last=Number(match[2] ?? first);
+        if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
+        addStart('<terminal>',first,last,match.index);
+        if(last-first<6) {
+          for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index});
+        }
       }
     }
   }
