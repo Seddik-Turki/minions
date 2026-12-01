@@ -24,7 +24,7 @@ test('an assignment can bound automatic failover before using a local fallback',
   process.env.SIDEKICK_MEMORY=path.join(root,'bounded-failover');
   t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
   const worker=await import('./worker.mjs?fixture=bounded-failover');
-  const args={task:'Check the sample',terminalOutput:'sample',prefer:'groq',nativeFallback:false};
+  const args={task:'Check the sample',terminalOutput:'sample',prefer:'groq'};
   const models=new Set();
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     models.add(JSON.parse(options.body).model);

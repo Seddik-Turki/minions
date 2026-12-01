@@ -135,7 +135,7 @@ const compact={type:'boolean',description:'Set false for full attempts, tool use
 const workerName={type:'string',pattern:workerNamePattern.source,description:'Optional worker name shown in receipts.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Initial wait in ms. Collect running jobs with wait_many. Omit to wait for completion.'};
 const nativeFallback={type:'boolean',default:true,description:'False disables native handoff.'};
-const maxRouteAttempts={type:'integer',minimum:1,description:'Started routes per turn. Pair with nativeFallback:false for free-only work.'};
+const maxRouteAttempts={type:'integer',minimum:1,description:'Maximum started routes per turn. Hitting the cap with untried routes returns unavailable. Set nativeFallback:false for free-only work even after exhaustion.'};
 const onlyRoute={type:'string',description:'Pin a route ID from the model list (oc-nemotron) or publisher/model:free when the user names a model, provider or keyless route. No native fallback. The ID local means any connected local runtime; the task never reaches a hosted provider.'};
 const tools=[
   {name:'delegate',description:'Free-tier worker subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Handle a question locally when one short read settles it, unless the user requests delegation. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.'+receiptEvidence,inputSchema:{type:'object',required:['task'],properties:{

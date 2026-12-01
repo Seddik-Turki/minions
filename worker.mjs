@@ -1646,7 +1646,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
   if(attempts.length) await recordQuietly({},{kind:'turn_failed',delegationId,turn});
-  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
+  return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute && !capped?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
 
 
