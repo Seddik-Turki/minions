@@ -1090,7 +1090,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       if(!visionOnly && !selfContained && !receipt.tools.length && receipt.failedToolCalls) {
         throw Object.assign(Error('Worker answered after its tool calls failed'),{reason:'tool_calls_failed'});
       }
-      if((!visionOnly && !selfContained && !receipt.tools.length) || typeof m?.content!=='string' || !m.content.trim()) throw Error('Worker returned no tool-backed answer');
+      if(!visionOnly && !selfContained && !receipt.tools.length) throw Error('Worker returned no tool-backed answer');
+      if(typeof m?.content!=='string' || !m.content.trim()) {
+        const hitLimit=body.choices?.[0]?.finish_reason==='length';
+        throw Object.assign(Error(hitLimit?'Worker reached the output limit before returning answer text':'Worker returned no final answer text'),
+          {reason:hitLimit?'output_limit':'empty_answer'});
+      }
       if(/<\s*(?:[｜|]DSML[｜|]|(?:ernie:)?tool_call\b|function_call\b)/i.test(m.content)) {
         // Text-form tool call: ask once for a plain answer from the evidence already gathered.
         if(forceFinal || round===rounds-1) throw Error('Incomplete worker answer');

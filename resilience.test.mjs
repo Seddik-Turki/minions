@@ -330,6 +330,23 @@ test('direct Groq can follow a small-file overview with a read before its final 
   assert.deepEqual(result.attempts[0].tools, ['overview','read_file']);
   assert.match(result.answer, /E42/);
 });
+test('empty answers after a successful read distinguish an output limit from an empty stop', async t => {
+  const worker = await freshWorker('empty-final-answer');
+  let finishReason = 'length';
+  withFetch(t, async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (body.messages.at(-1).role !== 'tool') return goodReply(body);
+    return Response.json({model:body.model, choices:[{message:{role:'assistant',content:null},finish_reason:finishReason}]});
+  });
+  for (const [finish,reason] of [['length','output_limit'],['stop','empty_answer']]) {
+    finishReason = finish;
+    const result = await worker.delegate({task:'First error?', files:['build.log'], onlyRoute:'groq'});
+    assert.equal(result.status, 'unavailable');
+    assert.equal(result.attempts[0].reason, reason);
+    assert.ok(result.attempts[0].tools.includes('read_file'));
+    assert.equal(result.answer, undefined);
+  }
+});
 test('the answer round keeps tool definitions with tool_choice none and recovers from text-form tool calls', async t => {
   const worker = await freshWorker('text-tool-call');
   const bodies = [];
