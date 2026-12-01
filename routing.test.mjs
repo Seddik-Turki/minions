@@ -654,6 +654,32 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
   ]);
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/jsonEvidence|a~1b|9007199254740993/);
 });
+test('workers discover paged root keys and verify escaped nested fields without returning object values',async t=>{
+  const file='object.json';
+  const fields=Object.fromEntries(Array.from({length:19},(_,i)=>['field'+i,'unrelated payload']));
+  fields['x'.repeat(300)]='also omitted';
+  fields['a/b']={'~mark':'verified'};
+  await writeFile(path.join(root,file),JSON.stringify(fields));
+  const reads=[{pointer:'',keyStart:0},{pointer:'',keyStart:20},{pointer:'/a~1b',keyStart:0},{pointer:'/a~1b/~0mark'}];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const completed=messages.filter(m=>m.role==='tool');
+    const i=completed.length;
+    if(i===1) assert.deepEqual(JSON.parse(completed[0].content),{
+      type:'object',fields:21,keys:[...Object.keys(fields).slice(0,19),null],nextKeyStart:20
+    });
+    if(i===2) assert.deepEqual(JSON.parse(completed[1].content).keys,['a/b']);
+    if(i===3) assert.deepEqual(JSON.parse(completed[2].content).keys,['~mark']);
+    const message=i===reads.length ? {role:'assistant',content:'verified'} :
+      {role:'assistant',tool_calls:[{id:'key'+i,type:'function',function:{
+        name:'read_json_value',arguments:JSON.stringify({file,...reads[i]})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Inspect object keys',files:[file],onlyRoute:'groq'});
+  assert.equal(result.answer,'verified',result.reason);
+  assert.deepEqual(result.jsonEvidence,[{file,pointer:'/a~1b/~0mark',scalarJson:'"verified"'}]);
+});
+
 test('JSON evidence skips repeated and oversized reads and caps distinct short scalars',async t=>{
   const file='bounded.json';
   await writeFile(path.join(root,file),JSON.stringify(['x'.repeat(600),null,false,0,'',1,2,3]));

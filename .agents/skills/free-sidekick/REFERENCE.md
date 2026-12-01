@@ -16,6 +16,8 @@ Record the old and target dialects and validator versions. Run the project’s e
 
 ## Inputs
 
+For an unfamiliar JSON object, `read_json_value` with `keyStart: 0` returns up to 20 key names and its total field count. Use the empty pointer for the document root. Follow `nextKeyStart` to see later names. A null slot marks a name too long to preview. Escape slashes and tildes in discovered names when building the next pointer.
+
 For a known field in a supplied `.json` report, give the worker its JSON Pointer, such as `/jobs/317/status`. Its `read_json_value` tool reads that field locally and returns the exact scalar, the number of entries in a container, or the encoded length of an oversized scalar. Verify the pointer against the source report. When the field paths and a local selector are already available, run that selector directly. In two raw-manifest host pairs it returned all four requested values with fewer host tokens than delegation. When a report supplies an ID instead of an array index, use `find_json_records` on the array and ID field. Preserve all matching indices, follow `nextStart` for additional pages, then read the needed fields for each attempt.
 
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.

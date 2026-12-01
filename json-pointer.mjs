@@ -37,3 +37,15 @@ export function findJsonRecords(source,{pointer,field,literal,start=0}) {
   }
   return {indices,nextStart};
 }
+
+// A null slot means the key is too long for a bounded preview. JSON keys themselves are strings.
+export function jsonKeyPage(value,start) {
+  if(!Number.isSafeInteger(start) || start<0) throw Error('Invalid object key start');
+  if(value===null || typeof value!=='object' || Array.isArray(value) || JSON.isRawJSON(value)) {
+    throw Error('Expected a JSON object');
+  }
+  const names=Object.keys(value);
+  const keys=names.slice(start,start+20).map(key=>key.length<=128 && JSON.stringify(key).length<=128 ? key : null);
+  const end=start+keys.length;
+  return {type:'object',fields:names.length,keys,nextKeyStart:end<names.length ? end : null};
+}
