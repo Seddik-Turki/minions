@@ -406,4 +406,4 @@ Group spans by trace and parent, clip direct-child intervals to the parent windo
 
 ## Reviewing SQLite access paths
 
-Check whether the plan reports SCAN or SEARCH as well as whether the index covers the query. Verify the ordered rows under the actual data-format contract before recommending a predicate rewrite. A shorter plan or fewer progress callbacks alone cannot establish elapsed-time speedup. [Range-search replay](sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches)
+Check whether the plan reports SCAN or SEARCH as well as whether the index covers the query. Verify the ordered rows under the actual data-format contract before recommending a predicate rewrite. Include imported boundary values and compare record IDs in both directions, since equal counts can hide a swapped record. If the predicate must stay intact, test whether an expression index serves it. A shorter plan or fewer progress callbacks alone cannot establish elapsed-time speedup. [Range-search replay](sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches)

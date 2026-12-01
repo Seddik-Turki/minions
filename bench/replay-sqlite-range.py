@@ -36,6 +36,24 @@ def replay():
         assert scan[0] == seek[0] == expected
         for name, (rows, plan, steps) in [("prefix", scan), ("range", seek)]:
             print(sqlite3.sqlite_version, name, plan, len(rows), "rows;", steps, "progress callbacks")
+
+        # Import two month-only values. Equal row counts can hide exchanged records.
+        db.executemany("INSERT INTO events(id, stamp) VALUES (?, ?)",
+                       [(36600, "2024-02"), (36601, "2024-03")])
+        prefix = "substr(stamp, 1, 7) = ?"
+        reference, _, _ = run(db, prefix, ("2024-02",))
+        day_range, _, _ = run(db, "stamp >= ? AND stamp < ?", ("2024-02-01", "2024-03-01"))
+        assert len(reference) == len(day_range) == 2901
+        assert set(reference) - set(day_range) == {("2024-02", 36600)}
+        assert set(day_range) - set(reference) == {("2024-03", 36601)}
+        month_range = run(db, "stamp >= ? AND stamp < ?", ("2024-02", "2024-03"))
+        db.execute("CREATE INDEX by_prefix_stamp ON events(substr(stamp, 1, 7), stamp)")
+        db.execute("ANALYZE")
+        indexed_prefix = run(db, prefix, ("2024-02",))
+        print("day-range mismatch: omitted 36600 and included 36601 despite equal counts")
+        for name, (rows, plan, steps) in [("month range", month_range), ("indexed prefix", indexed_prefix)]:
+            assert rows == reference
+            print(sqlite3.sqlite_version, name, plan, len(rows), "rows;", steps, "progress callbacks")
     finally:
         db.close()
 

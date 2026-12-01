@@ -2577,6 +2577,12 @@ Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-wid
 
 The index supplies the date and the row ID in both cases. Only the second plan reports a bounded index search. The counts cover execution with the local progress handler enabled and are version-specific. Wall time was not measured. Given the predicates and plan lines, Gemini 3.5 Flash Lite distinguished both access paths and correctly qualified the scope of the rewrite. It used 676 input and 176 output tokens across two requests. No parent-token comparison was run. [SQLite query-plan guide](https://sqlite.org/eqp.html)
 
+### Equal row counts can hide a changed result
+
+The replay then inserts two month-only strings, 2024-02 (ID 36600) and 2024-03 (ID 36601). The original prefix query and the day-bounded range each return 2,901 rows. The range loses the February record and picks up the March record because each short string sorts before its corresponding first-of-month date. Counts alone would approve the rewrite.
+
+On this TEXT column with default binary collation, bounds of 2024-02 inclusive and 2024-03 exclusive matched the original ordered pairs in the extended fixture. A separate alternative kept the original predicate and added an index on substr(stamp, 1, 7), stamp. SQLite 3.53.1 used a covering search in both cases, with 14,525 and 14,517 progress callbacks respectively. This compares the original textual grouping semantics. Whether a month-only value represents a valid event date is a separate application decision. This control ran locally.
+
 ## Interpreting overlapping trace spans
 
 OpenTelemetry spans carry a parent ID and start and end timestamps. To measure how much of a parent's wall-clock window its observed children cover, clip the direct-child intervals to that window and measure their union. Run `python bench/survey-span-overlap.py JAEGER_UI_CHECKOUT` on a clone containing the [pinned Jaeger UI fixtures](https://github.com/jaegertracing/jaeger-ui/tree/ca1ef95aefb2985fcf58d9bf04086c5c71aa1fa9/packages/jaeger-ui/src/components/TracePage). In three selected fixtures with 74 spans, 42 spans had at least one observed direct child. One parent had overlapping child intervals inside its window. This measures the fixtures only. [OpenTelemetry trace model](https://opentelemetry.io/docs/concepts/signals/traces/)
