@@ -185,5 +185,42 @@
       ],
       "removed": []
     }
-  }
+  },
+  "candidateStarImports": [
+    {
+      "module": "asyncio.queues",
+      "file": "Lib/asyncio/__init__.py",
+      "line": 16
+    },
+    {
+      "module": "asyncio.windows_events",
+      "file": "Lib/asyncio/__init__.py",
+      "line": 43
+    },
+    {
+      "module": "asyncio.unix_events",
+      "file": "Lib/asyncio/__init__.py",
+      "line": 46
+    },
+    {
+      "module": "opcode",
+      "file": "Lib/dis.py",
+      "line": 8
+    },
+    {
+      "module": "genericpath",
+      "file": "Lib/ntpath.py",
+      "line": 23
+    },
+    {
+      "module": "genericpath",
+      "file": "Lib/posixpath.py",
+      "line": 29
+    },
+    {
+      "module": "token",
+      "file": "Lib/tokenize.py",
+      "line": 35
+    }
+  ]
 }
