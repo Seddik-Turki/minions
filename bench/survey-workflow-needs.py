@@ -19,6 +19,7 @@ def survey(repo, revision):
     largest = []
     declared_jobs = {}
     local_calls = []
+    uploads = []
     with zipfile.ZipFile(io.BytesIO(source)) as archive:
         for name in sorted(archive.namelist()):
             path = PurePosixPath(name)
@@ -30,6 +31,13 @@ def survey(repo, revision):
             counts["workflows"] += 1
             counts["jobs"] += len(jobs)
             for job, settings in jobs.items():
+                for position, step in enumerate(settings.get("steps", []), start=1):
+                    action = step.get("uses", "")
+                    if action.partition("@")[0].lower() == "actions/upload-artifact":
+                        inputs = step.get("with", {})
+                        uploads.append(dict(workflow=name, job=job, step=position, action=action,
+                                            condition=step.get("if"), artifactName=inputs.get("name"),
+                                            path=inputs.get("path"), ifNoFilesFound=inputs.get("if-no-files-found")))
                 target = settings.get("uses", "")
                 if target.startswith("./.github/workflows/"):
                     local_calls.append(dict(workflow=name, job=job, target=target[2:]))
@@ -49,7 +57,7 @@ def survey(repo, revision):
         if target not in declared_jobs:
             raise ValueError(f"Unresolved local workflow {target} in {call['workflow']} job {call['job']}")
         call["targetJobs"] = declared_jobs[target]
-    return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls)
+    return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls, uploadSteps=uploads)
 
 
 if __name__ == "__main__":
