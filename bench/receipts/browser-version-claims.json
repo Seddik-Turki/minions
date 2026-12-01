@@ -1,0 +1,50 @@
+{
+  "package": "@mdn/browser-compat-data@5.6.0",
+  "survey": {
+    "statements": 229251,
+    "counts": {
+      "exact version": 171396,
+      "unsupported": 49786,
+      "upper bound": 7339,
+      "preview": 633,
+      "supported, version unknown": 97
+    },
+    "examples": {
+      "exact version": [
+        "api.ANGLE_instanced_arrays",
+        "chrome",
+        "32"
+      ],
+      "unsupported": [
+        "api.AbortController",
+        "ie",
+        false
+      ],
+      "upper bound": [
+        "api.Attr.localName",
+        "opera",
+        "≤12.1"
+      ],
+      "preview": [
+        "api.CSPViolationReportBody",
+        "safari",
+        "preview"
+      ]
+    }
+  },
+  "task": "Review historical documentation based solely on these four MDN BCD 5.6.0 statements. For each row say whether an exact numeric introduction version can be published. Distinguish evidence of support by a version, preview-only support, and no support. Cite the rows. Under 100 words.",
+  "evidence": "api.ANGLE_instanced_arrays | chrome | version_added=\"32\"\napi.AbortController | ie | version_added=false\napi.Attr.localName | opera | version_added=\"≤12.1\"\napi.CSPViolationReportBody | safari | version_added=\"preview\"",
+  "answer": "- **api.ANGLE_instanced_arrays (chrome)** – Exact numeric version 32 is given → can publish (line 1).  \n- **api.AbortController (ie)** – version_added = false → no support → cannot publish (line 2).  \n- **api.Attr.localName (opera)** – version_added = \"≤12.1\" gives only an upper bound, not an exact intro version → cannot publish (line 3).  \n- **api.CSPViolationReportBody (safari)** – version_added = \"preview\" indicates preview‑only support → cannot publish (line 4).  ",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": [
+    {
+      "requests": 2,
+      "inputTokens": 899,
+      "outputTokens": 493
+    }
+  ],
+  "verdict": "accepted on all four rows"
+}
