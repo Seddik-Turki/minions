@@ -198,6 +198,7 @@
     "bench/replay-npm-bundle.py",
     "bench/replay-npm-lifecycle.py",
     "bench/compare-npm-dispatch.py",
+    "bench/compare-npm-archive-members.py",
     "bench/probe-npm-manifest-subpaths.py",
     "bench/survey-tap-fixtures.py",
     "bench/survey-python-requirement-markers.py",
