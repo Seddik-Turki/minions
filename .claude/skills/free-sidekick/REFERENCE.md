@@ -213,4 +213,4 @@ Count lockfile locations, distinct package names and name/version pairs locally 
 
 ## Combining CI line coverage
 
-Match the source revision, file identities and executable lines across shards. Compute the union of covered file/line pairs locally. When a dashboard retains only percentages or counts, ask which overlaps are known before reporting a combined percentage. Use a worker to review disputed interpretations after collecting the line sets or bounds.
+Match the source revision, file identities and executable lines across shards. For separate checkouts, inspect the paths retained after combining. Two absolute paths can leave one source file split into two partial records. Record paths relative to a consistent project root when the source and revision match. Compute the union of covered file/line pairs locally. When a dashboard retains only percentages or counts, ask which overlaps are known before reporting a combined percentage. Use a worker to review disputed interpretations after collecting the line sets or bounds.

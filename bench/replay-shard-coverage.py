@@ -1,6 +1,7 @@
 """Compare shard reports with a combined run using coverage.py 7.6.12."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,43 @@ def replay(directory):
     print("Shard A 6/8, shard B 6/8, combined 8/8, single-run baseline 8/8.")
 
 
+def compare_checkout_paths(directory):
+    from coverage import CoverageData
+
+    roots = [directory / "runner-a", directory / "runner-b"]
+    for root in roots:
+        root.mkdir()
+        for filename in ("fixture.py", "runner.py"):
+            shutil.copyfile(directory / filename, root / filename)
+
+    for relative in (False, True):
+        shards = []
+        for root, mode in zip(roots, ("a", "b")):
+            config = root / ".coveragerc"
+            config.write_text(f"[run]\nrelative_files = {relative}\n", encoding="utf-8")
+            data = root / ".coverage.shard"
+            subprocess.run([sys.executable, "-m", "coverage", "run", "--data-file", data,
+                            "runner.py", mode], cwd=root, check=True)
+            shards.append(data)
+        merged = directory / f"combined-{relative}"
+        subprocess.run([sys.executable, "-m", "coverage", "combine", "--data-file", merged,
+                        *shards], cwd=roots[0], check=True)
+        data = CoverageData(basename=str(merged))
+        data.read()
+        rows = {path: set(data.lines(path)) for path in data.measured_files()
+                if Path(path).name == "fixture.py"}
+        if relative:
+            assert list(rows.values()) == [set(range(1, 9))], rows
+        else:
+            assert len(rows) == 2, rows
+            assert rows[str(roots[0] / "fixture.py")] == {1, 2, 3, 4, 5, 8}
+            assert rows[str(roots[1] / "fixture.py")] == {1, 2, 5, 6, 7, 8}
+        print(f"relative_files={relative}: {len(rows)} fixture path(s), "
+              f"executed line counts {sorted(map(len, rows.values()))}.")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        replay(Path(temp))
+        directory = Path(temp).resolve()
+        replay(directory)
+        compare_checkout_paths(directory)
