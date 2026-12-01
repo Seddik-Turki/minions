@@ -2,7 +2,7 @@
 import argparse
 import csv
 import hashlib
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -15,6 +15,33 @@ def counts(path, digest, keys):
             for columns, counter in zip(keys, totals):
                 counter[tuple(row[column] for column in columns)] += 1
     return totals
+
+
+def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
+    timestamp_ids = defaultdict(list)
+    calendar_ids = defaultdict(list)
+
+    def key(row, columns):
+        return tuple(row[column] for column in columns)
+
+    with weather.open(encoding="utf-8", newline="") as stream:
+        for row_number, row in enumerate(csv.DictReader(stream), start=1):
+            timestamp_ids[key(row, timestamp_columns)].append(row_number)
+            calendar_ids[key(row, calendar_columns)].append(row_number)
+
+    matched = missing = different = 0
+    with flights.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            by_timestamp = timestamp_ids.get(key(row, timestamp_columns), ())
+            by_calendar = calendar_ids.get(key(row, calendar_columns), ())
+            if by_timestamp != by_calendar:
+                different += 1
+            elif by_timestamp:
+                matched += 1
+            else:
+                missing += 1
+    print(f"Matched row IDs: {matched} flights agree, {missing} unmatched under both, "
+          f"{different} differ.")
 
 
 def audit(flights, weather):
@@ -30,6 +57,8 @@ def audit(flights, weather):
         print(f"{'+'.join(columns)}: {matches[0]} unmatched flights, "
               f"{sum(n for m, n in matches.items() if m > 1)} with multiple matches; "
               f"inner join {inner} rows, left join {inner + matches[0]} rows.")
+
+    compare_record_ids(flights, weather, keys[1], keys[2])
 
 
 if __name__ == "__main__":
