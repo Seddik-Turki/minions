@@ -210,3 +210,7 @@ For language shares, collect classifications and byte sizes for the files in sco
 ## Package inventories
 
 Count lockfile locations, distinct package names and name/version pairs locally before delegating an inventory claim for review. Include the scope with the counts. For claims about shipped dependencies, inspect package manifests inside the exact published archive.
+
+## Combining CI line coverage
+
+Match the source revision, file identities and executable lines across shards. Compute the union of covered file/line pairs locally. When a dashboard retains only percentages or counts, ask which overlaps are known before reporting a combined percentage. Use a worker to review disputed interpretations after collecting the line sets or bounds.

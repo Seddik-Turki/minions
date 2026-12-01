@@ -1,0 +1,26 @@
+{
+  "task": "Assess both combined percentages, calculate actual coverage for the first scenario and the tight possible range for the second. Cite the evidence rows and explain briefly.",
+  "input": "Both shards instrumented the same commit, file src/parse.py, executable line set {2,3,6,7,10,11,14,15}. Line coverage only.\nShard A executed {2,3,6,7,10,11}; shard B executed {6,7,10,11,14,15}.\nDashboard claims: A=75%, B=75%, combined=75%. Reviewer says combined=150%.\nSecond scenario: same executable set, reports retain only counts A=6 and B=6; identities of executed lines are unavailable.",
+  "runs": [
+    {
+      "status": "unavailable",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "route": "nemotron",
+      "requests": 1,
+      "inputTokens": 369,
+      "outputTokens": 68,
+      "usageComplete": false,
+      "reason": "timeout"
+    },
+    {
+      "status": "completed",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 824,
+      "outputTokens": 969,
+      "usageComplete": true,
+      "answer": "**First scenario – actual combined coverage**\n\n- Executable lines are `{2,3,6,7,10,11,14,15}` (8 lines)【1†L1】.  \n- Shard A ran `{2,3,6,7,10,11}` and Shard B ran `{6,7,10,11,14,15}`【2†L2】.  \n- The union of the two runs is `{2,3,6,7,10,11,14,15}` – **all 8 lines**.  \n- Coverage = 8 executed ÷ 8 executable = **100 %**.  \n\nThe dashboard’s “combined = 75 %” (row 3) is a mis‑calculation, and the reviewer’s “combined = 150 %” (row 3) is simply the sum of the two 75 % figures – both are incorrect. The true combined coverage is **100 %**.\n\n---\n\n**Second scenario – possible combined coverage range**\n\n- Executable set is the same 8 lines (row 1).  \n- Each shard reports only a count of **6 executed lines** (row 4) but the specific lines are unknown.  \n\nThe tight possible range is obtained from the extreme overlaps:\n\n| Situation | Union size (executed lines) | Coverage |\n|-----------|-----------------------------|----------|\n| **Maximum overlap** – both shards executed exactly the same 6 lines → union = 6 | 6 / 8 = **75 %** |\n| **Minimum overlap** – the two 6‑line sets are as disjoint as possible. With only 8 lines total, the union can be at most 8 → 8 / 8 = **100 %** |\n\nThus, without line‑level details, the combined coverage can only be said to lie in the **75 % – 100 %** interval.\n\n**Summary**\n\n- First scenario: actual combined coverage = **100 %** (all executable lines are covered).  \n- Second scenario: combined coverage is bounded between **75 %** (if the two 6‑line sets completely overlap) and **100 %** (if they are minimally overlapping)."
+    }
+  ]
+}
