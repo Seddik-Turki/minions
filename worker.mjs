@@ -682,7 +682,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-]))))'
-      : literal+':';
+      : file==='<terminal>' ? String.raw`(?:<terminal>|\\u003[cC]terminal\\u003[eE]):` : literal+':';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
       if(!file.startsWith('https://')) {
