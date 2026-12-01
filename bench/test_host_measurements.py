@@ -179,6 +179,18 @@ time.sleep(float(sys.argv[3]))
 
 
 def alive(pid):
+    if sys.platform == "linux":
+        # A subreaper can retain a terminated child until waitpid. Signal 0 still finds its PID.
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_bytes()
+        except ProcessLookupError:
+            return False
+        except FileNotFoundError:
+            if Path("/proc/self/stat").exists():
+                return False
+        else:
+            # The parenthesized process name may itself contain spaces and closing parentheses.
+            return stat.rsplit(b") ", 1)[1].split(maxsplit=1)[0] not in (b"Z", b"X")
     if os.name != "nt":
         try:
             os.kill(pid, 0)
