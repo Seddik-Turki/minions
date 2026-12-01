@@ -2259,6 +2259,8 @@ In CPython 3.12.0, supplying a non-None onerror to shutil.rmtree emits a warning
 
 Gemini 3.5 Flash Lite read a 37-row excerpt. It explained the warning condition, precedence, payload change and uncertainty about invocation counts. It cited excerpt offsets despite the request for printed source coordinates, and one cited range ended at row 47. We rejected the answer under the citation requirement. The worker reported 1,215 input and 508 output tokens. Host-token savings were not measured.
 
+We repeated the same question with the same model and the GitHub Python source link anchored at lines 712–748. The worker used read_file and cited original source coordinates for the warning (725–727), handler selection (722 and 730–735) and payload (716–718 and 744–748). Those locations agree with the source. Its receipt attached only line 722 automatically, so the parent checked the other cited ranges directly. This run used 1,630 input and 398 output tokens. One run per input form cannot establish a general accuracy advantage.
+
 ### Which slow test delayed a parallel CI run?
 
 In one Windows run of `npm test` at Minions commit `67e2a68`, all 266 timed rows passed. Their durations added up to 77.818 seconds and the runner reported 41.674 seconds elapsed. The longest row was the hanging-provider time-budget test at 6.036 seconds. A local sort identified it directly. To estimate how much shortening it would save on the build, collect per-job start and finish times, dependencies, and any changes to scheduling.

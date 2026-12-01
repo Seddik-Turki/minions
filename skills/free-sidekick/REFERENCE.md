@@ -136,6 +136,8 @@ In full tool mode, use list_workspace to find reports in an authorized directory
 
 For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.
 
+For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
+
 For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
 
 For structured report lookups, compare the answer with `jsonEvidence` in the receipt. Each entry names the supplied file and JSON Pointer. Its `scalarJson` contains the serialized value read by the serving worker's tool, including the original spelling of a number. Up to six short scalar reads are included. Check any missing evidence directly.

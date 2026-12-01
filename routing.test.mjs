@@ -471,7 +471,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   let citationAnswer;
   let commonIndent='';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
-    if(String(url)===raw) {
+    if(String(url)===raw || String(url)===raw.replace('guide.md','module.py')) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
     }
@@ -522,6 +522,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
   citationAnswer='Verified 【L3】 and see line\u202f4. Outside see line 1 and 【L5】.';
   const single=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  const pythonFile=file.replace('guide.md','module.py');
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[pythonFile]})).sourceLines,[
+    {file:pythonFile,line:3,text:'class Example'},{file:pythonFile,line:4,text:'use --brief'}
+  ]);
+  await assert.rejects(worker.delegate({...args,publicDocs:[pythonFile.split('#')[0]]}),/line anchor/);
   const ambiguous=await worker.delegate(args);
   assert.equal(ambiguous.sourceLines,undefined);
   citationAnswer='Excerpt line 1 maps to original **line 3** and the qualification is original **line 4**. Outside: original line 5.';
