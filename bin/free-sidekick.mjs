@@ -1031,6 +1031,11 @@ else switch (command) {
       if(!openCodeRoutes.length) fail(options.model?`No OpenCode route matches ${options.model}.`:'No OpenCode routes are configured.');
     }
     if(mode==='openrouter' && !process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
+      if(options.model!==undefined) {
+        const {openRouterDiscoveryReport}=await import('../discovery.mjs');
+        const inventory=await openRouterDiscoveryReport({model:options.model});
+        if(!inventory.models.length) fail(inventory.exclusionReason);
+      }
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';

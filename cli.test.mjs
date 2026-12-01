@@ -1055,6 +1055,14 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
   const isolated={HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
     SIDEKICK_ENV_FILE:path.join(home,'absent.env'),SIDEKICK_OPENCODE_CLI:'0',NODE_OPTIONS:'--import='+pathToFileURL(mock).href};
   for(const name of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[name]) isolated[name]=process.env[name];
+  for(const [id,reason] of [['fixture/retired:free',/absent from the OpenRouter catalog/],['openrouter/auto',/exact OpenRouter/]]) {
+    const rejected=spawnSync(process.execPath,[bin,'connect','openrouter','--model',id,'--workspace',workspace],
+      {env:isolated,cwd:workspace,encoding:'utf8',timeout:5000});
+    assert.equal(rejected.status,1,rejected.error?.message);
+    assert.match(rejected.stderr,reason);
+    assert.doesNotMatch(rejected.stdout,/openrouter\.ai\/auth/);
+    assert.deepEqual(await readdir(workspace),[]);
+  }
   const child=spawn(process.execPath,[bin,'connect','openrouter','--model',model,'--workspace',workspace,'--host','codex'],
     {env:isolated,cwd:workspace,stdio:'pipe',windowsHide:true});
   t.after(()=>{if(child.exitCode===null) child.kill();});
