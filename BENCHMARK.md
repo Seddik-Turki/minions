@@ -2364,6 +2364,13 @@ Run the [offline comparison](bench/compare-npm-dispatch.py) with the [8.19.4 arc
 
 Add `--local-bin` to the [dispatcher replay](bench/compare-npm-dispatch.py) to run the archived CLIs offline. In an empty project on Windows, npm 8.19.4 printed the project's local binary directory and exited 0; npm 11.0.0 reported an unknown command and exited 1. Appending `node_modules/.bin` to npm 11's successful `npm prefix` output reproduced the old path from the project root and from `src/widgets`. From inside a nested package with its own manifest, both selected the nested package. The parent declared no workspaces.
 
-None of the three reported binary directories existed. For migration review, distinguish a script that prints the expected location from one that needs an installed executable there. This probe covers local path calculation on the tested platform. Global mode and executable invocation remain untested.
+None of the three reported binary directories existed. For migration review, distinguish a script that prints the expected location from one that needs an installed executable there. This probe covers local path calculation on the tested platform. The separate global-mode probe below verifies a launcher under an isolated prefix.
 
 Declaring the same child in the parent manifest's `workspaces` list changed the result. From the child's source directory, both commands selected the **parent** project. With `--workspace child` passed explicitly from the project root, both exited 1 with `ENOWORKSPACES` and empty standard output. A migration that consumes the prefix must check its exit status before appending a path. The replay checks both forms of workspace selection.
+
+
+#### Where does a global npm executable actually launch?
+
+With `--global-bin`, the [migration replay](bench/compare-npm-dispatch.py) packs a synthetic executable and installs it offline into a temporary global prefix with npm 11.0.0. On Windows with Node 24.19.0, npm 8.19.4's `bin -g` and npm 11's `prefix -g` printed the same directory. On Ubuntu 24.04 under WSL with Node 22.14.0, the old binary directory was the prefix's `bin` subdirectory. Invoking the installed Windows command shim or Linux launcher by its exact path printed `minions-global-ok` in each run.
+
+For migration review, preserve the target platform and local or global mode. Both old CLI runs warned that the temporary binary directory was outside PATH while still returning the directory and exiting successfully. Launching by exact path checked the installation; finding the command by name in a user's shell requires checking that shell's PATH separately.

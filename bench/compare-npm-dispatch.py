@@ -17,14 +17,19 @@ def unpack(archive, expected, destination):
                 source.extract(member, destination, filter="data")
 
 
+def isolated_env(root):
+    env = {key: value for key, value in os.environ.items() if not key.lower().startswith("npm_config_")}
+    env.update(npm_config_userconfig=str(root / "user.npmrc"), npm_config_globalconfig=str(root / "global.npmrc"),
+               npm_config_cache=str(root / "cache"), npm_config_offline="true", npm_config_update_notifier="false")
+    return env
+
+
 def compare_local_bin(root):
     project = root / "project"
     nested = project / "src" / "widgets"
     nested.mkdir(parents=True)
     (project / "package.json").write_text('{"name":"example","version":"1.0.0"}', encoding="utf8")
-    env = {key: value for key, value in os.environ.items() if not key.lower().startswith("npm_config_")}
-    env.update(npm_config_userconfig=str(root / "user.npmrc"), npm_config_globalconfig=str(root / "global.npmrc"),
-               npm_config_cache=str(root / "cache"), npm_config_offline="true", npm_config_update_notifier="false")
+    env = isolated_env(root)
     child = project / "packages" / "child"
     child_src = child / "src"
     child_src.mkdir(parents=True)
@@ -61,7 +66,35 @@ def compare_local_bin(root):
 
 
 
-def compare(old, new, local_bin=False):
+def compare_global_bin(root):
+    prefix = root / "isolated-prefix"
+    env = isolated_env(root)
+    env["npm_config_prefix"] = str(prefix)
+    fixture = root / "bin-fixture"
+    fixture.mkdir()
+    (fixture / "package.json").write_text(
+        '{"name":"minions-bin-probe","version":"1.0.0","bin":{"minions-bin-probe":"probe.js"}}', encoding="utf8")
+    (fixture / "probe.js").write_bytes(b"#!/usr/bin/env node\nconsole.log('minions-global-ok')\n")
+
+    def npm(release, *args):
+        cli = root / release / "package" / "bin" / "npm-cli.js"
+        return subprocess.check_output(["node", str(cli), *args], cwd=fixture, env=env, text=True, timeout=30).strip()
+
+    npm("new", "pack", "--ignore-scripts", "--silent")
+    npm("new", "install", "-g", "--ignore-scripts", "--no-audit", "--no-fund", str(fixture / "minions-bin-probe-1.0.0.tgz"))
+    old_bin = Path(npm("old", "bin", "-g"))
+    new_prefix = Path(npm("new", "prefix", "-g"))
+    expected_bin = prefix if os.name == "nt" else prefix / "bin"
+    if new_prefix != prefix or old_bin != expected_bin:
+        raise ValueError(f"Unexpected global locations: {old_bin}, {new_prefix}")
+    launcher = old_bin / ("minions-bin-probe.cmd" if os.name == "nt" else "minions-bin-probe")
+    output = subprocess.check_output([str(launcher)], cwd=fixture, env=env, text=True, timeout=30).strip()
+    if output != "minions-global-ok":
+        raise ValueError(f"Unexpected executable output: {output}")
+    print(f"Global launcher: {launcher.relative_to(prefix)}; verified output: {output}")
+
+
+def compare(old, new, local_bin=False, global_bin=False):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         unpack(old, "2667a1b8300f315d223e43c307fbe946eb8b97792af399424ef67ea9cb0a72f6", root / "old")
@@ -90,6 +123,8 @@ console.log(JSON.stringify({explicit: spellings.size, candidates: candidates.siz
         subprocess.run(["node", "-e", script], cwd=root, check=True)
         if local_bin:
             compare_local_bin(root)
+        if global_bin:
+            compare_global_bin(root)
 
 
 if __name__ == "__main__":
@@ -97,5 +132,6 @@ if __name__ == "__main__":
     parser.add_argument("npm8", type=Path)
     parser.add_argument("npm11", type=Path)
     parser.add_argument("--local-bin", action="store_true", help="Also run the local bin migration probe")
+    parser.add_argument("--global-bin", action="store_true", help="Install and invoke a synthetic CLI under a temporary prefix")
     args = parser.parse_args()
-    compare(args.npm8, args.npm11, args.local_bin)
+    compare(args.npm8, args.npm11, args.local_bin, args.global_bin)
