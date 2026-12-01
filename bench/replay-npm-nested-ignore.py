@@ -50,8 +50,11 @@ def replay():
             expected = ["dist/index.cjs", "package.json"]
             if variant == "removed rule":
                 expected.insert(0, "dist/greeting.txt")
-            assert paths == expected and imported == "function"
-            assert outcome == ("MODULE_NOT_FOUND" if variant == "nested ignore" else "hello")
+            if paths != expected or imported != "function":
+                raise ValueError(f"{variant}: unexpected package contents {paths} or export type {imported}")
+            expected_outcome = "MODULE_NOT_FOUND" if variant == "nested ignore" else "hello"
+            if outcome != expected_outcome:
+                raise ValueError(f"{variant}: expected reader result {expected_outcome!r}, got {outcome!r}")
 
 
 if __name__ == "__main__":

@@ -34,7 +34,8 @@ def compare_releases(repo):
         counts = Counter(status[0] for status, _ in rows)
         paths = {path for _, names in rows for path in names}
         print(mode, "counts", dict(sorted(counts.items())), "records", len(rows), "paths", len(paths))
-        assert counts["A"] - counts["D"] == sizes[1] - sizes[0]
+        if counts["A"] - counts["D"] != sizes[1] - sizes[0]:
+            raise ValueError(f"{mode}: added and deleted paths do not explain the tree size change")
         edited = [(status, names) for status, names in rows if status.startswith("R") and status != "R100"]
         if edited:
             print("first edited rename", json.dumps(edited[0]))
@@ -78,9 +79,13 @@ with TemporaryDirectory() as repo:
         print(mode, "statuses", dict(sorted(counts.items())), "records", len(rows),
               "distinct pathnames", len({path for _, paths in rows for path in paths}))
         if mode.startswith("--find"):
-            assert ("R100", ["old\tname.txt", "caf\u00e9\nname.txt"]) in rows
-            print("special record", json.dumps(["R100", "old\tname.txt", "caf\u00e9\nname.txt"]))
-            assert counts == {"R100": 32, "M": 10, "A": 5, "D": 7}
+            special = ("R100", ["old\tname.txt", "caf\u00e9\nname.txt"])
+            if special not in rows:
+                raise ValueError("Rename with embedded tab and newline was lost")
+            print("special record", json.dumps(special))
+            expected = {"R100": 32, "M": 10, "A": 5, "D": 7}
         else:
-            assert counts == {"M": 10, "A": 37, "D": 39}
+            expected = {"M": 10, "A": 37, "D": 39}
+        if counts != expected:
+            raise ValueError(f"{mode}: expected {expected}, got {dict(counts)}")
     print("tracked paths", len(base), "->", len(head))
