@@ -107,6 +107,7 @@ const resourceTemplates=[
   {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
@@ -269,12 +270,26 @@ async function respond(msg){
             const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
             text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);
           }
-          else if(uri.startsWith(benchmarkUri+'/search/')) {
+          else if(uri.startsWith(benchmarkUri+'/search/') || uri.startsWith(benchmarkUri+'/related/')) {
+            const related=uri.startsWith(benchmarkUri+'/related/');
             let query='';
-            try {query=decodeURIComponent(uri.slice((benchmarkUri+'/search/').length));} catch {}
+            try {query=decodeURIComponent(uri.slice((benchmarkUri+(related?'/related/':'/search/')).length));} catch {}
             const terms=query.toLowerCase().match(/[a-z0-9]+/g);
             if(!terms || query.length>512 || query.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}};
-            text=JSON.stringify(sections.filter(s=>terms.every(term=>s.title.toLowerCase().includes(term))).map(({uri,title})=>({uri,title})));
+            if(related) {
+              const words=[...new Set(terms)];
+              const matches=[];
+              for(const section of sections) {
+                const title=section.title.toLowerCase(), body=section.markdown.toLowerCase();
+                if(words.every(word=>body.includes(word))) {
+                  matches.push({uri:section.uri,title:section.title,score:words.filter(word=>title.includes(word)).length});
+                }
+              }
+              matches.sort((a,b)=>b.score-a.score);
+              text=JSON.stringify({total:matches.length,items:matches.slice(0,10).map(({uri,title})=>({uri,title}))});
+            } else {
+              text=JSON.stringify(sections.filter(s=>terms.every(term=>s.title.toLowerCase().includes(term))).map(({uri,title})=>({uri,title})));
+            }
           } else {
             const topic=sections.find(s=>s.uri===uri);
             if(!topic) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};

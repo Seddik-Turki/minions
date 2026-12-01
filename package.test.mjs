@@ -148,6 +148,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';
     assert.ok(flightText.includes(']('+flightReplay+')'));
     assert.match(readBenchmark(flightReplay).result.contents[0].text,/def rank95/);
+    const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
+    const citation=related('Astropy journal DOI');
+    assert.ok(citation.items.some(topic=>topic.title==='Selecting a scientific software citation'));
+    assert.deepEqual(related('journal Astropy DOI DOI'),citation);
+    const broad=related('worker cache tokens');
+    assert.ok(broad.total>10);
+    assert.equal(broad.items.length,10);
+    assert.deepEqual(related('zzzxxyfixture'),{total:0,items:[]});
     const allWorkers=findTopics('worker');
     const pageUri='sidekick://benchmarks/find-page/';
     const page=uri=>JSON.parse(readBenchmark(uri).result.contents[0].text);
