@@ -68,6 +68,7 @@
     "bench/survey-flight-weather-join.py",
     "bench/receipts/flight-weather-join.json",
     "bench/receipts/flight-weather-sql.json",
+    "bench/survey-act-cases.py",
     "bench/receipts/contrast-act-sample.json",
     "bench/receipts/contrast-triage.json",
     "bench/receipts/flight-visibility-sql.json",
