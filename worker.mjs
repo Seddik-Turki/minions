@@ -1205,13 +1205,17 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(!direct && r.headers.get('x-routed-via')!==route.platform+'/'+route.model) throw Error('Gateway route receipt mismatch');
     const body=await r.json(), m=body.choices?.[0]?.message;
     // Some providers prefix the served model ID (e.g. models/...). Anything else is a substitution.
-    if(direct && !servedModelMatches(direct,route,body.model)) throw Error('Provider model receipt mismatch');
-    receipt.requests++;
-    const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
-    const inputTokens=tokenCount(body.usage?.prompt_tokens);
-    const outputTokens=tokenCount(body.usage?.completion_tokens);
-    addWorkerTokens(receipt,inputTokens,outputTokens);
-    onUsage?.(route.platform,route.model,inputTokens,outputTokens);
+    const modelMatches=!direct || servedModelMatches(direct,route,body.model);
+    if(modelMatches) {
+      receipt.requests++;
+      const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
+      const inputTokens=tokenCount(body.usage?.prompt_tokens);
+      const outputTokens=tokenCount(body.usage?.completion_tokens);
+      addWorkerTokens(receipt,inputTokens,outputTokens);
+      onUsage?.(route.platform,route.model,inputTokens,outputTokens);
+    } else {
+      receipt.modelReceiptMismatch=true;
+    }
     if(direct && route.platform==='openrouter') {
       const cost=body.usage?.cost;
       if(Number.isFinite(cost) && cost>=0) {
@@ -1220,11 +1224,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         if(cost>0) {
           receipt.routeId=route.id;
           localBlocks.set(route.id,new Date().toISOString());
-          throw Object.assign(Error(`OpenRouter reported ${cost} credits for ${route.model}. Route blocked until reset.`),
+          throw Object.assign(Error(`OpenRouter reported ${cost} credits on the request for ${route.model}. Route blocked until reset.`),
             {reason:'paid_usage_reported'});
         }
       }
     }
+    if(!modelMatches) throw Error('Provider model receipt mismatch');
     if(!m?.tool_calls?.length){
       if(input.editFiles) throw Error('Worker returned no verified line edit');
       if(!visionOnly && !selfContained && !receipt.tools.length && receipt.failedToolCalls) {
