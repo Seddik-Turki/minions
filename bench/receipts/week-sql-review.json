@@ -1,0 +1,58 @@
+{
+  "task": "For SQLite 3.53 and valid YYYY-MM-DD business dates in 2000-2399, classify each expression as correct or incorrect for producing the original date's ISO year-week YYYY-Www on every date. Return only a JSON object mapping each ID to correct or incorrect.",
+  "expressions": {
+    "A": "strftime('%Y-W%V', d)",
+    "B": "strftime('%G-W%V', d)",
+    "C": "strftime('%G-W%V', d, '-3 days', 'weekday 4')",
+    "D": "strftime('%G-W%V', d, 'weekday 4')",
+    "E": "strftime('%G-W%W', d)",
+    "F": "strftime('%Y', d, '-3 days', 'weekday 4') || strftime('-W%V', d)"
+  },
+  "answer": "```json\n{\n  \"A\": \"incorrect\",\n  \"B\": \"correct\",\n  \"C\": \"incorrect\",\n  \"D\": \"incorrect\",\n  \"E\": \"incorrect\",\n  \"F\": \"incorrect\"\n}\n```",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "requests": 2,
+  "inputTokens": 862,
+  "outputTokens": 1924,
+  "sqliteVersion": "3.53.3",
+  "results": [
+    {
+      "id": "A",
+      "dates": 146097,
+      "mismatches": 687,
+      "first_mismatch": "2000-01-01"
+    },
+    {
+      "id": "B",
+      "dates": 146097,
+      "mismatches": 0,
+      "first_mismatch": null
+    },
+    {
+      "id": "C",
+      "dates": 146097,
+      "mismatches": 0,
+      "first_mismatch": null
+    },
+    {
+      "id": "D",
+      "dates": 146097,
+      "mismatches": 62613,
+      "first_mismatch": "2000-01-01"
+    },
+    {
+      "id": "E",
+      "dates": 146097,
+      "mismatches": 63249,
+      "first_mismatch": "2000-01-01"
+    },
+    {
+      "id": "F",
+      "dates": 146097,
+      "mismatches": 0,
+      "first_mismatch": null
+    }
+  ]
+}
