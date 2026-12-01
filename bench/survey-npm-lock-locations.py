@@ -40,6 +40,7 @@ def audit(path):
           f"{sum(len(v) > 1 for v in versions.values())} names with multiple versions")
     name = max(sorted(versions), key=lambda n: sum(versions[n].values()) - len(versions[n]))
     print(f"{name}: {sum(versions[name].values())} locations; version counts {dict(sorted(versions[name].items()))}")
+    return {(name, version) for name, counts in versions.items() for version in counts}
 
 
 def bundled(tarball):
@@ -56,11 +57,16 @@ def bundled(tarball):
           f"{len({name for name, _ in counts})} names")
     print("archive brace-expansion:", {v: n for (name, v), n in counts.items() if name == "brace-expansion"})
 
+    return set(counts)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lockfile", type=Path)
     parser.add_argument("--tarball", type=Path, help="Also count dependency manifests in the registry archive")
     args = parser.parse_args()
-    audit(args.lockfile)
+    source = audit(args.lockfile)
     if args.tarball:
-        bundled(args.tarball)
+        archive = bundled(args.tarball)
+        print(f"name/version pairs: {len(source & archive)} shared; "
+              f"{len(source - archive)} source-only; {len(archive - source)} archive-only")
