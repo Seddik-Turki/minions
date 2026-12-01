@@ -37,7 +37,9 @@ def audit(path, target):
         below = sum(sum(value <= target for value in shard) for shard in carriers.values())
         pooled = p95(delays)
         carrier_mean = mean(p95(shard) for shard in carriers.values())
-        assert (below >= rank95(len(delays))) == (pooled <= target)
+        if (below >= rank95(len(delays))) != (pooled <= target):
+            raise ValueError(f"Month {month}: threshold count {below}/{len(delays)} "
+                             f"disagrees with pooled p95 {pooled} at target {target}")
         disagreements += (carrier_mean <= target) != (pooled <= target)
         full_rank = rank95(len(delays) + missing[month])
         if below >= full_rank:

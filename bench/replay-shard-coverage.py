@@ -7,6 +7,16 @@ import sys
 import tempfile
 
 
+SHARD_A = {1, 2, 3, 4, 5, 8}
+SHARD_B = {1, 2, 5, 6, 7, 8}
+ALL_LINES = set(range(1, 9))
+
+
+def check_equal(label, observed, expected):
+    if observed != expected:
+        raise ValueError(f"{label}: expected {expected!r}, got {observed!r}")
+
+
 def replay(directory):
     source = directory / "fixture.py"
     source.write_text(
@@ -33,7 +43,7 @@ def replay(directory):
         coverage("json", "--data-file", data, "--include", "fixture.py", "-o", "report.json")
         report = json.loads((directory / "report.json").read_text(encoding="utf-8"))
         file = report["files"]["fixture.py"]
-        assert file["summary"]["num_statements"] == 8
+        check_equal(f"{data} statement count", file["summary"]["num_statements"], 8)
         return set(file["executed_lines"])
 
     observed = {}
@@ -43,9 +53,11 @@ def replay(directory):
         observed[modes] = measured_lines(data)
     coverage("combine", "--data-file", ".coverage", ".coverage.a", ".coverage.b")
     combined = measured_lines(".coverage")
-    assert observed["a"] == {1, 2, 3, 4, 5, 8}
-    assert observed["b"] == {1, 2, 5, 6, 7, 8}
-    assert combined == observed["a"] | observed["b"] == observed["ab"] == set(range(1, 9))
+    check_equal("shard A", observed["a"], SHARD_A)
+    check_equal("shard B", observed["b"], SHARD_B)
+    check_equal("single-run baseline", observed["ab"], ALL_LINES)
+    check_equal("combined versus measured union", combined, observed["a"] | observed["b"])
+    check_equal("combined versus baseline", combined, observed["ab"])
     print("Shard A 6/8, shard B 6/8, combined 8/8, single-run baseline 8/8.")
 
 
@@ -74,12 +86,11 @@ def compare_checkout_paths(directory):
         data.read()
         rows = {path: set(data.lines(path)) for path in data.measured_files()
                 if Path(path).name == "fixture.py"}
-        if relative:
-            assert list(rows.values()) == [set(range(1, 9))], rows
-        else:
-            assert len(rows) == 2, rows
-            assert rows[str(roots[0] / "fixture.py")] == {1, 2, 3, 4, 5, 8}
-            assert rows[str(roots[1] / "fixture.py")] == {1, 2, 5, 6, 7, 8}
+        expected = {"fixture.py": ALL_LINES} if relative else {
+            str(roots[0] / "fixture.py"): SHARD_A,
+            str(roots[1] / "fixture.py"): SHARD_B,
+        }
+        check_equal(f"relative_files={relative} paths and lines", rows, expected)
         print(f"relative_files={relative}: {len(rows)} fixture path(s), "
               f"executed line counts {sorted(map(len, rows.values()))}.")
 
