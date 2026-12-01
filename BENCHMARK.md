@@ -510,6 +510,14 @@ Pair each explicit delegation with the same fixture and repeat in the comparison
 
 In the five qualifying late-evidence pairs against direct inspection, the direct parent used 734,285 host tokens in total and delegation used 658,820 (10.3% fewer). The direct parent read and then searched. For the five qualifying pairs against a single targeted search, search used 337,012 tokens and delegation used 571,098. The excluded repeat can differ between comparisons. In the small fixture the one search-arm loss also included a parent Read. No passing single-Grep run lost to its paired delegation. Some later sessions ran after an edit to the body of the project skill. The receipts show no explicit Skill tool invocation; this study does not isolate that edit.
 
+Elapsed time changed the trade-off for interactive debugging. Across the 16 qualifying comparisons with direct inspection, delegation used fewer host tokens in seven and finished faster in zero. Against the installed parent, it used fewer host tokens in one of 16 and finished faster in zero. The lower CLI price estimate tracked the host-token win in each individual pair. The two baselines reuse delegated runs. These comparisons describe foreground latency on this trace. Background work overlapping an independent parent task needs a separate measurement.
+
+Recompute the per-fixture counts from the published receipt without a provider account:
+
+```sh
+node bench/matched-direct-vs-minions.mjs pairs --receipts bench/receipts/matched-direct-vs-minions-2026-11-29.json
+```
+
 ### Reproduce and receipts
 
 ```sh

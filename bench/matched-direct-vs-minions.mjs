@@ -143,6 +143,35 @@ function summarize(file, size) {
   };
 }
 
+function comparePairs(args) {
+  const file = option(args, '--receipts');
+  if (!file) throw Error('Pass --receipts FILE holding the scored runs');
+  const {runs} = JSON.parse(readFileSync(file, 'utf8'));
+  const byKey = new Map();
+  for (const run of runs) {
+    const key = JSON.stringify([run.size, run.arm, run.repeat]);
+    if (byKey.has(key)) throw Error('Duplicate run: ' + key);
+    byKey.set(key, run);
+  }
+  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster |');
+  console.log('|---|---|---:|---:|---:|---:|');
+  for (const size of new Set(runs.map(run => run.size))) {
+    for (const arm of ['direct', 'neutral']) {
+      const pairs = [];
+      for (const worker of runs.filter(run => run.size === size && run.arm === 'explicit' && run.strict?.passed)) {
+        const baseline = byKey.get(JSON.stringify([size, arm, worker.repeat]));
+        if (baseline?.strict?.passed) pairs.push([worker, baseline]);
+      }
+      function wins(metric) {
+        const measured = pairs.map(pair => pair.map(metric)).filter(pair => pair.every(Number.isFinite));
+        return measured.filter(([worker, baseline]) => worker < baseline).length + '/' + measured.length;
+      }
+      console.log('| ' + [size, arm, pairs.length, wins(r => r.tokens?.total),
+        wins(r => r.cliCostUsd), wins(r => r.durationMs)].join(' | ') + ' |');
+    }
+  }
+}
+
 function report(args) {
   if (!option(args, '--out')) throw Error('Pass --out DIR holding the transcripts');
   const out = path.resolve(option(args, '--out'));
@@ -187,7 +216,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     if (command === 'run') await run(args);
     else if (command === 'report') report(args);
-    else throw Error('Usage: matched-direct-vs-minions.mjs run|report --out DIR');
+    else if (command === 'pairs') comparePairs(args);
+    else throw Error('Usage: run|report --out DIR or pairs --receipts FILE');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
