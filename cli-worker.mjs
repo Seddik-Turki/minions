@@ -38,7 +38,12 @@ function npmGlobalOpenCode(dir) {
 export function findOpenCode() {
   const windows = process.platform === 'win32';
   const configured = process.env.SIDEKICK_OPENCODE_BIN;
-  const candidates = [configured && !shim.test(configured) ? configured : null,
+  let configuredBin = configured;
+  if (configured && shim.test(configured)) {
+    configuredBin = windows && /^opencode\.(cmd|ps1)$/i.test(path.basename(configured)) && existsSync(configured)
+      ? npmGlobalOpenCode(path.dirname(configured)) : null;
+  }
+  const candidates = [configuredBin,
     windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
   const found = candidates.find(file => file && existsSync(file));

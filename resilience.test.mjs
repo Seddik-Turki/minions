@@ -1468,9 +1468,15 @@ test('a Windows npm global install is found through its package executable, neve
   Object.assign(process.env, {PATH: prefix, LOCALAPPDATA: empty, USERPROFILE: empty, HOME: empty});
   delete process.env.SIDEKICK_OPENCODE_BIN;
   assert.equal(findOpenCode(), realpathSync(exe));
-  // A shim named directly is never used.
+  process.env.PATH = empty;
+  for (const shim of ['opencode.cmd', 'opencode.ps1']) {
+    process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, shim);
+    assert.equal(findOpenCode(), realpathSync(exe), 'an explicit shim locates its off-PATH package executable');
+  }
+  await writeFile(path.join(prefix, 'other.cmd'), 'unrelated shim');
+  process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, 'other.cmd');
+  assert.equal(findOpenCode(), null);
   process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, 'opencode.cmd');
-  assert.equal(findOpenCode(), realpathSync(exe), 'the shim setting is skipped');
   await rm(exe);
   assert.equal(findOpenCode(), null, 'shims alone are not an OpenCode CLI');
   // A folder where the executable should be is not accepted either.
