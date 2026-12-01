@@ -164,6 +164,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir, env, encoding:'utf8', timeout:20000, input:requests.map(request => JSON.stringify(request)).join('\n') + '\n',
     });
     const indexed = new Set(benchmarkIndex.map(topic => topic.uri));
+    const guideTopic=benchmarkIndex.find(topic=>topic.title==='Choosing a benchmark');
+    const decisionTable=readBenchmark(guideTopic.uri).result.contents[0].text;
+    const studyLinks=[...decisionTable.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
+    assert.equal(studyLinks.length,6);
+    for(const [,uri] of studyLinks) {
+      assert.ok(indexed.has(uri),uri);
+      assert.equal(readBenchmark(uri).result.contents[0].uri,uri);
+    }
     const pending = new Map(requests.map(request => [request.id, request.params.uri]));
     for (const line of replies.trim().split('\n')) {
       const reply = JSON.parse(line);

@@ -1,5 +1,7 @@
 # Minions benchmarks
 
+## Choosing a benchmark
+
 | What are you deciding? | Evidence to start with |
 |---|---|
 | Would a free worker use fewer host tokens than my next action? | Choose the baseline you would actually use. The [native-child pilot](#build-log-diagnosis--20-november-2026) measures replacing a subagent. The [equal-quality comparisons](#equal-quality-comparisons-by-repeat) compare delegation with reading or searching locally and report elapsed time. |

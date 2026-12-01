@@ -57,8 +57,15 @@ async function benchmarkSections() {
     const children=markdownSections(parent.markdown,4).slice(1);
     return [{...parent,uri}, ...children.map(child=>({...child,uri:uri+'/'+topicId(child.title)}))];
   });
+  // A Markdown fragment identifies a heading in the complete report. MCP serves each topic separately.
+  const fragments=new Map();
+  for(const {title,uri} of topics) {
+    const fragment=title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/ /g,'-');
+    if(!fragments.has(fragment)) fragments.set(fragment,uri);
+  }
   const sections=topics.map(({title,markdown,uri})=>{
     let text=markdown
+      .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
       .replace(/\]\(bench\/([\w.-]+)\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
     const replayLinks=new Set();
