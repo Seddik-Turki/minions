@@ -250,6 +250,10 @@ For release contributor counts, pin the commit range and mailmap, verify history
 
 For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. For retry comparisons, extract the XML tag, exception class, assertion message and first test-class frame. Name the column being compared and count distinct observed values locally. Send excerpts to a worker when the remaining question needs interpretation. When combining reports, preserve each testcase occurrence and its source file. Compare file digests and logical case keys separately. Execution counts need run or shard provenance. The whole build verdict needs build-level evidence. If recovered tests coincide with a failed Maven job, inspect the effective `surefire.failOnFlakeCount`, the runner's cumulative flake count and the final Maven status. A positive threshold triggers at equality. Zero disables this check. For Surefire retry timing, a recovered testcase reports the successful attempt's duration. An exhausted testcase reports the first attempt's duration. Obtain per-attempt timings before estimating time spent retrying.
 
+### TAP report triage
+
+For a TAP report, check the runner exit status and parse the report locally. A line such as `not ok 1001` identifies test point 1001. Inspect its TODO directive and the test plan before counting failures. If the parser flags a structural problem, send the worker the diagnostic and the relevant plan and result lines. If the exit status is missing, report the parser's verdict and leave the job outcome unknown. [Public parser fixtures](sidekick://benchmarks/search/malformed%20report) and [Node runner replay](sidekick://benchmarks/find/replay-tap-todo.py)
+
 ### Python unittest matrix coverage
 
 A successful method can iterate over an empty matrix. For an exact case count, check a loop counter or complete case-level result events. In a flat subtest matrix, collect skips as well as successes, failures and errors. Keep the count unknown if the run reports only method totals. [Subtest coverage replay](sidekick://benchmarks/search/passing%20unittest%20summary)
