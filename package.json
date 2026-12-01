@@ -194,6 +194,7 @@
     "bench/measure-sanitizer-inventory.py",
     "bench/receipts/cpython-sanitizer-artifacts.json",
     "bench/receipts/compact-inventory-host-pair.json",
+    "bench/receipts/raw-inventory-host-pair.json",
     "bench/receipts/ci-gate-host-pair.json",
     "bench/receipts/ci-gate-host-reverse.json",
     "bench/receipts/python-star-exports.json",
