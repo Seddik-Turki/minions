@@ -33,7 +33,7 @@ def worker_measurements(receipt):
         summary["attemptCount"] = len(attempts)
         fields = ("platform", "route", "model", "requests", "httpAttempts", "inputTokens",
                   "outputTokens", "inputTokensReported", "outputTokensReported", "usageComplete")
-        summary["attemptUsage"] = [{key: attempt[key] for key in fields if key in attempt}
+        summary["attemptUsage"] = [{key: attempt[key] for key in fields if isinstance(attempt, dict) and key in attempt}
                                    for attempt in attempts]
     return summary
 
