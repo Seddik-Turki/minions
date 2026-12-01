@@ -220,6 +220,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const text=readBenchmark(topic).result.contents[0].text;
       assert.ok(text.includes('](sidekick://benchmarks/replays/'+script+')'),title);
     }
+    const emailStudy=readBenchmark('sidekick://benchmarks/topics/email-attachment-handoff').result.contents[0].text;
+    const scripts=['mime-attachment-triage.py','survey-cpython-email.py'];
+    assert.deepEqual(emailStudy.trimEnd().split('\n').slice(-2),
+      scripts.map(name=>'- ['+name+'](sidekick://benchmarks/replays/'+name+')'));
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);

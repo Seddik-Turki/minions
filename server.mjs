@@ -73,7 +73,7 @@ async function benchmarkSections() {
       const name=match[1], replay=replayPrefix+name;
       if(replayFiles.has(replay) && !text.includes(']('+replay+')')) replayLinks.add('['+name+']('+replay+')');
     }
-    if(replayLinks.size) text+='\n\n'+[...replayLinks].join(' Ã‚Â· ');
+    if(replayLinks.size) text+='\n\n'+[...replayLinks].map(link=>'- '+link).join('\n');
     const lowerTitle=title.toLowerCase();
     return {title,uri,text,markdown,lowerTitle,lowerMarkdown:markdown.toLowerCase(),
       titleWords:new Set(lowerTitle.match(/[a-z0-9]+/g))};
