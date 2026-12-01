@@ -149,6 +149,19 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
+    for (const [title, filename] of [
+      ['Checking platform availability', 'survey-platform-availability.py'],
+      ['Reviewing repeated issues in release notes', 'survey-release-note-issues.py'],
+    ]) {
+      const docTopic = referenceIndex.find(entry => entry.title === 'Checking documentation claims');
+      const section = docTopic.subsections.find(entry => entry.title === title);
+      const guide = readBenchmark(section.uri).result.contents[0].text;
+      const searchUri = guide.match(/\]\((sidekick:\/\/benchmarks\/search\/[^)]+)\)/)[1];
+      const hits = JSON.parse(readBenchmark(searchUri).result.contents[0].text);
+      const replay = 'sidekick://benchmarks/replays/' + filename;
+      assert.ok(hits.some(hit => readBenchmark(hit.uri).result.contents[0].text.includes('](' + replay + ')')), title);
+      assert.equal(readBenchmark(replay).result.contents[0].text, await readFile(path.join(installed, 'bench', filename), 'utf8'));
+    }
     const nestedSearch = readBenchmark('sidekick://benchmarks/search/one%20local%20search%20enough%20context');
     const [nested] = JSON.parse(nestedSearch.result.contents[0].text);
     assert.equal(nested.title, 'One local search with enough context to answer');
