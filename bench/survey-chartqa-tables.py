@@ -17,6 +17,11 @@ def read(url):
     with urlopen(Request(url, headers={"User-Agent": "minions-chartqa-replay"}), timeout=60) as response:
         return response.read().decode("utf-8-sig")
 
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 scope = parser.add_mutually_exclusive_group()
 scope.add_argument("--all-cells", action="store_true", help="Inspect every human-test CSV.")
@@ -26,7 +31,7 @@ args = parser.parse_args()
 entries = json.loads(read(f"{api}/contents/ChartQA%20Dataset/test?ref={rev}"))
 tree_url = next(entry["git_url"] for entry in entries if entry["name"] == "tables")
 tree = json.loads(read(tree_url))
-assert tree["truncated"] is False
+check(tree["truncated"] is False, "Incomplete upstream chart table tree")
 tables = {entry["path"] for entry in tree["tree"] if entry["type"] == "blob"}
 questions = json.loads(read(f"{raw}/test_human.json"))
 def filename(question):
@@ -39,23 +44,28 @@ print(f"{len(covered)}/{len(questions)} human test questions have a named CSV; "
 receipt = json.loads((Path(__file__).parent / "receipts/chartqa-pilot.json").read_text("utf-8"))
 verified = 0
 for batch, extraction in zip(receipt["batches"], receipt["transcription"], strict=True):
+    check(extraction["questionRows"] == [row["row"] for row in batch["rows"]],
+          "Transcription refers to a different set of questions")
+    answer = extraction["answer"].strip().removeprefix("```json\n").removesuffix("\n```")
+    check(json.loads(answer) == extraction["verifiedFromImage"],
+          "Raw worker transcription differs from the verified image reading")
     files = set()
     for row in batch["rows"]:
         q = questions[row["row"]]
-        assert q["query"] == row["question"] and q["label"] in row["labels"]
+        check(q["query"] == row["question"] and q["label"] in row["labels"], "Question text or expected label differs from upstream")
         files.add(filename(q))
-    assert len(files) == 1
+    check(len(files) == 1, "Question batch must refer to exactly one table")
     name = files.pop()
     rows = list(csv.reader(io.StringIO(read(f"{raw}/tables/{quote(name)}"))))
     header, body = rows[0], rows[1:]
     if name == "8127.csv":
         # Legend identification is from the pilot image, not encoded as a color in CSV.
-        assert header == ["Entity", "Limit its military role", "Play a more active military role"]
+        check(header == ["Entity", "Limit its military role", "Play a more active military role"], "Unexpected series headings for chart 8127")
         values = {year + " " + series: float(value)
                   for year, low, high in body for series, value in [("limit", low), ("active", high)]}
     else:
         values = {key: float(value) for key, value in body}
-    assert values == dict(extraction["verifiedFromImage"]["values"])
+    check(values == dict(extraction["verifiedFromImage"]["values"]), "Transcribed values differ from upstream CSV")
     verified += len(values)
 print(f"All {verified} pilot operands match the upstream tables.")
 
@@ -70,19 +80,19 @@ print(f"Color-word matches: {len(color_rows)} questions, {len({q['imgname'] for 
 
 legend = json.loads((Path(__file__).parent / "receipts/chartqa-legends.json").read_text("utf-8"))
 first, second = legend["legendReads"]
-assert first["answer"] == "More"
+check(first["answer"] == "More", "Unexpected legend answer for chart 1366")
 records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/1366.csv"))))
 values = {r["Entity"]: float(r[first["answer"]]) for r in records}
-assert math.isnan(values["China"])
+check(math.isnan(values["China"]), "Expected a missing value for China")
 cell = legend["missingCell"]
-assert int(cell["answer"]) == cell["visuallyVerified"] == 17
+check(int(cell["answer"]) == cell["visuallyVerified"] == 17, "Restored value differs from the verified chart cell")
 values["China"] = int(cell["answer"])
 key = lambda image, text: next(q["label"] for q in questions if q["imgname"] == image and text in q["query"])
 print("Mean after the visible missing cell is restored:", round(mean(values.values()), 1),
       "dataset label:", key("1366.png", "average"))
 
 series = json.loads(second["answer"].strip().removeprefix("```json\n").removesuffix("\n```"))
-assert series == {"green": "Top 25% of tweeters", "blue": "Bottom 75% of tweeters"}
+check(series == {"green": "Top 25% of tweeters", "blue": "Bottom 75% of tweeters"}, "Legend colors do not match the verified series")
 records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/1392.csv"))))
 low = {color: min(float(r[col]) for r in records) for color, col in series.items()}
 print("Ratio of the two series minima:", low["green"] / low["blue"],
@@ -121,5 +131,5 @@ if args.sample_cells or args.all_cells:
     absent = legend["absentPoint"]
     records = list(csv.DictReader(io.StringIO(read(f"{raw}/tables/{absent['chart']}.csv"))))
     record = next(row for row in records if row["Entity"] == absent["row"])
-    assert math.isnan(float(record[absent["column"]]))
-    assert json.loads(absent["answer"]) is None
+    check(math.isnan(float(record[absent["column"]])), "Expected the selected table cell to be missing")
+    check(json.loads(absent["answer"]) is None, "Expected a null answer for the absent chart point")
