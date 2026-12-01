@@ -2578,6 +2578,12 @@ Run the fixture command with `--evidence` to emit one compact JSON row per fixtu
 
 The three pinned inputs totaled 93,325 bytes. The three evidence rows totaled 506 UTF-8 bytes with LF terminators, including fixture names, source byte counts, trace and span IDs. Both entry points returned the same span measurements. Parent 0000000000000012 in testTrace.json lasted 10 ms. Its two children summed to 17 ms, covered 9 ms and left 1 ms uncovered. This byte comparison applies to the specific overlap question. No parent-model token or cost measurement was made.
 
+### What can a partial trace establish?
+
+The replay also checks 2,500 synthetic spans across 1,000 trace IDs. All traces reuse the same parent and child span IDs. Each supplies two overlapping child intervals, while only 500 supply the parent window. The selector verifies 500 observed parents, each with 80 ns covered. It separately reports 500 missing parents referenced by 1,000 children. Reusing a span ID across traces never supplies a missing parent window. Uppercase and lowercase encodings of the same hexadecimal ID match within one trace.
+
+When missing parents are present, local-file output adds missingParents and childrenWithoutObservedParent. These counts identify references whose target was absent from the input. Even an export in which every parent reference resolves can omit entire children, so overlap measurements describe only the supplied spans.
+
 ## Reviewing behavior after a clean merge
 
 A study mined 117,218 merge scenarios from 208 Java projects and used merging, compilation and testing to distinguish textual conflicts from build and test conflicts. The Minions replay below is a synthetic control inspired by that distinction. [A Characterization Study of Merge Conflicts in Java Projects](https://people.cs.vt.edu/nm8247/publications/Bowen-TOSEM-2022.pdf)

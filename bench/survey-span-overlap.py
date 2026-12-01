@@ -29,14 +29,16 @@ def analyze(data):
     for resource in data["resourceSpans"]:
         for scope in resource["scopeSpans"]:
             for span in scope["spans"]:
-                key = span["traceId"], span["spanId"]
+                key = span["traceId"].lower(), span["spanId"].lower()
                 if key in times:
                     raise ValueError(f"Duplicate span identity: {key}")
                 window = int(span["startTimeUnixNano"]), int(span["endTimeUnixNano"])
                 if window[1] < window[0]:
                     raise ValueError(f"Negative span duration: {key}")
                 times[key] = window
-                children[key[0], span.get("parentSpanId")].append(window)
+                parent_id = span.get("parentSpanId")
+                if parent_id and parent_id != "0000000000000000":
+                    children[key[0], parent_id.lower()].append(window)
     parents = 0
     overlaps = []
     for key, window in times.items():
@@ -49,11 +51,35 @@ def analyze(data):
                                  "durationNs": duration, "sumClippedChildNs": total,
                                  "coveredNs": covered, "uncoveredNs": duration - covered})
             assert 0 <= covered <= window[1] - window[0]
-    return {"spans": len(times), "observedParents": parents, "overlaps": overlaps}
+    result = {"spans": len(times), "observedParents": parents, "overlaps": overlaps}
+    absent = children.keys() - times.keys()
+    if absent:
+        result["missingParents"] = len(absent)
+        result["childrenWithoutObservedParent"] = sum(len(children[key]) for key in absent)
+    return result
+
+
+def check_partial_traces():
+    spans = []
+    for i in range(1000):
+        trace = f"{i+10:032x}"
+        parent = "00000000000000ab"
+        if i % 2 == 0:
+            spans.append({"traceId": trace.upper(), "spanId": parent.upper(), "parentSpanId": "",
+                          "startTimeUnixNano": "0", "endTimeUnixNano": "100"})
+        for child, start, end in [(1, 0, 60), (2, 30, 80)]:
+            spans.append({"traceId": trace, "spanId": f"{child:016x}", "parentSpanId": parent,
+                          "startTimeUnixNano": str(start), "endTimeUnixNano": str(end)})
+    report = analyze({"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]})
+    assert report["spans"] == 2500 and report["observedParents"] == 500
+    assert report["missingParents"] == 500 and report["childrenWithoutObservedParent"] == 1000
+    assert len(report["overlaps"]) == 500
+    assert all(row["childCount"] == 2 and row["coveredNs"] == 80 for row in report["overlaps"])
 
 
 def replay(checkout, evidence):
     assert coverage((0, 100), [(-5, 60), (30, 80), (90, 120)]) == (120, 90)
+    check_partial_traces()
     for file in ["testTrace.json", "TraceFlamegraph/pyroscopeTrace.json",
                  "TraceTimelineViewer/genaiTestTrace.json"]:
         raw = subprocess.check_output(["git", "-C", checkout, "show", REV + ":" + BASE + file])
