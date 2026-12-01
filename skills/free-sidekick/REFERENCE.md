@@ -14,6 +14,8 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 
 Read a short gate definition locally to count prerequisites and identify allowed failures. In a one-pair Claude Code trial on a 32-line gate, the delegated parent read the file again and used more host tokens. To investigate a delay, obtain the job timestamps for that run and attempt. If many logs remain, ask a worker to trace one dependency chain with exact job names, outcomes and times. Verify the finish order locally.
 
+For a missing CI artifact, filter the attempt's jobs by caller name and retain the upload step outcome. Compare against the complete artifact inventory for the run. Verify pagination, run ID and attempt before drawing conclusions from an absent name. When these few records answer the question, read them locally. A successful upload step with an empty-match policy of `ignore` still needs log evidence to explain the absence.
+
 ## Schema migration reviews
 
 If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.
