@@ -1615,6 +1615,14 @@ The local registry lookup settled all four cases. Three free-route attempts prod
 
 Download the registry and run `python bench/survey-language-subtags.py PATH_TO_REGISTRY`. The [replay](bench/survey-language-subtags.py) prints the snapshot date, digest, counts and fields for the four examples. The measured SHA-256 was `8e63b8727190f7cf5749eab38213958292d08d81da84efadf252ad2186aad113`.
 
+### Does runtime canonicalization implement the migration policy?
+
+Of the 132 deprecated registry records without an explicit preferred value, 125 were language or region subtags. The [runtime replay](bench/survey-language-subtags.py) tested each language alone and each region with the undetermined-language prefix `und`. Node 24.19.0 (ICU 78.3, CLDR 48.0) rewrote 54 of those 125 inputs. Each rewrite would need review under an explicit-IANA-replacement policy.
+
+The language context also affected the replacement for region `SU`. Node produced `und-RU` from `und-SU`, `hy-AM` from `hy-SU`, `uk-UA` from `uk-SU`, and `az-AZ` from `az-SU`. Preserve the original language and region when handing an ambiguous migration to a reviewer. A runtime alias alone cannot establish the user's intended region.
+
+Run the registry replay with `--compare-runtime` to print the runtime versions, individual rewrites, and four contextual probes. It uses the installed Node executable and makes no provider request.
+
 ### Review plural-form coverage in quantity messages
 
 On Node 24.19.0 (ICU 78.3, CLDR 48.0), two- and three-letter base language tags resolved to 217 distinct supported locales using lookup matching. For cardinal rules, adding nonintegral tenths through 200.9 reached categories absent from the integer 0–200 baseline in nine locales. Adding one million reached a new category in nine other locales. The lists were disjoint on this runtime. These finite probes measure category coverage for the specified values and options. They cannot establish translation completeness. [CLDR plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
