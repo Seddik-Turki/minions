@@ -18,6 +18,12 @@ Direct reads also varied by task. On the timer bug, a direct read preserved the 
 
 To see how a similar task was measured, ask your agent to read `sidekick://benchmarks/find/retry.cjs` and open the **Structured code edit** result. This searches the installed benchmark text locally. The [timer experiment](BENCHMARK.md#structured-code-edit) shows the proposed change and how the parent checked its effect on both the scheduler and the helper.
 
+You can also ask in plain language:
+
+> Search Minions’ installed benchmarks for a JSON Schema format-checker discrepancy. What did the local replay establish, what did the worker get wrong, and were host-token savings measured?
+
+For this question, the host can read `sidekick://benchmarks/related/format%20checker%20registry` and open the study on explicitly supplying a format checker. This lookup uses the packaged research and makes no provider request. Substitute terms from your own task, such as `push options receiver` or `subtest coverage`. [Schema study and replay](BENCHMARK.md#does-explicitly-supplying-a-format-checker-enforce-every-format)
+
 The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
 This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
