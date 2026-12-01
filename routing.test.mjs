@@ -87,9 +87,10 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   let requests=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(url.endsWith('/models')) return Response.json({data:[{id:model,pricing,supported_parameters:['tools']}]});
-    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:selectable?[{provider_name:'fixture',pricing,supported_parameters:['tools']}]:[]}});
+    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:selectable?[320,700].map(limit=>({provider_name:'fixture',pricing,supported_parameters:['tools'],max_completion_tokens:limit})):[]}});
     const body=JSON.parse(opts.body);
     assert.equal(body.model,model);
+    assert.equal(body.max_tokens,320);
     requests++;
     const message=body.messages.length===2?{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'verified sample'};
     return Response.json({model,choices:[{message}],usage:{prompt_tokens:12,completion_tokens:2}});

@@ -1104,12 +1104,13 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       if(!round && filenames.length===1 && !large && !hasJson) prompt.push('First call the read_file function with '+JSON.stringify({file:filenames[0]})+' to get the data.');
       messages[1]={role:'user',content:prompt.join('\n')};
     }
+    const maxTokens=Math.min(finalRound?2500:1000,route.maxCompletionTokens??Infinity);
     receipt.httpAttempts=round+1;
     const r=await fetch(direct ? directUrl(direct) : new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:finalRound?2500:1000,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...pricing,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:maxTokens,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -1306,22 +1307,26 @@ const curatedOpenRouter=candidate=>routes.find(route=>route.id===candidate.route
 // Live input modalities from the official catalog can only take vision away: a published list without
 // image removes it. Missing or empty metadata says nothing, so the curated capabilities stand.
 const liveListsModalities=inputModalities=>Array.isArray(inputModalities) && inputModalities.length>0;
-function constrainVision(route,inputModalities) {
-  if(!liveListsModalities(inputModalities) || inputModalities.includes('image') || !route.capabilities?.includes('vision')) return route;
-  return {...route,capabilities:route.capabilities.filter(capability=>capability!=='vision')};
+function applyOpenRouterLimits(route,candidate) {
+  if(!candidate) return route;
+  const {inputModalities,endpointLimits}=candidate;
+  const limits=endpointLimits.map(endpoint=>endpoint.maxCompletionTokens).filter(Number.isSafeInteger);
+  const omitVision=liveListsModalities(inputModalities) && !inputModalities.includes('image') && route.capabilities?.includes('vision');
+  return {...route,...(limits.length?{maxCompletionTokens:Math.min(...limits)}:{}),
+    ...(omitVision?{capabilities:route.capabilities.filter(capability=>capability!=='vision')}:{})};
 }
 function openRouterRoute(candidate) {
   const known=curatedOpenRouter(candidate);
   // A model outside the curated list gets vision only when the catalog explicitly lists image input.
-  const capabilities=known?constrainVision(known,candidate.inputModalities).capabilities
+  const capabilities=known?known.capabilities
     :['text','tools',...(liveListsModalities(candidate.inputModalities) && candidate.inputModalities.includes('image')?['vision']:[])];
-  return {...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
-    platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,capabilities};
+  return applyOpenRouterLimits({...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
+    platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,capabilities},candidate);
 }
 
 // Concurrent delegations share one bounded metadata lookup. A catalog outage
 // leaves the configured routes available and can be retried after a minute.
-// Returns discovery-only routes, plus the live input modalities observed for each exact model ID.
+// Returns discovery-only routes, plus live endpoint limits and input modalities for each observed model.
 let inventoryRequest, refreshAfter=0;
 function automaticOpenRouterRoutes() {
   if (!inventoryRequest || Date.now()>=refreshAfter) {
@@ -1329,7 +1334,7 @@ function automaticOpenRouterRoutes() {
     inventoryRequest=discoverOpenRouter(undefined,AbortSignal.timeout(5000)).then(report=>{
       if(report.lookupErrors.length) refreshAfter=Date.now()+60000;
       return {discovered:report.models.filter(model=>!curatedOpenRouter(model)).map(openRouterRoute),
-        observed:new Map(report.models.map(model=>[model.model,model.inputModalities]))};
+        observed:new Map(report.models.map(model=>[model.model,model]))};
     }).catch(()=>{refreshAfter=Date.now()+60000;return {discovered:[],observed:new Map()};});
   }
   return inventoryRequest;
@@ -1402,14 +1407,14 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // A named pin reuses current discovery evidence without starting a catalog lookup.
     if(pinned.platform==='openrouter' && !confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && inventoryRequest && Date.now()<refreshAfter) {
       const {observed}=await inventoryRequest;
-      pinned=constrainVision(pinned,observed.get(pinned.model));
+      pinned=applyOpenRouterLimits(pinned,observed.get(pinned.model));
     }
     routeList=[pinned];
   } else if (!confidential && process.env.SIDEKICK_OPENROUTER_DISCOVERY==='1' && process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
     // A static route for the same exact model cannot keep vision the live catalog no longer lists.
     // Static routes without observed metadata (not listed, or an outage) are unchanged.
     const {discovered,observed}=await automaticOpenRouterRoutes();
-    routeList=[...routes.map(route=>route.platform==='openrouter' && observed.has(route.model)?constrainVision(route,observed.get(route.model)):route),...discovered];
+    routeList=[...routes.map(route=>route.platform==='openrouter' && observed.has(route.model)?applyOpenRouterLimits(route,observed.get(route.model)):route),...discovered];
     signal?.throwIfAborted();
   }
   const configured=await catalog(routeList);
