@@ -2447,3 +2447,19 @@ The split contains 1,451 questions over 416 papers. The [local replay](bench/sur
 One synthetic worker check asked which recordings were used to calibrate a study and why held-out speakers were excluded. The OpenCode Nemotron free route read the excerpt and cited lines 1 and 4 correctly, using 6,974 input and 109 output tokens across two requests in 12.0 seconds. OpenCode reported $0. The corpus numbers measure local retrieval only. Worker accuracy across Qasper, host token savings and performance against a stronger retrieval baseline remain unmeasured.
 
 To reproduce, download the [official test archive](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz) and run `python bench/survey-qasper.py PATH_TO_TGZ`. The archive used here had SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
+
+### Reranking a local search shortlist
+
+A worker can only cite evidence it receives. Across the 191 multi-paragraph questions above, a perfect reranker returning up to three paragraphs could succeed on at most **30** questions with the first eight search results, **71** with sixteen, and **116** with thirty-two. Each ceiling counts questions for which the shortlist contains a complete eligible reference of at most three paragraphs. Those figures describe what was available to select.
+
+We ran the first eligible question in archive order from each of three distinct papers whose eight shortlisted paragraphs fit in 12,000 UTF-8 bytes after whitespace normalization. Paper order determined the displayed line numbers. The worker saw the question and eight passages, with the annotations withheld. Each row used the OpenCode Nemotron free route.
+
+| Paper | Local top three (passage IDs) | Worker selections | Worker input / output tokens |
+| --- | --- | --- | ---: |
+| 1911.10742 | 7, 8, 5 | 2, 5, 7 | 8,362 / 50 |
+| 1604.02038 | 3, 1, 4 | 3, 5, 6 | 8,249 / 52 |
+| 1911.04474 | 4, 7, 8 | 5, 6, 8 | 8,075 / 50 |
+
+Both methods scored **0/3** for complete reference coverage. All nine worker citations pointed to supplied passages, but none of the three shortlists contained a complete eligible reference. All three calls completed, with $0 reported by OpenCode. These results identify a retrieval bottleneck. They cannot establish worker ranking quality when the necessary evidence is available. For a paper review, let the worker inspect additional sections when a shortlist leaves part of the question unsupported.
+
+Run the same replay with `--pilot` to print the questions, eight passages, local rankings and gold reference sets available in each shortlist. Empty reference lists mean the shortlist omitted part of every eligible annotation.

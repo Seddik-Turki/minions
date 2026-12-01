@@ -11,9 +11,17 @@ def words(text):
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def measure(papers):
+def rank_paragraphs(question, vocabulary, frequency):
+    query = words(question["question"])
+    scores = [sum(math.log((len(vocabulary) + 1) / (frequency[w] + 1)) for w in sorted(query & terms))
+              for terms in vocabulary]
+    return sorted(range(len(scores)), key=lambda i: -scores[i])
+
+
+def measure(papers, pilot=False):
     counts = Counter(papers=len(papers))
-    for paper in papers.values():
+    cases = []
+    for paper_id, paper in papers.items():
         paragraphs = [p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()]
         vocabulary = [words(p) for p in paragraphs]
         frequency = Counter(word for terms in vocabulary for word in terms)
@@ -29,24 +37,41 @@ def measure(papers):
             if not references:
                 continue
             counts["eligible"] += 1
-            query = words(question["question"])
-            scores = [sum(math.log((len(paragraphs) + 1) / (frequency[w] + 1)) for w in sorted(query & terms))
-                      for terms in vocabulary]
-            top = sorted(range(len(scores)), key=lambda i: -scores[i])[:3]
+            ranked = rank_paragraphs(question, vocabulary, frequency)
+            top = ranked[:3]
             retrieved = {paragraphs[i] for i in top}
             if any(ref <= retrieved for ref in references):
                 counts["complete_top_three"] += 1
             if all(len(ref) > 1 for ref in references):
                 counts["requires_multiple"] += 1
+                for limit in (8, 16, 32):
+                    candidates = {paragraphs[i] for i in ranked[:limit]}
+                    if any(len(ref) <= 3 and ref <= candidates for ref in references):
+                        counts[f"multiple_top_three_possible_from_{limit}"] += 1
                 if any(ref <= retrieved for ref in references):
                     counts["multiple_complete_top_three"] += 1
+                if pilot and len(cases) < 3 and all(c["paper"] != paper_id for c in cases):
+                    shortlist = sorted(ranked[:8])
+                    passages = [paragraphs[i] for i in shortlist]
+                    capture = "\n".join(" ".join(p.split()) for p in passages)
+                    if len(capture.encode("utf-8")) <= 12000:
+                        cases.append({
+                            "paper": paper_id, "questionId": question["question_id"],
+                            "question": question["question"], "capture": capture,
+                            "local": [shortlist.index(i) + 1 for i in top],
+                            "references": [sorted(passages.index(p) + 1 for p in ref)
+                                           for ref in references if ref <= set(passages)],
+                        })
+    if pilot:
+        return cases
     return dict(counts)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", help="Path to qasper-test-and-evaluator-v0.3.tgz")
+    parser.add_argument("--pilot", action="store_true", help="Emit three matched reranking cases and scoring keys")
     args = parser.parse_args()
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
-            print(json.dumps(measure(json.load(source)), indent=2))
+            print(json.dumps(measure(json.load(source), args.pilot), indent=2))
