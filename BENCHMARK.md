@@ -2036,6 +2036,12 @@ Could the parent skip building the archive and query `git check-attr export-igno
 
 For a release checklist, enumerate the archive entries once and compare the required paths locally. Run `python bench/survey-git-archive.py CHECKOUT COMMIT` on a clean clone to reproduce the counts. The survey compares tracked blobs with a default Git ZIP for the same revision, using UTF-8 repository paths. A release built by a different packaging command needs its own artifact check. These two public PHP projects establish the shortcut’s failure on real trees. The comparison used zero model calls. [Survey](bench/survey-git-archive.py) · [Pinned revisions and per-directory counts](bench/receipts/public-git-archives.json)
 
+#### Does the source ZIP include the submodule contents?
+
+The default Git ZIP of Git v2.48.0 contained all 4,574 tracked blobs from the parent repository. It also contained a directory entry for `sha1collisiondetection/` with **zero files beneath it**. The parent tree records that dependency as a gitlink (mode 160000) pinned to `855827c583bc30645ba427885caa40c5b81764d2`. A release checklist that compares only parent blob counts would report complete coverage while missing this distinction. [Pinned Git tree](https://github.com/git/git/tree/fbe8d3079d4a96aeb4e4529cc93cc0043b759a05)
+
+To check a default Git ZIP, run `python bench/survey-git-archive.py CHECKOUT fbe8d3079d4a96aeb4e4529cc93cc0043b759a05`. Each gitlink row reports its path, pinned commit, presence of an explicit directory entry and number of archived files below that path. For a separately assembled distribution, inspect that artifact directly. This inventory needs no worker call. [Replay source](bench/survey-git-archive.py)
+
 #### Which rule caused a release file to ship or disappear?
 
 We selected four tracked paths from the same pinned repositories and asked for the source line whose removal would reverse each path’s archive membership. The worker received the two numbered root attribute files and the candidate paths. For ground truth, we removed each noncomment rule individually in a scratch clone and built a new ZIP after every change.

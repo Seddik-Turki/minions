@@ -17,9 +17,13 @@ def survey(repo, revision):
     commit = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     entries = git("ls-tree", "-r", "-z", commit).split(b"\0")
     blobs = []
+    gitlinks = []
     for entry in filter(None, entries):
         metadata, name = entry.split(b"\t", 1)
-        if metadata.split()[1] == b"blob":
+        mode, kind, oid = metadata.split()
+        if mode == b"160000":
+            gitlinks.append((name.decode("utf8"), oid.decode("ascii")))
+        elif kind == b"blob":
             blobs.append(name)
     attributes = git("check-attr", "--source=" + commit, "-z", "--stdin", "export-ignore",
                      data=b"".join(path + b"\0" for path in blobs)).split(b"\0")
@@ -30,10 +34,14 @@ def survey(repo, revision):
         output = Path(temp) / "archive.zip"
         git("archive", "--format=zip", "-o", str(output), commit)
         with ZipFile(output) as archive:
+            directories = {entry.filename for entry in archive.infolist() if entry.is_dir()}
             shipped = {entry.filename for entry in archive.infolist() if not entry.is_dir()}
     omitted = tracked - shipped
     missed = omitted - directly_excluded
     return {"commit": commit, "trackedBlobs": len(tracked), "shippedTrackedBlobs": len(shipped & tracked),
+            "gitlinks": [{"path": path, "pinnedCommit": oid, "directoryEntry": path + "/" in directories,
+                          "archivedFiles": sum(name.startswith(path + "/") for name in shipped)}
+                         for path, oid in gitlinks],
             "omitted": len(omitted), "fileAttributeSet": len(directly_excluded),
             "omittedWithoutFileAttributeSet": len(missed),
             "shippedWithFileAttributeSet": len(shipped & directly_excluded),
