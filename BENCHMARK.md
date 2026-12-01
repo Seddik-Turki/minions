@@ -811,6 +811,19 @@ With reads enabled, the equally correct second pair used 6,089 host tokens direc
 
 For this short task the evidence already fits in the prompt. Direct review scored all four answers exactly and used fewer host tokens in every pair. This experiment does not measure billing or the cost of obtaining evidence from a large unseen log. Reproduce with `python bench/compare-ci-stages-host.py OUTPUT.json`, adding `--allow-read` for the second condition. [Host answers, calls, usage and worker outcomes](bench/receipts/ci-stages-host.json)
 
+#### Reading CI evidence from a searchable 3,010-line file
+
+The parent received the question, filename and heading to search for. Two five-line records in a 130,163-byte file were separated by synthetic telemetry. Both arms had Read and Grep. The direct parent could choose how to inspect the file. Delegated parents were instructed to send both jobs together and verify. We repeated the four-run order above with a pinned Groq route, then with automatic free routing.
+
+| Worker routing in block | Direct exact, host tokens in run order | Delegated exact, host tokens in run order |
+|---|---|---|
+| Groq only | 2/2 · 44,568 and 100,386 | 0/2 · 105,119 and 172,099 |
+| Automatic | 2/2 · 132,036 and 31,239 | 1/2 · 70,705 and 176,218 |
+
+In the one pair where both answers passed, NVIDIA served Laguna XS 2.1. Delegation used 46% fewer host tokens (70,705 versus 132,036), plus 11,199 worker input and 327 output tokens. It took 13.21 s versus 8.35 s. Both parents called Read and Grep, so this pair does not measure a win over an optimal single search. In the second automatic delegation six route attempts ended without a worker answer. That workflow took 85.37 s. Both Groq-pinned delegations also returned unavailable. All four direct runs passed, and failed attempts had incomplete worker usage.
+
+These eight sessions show how much the parent’s reading pattern and worker availability can change the result on the same file. The one equal-quality win is insufficient to predict average savings. Run the previous host command with `--file-only`, adding `--route auto` for the second block. [All eight answers, tool calls, timings and usage](bench/receipts/ci-stages-file-host.json)
+
 ### Batching the same two trace lookups
 
 Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.

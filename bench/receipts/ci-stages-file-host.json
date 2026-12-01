@@ -1,0 +1,376 @@
+{
+  "fixture": "parallel-sequential-ci.json",
+  "conditions": [
+    {
+      "modelRequested": "claude-sonnet-5-5",
+      "task": "For each release job, identify the stage in the failed outer run, or none if all outer runs passed. Return only a JSON array of [release job, stage name] pairs. Copy the job and stage names exactly.",
+      "parentReadEnabled": true,
+      "fileOnly": true,
+      "runs": [
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 10,
+            "cache_read_input_tokens": 33708,
+            "cache_creation_input_tokens": 10081,
+            "output_tokens": 769
+          },
+          "durationMs": 6953,
+          "calls": [
+            "Grep",
+            "Read",
+            "Grep",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "The delegation to groq was rate-limited (HTTP 429), so I checked `evidence.txt` myself. The only non-telemetry lines are lines 1501\u20131505 and 3006\u20133010.\n\n- **billing:** attempt 1's outer runner passed. Attempt 2's outer runner failed, and its stage was `export-csv`.\n- **catalog:** both outer runs passed, so the answer is none.\n\n[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 8,
+            "cache_read_input_tokens": 76145,
+            "cache_creation_input_tokens": 28061,
+            "output_tokens": 905
+          },
+          "durationMs": 14070,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [
+            {
+              "status": "unavailable",
+              "served": null,
+              "servedAttemptUsage": null,
+              "attemptCount": 2,
+              "attemptUsage": [
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 7,
+                  "httpAttempts": 8,
+                  "inputTokens": 7192,
+                  "outputTokens": 366,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                },
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 1,
+                  "httpAttempts": 2,
+                  "inputTokens": 492,
+                  "outputTokens": 191,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                }
+              ]
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": false
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "The delegation to groq failed with HTTP 429 (rate-limited), so I read `evidence.txt` directly instead. The file is mostly telemetry noise. The only job records are at lines 1501\u20131505 and 3006\u20133010.\n\n- **billing:** the outer runner failed on attempt 2 (line 1505), and the stage on that attempt was `export-csv` (line 1504).\n- **catalog:** the outer runner passed on both attempts (lines 3008 and 3010), so the answer is none.\n\n[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 12,
+            "cache_read_input_tokens": 141971,
+            "cache_creation_input_tokens": 28853,
+            "output_tokens": 1263
+          },
+          "durationMs": 21329,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read",
+            "Grep",
+            "Grep",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [
+            {
+              "status": "unavailable",
+              "served": null,
+              "servedAttemptUsage": null,
+              "attemptCount": 2,
+              "attemptUsage": [
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 2,
+                  "httpAttempts": 3,
+                  "inputTokens": 1755,
+                  "outputTokens": 488,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                },
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 2,
+                  "httpAttempts": 3,
+                  "inputTokens": 1439,
+                  "outputTokens": 172,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                }
+              ]
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": false
+        },
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 8,
+            "cache_read_input_tokens": 73229,
+            "cache_creation_input_tokens": 26622,
+            "output_tokens": 527
+          },
+          "durationMs": 5830,
+          "calls": [
+            "Read",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": true
+        }
+      ],
+      "route": "groq"
+    },
+    {
+      "modelRequested": "claude-sonnet-5-5",
+      "task": "For each release job, identify the stage in the failed outer run, or none if all outer runs passed. Return only a JSON array of [release job, stage name] pairs. Copy the job and stage names exactly.",
+      "parentReadEnabled": true,
+      "fileOnly": true,
+      "route": "auto",
+      "runs": [
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 10,
+            "cache_read_input_tokens": 104448,
+            "cache_creation_input_tokens": 26887,
+            "output_tokens": 691
+          },
+          "durationMs": 8347,
+          "calls": [
+            "Read",
+            "Grep",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 6,
+            "cache_read_input_tokens": 43134,
+            "cache_creation_input_tokens": 27061,
+            "output_tokens": 504
+          },
+          "durationMs": 13211,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read",
+            "Grep"
+          ],
+          "workers": [
+            {
+              "status": "completed",
+              "served": {
+                "provider": "nvidia",
+                "model": "poolside/laguna-xs-2.1"
+              },
+              "servedAttemptUsage": {
+                "inputTokens": 11199,
+                "outputTokens": 327,
+                "complete": true
+              },
+              "attemptCount": 1
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": true
+        },
+        {
+          "arm": "delegated",
+          "completed": true,
+          "answer": "The delegation to free-sidekick failed because all its routes were exhausted. I read the evidence directly instead. Every line outside the telemetry filler is a release-job record, so the pairs below come from lines 1501\u20131505 and 3006\u20133010 of evidence.txt.\n\n- **billing:** attempt 2's outer runner failed (line 1505), right after the `export-csv` failure (line 1504). The attempt 1 `invoice-parse` failure was an expected fixture failure, and its outer runner passed.\n- **catalog:** both outer runs passed (lines 3008 and 3010). The `ERROR` marker on line 3009 was expected.\n\n```json\n[[\"billing\", \"export-csv\"], [\"catalog\", \"none\"]]\n```",
+          "usage": {
+            "input_tokens": 12,
+            "cache_read_input_tokens": 145507,
+            "cache_creation_input_tokens": 29485,
+            "output_tokens": 1214
+          },
+          "durationMs": 85374,
+          "calls": [
+            "mcp__free-sidekick__delegate",
+            "Read",
+            "Grep",
+            "Grep",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [
+            {
+              "status": "unavailable",
+              "served": null,
+              "servedAttemptUsage": null,
+              "attemptCount": 6,
+              "attemptUsage": [
+                {
+                  "platform": "nvidia",
+                  "route": "laguna",
+                  "model": "poolside/laguna-xs-2.1",
+                  "requests": 8,
+                  "httpAttempts": 8,
+                  "inputTokens": 42780,
+                  "outputTokens": 317,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": true
+                },
+                {
+                  "platform": "nvidia",
+                  "route": "nemotron",
+                  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+                  "requests": 0,
+                  "httpAttempts": 1,
+                  "inputTokens": 0,
+                  "outputTokens": 0,
+                  "inputTokensReported": false,
+                  "outputTokensReported": false,
+                  "usageComplete": false
+                },
+                {
+                  "platform": "opencode",
+                  "route": "sidekick-oc-deepseek",
+                  "model": "opencode/deepseek-v4.1-flash-free",
+                  "requests": 1,
+                  "inputTokens": 5780,
+                  "outputTokens": 48,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": true
+                },
+                {
+                  "platform": "groq",
+                  "route": "groq",
+                  "model": "openai/gpt-oss-120b",
+                  "requests": 7,
+                  "httpAttempts": 8,
+                  "inputTokens": 7141,
+                  "outputTokens": 333,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                },
+                {
+                  "platform": "groq",
+                  "route": "groq-vision",
+                  "model": "qwen/qwen3.8-27b",
+                  "requests": 4,
+                  "httpAttempts": 5,
+                  "inputTokens": 6275,
+                  "outputTokens": 242,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": false
+                },
+                {
+                  "platform": "opencode",
+                  "route": "sidekick-oc-nemotron",
+                  "model": "opencode/nemotron-3.5-lightning-free",
+                  "requests": 1,
+                  "inputTokens": 6657,
+                  "outputTokens": 27,
+                  "inputTokensReported": true,
+                  "outputTokensReported": true,
+                  "usageComplete": true
+                }
+              ]
+            }
+          ],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": false
+        },
+        {
+          "arm": "direct",
+          "completed": true,
+          "answer": "[[\"billing\",\"export-csv\"],[\"catalog\",\"none\"]]",
+          "usage": {
+            "input_tokens": 8,
+            "cache_read_input_tokens": 22507,
+            "cache_creation_input_tokens": 8219,
+            "output_tokens": 505
+          },
+          "durationMs": 5186,
+          "calls": [
+            "Grep",
+            "Grep",
+            "Grep"
+          ],
+          "workers": [],
+          "stop": "completed",
+          "permissionDenials": 0,
+          "fixtureBytes": 130163,
+          "fixtureLines": 3010,
+          "exact": true
+        }
+      ]
+    }
+  ]
+}
