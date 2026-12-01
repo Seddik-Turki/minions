@@ -716,6 +716,33 @@ test('workers discover paged root keys and verify escaped nested fields without 
   assert.deepEqual(result.jsonEvidence,[{file,pointer:'/a~1b/~0mark',scalarJson:'"verified"'}]);
 });
 
+test('receipts distinguish tool rounds exhausted from a textual call instead of a final answer',async t=>{
+  const oldRounds=process.env.SIDEKICK_WORKER_ROUNDS;
+  process.env.SIDEKICK_WORKER_ROUNDS='2';
+  t.after(()=>{
+    if(oldRounds===undefined) delete process.env.SIDEKICK_WORKER_ROUNDS;
+    else process.env.SIDEKICK_WORKER_ROUNDS=oldRounds;
+  });
+  let textCall=false;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const message=textCall && messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'<function_call>read_file</function_call>'}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{
+          name:'read_file',arguments:'{"file":"<terminal>"}'
+        }}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const reason of ['round_limit','text_tool_call']) {
+    textCall=reason==='text_tool_call';
+    const result=await delegate({task:'Read the record',terminalOutput:'one record',onlyRoute:'groq'});
+    assert.equal(result.status,'unavailable');
+    assert.equal(result.attemptReason,reason);
+    assert.equal(result.attempts[0].reason,reason);
+    assert.equal(result.attempts[0].requests,2);
+  }
+});
+
 test('a missing JSON field guides the worker to recover the source key',async t=>{
   const file='renamed-field.json';
   await writeFile(path.join(root,file),'{"step":{"conclusion":"success"}}');

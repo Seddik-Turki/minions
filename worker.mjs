@@ -1168,7 +1168,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       }
       if(/<\s*(?:[｜|]DSML[｜|]|(?:ernie:)?tool_call\b|function_call\b)/i.test(m.content)) {
         // Text-form tool call: ask once for a plain answer from the evidence already gathered.
-        if(forceFinal || round===rounds-1) throw Error('Incomplete worker answer');
+        if(forceFinal || round===rounds-1) throw Object.assign(Error('Incomplete worker answer'),{reason:'text_tool_call'});
         forceFinal=true;
         continue;
       }
@@ -1254,7 +1254,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       throw Object.assign(Error('Two tool-call rounds produced no usable evidence'),{reason:'tool_calls_failed'});
     }
   }
-  throw Error('Worker round budget reached');
+  throw Object.assign(Error('Worker round budget reached'),{reason:'round_limit'});
 }
 async function projectFallbackPolicy() {
   const files=[path.join(process.env.SIDEKICK_ROOT??process.cwd(),'.sidekick','fallback-policy'),
