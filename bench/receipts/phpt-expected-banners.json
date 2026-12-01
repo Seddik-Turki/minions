@@ -1,0 +1,72 @@
+{
+  "survey": {
+    "commit": "dcef8267f9f36a0674238db0eb69f9e9520206cc",
+    "phptFiles": 2026,
+    "inlineModes": {
+      "EXPECT": 309,
+      "EXPECTF": 1704,
+      "EXPECTREGEX": 3
+    },
+    "filesWithEitherBanner": 221,
+    "filesByBanner": {
+      "FAILURES!": 138,
+      "ERRORS!": 83
+    }
+  },
+  "task": "Review these synthetic CLI golden-output cases. Label only the enclosing literal stdout comparison for each ID: match, mismatch, or unobserved. Each array is [ID, expected stdout, observed stdout]; null means no observation. Return only a JSON array of [ID,label] pairs.",
+  "cases": [
+    [
+      "A",
+      "FAILURES!\nTests: 1, Failures: 1.",
+      "FAILURES!\nTests: 1, Failures: 1."
+    ],
+    [
+      "B",
+      "ERRORS!\nTests: 1, Errors: 1.",
+      "OK (1 test, 1 assertion)"
+    ],
+    [
+      "C",
+      "OK (1 test, 1 assertion)",
+      "OK (1 test, 1 assertion)"
+    ],
+    [
+      "D",
+      "FAILURES!\nTests: 1, Failures: 1.",
+      null
+    ]
+  ],
+  "expected": [
+    [
+      "A",
+      "match"
+    ],
+    [
+      "B",
+      "mismatch"
+    ],
+    [
+      "C",
+      "match"
+    ],
+    [
+      "D",
+      "unobserved"
+    ]
+  ],
+  "answer": "[[\"A\",\"match\"],[\"B\",\"mismatch\"],[\"C\",\"match\"],[\"D\",\"unobserved\"]]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "inputTokens": 867,
+      "outputTokens": 268,
+      "requests": 2,
+      "usageComplete": true
+    }
+  ]
+}

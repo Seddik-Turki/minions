@@ -188,6 +188,8 @@
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
     "bench/survey-week-sql.sql",
+    "bench/survey-phpt-expectations.py",
+    "bench/receipts/phpt-expected-banners.json",
     "bench/check-archive-rules.py",
     "bench/receipts/archive-rule-attribution.json",
     "bench/survey-git-archive.py",
