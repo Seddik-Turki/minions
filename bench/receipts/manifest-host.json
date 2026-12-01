@@ -1,0 +1,158 @@
+{
+  "model": "claude-sonnet-5-5",
+  "task": "Inspect old.json and new.json. For display.__compat in each file, return source_file and support.chrome.version_added. Return only a JSON object with keys old and new, each mapping to [source_file,version_added] in that order. Keep both values as strings.",
+  "runs": [
+    {
+      "case": "published",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "39"
+        ]
+      },
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"39\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 6937,
+        "cache_creation_input_tokens": 7169,
+        "output_tokens": 96
+      },
+      "durationMs": 2795,
+      "calls": [
+        "Bash"
+      ],
+      "workers": [],
+      "stop": "completed",
+      "permissionDenials": 0
+    },
+    {
+      "case": "published",
+      "correct": false,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "39"
+        ]
+      },
+      "arm": "delegated",
+      "completed": true,
+      "answer": "I couldn't verify the values myself: my local check was blocked, so the answer rests on the delegate's output. The delegate's `read_json_value` evidence gave exact scalars for all four pointers. A grep of `old.json` also showed `\"source_file\":\"html/manifest/display.json\"` under `display`, which matches the delegate. I didn't confirm the `version_added` values or anything in `new.json` independently.\n\n{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"39\"]}",
+      "usage": {
+        "input_tokens": 10,
+        "cache_read_input_tokens": 36829,
+        "cache_creation_input_tokens": 4993,
+        "output_tokens": 683
+      },
+      "durationMs": 23651,
+      "calls": [
+        "mcp__free-sidekick__delegate",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "nvidia",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 2933,
+            "outputTokens": 547,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed",
+      "permissionDenials": 2
+    },
+    {
+      "case": "control",
+      "correct": false,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "40"
+        ]
+      },
+      "arm": "delegated",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"40\"]}\n\nThe nemotron delegation timed out, so I read both files directly with grep instead. The values are verified from the raw text of `display.__compat` in each file.",
+      "usage": {
+        "input_tokens": 20,
+        "cache_read_input_tokens": 83385,
+        "cache_creation_input_tokens": 6509,
+        "output_tokens": 1299
+      },
+      "durationMs": 61255,
+      "calls": [
+        "mcp__free-sidekick__delegate",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "workers": [
+        {
+          "status": "unavailable",
+          "served": null,
+          "servedAttemptUsage": null,
+          "attemptCount": null
+        }
+      ],
+      "stop": "completed",
+      "permissionDenials": 4
+    },
+    {
+      "case": "control",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "40"
+        ]
+      },
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"40\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 11099,
+        "cache_creation_input_tokens": 2997,
+        "output_tokens": 96
+      },
+      "durationMs": 2674,
+      "calls": [
+        "Bash"
+      ],
+      "workers": [],
+      "stop": "completed",
+      "permissionDenials": 0
+    }
+  ]
+}

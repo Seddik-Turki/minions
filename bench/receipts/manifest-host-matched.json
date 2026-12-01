@@ -1,0 +1,157 @@
+{
+  "model": "claude-sonnet-5-5",
+  "task": "Inspect old.json and new.json. For display.__compat in each file, return source_file and support.chrome.version_added. Return only a JSON object with keys old and new, each mapping to [source_file,version_added] in that order. Keep both values as strings. A prepared local query is available via Bash: python query.py.",
+  "runs": [
+    {
+      "case": "published",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "39"
+        ]
+      },
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"39\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 11121,
+        "cache_creation_input_tokens": 3021,
+        "output_tokens": 96
+      },
+      "durationMs": 3005,
+      "calls": [
+        "Bash"
+      ],
+      "workers": [],
+      "stop": "completed",
+      "permissionDenials": 0
+    },
+    {
+      "case": "published",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "39"
+        ]
+      },
+      "arm": "delegated",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"39\"]}",
+      "usage": {
+        "input_tokens": 10,
+        "cache_read_input_tokens": 35067,
+        "cache_creation_input_tokens": 4157,
+        "output_tokens": 519
+      },
+      "durationMs": 19626,
+      "calls": [
+        "mcp__free-sidekick__delegate",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "nvidia",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 2895,
+            "outputTokens": 470,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed",
+      "permissionDenials": 1
+    },
+    {
+      "case": "control",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "40"
+        ]
+      },
+      "arm": "delegated",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"40\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 11168,
+        "cache_creation_input_tokens": 3655,
+        "output_tokens": 298
+      },
+      "durationMs": 12954,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "nvidia",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 2906,
+            "outputTokens": 426,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed",
+      "permissionDenials": 0
+    },
+    {
+      "case": "control",
+      "correct": true,
+      "expected": {
+        "old": [
+          "html/manifest/display.json",
+          "39"
+        ],
+        "new": [
+          "manifests/webapp/display.json",
+          "40"
+        ]
+      },
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"old\":[\"html/manifest/display.json\",\"39\"],\"new\":[\"manifests/webapp/display.json\",\"40\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 11121,
+        "cache_creation_input_tokens": 3021,
+        "output_tokens": 96
+      },
+      "durationMs": 2678,
+      "calls": [
+        "Bash"
+      ],
+      "workers": [],
+      "stop": "completed",
+      "permissionDenials": 0
+    }
+  ]
+}

@@ -22,34 +22,41 @@ def run(arm, fixture):
         instruction = ("Answer directly from the supplied evidence without calling tools." if arm == "direct" else
                        "Delegate the investigation once to free-sidekick with onlyRoute groq, files [evidence.txt], "
                        "and the ten claims. Check the returned findings against the evidence before answering.")
-        args = ["claude", "-p", fixture["task"] + "\n" + evidence + "\n" + instruction, "--model", MODEL,
-                "--strict-mcp-config", "--mcp-config", "mcp.json", "--tools", "", "--allowedTools", TOOL,
-                "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
-        proc = subprocess.run(args, cwd=d, text=True, encoding="utf8", capture_output=True, timeout=240)
-        events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-        final = next((e for e in reversed(events) if e.get("type") == "result"), {})
-        calls, workers = [], []
-        for event in events:
-            for item in event.get("message", {}).get("content", []):
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") == "tool_use":
-                    calls.append(item["name"])
-                if item.get("type") == "tool_result":
-                    content = item.get("content", [])
-                    for part in content if isinstance(content, list) else [{"text": content}]:
-                        try:
-                            w = json.loads(part.get("text", ""))
-                        except (ValueError, TypeError):
-                            continue
-                        if isinstance(w, dict) and "delegationId" in w:
-                            workers.append({k: w.get(k) for k in ["status","served","servedAttemptUsage","attemptCount"]})
-        usage = {k: final.get("usage", {}).get(k) for k in
-                 ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
-        ok = proc.returncode == 0 and final.get("is_error") is False
-        return {"arm": arm, "completed": ok, "answer": final.get("result", "") if ok else "",
-                "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
-                "stop": final.get("terminal_reason")}
+        return run_host(workspace, arm, fixture["task"] + "\n" + evidence + "\n" + instruction)
+
+
+def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
+    args = ["claude", "-p", prompt, "--model", MODEL, "--strict-mcp-config", "--mcp-config",
+            "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
+            "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
+    proc = subprocess.run(args, cwd=workspace, text=True, encoding="utf8", capture_output=True, timeout=240)
+    events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    final = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    calls, workers = [], []
+    for event in events:
+        message = event.get("message")
+        if not isinstance(message, dict):
+            continue
+        for item in message.get("content", []):
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "tool_use":
+                calls.append(item["name"])
+            if item.get("type") == "tool_result":
+                content = item.get("content", [])
+                for part in content if isinstance(content, list) else [{"text": content}]:
+                    try:
+                        w = json.loads(part.get("text", ""))
+                    except (ValueError, TypeError):
+                        continue
+                    if isinstance(w, dict) and "delegationId" in w:
+                        workers.append({k: w.get(k) for k in ["status","served","servedAttemptUsage","attemptCount"]})
+    usage = {k: final.get("usage", {}).get(k) for k in
+             ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
+    ok = proc.returncode == 0 and final.get("is_error") is False
+    return {"arm": arm, "completed": ok, "answer": final.get("result", "") if ok else "",
+            "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
+            "stop": final.get("terminal_reason"), "permissionDenials": len(final.get("permission_denials", []))}
 
 
 def main():
