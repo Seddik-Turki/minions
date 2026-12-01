@@ -66,7 +66,19 @@ def survey(repo, revision, artifact=None, prefix=""):
         evidence = {"source": "supplied-zip", "sha256": digest.hexdigest(), "prefix": prefix}
     omitted = tracked - shipped
     missed = omitted - directly_excluded
+    extra = shipped - tracked
+    # Vendored dependency paths have a known parent gitlink even though they are not parent blobs.
+    gitlink_paths = {path for path, _ in gitlinks}
+    outside_gitlinks = set()
+    for name in extra:
+        parts = name.split("/")
+        if not any("/".join(parts[:i]) in gitlink_paths for i in range(1, len(parts))):
+            outside_gitlinks.add(name)
     return {"archive": evidence, "commit": commit, "trackedBlobs": len(tracked), "shippedTrackedBlobs": len(shipped & tracked),
+            "archiveFilePaths": len(shipped),
+            "outsideParentBlobs": len(extra),
+            "outsideParentBlobsAndGitlinks": len(outside_gitlinks),
+            "outsideParentBlobsAndGitlinksExamples": sorted(outside_gitlinks)[:5],
             "gitlinks": [{"path": path, "pinnedCommit": oid, "directoryEntry": path + "/" in directories,
                           "archivedFiles": sum(name.startswith(path + "/") for name in shipped)}
                          for path, oid in gitlinks],
