@@ -2698,6 +2698,20 @@ test('classification batch validator preserves IDs and rejects unmappable answer
     assert.equal(rejected.status, 1, answer);
     assert.equal(rejected.stdout, '');
   }
+  const partial = await run('[["Q-02",1]]');
+  assert.match(partial.stderr, /Missing source IDs: \["Q-07"\]/);
+  const merge = async supplement => {
+    await writeFile(path.join(cwd, 'retry.txt'), supplement);
+    return spawnSync(process.execPath, [script, '--merge', 'spec.json', 'reply.txt', 'retry.txt'], {cwd, encoding: 'utf8'});
+  };
+  const recovered = await merge('[["Q-07",0]]');
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.deepEqual(JSON.parse(recovered.stdout), [['Q-07', 0], ['Q-02', 1]]);
+  for (const supplement of ['[]', '[["Q-07",0],["Q-02",1]]', '[["extra",0]]', '[["Q-07",3]]', 'truncated']) {
+    const rejected = await merge(supplement);
+    assert.equal(rejected.status, 1, supplement);
+    assert.equal(rejected.stdout, '');
+  }
 });
 
 test('batch labels retain their decimal value through JSON parsing and output', async t => {

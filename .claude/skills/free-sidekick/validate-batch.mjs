@@ -30,8 +30,12 @@ function parseLabels(text) {
 }
 
 try {
-  const [specFile, replyFile, ...extra] = process.argv.slice(2);
-  if (!specFile || !replyFile || extra.length) throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt');
+  const args = process.argv.slice(2);
+  const merge = args[0] === '--merge';
+  const [specFile, ...replyFiles] = merge ? args.slice(1) : args;
+  if (!specFile || (merge ? replyFiles.length < 2 : replyFiles.length !== 1)) {
+    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --merge SPEC.json FIRST.txt RETRY.txt [...]');
+  }
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const { ids, labels } = parseLabels(read(specFile));
   if (!strings(ids) || new Set(ids).size !== ids.length) throw Error('Expected unique source ID strings.');
@@ -41,18 +45,20 @@ try {
   }
   const allowed = new Set(labels);
   const expected = new Set(ids);
-  const text = read(replyFile).trim();
-  const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
-  const rows = parseLabels(fence ? fence[1] : text);
-  if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
   const result = new Map();
-  for (const row of rows) {
-    if (!Array.isArray(row) || row.length !== 2) throw Error('Expected one [ID, label] pair per item.');
-    const [id, label] = row;
-    if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
-    if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
-    if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
-    result.set(id, label);
+  for (const replyFile of replyFiles) {
+    const text = read(replyFile).trim();
+    const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+    const rows = parseLabels(fence ? fence[1] : text);
+    if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length !== 2) throw Error('Expected one [ID, label] pair per item.');
+      const [id, label] = row;
+      if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
+      if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
+      if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
+      result.set(id, label);
+    }
   }
   const missing = ids.filter(id => !result.has(id));
   if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
