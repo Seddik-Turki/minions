@@ -20,7 +20,9 @@ def survey(repo):
                      "log", "--no-notes", "--no-show-signature", "--no-decorate", "-z",
                      "--format=%an%x00%ae%x00%aN%x00%aE", revision)
         fields = output.split(b"\0")
-        assert fields.pop() == b"" and len(fields) % 4 == 0
+        terminator = fields.pop()
+        if terminator or len(fields) % 4:
+            raise ValueError("Incomplete NUL-delimited Git author record")
         raw, mapped = set(), set()
         changed = 0
         for i in range(0, len(fields), 4):
@@ -29,7 +31,8 @@ def survey(repo):
             mapped.add(after)
             changed += before != after
         commits = int(git("rev-list", "--count", revision))
-        assert len(fields) == commits * 4
+        if len(fields) != commits * 4:
+            raise ValueError("Author record count differs from git rev-list")
         print(f"{label}: {commits} commits, {len(raw)} raw author pairs, "
               f"{len(mapped)} mapped author pairs, {changed} commits with a changed pair")
 
