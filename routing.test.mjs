@@ -1085,6 +1085,7 @@ test('syntax checks honor the .js module mode and use the inspected snapshot',as
 test('compact log receipts carry original records even when a worker misquotes a timestamp',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
+    assert.match(messages[0].content, /cite <terminal>:N using the line prefix printed by the tool/);
     const message=messages.at(-1).role==='tool'
       ? {role:'assistant',content:'Line **2**: 09:41:10 package skipped. See line 2 and line 99. The traceback mentions File "auth.py", line 1.'}
       : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
@@ -1094,6 +1095,20 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.equal(result.status,'completed');
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
+});
+test('terminal citations inside cite tags quote capture lines rather than embedded log locations',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'new.log:12 retry started <cite><terminal>:2</cite> and new.log:13 retry succeeded <cite><terminal>:3</cite>'}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Locate retry records',terminalOutput:'old.log:90 worker waiting\nnew.log:12 retry started\nnew.log:13 retry succeeded',onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[
+    {file:'<terminal>',line:2,text:'new.log:12 retry started'},
+    {file:'<terminal>',line:3,text:'new.log:13 retry succeeded'}
+  ]);
 });
 test('capture tool schemas identify the terminal input without restricting mixed assignments',async t=>{
   const file='capture-companion.txt';

@@ -697,7 +697,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-]))))'
       : file==='<terminal>' ? String.raw`(?:<terminal>|\\u003[cC]terminal\\u003[eE]):` : literal+':';
-    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
+    const pattern=new RegExp('(?:^|<cite>|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
       if(!file.startsWith('https://')) {
         const end=m.index+m[0].length;
@@ -1041,11 +1041,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     (hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
+  const captureCitation=capture===undefined ? '' : ' For prose claims from the capture, cite <terminal>:N using the line prefix printed by the tool. A filename or line number inside the captured text may describe a different location.';
   const citationHint=!input.lineStarts.size ? '' : items.size===1
     ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
     : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
   const formatHint=' For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields.';
-  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'+formatHint},
+  const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+captureCitation+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'+formatHint},
     {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
   if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
@@ -1078,7 +1079,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
-    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
+    if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+captureCitation+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {
       const prompt=[task];
       if(filenames.length) prompt.push('Available file: '+filenames.join(', '));
