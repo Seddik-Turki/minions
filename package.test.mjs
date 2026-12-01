@@ -154,6 +154,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';
     assert.ok(flightText.includes(']('+flightReplay+')'));
     assert.match(readBenchmark(flightReplay).result.contents[0].text,/def rank95/);
+    for (const filename of ['survey-week-sql.sql', 'survey-doctest.py']) {
+      const replayUri = 'sidekick://benchmarks/replays/' + filename;
+      const topics = findTopics('bench/' + filename);
+      assert.ok(topics.length > 0, filename);
+      assert.ok(topics.some(topic => readBenchmark(topic.uri).result.contents[0].text.includes('](' + replayUri + ')')), filename);
+      const source = await readFile(path.join(installed, 'bench', filename), 'utf8');
+      assert.deepEqual(readBenchmark(replayUri).result.contents, [{uri:replayUri, mimeType:'text/plain', text:source}]);
+    }
     const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
     const citation=related('Astropy journal DOI');
     assert.ok(citation.items.some(topic=>topic.title==='Selecting a scientific software citation'));

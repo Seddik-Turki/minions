@@ -22,7 +22,7 @@ const receiptPrefix=benchmarkUri+'/receipts/';
 const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\.json$/.test(file))
   .map(file=>[receiptPrefix+file.split('/').pop(),file]));
 const replayPrefix=benchmarkUri+'/replays/';
-const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1)$/.test(file))
+const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const referenceUri='sidekick://reference';
 function markdownSections(document,includeSubheadings=true) {
@@ -54,7 +54,7 @@ async function benchmarkSections() {
     const uri=benchmarkUri+'/topics/'+topicId(title);
     let text=markdown
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
-      .replace(/\]\(bench\/([\w.-]+\.(?:mjs|py|ps1))\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
+      .replace(/\]\(bench\/([\w.-]+)\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
     const replayLinks=new Set();
     for(const match of markdown.matchAll(/\b(?:node|python) bench\/([\w.-]+\.(?:mjs|py))\b/g)) {
       const name=match[1], replay=replayPrefix+name;
