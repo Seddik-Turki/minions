@@ -1813,6 +1813,31 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
       return true;
     });
 });
+test('OpenRouter comparison preserves confirmed endpoints during a directory outage',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'minions-discovery-outage-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const mock=path.join(dir,'catalog.mjs');
+  await writeFile(mock,`
+    const row={id:'fixture/tool:free',pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+    globalThis.fetch=async url=>{
+      if(url==='https://models.dev/api.json') return new Response(null,{status:503});
+      if(url==='https://openrouter.ai/api/v1/models') return Response.json({data:[row]});
+      if(url.endsWith('/fixture/tool:free/endpoints')) return Response.json({data:{endpoints:[row]}});
+      throw Error('unexpected URL');
+    };`);
+  const run=args=>spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'discover','openrouter',...args],{env,encoding:'utf8'});
+  const partial=run(['--compare']);
+  assert.equal(partial.status,1);
+  const report=JSON.parse(partial.stdout);
+  assert.deepEqual(report.models.map(row=>row.model),['fixture/tool:free']);
+  assert.equal(report.comparison,null);
+  assert.match(report.comparisonError,/503/);
+  const ordinary=run([]);
+  assert.equal(ordinary.status,0);
+  assert.deepEqual(JSON.parse(ordinary.stdout).models,report.models);
+  assert.equal(Object.hasOwn(JSON.parse(ordinary.stdout),'comparisonError'),false);
+});
+
 test('first-run connect and doctor point to keyless OpenCode before account sign-in',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-keyless-hint-'));
   try {

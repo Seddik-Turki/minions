@@ -1154,10 +1154,18 @@ else switch (command) {
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {discoverOpenRouter, advertisedFreeModels, compareOpenRouterCatalogs} = await import('../discovery.mjs');
-    const [inventory, directory] = await Promise.all([
+    const [primary, directory] = await Promise.allSettled([
       discoverOpenRouter(), options.compare ? advertisedFreeModels() : null,
     ]);
-    if (directory) inventory.comparison = compareOpenRouterCatalogs(inventory, directory);
+    if (primary.status === 'rejected') throw primary.reason;
+    const inventory = primary.value;
+    if (directory.status === 'rejected') {
+      inventory.comparison = null;
+      inventory.comparisonError = directory.reason.message;
+      process.exitCode = 1;
+    } else if (options.compare) {
+      inventory.comparison = compareOpenRouterCatalogs(inventory, directory.value);
+    }
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
