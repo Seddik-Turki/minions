@@ -2448,6 +2448,8 @@ One synthetic worker check asked which recordings were used to calibrate a study
 
 To reproduce, download the [official test archive](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz) and run `python bench/survey-qasper.py PATH_TO_TGZ`. The archive used here had SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
 
+Compare the [shortlist coverage](#reranking-a-local-search-shortlist), [worker selections when sufficient evidence was present](#selecting-evidence-when-the-shortlist-contains-it), and [BM25 baseline](#trying-bm25-before-delegating-paper-evidence-selection).
+
 ### Reranking a local search shortlist
 
 A worker can only cite evidence it receives. Across the 191 multi-paragraph questions above, a perfect reranker returning up to three paragraphs could succeed on at most **30** questions with the first eight search results, **71** with sixteen, and **116** with thirty-two. Each ceiling counts questions for which the shortlist contains a complete eligible reference of at most three paragraphs. Those figures describe what was available to select.
@@ -2462,7 +2464,7 @@ We ran the first eligible question in archive order from each of three distinct 
 
 Both methods scored **0/3** for complete reference coverage. All nine worker citations pointed to supplied passages, but none of the three shortlists contained a complete eligible reference. All three calls completed, with $0 reported by OpenCode. These results identify a retrieval bottleneck. They cannot establish worker ranking quality when the necessary evidence is available. For a paper review, let the worker inspect additional sections when a shortlist leaves part of the question unsupported.
 
-Run the same replay with `--pilot` to print the questions, eight passages, local rankings and gold reference sets available in each shortlist. Empty reference lists mean the shortlist omitted part of every eligible annotation.
+Run the [Qasper replay](bench/survey-qasper.py) with `--pilot` to print the questions, eight passages, local rankings and gold reference sets available in each shortlist. Empty reference lists mean the shortlist omitted part of every eligible annotation.
 
 ### Selecting evidence when the shortlist contains it
 
@@ -2479,7 +2481,7 @@ We repeated the same question and citation prompt on the first six distinct elig
 
 The OpenCode Nemotron free route selected a complete annotated reference in **5/6**, compared with **0/6** for the local top three. Every citation matched its supplied passage. For paper 1912.02866 both methods found passage 3 and missed passage 4. One worker also quoted its selected passages despite the citations-only request. OpenCode reported $0 for each run. These are passage-selection scores on a deliberately answerable subset. End-to-end answer accuracy, parent-token savings and performance on a representative sample remain unmeasured.
 
-Run the replay with `--evidence-present` to recreate these six cases and their scoring keys. To repeat the worker arm, pass only each capture as terminal output and append “Select up to three distinct terminal lines providing the strongest direct evidence. Return only the line citations.” to the question.
+Run the [Qasper replay](bench/survey-qasper.py) with `--evidence-present` to recreate these six cases and their scoring keys. To repeat the worker arm, pass only each capture as terminal output and append “Select up to three distinct terminal lines providing the strongest direct evidence. Return only the line citations.” to the question.
 
 ### Trying BM25 before delegating paper evidence selection
 

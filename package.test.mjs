@@ -279,6 +279,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for(const suffix of ['0/worker','2.5/worker','1','1/%ZZ','1/foo/bar']) {
       assert.equal(readBenchmark(pageUri+suffix).error.code,-32602);
     }
+    const paperGuide = findTopics('Qasper').find(topic => topic.title === 'Finding supporting paragraphs across a research paper');
+    assert.ok(paperGuide);
+    const paperGuideText = readBenchmark(paperGuide.uri).result.contents[0].text;
+    const comparisons = [...paperGuideText.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
+    assert.equal(new Set(comparisons.map(match => match[1])).size, 3);
+    const paperReplay = 'sidekick://benchmarks/replays/survey-qasper.py';
+    for (const [, uri] of comparisons) {
+      assert.ok(readBenchmark(uri).result.contents[0].text.includes('](' + paperReplay + ')'), uri);
+    }
+    assert.match(readBenchmark(paperReplay).result.contents[0].text, /--evidence-present/);
     const inventory=findTopics('LicenseRef-Internal').find(topic=>topic.title.includes('dependency inventory'));
     assert.ok(inventory);
     const inventoryText=readBenchmark(inventory.uri).result.contents[0].text;
