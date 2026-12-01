@@ -1740,3 +1740,14 @@ A release checksum changed. Did a file's contents change? A local replay builds 
 Run `python bench/compare-zip-builds.py` for the six-line comparison. For real artifacts, compare member names and uncompressed hashes locally, retain duplicate-name occurrences if present, then compare member order and metadata. If a changed permission matters to release behavior, check the unpacked mode using the deployment extractor and filesystem.
 
 Groq GPT-OSS 120B received the six lines, identified E as the payload change and D as the mode change, and requested the unpacked permission bits. The counter alone cannot show which bit changed. The fixture sets the execute bits in D; the experiment did not run a deployment extractor. The review used two requests and 1,082 input / 582 output tokens. A parent can answer directly from this short comparison. No matched host-cost measurement was made. [Worker input and answer](bench/receipts/zip-build-comparison.json)
+
+## Auditing quality across the published receipts
+
+Run `python bench/audit-receipt-evidence.py` to inventory explicit verdict fields and compare the two accessibility batches that record both an expected and a returned label per case. Of 72 JSON receipt files at this revision, two have that paired case structure, one records run-level strict pass flags, one records run-level verdicts and one has a top-level verdict. This counts files with those specific fields. Other receipts use independent scoring scripts, prose assessments or differently structured labels. A single accuracy rate across all receipts would require comparable tasks, units and scoring rules.
+
+| Rule | Correct labels in completed batch | Expected failures flagged | Expected failures passed | Expected failures called inapplicable |
+|---|---:|---:|---:|---:|
+| Button accessible name | 16/17 | 4/5 | 0 | 1 |
+| Link purpose in context | 13/18 | 4/6 | 2 | 0 |
+
+The button result shows why overall accuracy alone is insufficient for accessibility triage: the worker classified one failing example as outside the rule's scope. The link batch passed two failing examples. Check both kinds of dismissal when using a worker to identify candidates for review. These are labeled fixtures, with one completed batch per rule. The initial unavailable button run produced no labels and is retained in its receipt. [Button cases and attempts](bench/receipts/act-button-names.json) · [Link cases and answer](bench/receipts/act-link-purpose.json)
