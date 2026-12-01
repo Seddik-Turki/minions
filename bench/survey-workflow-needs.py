@@ -39,7 +39,7 @@ def survey(repo, revision):
                                             condition=step.get("if"), artifactName=inputs.get("name"),
                                             path=inputs.get("path"), ifNoFilesFound=inputs.get("if-no-files-found")))
                 target = settings.get("uses", "")
-                if target.startswith("./.github/workflows/"):
+                if target.startswith(("./.github/workflows/", "$/.github/workflows/")):
                     local_calls.append(dict(workflow=name, job=job, target=target[2:]))
                 needs = settings.get("needs", [])
                 if isinstance(needs, str):
