@@ -234,6 +234,10 @@ Collect the local schedule, IANA timezone, scheduler version and gap/overlap set
 
 To investigate an actual skipped or duplicated job, match scheduled instants with dispatch records and job or attempt IDs. A worker can review a large execution log for those IDs and cite the matching lines. With only schedule calculations, report which times the scheduler returned and leave the execution count open.
 
+## Reviewing a normalized lookup key
+
+Build the old and proposed indexes with the same source records and the insertion order used by the application. Query both with the original labels and compare the returned record IDs. Count shared keys, overwritten records and queries that changed result separately. If insertion order can vary, replay an alternate order. To estimate how often users encounter a changed result, weight the affected queries by observed usage.
+
 ## Reviewing aggregate-rate claims
 
 Calculate crude rates from summed numerators and denominators. For a comparison under a common mix, apply the same explicit group weights to each set of within-group rates. For a short table, do the arithmetic locally. If the interpretation is disputed, give the worker the verified rates, weights and study design, and ask which claims those observations support.

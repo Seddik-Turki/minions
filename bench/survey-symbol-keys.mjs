@@ -26,3 +26,20 @@ for (const form of ["NFC", "NFKC"]) {
     sharedKeys: shared.length, affectedRecords: shared.reduce((a, b) => a + b, 0),
     overwrites, excessRecords: symbols.length - groups.size}));
 }
+
+for (const [order, records] of [["ascending", symbols], ["descending", symbols.toReversed()]]) {
+  const oldIndex = new Map(records.map(symbol => [symbol.normalize("NFC"), symbol]));
+  const newIndex = new Map(records.map(symbol => [symbol.normalize("NFKC"), symbol]));
+  let changed = 0;
+  let example;
+  const code = symbol => "U+" + symbol.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+  for (const query of symbols) {
+    const before = oldIndex.get(query.normalize("NFC"));
+    const after = newIndex.get(query.normalize("NFKC"));
+    if (before !== after) {
+      changed++;
+      example ??= { query: code(query), before: code(before), after: code(after) };
+    }
+  }
+  console.log(JSON.stringify({ order, queries: symbols.length, changed, example }));
+}
