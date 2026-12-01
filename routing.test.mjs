@@ -2587,3 +2587,35 @@ test('line tools and citations distinguish empty files, line terminators and bla
     assert.deepEqual((result.sourceLines??[]).map(s=>s.line),Array.from({length:count},(_,i)=>first+i));
   }
 });
+
+test('native SARIF reports support rule lookup and return exact location evidence',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'sarif-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const {delegate}=await import('./worker.mjs?fixture=sarif');
+  const file='lint.SARIF';
+  const results=['format','unused-import','format'].map((ruleId,i)=>({ruleId,locations:[{
+    physicalLocation:{artifactLocation:{uri:'src/file'+i+'.js'},region:{startLine:i+4}}
+  }]}));
+  await writeFile(path.join(root,file),JSON.stringify({version:'2.1.0',runs:[{tool:{driver:{name:'lint'}},results}]}));
+  const pointer='/runs/0/results/1/locations/0/physicalLocation/region/startLine';
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    for(const name of ['check_json','find_json_records','read_json_value']) assert.ok(tools.some(tool=>tool.function.name===name),name);
+    const responses=messages.filter(message=>message.role==='tool');
+    const call=(name,args)=>({role:'assistant',tool_calls:[{id:name,type:'function',function:{name,arguments:JSON.stringify({file,...args})}}]});
+    let message;
+    if(!responses.length) message=call('find_json_records',{pointer:'/runs/0/results',field:'ruleId',literal:'"unused-import"'});
+    else if(responses.length===1) {
+      assert.deepEqual(JSON.parse(responses[0].content).indices,[1]);
+      message=call('read_json_value',{pointer});
+    } else {
+      assert.equal(responses[1].content,'5');
+      message={role:'assistant',content:'The unused import is on source line 5.'};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await createJobs(delegate).delegate({task:'Find the unused-import source line',files:[file],onlyRoute:'groq',compact:true});
+  assert.equal(result.status,'completed',result.reason);
+  assert.deepEqual(result.jsonEvidence,[{file,pointer,scalarJson:'5'}]);
+});

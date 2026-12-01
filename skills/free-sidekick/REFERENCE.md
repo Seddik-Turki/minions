@@ -132,6 +132,8 @@ For a short pair the parent can resolve from the source, read it directly. When 
 
 ## Receipts and status
 
+For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
+
 For structured report lookups, compare the answer with `jsonEvidence` in the receipt. Each entry names the supplied file and JSON Pointer. Its `scalarJson` contains the serialized value read by the serving worker's tool, including the original spelling of a number. Up to six short scalar reads are included. Check any missing evidence directly.
 
 For long single-line output, ask the worker to cite the search hit as `file:line:column`. When the hit is beyond the initial preview, `sourceLines[].column` gives the one-based UTF-16 column where the quoted window starts. Check the value in that window. A plain line citation still gives the beginning of the record.
