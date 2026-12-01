@@ -1,6 +1,5 @@
 """Find single root attribute lines whose removal changes selected Git ZIP entries."""
 import argparse
-import io
 import json
 import os
 from pathlib import Path
@@ -28,8 +27,11 @@ def inspect(repo, revision, paths):
         if any(path.encode() not in tracked for path in paths):
             raise ValueError("All candidate paths must exist at the requested revision")
 
+        archive_path = Path(temp) / "trial.zip"
+
         def membership(tree):
-            with zipfile.ZipFile(io.BytesIO(git("archive", "-0", "--format=zip", tree))) as archive:
+            git("archive", "-0", "--format=zip", "-o", str(archive_path), tree)
+            with zipfile.ZipFile(archive_path) as archive:
                 return set(paths).intersection(archive.namelist())
 
         baseline = membership(commit)
