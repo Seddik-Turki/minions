@@ -38,3 +38,20 @@ test('directory discovery traverses pinned trees and restores repository-relativ
   await assert.rejects(discoverDocs({repository,directory:'docs/absent'},request),/Directory not found/);
   await assert.rejects(discoverDocs({repository,directory:'../docs'},request),/relative directory/);
 });
+
+test('release lookups resolve the requested revision once and never substitute HEAD',async()=>{
+  const repository='https://github.com/org/repo',revision='release/2.4',commit='c'.repeat(40),tree='a'.repeat(40);
+  const paths=[];
+  const request=async url=>{
+    paths.push(new URL(url).pathname);
+    if(url.endsWith('/commits/release%2F2.4')) return Response.json({sha:commit,commit:{tree:{sha:tree}}});
+    if(url.includes('/git/trees/')) return Response.json({tree:[{path:'README.md',type:'blob',mode:'100644',size:32}],truncated:false});
+    return new Response(null,{status:404});
+  };
+  const result=await discoverDocs({repository,revision},request);
+  assert.deepEqual(paths,['/repos/org/repo/commits/release%2F2.4','/repos/org/repo/git/trees/'+tree]);
+  assert.equal(result.documents[0].url,repository+'/blob/'+commit+'/README.md');
+  await assert.rejects(discoverDocs({repository,revision:'missing'},request),/HTTP 404/);
+  for(const invalid of ['.','..','../tag','',null]) await assert.rejects(discoverDocs({repository,revision:invalid},request),/revision/);
+  assert.equal(paths.length,3);
+});

@@ -23,7 +23,7 @@ For a known field in a supplied `.json` report, give the worker its JSON Pointer
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
 - `images`: up to three PNG/JPEG paths; a vision model is chosen automatically.
-- `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. When a table row changes meaning by section, include the heading in the range and ask the worker to cite both the heading and the row. With the full tool set, `discover_docs` finds document paths in a repository.
+- `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. When a table row changes meaning by section, include the heading in the range and ask the worker to cite both the heading and the row. With the full tool set, `discover_docs` finds document paths in a repository. For release comparisons, set `revision` separately for each release and keep the returned commit URLs with the evidence. If the listing is truncated, narrow it with `directory`.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
 ## Captured command output

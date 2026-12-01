@@ -1,8 +1,10 @@
-export async function discoverDocs({repository,query='',directory='',limit=3},request=fetch) {
+export async function discoverDocs({repository,revision='HEAD',query='',directory='',limit=3},request=fetch) {
   const repo=typeof repository==='string' && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/.exec(repository)?.[1];
   if(!repo || repo.split('/').some(part=>part==='.' || part==='..')) throw Error('Expected a public GitHub repository URL');
   if(typeof query!=='string' || query.length>200 || !Number.isInteger(limit) || limit<1 || limit>10) throw Error('Invalid path query or result limit');
   if(typeof directory!=='string' || directory.length>512) throw Error('Invalid directory');
+  if(typeof revision!=='string' || !revision || revision.length>256 || /[\s\x00-\x1f\x7f]/u.test(revision) || revision.split('/').some(part=>!part || part==='.' || part==='..'))
+    throw Error('Expected a GitHub branch, tag or commit revision');
   const segments=directory ? directory.split('/') : [];
   if(segments.length>10 || segments.some(part=>!part || part==='.' || part==='..')) throw Error('Expected a relative directory up to ten levels deep');
   const signal=AbortSignal.timeout(20000);
@@ -11,7 +13,7 @@ export async function discoverDocs({repository,query='',directory='',limit=3},re
     if(!response.ok) throw Error('GitHub repository lookup returned HTTP '+response.status);
     return response.json();
   }
-  const head=await get('/commits/HEAD');
+  const head=await get('/commits/'+encodeURIComponent(revision));
   let treeSha=head.commit?.tree?.sha;
   if(![head.sha,treeSha].every(sha=>typeof sha==='string' && /^[a-f\d]{40}$/i.test(sha))) throw Error('Invalid GitHub commit metadata');
   for(const segment of segments) {
