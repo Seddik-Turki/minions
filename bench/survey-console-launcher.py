@@ -4,20 +4,25 @@ import base64
 from hashlib import sha256
 from importlib.metadata import entry_points
 import json
+import os
 from pathlib import Path
 
 
 def inspect(command, launcher):
-    digest = sha256(launcher.read_bytes()).digest()
+    with launcher.open("rb") as source:
+        selected = os.fstat(source.fileno())
+        digest = sha256(source.read()).digest()
     expected = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
     claims = []
     for entry in entry_points(group="console_scripts", name=command):
         matches = []
         for item in entry.dist.files or ():
-            if item.name != launcher.name:
-                continue
             path = Path(entry.dist.locate_file(item))
-            if path.is_file() and path.samefile(launcher):
+            try:
+                recorded_file = path.stat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            if os.path.samestat(selected, recorded_file):
                 recorded = item.hash
                 matches.append({"path": item.as_posix(), "sha256Matches": recorded.value == expected
                                 if recorded and recorded.mode == "sha256" else None})
