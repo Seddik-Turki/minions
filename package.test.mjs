@@ -148,6 +148,33 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(readBenchmark('sidekick://reference/missing').error.code,-32002);
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
+    // A documented search can be a valid resource yet silently return an empty list after a heading edit.
+    const guideQueries = new Set();
+    for (const filename of ['README.md', 'skills/free-sidekick/SKILL.md', 'skills/free-sidekick/REFERENCE.md']) {
+      const markdown = await readFile(path.join(installed, filename), 'utf8');
+      for (const match of markdown.matchAll(/sidekick:\/\/benchmarks\/(?:search|find|related|find-page|related-page)\/[^\s`)>]+/g)) {
+        guideQueries.add(match[0]);
+      }
+    }
+    const requests = [...guideQueries].map((uri, index) => ({
+      jsonrpc:'2.0', id:index + 1, method:'resources/read', params:{uri},
+    }));
+    assert.ok(requests.length > 0);
+    const replies = execFileSync(claudeRegistration.command, claudeRegistration.args, {
+      cwd:dir, env, encoding:'utf8', timeout:20000, input:requests.map(request => JSON.stringify(request)).join('\n') + '\n',
+    });
+    const indexed = new Set(benchmarkIndex.map(topic => topic.uri));
+    const pending = new Map(requests.map(request => [request.id, request.params.uri]));
+    for (const line of replies.trim().split('\n')) {
+      const reply = JSON.parse(line);
+      const uri = pending.get(reply.id);
+      assert.ok(uri && pending.delete(reply.id), 'unexpected or duplicate guide lookup reply');
+      assert.equal(reply.result?.contents?.[0]?.uri, uri, uri);
+      const result = JSON.parse(reply.result.contents[0].text);
+      const hits = Array.isArray(result) ? result : result.items;
+      assert.ok(hits?.length && hits.every(hit => indexed.has(hit.uri)), uri);
+    }
+    assert.equal(pending.size, 0, 'missing guide lookup replies');
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
     for (const [title, filename] of [
       ['Checking platform availability', 'survey-platform-availability.py'],
