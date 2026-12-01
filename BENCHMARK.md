@@ -2577,6 +2577,17 @@ Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-wid
 
 The index supplies the date and the row ID in both cases. Only the second plan reports a bounded index search. The counts cover execution with the local progress handler enabled and are version-specific. Wall time was not measured. Given the predicates and plan lines, Gemini 3.5 Flash Lite distinguished both access paths and correctly qualified the scope of the rewrite. It used 676 input and 176 output tokens across two requests. No parent-token comparison was run. [SQLite query-plan guide](https://sqlite.org/eqp.html)
 
+### Matched host pair on two SQLite plan lines
+
+Two fresh Claude Code sessions used claude-sonnet-5-5, the same MCP configuration, plan excerpt and four-field question. The direct session answered without tools. The delegated session was instructed to call Gemini Lite once on the same evidence and verify its answer. Both returned the four correct field values. Only the direct answer satisfied the standalone JSON scoring rule; the delegated answer appended an explanation after its fenced object.
+
+| Arm | Input | Cache write | Cache read | Output | Host tokens incl. cache | CLI duration |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 5,512 | 0 | 39 | 5,553 | 1.190 s |
+| Delegated | 4 | 3,189 | 8,390 | 441 | 12,024 | 6.658 s |
+
+The completed Gemini 3.5 Flash Lite attempt reported 1,051 input and 70 output tokens in addition to the host totals. An earlier direct launch ended in an API error with zero reported tokens. Both comparison arms then used the existing subscription sign-in. This is one direct-first pair with different cache states, synthetic inputs and no billing measurement. Use a direct read when the parent already has the two plan lines. Run `python bench/compare-sqlite-plan-host.py NEW_OUTPUT.jsonl` to record a fresh pair on a configured host. [Host answers, usage and worker receipt](bench/receipts/sqlite-plan-host-pair.json)
+
 ### Equal row counts can hide a changed result
 
 The replay then inserts two month-only strings, 2024-02 (ID 36600) and 2024-03 (ID 36601). The original prefix query and the day-bounded range each return 2,901 rows. The range loses the February record and picks up the March record because each short string sorts before its corresponding first-of-month date. Counts alone would approve the rewrite.

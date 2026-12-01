@@ -1,0 +1,106 @@
+{
+  "hostModel": "claude-sonnet-5-5",
+  "executionOrder": [
+    "direct",
+    "delegated"
+  ],
+  "preliminaryApiError": {
+    "arm": "direct",
+    "benchmarkCheckout": {
+      "headCommit": "0e40ecb4d96e93d9800a4f9ee092d789a4fab49f",
+      "sourceSha256": {
+        "bin/free-sidekick.mjs": "6d2e300b41893c72f5fa1771f17aeafc56d7f4af3cce949f17a071aeb3487f93",
+        "server.mjs": "905e11068c79687fe267290eec3def022f377fcb725197b275a74bfd2353f9db",
+        "worker.mjs": "37be16916eccf208f74f14f65fe3d488cadd1534bd2ef2d11db257041f59894b"
+      }
+    },
+    "completed": false,
+    "answer": "",
+    "usage": {
+      "input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "output_tokens": 0
+    },
+    "durationMs": 3499,
+    "calls": [],
+    "workers": [],
+    "stop": "api_error",
+    "hostTimeout": false,
+    "skippedStreamLines": 0,
+    "permissionDenials": 0,
+    "correct": false
+  },
+  "subscriptionPair": [
+    {
+      "arm": "direct",
+      "benchmarkCheckout": {
+        "headCommit": "0e40ecb4d96e93d9800a4f9ee092d789a4fab49f",
+        "sourceSha256": {
+          "bin/free-sidekick.mjs": "6d2e300b41893c72f5fa1771f17aeafc56d7f4af3cce949f17a071aeb3487f93",
+          "server.mjs": "905e11068c79687fe267290eec3def022f377fcb725197b275a74bfd2353f9db",
+          "worker.mjs": "37be16916eccf208f74f14f65fe3d488cadd1534bd2ef2d11db257041f59894b"
+        }
+      },
+      "completed": true,
+      "answer": "{\"scan\":\"A\",\"boundedSearch\":\"B\",\"bothCovering\":true,\"speedupMeasured\":false}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 5512,
+        "output_tokens": 39
+      },
+      "durationMs": 1190,
+      "calls": [],
+      "workers": [],
+      "stop": "completed",
+      "hostTimeout": false,
+      "skippedStreamLines": 0,
+      "permissionDenials": 0,
+      "correct": true
+    },
+    {
+      "arm": "delegated",
+      "benchmarkCheckout": {
+        "headCommit": "0e40ecb4d96e93d9800a4f9ee092d789a4fab49f",
+        "sourceSha256": {
+          "bin/free-sidekick.mjs": "6d2e300b41893c72f5fa1771f17aeafc56d7f4af3cce949f17a071aeb3487f93",
+          "server.mjs": "905e11068c79687fe267290eec3def022f377fcb725197b275a74bfd2353f9db",
+          "worker.mjs": "37be16916eccf208f74f14f65fe3d488cadd1534bd2ef2d11db257041f59894b"
+        }
+      },
+      "completed": true,
+      "answer": "```json\n{\"scan\": \"A\", \"boundedSearch\": \"B\", \"bothCovering\": true, \"speedupMeasured\": false}\n```\n\nThe worker's answer matches the plans you gave. A is the full `SCAN`, B is the bounded `SEARCH`, and both use the covering index `by_stamp`. No timings were supplied, so no speedup was measured. I didn't open `plans.txt` myself and checked only against the plan text in your message.",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8390,
+        "cache_creation_input_tokens": 3189,
+        "output_tokens": 441
+      },
+      "durationMs": 6658,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 1051,
+            "outputTokens": 70,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed",
+      "hostTimeout": false,
+      "skippedStreamLines": 0,
+      "permissionDenials": 0,
+      "correct": false
+    }
+  ]
+}

@@ -61,6 +61,8 @@
     "bench/replay-clean-merge.py",
     "bench/survey-span-overlap.py",
     "bench/replay-sqlite-range.py",
+    "bench/compare-sqlite-plan-host.py",
+    "bench/receipts/sqlite-plan-host-pair.json",
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",
