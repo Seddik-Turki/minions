@@ -156,6 +156,7 @@
     "bench/receipts/wheel-inventory-pair.json",
     "bench/replay-p-map-consumer.py",
     "bench/receipts/spdx-inventory.json",
+    "bench/survey-qasper.py",
     "bench/survey-spdx-catalogs.py",
     "bench/survey-spdx-fixtures.py",
     "bench/vision-controls.mjs",

@@ -2432,3 +2432,18 @@ The number of pages without an incoming relative HTML link from another audited 
 Every `npm-*.html` command page mapped to a canonical command in its own release: 63 of 63 in npm 11.0.0 and 64 of 64 in 11.1.0. In both releases, three canonical commands (`get`, `ll`, `set`) had no individually named page in that directory. A missing page therefore cannot by itself establish that the command is unavailable.
 
 The newly shipped `npm-undeprecate.html` corresponds to a real dispatcher change. Running the archived CLIs offline with `undeprecate --usage` exited 1 with an unknown-command message on 11.0.0 and exited 0 with the command's usage on 11.1.0. This verifies command discovery and help rendering. It leaves registry permissions and the effects of an actual invocation untested. Add `--command-pages` to the [archive comparison](bench/compare-npm-archive-members.py) to repeat the checks.
+
+## Finding supporting paragraphs across a research paper
+
+When reviewing a paper, ask for a passage supporting each part of a finding. Methods and exclusions can appear in different sections. Qasper provides questions and human evidence annotations for this task. [Dasigi et al., NAACL 2021](https://aclanthology.org/2021.naacl-main.365/)
+
+| Qasper v0.3 test split | Questions | All supporting paragraphs in the first three search results |
+| --- | ---: | ---: |
+| At least one answer annotation with evidence entirely in the paper body | 1,189 | 412 (34.7%) |
+| Every eligible annotation required multiple paragraphs | 191 | 6 (3.1%) |
+
+The split contains 1,451 questions over 416 papers. The [local replay](bench/survey-qasper.py) ranks body paragraphs by the summed inverse document frequency of distinct question words they contain. Ties follow source order. A question passes when the top three contain every distinct evidence paragraph from any one eligible annotation. This gives credit for alternative annotations and excludes questions with no exact body-text reference. A three-paragraph budget also limits coverage for long evidence sets.
+
+One synthetic worker check asked which recordings were used to calibrate a study and why held-out speakers were excluded. The OpenCode Nemotron free route read the excerpt and cited lines 1 and 4 correctly, using 6,974 input and 109 output tokens across two requests in 12.0 seconds. OpenCode reported $0. The corpus numbers measure local retrieval only. Worker accuracy across Qasper, host token savings and performance against a stronger retrieval baseline remain unmeasured.
+
+To reproduce, download the [official test archive](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz) and run `python bench/survey-qasper.py PATH_TO_TGZ`. The archive used here had SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
