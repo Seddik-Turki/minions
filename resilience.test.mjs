@@ -396,6 +396,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
   assert.match(result.answer, /E42/);
   const seen = JSON.parse(await (await import('node:fs/promises')).readFile(report, 'utf8'));
+  assert.match(seen.args.at(-1), /only valid JSON matching the requested structure/);
   assert.ok(seen.args.includes('--standalone'), 'private server so our config applies');
   assert.equal(seen.args[seen.args.indexOf('--agent') + 1], 'sidekick');
   assert.deepEqual(seen.files.sort(), ['inputs', 'opencode.json'], 'only authorized inputs are copied');

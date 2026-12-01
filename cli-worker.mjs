@@ -186,7 +186,7 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
       inputs.set(staged, name);
     }
     const prompt = task + '\n\nInput paths and their source names: ' + JSON.stringify(Object.fromEntries(inputs)) +
-      '\nRead only the staged inputs with your read/search tools. Cite each claim as inputs/N.txt:line. You cannot run commands or change files.';
+      '\nRead only the staged inputs with your read/search tools. In prose, cite each claim as inputs/N.txt:line. For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields. You cannot run commands or change files.';
     const args = ['run', '--standalone', '--model', model, '--agent', 'sidekick', '--format', 'json', '--archived', prompt];
     const receipt = {tools: [], inputTokens: 0, outputTokens: 0, texts: []};
     // A cancel during the setup above never reaches the abort listener below (it is added after the spawn),

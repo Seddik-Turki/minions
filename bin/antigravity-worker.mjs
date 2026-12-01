@@ -48,7 +48,7 @@ export async function runAccountWorker({model,task,items,signal}) {
       allow:inputs.map(i=>'read_file(./'+i.file+')')}};
     const args=['--sandbox','--disable-slash-commands','--settings',JSON.stringify(settings),'--model',model,
       '--output-format','stream-json','--print-timeout','40s','--print',
-      task+'\nInputs: '+JSON.stringify(inputs)+'\nUse read_file for the supplied inputs. Cite the original citeAs name and line.'];
+      task+'\nInputs: '+JSON.stringify(inputs)+'\nUse read_file for the supplied inputs. In prose, cite the original citeAs name and line. For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields.'];
     let stdout,stderr,exitOk=true;
     try {
       ({stdout,stderr}=await exec(bin,args,{cwd:dir,env:accountEnvironment(),signal,windowsHide:true,timeout:45000,maxBuffer:4*1024*1024}));
