@@ -1,0 +1,225 @@
+[
+  {
+    "project": "numpy",
+    "url": "https://pypi.org/pypi/numpy/json",
+    "lastSerial": 43700614,
+    "nonemptyReleases": 139,
+    "files": 4364,
+    "fullyYanked": [
+      {
+        "version": "2.4.0",
+        "files": 72,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "scipy",
+    "url": "https://pypi.org/pypi/scipy/json",
+    "lastSerial": 42981724,
+    "nonemptyReleases": 103,
+    "files": 2542,
+    "fullyYanked": [
+      {
+        "version": "1.11.0",
+        "files": 19,
+        "hasReason": true
+      },
+      {
+        "version": "1.14.0rc1",
+        "files": 25,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "pandas",
+    "url": "https://pypi.org/pypi/pandas/json",
+    "lastSerial": 44386038,
+    "nonemptyReleases": 122,
+    "files": 2683,
+    "fullyYanked": [
+      {
+        "version": "3.0.4",
+        "files": 42,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "matplotlib",
+    "url": "https://pypi.org/pypi/matplotlib/json",
+    "lastSerial": 40979980,
+    "nonemptyReleases": 115,
+    "files": 2733,
+    "fullyYanked": [
+      {
+        "version": "3.9.1",
+        "files": 24,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "scikit-learn",
+    "url": "https://pypi.org/pypi/scikit-learn/json",
+    "lastSerial": 44427029,
+    "nonemptyReleases": 77,
+    "files": 1635,
+    "fullyYanked": [],
+    "mixed": []
+  },
+  {
+    "project": "astropy",
+    "url": "https://pypi.org/pypi/astropy/json",
+    "lastSerial": 43806433,
+    "nonemptyReleases": 169,
+    "files": 2321,
+    "fullyYanked": [
+      {
+        "version": "4.0.6.dev27461",
+        "files": 21,
+        "hasReason": true
+      },
+      {
+        "version": "5.2.dev0",
+        "files": 18,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "networkx",
+    "url": "https://pypi.org/pypi/networkx/json",
+    "lastSerial": 41298931,
+    "nonemptyReleases": 87,
+    "files": 256,
+    "fullyYanked": [
+      {
+        "version": "2.6",
+        "files": 2,
+        "hasReason": true
+      },
+      {
+        "version": "2.6.1",
+        "files": 2,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "sympy",
+    "url": "https://pypi.org/pypi/sympy/json",
+    "lastSerial": 43797250,
+    "nonemptyReleases": 69,
+    "files": 126,
+    "fullyYanked": [
+      {
+        "version": "1.12.1a1",
+        "files": 2,
+        "hasReason": true
+      },
+      {
+        "version": "1.12.1a2",
+        "files": 2,
+        "hasReason": true
+      },
+      {
+        "version": "1.12.1a3",
+        "files": 2,
+        "hasReason": true
+      },
+      {
+        "version": "1.12.1a4",
+        "files": 2,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "scikit-image",
+    "url": "https://pypi.org/pypi/scikit-image/json",
+    "lastSerial": 42798160,
+    "nonemptyReleases": 71,
+    "files": 1177,
+    "fullyYanked": [
+      {
+        "version": "0.20.0.dev0",
+        "files": 20,
+        "hasReason": true
+      },
+      {
+        "version": "0.20.0rc2",
+        "files": 1,
+        "hasReason": true
+      },
+      {
+        "version": "0.20.0rc3",
+        "files": 21,
+        "hasReason": true
+      },
+      {
+        "version": "0.20.0rc6",
+        "files": 1,
+        "hasReason": true
+      },
+      {
+        "version": "0.20.0rc7",
+        "files": 1,
+        "hasReason": true
+      },
+      {
+        "version": "0.23.0",
+        "files": 2,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "cf-xarray",
+    "url": "https://pypi.org/pypi/cf-xarray/json",
+    "lastSerial": 37980268,
+    "nonemptyReleases": 57,
+    "files": 114,
+    "fullyYanked": [
+      {
+        "version": "0.7.8",
+        "files": 2,
+        "hasReason": false
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "pymc",
+    "url": "https://pypi.org/pypi/pymc/json",
+    "lastSerial": 43054885,
+    "nonemptyReleases": 106,
+    "files": 226,
+    "fullyYanked": [
+      {
+        "version": "5.17.1",
+        "files": 2,
+        "hasReason": true
+      }
+    ],
+    "mixed": []
+  },
+  {
+    "project": "seaborn",
+    "url": "https://pypi.org/pypi/seaborn/json",
+    "lastSerial": 21584822,
+    "nonemptyReleases": 36,
+    "files": 59,
+    "fullyYanked": [],
+    "mixed": []
+  }
+]

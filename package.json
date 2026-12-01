@@ -135,6 +135,8 @@
     "bench/receipts/surefire-report-identity.json",
     "bench/receipts/surefire-retry-details.json",
     "bench/replay-pip-candidates.py",
+    "bench/replay-pip-yanks.py",
+    "bench/receipts/pypi-yanks.json",
     "bench/receipts/pip-candidates.json",
     "bench/receipts/pip-host-pair.json",
     "bench/receipts/pip-verbose-review.json",
