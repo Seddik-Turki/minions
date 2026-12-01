@@ -8,7 +8,7 @@
 //   with a dedicated agent whose write/shell/web/meta tools are off and external reads denied.
 import {spawn, execFile} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
-import {existsSync, realpathSync, statSync} from 'node:fs';
+import {realpathSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -25,10 +25,14 @@ const lockedConfig = {
 // Script shims (npm puts opencode.cmd and opencode.ps1 on the Windows PATH) are never run: the worker
 // spawns without a shell, and a shim would hand our arguments to a command interpreter.
 const shim = /\.(?:cmd|bat|ps1)$/i;
+function regularFile(file) {
+  try { return statSync(file).isFile(); }
+  catch { return false; }
+}
 // A Windows npm global install: a PATH folder holding the opencode.cmd shim and, below it, the package's
 // own executable. Only a regular file that really lies inside that package folder is accepted.
 function npmGlobalOpenCode(dir) {
-  if (!existsSync(path.join(dir, 'opencode.cmd'))) return null;
+  if (!regularFile(path.join(dir, 'opencode.cmd'))) return null;
   try {
     const packageDir = realpathSync(path.join(dir, 'node_modules', 'opencode-ai'));
     const exe = realpathSync(path.join(packageDir, 'bin', 'opencode.exe'));
@@ -40,18 +44,18 @@ export function findOpenCode() {
   const configured = process.env.SIDEKICK_OPENCODE_BIN;
   let configuredBin = configured;
   if (configured && shim.test(configured)) {
-    configuredBin = windows && /^opencode\.(cmd|ps1)$/i.test(path.basename(configured)) && existsSync(configured)
+    configuredBin = windows && /^opencode\.(cmd|ps1)$/i.test(path.basename(configured)) && regularFile(configured)
       ? npmGlobalOpenCode(path.dirname(configured)) : null;
   }
   const candidates = [configuredBin,
     windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
-  const found = candidates.find(file => file && existsSync(file));
+  const found = candidates.find(file => file && regularFile(file));
   if (found) return found;
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
     const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
-    if (existsSync(exe)) return exe;
+    if (regularFile(exe)) return exe;
     const npm = windows ? npmGlobalOpenCode(dir) : null;
     if (npm) return npm;
   }

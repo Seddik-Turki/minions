@@ -1468,6 +1468,12 @@ test('a Windows npm global install is found through its package executable, neve
   Object.assign(process.env, {PATH: prefix, LOCALAPPDATA: empty, USERPROFILE: empty, HOME: empty});
   delete process.env.SIDEKICK_OPENCODE_BIN;
   assert.equal(findOpenCode(), realpathSync(exe));
+  const shadow = path.join(empty, 'opencode.exe');
+  await mkdir(shadow);
+  process.env.PATH = [empty, prefix].join(path.delimiter);
+  assert.equal(findOpenCode(), realpathSync(exe), 'a directory earlier in PATH must not mask a launcher');
+  process.env.SIDEKICK_OPENCODE_BIN = shadow;
+  assert.equal(findOpenCode(), realpathSync(exe), 'a configured directory must not mask a launcher');
   process.env.PATH = empty;
   for (const shim of ['opencode.cmd', 'opencode.ps1']) {
     process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, shim);
