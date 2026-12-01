@@ -1,0 +1,68 @@
+{
+  "gitVersion": "2.54.0.windows.1",
+  "projects": {
+    "composer/composer": {
+      "commit": "7d519e57e48c87bb871431940b7cd2564571fca4",
+      "trackedBlobs": 1152,
+      "shippedTrackedBlobs": 330,
+      "omitted": 822,
+      "fileAttributeSet": 14,
+      "omittedWithoutFileAttributeSet": 808,
+      "shippedWithFileAttributeSet": 0,
+      "omittedByTopLevel": {
+        ".editorconfig": 1,
+        ".gitattributes": 1,
+        ".github": 17,
+        ".gitignore": 1,
+        ".php-cs-fixer.php": 1,
+        "CHANGELOG.md": 1,
+        "CODE_OF_CONDUCT.md": 1,
+        "PORTING_INFO": 1,
+        "README.md": 1,
+        "UPGRADE-2.0.md": 1,
+        "doc": 41,
+        "phpstan": 4,
+        "phpunit.xml.dist": 1,
+        "tests": 750
+      },
+      "missedExamples": [
+        ".github/CONTRIBUTING.md",
+        ".github/ISSUE_TEMPLATE/bug_report.md",
+        ".github/ISSUE_TEMPLATE/feature_request.md",
+        ".github/ISSUE_TEMPLATE/support-request---question.md",
+        ".github/dependabot.yml"
+      ]
+    },
+    "sebastianbergmann/phpunit": {
+      "commit": "dcef8267f9f36a0674238db0eb69f9e9520206cc",
+      "trackedBlobs": 7459,
+      "shippedTrackedBlobs": 1525,
+      "omitted": 5934,
+      "fileAttributeSet": 8,
+      "omittedWithoutFileAttributeSet": 5926,
+      "shippedWithFileAttributeSet": 0,
+      "omittedByTopLevel": {
+        ".editorconfig": 1,
+        ".gitattributes": 1,
+        ".github": 25,
+        ".gitignore": 1,
+        ".phive": 1,
+        ".php-cs-fixer.dist.php": 1,
+        "build": 37,
+        "build.xml": 1,
+        "phpstan.neon": 1,
+        "phpunit.xml": 1,
+        "renovate.json": 1,
+        "tests": 5551,
+        "tools": 312
+      },
+      "missedExamples": [
+        ".github/CODE_OF_CONDUCT.md",
+        ".github/CONTRIBUTING.md",
+        ".github/FUNDING.yml",
+        ".github/ISSUE_TEMPLATE/1_BUG.md",
+        ".github/ISSUE_TEMPLATE/2_COMPATIBILITY.md"
+      ]
+    }
+  }
+}

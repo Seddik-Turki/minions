@@ -188,6 +188,8 @@
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
     "bench/survey-week-sql.sql",
+    "bench/survey-git-archive.py",
+    "bench/receipts/public-git-archives.json",
     "bench/receipts/git-archive-membership.json",
     "bench/receipts/week-sql-witnesses.json",
     "bench/receipts/week-sql-review.json",

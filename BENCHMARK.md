@@ -1968,3 +1968,14 @@ This follow-up switched models after two unsuccessful attempts, so it cannot iso
 A release reviewer has a tracked file list, committed attribute rules and a pending rule change. Which files ship from HEAD? In a synthetic seven-path fixture, Groq GPT-OSS 120B classified six paths correctly. It said `private/keep.txt` would ship because a nested rule cleared its exclusion. The archive omitted the entire `private` directory. A similar exception for `public/keep.txt` worked because the root rule excluded the directory’s contents while leaving the directory itself available.
 
 We built two ZIP archives from the same commit using Git 2.54.0.windows.1. The default archive included README.md, public/keep.txt and src/main.js among the seven candidates. Adding `--worktree-attributes` also applied the pending README exclusion. For membership questions, list entries from the archive built with the release command and revision. This worker used 956 input and 806 output tokens in two requests. Host usage was unmeasured. [Git archive attributes](https://git-scm.com/docs/git-archive#_attributes) · [Rules, candidates, answer and measured archive entries](bench/receipts/git-archive-membership.json)
+
+#### Testing the file-level shortcut on two public repositories
+
+Could the parent skip building the archive and query `git check-attr export-ignore` for every tracked file? On two pinned trees that shortcut missed most omitted files. It checks the attribute on the named file. Git can omit an entire parent directory before reaching that file.
+
+| Repository revision | Tracked blobs | In Git ZIP | Omitted | Omitted with export-ignore set on the file | Omitted without it set on the file |
+|---|---:|---:|---:|---:|---:|
+| [Composer](https://github.com/composer/composer/tree/7d519e57e48c87bb871431940b7cd2564571fca4) | 1,152 | 330 | 822 | 14 | 808 |
+| [PHPUnit](https://github.com/sebastianbergmann/phpunit/tree/dcef8267f9f36a0674238db0eb69f9e9520206cc) | 7,459 | 1,525 | 5,934 | 8 | 5,926 |
+
+For a release checklist, enumerate the archive entries once and compare the required paths locally. Run `python bench/survey-git-archive.py CHECKOUT COMMIT` on a clean clone to reproduce the counts. The survey compares tracked blobs with a default Git ZIP for the same revision, using UTF-8 repository paths. A release built by a different packaging command needs its own artifact check. These two public PHP projects establish the shortcut’s failure on real trees. The comparison used zero model calls. [Survey](bench/survey-git-archive.py) · [Pinned revisions and per-directory counts](bench/receipts/public-git-archives.json)
