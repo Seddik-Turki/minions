@@ -78,6 +78,57 @@ class WorkerMeasurementsTest(unittest.TestCase):
                 self.assertIsNone(run["permissionDenials"])
                 self.assertEqual(run["answer"], "answer")
 
+    def test_host_timeout_keeps_worker_receipt_and_unknown_host_usage(self):
+        receipt = {"delegationId": "d1", "status": "completed", "served": {"provider": "fixture", "model": "test"},
+                   "servedAttemptUsage": {"inputTokens": 40, "outputTokens": 7, "complete": True}, "attemptCount": 1}
+        events = [{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": host["TOOL"]}]}},
+                  {"type": "user", "message": {"content": [{"type": "tool_result",
+                                                            "content": [{"type": "text", "text": json.dumps(receipt)}]}]}}]
+        partial = "\n".join(map(json.dumps, events)) + '\n{"type": "assistant", "message": {"content": [{"type": "te'
+        for stdout in (partial, partial.encode("utf8"), None):
+            timeout = subprocess.TimeoutExpired(["claude"], host["HOST_TIMEOUT_SECONDS"], output=stdout)
+            with patch("subprocess.run", side_effect=timeout):
+                run = host["run_host"](Path("."), "delegated", "offline fixture")
+            self.assertFalse(run["completed"])
+            self.assertTrue(run["hostTimeout"])
+            self.assertEqual(run["stop"], "host_timeout")
+            self.assertEqual(run["answer"], "")
+            self.assertIsNone(run["durationMs"])
+            self.assertIsNone(run["permissionDenials"])
+            self.assertTrue(all(value is None for value in run["usage"].values()))
+            if stdout is None:
+                self.assertEqual((run["calls"], run["workers"], run["skippedStreamLines"]), ([], [], 0))
+                continue
+            self.assertEqual(run["calls"], [host["TOOL"]])
+            self.assertEqual(run["skippedStreamLines"], 1)
+            expected = dict(receipt)
+            del expected["delegationId"]
+            self.assertEqual(run["workers"], [expected])
+
+    def test_timeout_is_written_before_benchmark_stops(self):
+        direct = subprocess.CompletedProcess([], 0, json.dumps({"type": "result", "is_error": False}), "")
+        receipt = {"delegationId": "fixture", "status": "completed", "servedAttemptUsage": {"inputTokens": 41}}
+        event = {"message": {"content": [{"type": "tool_result", "content": json.dumps(receipt)}]}}
+        timeout = subprocess.TimeoutExpired(["claude"], 240, output=json.dumps(event) + '\n{"type":')
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            with patch("sys.argv", ["benchmark", str(report)]), patch("builtins.print"), \
+                    patch.dict(host["main"].__globals__, {"checkout_provenance": lambda root: {}}), \
+                    patch("subprocess.run", side_effect=[direct, timeout]):
+                with self.assertRaisesRegex(SystemExit, "Host stopped: host_timeout"):
+                    host["main"]()
+            runs = json.loads(report.read_bytes())["runs"]
+        self.assertEqual([run["completed"] for run in runs], [True, False])
+        self.assertEqual(runs[1]["workers"][0]["servedAttemptUsage"], {"inputTokens": 41})
+        self.assertEqual(runs[1]["skippedStreamLines"], 1)
+
+    def test_completed_run_reports_no_host_timeout(self):
+        stream = json.dumps({"type": "result", "is_error": False, "result": "ok"})
+        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):
+            run = host["run_host"](Path("."), "direct", "offline fixture")
+        self.assertTrue(run["completed"])
+        self.assertFalse(run["hostTimeout"])
+
     def test_zero_null_and_absent_usage(self):
         attempts = [{"outputTokens": 0}, {"outputTokens": None}, {}]
         summary = worker_measurements({"status": "failed", "attempts": attempts})

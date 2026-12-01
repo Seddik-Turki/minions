@@ -11,6 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "claude-sonnet-5-5"
 TOOL = "mcp__free-sidekick__delegate"
+HOST_TIMEOUT_SECONDS = 240
 
 
 def run(arm, fixture):
@@ -90,10 +91,19 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     args = ["claude", "-p", prompt, "--model", MODEL, "--strict-mcp-config", "--mcp-config",
             "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
             "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
-    proc = subprocess.run(args, cwd=workspace, text=True, encoding="utf8", capture_output=True, timeout=240)
+    timed_out, returncode = False, None
+    try:
+        proc = subprocess.run(args, cwd=workspace, text=True, encoding="utf8", capture_output=True,
+                              timeout=HOST_TIMEOUT_SECONDS)
+        stdout, returncode = proc.stdout, proc.returncode
+    except subprocess.TimeoutExpired as exc:
+        # Keep the partial stream: a worker receipt may already have arrived before the host stalled.
+        timed_out, stdout = True, exc.stdout
+    if isinstance(stdout, bytes):
+        stdout = stdout.decode("utf8", "replace")
     events = []
     skipped = 0
-    for line in proc.stdout.splitlines():
+    for line in (stdout if isinstance(stdout, str) else "").splitlines():
         if not line.strip():
             continue
         try:
@@ -135,11 +145,12 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     final_usage = final.get("usage") if isinstance(final.get("usage"), dict) else {}
     usage = {k: final_usage.get(k) for k in
              ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
-    denials = final.get("permission_denials", [])
-    ok = proc.returncode == 0 and final.get("is_error") is False
+    denials = final.get("permission_denials", [] if final else None)
+    ok = not timed_out and returncode == 0 and final.get("is_error") is False
     return {"arm": arm, "benchmarkCheckout": provenance, "completed": ok, "answer": final.get("result", "") if ok else "",
             "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
-            "stop": final.get("terminal_reason"), "skippedStreamLines": skipped,
+            "stop": "host_timeout" if timed_out else final.get("terminal_reason"),
+            "hostTimeout": timed_out, "skippedStreamLines": skipped,
             "permissionDenials": len(denials) if isinstance(denials, list) else None}
 
 
