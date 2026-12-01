@@ -102,6 +102,8 @@ For a short pair the parent can resolve from the source, read it directly. When 
 - `follow_up` with `delegationId`, `afterTurn` (the returned turn) and a new `task` reuses the same inputs; the worker sees its previous answer.
 
 ## Receipts and status
+
+For long single-line output, ask the worker to cite the search hit as `file:line:column`. When the hit is beyond the initial preview, `sourceLines[].column` gives the one-based UTF-16 column where the quoted window starts. Check the value in that window. A plain line citation still gives the beginning of the record.
 - Results are compact by default (answer, served model, attempt count). Set `compact: false` on `delegate` or `wait_many` for the full receipt. For HTTP workers, `httpAttempts` counts chat requests attempted, including failed rounds. The existing `requests` count tracks model responses accepted for usage accounting. CLI workers and older receipts can omit `httpAttempts`. For a worker using the built-in search tool, `partialSearches` counts successful calls that omitted additional matches. Zero means every successful search fit its result limit. An absent field means the count is unavailable. Use provider-reported limits to check remaining quota.
 - `sourceLines` quote cited lines from the supplied logs, local source files and public documents. For GitHub line-range inputs, line numbers refer to the original document. When a cited range starts inside the input and extends beyond it, its start entry includes `partialRange` with the cited and supplied end lines. Compare each claim with the quoted text.
 - `review_answer` with `accepted`/`incorrect` after you verified an answer improves future routing.

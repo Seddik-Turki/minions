@@ -1201,6 +1201,36 @@ test('local citation ranges include short spans once and bound broad spans',asyn
   const result=await createJobs(delegate).delegate({task:'Find cited records',files:[file],onlyRoute:'groq',compact:true});
   assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line,...(line===6?{partialRange:{citedEndLine:9999999999,suppliedEndLine:12}}:{})})));
 });
+test('a live Groq terminal column citation exposes the value in a one-line JSON report',async t=>{
+  const capture=JSON.stringify({padding:'x'.repeat(900),buildStatus:'deferred'});
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'The `buildStatus` value is **deferred**【<terminal>:1:916】.'}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"buildStatus"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await createJobs(delegate).delegate({task:'Check buildStatus',terminalOutput:capture,onlyRoute:'groq',compact:true});
+  assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:1,column:916,text:'buildStatus":"deferred"}',truncated:true}]);
+});
+test('column citations preserve distinct long-line evidence windows',async t=>{
+  const record='x'.repeat(400)+'🔧status=ok'+'y'.repeat(350)+'status=warn';
+  const file='inline.log';
+  await writeFile(path.join(root,file),record);
+  const lastColumn=record.indexOf('status=warn')+1;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:`See inline.log:1:402, inline.log:1:401 and inline.log:1:${lastColumn}.`}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"status"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Find statuses',files:[file],onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[
+    {file,line:1,column:401,text:record.slice(400,700),truncated:true},
+    {file,line:1,column:lastColumn,text:'status=warn',truncated:true}
+  ]);
+});
 test('citation previews end at a complete grapheme and leave the original line readable',async t=>{
   const file='unicode.log';
   const emoji='\u{1f469}\u200d\u{1f527}';

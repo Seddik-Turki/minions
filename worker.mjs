@@ -656,20 +656,29 @@ function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
 const citationSegments=new Intl.Segmenter('en',{granularity:'grapheme'});
-function citationPreview(record) {
+function citationPreview(record,column) {
   const limit=300;
   if(record.length<=limit) return {text:record};
   // Include the code point at the cutoff without passing a potentially huge line to ICU.
   const prefix=record.slice(0,limit+2);
   const end=citationSegments.segment(prefix).containing(limit).index;
+  if(Number.isSafeInteger(column) && column>end && column<=record.length) {
+    // Search and read tools report one-based UTF-16 columns. Keep the full grapheme at the start.
+    const start=citationSegments.segment(record).containing(column-1).index;
+    if(start>0) {
+      const tail=record.slice(start,start+limit+2);
+      const length=tail.length<=limit ? tail.length : citationSegments.segment(tail).containing(limit).index;
+      return {column:start+1,text:tail.slice(0,length),truncated:true};
+    }
+  }
   return {text:record.slice(0,end),truncated:true};
 }
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
   const rangeEnds=new Map();
-  function addStart(file,line,last,offset) {
-    references.push({file,line,offset});
+  function addStart(file,line,last,offset,column) {
+    references.push({file,line,offset,column});
     if(Number.isSafeInteger(last) && last>line) {
       const key=JSON.stringify([file,line]);
       rangeEnds.set(key,Math.max(last,rangeEnds.get(key)??0));
@@ -698,7 +707,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
         : /^[-–](\d+)\b(?!:)/.exec(suffix);
       const last=Number(range?.[1]);
       if(anchor && range && last<first) continue;
-      addStart(file,first,last,m.index);
+      const column=anchor ? undefined : Number(/^:(\d+)\b/.exec(suffix)?.[1]);
+      addStart(file,first,last,m.index,column);
       // Broad citations keep their first line. Short ranges fit the six-entry receipt.
       if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
       for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
@@ -746,12 +756,13 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   let extraSpace=1800; // JSON characters, including filenames and escaping.
-  for(const {file,line} of references.sort((a,b)=>a.offset-b.offset)) {
+  for(const {file,line,column} of references.sort((a,b)=>a.offset-b.offset)) {
     const lines=linesFor(file);
     const index=line-(lineStarts.get(file)??1);
-    if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
+    if(index<0 || index>=lines.length) continue;
     const record=lines[index];
-    const entry={file,line,...citationPreview(record)};
+    const entry={file,line,...citationPreview(record,column)};
+    if(excerpts.some(e=>e.file===file && e.line===line && e.column===entry.column)) continue;
     const citedEndLine=rangeEnds.get(JSON.stringify([file,line]));
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
