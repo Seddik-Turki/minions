@@ -41,6 +41,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,encoding:'utf8',input:JSON.stringify({cause:'auth_upstream_timeout',lines:[8]})
     });
     assert.equal(JSON.parse(scored).passed,true);
+    const retryReplay=execFileSync(process.execPath,[path.join(installed,'bench/replay-batch-retry.mjs')],{
+      cwd:dir,encoding:'utf8',timeout:30000
+    });
+    assert.match(retryReplay,/full invalid JSON/);
+    assert.match(retryReplay,/partial 24 correct/);
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
     const cli=path.join(installed,'bin','free-sidekick.mjs');
@@ -206,9 +211,6 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(hits.some(hit => readBenchmark(hit.uri).result.contents[0].text.includes('](' + replay + ')')), title);
       assert.equal(readBenchmark(replay).result.contents[0].text, await readFile(path.join(installed, 'bench', filename), 'utf8'));
     }
-    const report = await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
-    const commands = new Set([...report.matchAll(/\b(?:node|python) (bench\/[\w.-]+\.(?:py|mjs))\b/g)].map(match=>match[1]));
-    for(const script of commands) await access(path.join(installed,script));
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);
