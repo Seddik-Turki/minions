@@ -1642,6 +1642,12 @@ For example, the lockfile records 14 locations for `brace-expansion`, spanning t
 
 Download the [pinned lockfile](https://raw.githubusercontent.com/npm/cli/a481f5728046929817e2282cd9e12ee66ce41307/package-lock.json) and [registry archive](https://registry.npmjs.org/npm/-/npm-11.0.0.tgz), then run `python bench/survey-npm-lock-locations.py package-lock.json --tarball npm-11.0.0.tgz`. The script verifies both SHA-256 digests. [Worker input, answer and usage](bench/receipts/npm-lock-locations.json)
 
+### Does naming one bundled dependency ship just one package?
+
+In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
+
+For release review, enumerate manifest paths in the actual archive locally. When a worker explains a surprising inclusion, give it the bundle list, the dependency edges, and the archive paths. A top-level path under `node_modules` alone cannot establish which dependency the publisher named. This pair isolates one packaging rule. The 209 manifests in the npm CLI archive above need their own attribution. [Offline archive replay](bench/replay-npm-bundle.py)
+
 ## Combining line coverage from overlapping shards
 
 Two synthetic CI shards measured the same eight executable lines of one file at the same revision. Each shard covered six lines. Four lines appeared in both sets, so the union covered all eight (100%). If only the two counts survive, the possible combined results are 75%, 87.5% and 100%. We checked those possibilities locally by enumerating all 784 ordered pairs of six-line subsets.
