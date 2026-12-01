@@ -270,6 +270,10 @@ For language shares, collect classifications and byte sizes for the files in sco
 
 For a dependency inventory, look up the exact package file in the installed distributions' file lists. Several distributions can contribute to one top-level namespace. For a runtime issue, obtain the module origin in the affected interpreter and compare it with the installed file location. A project copy can take precedence. Share the minimal path evidence with a worker if the discrepancy still needs interpretation. [Runtime import comparison](sidekick://benchmarks/search/python%20application%20actually%20import)
 
+### Conditional Python dependencies
+
+For a resolver conflict, collect the exact version pin, selected extras and target marker environment. Keep each active requirement and its version constraint, even when several rows name the same distribution. Check the resolver verdict with the original selection and with the disputed extra removed before attributing the conflict. [Marker and resolver comparison](sidekick://benchmarks/search/python%20dependency%20requirements)
+
 ## Package inventories
 
 Count lockfile locations, distinct package names and name/version pairs locally before delegating an inventory claim for review. Include the scope with the counts. For claims about shipped dependencies, inspect package manifests inside the exact published archive.
