@@ -531,24 +531,36 @@ function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
 }
 
-export async function listWorkspace({directory='.',query=''}={}) {
+export async function listWorkspace({directory='.',query='',after}={}) {
   if(typeof directory!=='string' || path.isAbsolute(directory) || directory.includes(':') || typeof query!=='string' || query.length>200) throw Error('Expected a relative directory and a filename query');
   const root=await realpath(process.env.SIDEKICK_ROOT);
+  if(after!==undefined && (typeof after!=='string' || !after)) throw Error('Expected the previous workspace page cursor');
   const resolved=await realpath(path.resolve(root,directory));
   const rel=path.relative(root,resolved);
   if(!permittedRelativePath(rel)) throw Error('Directory outside permitted source scope');
   const entries=[];
+  let matches=0;
   const term=query.toLowerCase();
   for await(const entry of await opendir(resolved)) {
     if(!entry.name.toLowerCase().includes(term) || (!entry.isFile() && !entry.isDirectory())) continue;
     const relative=path.join(rel,entry.name);
     if(!permittedRelativePath(relative)) continue;
-    if(entries.length===100) return {entries:entries.sort(comparePaths),truncated:true};
-    entries.push({path:relative.split(path.sep).join('/'),type:entry.isDirectory()?'directory':'file'});
+    const name=relative.split(path.sep).join('/');
+    if(after!==undefined && compareWorkspaceNames(name,after)<=0) continue;
+    matches++;
+    entries.push({path:name,type:entry.isDirectory()?'directory':'file'});
+    // Keep only the earliest page candidates while scanning in filesystem order.
+    if(entries.length===200) entries.sort(comparePaths).length=100;
   }
-  return {entries:entries.sort(comparePaths),truncated:false};
+  entries.sort(comparePaths);
+  if(matches<=100) return {entries,truncated:false};
+  entries.length=100;
+  return {entries,truncated:true,nextAfter:entries[99].path};
 }
-const comparePaths=(a,b)=>a.path.localeCompare(b.path);
+function compareWorkspaceNames(a,b) {
+  return a.localeCompare(b) || (a<b ? -1 : a>b ? 1 : 0);
+}
+const comparePaths=(a,b)=>compareWorkspaceNames(a.path,b.path);
 
 async function snapshot(files,images) {
   const root = await realpath(process.env.SIDEKICK_ROOT);

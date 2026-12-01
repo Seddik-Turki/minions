@@ -105,3 +105,22 @@ test('probe proof requires a matching answer and a read from the worker that ser
     assert.equal(verifiedProbe(receipt,'marker-42'),false);
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
 });
+
+test('workspace discovery pages every eligible report in the selected directory',async()=>{
+  const {mkdir}=await import('node:fs/promises');
+  const reports=path.join(dir,'reports');
+  await mkdir(reports);
+  const names=Array.from({length:203},(_,i)=>'lint-'+String(i).padStart(3,'0')+'.sarif');
+  for(const name of [...names].reverse()) await writeFile(path.join(reports,name),'{}');
+  for(const name of ['secret.lint.sarif','.lint.sarif','lint.txt']) await writeFile(path.join(reports,name),'{}');
+  const args={directory:'reports',query:'.SARIF'};
+  const first=await listWorkspace(args);
+  const second=await listWorkspace({...args,after:first.nextAfter});
+  const last=await listWorkspace({...args,after:second.nextAfter});
+  assert.deepEqual([first,second,last].map(page=>[page.entries.length,page.truncated]),[[100,true],[100,true],[3,false]]);
+  assert.equal(first.nextAfter,first.entries.at(-1).path);
+  assert.equal(second.nextAfter,second.entries.at(-1).path);
+  assert.equal(last.nextAfter,undefined);
+  assert.deepEqual([...first.entries,...second.entries,...last.entries].map(entry=>entry.path),names.map(name=>'reports/'+name));
+  await assert.rejects(listWorkspace({...args,after:1}),/cursor/);
+});
