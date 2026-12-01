@@ -221,6 +221,12 @@ Match the source revision, file identities and executable lines across shards. F
 
 On a labeled validation set, count how many local errors fall inside the subset you would send. Every error outside that subset survives even a perfect worker review. Compare decisions by item ID and report errors corrected and introduced separately. For unlabeled data, sample some cases where the rules agree before estimating the benefit of disagreement-only review. When predicting PR labels, distinguish a changed documentation file from the project assigning a documentation label. Release notes often accompany implementation changes.
 
+## Reviewing held-out evaluation data
+
+Decide what should be unseen at evaluation time. If the same fixture is labeled under several rules, assign its fixture ID to one partition and score each rule/fixture pair separately. Count held-out rows whose fixture occurs in development and report the fraction with its denominator. Exact ID checks can miss similar content stored under different IDs.
+
+Count held-out examples by rule and expected outcome, including zero counts. Before claiming a worker detects failures for a rule, check that the evaluation includes failures for that rule. If the interpretation is disputed, give the worker the counts and the proposed claim. Verify its numerator, denominator and cited rows locally before publishing.
+
 ## Reviewing percentile targets with missing measurements
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts.
