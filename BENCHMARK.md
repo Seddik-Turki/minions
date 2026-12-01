@@ -1650,6 +1650,23 @@ For release review, enumerate manifest paths in the actual archive locally. When
 
 The npm 11.0.0 publisher named 66 packages in its bundle list, the same set as its direct dependencies. All 66 appeared at the archive root under `node_modules`. Another 109 manifests at that depth had unlisted names. Of the 34 nested manifests, 13 had listed names and 21 had unlisted names. For example, the listed name `abbrev` occurred at version 3.0.0 at the root and version 2.0.0 under `nopt`. Counting every matching manifest would yield 79 instead of the 66 entries in the declaration. This inventory establishes membership and location. Explaining a particular path also requires its dependency edges. [Pinned inventory replay](bench/survey-npm-lock-locations.py)
 
+#### Which abbrev copy does each caller resolve?
+
+The archived npm manifest requests `abbrev@^3.0.0`. Its bundled `nopt@8.0.0` requests `abbrev@^2.0.0`. In a temporary directory preserving their archive layout, Node resolved npm's lookup to the root 3.0.0 entry point and nopt's lookup to the nested 2.0.0 entry point. The probe used the actual manifests and both abbrev entry files. It did not run an npm upgrade or test how a package manager might rearrange that tree.
+
+To repeat the lookup, run this CommonJS snippet from the unpacked archive's `package` directory. The caller path anchors each lookup. These two releases expose their package manifests.
+
+```js
+const { createRequire } = require('node:module');
+const path = require('node:path');
+for (const caller of ['package.json', 'node_modules/nopt/package.json']) {
+  const fromCaller = createRequire(path.resolve(caller));
+  console.log(caller, fromCaller.resolve('abbrev'), fromCaller('abbrev/package.json').version);
+}
+```
+
+With four manifest rows as input, Groq GPT-OSS 120B correctly predicted both paths and versions. Its proposed check, `require('abbrev').version`, returned `undefined` for both copies. The parent marked the answer incorrect for that verification step. The worker used 821 input and 668 output tokens over two requests. Host savings were unmeasured.
+
 ## Combining line coverage from overlapping shards
 
 Two synthetic CI shards measured the same eight executable lines of one file at the same revision. Each shard covered six lines. Four lines appeared in both sets, so the union covered all eight (100%). If only the two counts survive, the possible combined results are 75%, 87.5% and 100%. We checked those possibilities locally by enumerating all 784 ordered pairs of six-line subsets.
