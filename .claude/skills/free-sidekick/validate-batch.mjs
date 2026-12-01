@@ -31,10 +31,13 @@ function parseLabels(text) {
 
 try {
   const args = process.argv.slice(2);
-  const merge = args[0] === '--merge';
-  const [specFile, ...replyFiles] = merge ? args.slice(1) : args;
-  if (!specFile || (merge ? replyFiles.length < 2 : replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --merge SPEC.json FIRST.txt RETRY.txt [...]');
+  const mode = ['--merge', '--score'].includes(args[0]) ? args.shift() : 'validate';
+  const specFile = args.shift();
+  const keyFile = mode === '--score' ? args.shift() : undefined;
+  const replyFiles = args;
+  if (!specFile || !replyFiles.length || (mode === '--merge' && replyFiles.length < 2) ||
+      (mode === 'validate' && replyFiles.length !== 1)) {
+    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
   }
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const { ids, labels } = parseLabels(read(specFile));
@@ -45,24 +48,36 @@ try {
   }
   const allowed = new Set(labels);
   const expected = new Set(ids);
-  const result = new Map();
-  for (const replyFile of replyFiles) {
-    const text = read(replyFile).trim();
-    const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
-    const rows = parseLabels(fence ? fence[1] : text);
-    if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
-    for (const row of rows) {
-      if (!Array.isArray(row) || row.length !== 2) throw Error('Expected one [ID, label] pair per item.');
-      const [id, label] = row;
-      if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
-      if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
-      if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
-      result.set(id, label);
+  function validatedLabels(files) {
+    const result = new Map();
+    for (const replyFile of files) {
+      const text = read(replyFile).trim();
+      const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+      const rows = parseLabels(fence ? fence[1] : text);
+      if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
+      for (const row of rows) {
+        if (!Array.isArray(row) || row.length !== 2) throw Error('Expected one [ID, label] pair per item.');
+        const [id, label] = row;
+        if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
+        if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
+        if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
+        result.set(id, label);
+      }
     }
+    const missing = ids.filter(id => !result.has(id));
+    if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
+    return result;
   }
-  const missing = ids.filter(id => !result.has(id));
-  if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
-  console.log(JSON.stringify(ids.map(id => [id, result.get(id)])));
+  const result = validatedLabels(replyFiles);
+  if (mode === '--score') {
+    const key = validatedLabels([keyFile]);
+    const mismatches = ids.filter(id => result.get(id) !== key.get(id))
+      .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
+    console.log(JSON.stringify({total: ids.length, correct: ids.length - mismatches.length, mismatches}));
+    if (mismatches.length) process.exitCode = 2;
+  } else {
+    console.log(JSON.stringify(ids.map(id => [id, result.get(id)])));
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -67,6 +67,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const expected=new Map(midpoint.review.map(({id},i)=>[id,midpoint.expected[i]]));
     for (const hostDir of ['.agents','.claude']) {
       const validator=path.join(hostDir,'skills','free-sidekick','validate-batch.mjs');
+      const keyFile=path.join(dir,'expected-pairs.json');
+      await writeFile(keyFile,JSON.stringify(keyed.spec.ids.map(id=>[id,expected.get(id)])));
+      const score=execFileSync(process.execPath,[validator,'--score',specFile,keyFile,replyFile],{cwd:dir,env,encoding:'utf8'});
+      assert.deepEqual(JSON.parse(score),{total:keyed.spec.ids.length,correct:keyed.spec.ids.length,mismatches:[]});
       const output=execFileSync(process.execPath,[validator,path.basename(specFile),path.basename(replyFile)],{
         cwd:dir,env,encoding:'utf8'
       });

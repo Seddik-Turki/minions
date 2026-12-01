@@ -2716,6 +2716,31 @@ test('classification batch validator preserves IDs and rejects unmappable answer
   }
 });
 
+test('batch scoring distinguishes wrong labels from malformed replies and keys',async t=>{
+  const {dir:cwd}=await ownedTempDir(t,'minions-batch-score-');
+  const script=fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const write=(file,value)=>writeFile(path.join(cwd,file),JSON.stringify(value));
+  const score=()=>spawnSync(process.execPath,[script,'--score','spec','key','first','retry'],{cwd,encoding:'utf8'});
+  await write('spec',{ids:['B','A'],labels:[false,0,'0']});
+  await write('key',[['A',0],['B',false]]);
+  await write('first',[['A','0']]);
+  await write('retry',[['B',0]]);
+  const wrong=score();
+  assert.equal(wrong.status,2,wrong.stderr);
+  assert.deepEqual(JSON.parse(wrong.stdout),{total:2,correct:0,mismatches:[
+    {id:'B',expected:false,actual:0},{id:'A',expected:0,actual:'0'}]});
+  await write('retry',[['B',false]]);
+  await write('first',[['A',0]]);
+  const correct=score();
+  assert.equal(correct.status,0,correct.stderr);
+  assert.deepEqual(JSON.parse(correct.stdout),{total:2,correct:2,mismatches:[]});
+  await write('key',[['A',0]]);
+  const invalid=score();
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
+  assert.match(invalid.stderr,/Missing source IDs/);
+});
+
 test('batch labels retain their decimal value through JSON parsing and output', async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'minions-decimal-label-'));
   t.after(() => rm(cwd, {recursive: true, force: true}));
