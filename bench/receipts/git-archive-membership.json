@@ -1,0 +1,46 @@
+{
+  "task": "The JSON describes a synthetic Git tree. All paths and attributes are committed. uncommittedRule is appended only in the working copy of the root .gitattributes. For git archive --format=zip HEAD with no additional options or other attributes, return a JSON array of just the listed paths that ship. Exclude attribute files from your answer.",
+  "fixture": {
+    "attributes": {
+      ".gitattributes": "*.map export-ignore\nprivate export-ignore\npublic/** export-ignore\n",
+      "public/.gitattributes": "keep.txt -export-ignore\n",
+      "private/.gitattributes": "keep.txt -export-ignore\n"
+    },
+    "paths": [
+      "README.md",
+      "bundle.map",
+      "public/keep.txt",
+      "public/notes.txt",
+      "private/keep.txt",
+      "src/main.js",
+      "src/main.map"
+    ],
+    "uncommittedRule": "README.md export-ignore"
+  },
+  "answer": "[\"README.md\",\"public/keep.txt\",\"private/keep.txt\",\"src/main.js\"]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 956,
+      "outputTokens": 806,
+      "usageComplete": true
+    }
+  ],
+  "gitVersion": "2.54.0.windows.1",
+  "measuredArchiveMembership": {
+    "default": [
+      "README.md",
+      "public/keep.txt",
+      "src/main.js"
+    ],
+    "worktreeAttributes": [
+      "public/keep.txt",
+      "src/main.js"
+    ]
+  }
+}
