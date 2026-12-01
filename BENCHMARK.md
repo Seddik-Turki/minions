@@ -2572,6 +2572,12 @@ OpenTelemetry spans carry a parent ID and start and end timestamps. To measure h
 
 A synthetic control uses a 100 ms parent and three child intervals spanning -5 to 60, 30 to 80, and 90 to 120 ms on the same clock. Their clipped durations sum to 120 ms, but the union covers 90 ms, leaving 10 ms without a listed child. Gemini 3.5 Flash Lite calculated all three values and correctly withheld claims about CPU usage and end-to-end speedup. The local replay verifies the interval arithmetic. The worker reported 651 input and 456 output tokens over two requests. No host-token comparison was run.
 
+### Selecting trace evidence before delegation
+
+Run the fixture command with `--evidence` to emit one compact JSON row per fixture, or use `python bench/survey-span-overlap.py --file TRACE.json` on a local OTLP JSON export with resourceSpans and scopeSpans. The local path requires no checkout. Each report counts observed spans and parents and lists only parents with overlapping direct children. Attributes, log events and operation names are omitted.
+
+The three pinned inputs totaled 93,325 bytes. The three evidence rows totaled 506 UTF-8 bytes with LF terminators, including fixture names, source byte counts, trace and span IDs. Both entry points returned the same span measurements. Parent 0000000000000012 in testTrace.json lasted 10 ms. Its two children summed to 17 ms, covered 9 ms and left 1 ms uncovered. This byte comparison applies to the specific overlap question. No parent-model token or cost measurement was made.
+
 ## Reviewing behavior after a clean merge
 
 A study mined 117,218 merge scenarios from 208 Java projects and used merging, compilation and testing to distinguish textual conflicts from build and test conflicts. The Minions replay below is a synthetic control inspired by that distinction. [A Characterization Study of Merge Conflicts in Java Projects](https://people.cs.vt.edu/nm8247/publications/Bowen-TOSEM-2022.pdf)

@@ -402,4 +402,4 @@ Run the same behavior check on the merge base, both parents and the merged resul
 
 ## Reviewing trace latency
 
-Group spans by trace and parent, clip direct-child intervals to the parent window, and compute their union locally. Give a worker the bounded timeline when explaining overlaps. Uncovered wall time needs additional evidence before it can be attributed to processing or waits. Claims about latency improvements require dependency evidence or measurement. [Span overlap replay](sidekick://benchmarks/topics/interpreting-overlapping-trace-spans)
+Group spans by trace and parent, clip direct-child intervals to the parent window, and compute their union locally. Use the packaged survey-span-overlap.py replay with --file on a local OTLP JSON export to select parent IDs and interval totals. Share only the authorized evidence needed to explain the overlap. Uncovered wall time needs additional evidence before it can be attributed to processing or waits. Claims about latency improvements require dependency evidence or measurement. [Span overlap replay](sidekick://benchmarks/topics/interpreting-overlapping-trace-spans)
