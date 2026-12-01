@@ -113,6 +113,7 @@
     "bench/survey-surefire-retries.py",
     "bench/survey-browser-versions.py",
     "bench/receipts/browser-version-claims.json",
+    "bench/receipts/browser-version-migration.json",
     "bench/compare-json-lookup.py",
     "bench/receipts/json-lookup.json",
     "bench/compare-release-churn.py",

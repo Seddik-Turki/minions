@@ -1,0 +1,41 @@
+{
+  "versions": [
+    "5.7.6",
+    "6.0.0"
+  ],
+  "input": "MDN BCD npm snapshot 5.7.6: 230797 (feature path, browser) keys. Snapshot 6.0.0: 230797.\nMatching raw keys: 476 old-only and 476 new-only.\nApply the documented move html.manifest.* to manifests.webapp.* before matching: 0 old-only, 0 new-only.\nAmong matched keys after that move: 0 changed ordered support histories; 0 changed version_added histories.\nBCD 6.0.0 release notes also remove true and null as allowed schema values.",
+  "runs": [
+    {
+      "task": "Review a draft saying '476 browsers gained a feature, and the major upgrade changed introduction versions.' Correct the draft using these rows. Distinguish the data comparison from what happened in browsers. Under 90 words, cite row numbers.",
+      "answer": "The comparison shows 476 features that appear only in the new snapshot and 476 that disappear from the old one (raw key count) — not 476 browsers gaining a feature (see row 2). After applying the documented move, no keys changed their ordered support histories or their version_added entries (row 4). Thus the major upgrade did **not** alter any browsers’ introduction versions; it only added and removed feature keys. (Rows 2 & 4)",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 861,
+          "outputTokens": 427
+        }
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "task": "Recheck rows 1–4. Name the unit of each raw count, give both unmatched counts after aligning paths, and state exactly which dataset records changed. What could these rows establish about a browser binary?",
+      "answer": "- Unit of the raw counts in row 1 is **feature‑path‑by‑browser keys** (230 797 each snapshot).  \n- Row 2 gives the **unmatched raw key totals**: 476 old‑only and 476 new‑only.  \n- After applying the documented path move (row 3), the **unmatched counts become 0 old‑only and 0 new‑only**.  \n- Row 4 shows that **no matched records changed** – 0 altered ordered support histories and 0 altered `version_added` entries, meaning no dataset records were modified.  \n\nTogether, these rows demonstrate that, after normalising paths, the two BCD snapshots are identical, indicating that the browser binary’s feature‑support data did not change between versions. (Rows 1‑4)",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 1277,
+          "outputTokens": 500
+        }
+      ],
+      "verdict": "incorrect"
+    }
+  ]
+}
