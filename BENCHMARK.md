@@ -1667,6 +1667,12 @@ for (const caller of ['package.json', 'node_modules/nopt/package.json']) {
 
 With four manifest rows as input, Groq GPT-OSS 120B correctly predicted both paths and versions. Its proposed check, `require('abbrev').version`, returned `undefined` for both copies. The parent marked the answer incorrect for that verification step. The worker used 821 input and 668 output tokens over two requests. Host savings were unmeasured.
 
+#### Can a CommonJS lookup verify every shipped dependency version?
+
+From each dependency's containing installation context, Node 24.19.0 resolved the installed name plus `/package.json` to the expected file for 189 of the 209 archive manifests. Export rules blocked the remaining 20. Substituting the name declared inside each manifest gave 186 exact matches, 21 export errors and two successful lookups pointing at a different file. In particular, `string-width-cjs` and `strip-ansi-cjs` declare the corresponding names without the `-cjs` suffix. The third alias, `wrap-ansi-cjs`, had an accessible manifest under its installed name, while the declared-name lookup hit an export restriction.
+
+For an inventory, read the archived manifest at its exact path. For an application lookup, preserve the caller and the installed specifier and verify the resolved path before quoting a version. An export error alone cannot establish that a package is absent. The [resolver probe](bench/probe-npm-manifest-subpaths.py) uses the checksum-pinned npm archive from the source-lockfile study, copies regular files into a temporary directory and calls `require.resolve` without executing dependency code. It requires Python with tarfile extraction filters and Node.js.
+
 ## Combining line coverage from overlapping shards
 
 Two synthetic CI shards measured the same eight executable lines of one file at the same revision. Each shard covered six lines. Four lines appeared in both sets, so the union covered all eight (100%). If only the two counts survive, the possible combined results are 75%, 87.5% and 100%. We checked those possibilities locally by enumerating all 784 ordered pairs of six-line subsets.

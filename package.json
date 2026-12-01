@@ -196,6 +196,7 @@
     "bench/survey-console-launcher.py",
     "bench/replay-tap-todo.py",
     "bench/replay-npm-bundle.py",
+    "bench/probe-npm-manifest-subpaths.py",
     "bench/survey-tap-fixtures.py",
     "bench/survey-python-requirement-markers.py",
     "bench/replay-python-import-shadow.py",

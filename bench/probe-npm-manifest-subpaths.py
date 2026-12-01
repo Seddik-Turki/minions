@@ -1,0 +1,60 @@
+"""Probe CommonJS package.json lookups without loading dependency code."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+import tarfile
+import tempfile
+
+
+def probe(tarball):
+    if sha256(tarball.read_bytes()).hexdigest() != "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289":
+        raise ValueError("Expected the npm 11.0.0 registry archive")
+    pattern = re.compile(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json")
+    with tempfile.TemporaryDirectory() as directory, tarfile.open(tarball) as archive:
+        manifests = []
+        for member in archive:
+            if member.isfile():
+                archive.extract(member, directory, filter="data")
+                if pattern.fullmatch(member.name):
+                    manifests.append(member.name)
+        script = """
+const {createRequire} = require('node:module');
+const fs = require('node:fs');
+const path = require('node:path');
+for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const parent = manifest.lastIndexOf('/node_modules/');
+  const declared = JSON.parse(fs.readFileSync(manifest)).name;
+  const installed = manifest.slice(parent + '/node_modules/'.length, -'/package.json'.length);
+  const caller = createRequire(path.resolve(manifest.slice(0, parent), 'probe.cjs'));
+  function lookup(name) {
+    try {
+      const target = caller.resolve(name + '/package.json');
+      return target === path.resolve(manifest) ? 'exact' : 'other target';
+    } catch (error) {
+      return error.code;
+    }
+  }
+  console.log(JSON.stringify([manifest, installed, declared, lookup(installed), lookup(declared)]));
+}
+"""
+        output = subprocess.check_output(["node", "-e", script], cwd=directory,
+                                         input=json.dumps(manifests), text=True)
+    rows = [json.loads(line) for line in output.splitlines()]
+    if [path for path, *_ in rows] != manifests:
+        raise ValueError("Expected one probe result for each manifest")
+    for label, column in [("installed", 3), ("declared", 4)]:
+        print(label, json.dumps(dict(Counter(row[column] for row in rows)), sort_keys=True))
+    for path, installed, declared, by_path, by_name in rows:
+        if installed != declared:
+            print(path, declared, by_path, by_name)
+
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("tarball", type=Path)
+    probe(parser.parse_args().tarball)
