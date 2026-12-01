@@ -1832,6 +1832,14 @@ test('OpenRouter comparison preserves confirmed endpoints during a directory out
   assert.deepEqual(report.models.map(row=>row.model),['fixture/tool:free']);
   assert.equal(report.comparison,null);
   assert.match(report.comparisonError,/503/);
+  const call=spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve'],{
+    env,encoding:'utf8',timeout:10000,input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',
+      params:{name:'discover_openrouter',arguments:{compare:true}}})+'\n'});
+  assert.equal(call.status,0,call.stderr);
+  const mcp=JSON.parse(JSON.parse(call.stdout).result.content[0].text);
+  assert.deepEqual(mcp.models,report.models);
+  assert.equal(mcp.comparison,null);
+  assert.equal(mcp.comparisonError,report.comparisonError);
   const ordinary=run([]);
   assert.equal(ordinary.status,0);
   assert.deepEqual(JSON.parse(ordinary.stdout).models,report.models);

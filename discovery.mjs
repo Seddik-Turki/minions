@@ -75,6 +75,18 @@ export function compareOpenRouterCatalogs(inventory, directory) {
   };
 }
 
+export async function openRouterDiscoveryReport({compare = false} = {}) {
+  if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
+  if (!compare) return discoverOpenRouter();
+  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(), advertisedFreeModels()]);
+  if (primary.status === 'rejected') throw primary.reason;
+  const inventory = primary.value;
+  if (directory.status === 'rejected') {
+    return {...inventory, comparison: null, comparisonError: directory.reason.message};
+  }
+  return {...inventory, comparison: compareOpenRouterCatalogs(inventory, directory.value)};
+}
+
 // Match the product identifier exactly: some vendors offer both paid and free products.
 const subscriptionSources=new Map([
   ['opencode-go','https://opencode.ai/docs/console/go/'],

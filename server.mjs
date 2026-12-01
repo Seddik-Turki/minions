@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {openRouterDiscoveryReport,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -170,7 +170,7 @@ const handle={type:'string',description:'ID returned by delegate or spawn'};
 tools.push(
   {name:'list_workspace',description:'List immediate filenames and subdirectories locally, optionally filtering by a filename substring. Pass selected authorized paths to delegate in files. Returns at most 100 entries.',inputSchema:{type:'object',additionalProperties:false,properties:{directory:{type:'string',default:'.'},query:{type:'string',maxLength:200}}}},
   {name:'discover_docs',description:'Find readable document paths in one public GitHub repository. Select a release tag, branch or commit with revision. Optionally scope to a repository-relative directory for large trees. All space-separated query terms must appear in the path. Pass returned commit URLs to delegate in publicDocs.',inputSchema:{type:'object',required:['repository'],additionalProperties:false,properties:{repository:{type:'string'},revision:{type:'string',minLength:1,maxLength:256},directory:{type:'string',maxLength:512},query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:10,default:3}}}},
-  {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+  {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{compare:{type:'boolean',description:'Also compare the public models.dev directory. A directory outage returns the endpoint results with comparisonError.'}},additionalProperties:false}},
   {name:'session_usage',description:'List active workers and their current routes, worker tokens for this MCP process, and the latest observed Groq daily request and per-minute token quotas by model.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
   {name:'review_answer',description:'Record an independently checked answer as accepted or incorrect. Identify its delegation and turn. A revised verdict replaces the earlier one in route scoring.',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{delegationId:handle,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}},
   {name:'spawn',description:'Start an independent free worker and return its ID immediately. Use for parallel work while the parent continues.',inputSchema:tools[0].inputSchema},
@@ -420,7 +420,7 @@ async function respond(msg){
         else if(msg.params.name==='remember_capability') value=await remember(msg.params.arguments);
         else if(msg.params.name==='review_answer') value=await reviewAnswer(msg.params.arguments);
         else if(msg.params.name==='capabilities') value=await capabilityReport(msg.params.arguments);
-        else if(msg.params.name==='discover_openrouter') value=await discoverOpenRouter();
+        else if(msg.params.name==='discover_openrouter') value=await openRouterDiscoveryReport(msg.params.arguments);
         else if(msg.params.name==='discover_docs') value=await discoverDocs(msg.params.arguments);
         else if(msg.params.name==='list_workspace') value=await listWorkspace(msg.params.arguments);
         else throw Error('Unknown tool');
