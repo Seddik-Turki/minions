@@ -149,6 +149,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
+    const nestedSearch = readBenchmark('sidekick://benchmarks/search/one%20local%20search%20enough%20context');
+    const [nested] = JSON.parse(nestedSearch.result.contents[0].text);
+    assert.equal(nested.title, 'One local search with enough context to answer');
+    const childText = readBenchmark(nested.uri).result.contents[0].text;
+    assert.ok(childText.includes('sidekick://benchmarks/receipts/ci-stages-targeted-host.json'));
+    assert.ok(!childText.includes('#### Parent-token comparison'));
+    const parentText = readBenchmark(nested.uri.slice(0, nested.uri.lastIndexOf('/'))).result.contents[0].text;
+    assert.ok(parentText.includes('#### Parent-token comparison'));
+    assert.ok(parentText.includes('#### One local search with enough context to answer'));
     const [flight]=JSON.parse(readBenchmark('sidekick://benchmarks/search/monthly%20targets').result.contents[0].text);
     const flightText=readBenchmark(flight.uri).result.contents[0].text;
     const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';

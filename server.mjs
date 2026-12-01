@@ -25,11 +25,11 @@ const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const referenceUri='sidekick://reference';
-function markdownSections(document,includeSubheadings=true) {
+function markdownSections(document,maxDepth=3) {
   const headings=[];
   let fence='';
-  for(const match of document.matchAll(/^ {0,3}(?:(`{3,})|(~{3,})|#{2,3}[ \t]+)([^\r\n]*)/gm)) {
-    const marker=match[1] || match[2];
+  for(const match of document.matchAll(/^ {0,3}(?:(`{3,}|~{3,})|(#{2,4})[ \t]+)([^\r\n]*)/gm)) {
+    const marker=match[1];
     const rest=match[3];
     if(marker) {
       if(fence) {
@@ -37,7 +37,7 @@ function markdownSections(document,includeSubheadings=true) {
       } else if(marker[0]==='~' || !rest.includes('`')) {
         fence=marker;
       }
-    } else if(!fence && rest.trim() && (includeSubheadings || /^ {0,3}##[ \t]/.test(match[0]))) {
+    } else if(!fence && rest.trim() && match[2].length<=maxDepth) {
       headings.push({title:rest.trimEnd().replace(/[ \t]+#+$/, '').trim(),index:match.index});
     }
   }
@@ -50,8 +50,12 @@ function topicId(title) {
 }
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
-  return markdownSections(document).map(({title,markdown})=>{
-    const uri=benchmarkUri+'/topics/'+topicId(title);
+  const topics=markdownSections(document).flatMap(parent=>{
+    const uri=benchmarkUri+'/topics/'+topicId(parent.title);
+    const children=markdownSections(parent.markdown,4).slice(1);
+    return [{...parent,uri}, ...children.map(child=>({...child,uri:uri+'/'+topicId(child.title)}))];
+  });
+  return topics.map(({title,markdown,uri})=>{
     let text=markdown
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
       .replace(/\]\(bench\/([\w.-]+)\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
@@ -110,6 +114,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
@@ -201,7 +206,7 @@ async function respond(msg){
       const uri=msg.params?.uri;
       if(uri===referenceUri || (typeof uri==='string' && uri.startsWith(referenceUri+'/'))) {
         const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
-        const sections=markdownSections(document,false).map(({title,markdown})=>{
+        const sections=markdownSections(document,2).map(({title,markdown})=>{
           const uri=referenceUri+'/'+topicId(title);
           const subsections=markdownSections(markdown).slice(1).map(child=>({
             title:child.title,uri:uri+'/'+topicId(child.title),markdown:child.markdown
