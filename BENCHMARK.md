@@ -2463,3 +2463,20 @@ We ran the first eligible question in archive order from each of three distinct 
 Both methods scored **0/3** for complete reference coverage. All nine worker citations pointed to supplied passages, but none of the three shortlists contained a complete eligible reference. All three calls completed, with $0 reported by OpenCode. These results identify a retrieval bottleneck. They cannot establish worker ranking quality when the necessary evidence is available. For a paper review, let the worker inspect additional sections when a shortlist leaves part of the question unsupported.
 
 Run the same replay with `--pilot` to print the questions, eight passages, local rankings and gold reference sets available in each shortlist. Empty reference lists mean the shortlist omitted part of every eligible annotation.
+
+### Selecting evidence when the shortlist contains it
+
+We repeated the same question and citation prompt on the first six distinct eligible papers in archive order for which at least one complete reference of up to three passages occurred in the eight search results. The same 12,000-byte limit applied. Gold annotations selected the cases and scored the results. Workers saw only the question and passages.
+
+| Paper | Annotated evidence | Local top three | Worker citations | Worker input / output tokens |
+| --- | --- | --- | --- | ---: |
+| 1912.02866 | 3, 4 | 8, 3, 1 | 3, 1, 5 | 7,919 / 50 |
+| 2003.07568 | 6, 7 | 2, 7, 1 | 7, 6, 5 | 7,977 / 50 |
+| 2003.08437 | 7, 8 | 2, 7, 3 | 7, 8 | 8,298 / 254 |
+| 2003.07459 | 4, 5 | 3, 5, 7 | 4, 5, 6 | 8,447 / 50 |
+| 2003.11528 | 4, 5 | 1, 8, 2 | 4, 2, 5 | 9,917 / 78 |
+| 1911.12559 | 6, 7 | 1, 3, 7 | 6, 7 | 8,598 / 43 |
+
+The OpenCode Nemotron free route selected a complete annotated reference in **5/6**, compared with **0/6** for the local top three. Every citation matched its supplied passage. For paper 1912.02866 both methods found passage 3 and missed passage 4. One worker also quoted its selected passages despite the citations-only request. OpenCode reported $0 for each run. These are passage-selection scores on a deliberately answerable subset. End-to-end answer accuracy, parent-token savings and performance on a representative sample remain unmeasured.
+
+Run the replay with `--evidence-present` to recreate these six cases and their scoring keys. To repeat the worker arm, pass only each capture as terminal output and append “Select up to three distinct terminal lines providing the strongest direct evidence. Return only the line citations.” to the question.

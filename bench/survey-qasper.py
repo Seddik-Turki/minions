@@ -18,7 +18,7 @@ def rank_paragraphs(question, vocabulary, frequency):
     return sorted(range(len(scores)), key=lambda i: -scores[i])
 
 
-def measure(papers, pilot=False):
+def measure(papers, pilot=False, evidence_present=False):
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
@@ -50,9 +50,11 @@ def measure(papers, pilot=False):
                         counts[f"multiple_top_three_possible_from_{limit}"] += 1
                 if any(ref <= retrieved for ref in references):
                     counts["multiple_complete_top_three"] += 1
-                if pilot and len(cases) < 3 and all(c["paper"] != paper_id for c in cases):
+                if pilot and len(cases) < (6 if evidence_present else 3) and all(c["paper"] != paper_id for c in cases):
                     shortlist = sorted(ranked[:8])
                     passages = [paragraphs[i] for i in shortlist]
+                    if evidence_present and not any(len(ref) <= 3 and ref <= set(passages) for ref in references):
+                        continue
                     capture = "\n".join(" ".join(p.split()) for p in passages)
                     if len(capture.encode("utf-8")) <= 12000:
                         cases.append({
@@ -71,7 +73,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", help="Path to qasper-test-and-evaluator-v0.3.tgz")
     parser.add_argument("--pilot", action="store_true", help="Emit three matched reranking cases and scoring keys")
+    parser.add_argument("--evidence-present", action="store_true",
+                        help="Emit six pilot cases with a complete reference selectable from eight passages")
     args = parser.parse_args()
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
-            print(json.dumps(measure(json.load(source), args.pilot), indent=2))
+            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present), indent=2))
