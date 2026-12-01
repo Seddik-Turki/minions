@@ -315,3 +315,11 @@ For performance reviews, ask for the observed change and the line containing com
 ## Checking documentation claims
 
 When reviewing a documentation claim, check what the cited passage establishes about the named objects and process. Different file hashes establish a byte-level difference. Two scans can still depict the same object. If the passage leaves both answers possible, report unknown.
+
+### Checking platform availability
+
+For a named API, search the documentation for that symbol locally. Read the availability declaration and its indented paragraphs together. A minimum OS version can apply to an interface while particular operations require a newer kernel. In a compatibility matrix, keep the symbol, declared minimum, qualification and original line range together. Delegate ambiguous passages in batches if they need interpretation. Leave an operation-specific minimum unknown when the documentation gives no number. [CPython availability survey](sidekick://benchmarks/search/reviewing%20platform%20availability)
+
+### Reviewing repeated issues in release notes
+
+Group entries locally by release and issue number, keeping each distinct body, its section and original lines. When several entries share a key, ask a worker which changes each passage describes and verify its citations before merging them. Identical issue numbers can cover changes to different parts of the release. [CPython release-note survey](sidekick://benchmarks/search/deduplicate%20notes%20by%20issue)
