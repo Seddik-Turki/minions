@@ -134,6 +134,8 @@ For a short pair the parent can resolve from the source, read it directly. When 
 
 In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
 
+For context-manager cleanup, follow ownership from construction through exit. Verify wrapper state, underlying resource usability, output finalization and exception propagation independently. Include caller-supplied resources when the API accepts them.
+
 For mutable-default warnings, ask which object is mutated and when the function is defined. Check repeated calls on the same instance and a fresh instance. Ask for the expected output under the stated contract, then compare it with the observed output locally before acting on a fix recommendation. Copying a mapping, caching a class and counting within one enclosing operation have different consequences.
 
 For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.

@@ -2560,6 +2560,14 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Checking resource ownership after a context manager exits
+
+In 755 Python files under CPython 3.12.0 Lib outside test and tests directories, an AST scan counted 86 synchronous methods defined directly on classes with the name __exit__. This inventory excludes inherited methods, generated context managers and C implementations. It identifies review candidates without classifying their resource behavior.
+
+The wave writer was one selected case. On Python 3.12.16 we tested a string filename and a caller-supplied BytesIO, each with normal exit and a body exception. The writer declared two frames and wrote one using writeframesraw. In all four cases we reopened the output and read a one-frame header and the original byte. The writer released its reference in all four cases. Only the stream it opened from a filename was closed. Both exceptional runs propagated the original exception object. Run `python bench/survey-context-cleanup.py Python-3.12.0.tar.xz` with the [official source archive](https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tar.xz).
+
+Gemini 3.5 Flash Lite read numbered excerpts without the runtime outcomes and correctly predicted both exceptional cases. Its description of patching needs one qualification: the source checks for a length mismatch before calling the patch method. The replay deliberately creates that mismatch. The worker reported 1,063 input and 551 output tokens across two requests. Cleanup failures and parent-token savings were outside the trial. [CPython wave writer](https://github.com/python/cpython/blob/v3.12.0/Lib/wave.py#L580-L592)
+
 ## Reviewing Python mutable-default warnings
 
 The CPython 3.12.0 source archive contains 163 list, dict or set literal parameter defaults across 755 library Python files outside directories named test or tests. Each parameter counts separately. Factory calls and lambdas are outside the scan. A literal establishes how a default is created, but its use and lifetime determine whether callers share mutable results. Run `python bench/survey-mutable-defaults.py Python-3.12.0.tar.xz` with Python 3.12 and the [official source archive](https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tar.xz).
