@@ -21,7 +21,7 @@ CASES = {
 }
 
 
-def survey(repo, revision):
+def survey(repo, revision, declarations=None):
     commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--verify",
                                       "--end-of-options", revision + "^{commit}"], text=True).strip()
     counts = Counter()
@@ -47,10 +47,26 @@ def survey(repo, revision):
                                and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)]
                 if assignments:
                     counts["directAssignments"] += 1
-                if any(isinstance(v, (ast.List, ast.Tuple)) and all(isinstance(e, ast.Constant)
-                       and isinstance(e.value, str) for e in v.elts) for v in assignments):
+                literals = [v for v in assignments if isinstance(v, (ast.List, ast.Tuple))
+                            and all(isinstance(e, ast.Constant) and isinstance(e.value, str)
+                                    for e in v.elts)]
+                if literals:
                     counts["directLiteralAssignments"] += 1
+                if declarations is not None and len(assignments) == len(literals) == 1:
+                    declarations[name] = {e.value for e in literals[0].elts}
     return {"commit": commit, "counts": dict(counts)}
+
+
+def compare(repo, before, after):
+    old, new = {}, {}
+    baseline = survey(repo, before, old)
+    candidate = survey(repo, after, new)
+    common = sorted(old.keys() & new.keys())
+    changes = {name: {"added": sorted(new[name] - old[name]),
+                      "removed": sorted(old[name] - new[name])}
+               for name in common if old[name] != new[name]}
+    return {"before": baseline, "after": candidate, "commonEligibleFiles": len(common),
+            "changedFiles": changes}
 
 
 def replay():
@@ -73,5 +89,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path)
     parser.add_argument("revision")
+    parser.add_argument("--compare", metavar="SECOND_REVISION")
     args = parser.parse_args()
-    print(json.dumps({"survey": survey(args.repo, args.revision), "observed": replay()}, indent=2))
+    result = (compare(args.repo, args.revision, args.compare) if args.compare else
+              {"survey": survey(args.repo, args.revision), "observed": replay()})
+    print(json.dumps(result, indent=2))

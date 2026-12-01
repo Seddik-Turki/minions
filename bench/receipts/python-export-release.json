@@ -1,0 +1,189 @@
+{
+  "before": {
+    "commit": "0cc81280367df838c4b199f8f0378837165071c2",
+    "counts": {
+      "files": 755,
+      "referencesAll": 259,
+      "directAssignments": 259,
+      "directLiteralAssignments": 249
+    }
+  },
+  "after": {
+    "commit": "60403a5409ff2c3f3b07dd2ca91a7a3e096839c7",
+    "counts": {
+      "files": 695,
+      "referencesAll": 250,
+      "directAssignments": 250,
+      "directLiteralAssignments": 240
+    }
+  },
+  "commonEligibleFiles": 236,
+  "changedFiles": {
+    "Lib/asyncio/queues.py": {
+      "added": [
+        "QueueShutDown"
+      ],
+      "removed": []
+    },
+    "Lib/asyncio/unix_events.py": {
+      "added": [
+        "EventLoop"
+      ],
+      "removed": []
+    },
+    "Lib/asyncio/windows_events.py": {
+      "added": [
+        "EventLoop"
+      ],
+      "removed": []
+    },
+    "Lib/base64.py": {
+      "added": [
+        "z85decode",
+        "z85encode"
+      ],
+      "removed": []
+    },
+    "Lib/configparser.py": {
+      "added": [
+        "MultilineContinuationError",
+        "UNNAMED_SECTION"
+      ],
+      "removed": [
+        "LegacyInterpolation"
+      ]
+    },
+    "Lib/copy.py": {
+      "added": [
+        "replace"
+      ],
+      "removed": []
+    },
+    "Lib/csv.py": {
+      "added": [],
+      "removed": [
+        "__doc__",
+        "__version__"
+      ]
+    },
+    "Lib/enum.py": {
+      "added": [
+        "EnumDict"
+      ],
+      "removed": []
+    },
+    "Lib/genericpath.py": {
+      "added": [
+        "isdevdrive",
+        "isjunction",
+        "lexists"
+      ],
+      "removed": []
+    },
+    "Lib/glob.py": {
+      "added": [
+        "translate"
+      ],
+      "removed": []
+    },
+    "Lib/importlib/resources/__init__.py": {
+      "added": [],
+      "removed": [
+        "Resource"
+      ]
+    },
+    "Lib/locale.py": {
+      "added": [],
+      "removed": [
+        "resetlocale"
+      ]
+    },
+    "Lib/mimetypes.py": {
+      "added": [
+        "guess_file_type"
+      ],
+      "removed": []
+    },
+    "Lib/ntpath.py": {
+      "added": [
+        "isdevdrive",
+        "isreserved"
+      ],
+      "removed": []
+    },
+    "Lib/opcode.py": {
+      "added": [
+        "hasjump",
+        "stack_effect"
+      ],
+      "removed": []
+    },
+    "Lib/posixpath.py": {
+      "added": [
+        "isdevdrive"
+      ],
+      "removed": []
+    },
+    "Lib/queue.py": {
+      "added": [
+        "ShutDown"
+      ],
+      "removed": []
+    },
+    "Lib/re/__init__.py": {
+      "added": [
+        "PatternError"
+      ],
+      "removed": [
+        "template"
+      ]
+    },
+    "Lib/statistics.py": {
+      "added": [
+        "kde",
+        "kde_random"
+      ],
+      "removed": []
+    },
+    "Lib/symtable.py": {
+      "added": [
+        "SymbolTableType"
+      ],
+      "removed": []
+    },
+    "Lib/token.py": {
+      "added": [],
+      "removed": [
+        "EXACT_TOKEN_TYPES"
+      ]
+    },
+    "Lib/typing.py": {
+      "added": [
+        "NoDefault",
+        "ReadOnly",
+        "TypeIs",
+        "get_protocol_members",
+        "is_protocol"
+      ],
+      "removed": []
+    },
+    "Lib/unittest/mock.py": {
+      "added": [
+        "ThreadingMock"
+      ],
+      "removed": []
+    },
+    "Lib/warnings.py": {
+      "added": [
+        "deprecated"
+      ],
+      "removed": []
+    },
+    "Lib/wsgiref/util.py": {
+      "added": [
+        "is_hop_by_hop"
+      ],
+      "removed": []
+    }
+  }
+}

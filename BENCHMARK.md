@@ -2096,3 +2096,15 @@ Use the fully qualified test ID to target one known regression, then verify the 
 Across 755 archived Python files under Lib in [CPython v3.12.10](https://github.com/python/cpython/tree/0cc81280367df838c4b199f8f0378837165071c2/Lib), excluding directories named test or tests, 259 contained a direct module-body assignment to `__all__`. In 249 files at least one such assignment used a list or tuple of literal strings. This is a source inventory: later statements, aliases and module attribute hooks can change what an import exposes.
 
 Groq GPT-OSS 120B predicted all six sets of names imported by `from module import *` in controlled examples. These included an explicitly exported private name, an empty export list, a module overriding `__dir__`, a name supplied by `__getattr__`, and an export list modified through an alias. We executed the six fixed examples with Python 3.12.14 and inspected the destination namespaces. For compatibility review, check the actual import form used by the consumer. A star-import result alone only describes that operation. Host savings were unmeasured. [Python import semantics](https://docs.python.org/3.12/reference/simple_stmts.html#the-import-statement) · [Survey and runtime replay](bench/survey-python-exports.py) · [Cases, answers and worker usage](bench/receipts/python-star-exports.json)
+
+### Triage for Python library upgrades
+
+A local scan can narrow a release review before a worker traces the affected consumer imports. Across CPython v3.12.10 and v3.13.0, 236 common library files each had exactly one direct module-body assignment to `__all__` using a literal list or tuple of strings in both versions. The set of names differed in 25 files. The comparison excludes test directories, added or deleted files, and nonliteral assignments. Later mutations can affect runtime exports.
+
+For example, the older CSV module listed `__version__` in `__all__`. The newer module omits it from the list but still defines it. A consumer relying on `from csv import *` to bind that name needs attention. A consumer reading `csv.__version__` still has the attribute in the newer source. Host savings and worker accuracy for release triage remain unmeasured. [Older CSV declaration](https://github.com/python/cpython/blob/0cc81280367df838c4b199f8f0378837165071c2/Lib/csv.py#L18-L24) · [Newer declaration and attribute](https://github.com/python/cpython/blob/60403a5409ff2c3f3b07dd2ca91a7a3e096839c7/Lib/csv.py#L77-L85) · [All changed declarations](bench/receipts/python-export-release.json)
+
+Reproduce with Python 3.12 and a CPython clone containing both tags.
+
+```sh
+python bench/survey-python-exports.py /path/to/cpython v3.12.10 --compare v3.13.0
+```
