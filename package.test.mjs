@@ -164,6 +164,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir, env, encoding:'utf8', timeout:20000, input:requests.map(request => JSON.stringify(request)).join('\n') + '\n',
     });
     const indexed = new Set(benchmarkIndex.map(topic => topic.uri));
+    const pagePrefix='sidekick://benchmarks/page/';
+    for(const page of [1,Math.ceil(benchmarkIndex.length/10),Math.ceil(benchmarkIndex.length/10)+1]) {
+      const data=JSON.parse(readBenchmark(pagePrefix+page).result.contents[0].text);
+      assert.deepEqual(data,{total:benchmarkIndex.length,items:benchmarkIndex.slice((page-1)*10,page*10),
+        next:page*10<benchmarkIndex.length ? pagePrefix+(page+1) : null});
+    }
+    assert.equal(readBenchmark(pagePrefix+'0').error.code,-32602);
     const guideTopic=benchmarkIndex.find(topic=>topic.title==='Choosing a benchmark');
     const decisionTable=readBenchmark(guideTopic.uri).result.contents[0].text;
     const studyLinks=[...decisionTable.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];

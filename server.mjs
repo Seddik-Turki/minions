@@ -123,6 +123,7 @@ const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
   {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
+  {uriTemplate:benchmarkUri+'/page/{page}',name:'benchmark-index-page',description:'Browse the catalog in document order, ten topics per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related-page/{page}/{query}',name:'benchmark-related-topics-page',description:'Page through ranked related topics, ten per page starting at page 1.',mimeType:'application/json'},
@@ -273,6 +274,17 @@ async function respond(msg){
         } else {
           const sections=await benchmarkSections();
           if(uri===benchmarkUri) text=JSON.stringify(sections.map(({uri,title})=>({uri,title})));
+          else if(uri.startsWith(benchmarkUri+'/page/')) {
+            const prefix=benchmarkUri+'/page/';
+            const number=uri.slice(prefix.length);
+            const page=Number(number);
+            if(!/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(page)) {
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a positive catalog page number.'}};
+            }
+            const start=(page-1)*10;
+            const items=sections.slice(start,start+10).map(({uri,title})=>({uri,title}));
+            text=JSON.stringify({total:sections.length,items,next:start+10<sections.length ? prefix+(page+1) : null});
+          }
           else if(uri.startsWith(benchmarkUri+'/find/') || uri.startsWith(benchmarkUri+'/find-page/')) {
             const paged=uri.startsWith(benchmarkUri+'/find-page/');
             const prefix=benchmarkUri+(paged ? '/find-page/' : '/find/');
