@@ -1,0 +1,74 @@
+{
+  "initialReceipt": "week-sql-review.json",
+  "task": "Recheck all six expressions. For each one, supply one concrete valid date (2000-01-01 through 2399-12-31) on which the expression produces an incorrect key, or null if the expression is correct throughout. Return one JSON object mapping each original ID to a date string or null.",
+  "answer": "```json\n{\n  \"A\": \"2008-12-29\",\n  \"B\": null,\n  \"C\": \"2000-01-01\",\n  \"D\": \"2000-01-01\",\n  \"E\": \"2000-01-01\",\n  \"F\": \"2000-01-01\"\n}\n```",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1314,
+      "outputTokens": 2609,
+      "usageComplete": true,
+      "reason": "worker_error"
+    },
+    {
+      "route": "baidu/ernie-5.5-flash-preview:free",
+      "model": "baidu/ernie-5.5-flash-preview:free",
+      "requests": 2,
+      "inputTokens": 868,
+      "outputTokens": 2529,
+      "usageComplete": true,
+      "reason": "worker_error"
+    },
+    {
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "requests": 2,
+      "inputTokens": 1178,
+      "outputTokens": 118,
+      "usageComplete": true
+    }
+  ],
+  "sqliteWitnessChecks": [
+    {
+      "id": "A",
+      "d": "2008-12-29",
+      "actual": "2008-W01",
+      "expected": "2009-W01",
+      "disproved": 1
+    },
+    {
+      "id": "C",
+      "d": "2000-01-01",
+      "actual": "1999-W52",
+      "expected": "1999-W52",
+      "disproved": 0
+    },
+    {
+      "id": "D",
+      "d": "2000-01-01",
+      "actual": "2000-W01",
+      "expected": "1999-W52",
+      "disproved": 1
+    },
+    {
+      "id": "E",
+      "d": "2000-01-01",
+      "actual": "1999-W00",
+      "expected": "1999-W52",
+      "disproved": 1
+    },
+    {
+      "id": "F",
+      "d": "2000-01-01",
+      "actual": "1999-W52",
+      "expected": "1999-W52",
+      "disproved": 0
+    }
+  ]
+}
