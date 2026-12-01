@@ -114,6 +114,7 @@
     "bench/survey-browser-versions.py",
     "bench/receipts/browser-version-claims.json",
     "bench/receipts/browser-version-migration.json",
+    "bench/receipts/browser-migration-claims.json",
     "bench/compare-json-lookup.py",
     "bench/receipts/json-lookup.json",
     "bench/compare-release-churn.py",

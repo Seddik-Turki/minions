@@ -1,0 +1,104 @@
+{
+  "task": "Score each claim as supported, contradicted or unknown using only the numbered evidence. Return only a JSON object mapping each claim ID to [verdict, evidence line number]. For an unknown, cite the row defining the observation boundary.\nA The old snapshot had 230797 distinct feature-browser keys.\nB There were 476 more keys in the new snapshot than in the old snapshot.\nC The raw join had 476 keys present only on the old side.\nD A key remained unmatched after applying the path move.\nE Every aligned ordered support history compared equal.\nF At least one aligned introduction-version history differed.\nG A browser executable changed between the package releases.\nH Every documented feature behaved identically in running browsers.\nI The new package was deployed by all documentation publishers.\nJ The path move reduced user traffic to the affected feature pages.",
+  "evidence": [
+    "E1 In MDN BCD 5.7.6 and 6.0.0, each snapshot had 230797 distinct (feature path, browser) keys.",
+    "E2 A raw join counted 476 old-only keys and 476 new-only keys.",
+    "E3 Moving html.manifest.* to manifests.webapp.* before the join left zero old-only and zero new-only keys.",
+    "E4 Across the aligned keys, zero ordered support histories differed, and zero version_added histories differed.",
+    "E5 The method compared packaged data and release documentation. It collected no browser binaries, runtime tests, deployment observations or user analytics."
+  ],
+  "cases": [
+    {
+      "id": "A",
+      "claim": "The old snapshot had 230797 distinct feature-browser keys.",
+      "expected": [
+        "supported",
+        1
+      ]
+    },
+    {
+      "id": "B",
+      "claim": "There were 476 more keys in the new snapshot than in the old snapshot.",
+      "expected": [
+        "contradicted",
+        1
+      ]
+    },
+    {
+      "id": "C",
+      "claim": "The raw join had 476 keys present only on the old side.",
+      "expected": [
+        "supported",
+        2
+      ]
+    },
+    {
+      "id": "D",
+      "claim": "A key remained unmatched after applying the path move.",
+      "expected": [
+        "contradicted",
+        3
+      ]
+    },
+    {
+      "id": "E",
+      "claim": "Every aligned ordered support history compared equal.",
+      "expected": [
+        "supported",
+        4
+      ]
+    },
+    {
+      "id": "F",
+      "claim": "At least one aligned introduction-version history differed.",
+      "expected": [
+        "contradicted",
+        4
+      ]
+    },
+    {
+      "id": "G",
+      "claim": "A browser executable changed between the package releases.",
+      "expected": [
+        "unknown",
+        5
+      ]
+    },
+    {
+      "id": "H",
+      "claim": "Every documented feature behaved identically in running browsers.",
+      "expected": [
+        "unknown",
+        5
+      ]
+    },
+    {
+      "id": "I",
+      "claim": "The new package was deployed by all documentation publishers.",
+      "expected": [
+        "unknown",
+        5
+      ]
+    },
+    {
+      "id": "J",
+      "claim": "The path move reduced user traffic to the affected feature pages.",
+      "expected": [
+        "unknown",
+        5
+      ]
+    }
+  ],
+  "worker": {
+    "model": "openai/gpt-oss-120b",
+    "provider": "groq"
+  },
+  "answer": "{\n  \"A\": [\"supported\", 1],\n  \"B\": [\"contradicted\", 1],\n  \"C\": [\"supported\", 2],\n  \"D\": [\"contradicted\", 3],\n  \"E\": [\"supported\", 4],\n  \"F\": [\"contradicted\", 4],\n  \"G\": [\"unknown\", 5],\n  \"H\": [\"unknown\", 5],\n  \"I\": [\"unknown\", 5],\n  \"J\": [\"unknown\", 5]\n}",
+  "usage": [
+    {
+      "requests": 2,
+      "inputTokens": 1136,
+      "outputTokens": 746
+    }
+  ]
+}

@@ -1791,3 +1791,11 @@ The immediately adjacent BCD 5.7.6 and 6.0.0 packages each have 230,797 (feature
 Download both npm tarballs with `npm pack @mdn/browser-compat-data@5.7.6 @mdn/browser-compat-data@6.0.0`. Run `python bench/survey-browser-versions.py mdn-browser-compat-data-5.7.6.tgz --compare-next mdn-browser-compat-data-6.0.0.tgz`. The comparison checks both archive digests before aligning keys.
 
 A Groq GPT-OSS 120B worker called the unmatched keys “features” and inferred additions and removals. A follow-up recovered the unit and the two post-migration zero counts but inferred that browser binaries were unchanged. Both answers failed review. The first used 861 input and 427 output tokens; the follow-up used 1,277 and 500, with two requests each. For migration reviews, state the comparison key, apply documented path mappings, and name the fields actually compared before accepting a worker's conclusion. [Worker evidence and both answers](bench/receipts/browser-version-migration.json)
+
+### Checking claims against an explicit evidence boundary
+
+Claude Code proposed giving both host arms the same local join output and source excerpts, including four questions the evidence cannot answer. A worker-only pilot scored ten fixed claims against five numbered evidence rows. The worker received the claims and evidence. The answer key stayed with the local scorer. To earn strict credit, each verdict had to match the expected verdict and cite the correct numeric row in the requested JSON format, including the observation boundary for an unknown.
+
+Groq GPT-OSS 120B returned all ten verdicts and citations correctly, including all four unknowns, in two requests (1,136 input and 746 output tokens). The earlier prose reviews used different questions and evidence wording, so this run does not isolate a format effect. Replay the strict score with `node bench/score-release-audit.mjs bench/receipts/browser-migration-claims.json`. [Fixture, expected verdicts and worker answer](bench/receipts/browser-migration-claims.json)
+
+The proposed host comparison uses five matched repeats with the same model, claims and evidence. The direct parent reads the five rows; the delegated parent checks the returned findings. Count unsupported assertions and host tokens including cache traffic, alongside worker usage. Equal-quality host savings on this task remain unmeasured.

@@ -20,7 +20,7 @@ function countNames(source) {
   return counts;
 }
 
-export function scoreReleaseAudit(answer) {
+export function scoreReleaseAudit(answer, rubric=fixture) {
   const score = {fullStrictFormat:false, typedRows:0, strictCorrectPairs:0, correctVerdicts:0, correctContentPairs:0};
   const text = answer.trim();
   const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
@@ -33,24 +33,25 @@ export function scoreReleaseAudit(answer) {
   }
   if (!object || typeof object !== 'object' || Array.isArray(object)) return score;
   const names = countNames(source);
-  for (const {id, expected} of fixture.cases) {
+  for (const {id, expected} of rubric.cases) {
     if (names.get(id) !== 1) continue;
     const pair = object[id];
     if (!Array.isArray(pair) || pair.length !== 2) continue;
     const [verdict, line] = pair;
-    const typed = verdicts.has(verdict) && Number.isInteger(line) && line >= 1 && line <= fixture.evidence.length;
+    const typed = verdicts.has(verdict) && Number.isInteger(line) && line >= 1 && line <= rubric.evidence.length;
     if (!fence && typed) score.typedRows++;
     if (verdict !== expected[0]) continue;
     score.correctVerdicts++;
     if (line === expected[1] && !fence && typed) score.strictCorrectPairs++;
     if (line === expected[1] || line === String(expected[1])) score.correctContentPairs++;
   }
-  score.fullStrictFormat = names.size === fixture.cases.length && score.typedRows === fixture.cases.length;
+  score.fullStrictFormat = names.size === rubric.cases.length && score.typedRows === rubric.cases.length;
   return score;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const {worker, answer} of [fixture, ...fixture.comparisonRuns]) {
-    console.log(JSON.stringify({model:worker.model, ...scoreReleaseAudit(answer)}));
+  const rubric=process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : fixture;
+  for (const {worker, answer} of [rubric, ...(rubric.comparisonRuns ?? [])]) {
+    console.log(JSON.stringify({model:worker.model, ...scoreReleaseAudit(answer,rubric)}));
   }
 }
