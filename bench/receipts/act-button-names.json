@@ -1,0 +1,113 @@
+{
+  "revision": "4ce3d61b6f7b04cbf2df0082a3446e97248b9124",
+  "rule": "97a4e1",
+  "selection": "All cases in manifest sorted by testcaseId. Replace title contents with Fixture. Second run also collapses whitespace to one space per run.",
+  "task": "Apply ACT 97a4e1 to each HTML document. For an included accessibility-tree element with semantic button role (excluding input type=image), check whether its accessible name is nonempty. Return PASS, FAIL, or INAPPLICABLE if no target. Respond only with a numbered label per document.",
+  "cases": [
+    {
+      "id": "00fe207175e40ddc81a86fb09504e5fa33b7dd0f",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "0666607827b30150ed0a5be439f58623b3222131",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "096bf1e8eeb0b5633861389cb3fa3267649e396c",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "14c51a76c14250316a756b7660b2489f18896d5a",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "1a6035f4f09b339ac53bc547fc727a51ab05a3c6",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "1ec8deb0b18514b612774d3af39b5ad41f2a792b",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "21bbd170c05cd535fd5096f9c7eebc54eb72d936",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "2c5b0625e21b3503d1cd4c4daf53b15ae41c562d",
+      "expected": "failed",
+      "returned": "FAIL"
+    },
+    {
+      "id": "3004e7b1a47b2e5a5c77b3eef36b50d495c9e4a1",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "3fe70212e0020d7fa552b7c6c035a466c900c4b9",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "5bfdf45a98f7d2f0e93a700f7ce0fe5f723bf0f7",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "a4cc71b0434f71f4ea0069c409f73e0207dfb403",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "ac9a749a026c47209c34677ca6ac0dc093d24888",
+      "expected": "failed",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "b6b0eec01fc2759e3335fa4e448e5772161a9da6",
+      "expected": "inapplicable",
+      "returned": "INAPPLICABLE"
+    },
+    {
+      "id": "d9adf41033a5b71a0730b6df8c1c7e01088e9022",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "ff4b76894bd9aaad29242e72fe93fd9798bf85af",
+      "expected": "passed",
+      "returned": "PASS"
+    },
+    {
+      "id": "ffe1796f06e1082a8ddae54a471dcca66c783c4e",
+      "expected": "failed",
+      "returned": "FAIL"
+    }
+  ],
+  "runs": [
+    {
+      "status": "unavailable",
+      "reason": "Pinned route groq failed: Incomplete worker answer",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 5,
+      "inputTokens": 6430,
+      "outputTokens": 1359
+    },
+    {
+      "status": "completed",
+      "answer": "1. PASS  \n2. INAPPLICABLE  \n3. INAPPLICABLE  \n4. INAPPLICABLE  \n5. FAIL  \n6. FAIL  \n7. INAPPLICABLE  \n8. FAIL  \n9. PASS  \n10. PASS  \n11. PASS  \n12. PASS  \n13. INAPPLICABLE  \n14. INAPPLICABLE  \n15. PASS  \n16. PASS  \n17. FAIL",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1621,
+      "outputTokens": 1225
+    }
+  ]
+}
