@@ -53,6 +53,7 @@
     "bench/survey-django-translations.py",
     "bench/mime-attachment-triage.py",
     "bench/survey-cpython-email.py",
+    "bench/replay-rmtree-callbacks.py",
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",

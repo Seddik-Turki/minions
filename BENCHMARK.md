@@ -2253,6 +2253,12 @@ In a follow-up, the emitter and its wrapper lived under `/demo/pkg/`, and a sibl
 
 Groq GPT-OSS 120B predicted both filename and line pairs correctly (4,765 input and 1,168 output tokens). Its final explanation incorrectly described the reported caller as the emitter, and its receipt quoted only the emitter's function declaration. We marked the answer incorrect overall. For similar investigations, ask for the emission line and the reported call site separately and verify the exact filename prefix against the runtime record.
 
+#### Does the deprecated callback actually run?
+
+In CPython 3.12.0, supplying a non-None onerror to shutil.rmtree emits a warning before callback selection. Run `python bench/replay-rmtree-callbacks.py Python-3.12.0.tar.xz` with Python 3.12 and the [pinned source archive](https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tar.xz). The replay runs all eight combinations of legacy handler, modern handler and ignore_errors on a never-created temporary path. Four combinations emitted a warning. Only one selected the legacy handler. With both handlers present and errors enabled, the modern handler received the exception instance. The legacy handler received an exception tuple when selected. On the Windows replay each selected user callback ran twice, so the test checks handler identity and payload without assuming one invocation per operation. [CPython source](https://github.com/python/cpython/blob/v3.12.0/Lib/shutil.py#L712-L748)
+
+Gemini 3.5 Flash Lite read a 37-row excerpt. It explained the warning condition, precedence, payload change and uncertainty about invocation counts. It cited excerpt offsets despite the request for printed source coordinates, and one cited range ended at row 47. We rejected the answer under the citation requirement. The worker reported 1,215 input and 508 output tokens. Host-token savings were not measured.
+
 ### Which slow test delayed a parallel CI run?
 
 In one Windows run of `npm test` at Minions commit `67e2a68`, all 266 timed rows passed. Their durations added up to 77.818 seconds and the runner reported 41.674 seconds elapsed. The longest row was the hanging-provider time-budget test at 6.036 seconds. A local sort identified it directly. To estimate how much shortening it would save on the build, collect per-job start and finish times, dependencies, and any changes to scheduling.
