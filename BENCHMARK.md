@@ -2359,3 +2359,9 @@ We called the name resolvers shipped in npm 8.19.4 and 11.0.0 on Node 24.19.0. T
 Both `login` and its prefix `logi` resolved to `adduser` in the older dispatcher and to `login` in the newer one. The explicit spellings `bin`, `birthday`, `hook` and `set-script` lost their targets, while `sbom` gained one. For migration review, collect actual spellings from project scripts and check them through both resolvers before asking a worker to explain affected calls. Dispatch establishes which handler a spelling selects. Verifying flags, exit codes or effects requires a separate invocation. This replay executed no commands through either dispatcher and measured no token savings.
 
 Run the [offline comparison](bench/compare-npm-dispatch.py) with the [8.19.4 archive](https://registry.npmjs.org/npm/-/npm-8.19.4.tgz) and [11.0.0 archive](https://registry.npmjs.org/npm/-/npm-11.0.0.tgz), in that order. It verifies both digests before loading the dispatchers.
+
+#### Does a replacement for local npm bin work from a nested directory?
+
+Add `--local-bin` to the [dispatcher replay](bench/compare-npm-dispatch.py) to run the archived CLIs offline. In an empty project on Windows, npm 8.19.4 printed the project's local binary directory and exited 0; npm 11.0.0 reported an unknown command and exited 1. Appending `node_modules/.bin` to npm 11's successful `npm prefix` output reproduced the old path from the project root and from `src/widgets`. From inside a nested package with its own manifest, both selected the nested package. The parent declared no workspaces.
+
+None of the three reported binary directories existed. For migration review, distinguish a script that prints the expected location from one that needs an installed executable there. This probe covers local path calculation on the tested platform. It leaves global mode, workspace selection and executable invocation open.

@@ -1,6 +1,7 @@
 """Compare command spellings against two checksum-pinned npm dispatchers."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import tarfile
@@ -16,7 +17,37 @@ def unpack(archive, expected, destination):
                 source.extract(member, destination, filter="data")
 
 
-def compare(old, new):
+def compare_local_bin(root):
+    project = root / "project"
+    nested = project / "src" / "widgets"
+    nested.mkdir(parents=True)
+    (project / "package.json").write_text('{"name":"example","version":"1.0.0"}', encoding="utf8")
+    env = {key: value for key, value in os.environ.items() if not key.lower().startswith("npm_config_")}
+    env.update(npm_config_userconfig=str(root / "user.npmrc"), npm_config_globalconfig=str(root / "global.npmrc"),
+               npm_config_cache=str(root / "cache"), npm_config_offline="true", npm_config_update_notifier="false")
+    child = project / "packages" / "child"
+    child_src = child / "src"
+    child_src.mkdir(parents=True)
+    (child / "package.json").write_text('{"name":"child","version":"1.0.0"}', encoding="utf8")
+    for cwd, owner in ((project, project), (nested, project), (child_src, child)):
+        expected = owner / "node_modules" / ".bin"
+        def invoke(release, command):
+            cli = root / release / "package" / "bin" / "npm-cli.js"
+            return subprocess.run(["node", str(cli), command], cwd=cwd, env=env,
+                                  capture_output=True, text=True, timeout=30)
+        old_bin = invoke("old", "bin")
+        new_bin = invoke("new", "bin")
+        prefix = invoke("new", "prefix")
+        candidate = Path(prefix.stdout.strip()) / "node_modules" / ".bin"
+        if (old_bin.returncode != 0 or Path(old_bin.stdout.strip()) != expected or new_bin.returncode != 1
+                or 'Unknown command: "bin"' not in new_bin.stdout + new_bin.stderr
+                or prefix.returncode != 0 or candidate != expected):
+            raise ValueError(f"Unexpected CLI results: {old_bin!r}, {new_bin!r}, {prefix!r}")
+        print(f"{cwd.relative_to(project)}: old bin=0, new bin=1, prefix-derived path matches; "
+              f"directory exists={candidate.is_dir()}")
+
+
+def compare(old, new, local_bin=False):
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         unpack(old, "2667a1b8300f315d223e43c307fbe946eb8b97792af399424ef67ea9cb0a72f6", root / "old")
@@ -43,11 +74,14 @@ for (const name of [...candidates].sort()) {
 console.log(JSON.stringify({explicit: spellings.size, candidates: candidates.size, counts}));
 """
         subprocess.run(["node", "-e", script], cwd=root, check=True)
+        if local_bin:
+            compare_local_bin(root)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("npm8", type=Path)
     parser.add_argument("npm11", type=Path)
+    parser.add_argument("--local-bin", action="store_true", help="Also run the local bin migration probe")
     args = parser.parse_args()
-    compare(args.npm8, args.npm11)
+    compare(args.npm8, args.npm11, args.local_bin)
