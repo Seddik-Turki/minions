@@ -117,6 +117,8 @@
     "bench/receipts/browser-migration-claims.json",
     "bench/compare-migration-host.py",
     "bench/receipts/browser-migration-host.json",
+    "bench/receipts/browser-manifest-fields.json",
+    "bench/review-manifest-fields.py",
     "bench/compare-json-lookup.py",
     "bench/receipts/json-lookup.json",
     "bench/compare-release-churn.py",

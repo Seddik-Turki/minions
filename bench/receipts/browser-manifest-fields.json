@@ -1,0 +1,158 @@
+{
+  "task": "Use read_json_value on both supplied files. Compare /display/__compat/source_file and /display/__compat/support/chrome/version_added. Give the two old and two new values, and say which field(s) changed. Limit the finding to these fields.",
+  "trials": [
+    {
+      "route": "groq",
+      "runs": [
+        {
+          "arm": "published",
+          "status": "unavailable",
+          "answer": null,
+          "served": null,
+          "jsonEvidence": null,
+          "usage": [
+            {
+              "tools": [],
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "requests": 0
+            }
+          ]
+        },
+        {
+          "arm": "syntheticControl",
+          "status": "unavailable",
+          "answer": null,
+          "served": null,
+          "jsonEvidence": null,
+          "usage": [
+            {
+              "tools": null,
+              "inputTokens": null,
+              "outputTokens": null,
+              "requests": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "gemini-lite",
+      "runs": [
+        {
+          "arm": "published",
+          "status": "unavailable",
+          "served": null,
+          "answer": null,
+          "jsonEvidence": null,
+          "usage": []
+        },
+        {
+          "arm": "syntheticControl",
+          "status": "unavailable",
+          "served": null,
+          "answer": null,
+          "jsonEvidence": null,
+          "usage": []
+        }
+      ]
+    },
+    {
+      "route": "nemotron",
+      "runs": [
+        {
+          "arm": "published",
+          "status": "completed",
+          "reason": null,
+          "served": {
+            "provider": "nvidia",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b"
+          },
+          "answer": "**Finding:**\n\n| Field | Old Value | New Value | Changed? |\n|-------|-----------|-----------|----------|\n| `/display/__compat/source_file` | `\"html/manifest/display.json\"` | `\"manifests/webapp/display.json\"` | **Yes** |\n| `/display/__compat/support/chrome/version_added` | `\"39\"` | `\"39\"` | No |\n\n**Summary:** Only the `source_file` field changed; the `version_added` field remained the same.",
+          "jsonEvidence": [
+            {
+              "file": "old.json",
+              "pointer": "/display/__compat/source_file",
+              "scalarJson": "\"html/manifest/display.json\""
+            },
+            {
+              "file": "old.json",
+              "pointer": "/display/__compat/support/chrome/version_added",
+              "scalarJson": "\"39\""
+            },
+            {
+              "file": "new.json",
+              "pointer": "/display/__compat/source_file",
+              "scalarJson": "\"manifests/webapp/display.json\""
+            },
+            {
+              "file": "new.json",
+              "pointer": "/display/__compat/support/chrome/version_added",
+              "scalarJson": "\"39\""
+            }
+          ],
+          "usage": [
+            {
+              "tools": [
+                "read_json_value",
+                "read_json_value",
+                "read_json_value",
+                "read_json_value"
+              ],
+              "reason": null,
+              "inputTokens": 2945,
+              "outputTokens": 496,
+              "requests": 2
+            }
+          ]
+        },
+        {
+          "arm": "syntheticControl",
+          "status": "completed",
+          "reason": null,
+          "served": {
+            "provider": "nvidia",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b"
+          },
+          "answer": "**Findings:**\n\n| Field | Old Value | New Value |\n|-------|-----------|-----------|\n| `/display/__compat/source_file` | `\"html/manifest/display.json\"` | `\"manifests/webapp/display.json\"` |\n| `/display/__compat/support/chrome/version_added` | `\"39\"` | `\"40\"` |\n\n**Changed fields:** Both fields changed. The `source_file` path was updated from `html/manifest/display.json` to `manifests/webapp/display.json`, and the Chrome `version_added` was incremented from `\"39\"` to `\"40\"`.",
+          "jsonEvidence": [
+            {
+              "file": "old.json",
+              "pointer": "/display/__compat/source_file",
+              "scalarJson": "\"html/manifest/display.json\""
+            },
+            {
+              "file": "old.json",
+              "pointer": "/display/__compat/support/chrome/version_added",
+              "scalarJson": "\"39\""
+            },
+            {
+              "file": "new.json",
+              "pointer": "/display/__compat/source_file",
+              "scalarJson": "\"manifests/webapp/display.json\""
+            },
+            {
+              "file": "new.json",
+              "pointer": "/display/__compat/support/chrome/version_added",
+              "scalarJson": "\"40\""
+            }
+          ],
+          "usage": [
+            {
+              "tools": [
+                "read_json_value",
+                "read_json_value",
+                "read_json_value",
+                "read_json_value"
+              ],
+              "reason": null,
+              "inputTokens": 2942,
+              "outputTokens": 478,
+              "requests": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

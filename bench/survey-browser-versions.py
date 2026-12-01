@@ -1,6 +1,7 @@
 """Count version_added evidence in the pinned MDN browser compatibility snapshot."""
 import argparse
 import base64
+from copy import deepcopy
 from collections import Counter
 import hashlib
 import json
@@ -77,15 +78,51 @@ def compare(old, new):
     }
 
 
+def changed_paths(old, new, path=()):
+    """Yield changed scalars or the root path of an added, removed or retyped value."""
+    if type(old) is not type(new):
+        yield path
+    elif isinstance(old, dict):
+        for key in sorted(old.keys() | new.keys()):
+            if key in old and key in new:
+                yield from changed_paths(old[key], new[key], (*path, key))
+            else:
+                yield (*path, key)
+    elif isinstance(old, list):
+        for index in range(max(len(old), len(new))):
+            if index < len(old) and index < len(new):
+                yield from changed_paths(old[index], new[index], (*path, index))
+            else:
+                yield (*path, index)
+    elif old != new:
+        yield path
+
+
+def manifest_fields(old, new):
+    previous = old["html"]["manifest"]
+    published = new["manifests"]["webapp"]
+    control = deepcopy(published)
+    chrome = control["display"]["__compat"]["support"]["chrome"]
+    assert chrome["version_added"] == "39"
+    chrome["version_added"] = "40"
+    return {
+        label: dict(Counter(path[-1] for path in changed_paths(previous, snapshot)))
+        for label, snapshot in [("published", published), ("syntheticControl", control)]
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--compare-next", type=Path, help="Compare 5.7.6 with this 6.0.0 tarball")
+    parser.add_argument("--manifest-fields", action="store_true", help="Audit complete moved manifest records and a synthetic control")
     args = parser.parse_args()
+    if args.manifest_fields and not args.compare_next:
+        parser.error("--manifest-fields requires --compare-next")
     if args.compare_next:
         old = load_snapshot(args.archive, PAIR_INTEGRITIES[0])
         new = load_snapshot(args.compare_next, PAIR_INTEGRITIES[1])
-        print(json.dumps(compare(old, new), indent=2))
+        print(json.dumps(manifest_fields(old, new) if args.manifest_fields else compare(old, new), indent=2))
         return
     data = load_snapshot(args.archive, INTEGRITY)
     counts = Counter()
