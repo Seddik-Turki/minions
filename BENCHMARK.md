@@ -1598,3 +1598,7 @@ Two fresh Claude Code 2.1.332 sessions (Sonnet 5.5) received the identical two-t
 | Explicit delegation | 90,635 | $0.06135 | 1,250 |
 
 The direct arm called no tools. The delegated arm loaded the tool and called it once. Groq used two requests (971 input and 279 output tokens). The large dataset was used only for scoring; the generation prompt was short in both arms. One pair in fixed order gives no estimate of run-to-run variance. The cost figures are CLI estimates, and subscription usage was unmeasured. Run the flight/weather replay with `--verify-host-sql` to validate both saved queries. [Host answers, tool calls and usage](bench/receipts/flight-weather-host-sql.json)
+
+### Filtering weather while retaining all flights
+
+In a fresh trial Groq GPT-OSS 120B wrote a SELECT that attaches weather only when visibility is strictly below 3 at the same airport and hour. The prompt required one output row per flight, including flights without qualifying weather. The worker placed the visibility predicate inside the left join condition. All 336,776 output pairs matched an independent CSV lookup: 13,138 flights received a weather ID and 323,638 received null. As a negative control, moving only the visibility predicate to WHERE caused the scorer to reject the query for dropping those 323,638 flights. Replay with `--verify-visibility-sql`. Two worker requests used 814 input and 279 output tokens. Host usage was unmeasured. [Prompt, SQL and worker usage](bench/receipts/flight-visibility-sql.json)

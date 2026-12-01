@@ -68,6 +68,7 @@
     "bench/survey-flight-weather-join.py",
     "bench/receipts/flight-weather-join.json",
     "bench/receipts/flight-weather-sql.json",
+    "bench/receipts/flight-visibility-sql.json",
     "bench/receipts/flight-weather-host-sql.json",
     "bench/replay-shard-coverage.py",
     "bench/receipts/shard-line-coverage.json",

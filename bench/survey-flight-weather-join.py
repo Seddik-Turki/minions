@@ -63,18 +63,24 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def verify_sql(flights, weather, sql):
-    def records(path):
+def verify_sql(flights, weather, sql, visibility_below=None):
+    def records(path, include_visibility=False):
         with path.open(encoding="utf-8", newline="") as stream:
             for row in csv.DictReader(stream):
-                yield int(row["rownames"]), row["origin"], row["time_hour"]
+                key = (int(row["rownames"]), row["origin"], row["time_hour"])
+                if include_visibility:
+                    yield (*key, float(row["visib"]) if row.get("visib") else None)
+                else:
+                    yield key
 
     db = sqlite3.connect(":memory:")
     try:
-        for name, id_column, source in [("flights", "flight_id", flights), ("weather", "weather_id", weather)]:
-            db.execute(f"CREATE TABLE {name} ({id_column} INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT)")
-            db.executemany(f"INSERT INTO {name} VALUES (?,?,?)", records(source))
-        by_key = {(origin, hour): wid for wid, origin, hour in records(weather)}
+        db.execute("CREATE TABLE flights (flight_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT)")
+        db.execute("CREATE TABLE weather (weather_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT, visib REAL)")
+        db.executemany("INSERT INTO flights VALUES (?,?,?)", records(flights))
+        db.executemany("INSERT INTO weather VALUES (?,?,?,?)", records(weather, include_visibility=True))
+        by_key = {(origin, hour): wid for wid, origin, hour, vis in records(weather, include_visibility=True)
+                  if visibility_below is None or (vis is not None and vis < visibility_below)}
         expected = {fid: by_key.get((origin, hour)) for fid, origin, hour in records(flights)}
         db.execute("PRAGMA query_only = ON")
         result = db.execute(sql)
@@ -101,6 +107,7 @@ if __name__ == "__main__":
     parser.add_argument("weather", type=Path)
     parser.add_argument("--verify-sql", action="store_true", help="Verify the saved worker query in SQLite")
     parser.add_argument("--verify-host-sql", action="store_true", help="Verify both saved Claude Code queries")
+    parser.add_argument("--verify-visibility-sql", action="store_true", help="Check the low-visibility enrichment query")
     args = parser.parse_args()
     audit(args.flights, args.weather)
     if args.verify_sql:
@@ -115,3 +122,8 @@ if __name__ == "__main__":
             if sql.startswith("```sql\n") and sql.endswith("\n```"):
                 sql = sql[7:-4]
             verify_sql(args.flights, args.weather, sql)
+    if args.verify_visibility_sql:
+        report = Path(__file__).with_name("receipts") / "flight-visibility-sql.json"
+        answer = json.loads(report.read_text(encoding="utf-8"))["answer"]
+        sql = answer.strip().removeprefix("```sql\n").removesuffix("\n```")
+        verify_sql(args.flights, args.weather, sql, visibility_below=3)

@@ -1,0 +1,10 @@
+{
+  "task": "Return a single SELECT with columns flight_id and weather_id. Retain every flight exactly once. Attach the weather ID only if its origin and hour match and its visibility is strictly below 3. All other flights need a NULL weather_id. Return only SQL.",
+  "input": "SQLite schema: flights(flight_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT), weather(weather_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT, visib REAL). At most one weather record per airport and hour. A flight can have no weather record, and visibility can be NULL.",
+  "answer": "```sql\nSELECT \n    f.flight_id,\n    w.weather_id\nFROM flights AS f\nLEFT JOIN weather AS w\n    ON f.origin = w.origin\n   AND f.time_hour = w.time_hour\n   AND w.visib < 3;\n```",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "inputTokens": 814,
+  "outputTokens": 279,
+  "requests": 2
+}
