@@ -1317,7 +1317,8 @@ function automaticOpenRouterRoutes() {
 
 export const workerNamePattern=/^[a-zA-Z0-9_-]{1,48}$/;
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,maxRouteAttempts,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+  if(maxRouteAttempts!==undefined && (!Number.isSafeInteger(maxRouteAttempts) || maxRouteAttempts<1)) throw Error('maxRouteAttempts must be a positive safe integer');
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1443,6 +1444,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   // otherwise the parent sees a transport error instead of a usable status.
   const budgetEnd=Date.now()+envMs('SIDEKICK_DELEGATE_BUDGET_MS',240000);
   let waitedForReset=false;
+  let startedAttempts=0;
+  let capped=false;
   // Retry timing uses each route's latest receipt, so a limit from before the short wait does not count twice.
   // Routes that cannot take this input (oversized, or a capability withdrawn) neither block a retry nor get one.
   // Each route falls in exactly one class: inert (even when its receipt also carries a cooldown, as a
@@ -1460,6 +1463,11 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     return {resetting,inertIds,retryable:resetting.length>0 && blocking===0};
   }
   while(true){
+    if(startedAttempts===maxRouteAttempts) {
+      signal?.throwIfAborted();
+      capped=remaining.length>0;
+      break;
+    }
     if(!remaining.length) {
       // Every route only briefly rate-limited (per-minute windows): wait once instead of giving up.
       const now=Date.now();
@@ -1534,6 +1542,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         continue;
       }
     }
+    startedAttempts++;
     const deadline=AbortSignal.timeout(Math.max(5000,Math.min(45000,budgetEnd-start)));
     const routeSignal=signal?AbortSignal.any([signal,deadline]):deadline;
     onRoute?.({provider:r.platform,model:r.model,startedAt:new Date(start).toISOString()});
@@ -1602,7 +1611,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const resets=resetting.map(a=>a.until || a.cooldown);
   // Name the route behind the earliest retry time and whether the provider sent it or it is a recheck estimate.
   const earliest=resetting.reduce((best,a)=>!best || (a.until || a.cooldown)<(best.until || best.cooldown) ? a : best,null);
-  const retry=canRetryAfterReset ? {retryAt:new Date(Math.min(...resets)).toISOString(),
+  const retry=!capped && canRetryAfterReset ? {retryAt:new Date(Math.min(...resets)).toISOString(),
     retryAtRoute:attemptRouteIds.get(earliest) ?? earliest.route,retryAtBasis:earliest.cooldownBasis ?? 'unknown'} : {};
   let reasonCode='routes_exhausted',reason='Free routes exhausted';
   if(!candidates.length) {
@@ -1617,6 +1626,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       reasonCode=confidential && enabled.some(r=>!noTraining(r)) ? 'no_confidential_route' : 'capability_mismatch';
       reason='No eligible free model supports the required combination: '+[...required].join(', ');
     }
+  } else if(capped) {
+    reasonCode='route_attempt_limit';
+    reason='Stopped at the requested limit of '+maxRouteAttempts+' route attempts.';
   } else if(attempts.some(a=>a.error==='time_budget')) {
     reasonCode='time_budget';
     reason='The free routes did not answer within the delegation time budget. Retry, narrow the task, or use spawn and wait.';

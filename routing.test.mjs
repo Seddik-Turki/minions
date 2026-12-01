@@ -19,6 +19,28 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('an assignment can bound automatic failover before using a local fallback',async t=>{
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'bounded-failover');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=bounded-failover');
+  const args={task:'Check the sample',terminalOutput:'sample',prefer:'groq',nativeFallback:false};
+  const models=new Set();
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    models.add(JSON.parse(options.body).model);
+    return Response.json({error:{message:'unsupported request'}},{status:400});
+  });
+  for(const limit of [0,1.5,'1',null]) {
+    await assert.rejects(worker.delegate({...args,maxRouteAttempts:limit}),/positive safe integer/);
+  }
+  assert.equal(models.size,0);
+  const result=await worker.delegate({...args,maxRouteAttempts:1});
+  assert.equal(result.status,'unavailable');
+  assert.equal(result.reasonCode,'route_attempt_limit');
+  assert.equal(result.attempts.filter(attempt=>attempt.platform).length,1);
+  assert.equal(models.size,1);
+});
+
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');

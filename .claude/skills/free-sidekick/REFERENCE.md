@@ -12,7 +12,7 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 
 ## Investigating a delayed CI gate
 
-Read a short gate definition locally to count prerequisites and identify allowed failures. In a one-pair Claude Code trial on a 32-line gate, the delegated parent read the file again and used more host tokens. To investigate a delay, obtain the job timestamps for that run and attempt. If many logs remain, ask a worker to trace one dependency chain with exact job names, outcomes and times. Verify the finish order locally.
+Read a short gate definition locally to count prerequisites and identify allowed failures. In a one-pair Claude Code trial on a 32-line gate, the delegated parent read the file again and used more host tokens. To investigate a delay, obtain the job timestamps for that run and attempt. If many logs remain, ask a worker to trace one dependency chain with exact job names, outcomes and times. When a prepared local query is available and a worker trial is still warranted, set `maxRouteAttempts: 1` and `nativeFallback: false` to bound failover before running the query locally. The limit counts started route attempts per turn; each attempt can make multiple model requests. Verify the finish order locally.
 
 For a missing CI artifact, filter the attempt's jobs by caller name and retain the upload step outcome. Compare against the complete artifact inventory for the run. Verify pagination, run ID and attempt before drawing conclusions from an absent name. When these few records answer the question, read them locally. A successful upload step with an empty-match policy of `ignore` still needs log evidence to explain the absence.
 
