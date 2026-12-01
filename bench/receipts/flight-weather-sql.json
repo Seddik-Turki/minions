@@ -1,0 +1,10 @@
+{
+  "input": "SQLite tables: flights(flight_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT); weather(weather_id INTEGER PRIMARY KEY, origin TEXT, time_hour TEXT).\nThe supplied weather has at most one row per (origin,time_hour). Some flights have no matching weather. Multiple airports report at the same hour.",
+  "task": "Write one read-only SQLite SELECT for this schema. Output exactly two columns: flight_id and weather_id. Every input flight_id must occur exactly once, even when there is no weather match; then weather_id must be NULL. Match the flight's own airport and hour. Return only SQL.",
+  "answer": "SELECT f.flight_id, w.weather_id\nFROM flights AS f\nLEFT JOIN weather AS w\n  ON f.origin = w.origin\n  AND f.time_hour = w.time_hour;",
+  "model": "openai/gpt-oss-120b",
+  "route": "groq",
+  "requests": 2,
+  "inputTokens": 826,
+  "outputTokens": 159
+}
