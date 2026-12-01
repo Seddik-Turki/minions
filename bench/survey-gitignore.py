@@ -1,0 +1,48 @@
+"""Audit public ignore templates and verify exception precedence with Git."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+REV = "5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4"
+
+
+def replay(archive):
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if digest != "2cdda76e9477934a2e29486ae928dc5c5ef344ae9b1a16e53ee7d587550f61fb":
+        raise ValueError("Expected the pinned github/gitignore ZIP")
+    with zipfile.ZipFile(archive) as bundle:
+        names = [n for n in bundle.namelist() if n.startswith(f"gitignore-{REV}/")
+                 and n.endswith(".gitignore") and n.rsplit("/", 1)[-1] != ".gitignore"]
+        if not names:
+            raise ValueError("Expected the pinned github/gitignore ZIP")
+        counts = [sum(line.startswith("!") for line in bundle.read(n).decode("utf-8-sig").splitlines())
+                  for n in names]
+        print(len(names), "templates;", sum(bool(n) for n in counts), "with", sum(counts), "negation lines")
+        rules = bundle.read(f"gitignore-{REV}/Node.gitignore")
+    env = {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    with tempfile.TemporaryDirectory() as temp:
+        def git(*args):
+            return subprocess.run(["git", "-c", "core.excludesFile=" + os.devnull, *args],
+                                  cwd=temp, env=env, capture_output=True, text=True)
+        git("init", "--quiet").check_returncode()
+        Path(temp, ".gitignore").write_bytes(rules)
+        cases = {".env.local": True, ".env.example": False, "src/.env.example": False,
+                 "node_modules/pkg/.env.example": True, ".yarn/cache/pkg.zip": True,
+                 ".yarn/patches/pkg.patch": False, "src/.yarn/cache/pkg.zip": False}
+        for name, expected in cases.items():
+            target = Path(temp, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+            status = git("check-ignore", "--no-index", "--quiet", "--", name)
+            assert status.returncode == (0 if expected else 1), (name, status)
+            reason = git("check-ignore", "--no-index", "--verbose", "--", name)
+            print(name, "ignored" if expected else "visible", reason.stdout.strip() or "(no rule)")
+
+
+if __name__ == "__main__":
+    replay(Path(sys.argv[1]))

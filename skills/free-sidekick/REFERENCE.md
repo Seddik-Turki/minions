@@ -387,3 +387,7 @@ For mutable-default warnings, ask which object is mutated and when the function 
 ## Reviewing email attachments
 
 For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message. [Attachment triage and corpus replay](sidekick://benchmarks/topics/email-attachment-handoff)
+
+## Checking Git ignore rules
+
+For known untracked paths, use Git to check ignore status and retrieve the rule with verbose output. A verbose match can be a negated pattern. Inspect ancestor directory exclusions before changing an exception. If the question concerns already tracked files, check index membership separately. [Template survey and replay](sidekick://benchmarks/topics/checking-ignore-rules-for-a-repository-inventory)

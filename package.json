@@ -56,6 +56,7 @@
     "bench/replay-rmtree-callbacks.py",
     "bench/survey-mutable-defaults.py",
     "bench/survey-context-cleanup.py",
+    "bench/survey-gitignore.py",
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",

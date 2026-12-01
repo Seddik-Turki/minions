@@ -2560,6 +2560,14 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Checking ignore rules for a repository inventory
+
+Across 316 named .gitignore templates in the pinned github/gitignore archive, 42 contained lines beginning with an exclamation mark, with 252 such lines overall. These counts describe the templates, not how frequently a rule matches in real projects. Run `python bench/survey-gitignore.py ARCHIVE.zip` with Git installed and the [pinned template archive](https://codeload.github.com/github/gitignore/zip/5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4).
+
+The replay builds an isolated repository with the complete Node template and seven synthetic, untracked paths. Git classified three as ignored and four as visible. Its verbose output named line 71, `!.env.example`, for both the root and src copies. Under node_modules, line 41 excluded the parent directory. The root Yarn cache was ignored, while a patch under .yarn/patches and a cache under src/.yarn were visible. Check ignore status and the matching pattern separately: verbose output can name an exception for a visible path.
+
+Given the relevant rules and the seven paths, Gemini 3.5 Flash Lite agreed on six final decisions. It initially called src/.env.example visible but reversed itself and incorrectly described the slashless exception as root-only. Git resolved the question locally without inference. The worker used 1,830 input and 757 output tokens in four requests. This comparison measures path verdicts only. [Pinned Node template](https://github.com/github/gitignore/blob/5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4/Node.gitignore)
+
 ## Checking resource ownership after a context manager exits
 
 In 755 Python files under CPython 3.12.0 Lib outside test and tests directories, an AST scan counted 86 synchronous methods defined directly on classes with the name __exit__. This inventory excludes inherited methods, generated context managers and C implementations. It identifies review candidates without classifying their resource behavior.
