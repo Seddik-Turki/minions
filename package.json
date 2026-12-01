@@ -142,6 +142,7 @@
     "bench/score-pr-documentation.mjs",
     "bench/receipts/pr-documentation-label.json",
     "bench/receipts/pr-documentation-cross-project.json",
+    "bench/receipts/pr-agreement-audit.json",
     "bench/score-paws-meaning.mjs",
     "bench/score-paws-second-review.mjs",
     "bench/receipts/paws-meaning.json",

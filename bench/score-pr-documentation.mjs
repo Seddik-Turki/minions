@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -64,6 +65,18 @@ function scoreDisagreements(projects, batch) {
   console.log('Delegate only disagreements', stats);
   console.log('Changed decisions versus the documentation-terms rule', {corrected, introduced});
   console.log('With perfect labels on the disputed titles', {errorsOutsideReview, maximumCorrect: rows.length - errorsOutsideReview});
+
+  const audit = JSON.parse(readFileSync(new URL('./receipts/pr-agreement-audit.json', import.meta.url)));
+  const sample = rows.filter(row => !votes.has(row.id))
+    .map(row => ({row, hash: createHash('sha256').update(row.id).digest()}))
+    .sort((a, b) => Buffer.compare(a.hash, b.hash)).slice(0, 32).map(entry => entry.row);
+  assert.deepEqual(sample.map(row => row.id), audit.ids);
+  const labels = new Map(checkedRows(audit));
+  const localErrors = sample.filter(row => documentationTerms.test(row.title) !== row.documentation);
+  const workerErrors = sample.filter(row => Boolean(labels.get(row.id)) !== row.documentation);
+  console.log('Blind agreement audit', {sample: sample.length, labeledDocs: sample.filter(row => row.documentation).length,
+    localErrors: localErrors.map(row => row.id), workerErrors: workerErrors.map(row => row.id)});
+
 }
 try {
   if (crossProject) scoreDisagreements(trials, receipt.disagreements);
