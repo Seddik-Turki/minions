@@ -1,0 +1,143 @@
+[
+  {
+    "issn": "0028-0836",
+    "url": "https://api.crossref.org/journals/0028-0836/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cupdate-to",
+    "records": 306,
+    "edges": [
+      {
+        "notice": "10.1038/s41586-019-1762-6",
+        "target": "10.1038/nature12014",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1837-4",
+        "target": "10.1038/s41586-019-1219-y",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1838-3",
+        "target": "10.1038/s41586-019-1423-9",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1861-4",
+        "target": "10.1038/s41586-019-0875-2",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1862-3",
+        "target": "10.1038/s41586-019-1682-5",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1887-7",
+        "target": "10.1038/s41586-019-1469-8",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1888-6",
+        "target": "10.1038/s41586-019-1713-2",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1889-5",
+        "target": "10.1038/s41586-019-1071-0",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1890-z",
+        "target": "10.1038/s41586-019-1715-0",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-019-1925-5",
+        "target": "10.1038/s41586-019-1688-z",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-020-1948-y",
+        "target": "10.1038/s41586-019-1877-9",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1038/s41586-020-1956-y",
+        "target": "10.1038/s41586-019-1897-5",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": true,
+        "sameTitle": false
+      }
+    ]
+  },
+  {
+    "issn": "0036-8075",
+    "url": "https://api.crossref.org/journals/0036-8075/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cupdate-to",
+    "records": 418,
+    "edges": [
+      {
+        "notice": "10.1126/science.aba6100",
+        "target": "10.1126/science.aaw9068",
+        "kind": "retraction",
+        "source": "retraction-watch",
+        "targetInSample": false,
+        "sameTitle": null
+      }
+    ]
+  },
+  {
+    "issn": "1756-1833",
+    "url": "https://api.crossref.org/journals/1756-1833/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cupdate-to",
+    "records": 279,
+    "edges": [
+      {
+        "notice": "10.1136/bmj.m142",
+        "target": "10.1136/bmj.l6960",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": false,
+        "sameTitle": null
+      },
+      {
+        "notice": "10.1136/bmj.m231",
+        "target": "10.1136/bmj.m113",
+        "kind": "correction",
+        "source": "publisher",
+        "targetInSample": true,
+        "sameTitle": true
+      }
+    ]
+  }
+]
