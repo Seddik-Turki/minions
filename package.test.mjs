@@ -185,6 +185,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.deepEqual(readBenchmark(replayUri).result.contents, [{uri:replayUri, mimeType:'text/plain', text:source}]);
     }
     const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
+    const ciTitles = JSON.parse(readBenchmark('sidekick://benchmarks/search/ci').result.contents[0].text);
+    assert.ok(ciTitles.some(item => item.title.includes('citation scoring')));
+    assert.match(ciTitles[0].title, /\bCI\b/i);
+    assert.ok(related('ci').items.every(item => /\bCI\b/i.test(item.title)));
     const citation=related('Astropy journal DOI');
     assert.ok(citation.items.some(topic=>topic.title==='Selecting a scientific software citation'));
     assert.deepEqual(related('journal Astropy DOI DOI'),citation);

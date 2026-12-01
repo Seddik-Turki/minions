@@ -295,22 +295,25 @@ async function respond(msg){
             try {query=decodeURIComponent(encoded);} catch {}
             const terms=query.toLowerCase().match(/[a-z0-9]+/g);
             if(!terms || query.length>512 || query.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}};
+            const words=[...new Set(terms)];
+            const matches=[];
+            for(const section of sections) {
+              const title=section.title.toLowerCase();
+              const searchable=related ? section.markdown.toLowerCase() : title;
+              if(!words.every(word=>searchable.includes(word))) continue;
+              const titleWords=new Set(title.match(/[a-z0-9]+/g));
+              matches.push({uri:section.uri,title:section.title,
+                titleMatches:words.filter(word=>title.includes(word)).length,
+                wholeWords:words.filter(word=>titleWords.has(word)).length});
+            }
+            matches.sort((a,b)=>b.titleMatches-a.titleMatches || b.wholeWords-a.wholeWords);
             if(related) {
-              const words=[...new Set(terms)];
-              const matches=[];
-              for(const section of sections) {
-                const title=section.title.toLowerCase(), body=section.markdown.toLowerCase();
-                if(words.every(word=>body.includes(word))) {
-                  matches.push({uri:section.uri,title:section.title,score:words.filter(word=>title.includes(word)).length});
-                }
-              }
-              matches.sort((a,b)=>b.score-a.score);
               const start=(page-1)*10;
               const result={total:matches.length,items:matches.slice(start,start+10).map(({uri,title})=>({uri,title}))};
               if(paged) result.next=start+10<matches.length ? prefix+(page+1)+'/'+encoded : null;
               text=JSON.stringify(result);
             } else {
-              text=JSON.stringify(sections.filter(s=>terms.every(term=>s.title.toLowerCase().includes(term))).map(({uri,title})=>({uri,title})));
+              text=JSON.stringify(matches.map(({uri,title})=>({uri,title})));
             }
           } else {
             const topic=sections.find(s=>s.uri===uri);
