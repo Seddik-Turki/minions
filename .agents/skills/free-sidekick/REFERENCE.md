@@ -22,6 +22,12 @@ If a local join has already reduced a migration to a handful of evidence rows, a
 
 Record the old and target dialects and validator versions. Run the project’s existing cases locally first. If they leave a disputed rewrite unresolved, give a worker the two schemas and the intended behavior. Ask for a concrete input and its predicted result under each schema. Execute that input against the original, the rewrite and each suggested repair. Report any disagreement with the exact input, dialect and observed verdict. The local benchmark search for `schema%20dialect%20migration` leads to the tuple example and its four checked outcomes.
 
+### Diagnosing format validation differences
+
+Reproduce the same schema and input under each environment. Record the dialect, validator version, checker passed to the validator, and whether the format name is present in that checker's registry. Preserve the actual verdict from each run. When the registry differs, compare the installed optional dependencies. If you delegate the explanation, include the exact membership expression and its result so the worker can distinguish a missing key from a key whose value is false.
+
+The local benchmark receipt exposes the rejected format names separately for the [base installation](sidekick://benchmarks/receipts/schema-format-environments.json/value/%2Fprofiles%2Fbase%2FrejectedFormats) and the [installation with duration support](sidekick://benchmarks/receipts/schema-format-environments.json/value/%2Fprofiles%2Fduration%2FrejectedFormats). Read those two fields to identify which verdict changed.
+
 ## Inputs
 
 For an unfamiliar JSON object, `read_json_value` with `keyStart: 0` returns up to 20 key names and its total field count. Use the empty pointer for the document root. Follow `nextKeyStart` to see later names. A null slot marks a name too long to preview. Escape slashes and tildes in discovered names when building the next pointer.

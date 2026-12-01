@@ -162,6 +162,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(hits.some(hit => readBenchmark(hit.uri).result.contents[0].text.includes('](' + replay + ')')), title);
       assert.equal(readBenchmark(replay).result.contents[0].text, await readFile(path.join(installed, 'bench', filename), 'utf8'));
     }
+    const schemaGuide = reference('Schema migration reviews');
+    const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
+    assert.equal(profileLinks.length, 2);
+    const [baseFormats, durationFormats] = profileLinks.map(link =>
+      JSON.parse(readBenchmark(link[1]).result.contents[0].text));
+    assert.deepEqual(durationFormats.filter(name => !baseFormats.includes(name)), ['duration']);
+    assert.ok(baseFormats.every(name => durationFormats.includes(name)));
     const nestedSearch = readBenchmark('sidekick://benchmarks/search/one%20local%20search%20enough%20context');
     const [nested] = JSON.parse(nestedSearch.result.contents[0].text);
     assert.equal(nested.title, 'One local search with enough context to answer');
