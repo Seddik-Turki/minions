@@ -1025,7 +1025,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
-    filenames.length===1 && availableTools.includes(readJsonTool)?'Start with the JSON tool appropriate for a structured lookup or syntax check. Use overview for broader investigation.':
+    filenames.length && filenames.every(file=>/\.json$/i.test(file))?'Start with the JSON tool appropriate for a structured lookup or syntax check. Batch independent field reads across files. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
     items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. In prose, cite filenames and line numbers.':

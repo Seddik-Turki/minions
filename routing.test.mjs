@@ -663,6 +663,8 @@ test('JSON record search pages exact typed IDs without rounding or coercion',asy
 
 test('JSON worker lookup returns exact bounded evidence from a large supplied report',async t=>{
   const file='build-report.json';
+  const companion='build-summary.json';
+  await writeFile(path.join(root,companion),'{}');
   const jobs=Array.from({length:500},(_,i)=>({status:'done',id:i}));
   jobs[317].status='deferred';
   await writeFile(path.join(root,file),JSON.stringify({jobs,'a/b':{'~id':'exact'},long:'x'.repeat(3000)})
@@ -672,6 +674,7 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
     const {model,messages,tools}=JSON.parse(opts.body);
     assert.ok(tools.some(t=>t.function.name==='read_json_value'));
     const last=messages.at(-1);
+    if(last.role==='user') assert.match(messages[0].content,/Start with the JSON tool/);
     const message=last.role==='tool' ? {role:'assistant',content:'Record 317 is deferred.'} :
       {role:'assistant',tool_calls:pointers.map((pointer,i)=>({id:'field'+i,type:'function',
         function:{name:'read_json_value',arguments:JSON.stringify({file,pointer})}}))};
@@ -679,7 +682,7 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
       ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}']);
     return Response.json({model,choices:[{message}]});
   });
-  const result=await createJobs(delegate).delegate({task:'Check known JSON fields',files:[file],onlyRoute:'groq',compact:true});
+  const result=await createJobs(delegate).delegate({task:'Check known JSON fields',files:[file,companion],onlyRoute:'groq',compact:true});
   assert.equal(result.status,'completed',result.reason);
   assert.deepEqual(result.jsonEvidence,[
     {file,pointer:'/jobs/317/status',scalarJson:'"deferred"'},
