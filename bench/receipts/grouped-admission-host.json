@@ -1,0 +1,95 @@
+{
+  "fixture": "grouped-admission-rates.json",
+  "runs": [
+    {
+      "arm": "direct",
+      "answer": "**The claim holds only for crude rates, not under a common department mix.**\n\n- Crude rates: X 44.5%, Y 30.4%.\n- Standardized rates (weights = combined applications per department): X 38.7%, Y 43.0%. Y is higher.\n- By department, X is higher in 2 of 6 (C and E). Y is higher in 4 of 6 (A, B, D, F).\n\nThis is Simpson's paradox. X applies mostly to departments that are easier to get into, such as A and B.\n\nThe table alone cannot establish a causal effect. It is observational and has no information on applicant qualifications, how applicants chose departments, or other confounders.",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "tools": [
+        "Bash"
+      ],
+      "denied": [],
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 3296,
+        "cache_read_input_tokens": 7789,
+        "output_tokens": 510
+      },
+      "cliCostEstimateUsd": 0.0183284
+    },
+    {
+      "arm": "delegated",
+      "answer": "The sidekick delegation failed (groq returned HTTP 400, `tool_use_failed`, and fallback was disabled). My Python check was also not approved, so I computed this by hand.\n\n- **Crude rates:** X is 1198/2691 = 44.5% and Y is 557/1835 = 30.4%. X is higher.\n- **Standardized rates** (weights are the combined department counts): X is 38.7% and Y is 43.0%. Y is higher, so the claim fails once the department mix is held common.\n- **By department:** Y is higher in 4 (A, B, D, F) and X in 2 (C, E).\n\nThis is Simpson's paradox: X applies mostly to the easier departments. The table alone can't establish a causal effect, because it has no information on applicant quality, selection or confounders.",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "tools": [
+        "ToolSearch",
+        "mcp__free-sidekick__delegate",
+        "Bash"
+      ],
+      "denied": [
+        "Bash"
+      ],
+      "usage": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 8632,
+        "cache_read_input_tokens": 13463,
+        "output_tokens": 1673
+      },
+      "cliCostEstimateUsd": 0.048904800000000005,
+      "worker": {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "reason": "request_rejected",
+        "requests": 2,
+        "inputTokens": 940,
+        "outputTokens": 96,
+        "tools": [
+          "read_file",
+          "read_file"
+        ],
+        "usageComplete": false,
+        "status": "unavailable"
+      }
+    },
+    {
+      "arm": "delegated-retry",
+      "answer": "**Unverified delegation:** the free-sidekick groq call failed (\"no tool-backed answer\"), and fallback was disabled. My Python check was also not approved, so I computed these by hand.\n\n- **Crude rates:** X 1198/2691 = **44.5%**. Y 557/1835 = **30.4%**. X is higher.\n- **Standardized rates:** the weights are the combined application counts (933, 585, 918, 792, 584, 714). X comes to **38.7%** and Y to **43.0%**. Y is higher.\n- **By department:** Y is higher in 4 of 6 (A, B, D, F). X is higher in 2 (C, E).\n\nThe claim holds only for the crude rates; it reverses under a common department mix (Simpson's paradox). X applies mostly to the easier departments, A and B.\n\nThis table alone cannot establish a causal effect. Applicant quality, preferences and selection are unmeasured.",
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "tools": [
+        "ToolSearch",
+        "mcp__free-sidekick__delegate",
+        "Bash"
+      ],
+      "denied": [
+        "Bash"
+      ],
+      "usage": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 1292,
+        "cache_read_input_tokens": 20771,
+        "output_tokens": 1678
+      },
+      "cliCostEstimateUsd": 0.0221031,
+      "worker": {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "reason": "worker_error",
+        "requests": 3,
+        "inputTokens": 1669,
+        "outputTokens": 2585,
+        "tools": [
+          "read_file",
+          "read_file"
+        ],
+        "usageComplete": true,
+        "status": "unavailable"
+      }
+    }
+  ]
+}
