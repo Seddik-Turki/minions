@@ -1,0 +1,84 @@
+{
+  "task": "These tracked paths have one decisive root .gitattributes line each. For each ID A-D return just its numeric source line whose removal alone flips that path's membership in git archive HEAD. Use the project-local numbering provided. Reply as a JSON object with those four IDs.",
+  "paths": {
+    "A": [
+      "C",
+      "phpstan/rules.neon"
+    ],
+    "B": [
+      "C",
+      "phpstan/baseline.neon"
+    ],
+    "C": [
+      "P",
+      "tools/.php-cs-fixer/composer.lock"
+    ],
+    "D": [
+      "P",
+      "build.xml"
+    ]
+  },
+  "source": {
+    "C": "https://github.com/composer/composer/blob/7d519e57e48c87bb871431940b7cd2564571fca4/.gitattributes",
+    "P": "https://github.com/sebastianbergmann/phpunit/blob/dcef8267f9f36a0674238db0eb69f9e9520206cc/.gitattributes"
+  },
+  "answer": "{\n  \"A\": 28,\n  \"B\": 15,\n  \"C\": 4,\n  \"D\": 11\n}",
+  "served": {
+    "provider": "cerebras",
+    "model": "gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 3,
+      "inputTokens": 3837,
+      "outputTokens": 1458,
+      "usageComplete": false,
+      "reason": "rate_limited"
+    },
+    {
+      "route": "baidu/ernie-5.5-flash-preview:free",
+      "model": "baidu/ernie-5.5-flash-preview:free",
+      "requests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usageComplete": false,
+      "reason": "rate_limited"
+    },
+    {
+      "route": "sidekick-cerebras-gptoss",
+      "model": "gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1127,
+      "outputTokens": 1558,
+      "usageComplete": true
+    }
+  ],
+  "measured": {
+    "phpstan/rules.neon": {
+      "shipped": true,
+      "membershipFlippedByRemovingLine": [
+        28
+      ]
+    },
+    "phpstan/baseline.neon": {
+      "shipped": false,
+      "membershipFlippedByRemovingLine": [
+        14
+      ]
+    },
+    "tools/.php-cs-fixer/composer.lock": {
+      "shipped": false,
+      "membershipFlippedByRemovingLine": [
+        4
+      ]
+    },
+    "build.xml": {
+      "shipped": false,
+      "membershipFlippedByRemovingLine": [
+        11
+      ]
+    }
+  }
+}

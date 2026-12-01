@@ -1979,3 +1979,11 @@ Could the parent skip building the archive and query `git check-attr export-igno
 | [PHPUnit](https://github.com/sebastianbergmann/phpunit/tree/dcef8267f9f36a0674238db0eb69f9e9520206cc) | 7,459 | 1,525 | 5,934 | 8 | 5,926 |
 
 For a release checklist, enumerate the archive entries once and compare the required paths locally. Run `python bench/survey-git-archive.py CHECKOUT COMMIT` on a clean clone to reproduce the counts. The survey compares tracked blobs with a default Git ZIP for the same revision, using UTF-8 repository paths. A release built by a different packaging command needs its own artifact check. These two public PHP projects establish the shortcut’s failure on real trees. The comparison used zero model calls. [Survey](bench/survey-git-archive.py) · [Pinned revisions and per-directory counts](bench/receipts/public-git-archives.json)
+
+#### Which rule caused a release file to ship or disappear?
+
+We selected four tracked paths from the same pinned repositories and asked for the source line whose removal would reverse each path’s archive membership. The worker received the two numbered root attribute files and the candidate paths. For ground truth, we removed each noncomment rule individually in a scratch clone and built a new ZIP after every change.
+
+Cerebras GPT-OSS 120B named the decisive line for three of four paths, including the exception that ships Composer’s `phpstan/rules.neon`. For `phpstan/baseline.neon` it cited line 15, which excludes tests. Only removing line 14, the `/phpstan/*` rule, restored the file. The serving attempt used 1,127 input and 1,558 output tokens. Two earlier routes reported rate limits and incomplete usage, so the total worker usage is unknown. These four deliberately chosen cases measure attribution on this fixture. Host savings were unmeasured.
+
+Run `python bench/check-archive-rules.py CHECKOUT COMMIT PATH [PATH ...]` to replay the single-line changes. If multiple rules independently exclude a path, removing one may leave membership unchanged. [Pinned rule files, worker answer and verified lines](bench/receipts/archive-rule-attribution.json)
