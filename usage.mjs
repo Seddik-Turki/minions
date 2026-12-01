@@ -5,11 +5,15 @@ import {captureUsage} from './bin/capture-output.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
+function tokenTotals() {
+  return {attempts:0, workerInputTokens:0, workerOutputTokens:0, attemptsWithInputTokens:0,
+    attemptsWithOutputTokens:0, attemptsWithIncompleteUsage:0};
+}
+
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
   const measured = {delegations:0, completed:0, failed:0, cancelled:0, unknownOutcome:0,
-    attempts:0, workerInputTokens:0, workerOutputTokens:0, attemptsWithIncompleteUsage:0,
-    unsuccessfulAttempts:{attempts:0,workerInputTokens:0,workerOutputTokens:0,attemptsWithIncompleteUsage:0},
+    ...tokenTotals(), unsuccessfulAttempts:tokenTotals(),
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
   for (const e of events) {
@@ -22,19 +26,21 @@ function summarize(events, captures, price) {
     else if (!e.error && !e.reason) turns.set(key,'completed');
     const provider = e.platform ?? 'unknown', model = e.model ?? 'unknown';
     const modelKey = JSON.stringify([provider,model]);
-    if (!models.has(modelKey)) models.set(modelKey,{provider,model,attempts:0,
-      workerInputTokens:0,workerOutputTokens:0,attemptsWithIncompleteUsage:0});
+    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals()});
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
-    const hasInput = e.inputTokensReported !== false && count(e.inputTokens);
-    const hasOutput = e.outputTokensReported !== false && count(e.outputTokens);
+    const noResponse = e.requests === 0 && e.httpAttempts > 0;
+    const hasInput = e.inputTokensReported !== false && count(e.inputTokens) &&
+      !(noResponse && e.inputTokens === 0 && e.inputTokensReported !== true);
+    const hasOutput = e.outputTokensReported !== false && count(e.outputTokens) &&
+      !(noResponse && e.outputTokens === 0 && e.outputTokensReported !== true);
     const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
     const totals = [measured,models.get(modelKey)];
     if (e.error || e.reason || e.kind === 'route_cancelled') totals.push(measured.unsuccessfulAttempts);
     for (const row of totals) {
       row.attempts++;
-      if (hasInput) row.workerInputTokens += e.inputTokens;
-      if (hasOutput) row.workerOutputTokens += e.outputTokens;
+      if (hasInput) { row.workerInputTokens += e.inputTokens; row.attemptsWithInputTokens++; }
+      if (hasOutput) { row.workerOutputTokens += e.outputTokens; row.attemptsWithOutputTokens++; }
       if (incomplete) row.attemptsWithIncompleteUsage++;
     }
     if (provider === 'opencode') {
@@ -78,21 +84,24 @@ export function formatUsage(report) {
   if (!period) return 'Minions usage · session attribution unavailable';
   const {measured:m,estimated:e} = period;
   if (!m.delegations && !m.captures) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
+  const input = row => row.attempts && row.attemptsWithInputTokens === 0 ? 'unknown' : row.workerInputTokens;
+  const output = row => row.attempts && row.attemptsWithOutputTokens === 0 ? 'unknown' : row.workerOutputTokens;
   const unsuccessful = m.unsuccessfulAttempts;
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
-    `Worker tokens reported: ${m.workerInputTokens} input / ${m.workerOutputTokens} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
-    ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${unsuccessful.workerInputTokens} input / ${unsuccessful.workerOutputTokens} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
+    `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
+    ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
   const remaining = m.models.slice(5);
   if (remaining.length) {
     lines.push('Five models with the most attempts');
-    const subtotal = {label: 'Other models (' + remaining.length + ')', attempts: 0,
-      workerInputTokens: 0, workerOutputTokens: 0, attemptsWithIncompleteUsage: 0};
+    const subtotal = {label: 'Other models (' + remaining.length + ')', ...tokenTotals()};
     for (const model of remaining) {
       subtotal.attempts += model.attempts;
+      subtotal.attemptsWithInputTokens += model.attemptsWithInputTokens;
+      subtotal.attemptsWithOutputTokens += model.attemptsWithOutputTokens;
       subtotal.workerInputTokens += model.workerInputTokens;
       subtotal.workerOutputTokens += model.workerOutputTokens;
       subtotal.attemptsWithIncompleteUsage += model.attemptsWithIncompleteUsage;
@@ -102,7 +111,7 @@ export function formatUsage(report) {
   for (const model of displayed) {
     const partial = model.attemptsWithIncompleteUsage;
     const coverage = partial ? ` · usage incomplete on ${partial}/${model.attempts}` : '';
-    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${model.workerInputTokens} in / ${model.workerOutputTokens} out${coverage}`);
+    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}`);
   }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);

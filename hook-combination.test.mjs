@@ -478,7 +478,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.equal(report.defaultPeriod, '7d');
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
-    assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
+    assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'delegations', 'failed', 'models',
       'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
@@ -488,7 +488,7 @@ test('usage summary contract: measured figures from history and capture metadata
   // One delegation turn counts once across retries; reviews are not turns; the 10-day-old run is outside 7d.
   assert.deepEqual([week.delegations, week.completed, week.failed, week.cancelled, week.unknownOutcome], [5, 2, 1, 1, 1]);
   assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
-  assert.deepEqual(week.unsuccessfulAttempts,{attempts:2,workerInputTokens:0,workerOutputTokens:0,attemptsWithIncompleteUsage:2});
+  assert.deepEqual(week.unsuccessfulAttempts,{attempts:2,workerInputTokens:0,workerOutputTokens:0,attemptsWithInputTokens:0,attemptsWithOutputTokens:0,attemptsWithIncompleteUsage:2});
   assert.equal(week.openCodeReportedCostUsd, 0);
   assert.equal(week.openCodeAttemptsWithoutCost, 1);
   assert.equal(week.attemptsWithIncompleteUsage, 2, 'cancelled and legacy unreported HTTP attempts');
@@ -515,6 +515,7 @@ test('usage summary contract: measured figures from history and capture metadata
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
   const text = formatUsage(priced);
+  assert.match(text, /unsuccessful attempts reported unknown input \/ unknown output/);
   assert.match(text, /Estimated parent input equivalent/);
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
@@ -532,8 +533,22 @@ test('usage shows unsuccessful route tokens within a completed turn', async t =>
   const totals = report.periods['7d'].measured;
   assert.deepEqual([totals.completed,totals.failed,totals.attempts],[1,0,7]);
   assert.deepEqual([totals.workerInputTokens,totals.workerOutputTokens],[74295,3593]);
-  assert.deepEqual(totals.unsuccessfulAttempts,{attempts:6,workerInputTokens:26822,workerOutputTokens:2129,attemptsWithIncompleteUsage:6});
+  assert.deepEqual(totals.unsuccessfulAttempts,{attempts:6,workerInputTokens:26822,workerOutputTokens:2129,attemptsWithInputTokens:6,attemptsWithOutputTokens:6,attemptsWithIncompleteUsage:6});
   assert.match(formatUsage(report),/unsuccessful attempts reported 26822 input \/ 2129 output/);
+});
+
+test('usage panel distinguishes a reported zero from a missing count', async t => {
+  const {usageSummary, formatUsage} = await import('./usage.mjs');
+  const workspace = await tempDir(t, 'minions-usage-zero-');
+  const memory = path.join(workspace, 'history.ndjson');
+  const event = {time:new Date().toISOString(), delegationId:'example', platform:'p', model:'m',
+    inputTokens:0, inputTokensReported:true, outputTokens:0, outputTokensReported:false, requests:1};
+  await writeFile(memory, JSON.stringify(event));
+  const report = await usageSummary({workspace,memory});
+  assert.match(formatUsage(report), /0 input \/ unknown output/);
+  assert.match(formatUsage(report), /0 in \/ unknown out/);
+  const m = report.periods['7d'].measured;
+  assert.deepEqual([m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[1,0]);
 });
 
 test('usage panel accounts for every model when more than five have activity', async t => {
@@ -556,7 +571,7 @@ test('usage panel accounts for every model when more than five have activity', a
   assert.match(panel, /Five models with the most attempts/);
   assert.match(panel, /Other models \(2\) · 2 attempts · 13 in \/ 2 out · usage incomplete on 1\/2/);
   assert.match(panel, /43 input \/ 10 output/);
-  assert.match(panel, /provider\/m0 · 2 attempts · 2 in \/ 0 out · usage incomplete on 2\/2/);
+  assert.match(panel, /provider\/m0 · 2 attempts · 2 in \/ unknown out · usage incomplete on 2\/2/);
   assert.equal(report.periods['7d'].measured.attemptsWithIncompleteUsage, 3);
   assert.doesNotMatch(panel, /provider\/m[56]/);
 });
