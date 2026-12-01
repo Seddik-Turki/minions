@@ -1882,3 +1882,14 @@ We checked the root CITATION.cff at twelve named software releases. Seven specif
 For the 1,564-line Astropy file, discover_docs resolved tag v7.0.0 to commit 465a7ffe0cc9c776bc668a6938d029ffb83b68de. A free NVIDIA Nemotron worker received the commit URL alone. It correctly extracted the complete [preferred article title](https://github.com/astropy/astropy/blob/465a7ffe0cc9c776bc668a6938d029ffb83b68de/CITATION.cff#L25-L29) and [journal DOI](https://github.com/astropy/astropy/blob/465a7ffe0cc9c776bc668a6938d029ffb83b68de/CITATION.cff#L688-L697), distinguishing the journal identifier from the software concept and arXiv identifiers. It identified v5.0 as the paper's subject but omitted the selected software release. The tag name was available to the parent during discovery and absent from the assignment. Include the release label in the task when the comparison depends on it.
 
 The worker used six requests, 25,803 input tokens and 1,182 output tokens in 36 seconds. Checking the two cited passages verified the extraction. No matched parent-token or billing comparison was run.
+
+#### Matched host comparison for Astropy
+
+Two pairs of fresh Claude Sonnet 5.5 sessions received the same pinned citation file, release label, question and expected JSON fields. We reversed the run order in the second pair. Both arms had local search and read access. The delegation arm was asked to use NVIDIA Nemotron once and verify its answer. Host totals include ordinary input, cache creation, cache reads and output.
+
+| Pair | Direct host tokens | Delegation workflow host tokens | Direct / delegation seconds | Worker outcome |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 33,104 | 33,871 | 6.7 / 45.9 | Completed, 36,535 input and 1,335 output worker tokens |
+| 2 | 24,081 | 45,142 | 5.3 / 35.9 | Unavailable, parent recovered with local search and reads |
+
+All four answers contained the three correct fields. All four failed the strict bare-JSON requirement because they included Markdown fences. The second delegated answer also included a fallback explanation. The successful delegation cost 767 additional host tokens, and the parent still used two searches and one read. The second pair measures the cost of attempting delegation and recovering locally. For this lookup, direct search was faster and used fewer host tokens both times. Cache state was uncontrolled and billing was unmeasured. [Prompts, answers, tool calls and usage](bench/receipts/astropy-citation-host.json)

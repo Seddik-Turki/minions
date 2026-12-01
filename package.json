@@ -170,6 +170,7 @@
     "bench/receipts/dataset-card-review.json",
     "bench/receipts/dataset-card-scope.json",
     "bench/receipts/dataset-card-transfer.json",
+    "bench/receipts/astropy-citation-host.json",
     "bench/receipts/pep-replacements.json",
     "bench/receipts/markdown-preset-review.json",
     "bench/receipts/schema-draft-migration.json",
