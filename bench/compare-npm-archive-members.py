@@ -4,6 +4,8 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import tarfile
+import subprocess
+import tempfile
 
 
 def inventory(path, expected):
@@ -46,10 +48,40 @@ def compare(old_inventory, new_inventory):
         print(f"{before[name][0]} bytes, mode {before[name][1]:o}: {name}")
 
 
+def check_command_pages(path):
+    with tempfile.TemporaryDirectory() as folder, tarfile.open(path) as archive:
+        for member in archive:
+            if member.isfile():
+                archive.extract(member, folder, filter="data")
+        script = """
+const fs = require('node:fs');
+const {commands, deref} = require('./lib/utils/cmd-list.js');
+const pages = fs.readdirSync('docs/output/commands').filter(name => /^npm-.+\\.html$/.test(name))
+  .map(name => name.slice(4, -5));
+const missing = pages.filter(name => !deref(name));
+const aliases = pages.filter(name => deref(name) && deref(name) !== name);
+const withoutPage = commands.filter(name => !pages.includes(name));
+console.log(JSON.stringify({version: require('./package.json').version, pages: pages.length,
+  canonical: commands.length, missing, aliases, withoutPage, undeprecate: deref('undeprecate') ?? null}));
+"""
+        package = Path(folder) / "package"
+        subprocess.run(["node", "-e", script], cwd=package, check=True)
+        help_run = subprocess.run(["node", "bin/npm-cli.js", "undeprecate", "--usage", "--offline",
+                                   "--userconfig", str(Path(folder) / "user.npmrc"),
+                                   "--globalconfig", str(Path(folder) / "global.npmrc"),
+                                   "--cache", str(Path(folder) / "cache")],
+                                  cwd=package, capture_output=True, text=True, timeout=30)
+        print(f"undeprecate --usage exit {help_run.returncode}: {help_run.stdout.strip()[:250]}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("npm_11_0_0", type=Path)
     parser.add_argument("npm_11_1_0", type=Path)
+    parser.add_argument("--command-pages", action="store_true", help="Resolve every packaged command-page name")
     args = parser.parse_args()
     compare(inventory(args.npm_11_0_0, "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
             inventory(args.npm_11_1_0, "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"))
+    if args.command_pages:
+        for path in (args.npm_11_0_0, args.npm_11_1_0):
+            check_command_pages(path)

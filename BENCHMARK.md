@@ -2426,3 +2426,9 @@ A Cerebras GPT-OSS 120B worker received four aggregate rows. It reported the che
 The [archive link audit](bench/compare-npm-doc-fragments.py) also resolves relative links whose paths explicitly end in `.html`. Counting each distinct referring page, destination page and fragment once, npm 11.0.0 had 490 references and 11.1.0 had 491. All their destination pages and specified fragments existed in the respective archives. The only added link ran **from** the new `npm-undeprecate.html` page **to** `npm-deprecate.html`. No links in this set disappeared.
 
 The number of pages without an incoming relative HTML link from another audited page rose from 11 to 12. The newly shipped page could send readers to the older page, but the archived link graph supplied no path in the opposite direction to the new page. For a documentation review, check inbound references separately from validating outgoing destinations. Search engines, external links, generated navigation on a deployed site and extensionless routes are outside this measurement.
+
+#### Does a shipped command page establish CLI availability?
+
+Every `npm-*.html` command page mapped to a canonical command in its own release: 63 of 63 in npm 11.0.0 and 64 of 64 in 11.1.0. In both releases, three canonical commands (`get`, `ll`, `set`) had no individually named page in that directory. A missing page therefore cannot by itself establish that the command is unavailable.
+
+The newly shipped `npm-undeprecate.html` corresponds to a real dispatcher change. Running the archived CLIs offline with `undeprecate --usage` exited 1 with an unknown-command message on 11.0.0 and exited 0 with the command's usage on 11.1.0. This verifies command discovery and help rendering. It leaves registry permissions and the effects of an actual invocation untested. Add `--command-pages` to the [archive comparison](bench/compare-npm-archive-members.py) to repeat the checks.
