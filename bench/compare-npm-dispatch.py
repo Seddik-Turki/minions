@@ -29,15 +29,16 @@ def compare_local_bin(root):
     child_src = child / "src"
     child_src.mkdir(parents=True)
     (child / "package.json").write_text('{"name":"child","version":"1.0.0"}', encoding="utf8")
+    def invoke(cwd, release, command, *flags):
+        cli = root / release / "package" / "bin" / "npm-cli.js"
+        return subprocess.run(["node", str(cli), command, *flags], cwd=cwd, env=env,
+                              capture_output=True, text=True, timeout=30)
+
     for cwd, owner in ((project, project), (nested, project), (child_src, child)):
         expected = owner / "node_modules" / ".bin"
-        def invoke(release, command):
-            cli = root / release / "package" / "bin" / "npm-cli.js"
-            return subprocess.run(["node", str(cli), command], cwd=cwd, env=env,
-                                  capture_output=True, text=True, timeout=30)
-        old_bin = invoke("old", "bin")
-        new_bin = invoke("new", "bin")
-        prefix = invoke("new", "prefix")
+        old_bin = invoke(cwd, "old", "bin")
+        new_bin = invoke(cwd, "new", "bin")
+        prefix = invoke(cwd, "new", "prefix")
         candidate = Path(prefix.stdout.strip()) / "node_modules" / ".bin"
         if (old_bin.returncode != 0 or Path(old_bin.stdout.strip()) != expected or new_bin.returncode != 1
                 or 'Unknown command: "bin"' not in new_bin.stdout + new_bin.stderr
@@ -45,6 +46,19 @@ def compare_local_bin(root):
             raise ValueError(f"Unexpected CLI results: {old_bin!r}, {new_bin!r}, {prefix!r}")
         print(f"{cwd.relative_to(project)}: old bin=0, new bin=1, prefix-derived path matches; "
               f"directory exists={candidate.is_dir()}")
+
+    (project / "package.json").write_text(
+        '{"name":"example","version":"1.0.0","workspaces":["packages/*"]}', encoding="utf8")
+    for release, command, expected in (("old", "bin", project / "node_modules" / ".bin"),
+                                       ("new", "prefix", project)):
+        implicit = invoke(child_src, release, command)
+        if implicit.returncode != 0 or Path(implicit.stdout.strip()) != expected:
+            raise ValueError(f"Unexpected implicit workspace result: {implicit!r}")
+        explicit = invoke(project, release, command, "--workspace", "child")
+        if explicit.returncode != 1 or explicit.stdout.strip() or "ENOWORKSPACES" not in explicit.stderr:
+            raise ValueError(f"Unexpected explicit workspace result: {explicit!r}")
+        print(f"{release} {command}: implicit workspace uses project root; explicit workspace rejected")
+
 
 
 def compare(old, new, local_bin=False):
