@@ -1414,6 +1414,21 @@ test('escaped terminal source names in a recorded answer resolve to original lin
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:fixture.input.split('\n')[2].slice(0,300),truncated:true}]);
 });
 
+test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
+  const answer='Selected destination (terminal:3), other candidates (terminal:2). Outside (terminal:4).';
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:answer} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const args={task:'Review the rename',terminalOutput:'removed\ncandidates\nselected',onlyRoute:'groq'};
+  const result=await delegate(args);
+  assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
+  await writeFile(path.join(root,'also-present.log'),'additional evidence');
+  assert.equal((await delegate({...args,files:['also-present.log']})).sourceLines,undefined);
+});
+
 test('local citation ranges include short spans once and bound broad spans',async t=>{
   const file='range.log';
   await writeFile(path.join(root,file),Array.from({length:12},(_,i)=>'record '+(i+1)).join('\n'));

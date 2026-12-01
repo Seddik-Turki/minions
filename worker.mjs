@@ -742,6 +742,9 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0]==='<terminal>') {
+    for(const match of answer.matchAll(/\(terminal:([1-9]\d*)\)/g)) {
+      references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
+    }
     // Some workers label the sole capture as source 1 in bracketed citations.
     for(const match of answer.matchAll(/【1†L([1-9]\d*)(?:[-–]L([1-9]\d*))?】|【1:([1-9]\d*)(?:[-–]([1-9]\d*))?】/g)) {
       const first=Number(match[1] ?? match[3]);
