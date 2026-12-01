@@ -2551,3 +2551,9 @@ We reran the full test split with BM25. Both local methods used the same paragra
 At the three-passage limit, both methods succeeded on 363 questions. BM25 alone succeeded on 81, overlap alone on 49, and both missed on 696. BM25 improved complete coverage from 34.7% to 37.3%. Its eight-passage shortlist still omitted a selectable reference on 158 of the 191 multi-paragraph questions, so a worker restricted to those candidates has limited room to improve coverage.
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
+
+### Email attachment handoff
+
+Run `python bench/mime-attachment-triage.py` to generate four synthetic messages, serialize and parse them, and print the verified plain-text bodies and top-level attachment filenames. Each message contains an HTML alternative with an inline logo. The local parser recovered both CSV filenames in the first two messages and an empty attachment list in the last two. The worker received only the four JSON rows. This fixture uses Python's immediate-part attachment iteration on a mixed or alternative root. Nested forwarded messages would require their own inventory. [Python email message API](https://docs.python.org/3/library/email.message.html#email.message.EmailMessage.iter_attachments)
+
+Gemini 3.5 Flash Lite used read_file and identified all four primary dispositions. M1 left the corrected version ambiguous, M2 identified schedule-B.csv, M3 promised a later delivery, and M4 referred to an absent attachment. In M2 the worker also said the original was promised later, although the body said it was already attached and both files were present. Three of four complete row answers were accurate. The parent checked the row numbers against the fixture and recorded the overall answer as incorrect. The worker reported 736 input and 97 output tokens over two requests. No parent-token comparison was run.
