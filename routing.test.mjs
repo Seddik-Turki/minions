@@ -204,6 +204,26 @@ test('a nonzero JSON price rounded to zero never qualifies a catalog route as fr
   assert.deepEqual((await discoverOpenRouter()).models.map(m=>m.model),['lab/zero:free']);
   assert.deepEqual((await advertisedFreeModels()).models.map(m=>m.model),['zero']);
 });
+test('exact model discovery explains catalog exclusions and endpoint uncertainty',async t=>{
+  const id='fixture/example:free';
+  const base={id,supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+  let listing=[], endpoints=[];
+  t.mock.method(globalThis,'fetch',async url=>url.endsWith('/models') ? Response.json({data:listing})
+    : endpoints===null ? new Response(null,{status:503}) : Response.json({data:{endpoints}}));
+  const check=async expected=>assert.match((await discoverOpenRouter(id)).exclusionReason,expected);
+  await check(/absent/);
+  listing=[{...base,supported_parameters:[]}];
+  await check(/does not advertise tool calling/);
+  listing=[{...base,pricing:{prompt:'0'}}];
+  await check(/pricing is unconfirmed/);
+  listing=[base];
+  await check(/No published free tool-capable endpoint/);
+  endpoints=null;
+  await check(/lookup failed.*503/);
+  endpoints=[base];
+  assert.equal((await discoverOpenRouter(id)).exclusionReason,undefined);
+});
+
 test('targeted OpenRouter comparison checks only the requested endpoint and directory ID',async t=>{
   const wanted='fixture/a:free', other='fixture/b:free', visited=[];
   const metadata={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};

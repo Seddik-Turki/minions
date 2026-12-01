@@ -1094,7 +1094,7 @@ else switch (command) {
       routes=inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model);
       env.SIDEKICK_WORKER_ROUNDS='2';
       env.SIDEKICK_MAX_RESET_WAIT_MS='1';
-      if(!routes.length) fail(inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.');
+      if(!routes.length) fail(inventory.exclusionReason ?? (inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.'));
     }
     let receipt;
     const tried=[];

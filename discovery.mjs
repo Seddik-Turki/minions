@@ -57,7 +57,16 @@ export async function discoverOpenRouter(onlyModel,signal) {
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
   models.sort((a,b)=>a.model.localeCompare(b.model));
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
-  return {observedAt:new Date().toISOString(),source:catalogUrl,...(onlyModel ? {requestedModel:onlyModel} : {}),catalogCandidates:candidates.length,models,lookupErrors};
+  let exclusionReason;
+  if (onlyModel && !models.length) {
+    const listings = inventory.filter(row => plainObject(row) && row.id === onlyModel);
+    if (lookupErrors.length) exclusionReason = 'Endpoint lookup failed: ' + lookupErrors[0].error;
+    else if (!listings.length) exclusionReason = 'The exact model ID is absent from the OpenRouter catalog.';
+    else if (!listings.some(supportsTools)) exclusionReason = 'The catalog does not advertise tool calling for this model.';
+    else if (!candidates.length) exclusionReason = 'Zero inference pricing is unconfirmed for the tool-capable catalog listing.';
+    else exclusionReason = 'No published free tool-capable endpoint found for this model.';
+  }
+  return {observedAt:new Date().toISOString(),source:catalogUrl,...(onlyModel ? {requestedModel:onlyModel} : {}),...(exclusionReason ? {exclusionReason} : {}),catalogCandidates:candidates.length,models,lookupErrors};
 }
 // Compare only explicit OpenRouter free variants. A failed endpoint lookup leaves the
 // model unresolved even when models.dev lists it with zero pricing.

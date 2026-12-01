@@ -1391,7 +1391,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     catch(error) {signal?.throwIfAborted();return unavailable(error.message);}
     signal?.throwIfAborted();
     const candidate=discovered.models[0];
-    if(!candidate) return unavailable(discovered.lookupErrors[0]?.error??'No published free tool-capable endpoint found for this model');
+    if(!candidate) return unavailable(discovered.exclusionReason);
     routeList=[openRouterRoute(candidate)];
   } else if (localOnly) {
     // A local-only request never reaches a hosted route, OpenRouter discovery, or native fallback.
