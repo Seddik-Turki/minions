@@ -192,6 +192,7 @@
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
     "bench/survey-schema-format-modes.py",
+    "bench/survey-python-import-owners.py",
     "bench/receipts/schema-format-environments.json",
     "bench/replay-git-push-options.py",
     "bench/replay-unittest-subtests.py",
