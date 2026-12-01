@@ -34,9 +34,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     survey(parser.parse_args().archive)
-    for delta in (timedelta(days=1), timedelta(days=1, seconds=5), timedelta(microseconds=-1)):
+    cases = [(timedelta(seconds=5), True), (timedelta(days=1), False),
+             (timedelta(days=1, seconds=5), False), (timedelta(microseconds=-1), False)]
+    for delta, expect_proposed_match in cases:
         original = (delta.days, delta.seconds, delta.microseconds)
         proposed = (delta.days, delta.total_seconds(), delta.microseconds)
         print(delta, original, proposed)
-        assert timedelta(days=original[0], seconds=original[1], microseconds=original[2]) == delta
-        assert timedelta(days=proposed[0], seconds=proposed[1], microseconds=proposed[2]) != delta
+        if timedelta(days=original[0], seconds=original[1], microseconds=original[2]) != delta:
+            raise ValueError(f"Original fields did not reconstruct {delta}")
+        reconstructed = timedelta(days=proposed[0], seconds=proposed[1], microseconds=proposed[2])
+        if (reconstructed == delta) != expect_proposed_match:
+            raise ValueError(f"For {delta}, expected match={expect_proposed_match}, reconstructed {reconstructed}")

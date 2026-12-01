@@ -58,7 +58,11 @@ def compare_samples(repo, extensions):
           f"{len(observed)} such suffixes observed, {sum(len(names) > 1 for names in labels.values())} in multiple sample directories")
     excerpts = [("XML/WebElement.rs", 1), ("Rust/main.rs", 1), ("RenderScript/convolve3x3.rs", 17),
                 ("Rust/task.rs", 36), ("Rust/hashmap.rs", 11)]
-    assert {"samples/" + name for name, _ in excerpts} == {str(p) for p in observed[".rs"]}
+    selected = {"samples/" + name for name, _ in excerpts}
+    available = {str(p) for p in observed[".rs"]}
+    if selected != available:
+        raise ValueError(f".rs sample mismatch: omitted={sorted(available - selected)}, "
+                         f"unexpected={sorted(selected - available)}")
     for label, (name, start) in zip("ABCDE", excerpts):
         lines = git("show", f"{commit}:samples/{name}").decode().splitlines()
         print(label + ".rs | " + " | ".join(lines[start - 1:start + 2]))
