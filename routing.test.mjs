@@ -1559,6 +1559,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
     answer=`Counts (lines 1${dash}2). Removed targets (terminal:3). Ignore (lines 3-1) and (app.js lines 4-5).`;
     assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[1,2,3]);
   }
+  answer='- Row\u202f2: `candidates` – matching row.\n- Row 3: `selected`\n- Row 1: `different`\n- Row 9: `selected`';
+  assert.deepEqual((await delegate(args)).sourceLines,[
+    {file:'<terminal>',line:2,text:'candidates'}, {file:'<terminal>',line:3,text:'selected'},
+  ]);
+  await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
+  assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
   answer='Ignore (lines 3-1) and (app.js lines 1-2).';
   assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Valid (terminal:2). Unavailable (lines 11-12). Repeated (lines 11-12).';

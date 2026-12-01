@@ -752,6 +752,14 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(/\(terminal:([1-9]\d*)\)/g)) {
       references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
     }
+    // Workers sometimes label verbatim terminal excerpts as rows in a Markdown list.
+    const quotedRow=/^[ \t]*[-*][ \t]+row[^\S\r\n]+([1-9]\d*):[ \t]*`([^`\r\n]+)`/gim;
+    for(const match of answer.matchAll(quotedRow)) {
+      const line=Number(match[1]);
+      if(linesFor('<terminal>')[line-1]===match[2]) {
+        references.push({file:'<terminal>',line,offset:match.index});
+      }
+    }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
       /【1†L([1-9]\d*)(?:[-\u2010\u2011\u2013]L([1-9]\d*))?】/g,
