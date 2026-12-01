@@ -1613,7 +1613,7 @@ In a synthetic queue whose policy permits only explicit replacements of deprecat
 
 The local registry lookup settled all four cases. Three free-route attempts produced no worker answer: OpenCode Nemotron was rate-limited (6,586 input and 28 output tokens, $0 reported), Groq denied access (zero completed requests), and OpenRouter Flint returned a worker error after two requests (447 input and 2,566 output tokens). There is no worker quality or savings result for this queue.
 
-Download the registry and run `python bench/survey-language-subtags.py PATH_TO_REGISTRY`. The [replay](bench/survey-language-subtags.py) prints the snapshot date, digest, counts and fields for the four examples. The measured SHA-256 was `8e63b8727190f7cf5749eab38213958292d08d81da84efadf252ad2186aad113`.
+Download the registry and run `python bench/survey-language-subtags.py PATH_TO_REGISTRY`. The [replay](bench/survey-language-subtags.py) prints the snapshot date, digest, counts and fields for the four examples. Add `--published-snapshot` to require the exact measured input, including protection against truncation at a record boundary. Omit the flag to survey a newer registry. The measured SHA-256 was `8e63b8727190f7cf5749eab38213958292d08d81da84efadf252ad2186aad113`.
 
 ### Does runtime canonicalization implement the migration policy?
 
