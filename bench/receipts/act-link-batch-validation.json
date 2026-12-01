@@ -1,0 +1,12 @@
+{
+  "fixtures": [
+    "771c36b9967faec9926af86041d834b4a108a52e",
+    "b130285915a8ca42926a11553a5791f44b65d487"
+  ],
+  "answer": "[\n  [\"F1/5effbb\", \"PASS\"],   // Link text “this product” with surrounding sentence “See the description of …” makes purpose clear (see line 1)【<terminal>:1:124】\n  [\"F1/aizyf1\", \"FAIL\"],   // Accessible name alone (“this product”) does not describe that it links to a description【<terminal>:1:124】\n  [\"F2/5effbb\", \"PASS\"],   // Links “HTML”, “EPUB”, “Plain text” are clearly for format selection within the list context【<terminal>:2:175】\n  [\"F2/aizyf1\", \"PASS\"]    // Each accessible name (HTML, EPUB, Plain text) alone conveys the purpose of selecting that format【<terminal>:2:175】\n]",
+  "requests": 4,
+  "inputTokens": 4287,
+  "outputTokens": 910,
+  "route": "groq",
+  "model": "openai/gpt-oss-120b"
+}
