@@ -27,16 +27,37 @@ def run(arm, fixture):
         return run_host(workspace, arm, fixture["task"] + "\n" + evidence + "\n" + instruction)
 
 
+# Export recognized diagnostic codes only. Provider error messages can contain source material.
+DIAGNOSTIC_CODES = frozenset("""
+    text_tool_call round_limit empty_answer output_limit tool_calls_failed worker_error
+    tool_probe_failed request_rejected context_too_large timeout transient_network cooldown
+    rate_limited paid_usage_reported consent_required cancelled route_disabled capability_mismatch
+    all_models_excluded no_routes_configured no_confidential_route retry_after_reset
+    route_attempt_limit routes_exhausted time_budget
+""".split())
+
+
+def diagnostic_fields(record, *keys):
+    return {key: record[key] for key in keys
+            if isinstance(record.get(key), str) and record[key] in DIAGNOSTIC_CODES}
+
+
 def worker_measurements(receipt):
     """Keep usage evidence from full failure receipts as well as compact successes."""
     summary = {key: receipt.get(key) for key in ("status", "served", "servedAttemptUsage", "attemptCount")}
+    summary.update(diagnostic_fields(receipt, "reasonCode", "attemptReason"))
     attempts = receipt.get("attempts")
     if isinstance(attempts, list):
         summary["attemptCount"] = len(attempts)
         fields = ("platform", "route", "model", "requests", "httpAttempts", "inputTokens",
                   "outputTokens", "inputTokensReported", "outputTokensReported", "usageComplete")
-        summary["attemptUsage"] = [{key: attempt[key] for key in fields if isinstance(attempt, dict) and key in attempt}
-                                   for attempt in attempts]
+        summary["attemptUsage"] = []
+        for attempt in attempts:
+            measurement = {}
+            if isinstance(attempt, dict):
+                measurement.update({key: attempt[key] for key in fields if key in attempt})
+                measurement.update(diagnostic_fields(attempt, "reason"))
+            summary["attemptUsage"].append(measurement)
     return summary
 
 

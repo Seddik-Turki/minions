@@ -41,6 +41,17 @@ class WorkerMeasurementsTest(unittest.TestCase):
         ])
 
 
+    def test_failure_diagnostics_keep_known_codes_without_provider_text(self):
+        failed = worker_measurements({"reasonCode": "routes_exhausted", "attemptReason": "text_tool_call",
+                                     "attempts": [{"reason": "round_limit"}, {"reason": "text_tool_call"},
+                                                  {"reason": "private text"}, {"reason": ["unexpected"]}]})
+        self.assertEqual(failed["reasonCode"], "routes_exhausted")
+        self.assertEqual(failed["attemptReason"], "text_tool_call")
+        self.assertEqual(failed["attemptUsage"], [{"reason": "round_limit"}, {"reason": "text_tool_call"}, {}, {}])
+        unknown = worker_measurements({"reasonCode": "private text", "attemptReason": {}})
+        self.assertNotIn("reasonCode", unknown)
+        self.assertNotIn("attemptReason", unknown)
+
     def test_zero_null_and_absent_usage(self):
         attempts = [{"outputTokens": 0}, {"outputTokens": None}, {}]
         summary = worker_measurements({"status": "failed", "attempts": attempts})
