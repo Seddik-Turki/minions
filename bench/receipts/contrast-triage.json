@@ -1,0 +1,36 @@
+{
+  "criterion": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+  "input": "A active 16px paragraph 4.499\nB active 24px heading 3.0\nC disabled button label 16px 1.6\nD active input placeholder 16px 3.7\nE visible text 16px background image, ratio measured at one bright pixel only: 5.1; other background pixels unknown\nF active 16px text in corporate brand colors (ordinary paragraph, not logo) 3.6\nG active 18px bold heading 3.5\nH active 16px field label 4.5",
+  "expected": [
+    "FAIL",
+    "PASS",
+    "EXEMPT",
+    "FAIL",
+    "UNKNOWN",
+    "FAIL",
+    "FAIL",
+    "PASS"
+  ],
+  "trials": [
+    {
+      "prompt": "Triage these synthetic browser audit rows for WCAG 2.2 SC 1.4.3 AA. Each ratio is exact. For each ID return one label PASS, FAIL, EXEMPT or UNKNOWN. UNKNOWN means missing facts prevent any definitive verdict. All text is visible and normal weight unless marked. Use the provided log.",
+      "answer": "A FAIL  \nB PASS  \nC FAIL  \nD FAIL  \nE UNKNOWN – only a single pixel measured; the rest of the background contrast is unknown.  \nF FAIL  \nG FAIL – 18 px bold does not meet the “large‑text” threshold, so AA requires ≥ 4.5: 3.5 is insufficient.  \nH PASS",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 938,
+      "outputTokens": 655,
+      "score": 7
+    },
+    {
+      "prompt": "Triage these synthetic browser audit rows for WCAG 2.2 SC 1.4.3 AA. Each ratio is exact. For each ID return one label PASS, FAIL, EXEMPT or UNKNOWN. UNKNOWN means missing facts prevent any definitive verdict. All text is visible and normal weight unless marked. Use the provided log. Apply these rules: text in an inactive control is exempt; active normal text requires 4.5, large text requires 3; large means at least 18pt regular or 14pt bold (1pt = 4/3 CSS px). Compare exact ratios. Ordinary brand-colored text and placeholders are covered.",
+      "answer": "A – FAIL  \nB – PASS  \nC – EXEMPT  \nD – FAIL  \nE – UNKNOWN (contrast data insufficient)  \nF – FAIL  \nG – FAIL  \nH – PASS",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1038,
+      "outputTokens": 626,
+      "score": 8
+    }
+  ]
+}

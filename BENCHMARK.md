@@ -1602,3 +1602,9 @@ The direct arm called no tools. The delegated arm loaded the tool and called it 
 ### Filtering weather while retaining all flights
 
 In a fresh trial Groq GPT-OSS 120B wrote a SELECT that attaches weather only when visibility is strictly below 3 at the same airport and hour. The prompt required one output row per flight, including flights without qualifying weather. The worker placed the visibility predicate inside the left join condition. All 336,776 output pairs matched an independent CSV lookup: 13,138 flights received a weather ID and 323,638 received null. As a negative control, moving only the visibility predicate to WHERE caused the scorer to reject the query for dropping those 323,638 flights. Replay with `--verify-visibility-sql`. Two worker requests used 814 input and 279 output tokens. Host usage was unmeasured. [Prompt, SQL and worker usage](bench/receipts/flight-visibility-sql.json)
+
+### Text contrast audit triage
+
+On eight synthetic browser audit rows, a Groq GPT-OSS 120B worker classified seven correctly. It flagged the disabled button label as a failure. A fresh worker on the same route received the same rows plus a short description of the thresholds and exceptions and classified all eight correctly. Both recognized that a single passing pixel on a background image leaves the overall verdict unknown. The first run used 938 input and 655 output tokens, the second 1,038 and 626. Each took two requests.
+
+For this task, give the worker the applicable criterion and ask it to flag missing measurements for human review. The trial used supplied ratios and known control states. It did not test browser measurement, establish host savings, or isolate a prompt effect across repeated trials. [W3C criterion guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [Rows, answer key and both worker receipts](bench/receipts/contrast-triage.json)
