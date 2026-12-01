@@ -48,11 +48,22 @@ def bundled(tarball):
         raise ValueError("Expected npm 11.0.0 registry archive")
     manifest_path = re.compile(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json")
     counts = Counter()
+    paths_by_group = Counter()
     with tarfile.open(tarball, "r:gz") as archive:
+        publisher = json.load(archive.extractfile("package/package.json"))
+        named = set(publisher["bundleDependencies"])
         for member in archive:
             if member.isfile() and manifest_path.fullmatch(member.name):
                 manifest = json.load(archive.extractfile(member))
                 counts[manifest["name"], manifest["version"]] += 1
+                depth = member.name.split("/").count("node_modules")
+                location = "root" if depth == 1 else "nested"
+                membership = "listed" if manifest["name"] in named else "unlisted"
+                paths_by_group[location, membership] += 1
+    print(f"bundle list: {len(named)} distinct names")
+    for location in ("root", "nested"):
+        print(f"{location} dependency manifests: {paths_by_group[location, 'listed']} listed by name; "
+              f"{paths_by_group[location, 'unlisted']} unlisted by name")
     print(f"archive: {sum(counts.values())} dependency manifests; {len(counts)} name/version pairs; "
           f"{len({name for name, _ in counts})} names")
     print("archive brace-expansion:", {v: n for (name, v), n in counts.items() if name == "brace-expansion"})
