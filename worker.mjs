@@ -1080,7 +1080,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    const roundTools=readyForEdit?[editTool]:smallCapture && !receipt.tools.length ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+captureCitation+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {
