@@ -1,0 +1,199 @@
+[
+  {
+    "issn": "0028-0836",
+    "url": "https://api.crossref.org/journals/0028-0836/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cvolume%2Cissue%2Cpage%2Carticle-number",
+    "records": 306,
+    "titled": 306,
+    "collisions": {
+      "from the archive": [
+        {
+          "DOI": "10.1038/d41586-019-03947-w"
+        },
+        {
+          "DOI": "10.1038/d41586-020-00040-5"
+        },
+        {
+          "DOI": "10.1038/d41586-020-00095-4"
+        },
+        {
+          "DOI": "10.1038/d41586-020-00147-9"
+        }
+      ]
+    }
+  },
+  {
+    "issn": "0036-8075",
+    "url": "https://api.crossref.org/journals/0036-8075/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cvolume%2Cissue%2Cpage%2Carticle-number",
+    "records": 418,
+    "titled": 418,
+    "collisions": {
+      "black holes caught in the act of swallowing stars": [
+        {
+          "DOI": "10.1126/science.367.6477.495",
+          "volume": "367",
+          "issue": "6477",
+          "page": "495-495"
+        },
+        {
+          "DOI": "10.1126/science.abb0797"
+        }
+      ],
+      "editors' choice": [
+        {
+          "DOI": "10.1126/science.2020.367.6473.twil",
+          "volume": "367",
+          "issue": "6473",
+          "page": "37-38"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6474.twil",
+          "volume": "367",
+          "issue": "6474",
+          "page": "159-160"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6475.twil",
+          "volume": "367",
+          "issue": "6475",
+          "page": "261-262"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6476.twil",
+          "volume": "367",
+          "issue": "6476",
+          "page": "402-403"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6477.twil",
+          "volume": "367",
+          "issue": "6477",
+          "page": "523-524"
+        }
+      ],
+      "new front emerges in battle to build giant telescope in hawaii": [
+        {
+          "DOI": "10.1126/science.367.6475.236",
+          "volume": "367",
+          "issue": "6475",
+          "page": "236-237"
+        },
+        {
+          "DOI": "10.1126/science.aba9004"
+        }
+      ],
+      "new products": [
+        {
+          "DOI": "10.1126/science.367.6473.110",
+          "volume": "367",
+          "issue": "6473",
+          "page": "110-110"
+        },
+        {
+          "DOI": "10.1126/science.367.6474.218-a",
+          "volume": "367",
+          "issue": "6474",
+          "page": "218-218"
+        },
+        {
+          "DOI": "10.1126/science.367.6475.318",
+          "volume": "367",
+          "issue": "6475",
+          "page": "318-318"
+        }
+      ],
+      "news at a glance": [
+        {
+          "DOI": "10.1126/science.367.6473.6",
+          "volume": "367",
+          "issue": "6473",
+          "page": "6-8"
+        },
+        {
+          "DOI": "10.1126/science.367.6474.126",
+          "volume": "367",
+          "issue": "6474",
+          "page": "126-127"
+        },
+        {
+          "DOI": "10.1126/science.367.6475.230",
+          "volume": "367",
+          "issue": "6475",
+          "page": "230-232"
+        },
+        {
+          "DOI": "10.1126/science.367.6476.346",
+          "volume": "367",
+          "issue": "6476",
+          "page": "346-347"
+        },
+        {
+          "DOI": "10.1126/science.367.6477.490",
+          "volume": "367",
+          "issue": "6477",
+          "page": "490-491"
+        }
+      ],
+      "nsf rolls out huge makeover of science statistics": [
+        {
+          "DOI": "10.1126/science.367.6476.352",
+          "volume": "367",
+          "issue": "6476",
+          "page": "352-353"
+        },
+        {
+          "DOI": "10.1126/science.aba9134"
+        }
+      ],
+      "this week in science": [
+        {
+          "DOI": "10.1126/science.2020.367.6473.twis",
+          "volume": "367",
+          "issue": "6473",
+          "page": "36-38"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6474.twis",
+          "volume": "367",
+          "issue": "6474",
+          "page": "158-162"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6475.twis",
+          "volume": "367",
+          "issue": "6475",
+          "page": "260-262"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6476.twis",
+          "volume": "367",
+          "issue": "6476",
+          "page": "401-403"
+        },
+        {
+          "DOI": "10.1126/science.2020.367.6477.twis",
+          "volume": "367",
+          "issue": "6477",
+          "page": "522-524"
+        }
+      ]
+    }
+  },
+  {
+    "issn": "1756-1833",
+    "url": "https://api.crossref.org/journals/1756-1833/works?filter=from-pub-date%3A2020-01-01%2Cuntil-pub-date%3A2020-01-31&rows=1000&select=DOI%2Ctitle%2Cvolume%2Cissue%2Cpage%2Carticle-number",
+    "records": 279,
+    "titled": 279,
+    "collisions": {
+      "should we be worried about the nhs selling patient data?": [
+        {
+          "DOI": "10.1136/bmj.m113",
+          "page": "m113"
+        },
+        {
+          "DOI": "10.1136/bmj.m231",
+          "page": "m231"
+        }
+      ]
+    }
+  }
+]
