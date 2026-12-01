@@ -48,14 +48,16 @@ function markdownSections(document,maxDepth=3) {
 function topicId(title) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 }
+let benchmarkCache;
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
+  if(benchmarkCache?.document===document) return benchmarkCache.sections;
   const topics=markdownSections(document).flatMap(parent=>{
     const uri=benchmarkUri+'/topics/'+topicId(parent.title);
     const children=markdownSections(parent.markdown,4).slice(1);
     return [{...parent,uri}, ...children.map(child=>({...child,uri:uri+'/'+topicId(child.title)}))];
   });
-  return topics.map(({title,markdown,uri})=>{
+  const sections=topics.map(({title,markdown,uri})=>{
     let text=markdown
       .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
       .replace(/\]\(bench\/([\w.-]+)\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
@@ -64,9 +66,13 @@ async function benchmarkSections() {
       const name=match[1], replay=replayPrefix+name;
       if(replayFiles.has(replay) && !text.includes(']('+replay+')')) replayLinks.add('['+name+']('+replay+')');
     }
-    if(replayLinks.size) text+='\n\n'+[...replayLinks].join(' · ');
-    return {title,uri,text,markdown};
+    if(replayLinks.size) text+='\n\n'+[...replayLinks].join(' Ã‚Â· ');
+    const lowerTitle=title.toLowerCase();
+    return {title,uri,text,markdown,lowerTitle,lowerMarkdown:markdown.toLowerCase(),
+      titleWords:new Set(lowerTitle.match(/[a-z0-9]+/g))};
   });
+  benchmarkCache={document,sections};
+  return sections;
 }
 const resources=[
   {uri:referenceUri,name:'Index of delegation reference sections',mimeType:'application/json'},
@@ -275,7 +281,7 @@ async function respond(msg){
             if(!literal || literal.length>512 || encoded.includes('/')) {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
             }
-            const matches=sections.filter(section=>section.markdown.toLowerCase().includes(literal) || section.text.toLowerCase().includes(literal));
+            const matches=sections.filter(section=>section.lowerMarkdown.includes(literal) || section.text.toLowerCase().includes(literal));
             const start=paged ? (page-1)*10 : 0;
             const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
             text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);
@@ -298,13 +304,12 @@ async function respond(msg){
             const words=[...new Set(terms)];
             const matches=[];
             for(const section of sections) {
-              const title=section.title.toLowerCase();
-              const searchable=related ? section.markdown.toLowerCase() : title;
+              const title=section.lowerTitle;
+              const searchable=related ? section.lowerMarkdown : title;
               if(!words.every(word=>searchable.includes(word))) continue;
-              const titleWords=new Set(title.match(/[a-z0-9]+/g));
               matches.push({uri:section.uri,title:section.title,
                 titleMatches:words.filter(word=>title.includes(word)).length,
-                wholeWords:words.filter(word=>titleWords.has(word)).length});
+                wholeWords:words.filter(word=>section.titleWords.has(word)).length});
             }
             matches.sort((a,b)=>b.titleMatches-a.titleMatches || b.wholeWords-a.wholeWords);
             if(related) {
