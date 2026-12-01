@@ -2560,6 +2560,14 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Reviewing Python mutable-default warnings
+
+The CPython 3.12.0 source archive contains 163 list, dict or set literal parameter defaults across 755 library Python files outside directories named test or tests. Each parameter counts separately. Factory calls and lambdas are outside the scan. A literal establishes how a default is created, but its use and lifetime determine whether callers share mutable results. Run `python bench/survey-mutable-defaults.py Python-3.12.0.tar.xz` with Python 3.12 and the [official source archive](https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tar.xz).
+
+Three selected sites illustrate the decision. In multiprocessing.managers.MakeProxyType, repeated calls with the same name and exposed methods return the same class. A fresh cache per call loses that identity. The pure-Python ElementTree constructor unpacks the default mapping into a new attribute dictionary. Mutating one element's attributes leaves the other untouched. In difflib, a nested helper keeps line numbers between calls within one diff. A separate diff starts again at one. We verified these three behaviors on the installed Python 3.12.16 runtime, separately from the 3.12.0 source scan.
+
+Gemini 3.5 Flash Lite used read_file on selected, numbered excerpts. It identified the cache and counter but called the independent Element attributes a leak and treated intentional counter sharing as accidental. We rejected its review. The two requests reported 861 input and 587 output tokens. These examples do not establish a defect rate among the 163 defaults or measure parent-token savings.
+
 ## Email attachment handoff
 
 Run `python bench/mime-attachment-triage.py` to generate four synthetic messages, serialize and parse them, and print the verified plain-text bodies and top-level attachment filenames. Each message contains an HTML alternative with an inline logo. The local parser recovered both CSV filenames in the first two messages and an empty attachment list in the last two. The worker received only the four JSON rows. This fixture uses Python's immediate-part attachment iteration on a mixed or alternative root. Nested forwarded messages would require their own inventory. [Python email message API](https://docs.python.org/3/library/email.message.html#email.message.EmailMessage.iter_attachments)

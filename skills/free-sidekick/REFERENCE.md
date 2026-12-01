@@ -134,6 +134,8 @@ For a short pair the parent can resolve from the source, read it directly. When 
 
 In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
 
+For mutable-default warnings, ask which object is mutated and when the function is defined. Verify caller-visible behavior with two independent calls before proposing a fix. Copying a mapping, caching a class and counting within one enclosing operation have different consequences.
+
 For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message.
 
 For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
