@@ -1,4 +1,13 @@
-# Pilot measurements · 20 November 2026
+# Minions benchmarks
+
+| What are you deciding? | Evidence to start with |
+|---|---|
+| Would a free worker use fewer host tokens than my next action? | Choose the baseline you would actually use. The [native-child pilot](#build-log-diagnosis--20-november-2026) measures replacing a subagent. The [equal-quality comparisons](#equal-quality-comparisons-by-repeat) compare delegation with reading or searching locally and report elapsed time. |
+| Should I intercept a large command result? | The [capture comparison](#comparing-capture-on-and-off-for-the-request-trace-task) tracks what reaches the parent when it captures, delegates or replays output. |
+| Can a worker help with a language judgment? | The [translation review](#matched-host-review-of-the-12-abstentions) measures both verdict quality and host tokens for cases a local rule left unresolved. |
+| Can I act on a defect the worker flags? | The [SQL review](#can-a-worker-review-equivalent-sql-week-keys) executes the proposed counterexamples. The [accessibility audit](#auditing-quality-across-the-published-receipts) also counts failures that workers dismissed. |
+
+## Pilot measurements · 20 November 2026
 
 The controlled pair used Claude Code 2.1.328, the same parent settings, the same four-line JavaScript fixture and the same source question. FreeLLMAPI's request ledger recorded NVIDIA Nemotron 3 Ultra as the actual host model in both arms. A correct answer had to identify microseconds, a multiplier of 1,000 and the return statement on line 2.
 
