@@ -218,3 +218,7 @@ Match the source revision, file identities and executable lines across shards. F
 ## Selecting cases for worker review
 
 On a labeled validation set, count how many local errors fall inside the subset you would send. Every error outside that subset survives even a perfect worker review. Compare decisions by item ID and report errors corrected and introduced separately. For unlabeled data, sample some cases where the rules agree before estimating the benefit of disagreement-only review. When predicting PR labels, distinguish a changed documentation file from the project assigning a documentation label. Release notes often accompany implementation changes.
+
+## Reviewing percentile targets with missing measurements
+
+Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts.

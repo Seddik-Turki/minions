@@ -2,7 +2,7 @@
 import argparse
 import csv
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean
 
@@ -20,15 +20,16 @@ def audit(path, target):
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError("Expected the pinned nycflights13 flights.csv")
     months = defaultdict(lambda: defaultdict(list))
-    missing = 0
+    missing = Counter()
     with path.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
+            month = int(row["month"])
             if not row["dep_delay"]:
-                missing += 1
+                missing[month] += 1
                 continue
-            months[int(row["month"])][row["carrier"]].append(int(row["dep_delay"]))
+            months[month][row["carrier"]].append(int(row["dep_delay"]))
 
-    print("month observed at_or_below pooled_p95 carrier_mean_p95")
+    print("month observed at_or_below pooled_p95 carrier_mean_p95 missing all_rows_rank all_rows_verdict")
     total = disagreements = 0
     for month, carriers in sorted(months.items()):
         delays = [value for shard in carriers.values() for value in shard]
@@ -38,8 +39,16 @@ def audit(path, target):
         carrier_mean = mean(p95(shard) for shard in carriers.values())
         assert (below >= rank95(len(delays))) == (pooled <= target)
         disagreements += (carrier_mean <= target) != (pooled <= target)
-        print(month, len(delays), below, pooled, f"{carrier_mean:.2f}")
-    print(f"{total} observed; {missing} missing; {disagreements} mean-based verdicts differ")
+        full_rank = rank95(len(delays) + missing[month])
+        if below >= full_rank:
+            verdict = "pass"
+        elif below + missing[month] < full_rank:
+            verdict = "fail"
+        else:
+            verdict = "undetermined"
+        print(month, len(delays), below, pooled, f"{carrier_mean:.2f}",
+              missing[month], full_rank, verdict)
+    print(f"{total} observed; {sum(missing.values())} missing; {disagreements} mean-based verdicts differ")
 
 
 if __name__ == "__main__":
