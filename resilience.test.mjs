@@ -1428,6 +1428,23 @@ test('a turned-off OpenCode CLI is never started, not even for the check', async
   assert.match(pinned.reason, /turned off by SIDEKICK_OPENCODE_CLI=0/);
   assert.equal(existsSync(log), false);
 });
+test('POSIX discovery skips an unexecutable native launcher', {skip: process.platform === 'win32'}, async () => {
+  const first = path.join(root, 'first-bin'), second = path.join(root, 'second-bin');
+  await mkdir(first);
+  await mkdir(second);
+  const unavailable = path.join(first, 'opencode'), runnable = path.join(second, 'opencode');
+  await writeFile(unavailable, '#!/bin/sh\nexit 1\n', {mode: 0o644});
+  await writeFile(runnable, '#!/bin/sh\nexit 0\n', {mode: 0o755});
+  const moduleUrl = new URL('./cli-worker.mjs', import.meta.url).href;
+  const script = `import {findOpenCode} from ${JSON.stringify(moduleUrl)}; console.log(findOpenCode());`;
+  const env = {...process.env, HOME: root, PATH: [first, second].join(path.delimiter)};
+  for (const configured of ['', unavailable]) {
+    const found = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      env: {...env, SIDEKICK_OPENCODE_BIN: configured}, encoding: 'utf8',
+    }).trim();
+    assert.equal(found, runnable);
+  }
+});
 test('a configured relative OpenCode launcher survives the isolated preflight cwd', async () => {
   const file = 'relative-opencode.mjs';
   await writeFile(path.join(root, file), openCodeHelp);

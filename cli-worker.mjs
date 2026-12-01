@@ -8,7 +8,7 @@
 //   with a dedicated agent whose write/shell/web/meta tools are off and external reads denied.
 import {spawn, execFile} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
-import {realpathSync, statSync} from 'node:fs';
+import {accessSync, constants, realpathSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -25,8 +25,12 @@ const lockedConfig = {
 // Script shims (npm puts opencode.cmd and opencode.ps1 on the Windows PATH) are never run: the worker
 // spawns without a shell, and a shim would hand our arguments to a command interpreter.
 const shim = /\.(?:cmd|bat|ps1)$/i;
-function regularFile(file) {
-  try { return statSync(file).isFile(); }
+const nodeScript = /\.[cm]?js$/i;
+function regularFile(file, mode) {
+  try {
+    if (mode !== undefined) accessSync(file, mode);
+    return statSync(file).isFile();
+  }
   catch { return false; }
 }
 // A Windows npm global install: a PATH folder holding the opencode.cmd shim and, below it, the package's
@@ -50,12 +54,13 @@ export function findOpenCode() {
   const candidates = [configuredBin,
     windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
-  const found = candidates.find(file => file && regularFile(file));
+  const runnable = file => regularFile(file, windows ? undefined : nodeScript.test(file) ? constants.R_OK : constants.X_OK);
+  const found = candidates.find(file => file && runnable(file));
   if (found) return path.resolve(found);
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
     const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
-    if (regularFile(exe)) return path.resolve(exe);
+    if (runnable(exe)) return path.resolve(exe);
     const npm = windows ? npmGlobalOpenCode(dir) : null;
     if (npm) return npm;
   }
@@ -78,7 +83,7 @@ function isolatedEnv(profile, extra = {}) {
   }
   return env;
 }
-const commandFor = (bin, args) => /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
+const commandFor = (bin, args) => nodeScript.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
 // Read `opencode run --help` (no prompt, no inputs, no model call) in an empty folder and profile.
 async function readRunHelp(bin, timeoutMs) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'sidekick-cli-check-'));
