@@ -1495,7 +1495,11 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const args={task:'Review the rename',terminalOutput:'removed\ncandidates\nselected',onlyRoute:'groq'};
   const result=await delegate(args);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
-  for(const dash of ['-', '\u2011', '\u2013']) {
+  for(const dash of ['-', '\u2010', '\u2011', '\u2013']) {
+    for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`]) {
+      answer=citation;
+      assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3],citation);
+    }
     answer=`Counts (lines 1${dash}2). Removed targets (terminal:3). Ignore (lines 3-1) and (app.js lines 4-5).`;
     assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[1,2,3]);
   }
