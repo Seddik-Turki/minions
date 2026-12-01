@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,mkdir,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -88,6 +88,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
     // A desktop host may lack Node on PATH even when installation ran in a configured terminal.
     const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
+    const usageWorkspace=path.join(dir,'dashboard project');
+    const usageMemory=path.join(usageWorkspace,'.sidekick');
+    await mkdir(usageMemory,{recursive:true});
+    await writeFile(path.join(usageMemory,'observations.ndjson'),JSON.stringify({
+      time:new Date().toISOString(),delegationId:'dashboard-fixture',inputTokens:37,outputTokens:4,usageComplete:true
+    })+'\n');
+    const dashboard=execFileSync(claudeRegistration.command,[claudeRegistration.args[0],'usage','--workspace',usageWorkspace,'--json'],{
+      cwd:dir,env:{...env,PATH:''},encoding:'utf8'
+    });
+    assert.equal(JSON.parse(dashboard).periods.all.measured.workerInputTokens,37);
     const registrations=[claudeRegistration];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
