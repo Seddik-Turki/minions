@@ -2584,6 +2584,8 @@ The replay also checks 2,500 synthetic spans across 1,000 trace IDs. All traces 
 
 When missing parents are present, local-file output adds missingParents and childrenWithoutObservedParent. These counts identify references whose target was absent from the input. Even an export in which every parent reference resolves can omit entire children, so overlap measurements describe only the supplied spans.
 
+For a bounded handoff, add `--top 3` to return up to three parents and the full overlappingParents count. Ranking uses summed clipped child duration minus covered duration, with trace and span IDs breaking ties. This ranks the amount that adding durations would double-count, not predicted latency savings. The 2,500-span control places a larger overlap among 499 equal smaller ones and checks which three IDs survive even after reversing input order. Use `--top 0` for counts only.
+
 ## Reviewing behavior after a clean merge
 
 A study mined 117,218 merge scenarios from 208 Java projects and used merging, compilation and testing to distinguish textual conflicts from build and test conflicts. The Minions replay below is a synthetic control inspired by that distinction. [A Characterization Study of Merge Conflicts in Java Projects](https://people.cs.vt.edu/nm8247/publications/Bowen-TOSEM-2022.pdf)
