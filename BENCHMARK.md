@@ -1715,3 +1715,16 @@ Two background Groq `openai/gpt-oss-120b` assignments reviewed a synthetic claim
 | Same behavior, explicit line roles in the prompt and notes | Correctly identified the blanket claim at line 1 and HTTP exception at line 3 | 2 | 798 / 413 | 73 routing tests passed |
 
 The second worker returned a handle at 3.09 seconds after dispatch. The parent immediately requested the routing suite, received its result at 7.24 seconds, then collected the worker answer at 9.49 seconds. Those are client-observed times including tool transport. The worker recorded 1.67 seconds for its provider attempt and the test runner recorded 0.98 seconds. The workflow let the parent proceed before collecting the answer. The trace does not establish how much execution overlapped or how it compares with a sequential run. The two prompt versions each ran once. When drafting release copy, name which lines are the proposed text and which describe behavior, then check exceptions against the original notes.
+
+#### Paired scheduling check
+
+Four fresh assignments repeated the labeled fixture on Groq `openai/gpt-oss-120b`. Both modes used the same background dispatch, collection call, prompt and routing suite. Sequential mode collected the answer before starting the suite. Background mode collected it after the suite. Order was sequential, background, background, sequential.
+
+| Pair | Sequential elapsed | Background elapsed | Difference |
+|---|---:|---:|---:|
+| 1 | 11.26 s | 9.80 s | 1.46 s |
+| 2 | 11.97 s | 10.15 s | 1.82 s |
+
+All four answers identified conditional HTTP compression and quoted the correct two lines. Three rewrites also specified the disk default. The first background rewrite said “where supported,” losing that detail. All four suite runs passed 73 tests. Each worker made two requests, using 771–780 input and 346–378 output tokens.
+
+These are elapsed times from dispatch through completion of both tasks, including tool transport. In pair 2 the parent shell call alone took 7.01 s sequentially and 5.69 s in background mode, although both test runners took about 1.5 s. With two pairs and variable overhead, the measurements establish feasibility and give observed timings. They do not isolate a scheduling speedup, host-token savings or billing effects. [Prompts, answers, source lines and timing checkpoints](bench/receipts/background-release-review.json)
