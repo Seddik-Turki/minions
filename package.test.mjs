@@ -192,6 +192,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(pending.size, 0, 'missing guide lookup replies');
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
     for (const [title, filename] of [
+      ['Reviewing generated documentation changes', 'compare-npm-archive-members.py'],
+      ['Checking documentation discoverability', 'compare-npm-doc-fragments.py'],
       ['Checking platform availability', 'survey-platform-availability.py'],
       ['Reviewing repeated issues in release notes', 'survey-release-note-issues.py'],
     ]) {

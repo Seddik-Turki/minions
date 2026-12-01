@@ -346,6 +346,14 @@ For performance reviews, ask for the observed change and the line containing com
 
 When reviewing a documentation claim, check what the cited passage establishes about the named objects and process. Different file hashes establish a byte-level difference. Two scans can still depict the same object. If the passage leaves both answers possible, report unknown.
 
+### Reviewing generated documentation changes
+
+Compare published files by path and content hash locally. If many pages appear to differ only in a version label or heading ID, reproduce those exact edits and verify the resulting bytes against the new files. Give a worker the remaining passages and ask which behavior claims need a runtime check. Keep removed IDs in scope when reviewing links. [Generated documentation comparison](sidekick://benchmarks/search/generated%20documentation%20pages)
+
+### Checking documentation discoverability
+
+For each new page, collect incoming links separately from its outgoing links. Resolve relative paths from the referring page and verify the destination fragment. Give a worker the added and removed references, their direction, and which link forms were checked. Claims about external bookmarks or deployed navigation need evidence from those sources. [Incoming link audit](sidekick://benchmarks/search/new%20documentation%20page%20discoverable)
+
 ### Checking platform availability
 
 For a named API, search the documentation for that symbol locally. Read the availability declaration and its indented paragraphs together. A minimum OS version can apply to an interface while particular operations require a newer kernel. In a compatibility matrix, keep the symbol, declared minimum, qualification and original line range together. Delegate ambiguous passages in batches if they need interpretation. Leave an operation-specific minimum unknown when the documentation gives no number. [CPython availability survey](sidekick://benchmarks/search/reviewing%20platform%20availability)
