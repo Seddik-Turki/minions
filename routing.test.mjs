@@ -1505,6 +1505,10 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   }
   answer='Ignore (lines 3-1) and (app.js lines 1-2).';
   assert.equal((await delegate(args)).sourceLines,undefined);
+  answer='Valid (terminal:2). Unavailable (lines 11-12). Repeated (lines 11-12).';
+  const compact=await createJobs(delegate).delegate({...args,compact:true});
+  assert.deepEqual(compact.sourceLines,[{file:'<terminal>',line:2,text:'candidates'}]);
+  assert.deepEqual(compact.outOfRangeCitations,[{file:'<terminal>',line:11,endLine:12,suppliedStartLine:1,suppliedEndLine:3}]);
   answer='Partial (lines 2-8).';
   assert.deepEqual((await delegate(args)).sourceLines,[{file:'<terminal>',line:2,text:'candidates',
     partialRange:{citedEndLine:8,suppliedEndLine:3}}]);

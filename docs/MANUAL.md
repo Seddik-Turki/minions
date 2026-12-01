@@ -31,6 +31,8 @@ To check the Claude Code integration after project registration, create a small 
 
 > Use the Minions delegate tool to read the verification word from marker.log. Set onlyRoute to oc-deepseek and compact to false. Return the word and its file:line citation.
 
+For text and terminal answers, `sourceLines` quotes the supplied evidence. A recognized multi-line citation wholly outside a supplied file or excerpt can appear in `outOfRangeCitations`, with the requested and supplied line bounds. Check the original source before relying on that claim. The receipt includes up to six distinct out-of-range diagnostics.
+
 Check the tool result for a completed OpenCode attempt, a recorded read, and a matching `sourceLines` entry. In a headless Claude Code test on 2026-11-28 with built-in tools disabled, the parent made one delegation and returned the correct random value and `marker.log:2`. OpenCode reported zero worker cost. The parent used its usual Claude plan.
 
 A Codex host check on 2026-11-28 used a fresh temporary project with the installed Codex registration. `codex exec --json` ran ephemeral with a read-only sandbox, and config overrides supplied only the generated project server command and arguments so no other MCP servers loaded. With `onlyRoute` set to `oc-deepseek`, the worker did not complete, and a retry returned `retry_after_reset` with a cooldown; the parent ran no shell read. In a separate run pinned to `oc-nemotron`, the transcript showed one completed `free-sidekick` delegate call, one worker read, a matching `sourceLines` entry and the exact marker in the host's answer, with no shell event. The tester chose each pin; this was not automatic failover, and the check did not compare billing.

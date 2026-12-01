@@ -682,11 +682,18 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const references=[];
   const rangeEnds=new Map();
   const records=new Map();
+  const outOfRangeCitations=[];
   function addStart(file,line,last,offset,column) {
     references.push({file,line,offset,column});
     if(Number.isSafeInteger(last) && last>line) {
       const key=JSON.stringify([file,line]);
       rangeEnds.set(key,Math.max(last,rangeEnds.get(key)??0));
+      const suppliedStartLine=lineStarts.get(file)??1;
+      const suppliedEndLine=suppliedStartLine+linesFor(file).length-1;
+      if ((last<suppliedStartLine || line>suppliedEndLine) && outOfRangeCitations.length<6 &&
+          !outOfRangeCitations.some(c=>c.file===file && c.line===line && c.endLine===last)) {
+        outOfRangeCitations.push({file,line,endLine:last,suppliedStartLine,suppliedEndLine});
+      }
     }
   }
   // A citation to "nightly build.log" also matches "build.log" at the same end offset.
@@ -802,7 +809,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     extraSpace-=size;
     if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
-  return excerpts;
+  return {...(excerpts.length?{sourceLines:excerpts}:{}),
+    ...(outOfRangeCitations.length?{outOfRangeCitations}:{})};
 }
 function excerpt(line,index,width) {
   let start=Math.max(0,index-Math.floor(width/4));
@@ -1609,13 +1617,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const {targetedFiles,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
-      let sourceLines=[];
+      let citationEvidence={};
       // Excerpts are a convenience; never lose a finished answer over them.
       try {
-        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
+        if(taskKind==='terminal' || taskKind==='source') citationEvidence=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),...(jsonEvidence.length?{jsonEvidence}:{}),attempts};
+        answer,...(proposedEdit?{proposedEdit}:{}),...citationEvidence,...(jsonEvidence.length?{jsonEvidence}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;
