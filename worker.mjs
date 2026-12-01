@@ -1,3 +1,4 @@
+import {readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
@@ -514,6 +515,7 @@ const str = {type:'string'};
 const proposeLineTool=fn('propose_line_edit','Return one replacement for a numbered source line. Copy the original line exactly, including indentation. The parent reviews the change.',{file:str,line:{type:'integer',minimum:1},before:str,after:str},['file','line','before','after']);
 const jsonFile=/\.(?:json|jsonl|ndjson)$/i;
 const checkJsonTool=fn('check_json','Validate a complete supplied JSON file or every nonblank JSONL/NDJSON record locally. Returns the first parser error with its location when available.',{file:str},['file']);
+const readJsonTool=fn('read_json_value','Look up a field in a complete .json file by exact JSON Pointer, e.g. /jobs/317/status. Use ~1 for / and ~0 for ~ in keys. Returns a scalar or a container size.',{file:str,pointer:str},['file','pointer']);
 const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
 const functions = [
@@ -797,6 +799,8 @@ const toolFailureLabels=new Map([
   ['Invalid starting line','invalid_line'],
   ['Line outside supplied range','invalid_line'],
   ['Supply a file and a valid starting source line','invalid_line'],
+  ['Expected a slash-prefixed JSON Pointer','invalid_json_pointer'],
+  ['JSON field not found','unknown_json_field'],
   ['Invalid starting column','invalid_column'],
   ['Position outside line','invalid_column'],
   ['Search limit must be an integer from 1 to 30','invalid_search_limit'],
@@ -879,6 +883,18 @@ async function tool(name,args,items,lineStarts) {
       if(lines[i].length>room) return page+'\n[Continue read_file at line '+number+', column '+(room+1)+']';
     }
     return page;
+  }
+  if(name==='read_json_value' && /\.json$/i.test(args.file)) {
+    if(!validJsonPointer(args.pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
+    const value=readJsonPointer(content,args.pointer);
+    if(value===undefined) throw Error('JSON field not found');
+    if(Array.isArray(value)) return JSON.stringify({type:'array',length:value.length});
+    if(value!==null && typeof value==='object' && !JSON.isRawJSON(value)) {
+      return JSON.stringify({type:'object',fields:Object.keys(value).length});
+    }
+    const encoded=JSON.stringify(value);
+    if(encoded.length>2048) return JSON.stringify({type:typeof value==='string'?'string':'number',encodedLength:encoded.length,truncated:true});
+    return encoded;
   }
   if (name === 'check_json' && jsonFile.test(args.file)) {
     const records=/\.(?:jsonl|ndjson)$/i.test(args.file);
@@ -976,6 +992,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   }
   if(filenames.some(file=>jsFile.test(file))) availableTools.push(checkJsTool);
   if(hasJson) availableTools.push(checkJsonTool);
+  if(filenames.some(file=>/\.json$/i.test(file))) availableTools.push(readJsonTool);
   const capture=items.get('<terminal>');
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
@@ -993,7 +1010,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     availableTools.push(editTool);
     allowFollowUpTools=true;
   }
-  const syntaxHint=(hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
+  const syntaxHint=(availableTools.includes(readJsonTool)?' For a known JSON field path, use read_json_value directly and cite the pointer.':'')+
+    (hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
   const citationHint=!input.lineStarts.size ? '' : items.size===1

@@ -1,3 +1,4 @@
+import {readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
@@ -235,19 +236,11 @@ async function respond(msg){
             } else {
               let pointer;
               try { pointer=decodeURIComponent(projection[3]); } catch { /* invalid pointer */ }
-              if(!pointer?.startsWith('/') || /~(?![01])/.test(pointer)) {
+              if(!validJsonPointer(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
               }
-              // Preserve the receipt's original numeric precision and exponent notation.
-              value=JSON.parse(source,(_key,item,context)=>typeof item==='number' ? JSON.rawJSON(context.source) : item);
-              for(const token of pointer.slice(1).split('/')) {
-                const key=token.replace(/~1/g,'/').replace(/~0/g,'~');
-                if(value===null || typeof value!=='object' || JSON.isRawJSON(value) || !Object.hasOwn(value,key)
-                  || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) {
-                  return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
-                }
-                value=value[key];
-              }
+              value=readJsonPointer(source,pointer);
+              if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
             }
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
             break;

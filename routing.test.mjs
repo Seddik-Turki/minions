@@ -612,6 +612,27 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
   assert.equal(expired.lastResult.status,'failed');
   assert.deepEqual(await worker.capabilityReport(),await worker.catalog());
 });
+test('JSON worker lookup returns exact bounded evidence from a large supplied report',async t=>{
+  const file='build-report.json';
+  const jobs=Array.from({length:500},(_,i)=>({status:'done',id:i}));
+  jobs[317].status='deferred';
+  await writeFile(path.join(root,file),JSON.stringify({jobs,'a/b':{'~id':'exact'},long:'x'.repeat(3000)})
+    .replace('"exact"','9007199254740993'));
+  const pointers=['/jobs/317/status','/a~1b/~0id','/jobs','/long'];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages,tools}=JSON.parse(opts.body);
+    assert.ok(tools.some(t=>t.function.name==='read_json_value'));
+    const last=messages.at(-1);
+    const message=last.role==='tool' ? {role:'assistant',content:'Record 317 is deferred.'} :
+      {role:'assistant',tool_calls:pointers.map((pointer,i)=>({id:'field'+i,type:'function',
+        function:{name:'read_json_value',arguments:JSON.stringify({file,pointer})}}))};
+    if(last.role==='tool') assert.deepEqual(messages.filter(m=>m.role==='tool').map(m=>m.content),
+      ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}']);
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Check known JSON fields',files:[file],onlyRoute:'groq'});
+  assert.equal(result.status,'completed',result.reason);
+});
 test('JSON validation reports an unsampled syntax error and physical JSONL record lines',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'json-memory');

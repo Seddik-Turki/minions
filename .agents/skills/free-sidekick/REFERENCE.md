@@ -13,6 +13,9 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 Record the old and target dialects and validator versions. Run the project’s existing cases locally first. If they leave a disputed rewrite unresolved, give a worker the two schemas and the intended behavior. Ask for a concrete input and its predicted result under each schema. Execute that input against the original, the rewrite and each suggested repair. Report any disagreement with the exact input, dialect and observed verdict. The local benchmark search for `schema%20dialect%20migration` leads to the tuple example and its four checked outcomes.
 
 ## Inputs
+
+For a known field in a supplied `.json` report, give the worker its JSON Pointer, such as `/jobs/317/status`. Its `read_json_value` tool reads that field locally and returns the exact scalar, the number of entries in a container, or the encoded length of an oversized scalar. Verify the pointer against the source report. For a single known field the parent can also query it directly.
+
 - `files`: workspace-relative paths. Save long command output to a log first and pass the log path.
 - `terminalOutput`: a short raw capture (CR progress lines are kept as separate records).
 - `images`: up to three PNG/JPEG paths; a vision model is chosen automatically.

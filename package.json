@@ -12,6 +12,7 @@
     ".claude-plugin/",
     "server.mjs",
     "worker.mjs",
+    "json-pointer.mjs",
     "jobs.mjs",
     "usage.mjs",
     "feedback.mjs",
