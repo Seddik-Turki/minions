@@ -2566,6 +2566,12 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+## Interpreting overlapping trace spans
+
+OpenTelemetry spans carry a parent ID and start and end timestamps. To measure how much of a parent's wall-clock window its observed children cover, clip the direct-child intervals to that window and measure their union. Run `python bench/survey-span-overlap.py JAEGER_UI_CHECKOUT` on a clone containing the [pinned Jaeger UI fixtures](https://github.com/jaegertracing/jaeger-ui/tree/ca1ef95aefb2985fcf58d9bf04086c5c71aa1fa9/packages/jaeger-ui/src/components/TracePage). In three selected fixtures with 74 spans, 42 spans had at least one observed direct child. One parent had overlapping child intervals inside its window. This measures the fixtures only. [OpenTelemetry trace model](https://opentelemetry.io/docs/concepts/signals/traces/)
+
+A synthetic control uses a 100 ms parent and three child intervals spanning -5 to 60, 30 to 80, and 90 to 120 ms on the same clock. Their clipped durations sum to 120 ms, but the union covers 90 ms, leaving 10 ms without a listed child. Gemini 3.5 Flash Lite calculated all three values and correctly withheld claims about CPU usage and end-to-end speedup. The local replay verifies the interval arithmetic. The worker reported 651 input and 456 output tokens over two requests. No host-token comparison was run.
+
 ## Reviewing behavior after a clean merge
 
 A study mined 117,218 merge scenarios from 208 Java projects and used merging, compilation and testing to distinguish textual conflicts from build and test conflicts. The Minions replay below is a synthetic control inspired by that distinction. [A Characterization Study of Merge Conflicts in Java Projects](https://people.cs.vt.edu/nm8247/publications/Bowen-TOSEM-2022.pdf)

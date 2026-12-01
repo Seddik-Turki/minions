@@ -59,6 +59,7 @@
     "bench/survey-gitignore.py",
     "bench/survey-git-eol.py",
     "bench/replay-clean-merge.py",
+    "bench/survey-span-overlap.py",
     "bench/survey-logchunks.py",
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",

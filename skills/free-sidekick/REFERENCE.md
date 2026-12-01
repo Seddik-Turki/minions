@@ -399,3 +399,7 @@ Use `git ls-files --eol` for the index, current working file and attributes. Kee
 ## Reviewing clean merges
 
 Run the same behavior check on the merge base, both parents and the merged result. Compare individual check IDs and diagnostics across states. A red parent can mask a different failure introduced on merge. Confirm that each relevant check actually ran. When the interaction needs interpretation, give the worker the relevant changes, the contract and the four outcomes. Check any proposed fix against the contract boundary. [Clean merge replay](sidekick://benchmarks/topics/reviewing-behavior-after-a-clean-merge)
+
+## Reviewing trace latency
+
+Group spans by trace and parent, clip direct-child intervals to the parent window, and compute their union locally. Give a worker the bounded timeline when explaining overlaps. Uncovered wall time needs additional evidence before it can be attributed to processing or waits. Claims about latency improvements require dependency evidence or measurement. [Span overlap replay](sidekick://benchmarks/topics/interpreting-overlapping-trace-spans)
