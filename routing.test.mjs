@@ -187,6 +187,23 @@ test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID c
   }
   assert.equal(requests,0);
 });
+test('a nonzero JSON price rounded to zero never qualifies a catalog route as free',async t=>{
+  const {advertisedFreeModels}=await import('./discovery.mjs');
+  const prices={zero:'0.00e-999',tiny:'1e-999',negative:'-1e-999'};
+  const rows=Object.entries(prices);
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.includes('models.dev')) {
+      const models=rows.map(([id,n])=>`"${id}":{"id":"${id}","tool_call":true,"cost":{"input":0,"output":0,"cache_read":${n}}}`);
+      return new Response(`{"lab":{"id":"lab","models":{${models.join(',')}}}}`);
+    }
+    const model=(id,n)=>`{"id":"lab/${id}:free","supported_parameters":["tools"],"pricing":{"prompt":${n},"completion":"0"}}`;
+    if(url.endsWith('/models')) return new Response(`{"data":[${rows.map(([id,n])=>model(id,n))},${model('endpoint','0')}]}`);
+    const price=url.includes('/endpoint:free/')?'1e-999':'0';
+    return new Response(`{"data":{"endpoints":[${model('fixture',price)}]}}`);
+  });
+  assert.deepEqual((await discoverOpenRouter()).models.map(m=>m.model),['lab/zero:free']);
+  assert.deepEqual((await advertisedFreeModels()).models.map(m=>m.model),['zero']);
+});
 test('public discovery requires explicit free variants and a tool-capable zero-price endpoint',async t=>{
   const pricing={prompt:'0',completion:'0'};
   const base={pricing,supported_parameters:['tools']};
