@@ -65,6 +65,8 @@
     "bench/receipts/pooled-latency.json",
     "bench/receipts/flight-percentiles.json",
     "bench/survey-flight-percentiles.py",
+    "bench/survey-flight-weather-join.py",
+    "bench/receipts/flight-weather-join.json",
     "bench/replay-shard-coverage.py",
     "bench/receipts/shard-line-coverage.json",
     "bench/receipts/npm-lock-locations.json",

@@ -222,3 +222,7 @@ On a labeled validation set, count how many local errors fall inside the subset 
 ## Reviewing percentile targets with missing measurements
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts.
+
+## Reviewing a data join
+
+State which input rows must survive. Count input rows with zero, one and multiple matches for each candidate key. Verify the proposed join type against those counts. To check whether two keys match the same records, compare the matched row identifiers for each input row.

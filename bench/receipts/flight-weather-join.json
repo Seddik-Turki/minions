@@ -1,0 +1,10 @@
+{
+  "task": "To enrich every flight with weather from its own airport and hour, choose a join and key, state the missing and duplicated flight counts for your choice, and explain whether equal aggregate counts prove the two composite keys matched identical weather records. Cite the evidence. Under 100 words.",
+  "input": "Input: 336776 flights and 26115 weather records.\r\ntime_hour: 1293 unmatched flights, 335362 with multiple matches; inner join 1005694 rows, left join 1006987 rows.\r\norigin+time_hour: 1556 unmatched flights, 0 with multiple matches; inner join 335220 rows, left join 336776 rows.\r\norigin+year+month+day+hour: 1556 unmatched flights, 0 with multiple matches; inner join 335220 rows, left join 336776 rows.",
+  "answer": "Use an **inner join on `origin` + `time_hour`** (the airport‑hour composite key).  \n- **Missing flights:** 1 556 (unmatched) – see line 3.  \n- **Duplicated flights:** 0 (no multiple matches) – also line 3.  \n\nThe same join cardinalities (inner = 335 220 rows, left = 336 776 rows) appear for both composite keys (`origin+time_hour` and `origin+year+month+day+hour`) – line 3 and line 4. Identical aggregate counts only show that the keys produce the same number of matches; they do **not** prove that the weather records linked to each flight are identical, since the underlying rows could differ even with equal totals.",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "inputTokens": 872,
+  "outputTokens": 691,
+  "requests": 2
+}
