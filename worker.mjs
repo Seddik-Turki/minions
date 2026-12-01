@@ -667,7 +667,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   for(const file of [...localFiles,...files.filter(file=>file.startsWith('https://'))]) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const location=file.startsWith('https://')
-      ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?![:-]))))'
+      ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-]))))'
       : literal+':';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
@@ -677,11 +677,14 @@ function citedSourceLines(answer,{items,lineStarts}) {
         localCitationEnds.add(end);
       }
       const first=Number(m[1]);
-      references.push({file,line:first,offset:m.index});
-      if(file.startsWith('https://') || !Number.isSafeInteger(first) || first<1) continue;
+      if(!Number.isSafeInteger(first) || first<1) continue;
       const suffix=answer.slice(m.index+m[0].length,m.index+m[0].length+24);
-      const range=/^[-–](\d+)\b(?!:)/.exec(suffix);
+      const anchor=file.startsWith('https://') && m[0].endsWith('#L'+m[1]);
+      const range=anchor ? /^-L(\d+)\b/.exec(suffix)
+        : /^[-–](\d+)\b(?!:)/.exec(suffix);
       const last=Number(range?.[1]);
+      if(anchor && range && last<first) continue;
+      references.push({file,line:first,offset:m.index});
       // Broad citations keep their first line. Short ranges fit the six-entry receipt.
       if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
       for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});

@@ -319,6 +319,16 @@ test('GitHub line links preserve source coordinates and limit all document tools
   citationAnswer='See 【'+base+':3】, '+base+':1, and '+base+':5.';
   const bare=await worker.delegate(args);
   assert.deepEqual(bare.sourceLines,[{file,line:3,text:'class Example'}]);
+  citationAnswer='Review '+base+'#L3-L5 and '+base+'#L3-L2.';
+  const span=await worker.delegate(args);
+  assert.deepEqual(span.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  citationAnswer='Review '+base+'#L3-L4.';
+  const longer=base+'#L2-L5';
+  const subset=await worker.delegate({...args,publicDocs:[longer,second]});
+  assert.deepEqual(subset.sourceLines,[{file:longer,line:3,text:'class Example'},{file:longer,line:4,text:'use --brief'}]);
+  citationAnswer='Review '+base+'#L3-L2 or '+file+':4.';
+  const qualified=await worker.delegate(args);
+  assert.deepEqual(qualified.sourceLines,[{file,line:4,text:'use --brief'}]);
   citationAnswer='Verified 【L3】 and see line\u202f4. Outside see line 1 and 【L5】.';
   const single=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
