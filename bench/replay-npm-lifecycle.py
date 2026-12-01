@@ -36,6 +36,25 @@ def replay():
             return trace.read_text(encoding="utf8").splitlines()
 
         print("npm", subprocess.check_output([npm, "--version"], env=env, text=True).strip())
+        dry_runs = [(False, False, b"prepared"), (True, False, None), (True, True, b"previous build")]
+        for ignore, prebuilt, expected in dry_runs:
+            probe = root / f"dry-run-{ignore}-{prebuilt}"
+            shutil.copytree(publisher, probe)
+            marker = probe / "prepared.txt"
+            if prebuilt:
+                marker.write_bytes(b"previous build")
+            trace.write_text("", encoding="utf8")
+            flags = ["--ignore-scripts"] if ignore else []
+            output = subprocess.check_output([npm, "pack", "--dry-run", "--json", *flags],
+                                             cwd=probe, env=env, timeout=60)
+            files = {entry["path"] for entry in json.loads(output)[0]["files"]}
+            events = trace.read_text(encoding="utf8").splitlines()
+            assert events == ([] if ignore else ["prepare"]), events
+            assert (marker.read_bytes() if marker.exists() else None) == expected
+            assert ("prepared.txt" in files) == (expected is not None)
+            assert not list(probe.glob("*.tgz"))
+            print(f"dry-run ignoreScripts={ignore} prebuilt={prebuilt}: {events}, marker={expected!r}")
+
         events = run(publisher, ["pack", "--pack-destination", str(root), "--silent"])
         archive = root / "minions-hook-fixture-1.0.0.tgz"
         with tarfile.open(archive) as tar:
