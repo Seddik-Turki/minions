@@ -1613,6 +1613,12 @@ In Polish, the default rules assigned 1, 2 and 5 to one, few and many. Both 1.5 
 
 Run `node bench/survey-plural-coverage.mjs` to reproduce the per-locale results and Polish checks. Record runtime and locale-data versions when comparing output. [Replay](bench/survey-plural-coverage.mjs)
 
+### Audit ordinal rank labels separately from quantity messages
+
+On Node 24.19.0 with ICU 78.3 and CLDR 48.0, 180 of 217 resolved base locales exposed different ordinal and cardinal category sets. In seven more locales both sets contained the same categories, yet at least one integer from 0 through 200 selected a different category. For Swedish, rank 2 selected ordinal `one` while a quantity of 2 selected cardinal `other`. Checking only the list of template keys misses this error. The [runtime survey](bench/survey-plural-coverage.mjs) reports the first distinguishing integer for each of the seven locales. [Unicode plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
+
+A synthetic English fixture required an explicit template for every ordinal category and supplied `one`, `two` and `other`. OpenCode Nemotron correctly identified the missing `few` template and rank 23 as a reproducer. It also correctly identified the Swedish selection mismatch with both templates present. We marked the overall answer incorrect because it went further and predicted a resolution failure. The fixture specified no fallback behavior. To establish a user-visible defect, run the actual renderer at the distinguishing rank and inspect the resolved key or fallback. Three requests used 8,729 input and 420 output tokens, with $0 reported by OpenCode. Host usage was unmeasured.
+
 ### Detect a translation fallback hidden by identical text
 
 Using i18next 23.16.8 with synthetic Polish and English catalogs, we queried five quantities before and after adding Polish `items_other`. For 1.5, the rendered text stayed “items” in both runs. The resolver's `usedLng` changed from en to pl, confirming that the local key was now selected. For zero, Polish cardinal selection returned many, but i18next selected the explicit `items_zero` key in both runs. A rendered-text assertion alone would miss the first change. [i18next plural handling](https://www.i18next.com/translation-function/plurals)
