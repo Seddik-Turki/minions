@@ -2374,3 +2374,11 @@ Declaring the same child in the parent manifest's `workspaces` list changed the 
 With `--global-bin`, the [migration replay](bench/compare-npm-dispatch.py) packs a synthetic executable and installs it offline into a temporary global prefix with npm 11.0.0. On Windows with Node 24.19.0, npm 8.19.4's `bin -g` and npm 11's `prefix -g` printed the same directory. On Ubuntu 24.04 under WSL with Node 22.14.0, the old binary directory was the prefix's `bin` subdirectory. Invoking the installed Windows command shim or Linux launcher by its exact path printed `minions-global-ok` in each run.
 
 For migration review, preserve the target platform and local or global mode. Both old CLI runs warned that the temporary binary directory was outside PATH while still returning the directory and exiting successfully. Launching by exact path checked the installation; finding the command by name in a user's shell requires checking that shell's PATH separately.
+
+### Does a generated npm asset prove that a consumer install hook ran?
+
+Among 209 archived dependency manifests in npm 11.0.0, 32 declared a prepare script. Zero explicitly declared preinstall, install or postinstall. These counts describe the archived scripts fields. They establish neither historical execution nor the absence of implicit build steps. [Pinned inventory replay](bench/survey-npm-lock-locations.py)
+
+A synthetic publisher generated `prepared.txt` during `npm pack` on npm 11.17.0. We verified the file inside the tarball before installing it offline into two fresh consumers. The ordinary install recorded only postinstall. The install with `--ignore-scripts` recorded no hook. Both consumers received the identical file. When reviewing an installation report, compare archive membership and stage-specific execution evidence before attributing an artifact to a hook. [Offline lifecycle replay](bench/replay-npm-lifecycle.py)
+
+Given four rows describing the hook, tarball and consumer traces, Cerebras GPT-OSS 120B correctly identified the publisher as the source of the file and the ordinary consumer as the only one with a recorded hook. It used 486 input and 565 output tokens. No host comparison was measured.

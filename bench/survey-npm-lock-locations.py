@@ -49,6 +49,8 @@ def bundled(tarball):
     manifest_path = re.compile(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json")
     counts = Counter()
     paths_by_group = Counter()
+    hook_names = ('preinstall', 'install', 'postinstall', 'prepare')
+    hook_counts = Counter()
     with tarfile.open(tarball, "r:gz") as archive:
         publisher = json.load(archive.extractfile("package/package.json"))
         named = set(publisher["bundleDependencies"])
@@ -56,10 +58,12 @@ def bundled(tarball):
             if member.isfile() and manifest_path.fullmatch(member.name):
                 manifest = json.load(archive.extractfile(member))
                 counts[manifest["name"], manifest["version"]] += 1
+                hook_counts.update(name for name in hook_names if name in manifest.get("scripts", {}))
                 depth = member.name.split("/").count("node_modules")
                 location = "root" if depth == 1 else "nested"
                 membership = "listed" if manifest["name"] in named else "unlisted"
                 paths_by_group[location, membership] += 1
+    print("explicit lifecycle declarations:", {name: hook_counts[name] for name in hook_names})
     print(f"bundle list: {len(named)} distinct names")
     for location in ("root", "nested"):
         print(f"{location} dependency manifests: {paths_by_group[location, 'listed']} listed by name; "
