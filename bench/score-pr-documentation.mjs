@@ -47,13 +47,23 @@ function scoreDisagreements(projects, batch) {
   assert.deepEqual(disputed.map(row => row.id), batch.ids);
   const votes = new Map(checkedRows(batch));
   const stats = {correct: 0, missed: 0, extra: 0, delegated: votes.size, total: rows.length};
+  const corrected = [], introduced = [];
+  let errorsOutsideReview = 0;
   for (const row of rows) {
-    const prediction = votes.has(row.id) ? Boolean(votes.get(row.id)) : documentationTerms.test(row.title);
+    const local = documentationTerms.test(row.title);
+    const prediction = votes.has(row.id) ? Boolean(votes.get(row.id)) : local;
+    if (!votes.has(row.id) && local !== row.documentation) errorsOutsideReview++;
+    if (local !== prediction) {
+      if (prediction === row.documentation) corrected.push(row.id);
+      else introduced.push(row.id);
+    }
     if (prediction === row.documentation) stats.correct++;
     else if (row.documentation) stats.missed++;
     else stats.extra++;
   }
   console.log('Delegate only disagreements', stats);
+  console.log('Changed decisions versus the documentation-terms rule', {corrected, introduced});
+  console.log('With perfect labels on the disputed titles', {errorsOutsideReview, maximumCorrect: rows.length - errorsOutsideReview});
 }
 try {
   if (crossProject) scoreDisagreements(trials, receipt.disagreements);
