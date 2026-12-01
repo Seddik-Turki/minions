@@ -30,3 +30,26 @@ for (const [variant, catalog] of [['baseline', pl], ['completed', {...pl, items_
 const receipt = JSON.parse(readFileSync(new URL('./receipts/i18next-fallback-review.json', import.meta.url), 'utf8'));
 const expected = receipt.input.split(/\r?\n/).slice(1);
 assert.deepEqual(actual, expected, 'Lookup results differ from the rows supplied to the worker');
+const rank = i18next.createInstance();
+await rank.init({lng: 'en', fallbackLng: false, resources: {
+  en: {translation: {
+    rank: 'Position {{count}}', rank_ordinal_one: '{{count}}st',
+    rank_ordinal_two: '{{count}}nd', rank_ordinal_other: '{{count}}th',
+  }},
+  sv: {translation: {
+    rank_ordinal_one: '{{count}}:a', rank_ordinal_other: '{{count}}:e',
+    rank_other: 'Antal: {{count}}',
+  }},
+}});
+
+function renderRank(lng, count, ordinal) {
+  const {res, exactUsedKey} = rank.t('rank', {lng, count, ordinal, returnDetails: true});
+  console.log([lng, count, ordinal ? 'ordinal' : 'cardinal', exactUsedKey, res].join(' | '));
+  return [exactUsedKey, res];
+}
+
+assert.deepEqual(renderRank('en', 23, true), ['rank', 'Position 23']);
+rank.addResource('en', 'translation', 'rank_ordinal_few', '{{count}}rd');
+assert.deepEqual(renderRank('en', 23, true), ['rank_ordinal_few', '23rd']);
+assert.deepEqual(renderRank('sv', 2, false), ['rank_other', 'Antal: 2']);
+assert.deepEqual(renderRank('sv', 2, true), ['rank_ordinal_one', '2:a']);
