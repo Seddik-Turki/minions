@@ -1,0 +1,55 @@
+{
+  "task": "Each entry is the complete source of a separate ordinary Python 3.12 module. For `from MOD import *` into a fresh namespace, return the imported names only (exclude interpreter-added __builtins__), sorted per module in a JSON object mapping each ID to an array. Do not add prose.",
+  "cases": {
+    "A": "from math import sqrt as root\n_hidden = 1\nvisible = 2",
+    "B": "__all__ = ['_hidden']\n_hidden = 1\nvisible = 2",
+    "C": "__all__ = []\nvisible = 2",
+    "D": "visible = 2\ndef __dir__():\n    return ['advertised']",
+    "E": "__all__ = ['legacy']\ndef __getattr__(name):\n    if name == 'legacy': return 42\n    raise AttributeError(name)",
+    "F": "__all__ = ['old']\nalias = __all__\nalias.append('new')\nold = new = 1"
+  },
+  "survey": {
+    "commit": "0cc81280367df838c4b199f8f0378837165071c2",
+    "counts": {
+      "files": 755,
+      "referencesAll": 259,
+      "directAssignments": 259,
+      "directLiteralAssignments": 249
+    }
+  },
+  "observed": {
+    "A": [
+      "root",
+      "visible"
+    ],
+    "B": [
+      "_hidden"
+    ],
+    "C": [],
+    "D": [
+      "visible"
+    ],
+    "E": [
+      "legacy"
+    ],
+    "F": [
+      "new",
+      "old"
+    ]
+  },
+  "answer": "{\n  \"A\": [\"root\", \"visible\"],\n  \"B\": [\"_hidden\"],\n  \"C\": [],\n  \"D\": [\"visible\"],\n  \"E\": [\"legacy\"],\n  \"F\": [\"new\", \"old\"]\n}",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "inputTokens": 964,
+      "outputTokens": 805,
+      "requests": 2,
+      "usageComplete": true
+    }
+  ]
+}
