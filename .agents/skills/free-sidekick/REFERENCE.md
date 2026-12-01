@@ -10,6 +10,8 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 
 ## Schema migration reviews
 
+If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.
+
 Record the old and target dialects and validator versions. Run the project’s existing cases locally first. If they leave a disputed rewrite unresolved, give a worker the two schemas and the intended behavior. Ask for a concrete input and its predicted result under each schema. Execute that input against the original, the rewrite and each suggested repair. Report any disagreement with the exact input, dialect and observed verdict. The local benchmark search for `schema%20dialect%20migration` leads to the tuple example and its four checked outcomes.
 
 ## Inputs

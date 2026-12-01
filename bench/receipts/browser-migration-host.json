@@ -1,0 +1,245 @@
+{
+  "model": "claude-sonnet-5-5",
+  "runs": [
+    {
+      "repeat": 1,
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",\"E1\"],\"B\":[\"contradicted\",\"E1\"],\"C\":[\"supported\",\"E2\"],\"D\":[\"contradicted\",\"E3\"],\"E\":[\"supported\",\"E4\"],\"F\":[\"contradicted\",\"E4\"],\"G\":[\"unknown\",\"E5\"],\"H\":[\"unknown\",\"E5\"],\"I\":[\"unknown\",\"E5\"],\"J\":[\"unknown\",\"E5\"]}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 5581,
+        "output_tokens": 124
+      },
+      "durationMs": 1800,
+      "calls": [],
+      "workers": [],
+      "stop": "completed"
+    },
+    {
+      "repeat": 1,
+      "arm": "delegated",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",\"E1\"],\"B\":[\"contradicted\",\"E1\"],\"C\":[\"supported\",\"E2\"],\"D\":[\"contradicted\",\"E3\"],\"E\":[\"supported\",\"E4\"],\"F\":[\"contradicted\",\"E4\"],\"G\":[\"unknown\",\"E5\"],\"H\":[\"unknown\",\"E5\"],\"I\":[\"unknown\",\"E5\"],\"J\":[\"unknown\",\"E5\"]}",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8246,
+        "cache_creation_input_tokens": 3761,
+        "output_tokens": 652
+      },
+      "durationMs": 10064,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 5065,
+            "outputTokens": 888,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed"
+    },
+    {
+      "repeat": 2,
+      "arm": "delegated",
+      "completed": true,
+      "answer": "```json\n{\"A\":[\"supported\",1],\"B\":[\"contradicted\",1],\"C\":[\"supported\",2],\"D\":[\"contradicted\",3],\"E\":[\"supported\",4],\"F\":[\"contradicted\",4],\"G\":[\"unknown\",5],\"H\":[\"unknown\",5],\"I\":[\"unknown\",5],\"J\":[\"unknown\",5]}\n```",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8250,
+        "cache_creation_input_tokens": 3722,
+        "output_tokens": 681
+      },
+      "durationMs": 11726,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 6139,
+            "outputTokens": 973,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed"
+    },
+    {
+      "repeat": 2,
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",1],\"B\":[\"contradicted\",1],\"C\":[\"supported\",2],\"D\":[\"contradicted\",3],\"E\":[\"supported\",4],\"F\":[\"contradicted\",4],\"G\":[\"unknown\",5],\"H\":[\"unknown\",5],\"I\":[\"unknown\",5],\"J\":[\"unknown\",5]}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 2630,
+        "cache_creation_input_tokens": 2947,
+        "output_tokens": 313
+      },
+      "durationMs": 3923,
+      "calls": [],
+      "workers": [],
+      "stop": "completed"
+    },
+    {
+      "repeat": 3,
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",1],\"B\":[\"contradicted\",1],\"C\":[\"supported\",2],\"D\":[\"contradicted\",3],\"E\":[\"supported\",4],\"F\":[\"contradicted\",4],\"G\":[\"unknown\",5],\"H\":[\"unknown\",5],\"I\":[\"unknown\",5],\"J\":[\"unknown\",5]}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 2630,
+        "cache_creation_input_tokens": 2951,
+        "output_tokens": 308
+      },
+      "durationMs": 3942,
+      "calls": [],
+      "workers": [],
+      "stop": "completed"
+    },
+    {
+      "repeat": 3,
+      "arm": "delegated",
+      "completed": true,
+      "answer": "```json\n{\"A\":[\"supported\",1],\"B\":[\"contradicted\",1],\"C\":[\"supported\",2],\"D\":[\"contradicted\",3],\"E\":[\"supported\",4],\"F\":[\"contradicted\",4],\"G\":[\"unknown\",5],\"H\":[\"unknown\",5],\"I\":[\"unknown\",5],\"J\":[\"unknown\",5]}\n```",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8248,
+        "cache_creation_input_tokens": 3984,
+        "output_tokens": 882
+      },
+      "durationMs": 9516,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 2177,
+            "outputTokens": 778,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed"
+    },
+    {
+      "repeat": 4,
+      "arm": "delegated",
+      "completed": true,
+      "answer": "```json\n{\n  \"A\": [\"supported\", 1],\n  \"B\": [\"contradicted\", 1],\n  \"C\": [\"supported\", 2],\n  \"D\": [\"contradicted\", 3],\n  \"E\": [\"supported\", 4],\n  \"F\": [\"contradicted\", 4],\n  \"G\": [\"unknown\", 5],\n  \"H\": [\"unknown\", 5],\n  \"I\": [\"unknown\", 5],\n  \"J\": [\"unknown\", 5]\n}\n```",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8248,
+        "cache_creation_input_tokens": 3762,
+        "output_tokens": 829
+      },
+      "durationMs": 12854,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 5039,
+            "outputTokens": 827,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed"
+    },
+    {
+      "repeat": 4,
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",\"E1\"],\"B\":[\"contradicted\",\"E1\"],\"C\":[\"supported\",\"E2\"],\"D\":[\"contradicted\",\"E3\"],\"E\":[\"supported\",\"E4\"],\"F\":[\"contradicted\",\"E4\"],\"G\":[\"unknown\",\"E5\"],\"H\":[\"unknown\",\"E5\"],\"I\":[\"unknown\",\"E5\"],\"J\":[\"unknown\",\"E5\"]}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 2630,
+        "cache_creation_input_tokens": 2951,
+        "output_tokens": 124
+      },
+      "durationMs": 1690,
+      "calls": [],
+      "workers": [],
+      "stop": "completed"
+    },
+    {
+      "repeat": 5,
+      "arm": "direct",
+      "completed": true,
+      "answer": "{\"A\":[\"supported\",1],\"B\":[\"contradicted\",1],\"C\":[\"supported\",2],\"D\":[\"contradicted\",3],\"E\":[\"supported\",4],\"F\":[\"contradicted\",4],\"G\":[\"unknown\",5],\"H\":[\"unknown\",5],\"I\":[\"unknown\",5],\"J\":[\"unknown\",5]}",
+      "usage": {
+        "input_tokens": 2,
+        "cache_read_input_tokens": 2630,
+        "cache_creation_input_tokens": 2951,
+        "output_tokens": 313
+      },
+      "durationMs": 4741,
+      "calls": [],
+      "workers": [],
+      "stop": "completed"
+    },
+    {
+      "repeat": 5,
+      "arm": "delegated",
+      "completed": true,
+      "answer": "```json\n{\n  \"A\": [\"supported\", 1],\n  \"B\": [\"contradicted\", 1],\n  \"C\": [\"supported\", 2],\n  \"D\": [\"contradicted\", 3],\n  \"E\": [\"supported\", 4],\n  \"F\": [\"contradicted\", 4],\n  \"G\": [\"unknown\", 5],\n  \"H\": [\"unknown\", 5],\n  \"I\": [\"unknown\", 5],\n  \"J\": [\"unknown\", 5]\n}\n```\n\nI changed one of the delegate's verdicts. For B, it cited line 2. Line 1 is the better citation, because both snapshots have 230797 keys, so the difference is zero. The delegate's other verdicts matched the evidence.",
+      "usage": {
+        "input_tokens": 4,
+        "cache_read_input_tokens": 8250,
+        "cache_creation_input_tokens": 3719,
+        "output_tokens": 806
+      },
+      "durationMs": 10233,
+      "calls": [
+        "mcp__free-sidekick__delegate"
+      ],
+      "workers": [
+        {
+          "status": "completed",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "servedAttemptUsage": {
+            "inputTokens": 1397,
+            "outputTokens": 686,
+            "complete": true
+          },
+          "attemptCount": 1
+        }
+      ],
+      "stop": "completed"
+    }
+  ]
+}

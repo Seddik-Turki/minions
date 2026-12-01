@@ -1,0 +1,74 @@
+"""Run five matched Claude Code pairs on the fixed MDN migration-claims rubric."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+MODEL = "claude-sonnet-5-5"
+TOOL = "mcp__free-sidekick__delegate"
+
+
+def run(arm, fixture):
+    with tempfile.TemporaryDirectory() as d:
+        workspace = Path(d)
+        evidence = "\n".join(fixture["evidence"])
+        (workspace / "evidence.txt").write_text(evidence, encoding="utf8")
+        config = {"mcpServers": {"free-sidekick": {"command": shutil.which("node"),
+                  "args": [str(ROOT / "bin/free-sidekick.mjs"), "serve", "--workspace", d]}}}
+        (workspace / "mcp.json").write_text(json.dumps(config), encoding="utf8")
+        instruction = ("Answer directly from the supplied evidence without calling tools." if arm == "direct" else
+                       "Delegate the investigation once to free-sidekick with onlyRoute groq, files [evidence.txt], "
+                       "and the ten claims. Check the returned findings against the evidence before answering.")
+        args = ["claude", "-p", fixture["task"] + "\n" + evidence + "\n" + instruction, "--model", MODEL,
+                "--strict-mcp-config", "--mcp-config", "mcp.json", "--tools", "", "--allowedTools", TOOL,
+                "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
+        proc = subprocess.run(args, cwd=d, text=True, encoding="utf8", capture_output=True, timeout=240)
+        events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        final = next((e for e in reversed(events) if e.get("type") == "result"), {})
+        calls, workers = [], []
+        for event in events:
+            for item in event.get("message", {}).get("content", []):
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "tool_use":
+                    calls.append(item["name"])
+                if item.get("type") == "tool_result":
+                    content = item.get("content", [])
+                    for part in content if isinstance(content, list) else [{"text": content}]:
+                        try:
+                            w = json.loads(part.get("text", ""))
+                        except (ValueError, TypeError):
+                            continue
+                        if isinstance(w, dict) and "delegationId" in w:
+                            workers.append({k: w.get(k) for k in ["status","served","servedAttemptUsage","attemptCount"]})
+        usage = {k: final.get("usage", {}).get(k) for k in
+                 ["input_tokens","cache_read_input_tokens","cache_creation_input_tokens","output_tokens"]}
+        ok = proc.returncode == 0 and final.get("is_error") is False
+        return {"arm": arm, "completed": ok, "answer": final.get("result", "") if ok else "",
+                "usage": usage, "durationMs": final.get("duration_ms"), "calls": calls, "workers": workers,
+                "stop": final.get("terminal_reason")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    output = parser.parse_args().output
+    fixture = json.loads((ROOT / "bench/receipts/browser-migration-claims.json").read_bytes())
+    if output.exists():
+        raise SystemExit("Choose a new output file")
+    report = {"model": MODEL, "runs": []}
+    for repeat in range(1, 6):
+        for arm in (["direct","delegated"] if repeat % 2 else ["delegated","direct"]):
+            result = run(arm, fixture)
+            report["runs"].append({"repeat": repeat, **result})
+            output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
+            print(repeat, arm, result["completed"], result["calls"], result["usage"], flush=True)
+            if not result["completed"]:
+                raise SystemExit("Host stopped: " + str(result["stop"]))
+
+
+if __name__ == "__main__":
+    main()

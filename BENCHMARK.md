@@ -1798,4 +1798,20 @@ Claude Code proposed giving both host arms the same local join output and source
 
 Groq GPT-OSS 120B returned all ten verdicts and citations correctly, including all four unknowns, in two requests (1,136 input and 746 output tokens). The earlier prose reviews used different questions and evidence wording, so this run does not isolate a format effect. Replay the strict score with `node bench/score-release-audit.mjs bench/receipts/browser-migration-claims.json`. [Fixture, expected verdicts and worker answer](bench/receipts/browser-migration-claims.json)
 
-The proposed host comparison uses five matched repeats with the same model, claims and evidence. The direct parent reads the five rows; the delegated parent checks the returned findings. Count unsupported assertions and host tokens including cache traffic, alongside worker usage. Equal-quality host savings on this task remain unmeasured.
+The proposed host comparison uses five matched repeats with the same model, claims and evidence. The direct parent reads the five rows; the delegated parent checks the returned findings. Count unsupported assertions and host tokens including cache traffic, alongside worker usage. Results from that comparison follow.
+
+### Five matched Claude Code pairs on migration claims
+
+Ten fresh Sonnet 5.5 sessions received the same five evidence rows and ten claims. Both arms had the same Minions MCP registration and no built-in tools. Direct parents answered from the supplied rows. Delegated parents were instructed to call the Groq worker once and verify its answer. Each did so. Order alternated by pair. Workspace files contained the evidence only; the answer key stayed with the scorer.
+
+| Five runs per arm | Direct | Delegated |
+|---|---:|---:|
+| Host tokens, including cache reads and creation | 29,093 | 64,060 |
+| Additional worker tokens | 0 | 23,969 |
+| Median host-reported duration | 3.92 s | 10.23 s |
+| Fully strict answers (bare JSON and numeric citations) | 3/5 | 0/5 |
+| Correct claim and cited row after manual format normalization | 50/50 | 50/50 |
+
+All twenty unknown claims per arm were labeled unknown. The supplemental check extracted the first JSON object and treated an E-prefixed row label as its number. The original strict scorer was unchanged. Markdown fences, string citations and, in one delegated response, trailing explanatory prose accounted for the format losses. No pair passed strict scoring in both arms. With equivalent substantive answers, delegation consumed 120% more host tokens in total and more in every pair. This measures five already-reduced rows with no external search. It does not measure a worker reading the original packages. Cache state was uncontrolled and billed dollars were not measured.
+
+Run `python bench/compare-migration-host.py NEW_OUTPUT.json` with a signed-in Claude Code and a working Groq route. To replay the per-run scores without a provider, run `node bench/score-release-audit.mjs bench/receipts/browser-migration-claims.json bench/receipts/browser-migration-host.json`. [Host answers, calls, worker receipts and token breakdowns](bench/receipts/browser-migration-host.json)

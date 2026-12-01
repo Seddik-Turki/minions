@@ -51,7 +51,14 @@ export function scoreReleaseAudit(answer, rubric=fixture) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const rubric=process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : fixture;
-  for (const {worker, answer} of [rubric, ...(rubric.comparisonRuns ?? [])]) {
+  if (process.argv[3]) {
+    const {runs}=JSON.parse(readFileSync(process.argv[3], 'utf8'));
+    for (const run of runs) {
+      const counts=Object.values(run.usage);
+      const hostTokens=counts.every(Number.isSafeInteger) ? counts.reduce((sum,n)=>sum+n,0) : null;
+      console.log(JSON.stringify({repeat:run.repeat,arm:run.arm,hostTokens,...scoreReleaseAudit(run.answer,rubric)}));
+    }
+  } else for (const {worker, answer} of [rubric, ...(rubric.comparisonRuns ?? [])]) {
     console.log(JSON.stringify({model:worker.model, ...scoreReleaseAudit(answer,rubric)}));
   }
 }
