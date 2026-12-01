@@ -1464,6 +1464,12 @@ At 95%, Git paired `t/unit-tests/t-basic.c` with `t/helper/test-example-tap.c` a
 
 Run `python bench/replay-git-renames.py --git-releases PATH_TO_GIT_REPO` against a repository containing both pinned commits. Only the two release snapshots are needed. The script checks additions minus deletions against the independent tree-entry difference. This replay used local Git commands and made no worker calls. [Replay script](bench/replay-git-renames.py)
 
+#### Can identical contents identify a unique previous path?
+
+Between CPython commits `0cc81280367df838c4b199f8f0378837165071c2` and `67e412ff7bf1098dcf23bdf4c55ffb7ebd3759a1`, 31 distinct blob IDs appeared among both deleted and added paths. Git reported 41 R100 records with exact rename detection and empty-file matching enabled. For **12 of the 41**, the content ID alone admitted multiple pairings. One nonempty blob disappeared from one path and appeared at three new paths. Git chose one pairing. The empty blob disappeared from 13 paths and appeared at 11, yielding 11 more reported renames.
+
+For a release review, retain Git's selected paths and check how often their blob IDs occur among additions and deletions. Describe an ambiguous pairing as Git's match. To attribute a specific developer action, inspect the intervening history. Run `python bench/replay-git-renames.py --cpython-exact CHECKOUT` with both snapshots available. This comparison reads local Git objects and uses zero worker calls. [Rename replay](bench/replay-git-renames.py)
+
 ### Review license and exception identifiers in a dependency inventory
 
 We indexed all 738 entries in the pinned SPDX 3.25.0 catalogs by exact identifier. Of 666 license IDs, 32 carry a deprecation flag. Of 72 exception IDs, one carries that flag. Catalog membership, role and deprecation are separate checks. These counts describe this release of the catalogs. They do not measure how often packages declare deprecated IDs.

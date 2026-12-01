@@ -41,9 +41,43 @@ def compare_releases(repo):
             print("first edited rename", json.dumps(edited[0]))
 
 
+def compare_exact_candidates(repo):
+    commits = ("0cc81280367df838c4b199f8f0378837165071c2", "67e412ff7bf1098dcf23bdf4c55ffb7ebd3759a1")
+    flags = ("diff-tree", "-r", "--no-commit-id", "--raw", "--no-abbrev", "-z")
+    fields = iter(git(repo, *flags, "--no-renames", *commits).split(b"\0")[:-1])
+    removed, added = Counter(), Counter()
+    for header in fields:
+        next(fields)  # Consume the pathname, including any embedded tabs or newlines.
+        _, _, old, new, status = header.split()
+        if status == b"D":
+            removed[old] += 1
+        elif status == b"A":
+            added[new] += 1
+    chosen = Counter()
+    fields = iter(git(repo, *flags, "--find-renames=100%", "--rename-empty", "-l0", *commits).split(b"\0")[:-1])
+    for header in fields:
+        next(fields)
+        _, _, old, new, status = header.split()
+        if status.startswith(b"R"):
+            next(fields)
+            if status != b"R100" or old != new:
+                raise ValueError("Unexpected non-identical rename")
+            chosen[old] += 1
+    matches = removed.keys() & added.keys()
+    ambiguous = [oid for oid in sorted(matches) if removed[oid] > 1 or added[oid] > 1]
+    print(json.dumps(dict(commits=commits, matchingObjectIds=len(matches), reportedRenames=sum(chosen.values()),
+                          ambiguous=[dict(blob=oid.decode(), removed=removed[oid], added=added[oid],
+                                          reportedRenames=chosen[oid]) for oid in ambiguous]), indent=2))
+
+
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--git-releases", metavar="REPO", help="Compare pinned Git v2.45.0 and v2.46.0 commits in REPO.")
+modes = parser.add_mutually_exclusive_group()
+modes.add_argument("--cpython-exact", metavar="REPO", help="Audit duplicate exact-content rename candidates in CPython.")
+modes.add_argument("--git-releases", metavar="REPO", help="Compare pinned Git v2.45.0 and v2.46.0 commits in REPO.")
 args = parser.parse_args()
+if args.cpython_exact:
+    compare_exact_candidates(args.cpython_exact)
+    raise SystemExit(0)
 if args.git_releases:
     compare_releases(args.git_releases)
     raise SystemExit(0)
