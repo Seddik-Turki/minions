@@ -26,7 +26,8 @@ function summarize(events, captures, price) {
     else if (!e.error && !e.reason) turns.set(key,'completed');
     const provider = e.platform ?? 'unknown', model = e.model ?? 'unknown';
     const modelKey = JSON.stringify([provider,model]);
-    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals()});
+    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals()});
+    const modelRow = models.get(modelKey);
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
     const noResponse = e.requests === 0 && e.httpAttempts > 0;
     const hasInput = e.inputTokensReported !== false && count(e.inputTokens) &&
@@ -35,8 +36,8 @@ function summarize(events, captures, price) {
       !(noResponse && e.outputTokens === 0 && e.outputTokensReported !== true);
     const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
-    const totals = [measured,models.get(modelKey)];
-    if (e.error || e.reason || e.kind === 'route_cancelled') totals.push(measured.unsuccessfulAttempts);
+    const totals = [measured,modelRow];
+    if (e.error || e.reason || e.kind === 'route_cancelled') totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
     for (const row of totals) {
       row.attempts++;
       if (hasInput) { row.workerInputTokens += e.inputTokens; row.attemptsWithInputTokens++; }
@@ -98,20 +99,22 @@ export function formatUsage(report) {
   if (remaining.length) {
     lines.push('Five models with the most attempts');
     const subtotal = {label: 'Other models (' + remaining.length + ')', ...tokenTotals()};
-    for (const model of remaining) {
-      subtotal.attempts += model.attempts;
-      subtotal.attemptsWithInputTokens += model.attemptsWithInputTokens;
-      subtotal.attemptsWithOutputTokens += model.attemptsWithOutputTokens;
-      subtotal.workerInputTokens += model.workerInputTokens;
-      subtotal.workerOutputTokens += model.workerOutputTokens;
-      subtotal.attemptsWithIncompleteUsage += model.attemptsWithIncompleteUsage;
+    if (remaining.every(model => model.unsuccessfulAttempts)) subtotal.unsuccessfulAttempts = tokenTotals();
+    for (const field of Object.keys(tokenTotals())) {
+      for (const model of remaining) {
+        subtotal[field] += model[field];
+        if (subtotal.unsuccessfulAttempts) subtotal.unsuccessfulAttempts[field] += model.unsuccessfulAttempts[field];
+      }
     }
     displayed.push(subtotal);
   }
   for (const model of displayed) {
     const partial = model.attemptsWithIncompleteUsage;
     const coverage = partial ? ` · usage incomplete on ${partial}/${model.attempts}` : '';
-    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}`);
+    const failed = model.unsuccessfulAttempts;
+    const breakdown = failed?.attempts
+      ? ` · unsuccessful: ${failed.attempts} (${input(failed)} in / ${output(failed)} out reported)` : '';
+    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}`);
   }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);

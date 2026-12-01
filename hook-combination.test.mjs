@@ -534,6 +534,9 @@ test('usage shows unsuccessful route tokens within a completed turn', async t =>
   assert.deepEqual([totals.completed,totals.failed,totals.attempts],[1,0,7]);
   assert.deepEqual([totals.workerInputTokens,totals.workerOutputTokens],[74295,3593]);
   assert.deepEqual(totals.unsuccessfulAttempts,{attempts:6,workerInputTokens:26822,workerOutputTokens:2129,attemptsWithInputTokens:6,attemptsWithOutputTokens:6,attemptsWithIncompleteUsage:6});
+  const groq = totals.models.find(row => row.provider === 'groq').unsuccessfulAttempts;
+  assert.deepEqual([groq.attempts, groq.workerInputTokens, groq.workerOutputTokens], [1, 1069, 147]);
+  assert.equal(totals.models.find(row => row.provider === 'nvidia').unsuccessfulAttempts.attempts, 0);
   assert.match(formatUsage(report),/unsuccessful attempts reported 26822 input \/ 2129 output/);
 });
 
@@ -561,7 +564,7 @@ test('usage panel accounts for every model when more than five have activity', a
     for (let attempt = 0; attempt < (index < 5 ? 2 : 1); attempt++) {
       events.push({time: new Date(now).toISOString(), delegationId: index + '-' + attempt,
         platform: 'provider', model: 'm' + index, inputTokens: index + 1, outputTokens: 1,
-        outputTokensReported: index !== 0, usageComplete: index !== 6});
+        outputTokensReported: index !== 0, usageComplete: index !== 6, reason: index === 6 ? 'rate_limited' : undefined});
     }
   }
   await writeFile(memory, events.map(e => JSON.stringify(e)).join('\n') + '\n');
@@ -570,6 +573,7 @@ test('usage panel accounts for every model when more than five have activity', a
   assert.equal(report.periods['7d'].measured.models.length, 7);
   assert.match(panel, /Five models with the most attempts/);
   assert.match(panel, /Other models \(2\) · 2 attempts · 13 in \/ 2 out · usage incomplete on 1\/2/);
+  assert.match(panel, /Other models [^\n]+unsuccessful: 1 \(7 in \/ 1 out reported\)/);
   assert.match(panel, /43 input \/ 10 output/);
   assert.match(panel, /provider\/m0 · 2 attempts · 2 in \/ unknown out · usage incomplete on 2\/2/);
   assert.equal(report.periods['7d'].measured.attemptsWithIncompleteUsage, 3);
