@@ -2042,6 +2042,8 @@ The default Git ZIP of Git v2.48.0 contained all 4,574 tracked blobs from the pa
 
 To check a default Git ZIP, run `python bench/survey-git-archive.py CHECKOUT fbe8d3079d4a96aeb4e4529cc93cc0043b759a05`. Each gitlink row reports its path, pinned commit, presence of an explicit directory entry and number of archived files below that path. For a separately assembled distribution, inspect that artifact directly. This inventory needs no worker call. [Replay source](bench/survey-git-archive.py)
 
+We also downloaded the [GitHub tag ZIP](https://codeload.github.com/git/git/zip/refs/tags/v2.48.0) and inspected the supplied artifact with `--zip DOWNLOADED.zip --prefix git-2.48.0`. The inspected bytes had SHA-256 `b3341a97b1c6db6c4aa21308726ce967fb381b4449b4685dbf46494f92d0142d`. Under that wrapper directory, the ZIP contained all 4,574 parent blob paths, an explicit submodule directory and zero descendant files. The survey uses ZIP member names without extracting files. The digest identifies this download. Matching paths alone establishes neither content identity nor the revision of any bundled dependency.
+
 #### Which rule caused a release file to ship or disappear?
 
 We selected four tracked paths from the same pinned repositories and asked for the source line whose removal would reverse each path’s archive membership. The worker received the two numbered root attribute files and the candidate paths. For ground truth, we removed each noncomment rule individually in a scratch clone and built a new ZIP after every change.
