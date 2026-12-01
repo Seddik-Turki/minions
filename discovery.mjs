@@ -57,13 +57,13 @@ export async function discoverOpenRouter(onlyModel,signal) {
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
   models.sort((a,b)=>a.model.localeCompare(b.model));
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
-  return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
+  return {observedAt:new Date().toISOString(),source:catalogUrl,...(onlyModel ? {requestedModel:onlyModel} : {}),catalogCandidates:candidates.length,models,lookupErrors};
 }
 // Compare only explicit OpenRouter free variants. A failed endpoint lookup leaves the
 // model unresolved even when models.dev lists it with zero pricing.
 export function compareOpenRouterCatalogs(inventory, directory) {
   const listed = new Set(directory.models.filter(row => row.provider === 'openrouter' &&
-    openRouterFreeModelId.test(row.model)).map(row => row.model));
+    openRouterFreeModelId.test(row.model) && (!inventory.requestedModel || row.model === inventory.requestedModel)).map(row => row.model));
   const checked = new Set(inventory.models.map(row => row.model));
   const unresolved = new Set(inventory.lookupErrors.map(row => row.model));
   return {
@@ -75,10 +75,13 @@ export function compareOpenRouterCatalogs(inventory, directory) {
   };
 }
 
-export async function openRouterDiscoveryReport({compare = false} = {}) {
+export async function openRouterDiscoveryReport({compare = false, model} = {}) {
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
-  if (!compare) return discoverOpenRouter();
-  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(), advertisedFreeModels()]);
+  if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
+    throw Error('model must be an exact OpenRouter publisher/model:free ID');
+  }
+  if (!compare) return discoverOpenRouter(model);
+  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(model), advertisedFreeModels()]);
   if (primary.status === 'rejected') throw primary.reason;
   const inventory = primary.value;
   if (directory.status === 'rejected') {

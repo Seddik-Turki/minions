@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {compareOpenRouterCatalogs,discoverOpenRouter} from './discovery.mjs';
+import {compareOpenRouterCatalogs,discoverOpenRouter,openRouterDiscoveryReport} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');
@@ -203,6 +203,24 @@ test('a nonzero JSON price rounded to zero never qualifies a catalog route as fr
   });
   assert.deepEqual((await discoverOpenRouter()).models.map(m=>m.model),['lab/zero:free']);
   assert.deepEqual((await advertisedFreeModels()).models.map(m=>m.model),['zero']);
+});
+test('targeted OpenRouter comparison checks only the requested endpoint and directory ID',async t=>{
+  const wanted='fixture/a:free', other='fixture/b:free', visited=[];
+  const metadata={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  t.mock.method(globalThis,'fetch',async url=>{
+    visited.push(url);
+    if(url.includes('models.dev')) return Response.json({openrouter:{id:'openrouter',models:{
+      a:{id:wanted,tool_call:true,cost:{input:0,output:0}},b:{id:other,tool_call:true,cost:{input:0,output:0}}}}});
+    if(url.endsWith('/models')) return Response.json({data:[wanted,other].map(id=>({id,...metadata}))});
+    return Response.json({data:{endpoints:[metadata]}});
+  });
+  await assert.rejects(openRouterDiscoveryReport({model:'openrouter/auto',compare:true}),/exact OpenRouter/);
+  assert.deepEqual(visited,[]);
+  const report=await openRouterDiscoveryReport({model:wanted,compare:true});
+  assert.equal(report.requestedModel,wanted);
+  assert.deepEqual(report.comparison.both,[wanted]);
+  assert.deepEqual(report.comparison.directoryOnly,[]);
+  assert.deepEqual(visited.filter(url=>url.endsWith('/endpoints')),['https://openrouter.ai/api/v1/models/'+wanted+'/endpoints']);
 });
 test('catalog comparison separates failed endpoint lookups from directory-only listings',()=>{
   const models=['common','directory','unknown'].map(id=>({provider:'openrouter',model:'fixture/'+id+':free'}));

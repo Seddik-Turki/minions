@@ -816,7 +816,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--compare]              List free tool-capable endpoints and optionally compare models.dev
+  discover openrouter [--model ID] [--compare]   List free tool-capable endpoints and optionally compare models.dev
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1154,7 +1154,7 @@ else switch (command) {
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {openRouterDiscoveryReport} = await import('../discovery.mjs');
-    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare)});
+    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), model: options.model});
     if (inventory.comparisonError) process.exitCode = 1;
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
