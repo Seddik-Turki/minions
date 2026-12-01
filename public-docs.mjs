@@ -1,3 +1,7 @@
+export function readableDocumentPath(path) {
+  return /\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path) || /(?:^|\/)CITATION\.cff$/i.test(path);
+}
+
 export async function discoverDocs({repository,revision='HEAD',query='',directory='',limit=3},request=fetch) {
   const repo=typeof repository==='string' && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/.exec(repository)?.[1];
   if(!repo || repo.split('/').some(part=>part==='.' || part==='..')) throw Error('Expected a public GitHub repository URL');
@@ -28,7 +32,7 @@ export async function discoverDocs({repository,revision='HEAD',query='',director
   const candidates=[];
   for(const {path:relativePath,type,size,mode} of listing.tree) {
     const path=directory ? directory+'/'+relativePath : relativePath;
-    if(type!=='blob' || !['100644','100755'].includes(mode) || size>512*1024 || !/\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path)) continue;
+    if(type!=='blob' || !['100644','100755'].includes(mode) || size>512*1024 || !readableDocumentPath(path)) continue;
     const lower=path.toLowerCase();
     const name=lower.split('/').at(-1);
     if(!terms.every(term=>lower.includes(term))) continue;
