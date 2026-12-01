@@ -516,6 +516,7 @@ test('usage summary contract: measured figures from history and capture metadata
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
   const text = formatUsage(priced);
+  assert.ok(text.includes('OpenCode reported cost subtotal (USD): 0 (1 of 2 OpenCode attempts reported cost, 4 worker attempts overall)'));
   assert.match(text, /Completed turns with an unsuccessful attempt in this period: 1 of 2/);
   assert.match(text, /unsuccessful attempts reported unknown input \/ unknown output/);
   assert.match(text, /Estimated parent input equivalent/);
@@ -550,6 +551,7 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
     inputTokens:0, inputTokensReported:true, outputTokens:0, outputTokensReported:false, requests:1};
   await writeFile(memory, JSON.stringify(event));
   const report = await usageSummary({workspace,memory});
+  assert.match(formatUsage(report), /OpenCode reported cost: no OpenCode attempts in this period/);
   assert.match(formatUsage(report), /0 input \/ unknown output/);
   assert.match(formatUsage(report), /0 in \/ unknown out/);
   const m = report.periods['7d'].measured;

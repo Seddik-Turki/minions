@@ -96,12 +96,17 @@ export function formatUsage(report) {
   const input = row => row.attempts && row.attemptsWithInputTokens === 0 ? 'unknown' : row.workerInputTokens;
   const output = row => row.attempts && row.attemptsWithOutputTokens === 0 ? 'unknown' : row.workerOutputTokens;
   const unsuccessful = m.unsuccessfulAttempts;
+  const openCodeAttempts = m.models.reduce((total, model) => total + (model.provider === 'opencode' ? model.attempts : 0), 0);
+  const reported = openCodeAttempts - m.openCodeAttemptsWithoutCost;
+  const costLine = openCodeAttempts
+    ? `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${reported} of ${openCodeAttempts} OpenCode attempts reported cost, ${m.attempts} worker attempts overall)`
+    : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
-    `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
+    costLine,
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
   const remaining = m.models.slice(5);
