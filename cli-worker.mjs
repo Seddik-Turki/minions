@@ -51,11 +51,11 @@ export function findOpenCode() {
     windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
   const found = candidates.find(file => file && regularFile(file));
-  if (found) return found;
+  if (found) return path.resolve(found);
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
     const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
-    if (regularFile(exe)) return exe;
+    if (regularFile(exe)) return path.resolve(exe);
     const npm = windows ? npmGlobalOpenCode(dir) : null;
     if (npm) return npm;
   }

@@ -1428,6 +1428,17 @@ test('a turned-off OpenCode CLI is never started, not even for the check', async
   assert.match(pinned.reason, /turned off by SIDEKICK_OPENCODE_CLI=0/);
   assert.equal(existsSync(log), false);
 });
+test('a configured relative OpenCode launcher survives the isolated preflight cwd', async () => {
+  const file = 'relative-opencode.mjs';
+  await writeFile(path.join(root, file), openCodeHelp);
+  const moduleUrl = new URL('./cli-worker.mjs', import.meta.url).href;
+  const script = `import {findOpenCode, openCodePreflight} from ${JSON.stringify(moduleUrl)};
+    console.log(JSON.stringify(await openCodePreflight(findOpenCode())));`;
+  const result = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: root, env: {...process.env, SIDEKICK_OPENCODE_BIN: file}, encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(result), {ok: true, missing: []});
+});
 test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
   const {openCodePreflight} = await import('./cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-hung-opencode-'));
