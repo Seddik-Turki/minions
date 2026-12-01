@@ -110,6 +110,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }));
     const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
+    const setupTopic=referenceIndex.find(entry=>entry.uri==='sidekick://reference/connecting-a-provider');
+    const setupText=reference(setupTopic.title);
+    for (const hostDir of ['.agents','.claude']) {
+      const skillDir=path.join(dir,hostDir,'skills','free-sidekick');
+      assert.ok((await readFile(path.join(skillDir,'SKILL.md'),'utf8')).includes(setupTopic.uri));
+      assert.ok((await readFile(path.join(skillDir,'REFERENCE.md'),'utf8')).includes('connect openrouter --workspace'));
+    }
+    assert.ok(setupText.includes('connect openrouter --workspace'));
     const local=referenceIndex.find(entry=>entry.title==='Local runtimes');
     const privacy=local.subsections.find(entry=>entry.title==='Keeping a task on the laptop');
     const privacyText=readBenchmark(privacy.uri).result.contents[0].text;

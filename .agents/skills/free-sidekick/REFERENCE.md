@@ -116,6 +116,21 @@ For a short pair the parent can resolve from the source, read it directly. When 
 - On an unavailable pinned route, inspect `attemptReason`. An `output_limit` means the provider exhausted the answer budget. Request fewer findings or finish locally. An `empty_answer` means the response contained no final answer text. Check the recorded tools before assuming the worker missed the source.
 - `needs_input`: supply the missing artifact or continue without the worker.
 
+## Connecting a provider
+
+When the user asks for setup, run the installed `free-sidekick` command for their stated preference. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`.
+
+After the first verified worker, or when asked to expand coverage, run `free-sidekick providers coverage --workspace <project>`. Report this computer’s configured providers and missing setup. Offer a short list suited to the user’s tasks. For each chosen provider, confirm current free eligibility and overage behavior, guide private credential entry and verify a synthetic exact-route tool call. Separate configured, verified and quota-exhausted routes. A worker quota pays for delegated work only. Keep quotas in their original units and distinguish trials from renewable allowances.
+
+- No preference: `connect --workspace <project>` tries any configured worker.
+- Keyless hosted models through an installed OpenCode CLI: `connect opencode --workspace <project>`. It tries only OpenCode's free routes. Add `--model <route-id>` (for example `oc-deepseek`) for one route.
+- OpenRouter: `connect openrouter --workspace <project>`. The user approves access in the browser.
+- Local runtimes (Ollama, LM Studio, llama.cpp): `connect local --workspace <project>`. Add `--runtime ollama|lmstudio|llamacpp` and `--model <id>` for an explicitly requested runtime or model. For offline-only delegation, read `sidekick://reference/local-runtimes/keeping-a-task-on-the-laptop`. Before loading a model or investigating an unlisted runtime, follow **Local runtimes** in REFERENCE.md.
+
+If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
+
+When the user asks to discover a provider or adapt to a change, lead the investigation. Use your host's web search as well as the shared catalog. A request to research covers public lookups. Use the scope of consent already given for account access, probes and routing. Follow **Provider research and integration** in REFERENCE.md for the inspection command, evidence to collect, and how to handle a provider the catalog has never seen.
+
 ## Provider research and integration
 
 1. Start from the user's constraint, such as zero spend, no API key, vision, or a specific data policy. For screenshot tasks, read `sidekick://providers/free/vision` for exact model IDs with advertised image input. Read `sidekick://providers/free` for general catalog leads, or read `sidekick://providers/changes` for the last saved comparison. Use the changed fields and their previous and current values to focus your research. The CLI equivalent is `free-sidekick providers changes`. Use `providers refresh` when current catalog data is needed. From a checkout, use `node bin/free-sidekick.mjs` for the CLI.
@@ -261,3 +276,15 @@ Ask for one verdict per row and the observation that supports it. Keep an out-of
 For ACT rule 97a4e1, inspect exposed button roles and their computed accessible names in the browser. Check the DOM input type to exclude image buttons from this rule. Record each remaining button with an empty name. An enabled, focusable button can retain its button role despite an explicit role of none. Inspect the computed role before dismissing a finding.
 
 One headless Edge replay matched all 17 published fixture outcomes. A worker reading blinded HTML matched 16/17 on its completed attempt. If a worker helps explain a disputed result, give it the observed role, name and relevant DOM attributes, then verify its explanation against the inspected element. Other rules and browsers need their own checks.
+
+## Resolving Node package entry points
+
+For Node package entry points, run `import.meta.resolve` or `require.resolve` from the consumer with its actual Node version and condition flags. Give the worker the resolved path and ordered export map if the result still needs explanation.
+
+## Checking performance claims
+
+For performance reviews, ask for the observed change and the line containing comparable measurements. Report missing timings as unknown. A plan change or a target speedup alone supports no claim about measured latency.
+
+## Checking documentation claims
+
+When reviewing a documentation claim, check what the cited passage establishes about the named objects and process. Different file hashes establish a byte-level difference. Two scans can still depict the same object. If the passage leaves both answers possible, report unknown.
