@@ -226,3 +226,9 @@ Specify the population, percentile convention and threshold. For nearest-rank p9
 ## Reviewing a data join
 
 State which input rows must survive. Count input rows with zero, one and multiple matches for each candidate key. Verify the proposed join type against those counts. To check whether two keys match the same records, compare the matched row identifiers for each input row. For a short SQL contract with a known key, generate the join directly and check it locally. A large validation dataset can still fit a small generation task.
+
+## Triaging browser text-contrast findings
+
+Check simple threshold comparisons locally. For a batch with disputed exceptions, give the worker stable row IDs, the exact rule being tested, measured contrast ratios, computed font size and weight, visibility, and the control's enabled state. For backgrounds that vary behind the text, include the measurement coverage. A single passing pixel leaves the rest unresolved.
+
+Ask for one verdict per row and the observation that supports it. Keep an out-of-scope result distinct from a pass: SVG text, for example, lies outside ACT rule afw4f7 for HTML text nodes. Recheck exceptions against the rule and return incomplete measurements to the browser for inspection. The published trials measured classification quality on supplied facts. Host-token savings remain unmeasured.
