@@ -2579,6 +2579,17 @@ Run `python bench/replay-clean-merge.py` with Git installed. The replay builds t
 
 Gemini 3.5 Flash Lite received the contract and branch changes without the measured products. It identified the interaction and classified both pairs correctly, including the inclusive boundary in B. For B it gave the right branch's two operands without spelling out their product. The executable replay checks all eight products locally. The worker used 651 input and 450 output tokens over two requests. This small trial did not measure host-token savings or performance on real merge conflicts.
 
+### When a failing parent masks a new merge failure
+
+Two further replay cases add a second check limiting retries to three. In both cases the left parent requests four retries. The base and right parent pass, while the left and merged states fail. Those four aggregate statuses are identical in C and D.
+
+| Case | Failed on left | Failed on merge | First observed on merge |
+| --- | --- | --- | --- |
+| C | retry_limit | retry_limit, capacity | capacity (32 exceeds 24) |
+| D | retry_limit | retry_limit | none (24 meets the limit) |
+
+The replay runs both checks on all four states and verifies the failed IDs. A local set difference distinguishes these two controlled cases without inference. For real CI, establish that the same checks ran with comparable inputs before interpreting a missing failure. A repeated test ID can also fail for a different reason, so retain its assertion or diagnostic when attributing a regression.
+
 ## Reviewing Git line-ending policy across checkouts
 
 Of 41 named templates in the pinned gitattributes corpus, 18 had a noncomment rule line with an explicit eol=lf or eol=crlf token. The Common template requests CRLF for CSV and LF for shell scripts. The replay applies that template in a temporary repository with core.autocrlf=false. It creates a CSV with LF and a shell script with CRLF, stages them and writes a fresh copy from the index to a separate directory. Run `python bench/survey-git-eol.py ARCHIVE.zip` with the [pinned template archive](https://codeload.github.com/gitattributes/gitattributes/zip/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4).

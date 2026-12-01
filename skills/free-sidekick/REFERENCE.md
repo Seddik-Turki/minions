@@ -398,4 +398,4 @@ Use `git ls-files --eol` for the index, current working file and attributes. Kee
 
 ## Reviewing clean merges
 
-Run the same behavior check on the merge base, both parents and the merged result. A failing parent changes whether the failure can be attributed to the merge. When the interaction needs interpretation, give the worker the relevant changes, the contract and the four outcomes. Check any proposed fix against the contract boundary. [Clean merge replay](sidekick://benchmarks/topics/reviewing-behavior-after-a-clean-merge)
+Run the same behavior check on the merge base, both parents and the merged result. Compare individual check IDs and diagnostics across states. A red parent can mask a different failure introduced on merge. Confirm that each relevant check actually ran. When the interaction needs interpretation, give the worker the relevant changes, the contract and the four outcomes. Check any proposed fix against the contract boundary. [Clean merge replay](sidekick://benchmarks/topics/reviewing-behavior-after-a-clean-merge)
