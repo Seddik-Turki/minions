@@ -15,6 +15,7 @@ function summarize(events, captures, price) {
   const unsuccessfulTurns = new Set();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, failed:0, cancelled:0, unknownOutcome:0,
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(),
+    openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
   for (const e of events) {
@@ -47,6 +48,11 @@ function summarize(events, captures, price) {
       if (hasInput) { row.workerInputTokens += e.inputTokens; row.attemptsWithInputTokens++; }
       if (hasOutput) { row.workerOutputTokens += e.outputTokens; row.attemptsWithOutputTokens++; }
       if (incomplete) row.attemptsWithIncompleteUsage++;
+    }
+    if (provider === 'openrouter' && count(e.openRouterResponsesWithCost) && e.openRouterResponsesWithCost > 0 &&
+        Number.isFinite(e.openRouterReportedCostCredits) && e.openRouterReportedCostCredits >= 0) {
+      measured.openRouterReportedCostCredits = (measured.openRouterReportedCostCredits ?? 0) + e.openRouterReportedCostCredits;
+      measured.openRouterResponsesWithCost += e.openRouterResponsesWithCost;
     }
     if (provider === 'opencode') {
       if (Number.isFinite(e.openCodeReportedCost) && e.openCodeReportedCost >= 0)
@@ -107,6 +113,8 @@ export function formatUsage(report) {
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     costLine,
+    ...(m.models.some(row => row.provider === 'openrouter')
+      ? [`OpenRouter reported cost subtotal (credits): ${m.openRouterReportedCostCredits ?? 'unknown'} (${m.openRouterResponsesWithCost} responses reported cost)`] : []),
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
   const remaining = m.models.slice(5);

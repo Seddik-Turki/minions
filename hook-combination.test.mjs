@@ -460,7 +460,7 @@ test('usage summary contract: measured figures from history and capture metadata
     rec('S', 60000, 'A', {kind: 'route_start', platform: 'opencode', model: 'oc/m'}),
     rec('S', 50000, 'A', {platform: 'opencode', model: 'oc/m', inputTokens: 100, outputTokens: 10, usageComplete: true, openCodeReportedCost: 0}),
     rec('S', 40000, 'B', {platform: 'groq', model: 'g/m', error: 'HTTP 429', reason: 'rate_limited', httpAttempts: 1, requests: 0, inputTokens: 0, outputTokens: 0, usageComplete: true}),
-    rec('S', 39000, 'B', {platform: 'nvidia', model: 'n/m', inputTokens: 200, outputTokens: 20, usageComplete: true}),
+    rec('S', 39000, 'B', {platform: 'openrouter', model: 'or/free', openRouterReportedCostCredits: 0, openRouterResponsesWithCost: 1, inputTokens: 200, outputTokens: 20, usageComplete: true}),
     rec('S', 30000, 'C', {kind: 'turn_failed'}),
     rec('other', 20000, 'D', {kind: 'route_cancelled', platform: 'opencode', model: 'oc/m'}),
     rec('other', 10000, 'E', {kind: 'route_start', platform: 'groq', model: 'g/m'}),
@@ -480,7 +480,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
-      'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -490,6 +490,8 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
   assert.deepEqual(week.unsuccessfulAttempts,{attempts:2,workerInputTokens:0,workerOutputTokens:0,attemptsWithInputTokens:0,attemptsWithOutputTokens:0,attemptsWithIncompleteUsage:2});
   assert.equal(week.completedWithUnsuccessfulAttempts, 1);
+  assert.equal(week.openRouterReportedCostCredits, 0);
+  assert.equal(week.openRouterResponsesWithCost, 1);
   assert.equal(week.openCodeReportedCostUsd, 0);
   assert.equal(week.openCodeAttemptsWithoutCost, 1);
   assert.equal(week.attemptsWithIncompleteUsage, 2, 'cancelled and legacy unreported HTTP attempts');

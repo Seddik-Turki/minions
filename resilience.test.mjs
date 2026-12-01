@@ -1231,7 +1231,8 @@ test('a skipped blocked route reads blocked_until_reset in compact previousAttem
   const others = [{route: 'a', model: 'a', error: 'time_budget'}, {route: 'b', model: 'b', error: 'cooldown', until: 1},
     {route: 'c', model: 'c', error: 'cooldown', reason: 'rate_limited'}, {route: 'd', model: 'd', error: 'Provider HTTP 500', reason: 'upstream_error'}];
   const many = await createJobs(async () => ({status: 'completed', switched: true, answer: 'ok',
-    attempts: [...charges, skip, ...others, {route: 'w', model: 'w', requests: 1}]})).delegate({task: 'z', compact: true});
+    attempts: [...charges, {route:'flint',model:'f:free',reason:'paid_usage_reported',openRouterReportedCostCredits:0.01}, skip, ...others, {route: 'w', model: 'w', requests: 1}]})).delegate({task: 'z', compact: true});
+  assert.deepEqual(many.openRouterReportedCharges,[{route:'flint',model:'f:free',reportedCredits:0.01}]);
   assert.deepEqual(many.openCodeReportedCharges.map(c => c.route), ['r1', 'r2', 'r3', 'r4']);
   assert.deepEqual(many.previousAttempts.map(a => a.reason), ['cooldown', 'rate_limited', 'upstream_error']);
   const skips = await createJobs(async () => ({status: 'completed', switched: true, answer: 'ok',

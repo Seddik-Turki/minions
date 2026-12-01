@@ -51,7 +51,12 @@ export function createJobs(run=delegate) {
   function reportedCharges(attempts) {
     const charges=(Array.isArray(attempts)?attempts:[]).filter(a=>Number.isFinite(a?.openCodeReportedCharge) && a.openCodeReportedCharge>0)
       .map(a=>({route:safeLabel(a.routeId ?? a.route),model:safeLabel(a.model),reportedCost:a.openCodeReportedCharge}));
-    return charges.length ? {openCodeReportedCharges:charges,openCodeChargeNote:chargeNote} : {};
+    const summary=charges.length ? {openCodeReportedCharges:charges,openCodeChargeNote:chargeNote} : {};
+    const routerCharges=(Array.isArray(attempts)?attempts:[]).filter(a=>Number.isFinite(a?.openRouterReportedCostCredits) && a.openRouterReportedCostCredits>0);
+    if(routerCharges.length) summary.openRouterReportedCharges=routerCharges.map(a=>({
+      route:safeLabel(a.routeId ?? a.route),model:safeLabel(a.model),reportedCredits:a.openRouterReportedCostCredits
+    }));
+    return summary;
   }
   function summarize(summary,attempts,earlier) {
     return {...summary,attemptCount:attempts?.length??0,

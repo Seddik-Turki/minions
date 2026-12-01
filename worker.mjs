@@ -1181,6 +1181,19 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const outputTokens=tokenCount(body.usage?.completion_tokens);
     addWorkerTokens(receipt,inputTokens,outputTokens);
     onUsage?.(route.platform,route.model,inputTokens,outputTokens);
+    if(direct && route.platform==='openrouter') {
+      const cost=body.usage?.cost;
+      if(Number.isFinite(cost) && cost>=0) {
+        receipt.openRouterReportedCostCredits=(receipt.openRouterReportedCostCredits ?? 0)+cost;
+        receipt.openRouterResponsesWithCost=(receipt.openRouterResponsesWithCost ?? 0)+1;
+        if(cost>0) {
+          receipt.routeId=route.id;
+          localBlocks.set(route.id,new Date().toISOString());
+          throw Object.assign(Error(`OpenRouter reported ${cost} credits for ${route.model}. Route blocked until reset.`),
+            {reason:'paid_usage_reported'});
+        }
+      }
+    }
     if(!m?.tool_calls?.length){
       if(input.editFiles) throw Error('Worker returned no verified line edit');
       if(!visionOnly && !selfContained && !receipt.tools.length && receipt.failedToolCalls) {
