@@ -7,23 +7,36 @@ import re
 import tarfile
 
 
-def words(text):
-    return set(re.findall(r"[a-z0-9]+", text.lower()))
+def tokens(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def rank_paragraphs(question, vocabulary, frequency):
-    query = words(question["question"])
-    scores = [sum(math.log((len(vocabulary) + 1) / (frequency[w] + 1)) for w in sorted(query & terms))
-              for terms in vocabulary]
-    return sorted(range(len(scores)), key=lambda i: -scores[i])
+def rank_paragraphs(question, vocabulary, frequency, lengths, method):
+    query = set(tokens(question["question"]))
+    n = len(vocabulary)
+    average_length = sum(lengths) / n if n else 0
+    scores = []
+    for terms, length in zip(vocabulary, lengths):
+        score = 0.0
+        for word in sorted(query.intersection(terms)):
+            df = frequency[word]
+            if method == "bm25":
+                tf = terms[word]
+                normalization = 1.2 * (0.25 + 0.75 * length / average_length)
+                score += math.log1p((n - df + 0.5) / (df + 0.5)) * tf * 2.2 / (tf + normalization)
+            else:
+                score += math.log((n + 1) / (df + 1))
+        scores.append(score)
+    return sorted(range(n), key=lambda i: -scores[i])
 
 
-def measure(papers, pilot=False, evidence_present=False):
+def measure(papers, pilot=False, evidence_present=False, method="overlap"):
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
         paragraphs = [p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()]
-        vocabulary = [words(p) for p in paragraphs]
+        vocabulary = [Counter(tokens(p)) for p in paragraphs]
+        lengths = [sum(counts.values()) for counts in vocabulary]
         frequency = Counter(word for terms in vocabulary for word in terms)
         body = set(paragraphs)
         for question in paper["qas"]:
@@ -37,7 +50,7 @@ def measure(papers, pilot=False, evidence_present=False):
             if not references:
                 continue
             counts["eligible"] += 1
-            ranked = rank_paragraphs(question, vocabulary, frequency)
+            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
             top = ranked[:3]
             retrieved = {paragraphs[i] for i in top}
             if any(ref <= retrieved for ref in references):
@@ -75,7 +88,8 @@ if __name__ == "__main__":
     parser.add_argument("--pilot", action="store_true", help="Emit three matched reranking cases and scoring keys")
     parser.add_argument("--evidence-present", action="store_true",
                         help="Emit six pilot cases with a complete reference selectable from eight passages")
+    parser.add_argument("--method", choices=("overlap", "bm25"), default="overlap")
     args = parser.parse_args()
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
-            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present), indent=2))
+            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present, args.method), indent=2))

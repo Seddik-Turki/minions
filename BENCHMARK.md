@@ -2480,3 +2480,19 @@ We repeated the same question and citation prompt on the first six distinct elig
 The OpenCode Nemotron free route selected a complete annotated reference in **5/6**, compared with **0/6** for the local top three. Every citation matched its supplied passage. For paper 1912.02866 both methods found passage 3 and missed passage 4. One worker also quoted its selected passages despite the citations-only request. OpenCode reported $0 for each run. These are passage-selection scores on a deliberately answerable subset. End-to-end answer accuracy, parent-token savings and performance on a representative sample remain unmeasured.
 
 Run the replay with `--evidence-present` to recreate these six cases and their scoring keys. To repeat the worker arm, pass only each capture as terminal output and append “Select up to three distinct terminal lines providing the strongest direct evidence. Return only the line citations.” to the question.
+
+### Trying BM25 before delegating paper evidence selection
+
+We reran the full test split with BM25. Both local methods used the same paragraphs, tokenization, distinct question terms, source-order tie breaking and evidence annotations. BM25 used paragraph term frequency and length normalization with k1 = 1.2 and b = 0.75. Document frequencies were computed within each paper. Neither method called a model.
+
+| Complete annotated evidence | Distinct-term overlap | BM25 |
+| --- | ---: | ---: |
+| In the top three, all 1,189 eligible questions | 412 | 444 |
+| In the top three, 191 multi-paragraph questions | 6 | 10 |
+| Selectable in at most three passages from a shortlist of eight, multi-paragraph questions | 30 | 33 |
+| Same ceiling with sixteen passages | 71 | 73 |
+| Same ceiling with thirty-two passages | 116 | 115 |
+
+At the three-passage limit, both methods succeeded on 363 questions. BM25 alone succeeded on 81, overlap alone on 49, and both missed on 696. BM25 improved complete coverage from 34.7% to 37.3%. Its eight-passage shortlist still omitted a selectable reference on 158 of the 191 multi-paragraph questions, so a worker restricted to those candidates has limited room to improve coverage.
+
+Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
