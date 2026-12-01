@@ -266,6 +266,10 @@ For `push.pushOption`, collect the actual push flags and the ordered values from
 
 For language shares, collect classifications and byte sizes for the files in scope. Extension counts alone can identify candidates. When files share a content hash, retain their paths and applicable overrides before reusing a language label. For ambiguous cases give the worker the filename, relevant content and applicable repository overrides, and check its reasoning against classifier output. For a batch, require the original file ID, a label or unknown, and one exact substring per excerpt. Validate IDs before joining results to files, then check each quoted clue against its source row.
 
+## Reviewing Python import origins
+
+For a dependency inventory, look up the exact package file in the installed distributions' file lists. Several distributions can contribute to one top-level namespace. For a runtime issue, obtain the module origin in the affected interpreter and compare it with the installed file location. A project copy can take precedence. Share the minimal path evidence with a worker if the discrepancy still needs interpretation. [Runtime import comparison](sidekick://benchmarks/search/python%20application%20actually%20import)
+
 ## Package inventories
 
 Count lockfile locations, distinct package names and name/version pairs locally before delegating an inventory claim for review. Include the scope with the counts. For claims about shipped dependencies, inspect package manifests inside the exact published archive.

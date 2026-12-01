@@ -193,6 +193,7 @@
     "bench/survey-workflow-needs.py",
     "bench/survey-schema-format-modes.py",
     "bench/survey-python-import-owners.py",
+    "bench/replay-python-import-shadow.py",
     "bench/receipts/schema-format-environments.json",
     "bench/replay-git-push-options.py",
     "bench/replay-unittest-subtests.py",
