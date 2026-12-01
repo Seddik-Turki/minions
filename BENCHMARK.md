@@ -779,6 +779,19 @@ Run `node bench/check-named-parallel.mjs` on a configured machine to start a fre
 
 In the successful run, OpenCode Nemotron 3.5 Lightning Free served both assignments on their first attempts. ci-reader returned CI-819 with 6,946 input and 67 output tokens; docs-reader returned DOC-247 with 6,949 input and 67 output tokens. Both compact receipts indicated complete serving-attempt usage. Earlier harness attempts exposed the workers wrapper and one answer containing a citation alongside the identifier. This exercises correlation and collection. The synthetic lookups are trivial for a parent; no cost or speed advantage was measured.
 
+### Running the same independent workers concurrently or sequentially
+
+We submitted two synthetic CI records to the pinned Groq GPT-OSS 120B route. Each required a bare stage name or `none`. Both strategies used background delegation and `wait_many`. The sequential strategy collected the first result before submitting the second. The parallel strategy submitted both together. Elapsed time runs from the first submission through collection of both terminal results. Each arm used four provider requests.
+
+| Round and execution order | Strategy | Exact answers | Elapsed | Worker input / output tokens |
+|---|---|---:|---:|---:|
+| 1, first | parallel | 2/2 | 13.52 s | 1506 / 208 |
+| 1, second | sequential | 1/2 | 12.63 s | 1525 / 262 |
+| 2, first | sequential | 1/2 | 12.97 s | 1576 / 318 |
+| 2, second | parallel | 1/2 | 10.88 s | 1546 / 351 |
+
+Concurrency was slower by 0.89 s in round one and faster by 2.09 s in round two. Only the first parallel arm produced both exact answers. In its second run the worker identified the correct stage but changed the hyphen and appended a citation. Sequential runs returned the runner label and attempt number respectively. All four catalog answers were correct. Two rounds on short records establish neither a general latency advantage nor a causal effect on accuracy. Parent usage and billing were unmeasured. [Inputs, exact answers, order, timing and worker usage](bench/receipts/parallel-sequential-ci.json)
+
 ### Batching the same two trace lookups
 
 Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.

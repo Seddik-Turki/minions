@@ -1,0 +1,197 @@
+{
+  "cases": [
+    {
+      "id": "billing",
+      "input": "Release job: billing.\nAttempt 1, invoice-parse: expected failure recorded by fixture.\nAttempt 1, outer runner: PASS.\nAttempt 2, export-csv: missing column currency.\nAttempt 2, outer runner: FAIL.",
+      "expected": "export-csv"
+    },
+    {
+      "id": "catalog",
+      "input": "Release job: catalog.\nAttempt 1, image-index: processed after warning.\nAttempt 1, outer runner: PASS.\nAttempt 2, cache-warm: expected ERROR marker observed.\nAttempt 2, outer runner: PASS.",
+      "expected": "none"
+    }
+  ],
+  "task": "Identify the stage in the failed outer run. Reply with only its stage name, or none if all outer runs passed.",
+  "runs": [
+    {
+      "mode": "parallel",
+      "round": 1,
+      "elapsedMs": 13518,
+      "results": [
+        {
+          "id": "billing",
+          "status": "completed",
+          "answer": "export-csv",
+          "exact": true,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 755,
+              "outputTokens": 121,
+              "usageComplete": true
+            }
+          ]
+        },
+        {
+          "id": "catalog",
+          "status": "completed",
+          "answer": "none",
+          "exact": true,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 751,
+              "outputTokens": 87,
+              "usageComplete": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "sequential",
+      "round": 1,
+      "elapsedMs": 12632,
+      "results": [
+        {
+          "id": "billing",
+          "status": "completed",
+          "answer": "outer runner",
+          "exact": false,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 746,
+              "outputTokens": 145,
+              "usageComplete": true
+            }
+          ]
+        },
+        {
+          "id": "catalog",
+          "status": "completed",
+          "answer": "none",
+          "exact": true,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 779,
+              "outputTokens": 117,
+              "usageComplete": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "sequential",
+      "round": 2,
+      "elapsedMs": 12968,
+      "results": [
+        {
+          "id": "billing",
+          "status": "completed",
+          "answer": "Attempt 2",
+          "exact": false,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 755,
+              "outputTokens": 100,
+              "usageComplete": true
+            }
+          ]
+        },
+        {
+          "id": "catalog",
+          "status": "completed",
+          "answer": "none",
+          "exact": true,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 821,
+              "outputTokens": 218,
+              "usageComplete": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "mode": "parallel",
+      "round": 2,
+      "elapsedMs": 10883,
+      "results": [
+        {
+          "id": "billing",
+          "status": "completed",
+          "answer": "export‑csv【<terminal>:4-5】",
+          "exact": false,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 760,
+              "outputTokens": 225,
+              "usageComplete": true
+            }
+          ]
+        },
+        {
+          "id": "catalog",
+          "status": "completed",
+          "answer": "none",
+          "exact": true,
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "attempts": [
+            {
+              "route": "groq",
+              "requests": 2,
+              "inputTokens": 786,
+              "outputTokens": 126,
+              "usageComplete": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
