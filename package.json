@@ -79,6 +79,8 @@
     "bench/receipts/scheduler-dispatch-audit.json",
     "bench/replay-cronos-policy.mjs",
     "bench/receipts/cronos-policy-review.json",
+    "bench/survey-symbol-keys.mjs",
+    "bench/receipts/symbol-key-overwrites.json",
     "bench/survey-zone-offsets.mjs",
     "bench/receipts/zone-offset-identification.json",
     "bench/survey-wall-clock.mjs",

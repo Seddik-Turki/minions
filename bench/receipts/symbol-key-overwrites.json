@@ -1,0 +1,10 @@
+{
+  "task": "Audit the claim that switching NFC to NFKC would overwrite 215 extra symbol records in a fresh last-write-wins map. Each catalog entry uses its own single symbol as input key and is inserted once. Report overwrite counts for both configurations and the increase. Clarify what the 215 counts and what these counts say about traffic.",
+  "input": "{\"form\":\"NFC\",\"symbols\":8617,\"distinctKeys\":8614,\"sharedKeys\":3,\"affectedRecords\":6,\"excessRecords\":3}\n{\"form\":\"NFKC\",\"symbols\":8617,\"distinctKeys\":8484,\"sharedKeys\":82,\"affectedRecords\":215,\"excessRecords\":133}",
+  "answer": "**Overwrite counts**\n\n| Normalisation | Symbol records that would be *overwritten* (affected records) |\n|---------------|---------------------------------------------------------------|\n| NFC           | **6** records (see line 1)【1†L1】 |\n| NFKC          | **215** records (see line 2)【1†L2】 |\n| **Increase** | **215 – 6 = 209** additional overwrites when switching from NFC to NFKC |\n\n**What the 215 means**\n\nThe *215* figure is the **`affectedRecords`** count for the NFKC‑normalised map. It represents the number of catalog entries whose single‑symbol input key collides with another entry after NFKC normalisation, causing a *last‑write‑wins* map to overwrite an existing record.\n\n**What the counts say about traffic**\n\n- Under NFC, only 6 collisions occur, so the map experiences virtually no overwrite traffic.\n- Under NFKC, 215 collisions occur, meaning that **≈ 2.5 %** of the 8 617 total symbols (215 / 8 617 ≈ 0.025) would trigger an overwrite on insertion.\n- The jump of **209 extra overwrites** (≈ 3.4 % of the total symbols) indicates that NFKC dramatically increases key sharing (from 3 shared keys in NFC to 82 in NFKC). This higher collision rate would generate considerably more write‑conflict traffic in a fresh last‑write‑wins map, potentially leading to more churn and reduced determinism for downstream consumers.",
+  "route": "groq",
+  "model": "openai/gpt-oss-120b",
+  "requests": 2,
+  "inputTokens": 849,
+  "outputTokens": 758
+}
