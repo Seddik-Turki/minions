@@ -1704,3 +1704,14 @@ A catalog with one row for each of the 8,617 symbol-category code points in Unic
 Given both group sizes and excess-record counts, a Groq worker reported 6 and 215 overwrites and inferred higher conflict traffic. Its citations pointed to the correct summary rows, but it chose the wrong measure. These catalog counts supply no workload frequencies. Inspect real lookup and write records for a traffic claim. The trial used 2 requests, 849 input and 758 output tokens; host usage was unmeasured. [Worker prompt and answer](bench/receipts/symbol-key-overwrites.json)
 
 To measure changes visible to callers, the replay also looks up every original symbol and compares the returned source code point under NFC and NFKC. In ascending code-point insertion order, 131 of 8,617 queries returned a different record. In reverse order, 130 did. Both orders had the same increase of 130 overwrites. For example, in ascending order the ASCII dollar sign began returning the fullwidth dollar-sign record (U+FF04). An existing shared key can amplify the effect: U+0060 and U+1FEF already shared an NFC key, and both queries switched to U+FF40 under NFKC in ascending order. These are counts over distinct catalog queries; workload impact depends on their actual frequencies.
+
+### Checking a release note while the parent tests the branch
+
+Two background Groq `openai/gpt-oss-120b` assignments reviewed a synthetic claim that all exports default to gzip. The supplied behavior was more specific: disk output defaults to gzip, `--plain` overrides it, and HTTP negotiates gzip only with clients advertising support. This is a small fixture for testing coordination and citations.
+
+| Trial | Worker finding | Requests | Worker input / output tokens | Independent parent check |
+|---|---|---:|---:|---|
+| Draft and CLI/HTTP/override notes in one capture | Incorrectly reported that the implementation notes were missing | 7 | 4,923 / 511 | 14 benchmark tests passed |
+| Same behavior, explicit line roles in the prompt and notes | Correctly identified the blanket claim at line 1 and HTTP exception at line 3 | 2 | 798 / 413 | 73 routing tests passed |
+
+The second worker returned a handle at 3.09 seconds after dispatch. The parent immediately requested the routing suite, received its result at 7.24 seconds, then collected the worker answer at 9.49 seconds. Those are client-observed times including tool transport. The worker recorded 1.67 seconds for its provider attempt and the test runner recorded 0.98 seconds. The workflow let the parent proceed before collecting the answer. The trace does not establish how much execution overlapped or how it compares with a sequential run. The two prompt versions each ran once. When drafting release copy, name which lines are the proposed text and which describe behavior, then check exceptions against the original notes.
