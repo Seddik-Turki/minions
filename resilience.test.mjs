@@ -1487,7 +1487,7 @@ test('a Windows npm global install is found through its package executable, neve
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     await rm(dir, {recursive: true, force: true});
   });
-  const prefix = path.join(dir, 'npm'), empty = path.join(dir, 'empty');
+  const prefix = path.join(dir, 'npm prefix'), empty = path.join(dir, 'empty');
   await mkdir(path.join(prefix, 'node_modules', 'opencode-ai', 'bin'), {recursive: true});
   await mkdir(empty);
   for (const shim of ['opencode.cmd', 'opencode.ps1', 'opencode']) await writeFile(path.join(prefix, shim), 'shim');
@@ -1496,6 +1496,8 @@ test('a Windows npm global install is found through its package executable, neve
   Object.assign(process.env, {PATH: prefix, LOCALAPPDATA: empty, USERPROFILE: empty, HOME: empty});
   delete process.env.SIDEKICK_OPENCODE_BIN;
   assert.equal(findOpenCode(), realpathSync(exe));
+  process.env.PATH = [empty, '"' + prefix + '"'].join(path.delimiter);
+  assert.equal(findOpenCode(), realpathSync(exe), 'quoted Windows PATH entries may contain spaces');
   const shadow = path.join(empty, 'opencode.exe');
   await mkdir(shadow);
   process.env.PATH = [empty, prefix].join(path.delimiter);

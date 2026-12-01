@@ -57,7 +57,8 @@ export function findOpenCode() {
   const runnable = file => regularFile(file, windows ? undefined : nodeScript.test(file) ? constants.R_OK : constants.X_OK);
   const found = candidates.find(file => file && runnable(file));
   if (found) return path.resolve(found);
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+  for (const entry of (process.env.PATH ?? '').split(path.delimiter)) {
+    const dir = windows && entry.startsWith('"') && entry.endsWith('"') ? entry.slice(1, -1) : entry;
     if (!dir) continue;
     const exe = path.join(dir, windows ? 'opencode.exe' : 'opencode');
     if (runnable(exe)) return path.resolve(exe);
