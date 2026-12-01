@@ -182,6 +182,23 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const allWorkers=findTopics('worker');
     const pageUri='sidekick://benchmarks/find-page/';
     const page=uri=>JSON.parse(readBenchmark(uri).result.contents[0].text);
+    const relatedPage='sidekick://benchmarks/related-page/';
+    const ranked=page(relatedPage+'1/worker%20cache%20tokens');
+    assert.deepEqual(ranked.items,broad.items);
+    const uris=new Set();
+    let current=ranked;
+    for (;;) {
+      for(const topic of current.items) {
+        assert.ok(!uris.has(topic.uri));
+        uris.add(topic.uri);
+      }
+      if(current.next===null) break;
+      current=page(current.next);
+    }
+    assert.equal(uris.size,broad.total);
+    for(const suffix of ['0/worker','1.2/worker','1','1/%ZZ','1/foo/bar']) {
+      assert.equal(readBenchmark(relatedPage+suffix).error.code,-32602);
+    }
     const first=page(pageUri+'1/worker');
     assert.equal(first.total,allWorkers.length);
     assert.deepEqual(first.items,allWorkers.slice(0,10));
