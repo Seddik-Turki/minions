@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
-def zip_members(source, prefix):
+def zip_members(source, prefix, blob_ids=None, algorithm=None):
+    changed = []
     with ZipFile(source) as archive:
         directories, shipped = set(), set()
         entries = archive.infolist()
@@ -20,11 +21,21 @@ def zip_members(source, prefix):
             if entry.filename.startswith(prefix):
                 name = entry.filename[len(prefix):]
                 if name:
+                    if blob_ids is not None and not entry.is_dir() and name in blob_ids:
+                        if name in shipped:
+                            raise ValueError(f"Ambiguous duplicate member {name!r}")
+                        digest = hashlib.new(algorithm)
+                        digest.update(f"blob {entry.file_size}\0".encode("ascii"))
+                        with archive.open(entry) as data:
+                            for chunk in iter(lambda: data.read(1024 * 1024), b""):
+                                digest.update(chunk)
+                        if digest.hexdigest() != blob_ids[name]:
+                            changed.append(name)
                     (directories if entry.is_dir() else shipped).add(name)
-    return directories, shipped
+    return directories, shipped, changed
 
 
-def survey(repo, revision, artifact=None, prefix=""):
+def survey(repo, revision, artifact=None, prefix="", compare_bytes=False):
     if prefix:
         if artifact is None:
             raise ValueError("An archive prefix requires a supplied ZIP")
@@ -37,6 +48,8 @@ def survey(repo, revision, artifact=None, prefix=""):
     commit = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     entries = git("ls-tree", "-r", "-z", commit).split(b"\0")
     blobs = []
+    blob_ids = {} if compare_bytes else None
+    algorithm = git("rev-parse", "--show-object-format").decode().strip() if compare_bytes else None
     gitlinks = []
     for entry in filter(None, entries):
         metadata, name = entry.split(b"\t", 1)
@@ -45,6 +58,8 @@ def survey(repo, revision, artifact=None, prefix=""):
             gitlinks.append((name.decode("utf8"), oid.decode("ascii")))
         elif kind == b"blob":
             blobs.append(name)
+            if compare_bytes:
+                blob_ids[name.decode("utf8")] = oid.decode("ascii")
     attributes = git("check-attr", "--source=" + commit, "-z", "--stdin", "export-ignore",
                      data=b"".join(path + b"\0" for path in blobs)).split(b"\0")
     directly_excluded = {attributes[i].decode("utf8") for i in range(0, len(attributes) - 1, 3)
@@ -54,7 +69,7 @@ def survey(repo, revision, artifact=None, prefix=""):
         with TemporaryDirectory() as temp:
             output = Path(temp) / "archive.zip"
             git("archive", "--format=zip", "-o", str(output), commit)
-            directories, shipped = zip_members(output, "")
+            directories, shipped, changed = zip_members(output, "", blob_ids, algorithm)
         evidence = {"source": "git-archive"}
     else:
         with Path(artifact).open("rb") as source:
@@ -62,8 +77,11 @@ def survey(repo, revision, artifact=None, prefix=""):
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(chunk)
             source.seek(0)
-            directories, shipped = zip_members(source, prefix)
+            directories, shipped, changed = zip_members(source, prefix, blob_ids, algorithm)
         evidence = {"source": "supplied-zip", "sha256": digest.hexdigest(), "prefix": prefix}
+    if compare_bytes:
+        evidence["byteComparison"] = {"compared": len(shipped & tracked), "different": len(changed),
+                                      "differentExamples": sorted(changed)[:10]}
     omitted = tracked - shipped
     missed = omitted - directly_excluded
     extra = shipped - tracked
@@ -95,5 +113,6 @@ if __name__ == "__main__":
     parser.add_argument("revision")
     parser.add_argument("--zip", dest="artifact", type=Path, help="inspect this ZIP instead of building one")
     parser.add_argument("--prefix", default="", help="directory prefix inside the supplied ZIP")
+    parser.add_argument("--compare-bytes", action="store_true", help="compare shipped member contents to Git blob IDs")
     args = parser.parse_args()
-    print(json.dumps(survey(args.repo.resolve(), args.revision, args.artifact, args.prefix), indent=2))
+    print(json.dumps(survey(args.repo.resolve(), args.revision, args.artifact, args.prefix, args.compare_bytes), indent=2))

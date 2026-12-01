@@ -2144,6 +2144,12 @@ Could the parent skip building the archive and query `git check-attr export-igno
 
 For a release checklist, enumerate the archive entries once and compare the required paths locally. Run `python bench/survey-git-archive.py CHECKOUT COMMIT` on a clean clone to reproduce the counts. The survey compares tracked blobs with a default Git ZIP for the same revision, using UTF-8 repository paths. A release built by a different packaging command needs its own artifact check. These two public PHP projects establish the shortcut’s failure on real trees. The comparison used zero model calls. [Survey](bench/survey-git-archive.py) · [Pinned revisions and per-directory counts](bench/receipts/public-git-archives.json)
 
+#### Do shipped files contain the committed bytes?
+
+Two ZIPs built from setuptools-scm v8.1.0 each contained all 86 tracked files. We built them with `git -c core.autocrlf=false archive --format=zip -o lf.zip REV` and again with `core.autocrlf=true` into a different ZIP. With conversion disabled, only the two .git_archival.txt members differed from the source blobs. Their committed revision placeholders expand during archive generation. With conversion enabled, 83 shipped members differed from their committed blobs. All 83 differences between the two ZIPs disappeared when CRLF was normalized to LF. Paths alone could distinguish neither case. [Pinned source tree](https://github.com/pypa/setuptools-scm/tree/234b74fd9cf847baaac52a195d1ff4f59ed94c8c)
+
+Run `python bench/survey-git-archive.py CHECKOUT REV --zip lf.zip --compare-bytes` for each artifact. This optional mode streams each shipped tracked member through the repository's blob hash algorithm, reports the total different, and returns up to ten differing paths. It compares contents only. It does not compare mode bits, ZIP metadata or untracked release members. The comparison ran locally without inference.
+
 #### Does the source ZIP include the submodule contents?
 
 The default Git ZIP of Git v2.48.0 contained all 4,574 tracked blobs from the parent repository. It also contained a directory entry for `sha1collisiondetection/` with **zero files beneath it**. The parent tree records that dependency as a gitlink (mode 160000) pinned to `855827c583bc30645ba427885caa40c5b81764d2`. A release checklist that compares only parent blob counts would report complete coverage while missing this distinction. [Pinned Git tree](https://github.com/git/git/tree/fbe8d3079d4a96aeb4e4529cc93cc0043b759a05)
