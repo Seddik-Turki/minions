@@ -1,0 +1,126 @@
+{
+  "survey": {
+    "python": "3.12.14",
+    "platform": "Windows",
+    "counts": {
+      "files": 690,
+      "candidateDocstrings": 323,
+      "examples": 1569,
+      "withExpectedOutput": 983,
+      "withDirectives": 16
+    },
+    "examplesExplicitlyEnabling": {
+      "ELLIPSIS": 7,
+      "IGNORE_EXCEPTION_DETAIL": 2,
+      "NORMALIZE_WHITESPACE": 2,
+      "SKIP": 5
+    }
+  },
+  "task": "Predict Python 3.12 doctest.OutputChecker.check_output(want, got, flags) for each row [id,want,got,enabled flag names]. Return only JSON pairs [id,boolean]. Use the default checker and no additional flags.",
+  "cases": [
+    [
+      "A",
+      "job ... done\n",
+      "job 17 done\n",
+      []
+    ],
+    [
+      "B",
+      "job ... done\n",
+      "job 17 done\n",
+      [
+        "ELLIPSIS"
+      ]
+    ],
+    [
+      "C",
+      "x  y\n",
+      "x\ny\n",
+      [
+        "NORMALIZE_WHITESPACE"
+      ]
+    ],
+    [
+      "D",
+      "1\n",
+      "True\n",
+      []
+    ],
+    [
+      "E",
+      "True\n",
+      "1\n",
+      []
+    ],
+    [
+      "F",
+      "1\n",
+      "True\n",
+      [
+        "DONT_ACCEPT_TRUE_FOR_1"
+      ]
+    ],
+    [
+      "G",
+      "start\n<BLANKLINE>\nend\n",
+      "start\n\nend\n",
+      []
+    ],
+    [
+      "H",
+      "start\n<BLANKLINE>\nend\n",
+      "start\n\nend\n",
+      [
+        "DONT_ACCEPT_BLANKLINE"
+      ]
+    ]
+  ],
+  "answer": "[[\"A\",false],[\"B\",true],[\"C\",true],[\"D\",true],[\"E\",true],[\"F\",false],[\"G\",true],[\"H\",false]]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "inputTokens": 955,
+      "outputTokens": 1170,
+      "requests": 2,
+      "usageComplete": true
+    }
+  ],
+  "expected": [
+    [
+      "A",
+      false
+    ],
+    [
+      "B",
+      true
+    ],
+    [
+      "C",
+      true
+    ],
+    [
+      "D",
+      true
+    ],
+    [
+      "E",
+      false
+    ],
+    [
+      "F",
+      false
+    ],
+    [
+      "G",
+      true
+    ],
+    [
+      "H",
+      false
+    ]
+  ]
+}
