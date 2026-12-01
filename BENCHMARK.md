@@ -2568,6 +2568,12 @@ Three selected sites illustrate the decision. In multiprocessing.managers.MakePr
 
 Gemini 3.5 Flash Lite used read_file on selected, numbered excerpts. It identified the cache and counter but called the independent Element attributes a leak and treated intentional counter sharing as accidental. We rejected its review. The two requests reported 861 input and 587 output tokens. These examples do not establish a defect rate among the 163 defaults or measure parent-token savings.
 
+### An identical implementation under two collector contracts
+
+Run `python bench/survey-mutable-defaults.py --controls` on Python 3.12. Each collector returned `["red"]` and then `["red", "blue"]` across two submissions. A new collector returned only its own first label. Collector A promises a cumulative history per collector. Collector B promises a separate record per submission. A meets its contract. B's second result should contain only blue.
+
+Gemini 3.5 Flash Lite read the two observed rows without the implementation or expected labels. It supplied the correct expected second result for both collectors but marked A for a fix and B to keep. Both verdicts contradicted its own expected values. The parent rejected the answer. The worker reported 707 input and 106 output tokens across two requests. This synthetic control shows a simple verification opportunity: compare the worker's stated expected values with the actual outputs locally before acting on a change recommendation. It does not measure how often such contradictions occur.
+
 ## Email attachment handoff
 
 Run `python bench/mime-attachment-triage.py` to generate four synthetic messages, serialize and parse them, and print the verified plain-text bodies and top-level attachment filenames. Each message contains an HTML alternative with an inline logo. The local parser recovered both CSV filenames in the first two messages and an empty attachment list in the last two. The worker received only the four JSON rows. This fixture uses Python's immediate-part attachment iteration on a mixed or alternative root. Nested forwarded messages would require their own inventory. [Python email message API](https://docs.python.org/3/library/email.message.html#email.message.EmailMessage.iter_attachments)

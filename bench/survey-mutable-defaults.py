@@ -2,6 +2,7 @@
 import ast
 import difflib
 import hashlib
+import json
 from multiprocessing.managers import MakeProxyType
 from pathlib import Path, PurePosixPath
 import sys
@@ -40,8 +41,32 @@ def check_runtime():
     print(sys.version.split()[0], "proxy identity, element isolation and fresh per-diff counters verified")
 
 
+def review_controls():
+    # Both APIs use the same implementation, but each has its own function object.
+    def make_api():
+        def collect(label, entries=[]):
+            entries.append(label)
+            return list(entries)
+        return collect
+
+    cases = [
+        ("A", "Return all labels submitted to this collector since it was created."),
+        ("B", "Each submission starts a new record containing only its own label."),
+    ]
+    for identifier, contract in cases:
+        api = make_api()
+        first, second = api("red"), api("blue")
+        fresh = make_api()("green")
+        assert (first, second, fresh) == (["red"], ["red", "blue"], ["green"])
+        print(json.dumps({"id": identifier, "contract": contract, "first": first,
+                          "second": second, "first_on_separate_collector": fresh}))
+
+
 if __name__ == "__main__":
     if sys.version_info[:2] != (3, 12):
         raise SystemExit("Run with Python 3.12")
+    if sys.argv[1:] == ["--controls"]:
+        review_controls()
+        raise SystemExit
     survey(Path(sys.argv[1]))
     check_runtime()
