@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 from pathlib import Path
+import re
 import tarfile
 
 
@@ -9,6 +10,7 @@ def inventory(path, expected):
     if sha256(path.read_bytes()).hexdigest() != expected:
         raise ValueError(f"Unexpected archive digest: {path}")
     rows = {}
+    projected_html = {}
     with tarfile.open(path) as archive:
         for member in archive:
             if member.isfile():
@@ -16,16 +18,30 @@ def inventory(path, expected):
                     raise ValueError(f"Duplicate regular-file member: {member.name}")
                 content = archive.extractfile(member).read()
                 rows[member.name] = (member.size, member.mode, sha256(content).digest())
-    return rows
+                if member.name.startswith("package/docs/output/") and member.name.endswith(".html"):
+                    heading = rb'(<h1 id="[^"\r\n]*)----1100">'
+                    updated, heading_count = re.subn(heading, rb'\g<1>----1110">', content)
+                    old_label = b'<span class="version">@11.0.0</span>'
+                    if heading_count == 1 and updated.count(old_label) == 1:
+                        projected_html[member.name] = sha256(updated.replace(
+                            old_label, b'<span class="version">@11.1.0</span>')).digest()
+    return rows, projected_html
 
 
-def compare(before, after):
+def compare(old_inventory, new_inventory):
+    before, projected_html = old_inventory
+    after, _ = new_inventory
     shared = before.keys() & after.keys()
     changed = sorted(name for name in shared if before[name][2] != after[name][2])
     hidden = [name for name in changed if before[name][:2] == after[name][:2]]
     print(f"regular files: {len(before)} before, {len(after)} after; {len(shared)} shared paths")
     print(f"added: {len(after.keys()-before.keys())}; removed: {len(before.keys()-after.keys())}")
     print(f"shared paths with changed bytes: {len(changed)}; same size and mode among those: {len(hidden)}")
+    html = [name for name in changed if name.startswith("package/docs/output/") and name.endswith(".html")]
+    label_only = [name for name in html if projected_html.get(name) == after[name][2]]
+    print(f"changed generated HTML: {len(html)}; reproduced by heading ID and label edits: {len(label_only)}")
+    for name in sorted(set(html) - set(label_only)):
+        print(f"HTML requiring further comparison: {name}")
     for name in hidden:
         print(f"{before[name][0]} bytes, mode {before[name][1]:o}: {name}")
 
