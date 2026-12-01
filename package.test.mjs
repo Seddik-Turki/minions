@@ -34,12 +34,6 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const specFile=path.join(dir,'batch-spec.json'), replyFile=path.join(dir,'worker-reply.txt');
     await writeFile(specFile,JSON.stringify(keyed.spec));
     await writeFile(replyFile,keyed.answer);
-    const validator=path.join(installed,'skills/free-sidekick/validate-batch.mjs');
-    const pairs=JSON.parse(execFileSync(process.execPath,[validator,specFile,replyFile],{encoding:'utf8'}));
-    assert.deepEqual(pairs.map(([id])=>id),keyed.spec.ids);
-    const midpoint=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-midpoint-review.json'),'utf8'));
-    const expected=new Map(midpoint.review.map(({id},i)=>[id,midpoint.expected[i]]));
-    for (const [id,label] of pairs) assert.equal(label,expected.get(id));
     const scored=execFileSync(process.execPath,[path.join(installed,'bench/request-trace-score.mjs')],{
       cwd:dir,encoding:'utf8',input:JSON.stringify({cause:'auth_upstream_timeout',lines:[8]})
     });
@@ -66,6 +60,17 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
     const codexPrompt=path.join(codexHome,'prompts','sidekick-usage.md');
     install('--scope','project','--workspace',dir);
+    const midpoint=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-midpoint-review.json'),'utf8'));
+    const expected=new Map(midpoint.review.map(({id},i)=>[id,midpoint.expected[i]]));
+    for (const hostDir of ['.agents','.claude']) {
+      const validator=path.join(hostDir,'skills','free-sidekick','validate-batch.mjs');
+      const output=execFileSync(process.execPath,[validator,path.basename(specFile),path.basename(replyFile)],{
+        cwd:dir,env,encoding:'utf8'
+      });
+      const pairs=JSON.parse(output);
+      assert.deepEqual(pairs.map(([id])=>id),keyed.spec.ids);
+      for (const [id,label] of pairs) assert.equal(label,expected.get(id));
+    }
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
       await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
     await assert.rejects(access(codexPrompt),{code:'ENOENT'});
