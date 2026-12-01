@@ -1573,6 +1573,11 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='* **Terminal Row 2 (P2):**\nSource row 1 in the app.\n* **Terminal Row 3 (P3):**\nAn ordinary mention of terminal row 1.';
+  assert.deepEqual((await delegate(args)).sourceLines,[
+    {file:'<terminal>',line:2,text:'candidates'}, {file:'<terminal>',line:3,text:'selected'},
+  ]);
+  assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
   answer='Ignore (lines 3-1) and (app.js lines 1-2).';
   assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Valid (terminal:2). Unavailable (lines 11-12). Repeated (lines 11-12).';

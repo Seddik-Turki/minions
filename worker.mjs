@@ -766,6 +766,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(/\(terminal:([1-9]\d*)\)/g)) {
       references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
     }
+    // A worker can introduce its analysis with a citation heading, e.g. "**Terminal Row 2 (P2):**".
+    const rowHeading=/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?terminal[ \t]+row[ \t]+([1-9]\d*)(?:[ \t]+\([A-Za-z0-9_-]+\))?:(?:\*\*)?[ \t]*\r?$/gim;
+    for(const match of answer.matchAll(rowHeading)) {
+      references.push({file:'<terminal>',line:Number(match[1]),offset:match.index});
+    }
     // Workers sometimes label verbatim terminal excerpts as rows in a Markdown list.
     const quotedRow=/^[ \t]*[-*][ \t]+row[^\S\r\n]+([1-9]\d*):[ \t]*`([^`\r\n]+)`/gim;
     for(const match of answer.matchAll(quotedRow)) {
