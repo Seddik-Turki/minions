@@ -1,0 +1,10 @@
+{
+  "input": "month observed_departures delay_at_or_below_60_minutes\n1 26483 24662\n2 23690 22036\n3 27973 25633\n4 27662 25127\n5 28233 25924\n6 27234 23740\n7 28485 24665\n8 28841 26546\n9 27122 25792\n10 28653 27309\n11 27035 25949\n12 27110 24557\n8255 records across the year have missing departure delay, excluded from both counts.",
+  "task": "Using nearest-rank p95, which months met a p95 departure-delay target of at most 60 minutes? Identify whether missing delays are included and whether these counts alone establish the exact p95 delay in minutes. Cite evidence rows. Keep it under 100 words.",
+  "answer": "Months 9, 10 and 11 satisfy a nearest‑rank p95 departure‑delay ≤ 60 min (their “delay_at_or_below_60_minutes” counts meet or exceed the 95 % rank: 25 792 ≥ ceil(0.95·27 122), 27 309 ≥ ceil(0.95·28 653), 25 949 ≥ ceil(0.95·27 035)【read_file line 9‑13】).  \n\nMissing delays are excluded from both the total and the “≤ 60 min” counts (see line 14)【read_file line 14】.  \n\nBecause only the counts are provided, they confirm the target is met but do not reveal the exact p95 delay in minutes.",
+  "model": "openai/gpt-oss-120b",
+  "route": "groq",
+  "requests": 2,
+  "inputTokens": 924,
+  "outputTokens": 1070
+}
