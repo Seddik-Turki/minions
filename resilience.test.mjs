@@ -427,6 +427,25 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.deepEqual(failed.attempts[0].tools,['read']);
   assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
 });
+test('OpenCode restores JSON citations without changing numeric literals', async t => {
+  const {runCliWorker} = await import('./cli-worker.mjs');
+  const bin = path.join(root, 'json-citation-opencode.mjs');
+  const previous = process.env.SIDEKICK_OPENCODE_BIN;
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  t.after(() => {
+    if (previous === undefined) delete process.env.SIDEKICK_OPENCODE_BIN;
+    else process.env.SIDEKICK_OPENCODE_BIN = previous;
+  });
+  const name = 'folder\\source "A".txt';
+  const body = '{"citation":"inputs/1.txt:3","count":9007199254740993}';
+  for (const wrap of [s => s, s => ['```json', s, '```'].join('\n')]) {
+    const events = [{type:'text',part:{text:wrap(body)}},{type:'step_finish',part:{reason:'stop'}}];
+    await writeFile(bin, openCodeHelp + 'for (const e of ' + JSON.stringify(events) + ') console.log(JSON.stringify(e));');
+    const result = await runCliWorker({model:'fixture',task:'Return JSON',items:[[name,'fixture']]});
+    assert.equal(result.answer,wrap(body.replace('"inputs/1.txt:3"',JSON.stringify(name + ':3'))));
+  }
+});
+
 test('OpenCode classifies provider error events by status and diagnostic fields', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');
   const bin = path.join(root, 'error-opencode.mjs');

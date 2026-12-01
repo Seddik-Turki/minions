@@ -126,6 +126,21 @@ export async function openCodePreflight(bin, {timeoutMs = 15000} = {}) {
   return result;
 }
 
+function restoreCitations(answer, inputs) {
+  const restore = text => text.replace(/\binputs[\\/](\d+)\.txt(?=:\d+\b)/g,
+    (match, number) => inputs.get('inputs/' + number + '.txt') ?? match);
+  const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(answer);
+  const body = fence ? fence[1] : answer;
+  try { JSON.parse(body); }
+  catch { return restore(answer); }
+  // Rewrite only string tokens. Re-serializing the document can round numeric labels.
+  return answer.replace(/"(?:\\[\s\S]|[^"\\])*"/g, token => {
+    const original = JSON.parse(token);
+    const updated = restore(original);
+    return updated === original ? token : JSON.stringify(updated);
+  });
+}
+
 function openCodeFailure(event) {
   const status = Number(event.data?.statusCode ?? event.statusCode ?? event.status);
   const message = String(event.data?.message ?? event.message ?? event.type ?? event.name ?? 'Unknown error');
@@ -253,8 +268,7 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, onT
         resolve();
       });
     });
-    const answer = receipt.texts.join('\n').trim().replace(/\binputs[\\/](\d+)\.txt(?=:\d+\b)/g,
-      (match, number) => inputs.get('inputs/' + number + '.txt') ?? match);
+    const answer = restoreCitations(receipt.texts.join('\n').trim(), inputs);
     if (!answer) throw Error('Worker returned no answer');
     return {answer, tools: receipt.tools, inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens, unexpectedTools: Boolean(receipt.unexpectedTools)};
   } finally {
