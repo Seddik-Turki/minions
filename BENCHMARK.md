@@ -824,6 +824,17 @@ In the one pair where both answers passed, NVIDIA served Laguna XS 2.1. Delegati
 
 These eight sessions show how much the parent’s reading pattern and worker availability can change the result on the same file. The one equal-quality win is insufficient to predict average savings. Run the previous host command with `--file-only`, adding `--route auto` for the second block. [All eight answers, tool calls, timings and usage](bench/receipts/ci-stages-file-host.json)
 
+#### One local search with enough context to answer
+
+Four fresh Claude sessions received the same file and question as above, plus its known record format: one heading followed by four attempt lines. Both arms were asked to use Grep on `^Release job:` with four lines of after-context. Each direct session made one Grep call. Each delegated session made one delegation and one Grep call. NVIDIA Laguna XS 2.1 served both worker requests on the first route attempt.
+
+| Repeat | Direct host tokens · strict score · seconds | Delegated host tokens · strict score · seconds | Worker input / output tokens |
+|---|---|---|---|
+| 1 | 15,055 · pass · 2.69 | 16,183 · fail · 19.93 | 10,985 / 282 |
+| 2 | 15,153 · pass · 3.54 | 16,017 · pass · 12.69 | 11,143 / 395 |
+
+The first delegated parent returned the right labels inside a code fence and added prose. In the equally correct pair delegation used 864 additional host tokens (5.7%) and took 9.14 seconds longer. This makes the earlier 46% win sensitive to the local baseline. If a known record format lets one search return all the evidence, use that search. Neither block establishes the best workflow for logs with unknown record boundaries. Run `python bench/compare-ci-stages-host.py OUTPUT.json --targeted --route laguna` to repeat this block. [Answers, calls and token counts](bench/receipts/ci-stages-targeted-host.json)
+
 ### Batching the same two trace lookups
 
 Run `node bench/check-named-parallel.mjs --compare-batch --route=groq` with a configured free Groq route. Both arms receive the same two labeled records and the same instruction. The client checks the complete JSON mapping against the source. It runs parallel workers first and waits 61 seconds before the batch to reduce competition for the per-minute quota. Each duration includes delegation and collection and excludes the inter-arm wait.

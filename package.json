@@ -191,6 +191,7 @@
     "bench/survey-phpt-expectations.py",
     "bench/receipts/php-src-expected-diagnostics.json",
     "bench/compare-ci-stages-host.py",
+    "bench/receipts/ci-stages-targeted-host.json",
     "bench/receipts/ci-stages-file-host.json",
     "bench/receipts/ci-stages-host.json",
     "bench/receipts/combined-ci-stages.json",
