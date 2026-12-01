@@ -982,7 +982,7 @@ function groqRateLimits(headers) {
   }
   if(Object.keys(windows).length) return {observedAt:new Date(now).toISOString(),...windows};
 }
-async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits) {
+async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits,jsonEvidence) {
   const {items,pictures}=input;
   const visionOnly=pictures.length>0 && !items.size;
   const selfContained=!pictures.length && !items.size;
@@ -1186,6 +1186,13 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           return `Proposed replacement for ${file}:${line}`;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
+        // Structured/container summaries start with '{'. Only quote actual scalar reads.
+        if(call.function.name==='read_json_value' && jsonEvidence.length<6 && !result.startsWith('{')) {
+          const entry={file:args.file,pointer:args.pointer,scalarJson:result};
+          if(JSON.stringify(entry).length<=512 && !jsonEvidence.some(e=>e.file===entry.file && e.pointer===entry.pointer)) {
+            jsonEvidence.push(entry);
+          }
+        }
         receipt.tools.push(call.function.name);
         if(items.has(args.file)) {
           receipt.targetedFiles??=[];
@@ -1490,6 +1497,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       continue;
     }
     signal?.throwIfAborted();
+    const jsonEvidence=[]; // Per attempt, kept outside the persisted routing observation.
     const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,inputTokensReported:false,outputTokensReported:false,usageComplete:true,tools:[]};
     const start=Date.now();
     let answer;
@@ -1512,7 +1520,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
       answer=currentRoute.transport==='cli'
         ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
-        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits);
+        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits,jsonEvidence);
     }
     catch(e){
       if(receipt.httpAttempts > receipt.requests) receipt.usageComplete=false;
@@ -1564,7 +1572,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
+        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),...(jsonEvidence.length?{jsonEvidence}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

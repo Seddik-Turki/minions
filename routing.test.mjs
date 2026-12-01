@@ -646,8 +646,31 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
       ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}']);
     return Response.json({model,choices:[{message}]});
   });
-  const result=await delegate({task:'Check known JSON fields',files:[file],onlyRoute:'groq'});
+  const result=await createJobs(delegate).delegate({task:'Check known JSON fields',files:[file],onlyRoute:'groq',compact:true});
   assert.equal(result.status,'completed',result.reason);
+  assert.deepEqual(result.jsonEvidence,[
+    {file,pointer:'/jobs/317/status',scalarJson:'"deferred"'},
+    {file,pointer:'/a~1b/~0id',scalarJson:'9007199254740993'}
+  ]);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/jsonEvidence|a~1b|9007199254740993/);
+});
+test('JSON evidence skips repeated and oversized reads and caps distinct short scalars',async t=>{
+  const file='bounded.json';
+  await writeFile(path.join(root,file),JSON.stringify(['x'.repeat(600),null,false,0,'',1,2,3]));
+  const pointers=['/0','/1','/1','/2','/3','/4','/5','/6'];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const completed=messages.filter(m=>m.role==='tool').length;
+    const next=completed===0 ? pointers : completed===8 ? ['/7'] : [];
+    const message=next.length ? {role:'assistant',tool_calls:next.map((pointer,i)=>({
+      id:'read'+(completed+i),type:'function',function:{name:'read_json_value',arguments:JSON.stringify({file,pointer})}
+    }))} : {role:'assistant',content:'Done'};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Check JSON values',files:[file],onlyRoute:'groq'});
+  assert.deepEqual(result.jsonEvidence,['null','false','0','""','1','2'].map((scalarJson,i)=>({
+    file,pointer:'/'+(i+1),scalarJson
+  })));
 });
 test('JSON validation reports an unsampled syntax error and physical JSONL record lines',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
