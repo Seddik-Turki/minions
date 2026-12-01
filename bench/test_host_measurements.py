@@ -1,14 +1,19 @@
 """Offline regression checks for the shared Claude benchmark receipt recorder."""
 import json
+import os
 import runpy
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 host = runpy.run_path(str(Path(__file__).with_name("compare-migration-host.py")))
 worker_measurements = host["worker_measurements"]
+# runpy returns a copy of the module namespace; patch the dict the functions actually read.
+host = host["run_host"].__globals__
 
 
 class WorkerMeasurementsTest(unittest.TestCase):
@@ -67,7 +72,7 @@ class WorkerMeasurementsTest(unittest.TestCase):
         for result in ([], [{"type": "result", "is_error": False, "result": "answer", "usage": None,
                              "permission_denials": None}]):
             stream = "\n".join(parts + list(map(json.dumps, result)))
-            with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):
+            with patch.dict(host, {"run_bounded": lambda *args: (stream, 0, False)}):
                 run = host["run_host"](Path("."), "direct", "offline fixture")
             self.assertEqual(run["completed"], bool(result))
             self.assertEqual(run["calls"], ["Read"])
@@ -85,9 +90,8 @@ class WorkerMeasurementsTest(unittest.TestCase):
                   {"type": "user", "message": {"content": [{"type": "tool_result",
                                                             "content": [{"type": "text", "text": json.dumps(receipt)}]}]}}]
         partial = "\n".join(map(json.dumps, events)) + '\n{"type": "assistant", "message": {"content": [{"type": "te'
-        for stdout in (partial, partial.encode("utf8"), None):
-            timeout = subprocess.TimeoutExpired(["claude"], host["HOST_TIMEOUT_SECONDS"], output=stdout)
-            with patch("subprocess.run", side_effect=timeout):
+        for stdout in (partial, ""):
+            with patch.dict(host, {"run_bounded": lambda *args: (stdout, None, True)}):
                 run = host["run_host"](Path("."), "delegated", "offline fixture")
             self.assertFalse(run["completed"])
             self.assertTrue(run["hostTimeout"])
@@ -96,7 +100,7 @@ class WorkerMeasurementsTest(unittest.TestCase):
             self.assertIsNone(run["durationMs"])
             self.assertIsNone(run["permissionDenials"])
             self.assertTrue(all(value is None for value in run["usage"].values()))
-            if stdout is None:
+            if not stdout:
                 self.assertEqual((run["calls"], run["workers"], run["skippedStreamLines"]), ([], [], 0))
                 continue
             self.assertEqual(run["calls"], [host["TOOL"]])
@@ -106,15 +110,15 @@ class WorkerMeasurementsTest(unittest.TestCase):
             self.assertEqual(run["workers"], [expected])
 
     def test_timeout_is_written_before_benchmark_stops(self):
-        direct = subprocess.CompletedProcess([], 0, json.dumps({"type": "result", "is_error": False}), "")
+        direct = (json.dumps({"type": "result", "is_error": False}), 0, False)
         receipt = {"delegationId": "fixture", "status": "completed", "servedAttemptUsage": {"inputTokens": 41}}
         event = {"message": {"content": [{"type": "tool_result", "content": json.dumps(receipt)}]}}
-        timeout = subprocess.TimeoutExpired(["claude"], 240, output=json.dumps(event) + '\n{"type":')
+        timeout = (json.dumps(event) + '\n{"type":', None, True)
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "report.json"
             with patch("sys.argv", ["benchmark", str(report)]), patch("builtins.print"), \
                     patch.dict(host["main"].__globals__, {"checkout_provenance": lambda root: {}}), \
-                    patch("subprocess.run", side_effect=[direct, timeout]):
+                    patch.dict(host, {"run_bounded": lambda *args, runs=iter([direct, timeout]): next(runs)}):
                 with self.assertRaisesRegex(SystemExit, "Host stopped: host_timeout"):
                     host["main"]()
             runs = json.loads(report.read_bytes())["runs"]
@@ -124,7 +128,7 @@ class WorkerMeasurementsTest(unittest.TestCase):
 
     def test_completed_run_reports_no_host_timeout(self):
         stream = json.dumps({"type": "result", "is_error": False, "result": "ok"})
-        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):
+        with patch.dict(host, {"run_bounded": lambda *args: (stream, 0, False)}):
             run = host["run_host"](Path("."), "direct", "offline fixture")
         self.assertTrue(run["completed"])
         self.assertFalse(run["hostTimeout"])
@@ -147,7 +151,7 @@ class WorkerMeasurementsTest(unittest.TestCase):
         events = [{"type": "user", "message": {"content": [{"type": "tool_result", "content": parts}]}},
                   {"type": "result", "is_error": False, "result": "parent recovered"}]
         stream = "\n".join(map(json.dumps, events))
-        with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, stream, "")):
+        with patch.dict(host, {"run_bounded": lambda *args: (stream, 0, False)}):
             run = host["run_host"](Path("."), "delegated", "offline fixture")
         self.assertTrue(run["completed"])
         success, failed = run["workers"]
@@ -155,6 +159,89 @@ class WorkerMeasurementsTest(unittest.TestCase):
         self.assertEqual(failed["attemptCount"], 2)
         self.assertEqual(failed["attemptUsage"], [{}, {"requests": 2}])
         self.assertNotIn("private detail", json.dumps(run))
+
+
+# A synthetic host: prints a tool call and one complete worker receipt, starts a child that inherits
+# stdout and stderr, records both PIDs, prints a truncated line and then stalls. No provider is contacted.
+SYNTHETIC_HOST = r"""
+import json, os, subprocess, sys, time
+receipt = {"delegationId": "synthetic", "status": "completed", "servedAttemptUsage": {"inputTokens": 9}}
+event = {"message": {"content": [{"type": "tool_result", "content": json.dumps(receipt)}]}}
+print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": sys.argv[2]}]}}))
+print(json.dumps(event), flush=True)
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+with open(sys.argv[1], "w") as pids:
+    pids.write(f"{child.pid} {os.getpid()}")
+sys.stdout.write('{"type": "assistant", "message": {"content": [{"type": "te')
+sys.stdout.flush()
+time.sleep(float(sys.argv[3]))
+"""
+
+
+def alive(pid):
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x00100000 | 0x1000, False, pid)  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        return kernel.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: still running
+    finally:
+        kernel.CloseHandle(handle)
+
+
+class BoundedHostTest(unittest.TestCase):
+    def run_synthetic(self, host_sleep, deadline):
+        real = host["run_bounded"]
+        with tempfile.TemporaryDirectory() as tmp:
+            pids = Path(tmp) / "pids"
+            script = Path(tmp) / "host.py"
+            script.write_text(SYNTHETIC_HOST, encoding="utf8")
+            synthetic = [sys.executable, str(script), str(pids), host["TOOL"], str(host_sleep)]
+            bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            child = None
+            try:
+                started = time.monotonic()
+                with patch.dict(host, {"HOST_TIMEOUT_SECONDS": deadline,
+                                       "run_bounded": lambda args, cwd, timeout: real(synthetic, cwd, timeout)}):
+                    run = host["run_host"](Path(tmp), "delegated", "offline fixture")
+                elapsed = time.monotonic() - started
+                child, parent = map(int, pids.read_text().split())
+                states = {"parent": alive(parent), "child": alive(child), "bystander": alive(bystander.pid)}
+            finally:
+                bystander.kill()
+                bystander.wait()
+                if child and alive(child):
+                    subprocess.run(["taskkill", "/F", "/PID", str(child)] if os.name == "nt" else ["kill", str(child)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return run, elapsed, states
+
+    def test_timeout_returns_despite_descendant_holding_output(self):
+        run, elapsed, states = self.run_synthetic(host_sleep=60, deadline=2)
+        print(f"\nsynthetic host timeout: deadline 2 s, returned after {elapsed:.2f} s", file=sys.stderr)
+        self.assertLess(elapsed, 5)
+        self.assertTrue(run["hostTimeout"])
+        self.assertEqual(run["stop"], "host_timeout")
+        self.assertEqual(run["calls"], [host["TOOL"]])
+        self.assertEqual([(w["status"], w["servedAttemptUsage"]) for w in run["workers"]],
+                         [("completed", {"inputTokens": 9})])
+        self.assertEqual(run["skippedStreamLines"], 1)
+        self.assertEqual(states, {"parent": False, "child": False, "bystander": True})
+
+    def test_exited_host_is_not_held_open_by_descendant(self):
+        run, elapsed, states = self.run_synthetic(host_sleep=0, deadline=30)
+        print(f"\nsynthetic host exit with live descendant: returned after {elapsed:.2f} s", file=sys.stderr)
+        self.assertLess(elapsed, 10)
+        self.assertFalse(run["hostTimeout"])
+        self.assertEqual(len(run["workers"]), 1)
+        self.assertFalse(states["parent"])
+        self.assertTrue(states["bystander"])
 
 
 if __name__ == "__main__":

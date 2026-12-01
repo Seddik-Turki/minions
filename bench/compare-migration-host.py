@@ -2,9 +2,11 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -86,24 +88,54 @@ def checkout_provenance(root):
     return {"headCommit": commit, "sourceSha256": hashes}
 
 
+def kill_tree(proc):
+    """Terminate the process tree rooted at a process this script launched, never unrelated processes."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait(timeout=2)
+
+
+def run_bounded(args, cwd, timeout):
+    """Return (stdout, returncode, timed_out) within about timeout seconds.
+
+    Output goes to files rather than pipes, so a descendant that inherits the handle (such as the MCP
+    server) cannot hold the call open after the host exits or is killed. On timeout the launched tree is
+    terminated. Bytes are decoded leniently so a stream cut mid-character still yields its complete lines.
+    """
+    group = {} if os.name == "nt" else {"start_new_session": True}
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(args, cwd=cwd, stdout=out, stderr=subprocess.DEVNULL, **group)
+        timed_out = False
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            kill_tree(proc)
+        except BaseException:
+            kill_tree(proc)  # An interrupted benchmark must not leave its host running.
+            raise
+        out.seek(0)
+        return out.read().decode("utf8", "replace"), None if timed_out else proc.returncode, timed_out
+
+
 def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     provenance = checkout_provenance(ROOT)
     args = ["claude", "-p", prompt, "--model", MODEL, "--strict-mcp-config", "--mcp-config",
             "mcp.json", "--tools", builtins, "--allowedTools", *allowed,
             "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
-    timed_out, returncode = False, None
-    try:
-        proc = subprocess.run(args, cwd=workspace, text=True, encoding="utf8", capture_output=True,
-                              timeout=HOST_TIMEOUT_SECONDS)
-        stdout, returncode = proc.stdout, proc.returncode
-    except subprocess.TimeoutExpired as exc:
-        # Keep the partial stream: a worker receipt may already have arrived before the host stalled.
-        timed_out, stdout = True, exc.stdout
-    if isinstance(stdout, bytes):
-        stdout = stdout.decode("utf8", "replace")
+    # Partial output survives a timeout: a worker receipt may already have arrived before the host stalled.
+    stdout, returncode, timed_out = run_bounded(args, workspace, HOST_TIMEOUT_SECONDS)
     events = []
     skipped = 0
-    for line in (stdout if isinstance(stdout, str) else "").splitlines():
+    for line in stdout.splitlines():
         if not line.strip():
             continue
         try:
