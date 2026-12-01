@@ -118,7 +118,7 @@ For routine answers, pass `compact: true` to `delegate`, `wait` or `wait_many`. 
 
 For local code, use `list_workspace` with a directory and optional filename substring, for example `{"directory":"demo","query":"retry"}`. This lists one level locally. Select the relevant paths for the worker’s `files` argument. When the listing is truncated, narrow the query.
 
-When you know the repository but need a document path, call `discover_docs` with e.g. `{"repository":"https://github.com/nodejs/node","query":"doc api stream","limit":3}`. It searches filenames and directories using public GitHub metadata, without a provider key or model call. Pass the returned commit URLs in `publicDocs`. When GitHub truncates the repository listing, `truncated` is true and the match count covers only the returned paths.
+When you know the repository but need a document path, call `discover_docs` with e.g. `{"repository":"https://github.com/nodejs/node","query":"doc api stream","limit":3}`. It searches filenames and directories using public GitHub metadata, without a provider key or model call. Pass the returned commit URLs in `publicDocs`. When GitHub truncates the repository listing, `truncated` is true and the match count covers only the returned paths. Supply a known repository-relative `directory` such as `docs/src` to search that pinned subtree. Check `truncated` again on the scoped result.
 
 For questions about a specific passage, include a GitHub line anchor such as `#L121-L122` in the file URL in `publicDocs`. The harness downloads the document under the normal size limit, then exposes only the selected lines to the worker. Reads, searches and overview samples retain the original line numbers.
 

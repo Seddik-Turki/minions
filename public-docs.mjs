@@ -1,7 +1,10 @@
-export async function discoverDocs({repository,query='',limit=3},request=fetch) {
+export async function discoverDocs({repository,query='',directory='',limit=3},request=fetch) {
   const repo=typeof repository==='string' && /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/?$/.exec(repository)?.[1];
   if(!repo || repo.split('/').some(part=>part==='.' || part==='..')) throw Error('Expected a public GitHub repository URL');
   if(typeof query!=='string' || query.length>200 || !Number.isInteger(limit) || limit<1 || limit>10) throw Error('Invalid path query or result limit');
+  if(typeof directory!=='string' || directory.length>512) throw Error('Invalid directory');
+  const segments=directory ? directory.split('/') : [];
+  if(segments.length>10 || segments.some(part=>!part || part==='.' || part==='..')) throw Error('Expected a relative directory up to ten levels deep');
   const signal=AbortSignal.timeout(20000);
   async function get(path) {
     const response=await request('https://api.github.com/repos/'+repo+path,{signal,redirect:'error',credentials:'omit'});
@@ -9,12 +12,20 @@ export async function discoverDocs({repository,query='',limit=3},request=fetch) 
     return response.json();
   }
   const head=await get('/commits/HEAD');
-  const treeSha=head.commit?.tree?.sha;
+  let treeSha=head.commit?.tree?.sha;
   if(![head.sha,treeSha].every(sha=>typeof sha==='string' && /^[a-f\d]{40}$/i.test(sha))) throw Error('Invalid GitHub commit metadata');
+  for(const segment of segments) {
+    const level=await get('/git/trees/'+treeSha);
+    const child=level.tree.find(entry=>entry.type==='tree' && entry.path===segment);
+    if(!child) throw Error(level.truncated?'Directory missing from truncated GitHub tree':'Directory not found in pinned GitHub tree');
+    if(!/^[a-f\d]{40}$/i.test(child.sha)) throw Error('Invalid GitHub directory metadata');
+    treeSha=child.sha;
+  }
   const listing=await get('/git/trees/'+treeSha+'?recursive=1');
   const terms=[...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
   const candidates=[];
-  for(const {path,type,size,mode} of listing.tree) {
+  for(const {path:relativePath,type,size,mode} of listing.tree) {
+    const path=directory ? directory+'/'+relativePath : relativePath;
     if(type!=='blob' || !['100644','100755'].includes(mode) || size>512*1024 || !/\.(mdx?|rst|adoc|asciidoc|txt)$/i.test(path)) continue;
     const lower=path.toLowerCase();
     const name=lower.split('/').at(-1);

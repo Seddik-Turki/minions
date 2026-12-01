@@ -1849,3 +1849,20 @@ Two independent workers received the same [pinned MLPerf Inference rules](https:
 | Can it infer offline throughput from that P99 when the mean is missing? | Incomplete answer after seven successful tool calls. The parent verified line 336 requires 1,000 divided by mean latency in milliseconds. | 8 | 34,482 / 975 |
 
 These two trials exercise applying a rule and recognizing a missing prerequisite. One worker answered correctly. A local search for “inferred from a single stream” finds both formulas, so direct search is a practical first step for this document. Host-token savings and billing were unmeasured.
+
+### Finding documentation in large repository trees
+
+An eight-repository convenience sample tested whether the public AsciiDoc reader could reach files exposed by GitHub's recursive tree API. Counts below cover regular blobs ending in .adoc or .asciidoc, within the 512 KiB and 2,048-character URL limits. They count paths, which can include generated copies. The sample measures discoverability, not answer accuracy or token savings.
+
+| Public repository at sampled commit | Eligible paths returned | Larger than 512 KiB | Tree complete |
+| --- | ---: | ---: | --- |
+| [MLCommons inference policies](https://github.com/mlcommons/inference_policies/tree/d3eba2f21026d868ad65cdcad2bb81e4a17ce3d3) | 5 | 0 | Yes |
+| [Git](https://github.com/git/git/tree/566b6997dd4710b625c0882cf10a7443bf52d183) | 958 | 0 | Yes |
+| [SPDX specification](https://github.com/spdx/spdx-spec/tree/5e446b08177827660593db5fb5e215e596f9e973) | 0 | 0 | Yes |
+| [RISC-V ISA manual](https://github.com/riscv/riscv-isa-manual/tree/3348a1172a094909d5b7988afdb1f6c9ba613392) | 228 | 0 | Yes |
+| [Spring Framework](https://github.com/spring-projects/spring-framework/tree/3f9f16a9a94734d4782beb2ee18cce122bccc971) | 470 | 0 | Yes |
+| [Quarkus](https://github.com/quarkusio/quarkus/tree/3aa82b1cbef42df67dca3f5ee4d8c9d2d7fb33c5) | ≥399 | 0 observed | No |
+| [Apache Camel](https://github.com/apache/camel/tree/1aaff12f7925110d68d6576bdc6977b75773cc4a) | ≥1,273 | 0 observed | No |
+| [Vulkan documentation](https://github.com/KhronosGroup/Vulkan-Docs/tree/d4e43a045c9aaaaee930bf6d0ca404a3ee389ba8) | 958 | 3 | Yes |
+
+For a live check, we searched both truncated repositories for the path term `getting-started`, then repeated each lookup with `directory: "docs"` at the same commit. Apache Camel returned zero matches from the truncated root listing and six from the complete docs listing, including its [getting-started guide](https://github.com/apache/camel/blob/1aaff12f7925110d68d6576bdc6977b75773cc4a/docs/user-manual/modules/ROOT/pages/getting-started.adoc). Quarkus returned nine matches both ways, with a complete listing on the scoped lookup. Both checks used repository metadata only.
