@@ -41,13 +41,17 @@ try {
   }
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const { ids, labels } = parseLabels(read(specFile));
-  if (!strings(ids) || new Set(ids).size !== ids.length) throw Error('Expected unique source ID strings.');
+  if (!strings(ids)) throw Error('Expected nonempty source ID strings.');
+  const expected = new Set();
+  for (const id of ids) {
+    if (expected.has(id)) throw Error('Duplicate source ID in spec: ' + JSON.stringify(id));
+    expected.add(id);
+  }
   if (!Array.isArray(labels) || !labels.length || !labels.every(label =>
     typeof label === 'string' || typeof label === 'boolean' || Number.isFinite(label))) {
     throw Error('Expected allowed string, number or boolean labels.');
   }
   const allowed = new Set(labels);
-  const expected = new Set(ids);
   function validatedLabels(files) {
     const result = new Map();
     for (const replyFile of files) {

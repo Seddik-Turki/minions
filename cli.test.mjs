@@ -2700,6 +2700,11 @@ test('classification batch validator preserves IDs and rejects unmappable answer
     assert.equal(rejected.status, 1, answer);
     assert.equal(rejected.stdout, '');
   }
+  await writeFile(path.join(cwd, 'duplicate-spec.json'), JSON.stringify({ids: ['a', 'b', 'a'], labels: [0]}));
+  const invalidSpec = spawnSync(process.execPath, [script, 'duplicate-spec.json', 'reply.txt'], {cwd, encoding: 'utf8'});
+  assert.equal(invalidSpec.status, 1);
+  assert.equal(invalidSpec.stdout, '');
+  assert.match(invalidSpec.stderr, /Duplicate source ID in spec: "a"/);
   const partial = await run('[["Q-02",1]]');
   assert.match(partial.stderr, /Missing source IDs: \["Q-07"\]/);
   const merge = async supplement => {

@@ -55,7 +55,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 
 ## Validating a classification batch
 
-Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Numeric labels must preserve their decimal value through JSON output. Use strings for higher-precision labels. Save the worker's answer text in a separate file.
+For a file batch, use repository-relative paths as IDs. Include the repository or revision when the same path appears in multiple inputs. A basename such as `composer.json` can identify dozens of different files. Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Numeric labels must preserve their decimal value through JSON output. Use strings for higher-precision labels. Save the worker's answer text in a separate file.
 
 When several rules apply to one fixture, assign a unique ID to each fixture/rule pair before delegation (for example, F1/5effbb and F1/aizyf1). Keep a local mapping to the original fixture and rule. Require JSON without inline comments. Even a complete mapping can contain a wrong verdict; check cases where the rules differ against independent evidence.
 
