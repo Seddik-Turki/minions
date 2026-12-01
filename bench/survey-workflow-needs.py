@@ -17,6 +17,8 @@ def survey(repo, revision):
     source = subprocess.check_output(git + ["archive", "--format=zip", commit, ".github/workflows"])
     counts = dict(workflows=0, jobs=0, edges=0, joins=0)
     largest = []
+    declared_jobs = {}
+    local_calls = []
     with zipfile.ZipFile(io.BytesIO(source)) as archive:
         for name in sorted(archive.namelist()):
             path = PurePosixPath(name)
@@ -24,9 +26,13 @@ def survey(repo, revision):
                 continue
             workflow = yaml.load(archive.read(name), Loader=yaml.BaseLoader)
             jobs = workflow["jobs"]
+            declared_jobs[name] = sorted(jobs)
             counts["workflows"] += 1
             counts["jobs"] += len(jobs)
             for job, settings in jobs.items():
+                target = settings.get("uses", "")
+                if target.startswith("./.github/workflows/"):
+                    local_calls.append(dict(workflow=name, job=job, target=target[2:]))
                 needs = settings.get("needs", [])
                 if isinstance(needs, str):
                     needs = [needs]
@@ -38,7 +44,12 @@ def survey(repo, revision):
                     counts["joins"] += 1
                     largest.append(dict(workflow=name, job=job, parents=parents))
     largest.sort(key=lambda row: -len(row["parents"]))
-    return dict(commit=commit, counts=counts, joins=largest)
+    for call in local_calls:
+        target = call["target"]
+        if target not in declared_jobs:
+            raise ValueError(f"Unresolved local workflow {target} in {call['workflow']} job {call['job']}")
+        call["targetJobs"] = declared_jobs[target]
+    return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls)
 
 
 if __name__ == "__main__":
