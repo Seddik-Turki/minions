@@ -189,6 +189,7 @@
     "bench/score-release-audit.mjs",
     "bench/survey-week-sql.sql",
     "bench/survey-python-exports.py",
+    "bench/replay-warning-prefixes.py",
     "bench/receipts/python-star-exports.json",
     "bench/receipts/python-export-release.json",
     "bench/survey-unittest-names.py",
