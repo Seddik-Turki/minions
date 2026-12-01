@@ -2108,3 +2108,14 @@ Reproduce with Python 3.12 and a CPython clone containing both tags.
 ```sh
 python bench/survey-python-exports.py /path/to/cpython v3.12.10 --compare v3.13.0
 ```
+
+In a synthetic consumer check, both module versions defined `v = 1`, and the export list changed from `["v"]` to `[]`. Groq GPT-OSS 120B predicted all four before/after pairs correctly. Python replay in fresh consumer namespaces confirmed them.
+
+| Consumer expression | Before | After |
+| --- | --- | --- |
+| `from mod import *; result = v` | 1 | NameError |
+| `from mod import v; result = v` | 1 | 1 |
+| `import mod; result = mod.v` | 1 | 1 |
+| `v = 7; from mod import *; result = v` | 1 | 7 |
+
+The worker used two requests, 818 input tokens and 851 output tokens. Its receipt included source lines for three of the four consumers. The parent checked the fourth against the supplied fixture. This single trial tested correctness; it had no matched host-token baseline.
