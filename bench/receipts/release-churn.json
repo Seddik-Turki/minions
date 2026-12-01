@@ -1,0 +1,18 @@
+{
+  "range": "b1de04a2d17b2b713fdc5738a77dfc8b1f36ae68..740d120c1c53aafd10457a4bde63c966a832a9c2",
+  "terminalOutput": "endpoints | --no-renames | added 4729 | removed 202 | net 4527 | binary rows 0\nfirst-parent steps | --no-renames | added 4869 | removed 342 | net 4527 | binary rows 0\nendpoints | --find-renames=100% | added 4729 | removed 202 | net 4527 | binary rows 0\nfirst-parent steps | --find-renames=100% | added 4869 | removed 342 | net 4527 | binary rows 0",
+  "task": "Check a release draft: 'Exact rename detection accounts for the difference in additions between the endpoint and cumulative first-parent reports.' Use the four aggregate rows. State the measured gap in additions and total changed lines (additions plus removals), whether net growth changes, and what these counts establish about the cause. Cite rows. Under 110 words.",
+  "answer": "The reports show a **140‑line addition gap** and a **280‑line total‑change gap** between the endpoint and cumulative first‑parent views, while **net growth is identical** (4527 lines).  \n\n- Endpoints (‑‑no‑renames) added 4729, removed 202 → total 4931 (row 1).  \n- First‑parent (‑‑no‑renames) added 4869, removed 342 → total 5211 (row 2).  \n\nThe same figures appear with exact rename detection (rows 3 & 4), so the gap **does not stem from rename handling**; it reflects the intrinsic difference between endpoint‑only and cumulative first‑parent reporting.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 909,
+      "outputTokens": 491
+    }
+  ],
+  "verdict": "accepted"
+}
