@@ -187,6 +187,8 @@
     "bench/receipts/changelog-boundaries.json",
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
+    "bench/survey-week-years.py",
+    "bench/receipts/week-year-review.json",
     "bench/survey-pep-replacements.mjs",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
