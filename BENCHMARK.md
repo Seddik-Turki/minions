@@ -1456,6 +1456,10 @@ Why might a Maven job fail even when every test eventually passes? In Surefire 3
 
 The worker located both cases and all four retry elements at the correct lines (7, 95, 183 and 271), but treated the last flaky error as a final error. We marked the truncated answer incorrect. Six routes failed before NVIDIA Nemotron returned it. Across seven attempts, the full-file delegation used 30 requests, 74,295 input tokens and 3,593 output tokens. Host usage was unmeasured. [Worker answer and route usage](bench/receipts/surefire-retries.json)
 
+A synthetic two-case timing check tested a different mistake: treating testcase duration as total retry time. The recovered case recorded two unsuccessful attempts before a 42 ms success. The exhausted case recorded a 100 ms initial failure and a subsequent error. Surefire classifies the second case by the initial failure. Neither case provides the full duration across attempts. [Surefire report semantics](https://maven.apache.org/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html)
+
+Groq GPT-OSS 120B misclassified both cases when given only the XML. With the same XML and explicit format rules, a fresh assignment identified all five attempts and attributed both durations correctly. Each used two requests (852 input / 837 output tokens without the rules, 986 / 933 with them). This was one run per prompt with no host-token comparison. [Fixture, prompts and answers](bench/receipts/surefire-attempt-times.json)
+
 Run `python bench/survey-surefire-retries.py PATH_TO_SUREFIRE_REPO` to parse all seven TEST XML files in the pinned fixture directory locally. The other six had matching declared and observed case counts. These are upstream parser test inputs; the comparison does not estimate the prevalence of inconsistent reports in CI. [Replay script](bench/survey-surefire-retries.py)
 
 ### Compare extracted CI retry messages
