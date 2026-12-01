@@ -383,7 +383,7 @@ const cfg=JSON.parse(readFileSync('opencode.json','utf8'));
 writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSync('.'), inputs: readdirSync('inputs').sort().map(n=>readFileSync('inputs/'+n,'utf8')), cwd: process.cwd(), home: process.env.HOME, dataHome: process.env.XDG_DATA_HOME, inheritedKey: Boolean(process.env.SIDEKICK_GROQ_FREE_KEY), cfg}));
 const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2}}});
-if(args.at(-1).includes('fail after step')) {e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
+if(args.at(-1).includes('fail after step')) {e({type:'tool_use',part:{tool:'grep',state:{status:'error'}}});e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
 e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',cost:args.at(-1).includes('partial usage')?undefined:0,tokens:{input:5,output:3}}});}`);
   const bin = path.join(fakeDir, 'fake.mjs');
   process.env.SIDEKICK_OPENCODE_BIN = bin;
@@ -424,6 +424,7 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   const failed=await jobs.delegate({...args,task:'partial usage; fail after step'});
   assert.equal(failed.status,'unavailable');
   assert.equal(failed.attempts[0].inputTokens,10);
+  assert.deepEqual(failed.attempts[0].tools,['read']);
   assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
 });
 test('OpenCode classifies provider error events by status and diagnostic fields', async t => {

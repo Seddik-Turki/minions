@@ -182,7 +182,11 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
     onUsage?.(route.platform,route.model,input,output);
   }
   let result,failure;
-  try { result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage}); }
+  try { result=await runner({model:route.model,task:question,items:input.items,signal,onStepUsage:recordUsage,
+    onTool(name,completed,unexpected) {
+      if(completed) receipt.tools.push(name);
+      if(unexpected) receipt.unexpectedTools=true;
+    }}); }
   catch(error) { failure=error; }
   // These routes are used only because OpenCode serves them free. A positive step cost is OpenCode's own report,
   // visible only once that step has finished; it is not a billing record. The CLI is stopped at that step
@@ -197,8 +201,10 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
       {reason:'paid_usage_reported'});
   }
   if(failure) throw failure;
-  if(runner!==runCliWorker) recordUsage(result.inputTokens,result.outputTokens);
-  receipt.tools.push(...result.tools);
+  if(runner!==runCliWorker) {
+    recordUsage(result.inputTokens,result.outputTokens);
+    receipt.tools.push(...result.tools);
+  }
   if(result.unexpectedTools) receipt.unexpectedTools=true;
   return result.answer;
 }

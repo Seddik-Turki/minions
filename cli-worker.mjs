@@ -156,7 +156,7 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-export async function runCliWorker({model, task, items, signal, onStepUsage, timeoutMs = 120000}) {
+export async function runCliWorker({model, task, items, signal, onStepUsage, onTool, timeoutMs = 120000}) {
   const bin = findOpenCode();
   if (!bin) throw Object.assign(Error('OpenCode CLI not found'), {reason: 'model_unavailable'});
   // Refuse a CLI without the isolation options before any input is staged or task text is passed to it.
@@ -214,8 +214,13 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, tim
           if (event.type === 'step_start') stepTexts = [];
           else if (event.type === 'text' && typeof event.part?.text === 'string') stepTexts.push(event.part.text);
           else if (event.type === 'tool_use' && event.part?.tool) {
-            receipt.tools.push(event.part.tool);
-            if (!['read', 'glob', 'grep', 'list'].includes(event.part.tool)) receipt.unexpectedTools = true;
+            const name = event.part.tool;
+            const unexpected = !['read', 'glob', 'grep', 'list'].includes(name);
+            if (unexpected) receipt.unexpectedTools = true;
+            const status = event.part.state?.status;
+            const completed = status === undefined || status === 'completed';
+            if (completed) receipt.tools.push(name);
+            onTool?.(name, completed, unexpected);
           } else if (event.type === 'step_finish') {
             const tokens=event.part?.tokens;
             const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
