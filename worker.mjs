@@ -1235,6 +1235,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         const category=receipt.lastToolFailure;
         receipt.toolFailureCounts[category]=(receipt.toolFailureCounts[category]??0)+1;
         result='Tool error: '+e.message;
+        if(receipt.lastToolFailure==='unknown_json_field') {
+          result+=' Inspect the nearest known parent with read_json_value (pointer "" for root). For an object, pass keyStart: 0 to list keys. For an array, use a zero-based index or find_json_records.';
+        }
         if(receipt.lastToolFailure==='file_not_supplied' && items.size===1) {
           result+=' Use this exact file argument: '+JSON.stringify(filenames[0]);
         }

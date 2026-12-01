@@ -716,6 +716,27 @@ test('workers discover paged root keys and verify escaped nested fields without 
   assert.deepEqual(result.jsonEvidence,[{file,pointer:'/a~1b/~0mark',scalarJson:'"verified"'}]);
 });
 
+test('a missing JSON field guides the worker to recover the source key',async t=>{
+  const file='renamed-field.json';
+  await writeFile(path.join(root,file),'{"step":{"conclusion":"success"}}');
+  const reads=[{pointer:'/step/outcome'},{pointer:'/step',keyStart:0},{pointer:'/step/conclusion'}];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const results=messages.filter(message=>message.role==='tool');
+    if(results.length===1) assert.match(results[0].content,/JSON field not found.*keyStart: 0.*zero-based index/);
+    if(results.length===2) assert.deepEqual(JSON.parse(results[1].content).keys,['conclusion']);
+    const next=reads[results.length];
+    const message=next ? {role:'assistant',tool_calls:[{id:'lookup'+results.length,type:'function',
+      function:{name:'read_json_value',arguments:JSON.stringify({file,...next})}}]} :
+      {role:'assistant',content:'success'};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Check the step outcome',files:[file],onlyRoute:'groq'});
+  assert.equal(result.answer,'success');
+  assert.deepEqual(result.jsonEvidence,[{file,pointer:'/step/conclusion',scalarJson:'"success"'}]);
+  assert.deepEqual(result.attempts.at(-1).toolFailureCounts,{unknown_json_field:1});
+});
+
 test('JSON evidence skips repeated and oversized reads and caps distinct short scalars',async t=>{
   const file='bounded.json';
   await writeFile(path.join(root,file),JSON.stringify(['x'.repeat(600),null,false,0,'',1,2,3]));
