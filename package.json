@@ -60,6 +60,7 @@
     "bench/survey-normalized-labels.mjs",
     "bench/replay-git-renames.py",
     "bench/survey-npm-lock-locations.py",
+    "bench/replay-shard-coverage.py",
     "bench/receipts/shard-line-coverage.json",
     "bench/receipts/npm-lock-locations.json",
     "bench/survey-git-authors.py",
