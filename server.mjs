@@ -25,7 +25,10 @@ const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\
 const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
-const artifactUris=new Map([...replayFiles,...receiptFiles].map(([uri,path])=>[path,uri]));
+const sourcePrefix=benchmarkUri+'/sources/';
+const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt)$/.test(file) ||
+  file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
+const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 const referenceUri='sidekick://reference';
 function markdownSections(document,maxDepth=3) {
   const headings=[];
@@ -68,10 +71,9 @@ async function benchmarkSections() {
   const sections=topics.map(({title,markdown,uri})=>{
     let text=markdown
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
-      .replace(/\]\(bench\/receipts\/([\w.-]+\.json)\)/g,(link,name)=>receiptFiles.has(receiptPrefix+name)?']('+receiptPrefix+name+')':link)
-      .replace(/\]\(bench\/([\w.-]+)\)/g,(link,name)=>replayFiles.has(replayPrefix+name)?']('+replayPrefix+name+')':link);
+      .replace(/\]\(((?:bench|scripts)\/[\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
     const artifactLinks=new Set();
-    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])(bench\/(?:receipts\/)?[\w.-]+\.(?:mjs|py|ps1|sql|json))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
+    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
       const file=match[1], artifact=artifactUris.get(file);
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }
@@ -133,6 +135,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
+  {uriTemplate:sourcePrefix+'{path}',name:'benchmark-source',description:'Read a packaged benchmark fixture or accounting helper using its percent-encoded package path.',mimeType:'text/plain'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/records/{start}/{pointer}/{field}/{literal}',name:'benchmark-receipt-record-search',description:'Find matching row indices in a receipt array. Start at zero. Percent-encode each segment, including the JSON scalar literal. Empty pointer selects the root. Continue at nextStart.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level object keys, array length or scalar type.',mimeType:'application/json'},
@@ -246,8 +249,8 @@ async function respond(msg){
       if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
         let text;
         let mimeType='application/json';
-        if(uri.startsWith(replayPrefix)) {
-          const file=replayFiles.get(uri);
+        if(uri.startsWith(replayPrefix) || uri.startsWith(sourcePrefix)) {
+          const file=replayFiles.get(uri) ?? sourceFiles.get(uri);
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
           mimeType='text/plain';
           text=await readFile(new URL('./'+file,import.meta.url),'utf8');

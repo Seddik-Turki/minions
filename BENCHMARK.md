@@ -59,7 +59,7 @@ Two fresh read-only Codex sessions received the same synthetic retry fixture thr
 
 The initial direct-read prompt produced a native `spawn_agent` and `wait`. That session reported 200,820 host tokens and returned the same correct change. Both final proposals passed the timer and conversion-helper checks on temporary copies. The native trace does not itemize child tokens separately. The gateway selected the underlying parent model, and the transcript identifies the configured profile only. [Codex receipts](codex-retry-edit-pilot.json)
 
-A second direct run disabled both native and MCP delegation. It started a turn but had produced no completed shell call or final result when stopped after three minutes. Direct-read token use remains unknown. To reproduce either configuration, run `./scripts/Benchmark-Codex.ps1 -RouterScript <ClaudeRouter.ps1> -LogDirectory <results-directory> -Arm free` or use `-Arm direct` for the second configuration.
+A second direct run disabled both native and MCP delegation. It started a turn but had produced no completed shell call or final result when stopped after three minutes. Direct-read token use remains unknown. To reproduce either configuration from the repository checkout, run `./scripts/Benchmark-Codex.ps1 -RouterScript <ClaudeRouter.ps1> -LogDirectory <results-directory> -Arm free` or use `-Arm direct` for the second configuration.
 
 The direct run's stderr later showed repeated shell calls rejected by policy. Two parent-only baselines supplied the complete files in the prompt and recorded zero tool calls. With plain source (`-Arm inline`), Codex returned the correct replacement text but cited line 3, which fails the original-line check. With each source line numbered (`-Arm inline-numbered`), its full edit matched the verified line-4 proposal exactly. The runs used 13,042 and 13,026 host tokens respectively. One development run with truncated JSON input was excluded. Each reported configuration ran once. These inline results measure the case where the caller can supply both small files up front.
 
@@ -128,6 +128,8 @@ Each arm ran once on the same two files. All three identified the 25,000 ms argu
 ## Reproduce on this laptop
 
 Install the demo registration first. Run each arm from a separate PowerShell process and keep the gateway idle during each arm so its request window measures that arm alone. Both commands can share a results directory. Each invocation prints its stream path and uses a fresh subdirectory for its transcript and Claude configuration, including when repeating the same arm.
+
+These PowerShell commands use the repository checkout and the external router script referenced below.
 
 ```powershell
 ./scripts/Benchmark-Claude.ps1 -Arm native -Claude <claude.exe> -RouterScript <ClaudeRouter.ps1> -LogDirectory <results-directory>

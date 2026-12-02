@@ -333,6 +333,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(readBenchmark(consumer.uri).result.contents[0].text.includes(']('+replayUri+')'));
     assert.ok(findTopics(replayUri).some(topic=>topic.uri===consumer.uri));
     assert.ok(findTopics('bench/replay-p-map-consumer.py').some(topic=>topic.uri===consumer.uri));
+    for(const file of ['bench/fixtures/request-trace.txt','bench/fixtures/padded-trace.mjs','scripts/Summarize-Benchmark.mjs']) {
+      const uri='sidekick://benchmarks/sources/'+encodeURIComponent(file);
+      const [topic]=findTopics(file);
+      assert.ok(readBenchmark(topic.uri).result.contents[0].text.includes(']('+uri+')'),file);
+      const text=await readFile(path.join(installed,file),'utf8');
+      assert.deepEqual(readBenchmark(uri).result.contents,[{uri,mimeType:'text/plain',text}]);
+    }
+    assert.equal(readBenchmark('sidekick://benchmarks/sources/scripts%2FStart-Worker.ps1').error.code,-32002);
     const replay=await readFile(path.join(installed,'bench','replay-p-map-consumer.py'),'utf8');
     assert.deepEqual(readBenchmark(replayUri).result.contents,[{uri:replayUri,mimeType:'text/plain',text:replay}]);
     for(const name of ['../server.mjs','%2e%2e%2fserver.mjs','missing.py']) {
