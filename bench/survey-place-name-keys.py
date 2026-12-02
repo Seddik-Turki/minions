@@ -14,6 +14,17 @@ if unicodedata.unidata_version != "15.0.0":
     sys.exit("Use Python with Unicode 15.0.0")
 places = [feature["properties"] for feature in json.loads(raw)["features"]]
 assert len({place["NE_ID"] for place in places}) == len(places)
+# Compare a last-write-wins import in both source orders using raw property values.
+for fields in [("NAME",), ("ADM0_A3", "NAME"), ("ADM0_A3", "ADM1NAME", "NAME")]:
+    keyed = [(tuple(p[field] for field in fields), p["NE_ID"]) for p in places]
+    forward, reverse = dict(keyed), dict(reversed(keyed))
+    conflicts = [key for key in forward if forward[key] != reverse[key]]
+    print(fields, "keys", len(forward), "records lost", len(places) - len(forward),
+          "order-dependent winners", len(conflicts))
+    if len(fields) == 3:
+        for key in conflicts:
+            print("Repeated tuple", key, "source IDs", [ident for k, ident in keyed if k == key])
+
 names = [(place["NE_ID"], field, name) for place in places for field, name in place.items()
          if field.startswith("NAME_") and isinstance(name, str) and name.strip()]
 print("places", len(places), "language fields", len({field for _, field, _ in names}), "labels", len(names))
