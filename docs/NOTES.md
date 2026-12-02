@@ -177,3 +177,9 @@ npm test
 ```
 
 The included tests cover free-route verification, capability filtering, model switching, key isolation, multimodal request construction, large files and worker cancellation. The earlier [pilot report](../BENCHMARK.md) is a separate milestone.
+
+### How well can an agent find an earlier study from a question?
+
+Run `node bench/survey-topic-discovery.mjs` from a checkout. The six fixed questions came from one Gemini 3.5 Flash Lite worker given six short descriptions, with no topic titles or search results (two requests, 619 input and 132 output tokens). Each question has one designated topic. The replay scores exact topic identity among the first five results and prints the first suggestion even on misses.
+
+On the 309-topic catalog at 3083058, suggestions placed the trace-span and CSV studies first, the wheel-license study second and the bundled-dependency study third. The ranked SQL cursor and repeated local appointment topics fell outside the first five. The appointment query did surface a broader guide to recurring jobs at clock changes. The existing all-words search, using each complete question verbatim, found none of the six targets in its first five. This describes six generated questions. An agent that rewrites them into search keywords may get different results. The replay uses the local catalog without provider calls.
