@@ -3219,3 +3219,10 @@ No fragment spelling in this sample changed after percent decoding. A global set
 A Groq GPT-OSS 120B worker correctly proposed the three-page global-set counterexample and identified the source-page lookup errors. Its summary treated the one missing anchor as an exception to agreement, even though both checks rejected that link. We marked the response incorrect. Worker usage was 813 input and 945 output tokens. Host savings were unmeasured.
 
 Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-doc-fragment-scope.py <release.zip>`. [Replay script](bench/survey-doc-fragment-scope.py)
+
+
+### Checking a historical date-line change
+
+For a migration that groups events by local date, a timezone's base offset can give the wrong UTC boundary. We checked both sides of 2011-12-30 10:00:00 UTC in all 598 zone IDs from the digest-pinned tzdata 2025.2 wheel used by `bench/survey-tzdata.py`. Only Pacific/Apia advanced its offset by 24 hours at that instant. Its clock went from December 29 at 23:59:59 (-10:00) to December 31 at 00:00:00 (+14:00). Pacific/Pago_Pago advanced one second normally and stayed at -11:00. This check covers one transition instant.
+
+A Minions worker received nine excerpt rows with original source line numbers embedded in the text. Groq served openai/gpt-oss-120b in four requests (2,626 input and 882 output tokens). It identified the skipped date and zone, but described the WS rule name as an abbreviation and cited terminal rows 799-800 in a nine-row excerpt. We scored the answer incorrect. For these questions, check adjacent UTC instants against the compiled zone, and distinguish excerpt coordinates from original source coordinates. No paired host-token baseline was measured. [IANA source release 2025b, australasia](https://github.com/eggert/tz/blob/2025b/australasia#L796-L800)
