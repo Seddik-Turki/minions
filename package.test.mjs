@@ -140,6 +140,19 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(text.includes(']('+replay+')'),filename);
       assert.match(readBenchmark(replay).result.contents[0].text,/ne_10m_populated_places|CaseFolding-15/);
     }
+    for (const [guide,topics,replay] of [
+      ['Reviewing a data join',['auditing-totals-after-joining-multilingual-labels','testing-the-sql-repair-with-a-distinguishing-fixture'],'survey-label-join.py'],
+      ['Reviewing ranked and paginated results',['reviewing-a-top-n-report-with-tied-values','auditing-a-ranked-api-cursor-for-missing-records','auditing-a-cursor-while-the-source-changes'],'survey-population-ranks.py']
+    ]) {
+      const guideText=reference(guide);
+      const replayUri='sidekick://benchmarks/replays/'+replay;
+      for(const topic of topics) {
+        const uri='sidekick://benchmarks/topics/'+topic;
+        assert.ok(guideText.includes(']('+uri+')'),guide);
+        assert.ok(readBenchmark(uri).result.contents[0].text.includes(']('+replayUri+')'),topic);
+      }
+      assert.ok(readBenchmark(replayUri).result.contents[0].text.includes('import sqlite3'),replay);
+    }
     const setupTopic=referenceIndex.find(entry=>entry.uri==='sidekick://reference/connecting-a-provider');
     const setupText=reference(setupTopic.title);
     for (const hostDir of ['.agents','.claude']) {
