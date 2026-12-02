@@ -26,7 +26,8 @@ const {version} = runtimeIdentity;
 const referenceUri='sidekick://reference';
 const resources=[
   {uri:referenceUri,name:'Index of delegation reference sections',mimeType:'application/json'},
-  {uri:benchmarkUri,name:'Index of packaged benchmark topics and evidence',mimeType:'application/json'},
+  {uri:benchmarkUri+'/page/1',name:'Browse benchmark topics, ten per page',mimeType:'application/json'},
+  {uri:benchmarkUri,name:'Full index of packaged benchmark topics and evidence',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/research',name:'Bundled public research on provider eligibility, with dates and dossier links',mimeType:'application/json'},
