@@ -295,6 +295,23 @@ def compare_startup(wheels):
     return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
 
 
+def compare_import_paths(wheels):
+    """Find .py modules with a same-name regular package in the same archive."""
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            names = set(archive.namelist())
+            collisions = []
+            for init in sorted(name for name in names if name.endswith("/__init__.py")):
+                module = init.removesuffix("/__init__.py") + ".py"
+                if module in names:
+                    collisions.append({"module": module, "package": init,
+                                       "moduleBytes": archive.getinfo(module).file_size,
+                                       "initBytes": archive.getinfo(init).file_size})
+        rows.append({"release": wheel.name.split("-")[1], "collisions": collisions})
+    return rows
+
+
 def compare_command_options(wheels):
     """Read the option declarations in install and download help from each wheel."""
     options = ("--dry-run", "--report", "--no-deps")
@@ -374,6 +391,7 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
     for flag, replay, help_text in [
+        ("--compare-import-paths", compare_import_paths, "find module files paired with a same-name package"),
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
