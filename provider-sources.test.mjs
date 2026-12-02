@@ -363,7 +363,11 @@ test('failure and recovery are scoped to a source and preserve its last good com
   }
   const {findModelLeads}=await adapter();
   const modelReport=await findModelLeads('openai/gpt-oss-120b');
-  assert.ok(modelReport.sources.find(s=>s.source==='free-llm-api-hub').claims.some(c=>c.provider==='groq'));
+  const hubSource=modelReport.sources.find(s=>s.source==='free-llm-api-hub');
+  assert.equal(hubSource.claims.find(c=>c.provider==='groq').sourceCheckedAt,'2026-09-25');
+  assert.equal(hubSource.sourceUpdatedAt,null);
+  assert.equal(modelReport.sources.find(s=>s.source==='mnfst').sourceUpdatedAt,data('mnfst').lastUpdated);
+  assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').sourceUpdatedAt,null);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').modelInventory,false);
   assert.ok((await findModelLeads('OPENAI/GPT-OSS-120B')).sources.every(s=>s.claims.length===0));
   const summary=await compareProviderLeads('groq');

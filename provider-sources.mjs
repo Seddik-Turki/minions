@@ -59,12 +59,14 @@ export async function findModelLeads(model) {
     const saved=await savedProviderLeads(source.id);
     const claims=saved.rows.filter(row=>row.models.includes(model)).map(row=>({
       provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
+      sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       context:claimFor(row.listedModelContexts),
       modality:claimFor(row.listedModelModalities),
       maxOutput:claimFor(row.listedModelOutputLimits),
     }));
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+      sourceUpdatedAt:saved.rows[0]?.sourceUpdatedAt ?? null,
       modelInventory:source.id!=='open-free-llm-api',claims};
   }));
   return {model,sources};
