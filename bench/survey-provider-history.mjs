@@ -18,10 +18,27 @@ const result={tip,revisions:revisions.length,rejected:[],comparisons:0,unchanged
 // Pair exact provider IDs only within contiguous runs of valid observations.
 const absentSince=new Map();
 result.returnedListings=[];
+// Count source rows per revision, including revisions rejected by the adapter.
+const coverage={missingId:0,emptyId:0,explicitNullId:0,withLimitText:0,withMatchingNamedLimit:0};
+result.sourceRowCoverage=coverage;
 let previous;
 try {
   for(const revision of revisions) {
     const raw=git('show',revision+':data.json');
+    for(const provider of JSON.parse(raw).providers) {
+      const namedLimits=new Set(provider.models.filter(model=>typeof model.id==='string' && model.id)
+        .map(model=>model.rateLimit));
+      for(const model of provider.models) {
+        if(!Object.hasOwn(model,'id')) { coverage.missingId++; continue; }
+        if(model.id==='') { coverage.emptyId++; continue; }
+        if(model.id!==null) continue;
+        coverage.explicitNullId++;
+        const limit=model.rateLimit;
+        if(typeof limit!=='string' || !limit.trim() || /^(?:[-—–]+|not published)$/i.test(limit.trim())) continue;
+        coverage.withLimitText++;
+        if(namedLimits.has(limit)) coverage.withMatchingNamedLimit++;
+      }
+    }
     globalThis.fetch=async()=>new Response(raw);
     let full;
     try { full=await refreshProviderLeads('mnfst'); }
