@@ -1,5 +1,5 @@
 import {readableDocumentPath} from './public-docs.mjs';
-import {findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
+import {ambiguousJsonField,findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
@@ -903,6 +903,7 @@ const toolFailureLabels=new Map([
   ['Line outside supplied range','invalid_line'],
   ['Supply a file and a valid starting source line','invalid_line'],
   ['Expected a slash-prefixed JSON Pointer','invalid_json_pointer'],
+  [ambiguousJsonField,'ambiguous_json_field'],
   ['JSON field not found','unknown_json_field'],
   ['Expected a field and JSON scalar literal','invalid_json_match'],
   ['Invalid array start','invalid_json_start'],

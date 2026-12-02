@@ -3,12 +3,47 @@ export function validJsonPointer(pointer) {
   return typeof pointer==='string' && pointer.startsWith('/') && !/~(?![01])/.test(pointer);
 }
 
+export const ambiguousJsonField='Ambiguous JSON field: duplicate member name. Read the raw source lines.';
+
+// JSON.parse validates syntax and preserves numeric spellings below, but discards earlier
+// members with the same decoded name. Scan the original tokens before using its projection.
+function checkProjection(source,path) {
+  const frames=[];
+  const tokens=/"(?:[^"\\]|\\.)*"|[{}\[\],:]/g;
+  let member;
+  for(const match of source.matchAll(tokens)) {
+    const token=match[0];
+    const frame=frames.at(-1);
+    if(token==='{' || token==='[') {
+      let depth=frame?.depth ?? 0;
+      if(frame && depth>=0 && depth<path.length) {
+        depth=String(frame.key)===path[depth] ? depth+1 : -1;
+      }
+      frames.push({depth,key:token==='[' ? 0 : null,seen:null});
+    } else if(token==='}' || token===']') {
+      frames.pop();
+    } else if(token===',') {
+      if(typeof frame.key==='number') frame.key++;
+    } else if(token===':') {
+      if(frame.depth<0) continue;
+      const key=JSON.parse(member);
+      frame.key=key;
+      if(frame.depth<path.length && path[frame.depth]!==key) continue;
+      frame.seen??=new Set();
+      if(frame.seen.has(key)) throw Error(ambiguousJsonField);
+      frame.seen.add(key);
+    } else {
+      member=token;
+    }
+  }
+}
+
 export function readJsonPointer(source,pointer) {
   // Preserve integer precision, exponent notation and negative zero through serialization.
   let value=JSON.parse(source,(_key,item,context)=>typeof item==='number' ? JSON.rawJSON(context.source) : item);
-  if(pointer==='') return value;
-  for(const token of pointer.slice(1).split('/')) {
-    const key=token.replace(/~1/g,'/').replace(/~0/g,'~');
+  const path=pointer==='' ? [] : pointer.slice(1).split('/').map(token=>token.replace(/~1/g,'/').replace(/~0/g,'~'));
+  checkProjection(source,path);
+  for(const key of path) {
     if(value===null || typeof value!=='object' || JSON.isRawJSON(value) || !Object.hasOwn(value,key)
       || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) return undefined;
     value=value[key];

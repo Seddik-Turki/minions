@@ -1,4 +1,4 @@
-import {readJsonPointer,validJsonPointer} from './json-pointer.mjs';
+import {ambiguousJsonField,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
@@ -264,7 +264,11 @@ async function respond(msg){
               if(!validJsonPointer(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
               }
-              value=readJsonPointer(source,pointer);
+              try { value=readJsonPointer(source,pointer); }
+              catch(error) {
+                if(error.message===ambiguousJsonField) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:ambiguousJsonField}};
+                throw error;
+              }
               if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
             }
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};

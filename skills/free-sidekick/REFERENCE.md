@@ -50,7 +50,7 @@ For a public Python implementation question, supply the relevant GitHub .py link
 
 ### Conflicting JSON fields
 
-If a report may contain repeated names, check the raw object before using a scalar lookup as evidence. Minions currently keeps the last value during JSON parsing. A local parser that preserves member pairs can find repeated decoded names, including Unicode escapes, within each object. Give a worker the matching raw records when their meaning needs interpretation, and verify a source line for each conflicting value.
+If a report may contain repeated names, check the raw object before using a scalar lookup as evidence. A structured lookup that encounters a repeated member on its path or inside its selected value reports ambiguity. Read the raw lines to inspect each occurrence. A local parser that preserves member pairs can find repeated decoded names, including Unicode escapes, within each object. Give a worker the matching raw records when their meaning needs interpretation, and verify a source line for each conflicting value.
 
 ### Reading SARIF lint reports
 

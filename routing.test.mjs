@@ -884,6 +884,18 @@ test('provider summary groups sibling routes and preserves per-model cooldowns',
   assert.equal(expired.lastResult.status,'failed');
   assert.deepEqual(await worker.capabilityReport(),await worker.catalog());
 });
+test('duplicate JSON keys invalidate only projections that depend on them',async()=>{
+  const {readJsonPointer,findJsonRecords}=await import('./json-pointer.mjs');
+  const source=String.raw`{"rows":[{"x":0,"\u0078":1},{"x":-0}],"meta":{"a/b":1,"a/b":1},"run":{},"run":{"state":2}}`;
+  for(const pointer of ['', '/rows', '/rows/0/x', '/meta/a~1b', '/run/state']) {
+    assert.throws(()=>readJsonPointer(source,pointer),/duplicate member/);
+  }
+  assert.throws(()=>findJsonRecords(source,{pointer:'/rows',field:'x',literal:'1'}),/duplicate member/);
+  assert.equal(JSON.stringify(readJsonPointer(source,'/rows/1/x')),'-0');
+  assert.equal(readJsonPointer(source,'/missing'),undefined);
+  assert.equal(readJsonPointer('{"note":"a, } and {","ok":true}', '/ok'),true);
+});
+
 test('JSON record search pages exact typed IDs without rounding or coercion',async()=>{
   const {findJsonRecords}=await import('./json-pointer.mjs');
   const objects=['null','{"id":null}','{"id":"9007199254740993"}','{"id":9007199254740992}',
@@ -907,8 +919,8 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
   const jobs=Array.from({length:500},(_,i)=>({status:'done',id:i}));
   jobs[317].status='deferred';
   await writeFile(path.join(root,file),JSON.stringify({jobs,'a/b':{'~id':'exact'},long:'x'.repeat(3000)})
-    .replace('"exact"','9007199254740993'));
-  const pointers=['/jobs/317/status','/a~1b/~0id','/jobs','/long'];
+    .replace('"exact"','9007199254740993').replace('{"jobs":','{"state":0,"state":1,"jobs":'));
+  const pointers=['/jobs/317/status','/a~1b/~0id','/jobs','/long','/state'];
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
     const {model,messages,tools}=JSON.parse(opts.body);
     assert.ok(tools.some(t=>t.function.name==='read_json_value'));
@@ -918,7 +930,8 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
       {role:'assistant',tool_calls:pointers.map((pointer,i)=>({id:'field'+i,type:'function',
         function:{name:'read_json_value',arguments:JSON.stringify({file,pointer})}}))};
     if(last.role==='tool') assert.deepEqual(messages.filter(m=>m.role==='tool').map(m=>m.content),
-      ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}']);
+      ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}',
+        'Tool error: Ambiguous JSON field: duplicate member name. Read the raw source lines.']);
     return Response.json({model,choices:[{message}]});
   });
   const result=await createJobs(delegate).delegate({task:'Check known JSON fields',files:[file,companion],onlyRoute:'groq',compact:true});

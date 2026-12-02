@@ -346,6 +346,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
       '[9007199254740993,-0,1e400,1.234567890123456789]');
     assert.equal(readBenchmark(receiptUri+'/value/%2Frows%2F0%2FrawJSON').error.code,-32002);
     assert.equal(readBenchmark(receiptUri+'/value/%2FrawJSON').result.contents[0].text,'7');
+    await writeFile(path.join(installed,'bench','receipts','dataset-card-review.json'),
+      String.raw`{"run":{"status":"failed","st\u0061tus":"passed"},"retry":{"status":"queued"}}`);
+    assert.equal(readBenchmark(receiptUri+'/value/%2Frun%2Fstatus').error.code,-32002);
+    assert.match(readBenchmark(receiptUri+'/value/%2Frun').error.message,/duplicate member/);
+    assert.equal(readBenchmark(receiptUri+'/value/%2Fretry%2Fstatus').result.contents[0].text,'"queued"');
     const fixtureDoc=path.join(installed,'BENCHMARK.md');
     const fixtureMarkdown=['## Fence boundary fixture','~~~~markdown','### Example inside fence','~~~',
       '## Short fence is still open','~~~~','```text','### Example inside backticks','```','### Next real topic'].join('\n');
