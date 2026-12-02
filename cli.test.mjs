@@ -1722,6 +1722,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
 
   // Discoverable as a template, not as a tool or a fixed resource.
   assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[
+    ['sidekick://reference/find/{literal}','application/json'],
     ['sidekick://reference/{id}/{subsection}','text/markdown'],
     ['sidekick://reference/{id}','text/markdown'],
     ['sidekick://benchmarks/page/{page}','application/json'],

@@ -21,7 +21,7 @@ For a research question spanning multiple passages, ask the worker to cite the e
 
 After checking the evidence, record the verdict with `review_answer` when available. If review is unavailable, deliver the verified finding. For parallel work, `wait_many` waits up to 50 seconds by default. Pass only unfinished worker IDs on the next wait.
 
-If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. For detailed guidance, list `sidekick://reference` and open the relevant section. The full REFERENCE.md and MODELS.md are beside this file.
+If a call returns `native_fallback`, `unavailable` or an error, continue the task yourself (or with a native subagent if the user allows paid usage). A sidekick failure must never stop the task. For detailed guidance, find a phrase such as `sidekick://reference/find/page%20boundary` or browse `sidekick://reference`, then open the matching workflow. The full REFERENCE.md and MODELS.md are beside this file.
 
 When the user names a model, provider or keyless route, set `onlyRoute` to that route ID from the model list, for example `oc-nemotron` for keyless OpenCode or `ollama` for local-only work. Use `onlyRoute: "local"` for any connected local runtime (`ollama`, `lmstudio`, `llamacpp`) when the work must not leave the machine. If that worker is unavailable, report it to the user rather than switching routes. Use `prefer` only when the user permits another provider to take over.
 

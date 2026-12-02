@@ -131,6 +131,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }));
     const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
+    const findWorkflow=phrase=>JSON.parse(readBenchmark('sidekick://reference/find/'+encodeURIComponent(phrase)).result.contents[0].text);
+    assert.deepEqual(findWorkflow('eQuAl measure values'),[{title:'Reviewing a data join',uri:'sidekick://reference/reviewing-a-data-join'}]);
+    const formatHit=findWorkflow('checker passed to the validator');
+    assert.equal(formatHit.length,1);
+    assert.equal(formatHit[0].title,'Diagnosing format validation differences');
+    assert.ok(readBenchmark(formatHit[0].uri).result.contents[0].text.includes('checker passed to the validator'));
+    assert.deepEqual(findWorkflow('unknown-lookup-fixture-567'),[]);
+    assert.equal(readBenchmark('sidekick://reference/find/%ZZ').error.code,-32602);
     const lookupGuide=reference('Auditing identifier lookup migrations');
     const lookupLinks=[...lookupGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
     assert.equal(lookupLinks.length,3);

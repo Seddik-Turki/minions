@@ -138,6 +138,7 @@ async function savedChangesResource() {
 const usagePeriodPrefix='sidekick://usage/summary/';
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:referenceUri+'/find/{literal}',name:'delegation-reference-search',description:'Find a literal phrase in installed workflow guidance and return matching section titles and URIs.',mimeType:'application/json'},
   {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
   {uriTemplate:referenceUri+'/{id}',name:'delegation-reference-section',description:'Open one section of the installed delegation reference with its subsections.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/page/{page}',name:'benchmark-index-page',description:'Browse the catalog in document order, ten topics per page starting at page 1.',mimeType:'application/json'},
@@ -255,6 +256,22 @@ async function respond(msg){
         if(uri===referenceUri) {
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(sections.map(({title,uri,subsections})=>({title,uri,
             ...(subsections.length ? {subsections:subsections.map(({title,uri})=>({title,uri}))} : {})})))}]};
+        } else if(uri.startsWith(referenceUri+'/find/')) {
+          const encoded=uri.slice((referenceUri+'/find/').length);
+          let phrase='';
+          try { phrase=decodeURIComponent(encoded).trim().normalize('NFC').toLowerCase(); } catch {}
+          if(!phrase || phrase.length>512 || encoded.includes('/'))
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
+          const matches=[];
+          for(const section of sections) {
+            // Attribute a match in a nested workflow to its most specific address.
+            const introduction=markdownSections(section.markdown)[0];
+            for(const part of [{...introduction,uri:section.uri},...section.subsections]) {
+              if(part.markdown.normalize('NFC').toLowerCase().includes(phrase))
+                matches.push({title:part.title,uri:part.uri});
+            }
+          }
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(matches)}]};
         } else {
           const section=sections.flatMap(s=>[s,...s.subsections]).find(s=>s.uri===uri);
           if(!section) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown reference section'}};
