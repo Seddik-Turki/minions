@@ -1,0 +1,18 @@
+{
+  "input": "Release packaging 24.2. Counts cover all regular files in each published archive. Source paths omit its outer project-version directory.\nsource archive: 79 files, including src/packaging/py.typed and tests/test_version.py.\nwheel: 23 files, including packaging/py.typed. Zero files under top-level tests/ or test/.",
+  "task": "Triage two reports: (A) importing from this wheel failed because the typing marker disappeared with the src directory, (B) a tool expects to read tests/test_version.py from this wheel. Which missing-file claims do these listings support? Distinguish shipped paths from runtime behavior, cite exact rows, and keep the answer under 90 words.",
+  "answer": "- **Report A** – The wheel omits the typing marker that lives under the source‑tree `src` directory. The source archive lists `src/packaging/py.typed` (line 2), but the wheel only contains `packaging/py.typed` (line 3). → Missing‑file claim: **`src/packaging/py.typed` not shipped**.\n\n- **Report B** – The tool looks for `tests/test_version.py` inside the installed wheel. The source archive includes that file (line 2), yet the wheel has “Zero files under top‑level tests/” (line 3). → Missing‑file claim: **`tests/test_version.py` not shipped**.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "verdict": "incorrect",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 882,
+    "outputTokens": 422,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
