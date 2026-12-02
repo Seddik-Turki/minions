@@ -57,6 +57,8 @@ export function validListedModel(model) {
 
 export async function findModelLeads(model) {
   if(!validListedModel(model)) throw Error('Invalid model ID');
+  const foldAscii=value=>value.replace(/[A-Z]/g,letter=>letter.toLowerCase());
+  const folded=foldAscii(model);
   const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
   const sources=await Promise.all(communitySources.map(async source=>{
     const saved=await savedProviderLeads(source.id);
@@ -72,7 +74,14 @@ export async function findModelLeads(model) {
       modality:claimFor(row.listedModelModalities),
       maxOutput:claimFor(row.listedModelOutputLimits),
     }));
+    const variants=new Set();
+    if(!claims.length) {
+      for(const row of saved.rows) for(const listed of row.models) {
+        if(foldAscii(listed)===folded) variants.add(listed);
+      }
+    }
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+      ...(variants.size ? {caseVariants:[...variants].sort()} : {}),
       sourceUpdatedAt:saved.rows[0]?.sourceUpdatedAt ?? null,
       modelInventory:source.id!=='open-free-llm-api',claims};
   }));
