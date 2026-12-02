@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,writeFile,mkdir,rm,access} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -181,6 +182,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(!feedback.includes('For dependency license inventories'));
     assert.match(reference('Release contributor counts'),/pin the commit range and mailmap/);
     assert.equal(readBenchmark('sidekick://reference/missing').error.code,-32002);
+    const runtime = JSON.parse(readBenchmark('sidekick://session/runtime').result.contents[0].text);
+    assert.equal(runtime.version,manifest.version);
+    for (const file of ['server.mjs','worker.mjs']) {
+      const bytes = await readFile(path.join(installed,file));
+      assert.equal(runtime.sha256[file],createHash('sha256').update(bytes).digest('hex'));
+    }
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     // A documented search can be a valid resource yet silently return an empty list after a heading edit.
