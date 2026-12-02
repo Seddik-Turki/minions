@@ -35,12 +35,15 @@ const forwardedVariables = [...new Set([...providerCatalog.flatMap(p => [p.keyEn
   'SIDEKICK_CONFIDENTIAL', 'SIDEKICK_CODEX_FREE_MODEL', 'SIDEKICK_OPENROUTER_DISCOVERY', ...localEnvNames, 'SIDEKICK_ANTIGRAVITY_FREE', 'FREELLMAPI_URL', 'FREELLMAPI_ADMIN_TOKEN', 'FREELLMAPI_API_KEY'])];
 // Keys from Free Sidekick's own .env (or SIDEKICK_ENV_FILE). A project's .env is never read:
 // it may hold paid keys, and generic names like GEMINI_API_KEY are only trusted here.
+const envFilePath = () => process.env.SIDEKICK_ENV_FILE || path.join(packageRoot, '.env');
+let retiredEnvNames = [];
 function loadEnvFile() {
-  const file = process.env.SIDEKICK_ENV_FILE || path.join(packageRoot, '.env');
+  const file = envFilePath();
   if (!existsSync(file)) return;
   let values;
   try { values = parseEnv(readFileSync(file, 'utf8')); }
   catch { console.error(`free-sidekick: could not parse ${file}`); return; }
+  retiredEnvNames = ['SIDEKICK_MISTRAL_FREE_KEY', 'MISTRAL_API_KEY'].filter(name => values[name]?.trim());
   if (values.SIDEKICK_CODEX_FREE_MODEL && !process.env.SIDEKICK_CODEX_FREE_MODEL) process.env.SIDEKICK_CODEX_FREE_MODEL=values.SIDEKICK_CODEX_FREE_MODEL.trim();
   if (['0','1'].includes(values.SIDEKICK_OPENROUTER_DISCOVERY) && !process.env.SIDEKICK_OPENROUTER_DISCOVERY) process.env.SIDEKICK_OPENROUTER_DISCOVERY=values.SIDEKICK_OPENROUTER_DISCOVERY;
   if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
@@ -672,8 +675,22 @@ async function doctor(options) {
   const workspace = await prepareEnvironment(options);
   const major = Number(process.versions.node.split('.')[0]);
   const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
-  console.log(`free-sidekick doctor · workspace ${workspace}\n`);
+  console.log(`free-sidekick doctor Ã‚Â· workspace ${workspace}\n`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
+  const retiredSources = [];
+  const savedFile = isWindows ? path.join(windowsKeyDir(), 'Mistral.dpapi') : posixKeyFile();
+  if (isWindows) {
+    if (existsSync(savedFile) && statSync(savedFile, {throwIfNoEntry: false})?.isFile()) retiredSources.push(savedFile);
+  } else if (existsSync(savedFile)) {
+    try {
+      if (Object.hasOwn(JSON.parse(readFileSync(savedFile, 'utf8')), 'mistral')) retiredSources.push('mistral entry in ' + savedFile);
+    } catch { /* loadSavedKeys reports unreadable stores. */ }
+  }
+  for (const name of retiredEnvNames) retiredSources.push(name + ' in ' + envFilePath());
+  if (process.env.SIDEKICK_MISTRAL_FREE_KEY?.trim()) retiredSources.push('SIDEKICK_MISTRAL_FREE_KEY in the environment');
+  if (retiredSources.length) {
+    line(null, 'Direct Codestral routing was retired. Minions ignores the Mistral credential in ' + retiredSources.join(', ') + '.');
+  }
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);
     const needsAccount = p.accountEnv && !process.env[p.accountEnv];

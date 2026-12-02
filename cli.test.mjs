@@ -2883,3 +2883,35 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
     assert.ok(cli.includes('usage incomplete on 1/'+other));
   }
 });
+
+test('doctor identifies only retired Mistral credentials associated with Minions',async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),'sidekick-retired-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const file=path.join(home,'minions.env');
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:file,MISTRAL_API_KEY:'synthetic-retired-general',SIDEKICK_MISTRAL_FREE_KEY:''};
+  function diagnose() {
+    const result=spawnSync(process.execPath,[bin,'doctor','--workspace',home],{env:childEnv,encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    const output=result.stdout+result.stderr;
+    assert.doesNotMatch(output,/synthetic-retired-/);
+    return output.split(/\r?\n/).filter(line=>line.includes('Direct Codestral routing'));
+  }
+  assert.deepEqual(diagnose(),[]);
+  childEnv.SIDEKICK_MISTRAL_FREE_KEY='synthetic-retired-process';
+  assert.match(diagnose().join(''),/SIDEKICK_MISTRAL_FREE_KEY in the environment/);
+  delete childEnv.SIDEKICK_MISTRAL_FREE_KEY;
+  for(const name of ['MISTRAL_API_KEY','SIDEKICK_MISTRAL_FREE_KEY']) {
+    await writeFile(file,name+'=synthetic-retired-file');
+    assert.ok(diagnose().join('').includes(name+' in '+file));
+  }
+  await writeFile(file,'');
+  const windows=process.platform==='win32';
+  const dir=windows?path.join(home,'FreeSidekick','keys'):path.join(home,'free-sidekick');
+  const store=path.join(dir,windows?'Mistral.dpapi':'keys.json');
+  await mkdir(dir,{recursive:true});
+  const original=windows?'synthetic-retired-opaque':'{"mistral":"synthetic-retired-saved"}';
+  await writeFile(store,original);
+  assert.ok(diagnose().join('').includes(store));
+  assert.equal(await readFile(store,'utf8'),original);
+});
