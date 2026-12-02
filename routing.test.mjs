@@ -1727,7 +1727,7 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   answer='Ignore /tmp/Terminal:1, **terminal:2-extra**, terminal:1,000 and **terminal:3**suffix.';
   assert.equal((await delegate(args)).sourceLines,undefined);
   for(const dash of ['-', '\u2010', '\u2011', '\u2013']) {
-    for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`, `**Terminal:2${dash}3**`]) {
+    for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`, `**Terminal:2${dash}3**`, `【terminal:2${dash}3】`]) {
       answer=citation;
       assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3],citation);
     }
@@ -1747,6 +1747,13 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  const replacement=JSON.parse(await readFile(new URL('./bench/receipts/replacement-model-review.json',import.meta.url),'utf8'));
+  const reviewArgs={...args,terminalOutput:replacement.input.join('\n')};
+  answer=replacement.turns[1].answer;
+  assert.deepEqual((await delegate(reviewArgs)).sourceLines,[{file:'<terminal>',line:3,text:replacement.input[2]}]);
+  assert.equal((await delegate({...reviewArgs,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='【terminal:2-1】 【terminal:1.5】 【other:1】 【terminal:1]';
+  assert.equal((await delegate(reviewArgs)).sourceLines,undefined);
   const collision=JSON.parse(await readFile(new URL('./bench/receipts/pip-import-collision-review.json',import.meta.url),'utf8'));
   answer=collision.answer;
   const collisionArgs={...args,terminalOutput:collision.input.join('\n')};
