@@ -66,6 +66,12 @@ Use line-anchored .pyi and .py links from the same release for a declaration and
 
 For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
 
+### Finding failed trials in a nested JSON report
+
+If a local filter can answer the question, run it in the checkout. When a worker is already investigating a supplied report, it can locate failures with `find_json_records` using `pointer: "/runs"`, `fieldPointer: "/score/passed"` and `literal: "false"`. The literal is JSON text for boolean false. Use `field` for a literal member name or `fieldPointer` for a path relative to the row. Follow `nextStart` when counting every match.
+
+For a match at index 26, ask the worker to read both `/runs/26/score/passed` and `/runs/26/name` with `read_json_value`. Check the file, both field pointers and their scalar values in `jsonEvidence` before reporting which named trial failed. The pointer `/runs/26` identifies the entire row. If another program consumes the answer as JSON, validate the answer format separately from the evidence.
+
 ### Conflicting JSON fields
 
 If a report may contain repeated names, check the raw object before using a scalar lookup as evidence. A structured lookup that encounters a repeated member on its path or inside its selected value reports ambiguity. Read the raw lines to inspect each occurrence. A local parser that preserves member pairs can find repeated decoded names, including Unicode escapes, within each object. Give a worker the matching raw records when their meaning needs interpretation, and verify a source line for each conflicting value.
