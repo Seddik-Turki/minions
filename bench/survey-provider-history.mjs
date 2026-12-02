@@ -15,6 +15,9 @@ process.env.HOME=process.env.USERPROFILE=home;
 const bytes=value=>Buffer.byteLength(JSON.stringify(value,null,2)+'\n');
 const result={tip,revisions:revisions.length,rejected:[],comparisons:0,unchanged:0,added:0,removedFromSource:0,
   changedProviders:0,fullBytes:0,compactBytes:0};
+// Pair exact provider IDs only within contiguous runs of valid observations.
+const absentSince=new Map();
+result.returnedListings=[];
 let previous;
 try {
   for(const revision of revisions) {
@@ -27,6 +30,7 @@ try {
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
       result.rejected.push({revision,reason:error.message});
       previous=undefined;
+      absentSince.clear();
       continue;
     }
     if(previous) {
@@ -62,6 +66,13 @@ try {
       for(const [id,row] of recreated) {
         // Publication time is source-wide and intentionally excluded from provider changes.
         assert.deepEqual({...row,sourceUpdatedAt:current.get(id).sourceUpdatedAt},current.get(id));
+      }
+      for(const provider of removedFromSource) absentSince.set(provider,revision);
+      for(const provider of added) {
+        if(absentSince.has(provider)) {
+          result.returnedListings.push({provider,removedAt:absentSince.get(provider),returnedAt:revision});
+          absentSince.delete(provider);
+        }
       }
       result.comparisons++;
       if(!added.length && !removedFromSource.length && !changed.length) result.unchanged++;
