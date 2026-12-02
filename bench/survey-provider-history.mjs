@@ -24,6 +24,10 @@ result.sourceRowCoverage=coverage;
 const addressChanges={};
 for(const field of ['url','baseUrl']) addressChanges[field]={firstListed:0,withdrawn:0,replaced:[]};
 result.sourceAddressChanges=addressChanges;
+const contextChanges={continuingPairs:0,changedClaims:0,distinctChangedPairs:0,freeTierQualified:0};
+result.sourceContextChanges=contextChanges;
+const revisedContexts=new Set();
+let previousContexts=new Map();
 let previousAddresses=new Map();
 let previous;
 try {
@@ -64,10 +68,30 @@ try {
       const report=await savedLeadChanges('mnfst');
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
       result.rejected.push({revision,reason:error.message});
+      previousContexts.clear();
       previous=undefined;
       absentSince.clear();
       continue;
     }
+    const contexts=new Map();
+    for(const provider of sourceRows) {
+      for(const model of provider.models) {
+        if(!model.id) continue;
+        const key=JSON.stringify([provider.name,model.id]);
+        const context=model.context ?? null;
+        contexts.set(key,context);
+        if(!previousContexts.has(key)) continue;
+        contextChanges.continuingPairs++;
+        const before=previousContexts.get(key);
+        if(before===context) continue;
+        contextChanges.changedClaims++;
+        revisedContexts.add(key);
+        if([before,context].some(value=>typeof value==='string' && /\bfree\b/i.test(value))) {
+          contextChanges.freeTierQualified++;
+        }
+      }
+    }
+    previousContexts=contexts;
     if(previous) {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
       const delta=await savedLeadChanges('mnfst');
@@ -119,5 +143,6 @@ try {
     }
     previous=full.rows;
   }
+  contextChanges.distinctChangedPairs=revisedContexts.size;
   console.log(JSON.stringify(result,null,2));
 } finally { await rm(home,{recursive:true,force:true}); }
