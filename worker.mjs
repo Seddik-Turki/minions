@@ -1213,15 +1213,20 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const body=await r.json(), m=body.choices?.[0]?.message;
     // Some providers prefix the served model ID (e.g. models/...). Anything else is a substitution.
     const modelMatches=!direct || servedModelMatches(direct,route,body.model);
+    const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     if(modelMatches) {
       receipt.requests++;
-      const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
       const inputTokens=tokenCount(body.usage?.prompt_tokens);
       const outputTokens=tokenCount(body.usage?.completion_tokens);
       addWorkerTokens(receipt,inputTokens,outputTokens);
       onUsage?.(route.platform,route.model,inputTokens,outputTokens);
     } else {
       receipt.modelReceiptMismatch=true;
+      if(route.platform==='openrouter') {
+        const model=typeof body.model==='string' && /^[a-zA-Z0-9_./:+-]{1,200}$/.test(body.model) ? body.model : null;
+        receipt.mismatchedResponseUsage={model,inputTokens:tokenCount(body.usage?.prompt_tokens),
+          outputTokens:tokenCount(body.usage?.completion_tokens)};
+      }
     }
     if(direct && route.platform==='openrouter') {
       const cost=body.usage?.cost;

@@ -49,6 +49,14 @@ function summarize(events, captures, price) {
       if (hasOutput) { row.workerOutputTokens += e.outputTokens; row.attemptsWithOutputTokens++; }
       if (incomplete) row.attemptsWithIncompleteUsage++;
     }
+    const mismatch = e.mismatchedResponseUsage;
+    if (provider === 'openrouter' && e.modelReceiptMismatch && mismatch) {
+      const extra = measured.openRouterMismatchedUsage ??= {responses:0,inputTokens:null,outputTokens:null};
+      extra.responses++;
+      for (const field of ['inputTokens','outputTokens']) {
+        if (count(mismatch[field])) extra[field] = (extra[field] ?? 0) + mismatch[field];
+      }
+    }
     if (provider === 'openrouter' && count(e.openRouterResponsesWithCost) && e.openRouterResponsesWithCost > 0 &&
         Number.isFinite(e.openRouterReportedCostCredits) && e.openRouterReportedCostCredits >= 0) {
       measured.openRouterReportedCostCredits = (measured.openRouterReportedCostCredits ?? 0) + e.openRouterReportedCostCredits;
@@ -112,6 +120,9 @@ export function formatUsage(report) {
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
+    ...(m.openRouterMismatchedUsage ? [
+      `Additional tokens reported by OpenRouter on model mismatches: ${m.openRouterMismatchedUsage.inputTokens ?? 'unknown'} input / ${m.openRouterMismatchedUsage.outputTokens ?? 'unknown'} output (${m.openRouterMismatchedUsage.responses} responses)`
+    ] : []),
     costLine,
     ...(m.models.some(row => row.provider === 'openrouter')
       ? [`OpenRouter reported cost subtotal (credits): ${m.openRouterReportedCostCredits ?? 'unknown'} (${m.openRouterResponsesWithCost} responses reported cost)`] : []),

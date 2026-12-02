@@ -459,6 +459,11 @@ test('an OpenRouter key enables the pinned free models directly and the gateway 
   assert.equal(requests,4);
   assert.equal(charged.attempts[0].modelReceiptMismatch,true);
   assert.equal(charged.attempts[0].requests,0);
+  assert.deepEqual(charged.attempts[0].mismatchedResponseUsage,{model:'different/model',inputTokens:1234,outputTokens:null});
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const report=await usageSummary({since:'all',selectedOnly:true});
+  assert.deepEqual(report.periods.all.measured.openRouterMismatchedUsage,{responses:2,inputTokens:2468,outputTokens:null});
+  assert.match(formatUsage(report),/Additional tokens reported by OpenRouter on model mismatches: 2468 input \/ unknown output/);
   assert.deepEqual(charged.attempts[0].tools,[]);
   assert.ok((await worker.catalog()).find(r=>r.id==='flint').blockedUntilReset);
   await worker.resetCooldown('flint');
