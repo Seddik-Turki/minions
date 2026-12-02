@@ -198,13 +198,19 @@ def compare_sizes(wheels):
     """Attribute changes in actual wheel bytes to member groups and ZIP overhead."""
     rows = []
     previous = None
+    previous_vendor = {}
     for wheel in wheels:
+        vendor = {}
         packed, unpacked = Counter(), Counter()
         with ZipFile(wheel) as archive:
             for member in archive.infolist():
                 parts = member.filename.split("/")
                 if parts[:2] == ["pip", "_vendor"]:
                     group = "vendor/" + parts[2].removesuffix(".py")
+                    key = (group, member.filename)
+                    if key in vendor:
+                        raise ValueError(f"duplicate vendored archive member: {member.filename}")
+                    vendor[key] = member.compress_size
                 elif parts[0].endswith(".dist-info"):
                     group = "metadata"
                 else:
@@ -226,8 +232,23 @@ def compare_sizes(wheels):
             row["groupDeltas"] = {key: delta for key, delta in deltas.items() if delta}
             row["grossIncrease"] = sum(delta for delta in deltas.values() if delta > 0)
             row["grossDecrease"] = sum(-delta for delta in deltas.values() if delta < 0)
+            growth, shrinkage = Counter(), Counter()
+            for key in vendor.keys() | previous_vendor.keys():
+                delta = vendor.get(key, 0) - previous_vendor.get(key, 0)
+                if delta > 0:
+                    growth[key[0]] += delta
+                elif delta < 0:
+                    shrinkage[key[0]] -= delta
+            for group in growth.keys() | shrinkage.keys():
+                assert growth[group] - shrinkage[group] == deltas[group]
+            row["vendorOffsets"] = [
+                {"group": group, "gainedBytes": growth[group], "lostBytes": shrinkage[group],
+                 "offsetBytes": min(growth[group], shrinkage[group])}
+                for group in sorted(growth.keys() & shrinkage.keys())
+            ]
         rows.append(row)
         previous = packed
+        previous_vendor = vendor
     return rows
 
 
