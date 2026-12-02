@@ -202,6 +202,8 @@ When the user asks to discover a provider or adapt to a change, lead the investi
 
 ## Provider research and integration
 
+If a model disappears, inspect `sameNameCandidates` in `providers leads changes`. Keep both exact IDs. A catalog may copy the same limits and modalities to the new ID. Confirm the new ID and free tier with the provider, then use a synthetic tool-backed probe under the existing consent rules before routing work to it.
+
 For a signup question about named models, use exact-model lookup locally for each ID. Preserve each source, provider, `cardRequired` value and verification date. A missing card claim stays unknown even when another source or a similar model ID has a definite answer. Use dated no-card claims to choose which official signup terms to check first.
 
 When a route hits a quota, check whether the proposed replacement shares that allowance. Exact-model lookup preserves the source's per-model wording in `rateLimit` and provider-level wording in `providerRateLimit`. A shared daily allowance can appear on several model rows. Count it once when the source identifies the pool. If membership is unclear, leave remaining capacity unknown and check the account's quota page or observed reset before promising a handoff.

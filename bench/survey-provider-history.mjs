@@ -49,6 +49,12 @@ function uniqueModelsByName(row) {
   }
   return byName;
 }
+function modelClaims(row,id) {
+  return {rateLimit:row.modelLimits.find(limit=>limit.model===id)?.rateLimit ?? null,
+    context:row.listedModelContexts?.[id] ?? null,modality:row.listedModelModalities?.[id] ?? null,
+    maxOutput:row.listedModelOutputLimits?.[id] ?? null};
+}
+result.sameNameClaimComparisons=[];
 result.sameNameIdChanges=[];
 const idsByDisplayName=new Map();
 const simultaneousDisplayNames=new Set();
@@ -174,6 +180,12 @@ try {
           const added=nextByName.get(name);
           if(removed && added && !next.models.includes(removed) && !prior.models.includes(added)) {
             result.sameNameIdChanges.push({revision,provider:prior.provider,name,removed,added});
+            const before=modelClaims(prior,removed),after=modelClaims(next,added);
+            const fields=Object.keys(before);
+            result.sameNameClaimComparisons.push({revision,provider:prior.provider,removed,added,before,after,
+              changed:fields.filter(field=>before[field]!==null && after[field]!==null && before[field]!==after[field]),
+              unknown:fields.filter(field=>before[field]===null || after[field]===null)});
+
           }
         }
       }
