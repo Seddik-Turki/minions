@@ -199,14 +199,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     // A documented search can be a valid resource yet silently return an empty list after a heading edit.
-    const guideQueries = new Set();
+    const guideResources = new Set();
     for (const filename of ['README.md', 'skills/free-sidekick/SKILL.md', 'skills/free-sidekick/REFERENCE.md']) {
       const markdown = await readFile(path.join(installed, filename), 'utf8');
-      for (const match of markdown.matchAll(/sidekick:\/\/benchmarks\/(?:search|find|related|find-page|related-page)\/[^\s`)>]+/g)) {
-        guideQueries.add(match[0]);
+      for (const match of markdown.matchAll(/sidekick:\/\/benchmarks\/(?:topics|search|find|related|find-page|related-page)\/[^\s`)>]+/g)) {
+        guideResources.add(match[0]);
       }
     }
-    const requests = [...guideQueries].map((uri, index) => ({
+    const requests = [...guideResources].map((uri, index) => ({
       jsonrpc:'2.0', id:index + 1, method:'resources/read', params:{uri},
     }));
     assert.ok(requests.length > 0);
@@ -235,6 +235,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const uri = pending.get(reply.id);
       assert.ok(uri && pending.delete(reply.id), 'unexpected or duplicate guide lookup reply');
       assert.equal(reply.result?.contents?.[0]?.uri, uri, uri);
+      if (uri.startsWith('sidekick://benchmarks/topics/')) {
+        assert.ok(indexed.has(uri), uri);
+        assert.equal(reply.result.contents[0].mimeType, 'text/markdown', uri);
+        assert.ok(reply.result.contents[0].text.trim(), uri);
+        continue;
+      }
       const result = JSON.parse(reply.result.contents[0].text);
       const hits = Array.isArray(result) ? result : result.items;
       assert.ok(hits?.length && hits.every(hit => indexed.has(hit.uri)), uri);
