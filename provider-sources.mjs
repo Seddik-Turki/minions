@@ -119,7 +119,7 @@ export function parseProviderSource(sourceId, document) {
         if(model?.id===null || model?.id==='') continue;
         if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
         const rate=typeof model.rateLimit==='string' ? model.rateLimit.trim() : '';
-        limits.set(model.id,rate && !/^[-—–]+$/.test(rate) ? rate : null);
+        limits.set(model.id,rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null);
       }
     } else if(typeof item.status!=='string' || !Number.isSafeInteger(item.free_models_count) || item.free_models_count<0) {
       throw Error('Invalid status inventory');

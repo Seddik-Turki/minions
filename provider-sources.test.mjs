@@ -133,6 +133,10 @@ test('mnfst rows keep the published Groq limits and never pass an em dash throug
   const groq = providerNamed(rows, /groq/i);
   assert.deepEqual(groq.models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
   assert.ok(groq.modelLimits.every(limit => limit.rateLimit === '30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD'));
+  assert.deepEqual(providerNamed(rows, /llm7/i).modelLimits, [
+    {model:'codestral-latest',rateLimit:null},
+    {model:'gpt-oss:20b',rateLimit:null},
+  ]);
   const unpublished = rows.flatMap(row => row.modelLimits).filter(limit => /^[—-]$/.test(limit.rateLimit ?? ''));
   assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
 });
