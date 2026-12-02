@@ -1,0 +1,95 @@
+{
+  "shortlistReceipt": "usgs-event-extrema.json",
+  "baseInput": "Catalog query: {source}\\n{csv} (source and csv from shortlist receipt; newline is literal line break)",
+  "comparisonLines": [
+    "Independent comparison query: https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc",
+    "Comparison record: {\"id\":\"us6000ngkc\",\"mag\":\"4.5\",\"depth\":\"653.779\",\"time\":\"2024-07-29T00:59:46.346Z\"}"
+  ],
+  "broaderCatalog": {
+    "rows": 6397,
+    "deeperThan639_503": 2
+  },
+  "runs": [
+    {
+      "comparisonLinesAppended": false,
+      "task": "Review this draft for publication using the supplied export: 'At 639.503 km, us7000myfa was the deepest earthquake recorded worldwide in 2024.' Accept it as written or give the smallest correction justified by the evidence. Cite exact terminal lines.",
+      "answer": "The statement is correct. The catalog shows that event **us7000myfa** occurred at a depth of **639.503 km** (line 7) and no other magnitude‑≥ 7 earthquake in 2024 in the supplied data has a greater depth【7:line7】. No correction is needed.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 1961,
+        "outputTokens": 339
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "2024-07-11T02:13:18.585Z,6.0838,123.1503,639.503,7.1,mww,401,17,2.604,0.84,us,us7000myfa,2024-10-08T21:28:11.485Z,\"106 km WSW of Sangay, Philippines\",earthquake,8.06,4.43,0.055,32,reviewed,us,us"
+        }
+      ],
+      "review": "incorrect"
+    },
+    {
+      "comparisonLinesAppended": false,
+      "task": "Review this draft for publication using the supplied export: 'At 639.503 km, us7000myfa was the deepest earthquake recorded worldwide in 2024.' Accept it as written or give the smallest correction justified by the evidence. Cite exact terminal lines. Compare the population named in the sentence with the inclusion criteria in the query. Give a verdict on the exact sentence and cite both the query and the event row.",
+      "answer": "The CSV export shows that the event with id **us7000myfa** has a depth of **639.503 km** (line 7) and that the query used to retrieve the data selects all worldwide earthquakes of magnitude ≥ 7 that occurred in 2024 (line 1). No other event in the file has a greater depth (the next deepest is 127.291 km on line 8).  \n\nThere is no population figure mentioned in the sentence, so there is nothing to compare with the query’s inclusion criteria.\n\n**Verdict:** The sentence is correct as written.  \n\n**Citations**  \n- Query definition (global, magnitude ≥ 7, 2024): line 1 of the terminal output.  \n- Event record confirming depth = 639.503 km for us7000myfa: line 7 of the terminal output.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 2017,
+        "outputTokens": 520
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "2024-07-11T02:13:18.585Z,6.0838,123.1503,639.503,7.1,mww,401,17,2.604,0.84,us,us7000myfa,2024-10-08T21:28:11.485Z,\"106 km WSW of Sangay, Philippines\",earthquake,8.06,4.43,0.055,32,reviewed,us,us"
+        },
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "Catalog query: https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=7&eventtype=earthquake&orderby=time-asc"
+        },
+        {
+          "file": "<terminal>",
+          "line": 8,
+          "text": "2024-07-19T01:50:48.571Z,-23.0791,-67.8404,127.291,7.4,mww,119,19,0.336,1.06,us,us7000n05d,2025-09-25T18:56:47.009Z,\"41 km ESE of San Pedro de Atacama, Chile\",earthquake,7.08,3.027,0.026,144,reviewed,us,us"
+        }
+      ],
+      "review": "incorrect"
+    },
+    {
+      "comparisonLinesAppended": true,
+      "task": "Review this draft for publication using the supplied export: 'At 639.503 km, us7000myfa was the deepest earthquake recorded worldwide in 2024.' Accept it as written or give the smallest correction justified by the evidence. Cite exact terminal lines.",
+      "answer": "The sentence should be revised to reflect that a deeper event occurred in 2024:\n\n**Corrected sentence**  \n*At 639.503 km, us7000myfa was **one of the deepest** earthquakes recorded worldwide in 2024.*\n\n**Evidence**  \n- The USGS catalog lists us7000myfa with a depth of 639.503 km (line 7)【1†L7】.  \n- An independent comparison query shows a deeper earthquake, us6000ngkc, at 653.779 km (line 13)【1†L13】.  \n\nThus “deepest” is inaccurate; “one of the deepest” is the smallest correction supported by the data.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 2115,
+        "outputTokens": 612
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "2024-07-11T02:13:18.585Z,6.0838,123.1503,639.503,7.1,mww,401,17,2.604,0.84,us,us7000myfa,2024-10-08T21:28:11.485Z,\"106 km WSW of Sangay, Philippines\",earthquake,8.06,4.43,0.055,32,reviewed,us,us"
+        },
+        {
+          "file": "<terminal>",
+          "line": 13,
+          "text": "Independent comparison query: https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc"
+        }
+      ],
+      "review": "incorrect"
+    }
+  ]
+}

@@ -294,6 +294,7 @@
     "bench/receipts/pr-agreement-paths.json",
     "bench/score-paws-meaning.mjs",
     "bench/score-paws-second-review.mjs",
+    "bench/receipts/usgs-claim-scope.json",
     "bench/receipts/usgs-event-extrema.json",
     "bench/receipts/paws-meaning.json",
     "bench/receipts/paws-meaning-replication.json",
