@@ -266,7 +266,7 @@ For Maven Surefire XML, count testcase elements, final outcomes and retry elemen
 
 ### Missing failures in JUnit dashboards
 
-When a dashboard and raw report disagree, group testcase records locally by class and name within the report and preserve their order. Compare outcomes for repeated identities. For converted reports, give a worker the matching records from both the original and converted files with their coordinates if interpreting the difference takes a broad read. Check the job exit status separately.
+When a dashboard and raw report disagree, group testcase records locally by class and name within the report and preserve their order. Compare outcomes for repeated identities. For a public GitHub XML artifact, pass a blob or raw URL with a line range such as #L54-L55 in publicDocs. The worker receives those lines as text with their original coordinates. For converted reports, give a worker the matching records from both the original and converted files with their coordinates if interpreting the difference takes a broad read. Check the job exit status separately.
 
 ### TAP report triage
 

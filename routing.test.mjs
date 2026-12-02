@@ -490,6 +490,9 @@ test('GitHub line links preserve source coordinates and limit all document tools
   let citationAnswer;
   let commonIndent='';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(String(url)===raw.replace('guide.md','report.xml')) {
+      return new Response('<testsuite>\n<testcase name="a"/>\n<testcase name="a">\n<failure/>\n</testcase>\n</testsuite>');
+    }
     if(String(url)===raw || String(url)===raw.replace('guide.md','module.py')) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
@@ -554,6 +557,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file:pythonFile,line:3,text:'class Example'},{file:pythonFile,line:4,text:'use --brief'}
   ]);
   await assert.rejects(worker.delegate({...args,publicDocs:[pythonFile.split('#')[0]]}),/line anchor/);
+  const xmlFile=file.replace('guide.md','report.xml');
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[xmlFile]})).sourceLines,[
+    {file:xmlFile,line:3,text:'<testcase name="a">'},{file:xmlFile,line:4,text:'<failure/>'}
+  ]);
+  await assert.rejects(worker.delegate({...args,publicDocs:[xmlFile.split('#')[0]]}),/line anchor/);
   const ambiguous=await worker.delegate(args);
   assert.equal(ambiguous.sourceLines,undefined);
   citationAnswer='Excerpt line 1 maps to original **line 3** and the qualification is original **line 4**. Outside: original line 5.';

@@ -155,7 +155,7 @@ const tools=[
   {name:'delegate',description:'Free-tier worker subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Handle a question locally when one short read settles it, unless the user requests delegation. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.'+receiptEvidence,inputSchema:{type:'object',required:['task'],properties:{
     compact,timeoutMs:initialWait,name:workerName, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
     images:{type:'array',maxItems:3,items:{type:'string'},description:'Relative PNG or JPEG paths. Selects a vision model automatically.'}, terminalOutput:{type:'string',maxLength:250000,description:'Raw captured terminal output. For long runs pass a log path in files.'},
-    publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents or line-anchored Python source. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
+    publicDocs:{type:'array',maxItems:3,items:{type:'string'},description:'Public GitHub repository URLs for READMEs or blob/raw URLs for text documents or line-anchored Python or XML files. Append #L10 or #L10-L15 to expose just those lines with original numbering. Use a commit URL for reproducible evidence.'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Choose a unique key once per assignment. Repeat it with the same arguments on a retry to reuse the original work in this MCP session.'},
     requires:{type:'array',items:{type:'string'},description:'Omit for publicDocs, source, screenshots and logs. The harness fetches publicDocs and supplies their text to the worker. Use web only when the task requires open-ended web discovery.'},
     proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
@@ -189,7 +189,7 @@ const leanTools=[
     name:workerName,task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,compact,timeoutMs:initialWait,
     terminalOutput:{type:'string',maxLength:250000,description:'Short capture. Pass long output in files.'},
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
-    publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub documents or Python source excerpts (#L10-L20).'},
+    publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub documents or Python or XML excerpts (#L10-L20).'},
     background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
     prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,maxRouteAttempts,nativeFallback,
     confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
