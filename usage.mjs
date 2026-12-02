@@ -5,6 +5,11 @@ import {captureUsage} from './bin/capture-output.mjs';
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
+// Observation error messages can include provider text. Aggregate only recognized reason codes.
+const failureCodes = new Set(['worker_error','rate_limited','timeout','request_rejected','tool_calls_failed',
+  'upstream_error','model_unavailable','route_cancelled','transient_network','paid_usage_reported',
+  'context_too_large','consent_required','quota_exhausted','credentials_rejected','access_denied','text_tool_call']);
+
 function tokenTotals() {
   return {attempts:0, workerInputTokens:0, workerOutputTokens:0, attemptsWithInputTokens:0,
     attemptsWithOutputTokens:0, attemptsWithIncompleteUsage:0};
@@ -15,7 +20,7 @@ function summarize(events, captures, price) {
   const unsuccessfulTurns = new Set();
   const reviews = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, failed:0, cancelled:0, unknownOutcome:0,
-    ...tokenTotals(), unsuccessfulAttempts:tokenTotals(),
+    ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
@@ -48,6 +53,8 @@ function summarize(events, captures, price) {
     const totals = [measured,modelRow];
     if (e.error || e.reason || e.kind === 'route_cancelled') {
       unsuccessfulTurns.add(key);
+      const reason = e.kind === 'route_cancelled' ? e.kind : failureCodes.has(e.reason) ? e.reason : 'unclassified';
+      measured.unsuccessfulReasons[reason] = (measured.unsuccessfulReasons[reason] ?? 0) + 1;
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
     }
     for (const row of totals) {
@@ -130,6 +137,9 @@ export function formatUsage(report) {
   const coverage = row => row.attemptsWithInputTokens < row.attempts || row.attemptsWithOutputTokens < row.attempts
     ? `input on ${row.attemptsWithInputTokens}/${row.attempts} attempts, output on ${row.attemptsWithOutputTokens}/${row.attempts} attempts` : '';
   const unsuccessful = m.unsuccessfulAttempts;
+  const reasons = Object.entries(m.unsuccessfulReasons ?? {}).sort(([a,x],[b,y])=>y-x || a.localeCompare(b));
+  const reasonLabels = reasons.slice(0,3).map(([reason,n])=>reason+' '+n);
+  if (reasons.length > 3) reasonLabels.push('other '+reasons.slice(3).reduce((sum,[,n])=>sum+n,0));
   const totalCoverage = coverage(m);
   const unsuccessfulCoverage = unsuccessful && coverage(unsuccessful);
   const openCodeAttempts = m.models.reduce((total, model) => total + (model.provider === 'opencode' ? model.attempts : 0), 0);
@@ -144,6 +154,7 @@ export function formatUsage(report) {
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(totalCoverage ? ['Token reporting coverage: '+totalCoverage] : []),
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
+    ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')] : []),
     ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
       ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),
     ...(m.openRouterMismatchedUsage ? [

@@ -491,7 +491,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
-      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -593,13 +593,15 @@ test('usage panel distinguishes reported zero from absent and null token counts'
   const workspace=await tempDir(t,'minions-token-coverage-');
   const memory=path.join(workspace,'history.ndjson');
   const now=Date.now();
-  const counts=[{inputTokens:0,outputTokens:7},{reason:'rate_limited',inputTokens:null,outputTokens:9},{reason:'upstream_error',outputTokens:null}];
+  const counts=[{inputTokens:0,outputTokens:7},{reason:'rate_limited',inputTokens:null,outputTokens:9},{reason:'unrecognized_fixture_value',outputTokens:null}];
   const events=counts.map((tokens,i)=>({...tokens,delegationId:'trial-'+i,model:'example',platform:'fixture',
     requests:1,time:new Date(now).toISOString()}));
   await writeFile(memory,events.map(event=>JSON.stringify(event)).join('\n'));
   const text=formatUsage(await usageSummary({workspace,memory,now}));
   assert.match(text,/Worker tokens reported: 0 input \/ 16 output/);
   assert.match(text,/Token reporting coverage: input on 1\/3 attempts, output on 2\/3 attempts/);
+  assert.ok(text.includes('Unsuccessful attempts by reason: rate_limited 1, unclassified 1'));
+  assert.ok(!text.includes('unrecognized_fixture_value'));
   assert.match(text,/Unsuccessful attempt token coverage: input on 0\/2 attempts, output on 1\/2 attempts/);
 });
 
