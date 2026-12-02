@@ -1390,6 +1390,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           }
         }
         receipt.tools.push(call.function.name);
+        if(call.function.name==='read_file' && args.file==='<terminal>') {
+          receipt.terminalReads??=[];
+          receipt.terminalReads.push({line:args.line ?? 1,...(args.column===undefined ? {} : {column:args.column})});
+        }
         if(items.has(args.file)) {
           receipt.targetedFiles??=[];
           if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
@@ -1789,7 +1793,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
     receipt.elapsedMs=Date.now()-start;
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
-    const {targetedFiles,proposedEdit,...observation}=receipt;
+    const {targetedFiles,terminalReads,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
       let citationEvidence={};

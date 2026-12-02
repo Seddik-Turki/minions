@@ -1481,7 +1481,20 @@ test('Groq gets an answer-only request after rereading a complete short capture'
   const result=await delegate({task:'Locate the change',terminalOutput:'old state\nnew state',onlyRoute:'groq'});
   assert.equal(result.status,'completed');
   assert.equal(requests,3);
+  assert.deepEqual(result.attempts[0].terminalReads,[{line:1},{line:1}]);
   assert.equal(result.sourceLines[0].line,2);
+});
+test('terminal read coordinates survive a later provider failure',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') return Response.json({error:{message:'synthetic rejection'}},{status:400});
+    const args={file:'<terminal>',line:2,column:3};
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[{id:'r',type:'function',
+      function:{name:'read_file',arguments:JSON.stringify(args)}}]}}]});
+  });
+  const result=await delegate({task:'Check a capture',terminalOutput:'header\nprivate text',onlyRoute:'groq'});
+  assert.equal(result.status,'unavailable');
+  assert.deepEqual(result.attempts[0].terminalReads,[{line:2,column:3}]);
 });
 test('compact log receipts carry original records even when a worker misquotes a timestamp',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
