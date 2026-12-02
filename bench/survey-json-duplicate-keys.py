@@ -14,6 +14,7 @@ def survey(archive):
     result = {"files": 0, "objects": 0, "duplicates": []}
     encoding = {"files": 0, "invalid_utf8": 0, "parsed_after_replacement": []}
     result["encoding_survey"] = encoding
+    root_types = Counter()
     with ZipFile(archive) as source:
         for entry in sorted(source.namelist()):
             name = Path(entry).name
@@ -40,9 +41,13 @@ def survey(archive):
                 for key, count in Counter(key for key, _ in pairs).items():
                     if count > 1:
                         result["duplicates"].append({"fixture": name, "key": key, "occurrences": count})
-                return pairs
+                return dict(pairs)
 
-            json.loads(raw, object_pairs_hook=record_pairs)
+            root = json.loads(raw, object_pairs_hook=record_pairs)
+            kind = {dict: "object", list: "array", str: "string", bool: "boolean",
+                    type(None): "null", int: "number", float: "number"}[type(root)]
+            root_types[kind] += 1
+    result["root_types"] = dict(sorted(root_types.items()))
     return result
 
 

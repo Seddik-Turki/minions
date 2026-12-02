@@ -2755,7 +2755,7 @@ A generated job report can contain two member names that decode to the same stri
 
 Given the raw seven lines, gemini/gemini-3.5-flash-lite used read_file and correctly located the conflicting values on lines 3 and 4 and the independent retry state on line 6. The receipt copied all three lines (640 input and 218 output tokens). This was a diagnostic accuracy check on a prompted duplicate, with no host-token comparison.
 
-The replay `python bench/survey-json-duplicate-keys.py JSONTestSuite.zip` (Python 3.11+) scans every must-accept y_ fixture in the pinned test_parsing directory using a per-object pairs hook. Across 95 inputs and 14 objects, two fixtures repeated the decoded key "a". These inputs test parser behavior and provide no estimate of production prevalence. [Pinned source archive](https://codeload.github.com/nst/JSONTestSuite/zip/1ef36fa01286573e846ac449e8683f8833c5b26a)
+The replay `python bench/survey-json-duplicate-keys.py JSONTestSuite.zip` (Python 3.11+) scans every must-accept y_ fixture in the pinned test_parsing directory using a per-object pairs hook. Across 95 inputs and 14 objects, two fixtures repeated the decoded key "a". The same 95 fixtures include 75 arrays, 12 objects and eight scalar roots (three strings, two numbers, two booleans and one null). The receipt outline reports bytes for every root and the type for a scalar. It checks direct object keys for ambiguity while allowing nested conflicts to be investigated separately. These inputs test parser behavior and provide no estimate of production prevalence. [Pinned source archive](https://codeload.github.com/nst/JSONTestSuite/zip/1ef36fa01286573e846ac449e8683f8833c5b26a)
 
 #### Checking report bytes before reading JSON fields
 

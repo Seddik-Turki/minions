@@ -375,6 +375,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.match(readBenchmark(receiptUri+'/value/%2Frun').error.message,/duplicate member/);
     assert.equal(readBenchmark(receiptUri+'/value/%2Fretry%2Fstatus').result.contents[0].text,'"queued"');
     const receiptPath=path.join(installed,'bench','receipts','dataset-card-review.json');
+    const rootShape=()=>JSON.parse(readBenchmark(receiptUri+'/outline').result.contents[0].text);
+    await writeFile(receiptPath,String.raw`{"id":1,"i\u0064":2}`);
+    assert.match(readBenchmark(receiptUri+'/outline').error.message,/duplicate member/);
+    for(const [source,shape] of [
+      ['{"detail":{"id":1,"id":2}}',{keys:['detail']}],
+      ['[{"id":1,"id":2}]',{length:1}],
+      ['null',{type:'null'}], ['true',{type:'boolean'}],
+      ['"é"',{type:'string'}], ['1e400',{type:'number'}],
+    ]) {
+      await writeFile(receiptPath,source);
+      assert.deepEqual(rootShape(),{bytes:Buffer.byteLength(source),...shape});
+    }
     await writeFile(receiptPath,Buffer.from([0x5b,0x22,0xff,0x22,0x5d]));
     for(const suffix of ['', '/outline', '/value/%2F0']) {
       assert.match(readBenchmark(receiptUri+suffix).error.message,/invalid UTF-8/);

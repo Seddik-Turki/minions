@@ -134,7 +134,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
-  {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
@@ -258,29 +258,34 @@ async function respond(msg){
           if(!isUtf8(bytes)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Benchmark receipt contains invalid UTF-8'}};
           if(projection) {
             const source=bytes.toString('utf8');
-            let value;
-            if(projection[2]==='outline') {
-              value=JSON.parse(source);
-              value={bytes:bytes.length,...(Array.isArray(value) ? {length:value.length} : {keys:Object.keys(value)})};
-            } else {
-              let pointer;
+            const rootOutline=projection[2]==='outline';
+            const outline=rootOutline || projection[2].startsWith('outline/');
+            let pointer='';
+            if(!rootOutline) {
               try { pointer=decodeURIComponent(projection[3]); } catch { /* invalid pointer */ }
               if(!validJsonPointer(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
               }
-              try { value=readJsonPointer(source,pointer,{outline:projection[2].startsWith('outline/')}); }
-              catch(error) {
-                if(error.message===ambiguousJsonField) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:ambiguousJsonField}};
-                throw error;
+            }
+            let value;
+            try { value=readJsonPointer(source,pointer,{outline}); }
+            catch(error) {
+              if(error.message===ambiguousJsonField) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:ambiguousJsonField}};
+              throw error;
+            }
+            if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
+            if(outline) {
+              const shape=rootOutline ? {bytes:bytes.length} : {};
+              if(Array.isArray(value)) {
+                if(!rootOutline) shape.type='array';
+                shape.length=value.length;
+              } else if(value!==null && typeof value==='object' && !JSON.isRawJSON(value)) {
+                if(!rootOutline) shape.type='object';
+                shape.keys=Object.keys(value);
+              } else {
+                shape.type=JSON.isRawJSON(value) ? 'number' : value===null ? 'null' : typeof value;
               }
-              if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
-              if(projection[2].startsWith('outline/')) {
-                if(Array.isArray(value)) value={type:'array',length:value.length};
-                else if(JSON.isRawJSON(value)) value={type:'number'};
-                else if(value===null) value={type:'null'};
-                else if(typeof value==='object') value={type:'object',keys:Object.keys(value)};
-                else value={type:typeof value};
-              }
+              value=shape;
             }
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
             break;
