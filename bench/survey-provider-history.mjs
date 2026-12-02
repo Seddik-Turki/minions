@@ -2,11 +2,22 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {refreshProviderLeads, savedLeadChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
+const encoding=process.argv.includes('--tokens') ? createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base') : null;
+const cli=fileURLToPath(new URL('../bin/free-sidekick.mjs',import.meta.url));
+function reportTokens(report) {
+  // Keep the local refresh clock from changing the token counts on each replay.
+  const text=JSON.stringify(report,(key,value)=>['observedAt','previousObservedAt'].includes(key) && value
+    ? '2026-12-02T00:00:00.000Z' : value,2)+'\n';
+  return encoding.encode(text).length;
+}
+
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
@@ -62,6 +73,7 @@ let previousModels=new Map();
 let previousAddresses=new Map();
 const replacementReports=[];
 let comparisonBytes=0;
+const cliTokens={changes:0,replacements:0};
 let previousRevision;
 let previous;
 try {
@@ -199,6 +211,17 @@ try {
       const provenance={source:'mnfst',previousRevision,revision};
       comparisonBytes+=bytes({...provenance,report:delta});
       replacementReports.push({...provenance,candidates});
+      if(encoding) {
+        for(const command of ['changes','replacements']) {
+          const report=JSON.parse(execFileSync(process.execPath,[cli,'providers','leads',command,'--source','mnfst'],{encoding:'utf8'}));
+          if(command==='changes') assert.deepEqual(report,delta);
+          else {
+            const {changes,...status}=delta;
+            assert.deepEqual(report,{...status,candidates});
+          }
+          cliTokens[command]+=reportTokens(report);
+        }
+      }
       const order=(a,b)=>a.provider.localeCompare(b.provider) || a.removed.localeCompare(b.removed);
       assert.deepEqual(candidates.map(c=>({revision,...c})).sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
       assert.deepEqual(delta.changes.removedProviderModels ?? [],
@@ -278,6 +301,7 @@ try {
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
+  if(encoding) result.cliOutputTokens=cliTokens;
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
   console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
