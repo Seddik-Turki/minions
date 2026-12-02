@@ -5,7 +5,40 @@ from email.parser import BytesParser
 import hashlib
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.request import urlopen
 from zipfile import ZipFile
+
+
+PUBLISHED = {
+    "pip-20.0-py2.py3-none-any.whl": "eea07b449d969dbc8c062c157852cf8ed2ad1b8b5ac965a6b819e62929e41703",
+    "pip-20.1-py2.py3-none-any.whl": "4fdc7fd2db7636777d28d2e1432e2876e30c2b790d461f135716577f73104369",
+    "pip-20.2-py2.py3-none-any.whl": "d75f1fc98262dabf74656245c509213a5d0f52137e40e8f8ed5cc256ddd02923",
+    "pip-20.3-py2.py3-none-any.whl": "3236fe7288d155c238bb6c85d3e784db3a8e592e827b83fea4d36d8b749ecc4b",
+    "pip-21.0-py3-none-any.whl": "cf2410eedf8735fd842e0fecd4117ca79025d7fe7c161e32f8640ed6ebe5ecb9",
+    "pip-21.1-py3-none-any.whl": "ea9f2668484893e90149fd5a6124e04651ffedd67203a8aaf030d31406b937a4",
+    "pip-21.2-py3-none-any.whl": "71f447dff669d8e2f72b880e3d7ddea2c85cfeba0d14f3307f66fc40ff755176",
+    "pip-21.3-py3-none-any.whl": "4a1de8f97884ecfc10b48fe61c234f7e7dcf4490a37217011ad9369d899ad5a6",
+    "pip-22.0-py3-none-any.whl": "6cb1ea2bd7fda0668e26ae8c3e45188f301a7ef17ff22efe1f70f3643e56a822",
+    "pip-22.1-py3-none-any.whl": "802e797fb741be1c2d475533d4ea951957e4940091422bd4a24848a7ac95609d",
+    "pip-22.2-py3-none-any.whl": "9abf423d5d64f3289ab9d5bf31da9e6234f2e9c5d8dcf1423bcb46b809a02c2c",
+    "pip-22.3-py3-none-any.whl": "1daab4b8d3b97d1d763caeb01a4640a2250a0ea899e257b1e44b9eded91e15ab",
+    "pip-23.0-py3-none-any.whl": "b5f88adff801f5ef052bcdef3daa31b55eb67b0fccd6d0106c206fa248e0463c",
+    "pip-23.1-py3-none-any.whl": "64b1d4528e491aa835ec6ece0c1ac40ce6ab6d886e60740f6519db44b2e9634d",
+    "pip-23.2-py3-none-any.whl": "78e5353a9dda374b462f2054f83a7b63f3f065c98236a68361845c1b0ee7e35f",
+    "pip-23.3-py3-none-any.whl": "bc38bb52bc286514f8f7cb3a1ba5ed100b76aaef29b521d48574329331c5ae7b",
+    "pip-24.0-py3-none-any.whl": "ba0d021a166865d2265246961bec0152ff124de910c5cc39f1156ce3fa7c69dc",
+    "pip-24.1-py3-none-any.whl": "a775837439bf5da2c1a0c2fa43d5744854497c689ddbd9344cf3ea6d00598540",
+    "pip-24.2-py3-none-any.whl": "2cd581cf58ab7fcfca4ce8efa6dcacd0de5bf8d0a3eb9ec927e07405f4d9e2a2",
+    "pip-24.3-py3-none-any.whl": "461877c364317128146d1eb33c62c2a80e33cb23b4cafdf4ad728bc74958e0dd",
+    "pip-25.0-py3-none-any.whl": "b6eb97a803356a52b2dd4bb73ba9e65b2ba16caa6bcb25a7497350a4e5859b65",
+    "pip-25.1-py3-none-any.whl": "13b4aa0aaad055020a11bec8a1c2a70a2b2d080e12d89b962266029fff0a16ba",
+    "pip-25.2-py3-none-any.whl": "6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717",
+    "pip-25.3-py3-none-any.whl": "9655943313a94722b7774661c21049070f6bbb0a1516bf02f7c8d5d9201514cd",
+    "pip-26.0-py3-none-any.whl": "98436feffb9e31bc9339cf369fd55d3331b1580b6a6f1173bacacddcf9c34754",
+    "pip-26.1-py3-none-any.whl": "4e8486d821d814b77319acb7b9e8bf5a4ee7590a643e7cb21029f209be8573c1",
+    "pip-26.2-py3-none-any.whl": "931c303696af6fa3417112103b1cad26890e5a07eccb5b99783700e33f2b8aad",
+}
 
 
 def inspect_wheel(path):
@@ -41,10 +74,48 @@ def inspect_wheel(path):
         }
 
 
+def download_missing(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    missing = [name for name in PUBLISHED if not (directory / name).exists()]
+    if not missing:
+        return
+    with urlopen("https://pypi.org/pypi/pip/json", timeout=30) as response:
+        releases = json.load(response)["releases"]
+    for name in missing:
+        version = name.split("-")[1]
+        wheel, = [entry for entry in releases[version] if entry["filename"] == name]
+        if wheel["digests"]["sha256"] != PUBLISHED[name]:
+            raise ValueError(f"PyPI digest differs from the published sample: {name}")
+        with urlopen(wheel["url"], timeout=30) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != PUBLISHED[name]:
+            raise ValueError(f"download digest mismatch: {name}")
+        output = NamedTemporaryFile(dir=directory, delete=False)
+        temp_path = Path(output.name)
+        try:
+            with output:
+                output.write(data)
+            temp_path.replace(directory / name)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    wheels = sorted(parser.parse_args().directory.glob("pip-*.whl"))
+    parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
+    parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
+    args = parser.parse_args()
+    if args.download:
+        download_missing(args.directory)
+    wheels = sorted(args.directory.glob("pip-*.whl"))
+    if args.published or args.download:
+        names = {wheel.name for wheel in wheels}
+        if names != PUBLISHED.keys():
+            parser.error(f"published corpus mismatch: missing={sorted(PUBLISHED.keys() - names)}, extra={sorted(names - PUBLISHED.keys())}")
+        for wheel in wheels:
+            if hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[wheel.name]:
+                parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
     print(json.dumps([inspect_wheel(wheel) for wheel in wheels], indent=2))
