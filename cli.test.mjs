@@ -2941,7 +2941,7 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
 
     assert.equal(resource.text,cli);
     assert.equal(resource.uri,uri);
-    assert.ok(cli.includes(attempts+' delegation turns · '+attempts+' attempts'));
+    assert.ok(cli.includes(attempts+' delegation turns in configured worker history · '+attempts+' attempts'));
     assert.ok(cli.includes('Other models ('+other+')'));
     assert.ok(cli.includes('usage incomplete on 1/'+other));
   }
