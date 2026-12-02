@@ -1294,9 +1294,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     // Some providers (Cloudflare) reject a null content on replayed tool-call messages.
     messages.push({...m,content:m.content??''});
     for(const call of m.tool_calls.slice(0,8)){
-      let result;
+      let result, args;
       try {
-        const args=JSON.parse(call.function.arguments);
+        args=JSON.parse(call.function.arguments);
         if(call.function.name==='propose_line_edit' && input.editFiles) {
           const {file,before,after}=args;
           const line=typeof args.line==='string' && /^[1-9]\d*$/.test(args.line)?Number(args.line):args.line;
@@ -1348,6 +1348,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         const category=receipt.lastToolFailure;
         receipt.toolFailureCounts[category]=(receipt.toolFailureCounts[category]??0)+1;
         result='Tool error: '+e.message;
+        if(category==='invalid_line' && input.lineStarts?.has(args?.file)) {
+          const first=input.lineStarts.get(args.file);
+          const last=first+sourceRecords(items.get(args.file),true).length-1;
+          result+=`. Use original source lines ${first} through ${last}, or omit line to use the tool's default.`;
+        }
         if(receipt.lastToolFailure==='unknown_json_field') {
           result+=' Inspect the nearest known parent with read_json_value (pointer "" for root). For an object, pass keyStart: 0 to list keys. For an array, use a zero-based index or find_json_records.';
         }

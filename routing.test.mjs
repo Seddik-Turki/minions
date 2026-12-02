@@ -514,7 +514,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.equal(JSON.parse(column).text,'--brief');
   assert.ok(search.startsWith(file+':4:5 '));
   assert.equal(outside,'No matches');
-  assert.equal(pastEnd,'Tool error: Line outside supplied range');
+  assert.equal(pastEnd,"Tool error: Line outside supplied range. Use original source lines 3 through 4, or omit line to use the tool's default.");
   assert.equal(pastEndColumn,pastEnd);
   assert.equal(result.attempts[0].failedToolCalls,2);
   assert.equal(result.attempts[0].lastToolFailure,'invalid_line');
@@ -2669,7 +2669,7 @@ test('line tools and citations distinguish empty files, line terminators and bla
     assert.equal(reverse,error);
     assert.equal(whole,'No matches');
     assert.equal(result.attempts[0].failedToolCalls,3);
-    assert.equal(error,'Tool error: Line outside supplied range');
+    assert.equal(error,'Tool error: Line outside supplied range'+(source===null ? ". Use original source lines 2 through 2, or omit line to use the tool's default." : ''));
     assert.deepEqual((result.sourceLines??[]).map(s=>s.line),Array.from({length:count},(_,i)=>first+i));
   }
 });
