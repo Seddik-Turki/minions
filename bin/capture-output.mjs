@@ -209,6 +209,23 @@ export async function listCaptures(workspace, {limit = LIST_DEFAULT, before} = {
   return {captures: ids.slice(0, limit).map(id => ({id, files: byId.get(id).sort()})), truncated: ids.length > limit};
 }
 
+export async function captureMetadata(workspace, id) {
+  if (!validCaptureId(id)) throw new CaptureError('invalid capture ID');
+  const dir = await existingCapturesDirectory(workspace, 'inspect');
+  if (!dir) return null;
+  const streams = [];
+  for (const stream of ['stdout', 'stderr']) {
+    const name = id + '.' + stream;
+    try {
+      const info = await lstat(path.join(dir, name));
+      if (info.isFile()) streams.push({stream, path: DIR_NAME + '/' + name, bytes: info.size});
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return streams.length ? {id, streams} : null;
+}
+
 export async function captureUsage(workspace) {
   const dir = await existingCapturesDirectory(workspace, 'read');
   const records = [];

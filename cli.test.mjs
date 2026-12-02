@@ -1740,7 +1740,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -2633,8 +2633,15 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   const readPage=resource=>{
     const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:resource}})+'\n';
     const reply=execFileSync(process.execPath,[bin,'serve','--workspace',populated],{env:childEnv,encoding:'utf8',input,timeout:30000});
-    return JSON.parse(JSON.parse(reply).result.contents[0].text);
+    const response=JSON.parse(reply);
+    return response.error ?? JSON.parse(response.result.contents[0].text);
   };
+  assert.deepEqual(readPage(uri+'/id/'+newer),{id:newer,streams:['stdout','stderr'].map(stream=>({
+    stream,path:'minions-captures/'+newer+'.'+stream,bytes:Buffer.byteLength(body+' newer '+stream+'\n')
+  }))});
+  assert.equal(readPage(uri+'/id/'+decoyId).code,-32002);
+  assert.equal(readPage(uri+'/id/not-an-id').code,-32602);
+  assert.equal(readPage(uri+'/id/'+older).streams.length,1);
   const ids=Array.from({length:41},(_,i)=>'2026-11-29T10-00-00-000Z-'+i.toString(16).padStart(12,'0'));
   for(const id of ids) await writeFile(path.join(captures,id+'.stdout'),'');
   const first=readPage(uri);

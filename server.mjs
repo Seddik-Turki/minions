@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {communitySources,compareProviderLeads,savedLeadChanges,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -112,6 +112,7 @@ const resources=[
 ];
 // Read-only provider dossier, the same JSON as free-sidekick providers inspect <id>. Discovered through
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
+const captureIdPrefix='sidekick://workspace/captures/id/';
 const captureBeforePrefix='sidekick://workspace/captures/before/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
 const researchPrefix='sidekick://providers/research/';
@@ -159,6 +160,7 @@ const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
+  {uriTemplate:captureIdPrefix+'{id}',name:'capture-metadata',description:'Get retained stream paths and sizes for one workspace capture ID.',mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
     description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
   {uriTemplate:usagePeriodPrefix+'{period}',name:'usage-summary-period',title:'Usage detail for one period',
@@ -410,6 +412,14 @@ async function respond(msg){
         const panel = usagePrefix === usagePanelPrefix;
         result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
           text:panel ? formatUsage(report) : JSON.stringify(report)}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(captureIdPrefix)) {
+        const id=uri.slice(captureIdPrefix.length);
+        if(!validCaptureId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid capture ID'}};
+        const metadata=await captureMetadata(process.env.SIDEKICK_ROOT,id);
+        if(!metadata) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown workspace capture'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(metadata)}]};
         break;
       }
       if(uri==='sidekick://workspace/captures' || (typeof uri==='string' && uri.startsWith(captureBeforePrefix))) {
