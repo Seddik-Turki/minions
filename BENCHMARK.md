@@ -2741,7 +2741,7 @@ In a recovery check on the converted lines 53–55, we instructed Gemini 3.5 Fla
 
 ### Reconciling duplicate JSON status fields
 
-A generated job report can contain two member names that decode to the same string within one object. JSON Pointer cannot uniquely resolve that member. In the synthetic report below, the pre-fix Minions readJsonPointer returned "passed" for /run/status because JSON.parse retained the last member. That scalar receipt missed the conflicting value. The updated lookup reports duplicate members along the pointer or in its selected subtree. Independent paths such as /retry/status remain readable. [RFC 6901 section 4](https://www.rfc-editor.org/rfc/rfc6901#section-4)
+A generated job report can contain two member names that decode to the same string within one object. JSON Pointer cannot uniquely resolve that member. In the synthetic report below, the pre-fix Minions readJsonPointer returned "passed" for /run/status because JSON.parse retained the last member. That scalar receipt missed the conflicting value. A full-value lookup checks the pointer and its selected subtree. An outline checks the pointer and direct member names. A record search checks the pointer and the searched field in each examined row, including the lookahead row used for pagination. Independent paths such as /retry/status remain readable. [RFC 6901 section 4](https://www.rfc-editor.org/rfc/rfc6901#section-4)
 
 ```json
 {

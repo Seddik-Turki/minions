@@ -999,7 +999,7 @@ async function tool(name,args,items,lineStarts) {
   if(name==='find_json_records' && jsonDocument.test(args.file)) return JSON.stringify(findJsonRecords(content,args));
   if(name==='read_json_value' && jsonDocument.test(args.file)) {
     if(args.pointer!=='' && !validJsonPointer(args.pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
-    const value=readJsonPointer(content,args.pointer);
+    const value=readJsonPointer(content,args.pointer,{outline:true});
     if(value===undefined) throw Error('JSON field not found');
     if(args.keyStart!==undefined) return JSON.stringify(jsonKeyPage(value,args.keyStart));
     if(Array.isArray(value)) return JSON.stringify({type:'array',length:value.length});

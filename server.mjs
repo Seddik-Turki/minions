@@ -268,7 +268,7 @@ async function respond(msg){
               if(!validJsonPointer(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
               }
-              try { value=readJsonPointer(source,pointer); }
+              try { value=readJsonPointer(source,pointer,{outline:projection[2].startsWith('outline/')}); }
               catch(error) {
                 if(error.message===ambiguousJsonField) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:ambiguousJsonField}};
                 throw error;

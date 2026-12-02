@@ -903,6 +903,18 @@ test('duplicate JSON keys invalidate only projections that depend on them',async
   }
   assert.throws(()=>findJsonRecords(source,{pointer:'/rows',field:'x',literal:'1'}),/duplicate member/);
   assert.equal(JSON.stringify(readJsonPointer(source,'/rows/1/x')),'-0');
+  const report='{"rows":[{"id":1,"note":"a","note":"b"},{"id":2,"extra":{"z":1,"z":2}}]}';
+  const search=(doc,start=0)=>findJsonRecords(doc,{pointer:'/rows',field:'id',literal:'2',start});
+  assert.deepEqual(search(report),{indices:[1],nextStart:null});
+  assert.equal(readJsonPointer(report,'/rows',{outline:true}).length,2);
+  assert.throws(()=>readJsonPointer(report,'/rows'),/duplicate member/);
+  assert.throws(()=>readJsonPointer(report,'/rows/0',{outline:true}),/duplicate member/);
+  const duplicate='{"id":2,"id":1}';
+  const matches=Array(21).fill('{"id":2}');
+  const page=rows=>'{"rows":['+rows.join(',')+']}';
+  assert.equal(search(page([...matches,duplicate])).nextStart,20);
+  assert.throws(()=>search(page([...matches,duplicate]),20),/duplicate member/);
+  assert.deepEqual(search(page([duplicate,'{"id":2}']),1).indices,[1]);
   assert.equal(readJsonPointer(source,'/missing'),undefined);
   assert.equal(readJsonPointer('{"note":"a, } and {","ok":true}', '/ok'),true);
 });

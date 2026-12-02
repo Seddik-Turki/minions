@@ -7,7 +7,7 @@ export const ambiguousJsonField='Ambiguous JSON field: duplicate member name. Re
 
 // JSON.parse validates syntax and preserves numeric spellings below, but discards earlier
 // members with the same decoded name. Scan the original tokens before using its projection.
-function checkProjection(source,path) {
+function checkProjection(source,path,{outline=false,field,start,end}={}) {
   const frames=[];
   const tokens=/"(?:[^"\\]|\\.)*"|[{}\[\],:]/g;
   let member;
@@ -18,6 +18,13 @@ function checkProjection(source,path) {
       let depth=frame?.depth ?? 0;
       if(frame && depth>=0 && depth<path.length) {
         depth=String(frame.key)===path[depth] ? depth+1 : -1;
+      } else if(frame && depth>=path.length) {
+        if(outline) depth=-1;
+        else if(field!==undefined) {
+          const selectedRow=depth===path.length && typeof frame.key==='number' &&
+            frame.key>=start && frame.key<=end && token==='{';
+          depth=selectedRow ? depth+1 : -1;
+        }
       }
       frames.push({depth,key:token==='[' ? 0 : null,seen:null});
     } else if(token==='}' || token===']') {
@@ -29,6 +36,7 @@ function checkProjection(source,path) {
       const key=JSON.parse(member);
       frame.key=key;
       if(frame.depth<path.length && path[frame.depth]!==key) continue;
+      if(field!==undefined && frame.depth>path.length && key!==field) continue;
       frame.seen??=new Set();
       if(frame.seen.has(key)) throw Error(ambiguousJsonField);
       frame.seen.add(key);
@@ -38,16 +46,21 @@ function checkProjection(source,path) {
   }
 }
 
-export function readJsonPointer(source,pointer) {
+function parseProjection(source,pointer) {
   // Preserve integer precision, exponent notation and negative zero through serialization.
   let value=JSON.parse(source,(_key,item,context)=>typeof item==='number' ? JSON.rawJSON(context.source) : item);
   const path=pointer==='' ? [] : pointer.slice(1).split('/').map(token=>token.replace(/~1/g,'/').replace(/~0/g,'~'));
-  checkProjection(source,path);
   for(const key of path) {
     if(value===null || typeof value!=='object' || JSON.isRawJSON(value) || !Object.hasOwn(value,key)
-      || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) return undefined;
+      || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) return {path,value:undefined};
     value=value[key];
   }
+  return {path,value};
+}
+
+export function readJsonPointer(source,pointer,options) {
+  const {path,value}=parseProjection(source,pointer);
+  checkProjection(source,path,options);
   return value;
 }
 
@@ -57,8 +70,11 @@ export function findJsonRecords(source,{pointer,field,literal,start=0}) {
   if(!Number.isSafeInteger(start) || start<0) throw Error('Invalid array start');
   const scalar=JSON.parse(literal);
   if(scalar!==null && typeof scalar==='object') throw Error('Expected a field and JSON scalar literal');
-  const rows=readJsonPointer(source,pointer);
-  if(!Array.isArray(rows)) throw Error('Expected a JSON array');
+  const {path,value:rows}=parseProjection(source,pointer);
+  if(!Array.isArray(rows)) {
+    checkProjection(source,path,{outline:true});
+    throw Error('Expected a JSON array');
+  }
   const indices=[];
   let nextStart=null;
   for(let i=start;i<rows.length;i++) {
@@ -70,6 +86,8 @@ export function findJsonRecords(source,{pointer,field,literal,start=0}) {
     if(indices.length===20) { nextStart=i; break; }
     indices.push(i);
   }
+  // Validate the search path and every examined row, including the lookahead match.
+  checkProjection(source,path,{field,start,end:nextStart ?? rows.length-1});
   return {indices,nextStart};
 }
 

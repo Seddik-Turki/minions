@@ -365,8 +365,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(readBenchmark(receiptUri+'/value/%2Frows%2F0%2FrawJSON').error.code,-32002);
     assert.equal(readBenchmark(receiptUri+'/value/%2FrawJSON').result.contents[0].text,'7');
     await writeFile(path.join(installed,'bench','receipts','dataset-card-review.json'),
-      String.raw`{"run":{"status":"failed","st\u0061tus":"passed"},"retry":{"status":"queued"}}`);
+      String.raw`{"run":{"status":"failed","st\u0061tus":"passed"},"retry":{"status":"queued"},"container":{"detail":{"id":1,"id":2}}}`);
     assert.equal(readBenchmark(receiptUri+'/value/%2Frun%2Fstatus').error.code,-32002);
+    assert.deepEqual(fieldOutline('/container'),{type:'object',keys:['detail']});
+    assert.match(readBenchmark(receiptUri+'/value/%2Fcontainer').error.message,/duplicate member/);
     assert.deepEqual(fieldOutline('/retry'),{type:'object',keys:['status']});
     assert.deepEqual(fieldOutline('/retry/status'),{type:'string'});
     assert.match(readBenchmark(receiptUri+'/outline/%2Frun').error.message,/duplicate member/);
