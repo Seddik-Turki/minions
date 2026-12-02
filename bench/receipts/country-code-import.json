@@ -14,5 +14,42 @@
     "tools": [
       "read_file"
     ]
-  }
+  },
+  "followUps": [
+    {
+      "turn": 2,
+      "task": "I ran the suggested dtype-only call on pandas 2.2.3. It lost NAM on all 242 rows checked by ID (one incorrect value, the other 241 correct). The literal \"NA\" must survive and the empty field must be missing. Return only a JSON object of pd.read_csv keyword arguments for these two columns. No filename or code.",
+      "answer": "```json\n{\n  \"dtype\": {\"code\": \"string\"},\n  \"keep_default_na\": false\n}\n```",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 1842,
+        "outputTokens": 634,
+        "tools": [
+          "read_file"
+        ]
+      }
+    },
+    {
+      "turn": 3,
+      "task": "The second call preserved NAM but converted all eight empty code fields to empty strings. They must be pandas missing values. Supply the corrected kwargs as raw JSON, no Markdown fences. Keep NAM correct and restore all eight missing values.",
+      "answer": "{\n  \"dtype\": {\"code\": \"string\"},\n  \"keep_default_na\": false,\n  \"na_values\": [\"\"]\n}",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 3,
+        "inputTokens": 2049,
+        "outputTokens": 762,
+        "tools": [
+          "read_file",
+          "search_text"
+        ]
+      }
+    }
+  ]
 }

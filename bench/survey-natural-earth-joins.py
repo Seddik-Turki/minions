@@ -38,6 +38,8 @@ def check_csv_import(rows):
     options = {
         "default": {},
         "stringDtype": {"dtype": {"code": "string"}},
+        "disableDefaultsOnly": {"dtype": {"code": "string"}, "keep_default_na": False},
+        "workerFinal": {"dtype": {"code": "string"}, "keep_default_na": False, "na_values": [""]},
         "emptyOnly": {"keep_default_na": False, "na_values": {"code": [""]}},
     }
     changes = {}
