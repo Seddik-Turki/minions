@@ -331,6 +331,13 @@ export async function savedLeadChanges(id) {
   return {...status,changes:{...changes,changed}};
 }
 
+export async function savedReplacementCandidates(id) {
+  const {changes,...status}=await savedLeadChanges(id);
+  const candidates=changes ? changes.changed.flatMap(({provider,sameNameCandidates=[]})=>
+    sameNameCandidates.map(candidate=>({provider,...candidate}))) : null;
+  return {...status,candidates};
+}
+
 async function recordObservation(id, fields, failed=false) {
   const dir=directory(id);
   await mkdir(dir,{recursive:true});

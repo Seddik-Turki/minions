@@ -325,7 +325,10 @@ test('failure and recovery are scoped to a source and preserve its last good com
   let status = 200;
   let doc = data('mnfst');
   t.mock.method(globalThis,'fetch', async () => Response.json(doc,{status}));
+  const {savedReplacementCandidates}=await adapter();
+  assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
   const initial = await refreshProviderLeads('mnfst');
+  assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
   assert.equal(initial.comparison,'baseline');
   // A prior Minions release saved this alias before it knew the curated provider.
   const folder=join(dir,'.free-sidekick','provider-sources','mnfst');
@@ -358,6 +361,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual(stale.rows,initial.rows);
   assert.equal(stale.changes,null);
   assert.equal(stale.stale,true);
+  assert.equal((await savedReplacementCandidates('mnfst')).stale,true);
   assert.equal(stale.lastFailure.httpStatus,404);
   assert.ok(Number.isFinite(Date.parse(stale.lastFailure.observedAt)));
   assert.equal((await savedProviderLeads('free-llm-api-hub')).comparison,'no_snapshot');
@@ -369,6 +373,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(fresh.previousObservedAt,initial.observedAt);
   assert.equal(fresh.lastFailure,null);
   assert.equal(fresh.stale,false);
+  assert.deepEqual((await savedReplacementCandidates('mnfst')).candidates,[]);
   const {savedLeadChanges}=await adapter();
   assert.deepEqual((await savedLeadChanges('mnfst')).changes.removedFromSource,['groq']);
   const fixture=doc.providers.find(p=>p.models.some(m=>m.id));
@@ -393,6 +398,8 @@ test('failure and recovery are scoped to a source and preserve its last good com
   await refreshProviderLeads('mnfst');
   assert.deepEqual((await savedLeadChanges('mnfst')).changes.changed[0].sameNameCandidates,
     [{name:'Solo',removed:'a',added:'x'}]);
+  assert.deepEqual((await savedReplacementCandidates('mnfst')).candidates,
+    [{provider:(await savedLeadChanges('mnfst')).changes.changed[0].provider,name:'Solo',removed:'a',added:'x'}]);
   doc=data('free-llm-api-hub');
   await refreshProviderLeads('free-llm-api-hub');
   t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});
