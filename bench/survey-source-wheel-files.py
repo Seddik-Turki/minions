@@ -68,7 +68,23 @@ def compare(project, version, metadata_only=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
+    mode.add_argument("--requests-history", action="store_true", help="Compare 17 consecutive Requests releases")
     args = parser.parse_args()
-    releases = RELEASES | {"requests": "2.28.2", "click": "8.1.7"} if args.dependencies else RELEASES
-    print(json.dumps([compare(name, version, args.dependencies) for name, version in releases.items()], indent=2))
+    if args.requests_history:
+        from collections import Counter
+        from packaging.requirements import Requirement
+
+        versions = ("2.25.0 2.25.1 2.26.0 2.27.0 2.27.1 2.28.0 2.28.1 2.28.2 2.29.0 "
+                    "2.30.0 2.31.0 2.32.0 2.32.1 2.32.2 2.32.3 2.32.4 2.32.5").split()
+        results = [compare("requests", version, metadata_only=True) for version in versions]
+        for row in results:
+            source = row["source"]["requiresDist"]
+            wheel = row["wheel"]["requiresDist"]
+            row["sameHeaderList"] = source == wheel
+            row["sameParsedRequirements"] = Counter(map(Requirement, source)) == Counter(map(Requirement, wheel))
+    else:
+        releases = RELEASES | {"requests": "2.28.2", "click": "8.1.7"} if args.dependencies else RELEASES
+        results = [compare(name, version, args.dependencies) for name, version in releases.items()]
+    print(json.dumps(results, indent=2))
