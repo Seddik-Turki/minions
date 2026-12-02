@@ -40,6 +40,22 @@ For a known field in a supplied `.json` report, give the worker its JSON Pointer
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. When a table row changes meaning by section, include the heading in the range and ask the worker to cite both the heading and the row. With the full tool set, `discover_docs` finds document paths in a repository. For release comparisons, set `revision` separately for each release and keep the returned commit URLs with the evidence. If the listing is truncated, narrow it with `directory`. For software citation research, check for CITATION.cff or CITATION.bib at the requested release. If neither exists, search the release documentation for the project’s citation instructions. For a preferred title and journal DOI, search the citation block locally first. Both Astropy host comparisons used fewer host tokens that way. Pass both the release label and commit URL when delegating. Check the preferred citation's title and journal DOI separately from the software and preprint identifiers.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+### Locating workspace reports
+
+In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
+
+### Reading public Python source excerpts
+
+For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
+
+### Conflicting JSON fields
+
+If a report may contain repeated names, check the raw object before using a scalar lookup as evidence. A structured lookup that encounters a repeated member on its path or inside its selected value reports ambiguity. Read the raw lines to inspect each occurrence. A local parser that preserves member pairs can find repeated decoded names, including Unicode escapes, within each object. Give a worker the matching raw records when their meaning needs interpretation, and verify a source line for each conflicting value.
+
+### Reading SARIF lint reports
+
+For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
+
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
 
@@ -115,7 +131,7 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Check the resolved language and exact key alongside rendered text. Matching output can hide a change in fallback, and an explicit zero key can override the cardinal category. Check wording against the translation requirement.
 
-Check format placeholders locally. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
+Check format placeholders locally. For messages with multiple people, compare who performs and receives each action in both languages. A correct translation can reverse the order of the names. Ask the worker to identify the roles and cite the disputed message IDs. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
 
 For a short pair the parent can resolve from the source, read it directly. When a batch needs language review, give the worker stable IDs, the source text, the candidates and any relevant UI context. Ask it to quote the disputed wording and explain how the action, quantity or referent changes. Preserve both defects when neither candidate is faithful. Before overriding a choice, identify the source phrase that justifies the change. Use the batch validator above for ID coverage.
 
@@ -252,6 +268,10 @@ For release contributor counts, pin the commit range and mailmap, verify history
 
 For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. For retry comparisons, extract the XML tag, exception class, assertion message and first test-class frame. Name the column being compared and count distinct observed values locally. Send excerpts to a worker when the remaining question needs interpretation. When combining reports, preserve each testcase occurrence and its source file. Compare file digests and logical case keys separately. Execution counts need run or shard provenance. The whole build verdict needs build-level evidence. If recovered tests coincide with a failed Maven job, inspect the effective `surefire.failOnFlakeCount`, the runner's cumulative flake count and the final Maven status. A positive threshold triggers at equality. Zero disables this check. For Surefire retry timing, a recovered testcase reports the successful attempt's duration. An exhausted testcase reports the first attempt's duration. Obtain per-attempt timings before estimating time spent retrying.
 
+### Missing failures in JUnit dashboards
+
+When a dashboard and raw report disagree, group testcase records locally by class and name within the report and preserve their order. Compare outcomes for repeated identities. For a public GitHub XML artifact, pass a blob or raw URL with a line range such as #L54-L55 in publicDocs. The worker receives those lines as text with their original coordinates. For converted reports, give a worker the matching records from both the original and converted files with their coordinates if interpreting the difference takes a broad read. Check the job exit status separately.
+
 ### TAP report triage
 
 For a TAP report, check the runner exit status and parse the report locally. A line such as `not ok 1001` identifies test point 1001. Inspect its TODO directive and the test plan before counting failures. If the parser flags a structural problem, send the worker the diagnostic and the relevant plan and result lines. If the exit status is missing, report the parser's verdict and leave the job outcome unknown. [Public parser fixtures](sidekick://benchmarks/search/malformed%20report) and [Node runner replay](sidekick://benchmarks/find/replay-tap-todo.py)
@@ -363,3 +383,35 @@ For a named API, search the documentation for that symbol locally. Read the avai
 ### Reviewing repeated issues in release notes
 
 Group entries locally by release and issue number, keeping each distinct body, its section and original lines. When several entries share a key, ask a worker which changes each passage describes and verify its citations before merging them. Identical issue numbers can cover changes to different parts of the release. [CPython release-note survey](sidekick://benchmarks/search/deduplicate%20notes%20by%20issue)
+
+## Reviewing context-manager cleanup
+
+For context-manager cleanup, follow ownership from construction through exit. Verify wrapper state, underlying resource usability, output finalization and exception propagation independently. Include caller-supplied resources when the API accepts them. [Resource ownership replay](sidekick://benchmarks/topics/checking-resource-ownership-after-a-context-manager-exits)
+
+## Reviewing mutable-default warnings
+
+For mutable-default warnings, ask which object is mutated and when the function is defined. Check repeated calls on the same instance and a fresh instance. Ask for the expected output under the stated contract, then compare it with the observed output locally before acting on a fix recommendation. Copying a mapping, caching a class and counting within one enclosing operation have different consequences. [Mutable-default survey and controls](sidekick://benchmarks/topics/reviewing-python-mutable-default-warnings)
+
+## Reviewing email attachments
+
+For email attachment handoffs, inventory MIME parts locally and distinguish inline assets from deliverable files. Keep the MIME path and type for unnamed or duplicate filenames. Check external-body references and parser defects before concluding that a file arrived or is missing. When the wording needs interpretation, give the worker only the authorized body excerpts and corresponding filenames. Verify each claim about which version arrived or was promised against the same message. [Attachment triage and corpus replay](sidekick://benchmarks/topics/email-attachment-handoff)
+
+## Checking Git ignore rules
+
+For known untracked paths, use Git to check ignore status and retrieve the rule with verbose output. A verbose match can be a negated pattern. Inspect ancestor directory exclusions before changing an exception. If the question concerns already tracked files, check index membership separately. For inventories, pass the candidate paths to `git check-ignore --no-index --verbose --non-matching -z --stdin` and parse four NUL-delimited fields per path. Keep explicit exceptions separate from paths with no matching rule. [Template survey and replay](sidekick://benchmarks/topics/checking-ignore-rules-for-a-repository-inventory)
+
+## Reviewing Git line endings
+
+Use `git ls-files --eol` for the index, current working file and attributes. Keep a predicted fresh checkout separate from the observed working bytes. If the distinction affects an edit, verify checkout bytes using a separate temporary destination. For release archives, compare the shipped member bytes with their tree blobs and record the archive-generation settings. Line-ending conversion and revision substitution can both change bytes while preserving paths. [Line-ending replay](sidekick://benchmarks/topics/reviewing-git-line-ending-policy-across-checkouts)
+
+## Reviewing clean merges
+
+Run the same behavior check on the merge base, both parents and the merged result. Compare individual check IDs and diagnostics across states. A red parent can mask a different failure introduced on merge. Confirm that each relevant check actually ran. When the interaction needs interpretation, give the worker the relevant changes, the contract and the four outcomes. Check any proposed fix against the contract boundary. [Clean merge replay](sidekick://benchmarks/topics/reviewing-behavior-after-a-clean-merge)
+
+## Reviewing trace latency
+
+Group spans by trace and parent, clip direct-child intervals to the parent window, and compute their union locally. Use the packaged survey-span-overlap.py replay with --file on a local OTLP JSON export to select parent IDs and interval totals. Use --top N to bound the handoff by the largest excess of summed child duration over covered wall time. Keep the total overlappingParents count with the selected rows. Share only the authorized evidence needed to explain the overlap. Report missing parent windows separately. Even when every observed parent link resolves, qualify the result as coverage of the supplied spans. Uncovered wall time needs additional evidence before it can be attributed to processing or waits. Claims about latency improvements require dependency evidence or measurement. [Span overlap replay](sidekick://benchmarks/topics/interpreting-overlapping-trace-spans)
+
+## Reviewing SQLite access paths
+
+When both plan lines are already in context, read them directly. In one matched host pair explicit delegation increased total host tokens and missed the standalone JSON requirement. Check whether the plan reports SCAN or SEARCH as well as whether the index covers the query. Verify the ordered rows under the actual data-format contract before recommending a predicate rewrite. Include imported boundary values and compare record IDs in both directions, since equal counts can hide a swapped record. If the predicate must stay intact, test whether an expression index serves it. A shorter plan or fewer progress callbacks alone cannot establish elapsed-time speedup. [Range-search replay](sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches)
