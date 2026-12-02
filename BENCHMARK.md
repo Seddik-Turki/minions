@@ -2861,6 +2861,14 @@ For a named package and target, run the resolver locally first. If a worker inte
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
 
+### Does an eligible wheel actually start on the target interpreter?
+
+All 27 sampled pip wheels had a `Requires-Python` range that admitted both tested interpreter versions. On Windows, all 27 started under Python 3.11.18. Under Python 3.12.16, 17 started and 10 failed before printing a version. Seven failures named a missing `distutils` module, two named the missing `pkgutil.ImpImporter` attribute, and one named a missing `pip._vendor.six.moves` module. These are final exception messages. Diagnosing their causes requires the relevant stack frames. All 13 releases with an explicit Python 3.12 classifier started, as did four releases without one.
+
+For a worker investigating an upgrade, supply the interpreter version, the wheel version, the failing command and the traceback from the affected environment. Check a suggested fix by rerunning that command. For this inventory, local grouping by exit code and final diagnostic gives the counts directly.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-startup` once under each interpreter. Each run unpacks verified wheels in separate temporary directories, suppresses site initialization and inherited Python settings, and invokes `python -B -S -m pip --isolated --disable-pip-version-check --version`. For successful runs it checks the exact reported package version and import location. Site-installed compatibility shims, other platforms and operations beyond startup were outside the test. [Replay script](bench/survey-pip-vendoring.py)
+
 ### Finding the license files declared by a release
 
 When reviewing a package inventory, an empty metadata field can hide a shipped file, and a filename alone can identify several bundled notices. Across the 27 pinned pip wheels, all 27 shipped a top-level project `LICENSE.txt` in the distribution metadata tree. The first six listed no `License-File` headers. The remaining wheels declared 139 paths in total. Of those, 23 resolved directly under the wheel's `.dist-info/` directory and 116 under `.dist-info/licenses/`. All 139 resolved to a single nonempty archive member at their full relative paths. In each of the five sampled wheels from 25.2 onward, 13 declarations shared the basename `LICENSE`. For pip 26.2 those 13 members had 12 distinct SHA-256 digests.
