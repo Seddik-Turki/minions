@@ -808,6 +808,13 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(/(?:^|[\s(`\[])terminal:([1-9]\d*)(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/g)) {
       addStart('<terminal>',Number(match[1]),undefined,match.index);
     }
+    // Some answers name the sole source once, then abbreviate later citations to "(:N)".
+    let namedCapture = false;
+    for(const match of answer.matchAll(/(?:^|\s)\((<terminal>)?:([1-9]\d*)\)/g)) {
+      const line = Number(match[2]);
+      if(match[1]) namedCapture = line <= linesFor('<terminal>').length;
+      else if(namedCapture) addStart('<terminal>',line,undefined,match.index);
+    }
     // A worker can introduce its analysis with a citation heading, e.g. "**Terminal Row 2 (P2):**".
     const rowHeading=/^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?terminal[ \t]+row[ \t]+([1-9]\d*)(?:[ \t]+\([A-Za-z0-9_-]+\))?:(?:\*\*)?[ \t]*\r?$/gim;
     for(const match of answer.matchAll(rowHeading)) {

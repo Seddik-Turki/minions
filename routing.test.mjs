@@ -1734,6 +1734,15 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  const trial=JSON.parse(await readFile(new URL('./bench/receipts/tzdata-alias-review.json',import.meta.url),'utf8'));
+  const aliasArgs={...args,terminalOutput:trial.input.join('\n')};
+  answer=trial.followUps[0].answer;
+  assert.deepEqual((await delegate(aliasArgs)).sourceLines.map(row=>row.line),[1,2,4,3]);
+  assert.deepEqual((await delegate({...aliasArgs,files:['second-row-source.log']})).sourceLines.map(row=>row.line),[1]);
+  answer='Before (:3). Confirmed (<terminal>:2). Ignore a slice a(:3), (:1.5) and (:0). Next (:1).';
+  assert.deepEqual((await delegate(args)).sourceLines.map(row=>row.line),[2,1]);
+  answer='No source established (:2).';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='* **Terminal Row 2 (P2):**\nSource row 1 in the app.\n* **Terminal Row 3 (P3):**\nAn ordinary mention of terminal row 1.';
   assert.deepEqual((await delegate(args)).sourceLines,[
     {file:'<terminal>',line:2,text:'candidates'}, {file:'<terminal>',line:3,text:'selected'},
