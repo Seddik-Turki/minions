@@ -328,6 +328,20 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  siliconflow:{
+    checkedAt:'2026-12-02',
+    model:'THUDM/GLM-4-9B-0414',
+    findings:[
+      {claim:'The China model card lists free input and output, function calling, a 32,768-token context and the https://api.siliconflow.cn/v1 endpoint.',
+        source:'https://www.siliconflow.cn/models/THUDM%2FGLM-4-9B-0414'},
+      {claim:'The DeepSeek-R1-0528-Qwen3-8B China model card lists free tokens and marks tool calling unsupported.',
+        source:'https://www.siliconflow.cn/models/deepseek-ai%2FDeepSeek-R1-0528-Qwen3-8B'},
+      {claim:'The international pricing page advertises a one-time signup credit and usage-based billing.',
+        source:'https://www.siliconflow.com/pricing'}
+    ],
+    unknown:['Account eligibility and quota on the China endpoint','Data retention and training terms','Observed tool execution through Minions'],
+    caution:'Verify terms for the exact endpoint and model before requesting a key or sharing task data.'
+  },
   zenmux:{
     checkedAt:'2026-11-28',
     model:'z-ai/glm-4.6v-flash-free',
