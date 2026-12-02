@@ -41,6 +41,15 @@ result.repeatedSharedLimits=repeatedSharedLimits;
 const missingModels=new Map();
 const modelRemovals={count:0,listedElsewhereAtRemoval:0,returns:[]};
 result.modelRemovals=modelRemovals;
+// A label can propose a replacement only within one provider and one comparison.
+function uniqueModelsByName(row) {
+  const byName=new Map();
+  for(const [id,name] of Object.entries(row.listedModelNames ?? {})) {
+    byName.set(name,byName.has(name) ? null : id);
+  }
+  return byName;
+}
+result.sameNameIdChanges=[];
 const idsByDisplayName=new Map();
 const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
@@ -157,8 +166,23 @@ try {
     previousModels=models;
     if(previous) {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
+      for(const prior of previous) {
+        const next=current.get(prior.provider);
+        if(!next) continue;
+        const nextByName=uniqueModelsByName(next);
+        for(const [name,removed] of uniqueModelsByName(prior)) {
+          const added=nextByName.get(name);
+          if(removed && added && !next.models.includes(removed) && !prior.models.includes(added)) {
+            result.sameNameIdChanges.push({revision,provider:prior.provider,name,removed,added});
+          }
+        }
+      }
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
+      const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>
+        sameNameCandidates.map(candidate=>({revision,provider,...candidate})));
+      const order=(a,b)=>a.provider.localeCompare(b.provider) || a.removed.localeCompare(b.removed);
+      assert.deepEqual(candidates.sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
       assert.deepEqual(delta.changes.removedProviderModels ?? [],
         previous.filter(row=>!current.has(row.provider) && row.models.length)
           .map(({provider,models})=>({provider,models})));

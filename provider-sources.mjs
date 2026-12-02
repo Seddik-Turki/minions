@@ -310,7 +310,23 @@ export async function savedLeadChanges(id) {
         }
       } else details[field]={before:before[field],after:after[field]};
     }
-    return {provider,details};
+    const output={provider,details};
+    if(details.models?.added.length && details.models.removedFromSource.length && details.listedModelNames) {
+      const uniqueNames=names=>{
+        const lookup=new Map();
+        for(const [model,name] of Object.entries(names)) lookup.set(name,lookup.has(name) ? null : model);
+        return lookup;
+      };
+      const previous=uniqueNames(before.listedModelNames),current=uniqueNames(after.listedModelNames);
+      const added=new Set(details.models.added);
+      const candidates=[];
+      for(const removed of details.models.removedFromSource) {
+        const name=before.listedModelNames[removed],replacement=current.get(name);
+        if(previous.get(name)===removed && added.has(replacement)) candidates.push({name,removed,added:replacement});
+      }
+      if(candidates.length) output.sameNameCandidates=candidates;
+    }
+    return output;
   });
   return {...status,changes:{...changes,changed}};
 }

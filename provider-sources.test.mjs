@@ -387,6 +387,12 @@ test('failure and recovery are scoped to a source and preserve its last good com
       {model:'new',before:null,after:{rateLimit:null}}
     ]
   });
+  fixture.models=[{id:'a',name:'Solo'},{id:'b',name:'Shared'},{id:'c',name:'Shared'}];
+  await refreshProviderLeads('mnfst');
+  fixture.models=[{id:'x',name:'Solo'},{id:'y',name:'Shared'},{id:'c',name:'Shared'}];
+  await refreshProviderLeads('mnfst');
+  assert.deepEqual((await savedLeadChanges('mnfst')).changes.changed[0].sameNameCandidates,
+    [{name:'Solo',removed:'a',added:'x'}]);
   doc=data('free-llm-api-hub');
   await refreshProviderLeads('free-llm-api-hub');
   t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});
