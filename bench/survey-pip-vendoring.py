@@ -225,21 +225,48 @@ def compare_launchers(wheels):
     return rows
 
 
+def compare_license_files(wheels):
+    """Locate each declared License-File at its exact archive path in the pinned corpus."""
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            names = set(archive.namelist())
+            metadata, = [name for name in names if name.endswith(".dist-info/METADATA")]
+            directory = metadata.rsplit("/", 1)[0]
+            headers = BytesParser().parsebytes(archive.read(metadata), headersonly=True)
+            declared = headers.get_all("License-File", [])
+            direct = [name for name in declared if f"{directory}/{name}" in names]
+            nested = [name for name in declared if f"{directory}/licenses/{name}" in names]
+            basename_counts = Counter(name.rsplit("/", 1)[-1] for name in declared)
+            rows.append({
+                "release": wheel.name.split("-")[1], "metadataVersion": headers["Metadata-Version"],
+                "declarations": len(declared), "direct": direct, "underLicenses": nested,
+                "missing": sorted(set(declared) - set(direct) - set(nested)),
+                "repeatedBasenames": {name: count for name, count in basename_counts.items() if count > 1},
+                "shipsTopLevelLicense": any(f"{directory}/{prefix}LICENSE.txt" in names
+                                            for prefix in ("", "licenses/")),
+            })
+    return rows
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
-    parser.add_argument("--compare-records", action="store_true", help="compare Python payloads across the pinned releases")
-    parser.add_argument("--compare-reports", action="store_true", help="exercise installation reports offline (use Python 3.11)")
-    parser.add_argument("--compare-launchers", action="store_true", help="compare declared and installed command names with pip 24.1")
+    comparisons = parser.add_mutually_exclusive_group()
+    for flag, replay, help_text in [
+        ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
+        ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
+        ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
+        ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
+    ]:
+        comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     args = parser.parse_args()
-    if sum([args.compare_records, args.compare_reports, args.compare_launchers]) > 1:
-        parser.error("choose one comparison mode")
     if args.download:
         download_missing(args.directory)
     wheels = sorted(args.directory.glob("pip-*.whl"))
-    if args.published or args.download or args.compare_records or args.compare_reports or args.compare_launchers:
+    if args.published or args.download or args.compare:
         names = {wheel.name for wheel in wheels}
         if names != PUBLISHED.keys():
             parser.error(f"published corpus mismatch: missing={sorted(PUBLISHED.keys() - names)}, extra={sorted(names - PUBLISHED.keys())}")
@@ -248,14 +275,8 @@ if __name__ == "__main__":
                 parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
-    if args.compare_records or args.compare_reports or args.compare_launchers:
-        ordered = [args.directory / name for name in PUBLISHED]
-        if args.compare_launchers:
-            result = compare_launchers(ordered)
-        elif args.compare_reports:
-            result = compare_reports(ordered)
-        else:
-            result = compare_records(ordered)
+    if args.compare:
+        result = args.compare([args.directory / name for name in PUBLISHED])
     else:
         result = [inspect_wheel(wheel) for wheel in wheels]
     print(json.dumps(result, indent=2))

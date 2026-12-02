@@ -2851,6 +2851,14 @@ A live Groq openai/gpt-oss-120b worker reviewed two short diffs selected from th
 
 To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY --compare-reports` with Python 3.11.18. Of the 27 pinned wheels, ten lacked the installation-report module and were skipped. Each of the other 17 ran an offline dry-run install against the same pip 20.0 wheel. Two producers (22.2 and 22.3) emitted format `"0"`. The other 15 (23.0 through 26.2 in the sample) emitted `"1"`. The same reader extracted the expected package name and version from all 17 reports. A consumer that accepts only format `"0"` would reject 15. This checks one consumer operation on a single-wheel install. Dependency resolution and other report fields need their own fixtures.
 
+### Finding the license files declared by a release
+
+When reviewing a package inventory, an empty metadata field can hide a shipped file, and a filename alone can identify several bundled notices. Across the 27 pinned pip wheels, all 27 shipped a top-level project `LICENSE.txt` in the distribution metadata tree. The first six listed no `License-File` headers. The remaining wheels declared 139 paths in total. Of those, 23 resolved directly under the wheel's `.dist-info/` directory and 116 under `.dist-info/licenses/`. All 139 resolved at their full relative paths. In each of the five sampled wheels from 25.2 onward, 13 declarations shared the basename `LICENSE`. For pip 26.2 those 13 members had 12 distinct SHA-256 digests.
+
+For a large inventory, match the declared paths to archive members locally first. If a worker needs to compare specific notices, pass the wheel version and complete member path for each. The counts establish file presence in these artifacts. They do not assess license terms or determine whether a release has supplied every required notice.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved paths, missing paths and repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
+
 ### Checking which command names a wheel installs
 
 A user migrating a command-line tool may need to know whether a script can still invoke a particular executable. Across the 27 pinned pip wheels, ten declared only `pip` and `pip3`. The other 17 also declared a Python-minor alias such as `pip3.8`. Installing each wheel separately on Windows with Python 3.11.18, pip 24.1 as the installer and `ENSUREPIP_OPTIONS` unset produced the same three launcher names every time: `pip.exe`, `pip3.exe` and `pip3.11.exe`. Only two wheels declared exactly that set of command names. The replay also runs each generated launcher by absolute path from the temporary working directory with the target installation on `PYTHONPATH`. It checks the reported version and package location.
