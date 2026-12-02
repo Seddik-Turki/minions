@@ -442,12 +442,12 @@ async function discoveredModelHistory(entries) {
 // Kept short because hosts resend tool descriptions on every turn.
 // When no enabled route is ready, say why, in one short text for both tool surfaces. A cooldown may follow a
 // rate limit, a consent wait or another provider reply, and retryAt is not always given (a blocked route rules
-// it out). A block follows a cost OpenCode reported; review it with the user before a reset.
+// it out). A block follows a provider-reported cost; review it with the user before a reset.
 function noReadyRoute(enabled) {
   const blocked=enabled.filter(route=>route.blockedUntilReset).map(route=>route.id);
   const cooldown='on cooldown; check retryAt when present';
   if(!blocked.length) return `No free model is ready: all ${cooldown}.`;
-  return `No free model is ready: ${blocked.join(', ')} blocked after OpenCode reported a positive cost; `+
+  return `No free model is ready: ${blocked.join(', ')} blocked after provider-reported positive cost; `+
     `review it with the user before free-sidekick reset <route>${blocked.length<enabled.length?`; the rest ${cooldown}`:''}.`;
 }
 export async function modelRoster({compact=false}={}, snapshot) {
@@ -1715,7 +1715,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
     if(currentRoute.blockedUntilReset) {
       // No retry time: this skip blocks retry_after_reset like a hard error, and says how to lift it.
-      const skipped={route:r.profile,model:r.model,error:'blocked_until_reset',reason:'paid_usage_reported',
+      const skipped={route:r.profile,platform:r.platform,model:r.model,error:'blocked_until_reset',reason:'paid_usage_reported',
         blockedSince:currentRoute.blockedUntilReset.since,remediation:'free-sidekick reset '+r.id};
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
@@ -1841,7 +1841,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
-    (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
+    (failedAttempt.remediation ? ` (${failedAttempt.platform} reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
   if(attempts.length) await recordQuietly({},{kind:'turn_failed',delegationId,turn});
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute && !capped?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }

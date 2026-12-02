@@ -736,7 +736,7 @@ async function doctor(options) {
   line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)`);
   for (const {provider, models} of report.providers) for (const m of models) {
     // A blocked route says why and how to lift it; it has no retry time.
-    const blocked = m.blockedUntilReset ? `  (OpenCode reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
+    const blocked = m.blockedUntilReset ? `  (${provider==='opencode' ? 'OpenCode' : provider==='openrouter' ? 'OpenRouter' : provider} reported a positive cost at ${m.blockedUntilReset.since}; run ${m.remediation})` : '';
     const last = m.lastResult;
     const history = last
       ? `last run ${last.status}${last.at ? ' at ' + last.at : ''}${last.reason ? ' (' + last.reason + ')' : ''}`

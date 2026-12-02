@@ -476,6 +476,10 @@ test('an OpenRouter key enables the pinned free models directly and the gateway 
   assert.match(formatUsage(report),/Additional tokens reported by OpenRouter on model mismatches: 2468 input \/ unknown output/);
   assert.deepEqual(charged.attempts[0].tools,[]);
   assert.ok((await worker.catalog()).find(r=>r.id==='flint').blockedUntilReset);
+  const blocked=await worker.delegate({task:'Read the marker',terminalOutput:'ABC',onlyRoute:'flint',nativeFallback:false});
+  assert.match(blocked.reason,/openrouter reported a positive cost/i);
+  assert.equal(blocked.attempts[0].platform,'openrouter');
+  assert.equal(requests,4);
   await worker.resetCooldown('flint');
   const matchedCharge=await worker.delegate({task:'Read the marker',terminalOutput:'ABC',onlyRoute:'flint'});
   assert.equal(matchedCharge.attempts[0].reason,'paid_usage_reported');

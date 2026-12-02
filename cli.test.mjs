@@ -2052,6 +2052,12 @@ test('doctor shows a paid-usage OpenCode block as not ready, with its reason and
     const rowOf=(out,id)=>out.split('\n').find(l=>l.includes(' '+id+' '));
     const save=records=>writeFile(memory,records.map(r=>JSON.stringify(r)).join('\n')+'\n');
 
+    base.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
+    await save([{time:charged,route:route('flint').profile,model:route('flint').model,platform:'openrouter',
+      error:'synthetic charge',reason:'paid_usage_reported',openRouterReportedCostCredits:0.01}]);
+    assert.match(rowOf(doctor(),'flint'),/OpenRouter reported a positive cost.*free-sidekick reset flint/);
+    delete base.SIDEKICK_OPENROUTER_FREE_KEY;
+
     // One OpenCode route blocked, the other still ready.
     await save([charge('oc-deepseek')]);
     const one=doctor();
