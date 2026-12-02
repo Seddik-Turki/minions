@@ -1,0 +1,17 @@
+{
+  "input": "requests 2.28.2, published source PKG-INFO: Metadata-Version 2.1; zero Requires-Dist fields.\nSame release, published universal wheel METADATA: six Requires-Dist fields, including charset-normalizer (<4,>=2) and idna (<4,>=2.5).\nPackaging rule: when comparing pre-2.2 sdist metadata to a wheel, treat fields as dynamic.",
+  "task": "A reviewer claims this release has no dependency declarations and the wheel violates the metadata rules. Assess each claim using only these lines. Distinguish number of declarations from number installed on any environment. Under 70 words.",
+  "answer": "**Dependency declarations:**  \n- The source PKG‑INFO lists **0** Requires‑Dist fields (line 1).  \n- The universal wheel’s METADATA lists **6** Requires‑Dist fields (line 2).  \nThus the release does declare dependencies (in the wheel), even though the source sdist shows none. The number declared (6) differs from whatever is actually installed in any given environment.\n\n**Metadata‑rule violation:**  \n- Packaging rules (line 3) allow sdist and wheel metadata fields to differ for pre‑2.2 releases, treating them as dynamic. Therefore the wheel’s extra fields do **not** breach the metadata rules.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "requests": 2,
+    "inputTokens": 818,
+    "outputTokens": 413,
+    "tools": [
+      "read_file"
+    ]
+  }
+}

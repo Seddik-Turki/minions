@@ -301,6 +301,7 @@
     "bench/receipts/usgs-claim-scope.json",
     "bench/receipts/country-code-import.json",
     "bench/receipts/natural-earth-joins.json",
+    "bench/receipts/source-wheel-dependencies.json",
     "bench/receipts/source-wheel-files.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/repeated-local-timestamps.json",

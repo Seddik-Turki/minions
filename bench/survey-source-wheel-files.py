@@ -1,4 +1,6 @@
 """Compare published pure-Python wheel and source archive members without installing code."""
+import argparse
+from email.parser import BytesParser
 import hashlib
 import io
 import json
@@ -42,11 +44,19 @@ def compare_package_files(project, source, wheel):
             "wheelOnly": sorted(installed.keys() - files.keys())}
 
 
-def compare(project, version):
+def compare(project, version, metadata_only=False):
     metadata = json.loads(fetch(f"https://pypi.org/pypi/{project}/{version}/json"))
     source, = [f for f in metadata["urls"] if f["packagetype"] == "sdist"]
     wheel, = [f for f in metadata["urls"] if f["filename"].endswith("-none-any.whl")]
     src, installed = members(source), members(wheel)
+    if metadata_only:
+        wheel_meta, = [p for p in installed if p.endswith(".dist-info/METADATA")]
+        result = {"project": project, "version": version}
+        for label, raw in (("source", src["PKG-INFO"]), ("wheel", installed[wheel_meta])):
+            headers = BytesParser().parsebytes(raw, headersonly=True)
+            result[label] = {"metadataVersion": headers["Metadata-Version"],
+                             "requiresDist": headers.get_all("Requires-Dist", [])}
+        return result
     tests = sorted(p for p in src if p.startswith(("test/", "tests/")))
     return {"project": project, "version": version, "source": source["filename"], "wheel": wheel["filename"],
             "sourceFiles": len(src), "wheelFiles": len(installed), "testDirectoryFilesInSource": len(tests),
@@ -57,4 +67,8 @@ def compare(project, version):
 
 
 if __name__ == "__main__":
-    print(json.dumps([compare(name, version) for name, version in RELEASES.items()], indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
+    args = parser.parse_args()
+    releases = RELEASES | {"requests": "2.28.2", "click": "8.1.7"} if args.dependencies else RELEASES
+    print(json.dumps([compare(name, version, args.dependencies) for name, version in releases.items()], indent=2))
