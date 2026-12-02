@@ -572,12 +572,23 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.match(aliasResults[0],/4: <failure\/>/);
   assert.ok(aliasResults[1].startsWith(xmlFile+':4:'));
   assert.equal(aliasResults[3],'3: class Example\n4: use --brief');
+  citationAnswer='Found report.xml:4 and module.py:3.';
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[xmlFile,pythonFile]})).sourceLines,[
+    {file:xmlFile,line:4,text:'<failure/>'},{file:pythonFile,line:3,text:'class Example'}
+  ]);
+  citationAnswer='(module.py#L3) and (report.xml#L3-L4).';
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[xmlFile,pythonFile]})).sourceLines,[
+    {file:pythonFile,line:3,text:'class Example'},{file:xmlFile,line:3,text:'<testcase name="a">'},{file:xmlFile,line:4,text:'<failure/>'}
+  ]);
+  citationAnswer=undefined;
   overrideCalls=[['read_file',{file:'report.xml'}],['read_file',{file:xmlFile.split('#')[0]}],['read_file',{file:xmlFile}]];
   const collision=await worker.delegate({...args,publicDocs:[xmlFile,xmlFile.replace('#L3-L4','#L2')]});
   const [shortName,withoutAnchor,exact]=JSON.parse(collision.answer);
   assert.equal(shortName,'Tool error: File was not supplied by the parent');
   assert.equal(withoutAnchor,shortName);
   assert.equal(exact,aliasResults[0]);
+  citationAnswer='Found report.xml:4.';
+  assert.equal((await worker.delegate({...args,publicDocs:[xmlFile,xmlFile.replace('#L3-L4','#L2')]})).sourceLines,undefined);
   overrideCalls=undefined;
   citationAnswer='【L3-L4】';
   const ambiguous=await worker.delegate(args);

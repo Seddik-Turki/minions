@@ -692,6 +692,21 @@ function citationPreview(record,column) {
   }
   return {text:record.slice(0,end),truncated:true};
 }
+function publicDocumentAliases(filenames) {
+  // Workers often shorten a public link to its basename or drop the line anchor.
+  // Resolve only within this turn's supplied inputs. Collisions require the exact key.
+  const publicAliases=new Map();
+  for(const file of filenames) {
+    const publicFile=file.startsWith('https://');
+    const base=publicFile ? file.split('#')[0] : file;
+    const aliases=new Set([path.posix.basename(base.replaceAll('\\','/'))]);
+    if(publicFile) aliases.add(base);
+    for(const alias of aliases) {
+      publicAliases.set(alias,publicFile && !publicAliases.has(alias) ? file : null);
+    }
+  }
+  return publicAliases;
+}
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
@@ -715,16 +730,22 @@ function citedSourceLines(answer,{items,lineStarts}) {
     else outOfRangeCitations.push({file,line,endLine,suppliedStartLine,suppliedEndLine});
   }
   // A citation to "nightly build.log" also matches "build.log" at the same end offset.
-  const localFiles=files.filter(file=>!file.startsWith('https://')).sort((a,b)=>b.length-a.length);
+  const shortNames=new Map(files.filter(file=>!file.startsWith('https://')).map(file=>[file,file]));
+  for(const [name,file] of publicDocumentAliases(files)) {
+    if(file && !name.includes('/')) shortNames.set(name,file);
+  }
+  const names=[...shortNames.keys()].sort((a,b)=>b.length-a.length);
   const localCitationEnds=new Set();
-  for(const file of [...localFiles,...files.filter(file=>file.startsWith('https://'))]) {
-    const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    const location=file.startsWith('https://')
+  for(const name of [...names,...files.filter(file=>file.startsWith('https://'))]) {
+    const file=shortNames.get(name) ?? name;
+    const literal=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    const location=name.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-]))))'
+      : name!==file ? literal+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-])))'
       : file==='<terminal>' ? String.raw`(?:<terminal>|\\u003[cC]terminal\\u003[eE]):` : literal+':';
     const pattern=new RegExp('(?:^|<cite>|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
-      if(!file.startsWith('https://')) {
+      if(!name.startsWith('https://')) {
         const end=m.index+m[0].length;
         if(localCitationEnds.has(end)) continue;
         localCitationEnds.add(end);
@@ -1072,18 +1093,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const selfContained=!pictures.length && !items.size;
   const large=[...items.values()].some(value=>value.length>10000);
   const filenames=[...items.keys()];
-  // Workers often shorten a public link to its basename or drop the line anchor.
-  // Resolve only within this turn's supplied inputs. Collisions require the exact key.
-  const publicAliases=new Map();
-  for(const file of filenames) {
-    const publicFile=file.startsWith('https://');
-    const base=publicFile ? file.split('#')[0] : file;
-    const aliases=new Set([path.posix.basename(base.replaceAll('\\','/'))]);
-    if(publicFile) aliases.add(base);
-    for(const alias of aliases) {
-      publicAliases.set(alias,publicFile && !publicAliases.has(alias) ? file : null);
-    }
-  }
+  const publicAliases=publicDocumentAliases(filenames);
   const hasJson=filenames.some(isJsonFile);
   const availableTools=structuredClone(functions);
   if(filenames.length===1 && filenames[0]==='<terminal>') {
