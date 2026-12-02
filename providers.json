@@ -116,6 +116,15 @@
     "trainsOnData": null
   },
   {
+    "id": "ollama-cloud",
+    "label": "Ollama Cloud",
+    "researchOnly": true,
+    "freeTier": "Ollama lists no monthly subscription fee for Pay as you go. Hosted requests consume usage credits at per-token prices. The pricing page lists no recurring free cloud allowance. Running installed models on your own hardware uses the separate local Ollama route.",
+    "termsSource": "https://ollama.com/pricing",
+    "termsCheckedAt": "2026-12-02",
+    "trainsOnData": false
+  },
+  {
     "id": "mistral",
     "label": "Mistral La Plateforme",
     "researchOnly": true,
