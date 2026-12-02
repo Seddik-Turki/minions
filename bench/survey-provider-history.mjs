@@ -67,6 +67,7 @@ function modelClaims(row,id) {
 }
 result.sameNameClaimComparisons=[];
 result.sameNameIdChanges=[];
+result.displayNameChanges={comparablePairs:0,changes:[]};
 const idsByDisplayName=new Map();
 const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
@@ -147,6 +148,13 @@ try {
         byId.get(model.id).push(model);
         const prior=previousModels.get(key);
         if(!prior) continue;
+        const beforeName=prior.name?.trim(), afterName=model.name?.trim();
+        if(beforeName && afterName) {
+          result.displayNameChanges.comparablePairs++;
+          if(beforeName!==afterName) result.displayNameChanges.changes.push({
+            revision,provider:provider.name,id:model.id,beforeName,afterName
+          });
+        }
         for(const [field,name] of Object.entries(claimTypes)) {
           const counts=result[name];
           counts.continuingPairs++;

@@ -202,6 +202,8 @@ When the user asks to discover a provider or adapt to a change, lead the investi
 
 ## Provider research and integration
 
+When a catalog changes a display name, compare the provider and exact API ID across the two observations. If both match, keep the route ID. If the new name mentions deprecation, check the provider’s official retirement date and whether it offers a replacement before proposing a migration.
+
 If a model disappears, read `sidekick://providers/leads/mnfst/replacements` or run `free-sidekick providers leads replacements --source mnfst` for the latest saved comparison. Check the observation dates and stale flag. A null candidate list means there is no comparison yet. An empty list means that comparison found no same-name candidate. Use the full changes report when investigating other changes. Keep both exact IDs for each candidate. A catalog may copy the same limits and modalities to the new ID. Confirm the new ID and free tier with the provider, then use a synthetic tool-backed probe under the existing consent rules before routing work to it. Check the served provider and model in the probe receipt. A catalog reviewer can successfully read evidence using its own tools while the replacement model remains untested.
 
 For a signup question about named models, use exact-model lookup locally for each ID. Preserve each source, provider, `cardRequired` value and verification date. A missing card claim stays unknown even when another source or a similar model ID has a definite answer. Use dated no-card claims to choose which official signup terms to check first.
