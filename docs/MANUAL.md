@@ -173,6 +173,8 @@ The session view uses a host-provided session ID or an explicit `MINIONS_SESSION
 
 Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are caught; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all are briefly rate-limited, honors a provider's Retry-After in full (inferred and gateway cooldowns are re-checked within six hours; `free-sidekick reset <route>` clears any cooldown), and returns within its time budget. OpenCode workers run in a temporary folder holding only the authorized files, with shell, writes and outside reads denied. `resilience.test.mjs` injects each of these faults.
 
+A date in a provider's Retry-After header uses GMT, including the older form without a printed time zone. Minions interprets two-digit years using the HTTP 50-year rule. An invalid calendar date falls back to the route's estimated recheck interval. [HTTP date formats](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.7)
+
 ## Adding a provider
 
 Add an entry to `providers.json` (endpoint, key variable, data policy) and routes with a capability card to `routes.json`, then `node bin/free-sidekick.mjs models --write` and `probe <route>`.

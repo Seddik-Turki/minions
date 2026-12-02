@@ -623,6 +623,12 @@ test('GitHub line links preserve source coordinates and limit all document tools
 test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old receipts',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const previousZone=process.env.TZ;
+  process.env.TZ='America/New_York';
+  t.after(()=>{
+    if(previousZone===undefined) delete process.env.TZ;
+    else process.env.TZ=previousZone;
+  });
   // This fixture freezes wall time to inspect Retry-After parsing. The
   // resilience suite exercises waiting with a running clock.
   const previousWait=process.env.SIDEKICK_MAX_RESET_WAIT_MS;
@@ -638,7 +644,15 @@ test('retry deadlines handle HTTP dates, missing headers, invalid ranges and old
   const cases=[
     [429,'2.5',2500],[429,'0',1000],[429,null,60000],[429,'1e9',60000],
     [429,'9'.repeat(32),60000],[429,new Date(now-60000).toUTCString(),1000],
-    [503,new Date(now+90000).toUTCString(),90000],[503,'bad',30000]
+    [503,new Date(now+90000).toUTCString(),90000],[503,'bad',30000],
+    [503,'Fri Nov 20 12:01:30 2026',90000],
+    [429,'Tue Dec  1 12:00:00 2026',Date.UTC(2026,11,1,12)-now],
+    [429,'Monday, 20-Nov-56 12:01:30 GMT',Date.UTC(2056,10,20,12,1,30)-now],
+    [429,'Sunday, 06-Nov-94 08:49:37 GMT',1000],
+    [429,'Friday, 20-Nov-76 12:00:00 GMT',Date.UTC(2076,10,20,12)-now],
+    [429,'Saturday, 20-Nov-76 12:00:01 GMT',1000],
+    [503,'Fri, 31 Nov 2026 12:01:30 GMT',30000],
+    [503,'Fri, 20 Nov 2026 12:01:30 EST',30000]
   ];
   for(const [i,entry] of cases.entries()){
     [status,header]=entry;

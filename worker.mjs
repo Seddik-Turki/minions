@@ -1059,6 +1059,35 @@ async function verifyPolicy(gateway, route, signal) {
     throw Error('Unverified zero-cost provider configuration');
   }
 }
+// RFC 9110 section 5.6.7. All three HTTP date formats use GMT, including
+// asctime (which carries no zone). Date.parse alone uses local time for that form.
+function httpDateMillis(header, now) {
+  const modern = /^(\w{3}), (\d{2}) (\w{3}) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(header);
+  const legacy = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-(\w{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/.exec(header);
+  const asctime = /^(\w{3}) (\w{3}) ( \d|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/.exec(header);
+  if (!modern && !legacy && !asctime) return NaN;
+  const [, weekday, day, month, year, time] = modern ?? legacy ??
+    [null, asctime[1], asctime[3].trim().padStart(2, '0'), asctime[2], asctime[5], asctime[4]];
+  const monthIndex = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(month);
+  if (monthIndex < 0) return NaN;
+  const deadline = new Date(0);
+  const [hour, minute, second] = time.split(':').map(Number);
+  let fullYear = Number(year);
+  if (legacy) {
+    const cutoff = new Date(now);
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() + 50);
+    fullYear += Math.floor(cutoff.getUTCFullYear() / 100) * 100;
+    deadline.setUTCFullYear(fullYear, monthIndex, Number(day));
+    deadline.setUTCHours(hour, minute, second, 0);
+    if (deadline > cutoff) fullYear -= 100;
+  }
+  deadline.setUTCFullYear(fullYear, monthIndex, Number(day));
+  deadline.setUTCHours(hour, minute, second, 0);
+  const expected = weekday.slice(0, 3) + ', ' + day + ' ' + month + ' ' +
+    String(fullYear).padStart(4, '0') + ' ' + time + ' GMT';
+  return deadline.toUTCString() === expected ? deadline.getTime() : NaN;
+}
+
 // A valid Retry-After is the provider's minimum wait and is kept exactly, however long.
 // Malformed or unrepresentable values return null (an inferred recheck); a zero or past time
 // is raised to one second and labelled as a local adjustment.
@@ -1066,7 +1095,7 @@ function retryDeadline(header,now) {
   if(!header) return null;
   let deadline;
   if(/^\d+(?:\.\d+)?$/.test(header)) deadline=now+Math.ceil(Number(header)*1000);
-  else if(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(header)) deadline=Date.parse(header);
+  else deadline=httpDateMillis(header,now);
   if(!Number.isFinite(new Date(deadline).getTime())) return null;
   if(deadline<now+1000) return {at:now+1000,basis:'retry-after-floored'};
   return {at:deadline,basis:'retry-after'};
