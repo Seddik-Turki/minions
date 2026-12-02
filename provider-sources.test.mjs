@@ -157,6 +157,14 @@ test('context claims retain tier qualifiers and ignore inventory groups without 
   const [change]=diffProviderSources([old],[parse()]).changed;
   assert.deepEqual(change.fields,['listedModelContexts']);
   assert.equal(change.after.listedModelContexts.example,'131K (65K on free)');
+  item.models[0].modality='Text + Image';
+  item.models[0].maxOutput='32K (free) / 40K (paid)';
+  const capabilities=parse();
+  assert.deepEqual(capabilities.listedModelModalities,{example:'Text + Image'});
+  assert.deepEqual(capabilities.listedModelOutputLimits,{example:'32K (free) / 40K (paid)'});
+  delete legacy.listedModelModalities;
+  delete legacy.listedModelOutputLimits;
+  assert.deepEqual(diffProviderSources([legacy],[capabilities]).changed,[]);
 });
 
 test('legacy quota placeholders stay quiet while published and withdrawn limits still change',async()=>{

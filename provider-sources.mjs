@@ -114,6 +114,10 @@ export function parseProviderLeads(document) {
 
 // Accept decoded source documents. Catalog-level dates describe the listing,
 // while sourceCheckedAt is reserved for a provider-specific verification date.
+const modelClaimFields=new Map([
+  ['listedModelContexts','context'],['listedModelModalities','modality'],['listedModelOutputLimits','maxOutput'],
+]);
+
 export function parseProviderSource(sourceId, document) {
   if(sourceId==='free-llm-api-hub') return parseProviderLeads(document);
   if(!['mnfst','open-free-llm-api'].includes(sourceId)) throw Error('Unknown community source');
@@ -130,7 +134,7 @@ export function parseProviderSource(sourceId, document) {
     const known=knownProvider(provider);
     const limits=new Map();
     const groupLimits=[];
-    const contexts=new Map();
+    const modelsById=new Map();
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
       for(const model of item.models) {
@@ -142,19 +146,29 @@ export function parseProviderSource(sourceId, document) {
         }
         if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
         limits.set(model.id,rateLimit);
-        const context=normalizedLimitText(model.context);
-        if(context) contexts.set(model.id,context);
+        modelsById.set(model.id,model);
       }
     } else if(typeof item.status!=='string' || !Number.isSafeInteger(item.free_models_count) || item.free_models_count<0) {
       throw Error('Invalid status inventory');
     }
     const models=[...limits.keys()].sort();
+    const modelClaims={};
+    if(inventory) {
+      for(const [field,sourceField] of modelClaimFields) {
+        const entries=[];
+        for(const id of models) {
+          const text=normalizedLimitText(modelsById.get(id)[sourceField]);
+          if(text) entries.push([id,text]);
+        }
+        modelClaims[field]=Object.fromEntries(entries);
+      }
+    }
     rows.set(provider,{
       provider,catalogId:known?.id ?? null,models,
       modelLimits:models.map(model=>({model,rateLimit:limits.get(model)})),
       quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
       listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
-      ...(inventory ? {listedModelContexts:Object.fromEntries(models.filter(id=>contexts.has(id)).map(id=>[id,contexts.get(id)])),
+      ...(inventory ? {...modelClaims,
         listedProviderUrl:researchSource(item.url),listedApiBaseUrl:researchSource(item.baseUrl),
         groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count,
           listedProtocols:Array.isArray(item.verified_protocols)
@@ -190,7 +204,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits','listedModelContexts','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
@@ -230,7 +244,7 @@ export async function savedLeadChanges(id) {
         const previous=new Set(before.models), current=new Set(after.models);
         details.models={added:[...current].filter(model=>!previous.has(model)),
           removedFromSource:[...previous].filter(model=>!current.has(model))};
-      } else if(field==='listedModelContexts') {
+      } else if(modelClaimFields.has(field)) {
         const old=new Map(Object.entries(before[field])), next=new Map(Object.entries(after[field]));
         details[field]=[];
         for(const model of new Set([...old.keys(),...next.keys()])) {
