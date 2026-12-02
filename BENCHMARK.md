@@ -1902,6 +1902,12 @@ With CronosJS 1.3.0 and Node tzdata 2026b, New York's missing 02:15 on March 10 
 
 The worker correctly identified the duplicate and called for execution logs, but described the boundary only as the repeated hour. The one-second comparison localizes it more precisely. This replay inspected scheduling calculations and did not dispatch jobs. Install `cronosjs@1.3.0` in a scratch project and pass that project's directory to [the replay](bench/replay-cronos-policy.mjs). The dependency is optional. 2 Groq worker requests used 1145 input and 383 output tokens. [Library policy documentation](https://github.com/jaclarke/cronosjs#daylight-savings-behaviour) · [Worker review](bench/receipts/cronos-policy-review.json)
 
+#### When annual totals hide missing and repeated local slots
+
+A daily 02:30 schedule in 2025 produces 365 local slots per zone ID. Across all 598 IDs in the pinned tzdata 2025.2 wheel (218,270 slots, aliases included), 446 had exactly one UTC candidate every day. Another 91 had one missing slot. The remaining 61 each had one missing slot and one repeated slot, so their annual candidate total was exactly 365 despite two exceptional dates. For Africa/Casablanca the repeated slot was February 23 and the missing slot was April 6.
+
+For a schedule audit, group candidate instants by zone and local date before totaling them. Use execution records to establish how the scheduler handled each exceptional slot. The replay checks both fold values by converting to UTC and back. An independent forward scan of UTC quarter-hours reproduced all three group sizes. Reproduce with `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL --daily-schedule` using the same 2025.1 and 2025.2 wheels as the [zone inventory replay](bench/survey-tzdata.py).
+
 ### Distinguishing duplicate dispatch from a retried attempt
 
 In a complete synthetic 600-row log, exact job and slot matching selected eight records. The [local replay](bench/replay-scheduler-dispatch.mjs) counted two candidate rows, one dispatch ID, two distinct started attempts and one successful attempt. Lines 80 and 129 repeat the same start record. Attempt A1 failed on line 208, A2 started on 415, and A2 completed on 596.

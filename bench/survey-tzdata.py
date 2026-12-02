@@ -22,6 +22,32 @@ def zone_files(path, digest):
                 for name in wheel.read("tzdata/zones").decode().splitlines()}
 
 
+def survey_daily_schedule(files):
+    """Count UTC candidates for each 02:30 local schedule slot in 2025."""
+    counts = Counter()
+    examples = {}
+    for name, data in sorted(files.items()):
+        zone = ZoneInfo.from_file(BytesIO(data), key=name)
+        gap_days, overlap_days = [], []
+        for day in range(365):
+            local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+            candidates = set()
+            for fold in (0, 1):
+                utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+                if utc.astimezone(zone).replace(tzinfo=None) == local:
+                    candidates.add(utc)
+            if not candidates:
+                gap_days.append(local.date().isoformat())
+            elif len(candidates) == 2:
+                overlap_days.append(local.date().isoformat())
+        profile = (len(gap_days), len(overlap_days))
+        counts[profile] += 1
+        examples.setdefault(profile, (name, gap_days, overlap_days))
+    for profile, count in sorted(counts.items()):
+        print("gap days", profile[0], "overlap days", profile[1], "zone IDs", count,
+              "example", examples[profile])
+
+
 def compare_aliases(path, files, zones, instants):
     with ZipFile(path) as wheel:
         rows = wheel.read("tzdata/zoneinfo/tzdata.zi").decode().splitlines()
@@ -69,8 +95,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path)
+    parser.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
     args = parser.parse_args()
     old_files, new_files = (zone_files(path, digest) for path, digest in zip([args.old, args.new], DIGESTS))
+    if args.daily_schedule:
+        survey_daily_schedule(new_files)
+        raise SystemExit(0)
     old, new = ({name: ZoneInfo.from_file(BytesIO(data), key=name) for name, data in files.items()}
                 for files in (old_files, new_files))
     print("added", sorted(new.keys() - old.keys()), "removed", sorted(old.keys() - new.keys()))
