@@ -334,6 +334,14 @@ export async function savedLeadChanges(id) {
   return {...status,changes:{...changes,changed}};
 }
 
+export async function savedQuotaChanges(id) {
+  const {changes,...status}=await savedLeadChanges(id);
+  const quotaChanges=changes ? changes.changed.flatMap(({provider,details})=>
+    (details.modelLimits ?? []).filter(({before,after})=>before && after)
+      .map(({model,before,after})=>({provider,model,before:before.rateLimit,after:after.rateLimit}))) : null;
+  return {...status,quotaChanges};
+}
+
 export async function savedReplacementCandidates(id) {
   const {changes,...status}=await savedLeadChanges(id);
   const candidates=changes ? changes.changed.flatMap(({provider,sameNameCandidates=[]})=>

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {refreshProviderLeads, savedLeadChanges} from '../provider-sources.mjs';
+import {refreshProviderLeads, savedLeadChanges, savedQuotaChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
@@ -224,6 +224,12 @@ try {
           }
         }
       }
+      const quotaReport=await savedQuotaChanges('mnfst');
+      const key=row=>JSON.stringify([row.provider,row.model]);
+      const sortClaims=(a,b)=>key(a).localeCompare(key(b));
+      const expectedQuota=result.retainedModelQuotaChanges.filter(row=>row.revision===revision)
+        .map(({provider,model,before,after})=>({provider,model,before,after}));
+      assert.deepEqual(quotaReport.quotaChanges.sort(sortClaims),expectedQuota.sort(sortClaims));
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
       const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>

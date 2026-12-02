@@ -325,7 +325,8 @@ test('failure and recovery are scoped to a source and preserve its last good com
   let status = 200;
   let doc = data('mnfst');
   t.mock.method(globalThis,'fetch', async () => Response.json(doc,{status}));
-  const {savedReplacementCandidates}=await adapter();
+  const {savedReplacementCandidates,savedQuotaChanges}=await adapter();
+  assert.equal((await savedQuotaChanges('mnfst')).quotaChanges,null);
   assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
   const initial = await refreshProviderLeads('mnfst');
   assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
@@ -384,6 +385,8 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const compact=await savedLeadChanges('mnfst');
   assert.equal('rows' in compact,false);
   assert.equal(compact.changes.changed.length,1);
+  assert.deepEqual((await savedQuotaChanges('mnfst')).quotaChanges,
+    [{provider:compact.changes.changed[0].provider,model:'adjusted',before:'40 RPM',after:'20 RPM'}]);
   assert.deepEqual(compact.changes.changed[0].details,{
     models:{added:['new'],removedFromSource:['retired']},
     modelLimits:[
