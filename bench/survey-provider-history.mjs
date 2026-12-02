@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {refreshProviderLeads, savedLeadChanges, savedQuotaChanges} from '../provider-sources.mjs';
+import {refreshProviderLeads, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
@@ -273,6 +273,27 @@ try {
       assert.deepEqual([...quotaReport.quotaChanges].sort(sortClaims),expectedQuota.sort(sortClaims));
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
+      if(process.argv.includes('--provider-changes')) {
+        const counts=result.providerLookup ??= {queries:0,added:0,removed:0,changed:0,withdrawnModels:0};
+        const rows=[...previous,...current.values()];
+        const canonical=new Map(rows.map(row=>[row.provider,row.catalogId ?? row.provider]));
+        for(const id of new Set(canonical.values())) {
+          const match=provider=>canonical.get(provider)===id;
+          const report=await providerLeadChanges(id);
+          const source=report.sources.find(item=>item.source.id==='mnfst');
+          const expected={added:added.filter(match),removedFromSource:removedFromSource.filter(match),
+            changed:changed.filter(row=>match(row.provider))};
+          const inventories=previous.filter(row=>match(row.provider) && !current.has(row.provider) && row.models.length)
+            .map(({provider,models})=>({provider,models}));
+          if(inventories.length) expected.removedProviderModels=inventories;
+          assert.deepEqual(source.changes,expected);
+          counts.queries++;
+          counts.added+=expected.added.length;
+          counts.removed+=expected.removedFromSource.length;
+          counts.changed+=expected.changed.length;
+          counts.withdrawnModels+=inventories.reduce((sum,row)=>sum+row.models.length,0);
+        }
+      }
       const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>
         sameNameCandidates.map(candidate=>({provider,...candidate})));
       const provenance={source:'mnfst',previousRevision,revision};

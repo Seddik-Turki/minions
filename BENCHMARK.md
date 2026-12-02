@@ -3064,6 +3064,8 @@ Run `node bench/survey-provider-comparisons.mjs` from the repository, or pass th
 
 ## Tracking changes in community provider listings
 
+To reproduce the single-provider lookup check, run `node bench/survey-provider-history.mjs REPO --provider-changes` with the mnfst clone used below. Across 39 snapshot comparisons, 658 provider lookups reproduced the relevant full-report changes: 13 provider additions, 12 removals and 124 changed-provider entries. When a listing disappeared, its previously listed model IDs remained visible in the filtered result (56 model entries across removals). This checks saved community evidence only. A disappearance from the source leaves the provider’s current service availability unresolved.
+
 Across 42 first-parent revisions that touched the mnfst catalog through November 29, 2026, Minions parsed 40. Two early revisions lacked model IDs required by the adapter. The replay compares adjacent accepted revisions and skips gaps. Across 39 comparisons it found 13 provider additions, 12 removals from the listing, and 124 changes to existing provider entries. Three comparisons contained no provider-level changes. One provider can appear in several comparisons. [Pinned source catalog](https://github.com/mnfst/awesome-free-llm-apis/blob/96fcf4a2f93050b545eb35cca4d568cebf80d1e2/data.json)
 
 For a failed refresh, the replay reports the field location of an invalid or duplicate named model ID. Both rejected revisions in this sample pointed to `/providers/0/models/0/id`. The corresponding Cohere model row had a name, context, output ceiling, modality and rate limit but no ID field. A separate fixture repeats an existing ID to exercise the duplicate diagnostic and checks that the last accepted snapshot remains readable.

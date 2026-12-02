@@ -353,11 +353,15 @@ export async function providerLeadChanges(id) {
   const matches=provider=>provider===id || (known && knownProvider(provider)?.id===known.id);
   const sources=await Promise.all(communitySources.map(async source=>{
     const {changes,...status}=await savedLeadChanges(source.id);
-    return {...status,changes:changes && {
+    if(!changes) return {...status,changes:null};
+    const filtered={
       added:changes.added.filter(matches),
       removedFromSource:changes.removedFromSource.filter(matches),
       changed:changes.changed.filter(row=>matches(row.provider))
-    }};
+    };
+    const inventories=changes.removedProviderModels?.filter(row=>matches(row.provider));
+    if(inventories?.length) filtered.removedProviderModels=inventories;
+    return {...status,changes:filtered};
   }));
   return {provider:id,sources};
 }
