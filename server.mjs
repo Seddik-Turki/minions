@@ -1,5 +1,5 @@
 import {isUtf8} from 'node:buffer';
-import {ambiguousJsonField,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
+import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {randomUUID} from 'node:crypto';
@@ -134,6 +134,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
+  {uriTemplate:receiptPrefix+'{file}/records/{start}/{pointer}/{field}/{literal}',name:'benchmark-receipt-record-search',description:'Find matching row indices in a receipt array. Start at zero. Percent-encode each segment, including the JSON scalar literal. Empty pointer selects the root. Continue at nextStart.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
@@ -252,10 +253,25 @@ async function respond(msg){
           text=await readFile(new URL('./'+file,import.meta.url),'utf8');
         } else if(uri.startsWith(receiptPrefix)) {
           const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|(?:outline|value)\/([^/]+))$/);
-          const file=receiptFiles.get(projection ? receiptPrefix+projection[1] : uri);
+          const search=uri.slice(receiptPrefix.length).match(/^([\w.-]+\.json)\/records\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)$/);
+          const selector=search ?? projection;
+          const file=receiptFiles.get(selector ? receiptPrefix+selector[1] : uri);
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
           const bytes=await readFile(new URL('./'+file,import.meta.url));
           if(!isUtf8(bytes)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Benchmark receipt contains invalid UTF-8'}};
+          if(search) {
+            try {
+              if(!/^(0|[1-9]\d*)$/.test(search[2])) throw Error('Invalid array start');
+              const [pointer,field,literal]=search.slice(3).map(segment=>decodeURIComponent(segment));
+              const page=findJsonRecords(bytes.toString('utf8'),{pointer,field,literal,start:Number(search[2])});
+              result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
+            } catch(error) {
+              const ambiguous=error.message===ambiguousJsonField;
+              const message=error instanceof SyntaxError || error instanceof URIError ? 'Invalid receipt or search encoding' : error.message;
+              return {jsonrpc:'2.0',id:msg.id,error:{code:ambiguous ? -32002 : -32602,message}};
+            }
+            break;
+          }
           if(projection) {
             const source=bytes.toString('utf8');
             const rootOutline=projection[2]==='outline';

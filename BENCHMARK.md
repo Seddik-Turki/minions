@@ -511,7 +511,7 @@ Exact totals over each arm's 18 runs:
 
 ### Equal-quality comparisons by repeat
 
-For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only.
+For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only. To locate direct-arm runs by index, the [record search](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records/0/%2Fruns/arm/%22direct%22) returned all 18 indices in 80 bytes of resource text. A separate local scan of the archived receipt confirmed every index.
 
 Pair each explicit delegation with the same fixture and repeat in the comparison arm. Include a pair only when **both** answers pass the strict answer and citation rubric. A win means the explicit run used fewer host tokens including cache traffic. All runs, including quality failures, remain in the table above and in the receipts.
 

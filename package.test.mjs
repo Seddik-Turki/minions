@@ -375,6 +375,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.match(readBenchmark(receiptUri+'/value/%2Frun').error.message,/duplicate member/);
     assert.equal(readBenchmark(receiptUri+'/value/%2Fretry%2Fstatus').result.contents[0].text,'"queued"');
     const receiptPath=path.join(installed,'bench','receipts','dataset-card-review.json');
+    const searchRows=(pointer,field,literal,start='0')=>readBenchmark(receiptUri+'/records/'+start+'/'+
+      [pointer,field,literal].map(encodeURIComponent).join('/'));
+    const results=(...args)=>JSON.parse(searchRows(...args).result.contents[0].text);
+    await writeFile(receiptPath,JSON.stringify({'r/s':Array.from({length:22},()=>({'a/b':'x+y'}))}));
+    assert.deepEqual(results('/r~1s','a/b','"x+y"'),{indices:Array.from({length:20},(_,i)=>i),nextStart:20});
+    assert.deepEqual(results('/r~1s','a/b','"x+y"','20'),{indices:[20,21],nextStart:null});
+    assert.equal(searchRows('/r~1s','a/b','"x+y"','01').error.code,-32602);
+    await writeFile(receiptPath,'[{"id":9007199254740993,"other":0,"other":1},{"id":9007199254740992}]');
+    assert.deepEqual(results('','id','9007199254740993'),{indices:[0],nextStart:null});
+    assert.equal(searchRows('','id','{}').error.code,-32602);
+    await writeFile(receiptPath,'[{"id":0,"id":1}]');
+    assert.equal(searchRows('','id','1').error.code,-32002);
     const rootShape=()=>JSON.parse(readBenchmark(receiptUri+'/outline').result.contents[0].text);
     await writeFile(receiptPath,String.raw`{"id":1,"i\u0064":2}`);
     assert.match(readBenchmark(receiptUri+'/outline').error.message,/duplicate member/);
