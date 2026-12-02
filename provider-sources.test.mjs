@@ -392,9 +392,11 @@ test('failure and recovery are scoped to a source and preserve its last good com
       {model:'new',before:null,after:{rateLimit:null}}
     ]
   });
-  fixture.models=[{id:'a',name:'Solo'},{id:'b',name:'Shared'},{id:'c',name:'Shared'}];
+  fixture.models=[{id:'a',name:'Solo'},{id:'b',name:'Shared'},{id:'c',name:'Shared'},
+    {id:'still-listed',name:'Old ID stays'},{id:'retiring',name:'New ID existed'},{id:'already-listed',name:'Original label'}];
   await refreshProviderLeads('mnfst');
-  fixture.models=[{id:'x',name:'Solo'},{id:'y',name:'Shared'},{id:'c',name:'Shared'}];
+  fixture.models=[{id:'x',name:'Solo'},{id:'y',name:'Shared'},{id:'c',name:'Shared'},
+    {id:'still-listed',name:'Changed label'},{id:'fresh',name:'Old ID stays'},{id:'already-listed',name:'New ID existed'}];
   await refreshProviderLeads('mnfst');
   assert.deepEqual((await savedLeadChanges('mnfst')).changes.changed[0].sameNameCandidates,
     [{name:'Solo',removed:'a',added:'x'}]);
