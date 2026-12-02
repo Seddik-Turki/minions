@@ -469,6 +469,7 @@ export async function providerDossier(id,{offline=false}={}) {
   }
   return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
+      ...(curated.accountLimitsUrl?{accountLimitsUrl:curated.accountLimitsUrl}:{}),
       ...(curated.termsCheckedAt?{termsCheckedAt:curated.termsCheckedAt}:{}),trainsOnData:curated.trainsOnData??null,
       access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
       officialSources:[...new Set([curated.termsSource,...selectable.map(r=>r.source)].filter(Boolean))]}:null,

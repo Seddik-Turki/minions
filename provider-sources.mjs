@@ -39,6 +39,7 @@ export async function compareProviderLeads(id) {
       stale:saved.stale,lastFailure:saved.lastFailure,claims};
   }));
   return {requestedId:id,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
+    accountLimitsUrl:known?.accountLimitsUrl ?? null,
     curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,sources};
 }
 
