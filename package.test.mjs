@@ -229,6 +229,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for (const [title, filename] of [
       ['Reviewing generated documentation changes', 'compare-npm-archive-members.py'],
       ['Checking documentation discoverability', 'compare-npm-doc-fragments.py'],
+      ['Reviewing HTML entity decoding', 'survey-html-entities.py'],
+      ['Extracting syntax-highlighted code', 'survey-doc-example-decoding.py'],
       ['Checking platform availability', 'survey-platform-availability.py'],
       ['Reviewing repeated issues in release notes', 'survey-release-note-issues.py'],
     ]) {

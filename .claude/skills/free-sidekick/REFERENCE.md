@@ -396,6 +396,14 @@ When reviewing a documentation claim, check what the cited passage establishes a
 
 Compare published files by path and content hash locally. If many pages appear to differ only in a version label or heading ID, reproduce those exact edits and verify the resulting bytes against the new files. Give a worker the remaining passages and ask which behavior claims need a runtime check. Keep removed IDs in scope when reviewing links. [Generated documentation comparison](sidekick://benchmarks/search/generated%20documentation%20pages)
 
+### Reviewing HTML entity decoding
+
+For a parser migration, identify where the input comes from: raw HTML, a quoted attribute, a text node, or text already returned by a parser. Test the same reference in the original context and in the proposed decoder. Include a semicolon-terminated control and an unterminated spelling followed by an ASCII letter, digit or equals sign. Give the worker the exact input spellings and ask it to predict both values. Compare those predictions with the parser output. [Named character reference replay](sidekick://benchmarks/search/reviewing%20html%20entity%20decoding)
+
+### Extracting syntax-highlighted code
+
+Extract a code block by concatenating its text nodes in document order with their existing whitespace. Check the result before adding separators or decoding entities again. For Python examples that parse independently, compare syntax trees with source locations excluded and compare changed literal values against the original. Keep incomplete fragments and interactive transcripts separate from standalone parse failures. Give a worker one changed example when its behavioral effect needs interpretation. Verify its proposed check fails on the altered extraction and passes on the original. [Code extraction replay](sidekick://benchmarks/search/preserving%20code%20across%20syntax-highlighting%20spans)
+
 ### Checking documentation discoverability
 
 For each new page, collect incoming links separately from its outgoing links. Resolve relative paths from the referring page and verify the destination fragment. Give a worker the added and removed references, their direction, and which link forms were checked. Claims about external bookmarks or deployed navigation need evidence from those sources. [Incoming link audit](sidekick://benchmarks/search/new%20documentation%20page%20discoverable)
