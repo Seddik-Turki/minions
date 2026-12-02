@@ -371,6 +371,23 @@ test('Codex paired usage counts uncached input per turn and preserves missing us
   }
 });
 
+test('matched quality counts retain disagreements and repeats without two scores', async () => {
+  const {strictPairOutcomes} = await import('./bench/matched-direct-vs-minions.mjs');
+  const run = (repeat, arm, passed) => ({size:'small', repeat, arm, strict:{passed}});
+  const rows = [
+    run(1,'direct',true), run(1,'explicit',true),
+    run(2,'direct',true), run(2,'explicit',false),
+    run(3,'direct',false), run(3,'explicit',true),
+    run(4,'direct',false), run(4,'explicit',false),
+    run(5,'direct',true), run(6,'neutral',true),
+    run(7,'direct',false), run(7,'explicit',null),
+  ];
+  const summary = strictPairOutcomes(rows.toReversed(), 'small', 'direct');
+  assert.deepEqual(summary.pairs, [[rows[1],rows[0]]]);
+  assert.deepEqual(summary.counts, {explicitOnly:1, baselineOnly:1, bothFailed:1, unscored:3});
+  assert.throws(() => strictPairOutcomes([...rows,rows[0]], 'small','direct'), /Duplicate run/);
+});
+
 test('matched-run fixtures keep the evidence where the scorer expects it, and cited lines are scored after any offset', async () => {
   const {fixtureNames, lineOffset, paddedTrace} = await import('./bench/fixtures/padded-trace.mjs');
   const {order, scoreAt} = await import('./bench/matched-direct-vs-minions.mjs');

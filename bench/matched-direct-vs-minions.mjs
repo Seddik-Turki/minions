@@ -152,30 +152,46 @@ function combinedReportedTokens(run) {
   return run.tokens.total + worker.inputTokens + worker.outputTokens;
 }
 
+export function strictPairOutcomes(runs, size, arm) {
+  const repeats = new Map();
+  for (const run of runs) {
+    if (run.size !== size) continue;
+    const pair = repeats.get(run.repeat) ?? new Map();
+    if (pair.has(run.arm)) throw Error('Duplicate run: ' + JSON.stringify([size, run.arm, run.repeat]));
+    pair.set(run.arm, run);
+    repeats.set(run.repeat, pair);
+  }
+  const pairs = [];
+  const counts = {explicitOnly: 0, baselineOnly: 0, bothFailed: 0, unscored: 0};
+  for (const pair of repeats.values()) {
+    const explicitRun = pair.get('explicit');
+    const baselineRun = pair.get(arm);
+    const worker = explicitRun?.strict?.passed;
+    const baseline = baselineRun?.strict?.passed;
+    if (typeof worker !== 'boolean' || typeof baseline !== 'boolean') counts.unscored++;
+    else if (worker && baseline) pairs.push([explicitRun, baselineRun]);
+    else if (worker) counts.explicitOnly++;
+    else if (baseline) counts.baselineOnly++;
+    else counts.bothFailed++;
+  }
+  return {pairs, counts};
+}
+
 function comparePairs(args) {
   const file = option(args, '--receipts');
   if (!file) throw Error('Pass --receipts FILE holding the scored runs');
   const {runs} = JSON.parse(readFileSync(file, 'utf8'));
-  const byKey = new Map();
-  for (const run of runs) {
-    const key = JSON.stringify([run.size, run.arm, run.repeat]);
-    if (byKey.has(key)) throw Error('Duplicate run: ' + key);
-    byKey.set(key, run);
-  }
-  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster | Fewer fresh input tokens | Fewer cache-read tokens | Fewer reported host + worker tokens |');
-  console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|');
+  console.log('| Fixture | Baseline | Both passed | Explicit only passed | Baseline only passed | Both failed | Missing or unscored | Fewer host tokens | Lower CLI estimate | Faster | Fewer fresh input tokens | Fewer cache-read tokens | Fewer reported host + worker tokens |');
+  console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   for (const size of new Set(runs.map(run => run.size))) {
     for (const arm of ['direct', 'neutral']) {
-      const pairs = [];
-      for (const worker of runs.filter(run => run.size === size && run.arm === 'explicit' && run.strict?.passed)) {
-        const baseline = byKey.get(JSON.stringify([size, arm, worker.repeat]));
-        if (baseline?.strict?.passed) pairs.push([worker, baseline]);
-      }
+      const {pairs, counts} = strictPairOutcomes(runs, size, arm);
       function wins(metric) {
         const measured = pairs.map(pair => pair.map(metric)).filter(pair => pair.every(Number.isFinite));
         return measured.filter(([worker, baseline]) => worker < baseline).length + '/' + measured.length;
       }
-      console.log('| ' + [size, arm, pairs.length, wins(r => r.tokens?.total),
+      console.log('| ' + [size, arm, pairs.length, counts.explicitOnly, counts.baselineOnly,
+        counts.bothFailed, counts.unscored, wins(r => r.tokens?.total),
         wins(r => r.cliCostUsd), wins(r => r.durationMs),
         wins(({tokens}) => Number.isFinite(tokens?.input) && Number.isFinite(tokens?.cacheCreation)
           ? tokens.input + tokens.cacheCreation : undefined),
