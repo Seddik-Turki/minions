@@ -2955,6 +2955,12 @@ For a large inventory, match the declared paths to archive members locally first
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
+### Did a bundled certificate set change across a release?
+
+Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
+
+Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-certificates`. The first release establishes the baseline. Subsequent rows list added and removed SHA-256 fingerprints of decoded DER certificates. An independent check loaded each bundle through Python’s OpenSSL-backed certificate store and reproduced every fingerprint delta. To investigate a connection failure, verify which trust store the actual client loaded before attributing the failure to a wheel update. This study compares shipped files and includes no TLS connection tests.
+
 ### Checking which command names a wheel installs
 
 A user migrating a command-line tool may need to know whether a script can still invoke a particular executable. Across the 27 pinned pip wheels, ten declared only `pip` and `pip3`. The other 17 also declared a Python-minor alias such as `pip3.8`. Installing each wheel separately on Windows with Python 3.11.18, pip 24.1 as the installer and `ENSUREPIP_OPTIONS` unset produced the same three launcher names every time: `pip.exe`, `pip3.exe` and `pip3.11.exe`. Only two wheels declared exactly that set of command names. The replay also runs each generated launcher by absolute path from the temporary working directory with the target installation on `PYTHONPATH`. It checks the reported version and package location.

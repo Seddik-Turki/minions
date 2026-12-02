@@ -302,6 +302,29 @@ def compare_launchers(wheels):
     return rows
 
 
+def compare_certificates(wheels):
+    member = "pip/_vendor/certifi/cacert.pem"
+    begin, end = b"-----BEGIN CERTIFICATE-----", b"-----END CERTIFICATE-----"
+    previous = None
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            raw = archive.read(member)
+        blocks = re.findall(begin + b"(.*?)" + end, raw, re.DOTALL)
+        if not blocks or len(blocks) != raw.count(begin) or len(blocks) != raw.count(end):
+            raise ValueError(f"Incomplete certificate bundle in {wheel.name}")
+        fingerprints = set()
+        for block in blocks:
+            der = base64.b64decode(b"".join(block.split()), validate=True)
+            fingerprints.add(hashlib.sha256(der).hexdigest())
+        rows.append({"wheel": wheel.name, "member": member, "bundleSha256": hashlib.sha256(raw).hexdigest(),
+                     "certificates": len(blocks), "distinct": len(fingerprints),
+                     "added": sorted(fingerprints - previous) if previous is not None else None,
+                     "removed": sorted(previous - fingerprints) if previous is not None else None})
+        previous = fingerprints
+    return rows
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -485,6 +508,7 @@ if __name__ == "__main__":
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
+        ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
