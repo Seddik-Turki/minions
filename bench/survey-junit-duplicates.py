@@ -3,9 +3,35 @@ import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
+import sys
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
+
+
+def failure_rows(root):
+    namespace, _, local_name = root.tag.rpartition("}")
+    if local_name not in {"testsuite", "testsuites"}:
+        raise ValueError("expected a JUnit testsuite or testsuites root")
+    prefix = namespace + "}" if namespace else ""
+    suites = [root] if local_name == "testsuite" else list(reversed(root.findall(prefix + "testsuite")))
+    suite_index = 0
+    while suites:
+        suite = suites.pop()
+        suite_index += 1
+        suites.extend(reversed(suite.findall(prefix + "testsuite")))
+        for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
+            for child in case:
+                if child.tag in {prefix + "failure", prefix + "error"}:
+                    yield {"suiteIndex": suite_index, "caseIndex": case_index,
+                           "suite": suite.get("name"), "case": case.attrib,
+                           "kind": child.tag.removeprefix(prefix), "attributes": child.attrib,
+                           "text": "".join(child.itertext())}
+
+
+def emit_rows(rows):
+    for row in rows:
+        sys.stdout.buffer.write((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8"))
 
 
 def survey(archive, digest, prefix, selected=None):
@@ -33,15 +59,9 @@ def survey(archive, digest, prefix, selected=None):
                 continue
             counts["report_roots"] += 1
             states = defaultdict(list)
-            failures = []
-            for suite_index, suite in enumerate(root.iter("testsuite"), 1):
-                for case_index, case in enumerate(suite.findall("testcase"), 1):
-                    for child in case:
-                        if child.tag in {"failure", "error"}:
-                            failures.append({"suiteIndex": suite_index, "caseIndex": case_index,
-                                             "suite": suite.get("name"), "case": case.attrib,
-                                             "kind": child.tag, "attributes": child.attrib,
-                                             "text": "".join(child.itertext())})
+            failures = list(failure_rows(root))
+            for suite in root.iter("testsuite"):
+                for case in suite.findall("testcase"):
                     if not case.get("name"):
                         continue
                     outcome = sorted({child.tag for child in case if child.tag in {"failure", "error", "skipped"}})
@@ -72,10 +92,21 @@ def survey(archive, digest, prefix, selected=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("junitparser_zip", type=Path)
-    parser.add_argument("xunit_plugin_zip", type=Path)
+    parser.add_argument("junitparser_zip", type=Path, nargs="?")
+    parser.add_argument("xunit_plugin_zip", type=Path, nargs="?")
+    parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
     args = parser.parse_args()
+    if args.report is not None:
+        if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
+            parser.error("--report takes a local XML file and no archive arguments")
+        try:
+            emit_rows(failure_rows(ElementTree.parse(args.report).getroot()))
+        except (ElementTree.ParseError, OSError, ValueError) as error:
+            parser.error(str(error))
+        sys.exit(0)
+    if args.junitparser_zip is None or args.xunit_plugin_zip is None:
+        parser.error("supply both pinned archives or --report FILE")
     result = {
         "junitparser": survey(args.junitparser_zip, "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205", "tests/data/", args.failure_rows),
         "xunit_plugin": survey(args.xunit_plugin_zip, "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3", "src/test/resources/", args.failure_rows),
@@ -84,7 +115,6 @@ if __name__ == "__main__":
         matches = [report for report in result.values() if report is not None]
         if len(matches) != 1:
             parser.error("expected one matching JUnit report")
-        for row in matches[0]["diagnostics"]:
-            print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+        emit_rows(matches[0]["diagnostics"])
     else:
         print(json.dumps(result, indent=2))

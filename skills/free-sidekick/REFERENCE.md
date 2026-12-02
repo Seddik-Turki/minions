@@ -316,6 +316,8 @@ For Maven Surefire XML, count testcase elements, final outcomes and retry elemen
 
 ### Missing failures in JUnit dashboards
 
+From the Minions checkout, run `python bench/survey-junit-duplicates.py --report PATH_TO_JUNIT_XML` to emit one UTF-8 JSON line per testcase failure or error. Suite and case indexes retain occurrence identity. Read short output directly. For a large report, select the relevant rows for a worker and verify its finding against the XML. An empty successful projection means there were no direct testcase diagnostics; suite-level logs and counters can still record problems.
+
 When a dashboard and raw report disagree, group testcase records locally by class and name within the report and preserve their order. Compare outcomes for repeated identities. For a public GitHub XML artifact, pass a blob or raw URL with a line range such as #L54-L55 in publicDocs. The worker receives those lines as text with their original coordinates. For converted reports, give a worker the matching records from both the original and converted files with their coordinates if interpreting the difference takes a broad read. Check the job exit status separately.
 
 ### TAP report triage
