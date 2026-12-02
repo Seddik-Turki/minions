@@ -1,10 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+
+test('benchmark evidence links resolve in the MCP catalog',async t=>{
+  const {benchmarkSections}=await import('./benchmark-catalog.mjs');
+  const targets=new Map();
+  for(const {uri,text} of await benchmarkSections()) {
+    for(const [,target] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      assert.doesNotMatch(target,/^(?:#|bench\/|scripts\/)/,uri+' contains an unresolved evidence link: '+target);
+      if(target.startsWith('sidekick://benchmarks/')) targets.set(target,uri);
+    }
+  }
+  const server=spawn(process.execPath,[fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url)),'serve']);
+  t.after(()=>server.kill());
+  const replies=createInterface({input:server.stdout})[Symbol.asyncIterator]();
+  let id=0;
+  for(const [uri,source] of targets) {
+    server.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method:'resources/read',params:{uri}})+'\n');
+    const reply=JSON.parse((await replies.next()).value);
+    assert.equal(reply.id,id);
+    assert.equal(reply.result?.contents[0]?.uri,uri,source+' links to '+uri);
+  }
+  server.stdin.end();
+});
 
 test('Codex transcripts retain a completed worker and an interrupted follow-up',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-codex-benchmark-'));
