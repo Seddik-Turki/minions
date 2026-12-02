@@ -212,10 +212,24 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const setupTopic=referenceIndex.find(entry=>entry.uri==='sidekick://reference/connecting-a-provider');
     const setupText=reference(setupTopic.title);
+    const installedSkillUris=new Set();
     for (const hostDir of ['.agents','.claude']) {
       const skillDir=path.join(dir,hostDir,'skills','free-sidekick');
-      assert.ok((await readFile(path.join(skillDir,'SKILL.md'),'utf8')).includes(setupTopic.uri));
+      const skill=await readFile(path.join(skillDir,'SKILL.md'),'utf8');
+      assert.ok(skill.includes(setupTopic.uri));
+      for(const [,uri] of skill.matchAll(/`(sidekick:\/\/[^`]+)`/g)) installedSkillUris.add(uri);
       assert.ok((await readFile(path.join(skillDir,'REFERENCE.md'),'utf8')).includes('connect openrouter --workspace'));
+    }
+    for(const uri of installedSkillUris) {
+      const response=readBenchmark(uri);
+      assert.ok(response.result,uri+' '+JSON.stringify(response.error));
+      const [content]=response.result.contents;
+      assert.equal(content.uri,uri);
+      assert.ok(content.text.trim(),uri);
+      if(content.mimeType==='application/json') {
+        const data=JSON.parse(content.text);
+        if(Array.isArray(data)) assert.ok(data.length,uri+' returned an empty list');
+      }
     }
     assert.ok(setupText.includes('connect openrouter --workspace'));
     const local=referenceIndex.find(entry=>entry.title==='Local runtimes');
