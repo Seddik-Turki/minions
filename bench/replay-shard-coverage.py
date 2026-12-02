@@ -39,17 +39,21 @@ def replay(directory):
     def coverage(*args):
         subprocess.run([sys.executable, "-m", "coverage", *args], cwd=directory, check=True)
 
+    branches = {}
+
     def measured_lines(data):
         coverage("json", "--data-file", data, "--include", "fixture.py", "-o", "report.json")
         report = json.loads((directory / "report.json").read_text(encoding="utf-8"))
         file = report["files"]["fixture.py"]
         check_equal(f"{data} statement count", file["summary"]["num_statements"], 8)
+        check_equal(f"{data} possible branches", file["summary"]["num_branches"], 4)
+        branches[data] = {tuple(arc) for arc in file["executed_branches"]}
         return set(file["executed_lines"])
 
     observed = {}
     for modes in ("a", "b", "ab"):
         data = ".coverage." + modes if modes != "ab" else "baseline"
-        coverage("run", "--data-file", data, "runner.py", modes)
+        coverage("run", "--branch", "--data-file", data, "runner.py", modes)
         observed[modes] = measured_lines(data)
     coverage("combine", "--data-file", ".coverage", ".coverage.a", ".coverage.b")
     combined = measured_lines(".coverage")
@@ -58,6 +62,11 @@ def replay(directory):
     check_equal("single-run baseline", observed["ab"], ALL_LINES)
     check_equal("combined versus measured union", combined, observed["a"] | observed["b"])
     check_equal("combined versus baseline", combined, observed["ab"])
+    check_equal("shard A branches", branches[".coverage.a"], {(2, 3), (5, 8)})
+    check_equal("shard B branches", branches[".coverage.b"], {(2, 5), (5, 6)})
+    check_equal("combined branches", branches[".coverage"], branches[".coverage.a"] | branches[".coverage.b"])
+    check_equal("single run with both modes", branches["baseline"], {(2, 3), (5, 6)})
+    print("Combined shards cover 4/4 branches. A single run with both modes covers 2/4.")
     print("Shard A 6/8, shard B 6/8, combined 8/8, single-run baseline 8/8.")
 
 
