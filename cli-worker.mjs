@@ -136,7 +136,7 @@ export async function openCodePreflight(bin, {timeoutMs = 15000} = {}) {
     const missing = requiredRunFlags.filter(flag => !new RegExp(`(?:^|[\\s,\\[(])${flag}(?![\\w-])`, 'm').test(help));
     return missing.length ? {ok: false, missing, reason: `OpenCode at ${bin} does not list ${missing.join(', ')} in "opencode run --help". ` +
       'Minions needs these options to keep OpenCode workers isolated, so it will not use this version. ' +
-      'Set SIDEKICK_OPENCODE_BIN to a compatible executable whose "run --help" lists those options. For browser-based provider setup, run free-sidekick connect openrouter in your project.'} : {ok: true, missing: []};
+      'Set SIDEKICK_OPENCODE_BIN to a compatible executable whose "run --help" lists those options.'} : {ok: true, missing: []};
   }, error => ({ok: false, missing: [],
     // A timeout or a local resource error (no space, too many open files) may pass on a later try; a missing
     // or forbidden file and a failing "run --help" are kept until the binary changes.

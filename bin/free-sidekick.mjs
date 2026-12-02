@@ -1150,7 +1150,7 @@ else switch (command) {
       // Before any probe sends it work, the CLI must offer every option the isolated worker relies on.
       const {openCodePreflight}=await import('../cli-worker.mjs');
       const preflight=await openCodePreflight(openCodeBin);
-      if(!preflight.ok) fail(preflight.reason+' Nothing was registered.');
+      if(!preflight.ok) fail(preflight.reason+' Nothing was registered. For browser-based provider setup, run connect openrouter with the same workspace option.');
       // Catalog order from routes.json; --model narrows to one route ID or OpenCode model ID.
       openCodeRoutes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'))
         .filter(r=>r.platform==='opencode' && r.transport==='cli' && (!options.model || options.model===r.id || options.model===r.model));
@@ -1254,9 +1254,11 @@ else switch (command) {
     if(!receipt && hosted) fail('OpenRouter onboarding stopped. '+JSON.stringify({tried,untried:routes.length-tried.length})+
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
-      const {state:openCode}=await openCodeState();
+      const {state:openCode,bin:launcher}=await openCodeState();
+      const compatibility=launcher ? await (await import('../cli-worker.mjs')).openCodePreflight(launcher) : null;
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
+        : compatibility && !compatibility.ok ? compatibility.reason+' '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+

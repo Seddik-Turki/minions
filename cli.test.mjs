@@ -1934,6 +1934,10 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     await mkdir(toolsDir);
     const launcher=path.join(toolsDir,process.platform==='win32'?'opencode.exe':'opencode');
     await writeFile(launcher,'synthetic launcher',{mode:0o755});
+    const incompatible=cli({...base,SIDEKICK_OPENCODE_BIN:launcher},'connect');
+    assert.equal(incompatible.status,1);
+    assert.match(incompatible.stderr,/OpenCode at .*connect openrouter/s);
+    assert.doesNotMatch(incompatible.stderr,/run connect opencode with the same workspace option/);
     const fallback=cli({...override,PATH:toolsDir},'doctor');
     assert.ok(fallback.stdout.includes('Selected fallback launcher: '+launcher));
     assert.doesNotMatch(cli({...override,SIDEKICK_OPENCODE_CLI:'0'},'doctor').stdout,/unusable/);
