@@ -1468,6 +1468,7 @@ test('compact log receipts carry original records even when a worker misquotes a
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     assert.match(messages[0].content, /cite <terminal>:N using the line prefix printed by the tool/);
+    assert.match(messages[0].content, /This capture has 2 rows/);
     const message=messages.at(-1).role==='tool'
       ? {role:'assistant',content:'Line **2**: 09:41:10 package skipped. See line 2 and line 99. The traceback mentions File "auth.py", line 1.'}
       : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
