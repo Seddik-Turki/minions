@@ -1747,6 +1747,13 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  const collision=JSON.parse(await readFile(new URL('./bench/receipts/pip-import-collision-review.json',import.meta.url),'utf8'));
+  answer=collision.answer;
+  const collisionArgs={...args,terminalOutput:collision.input.join('\n')};
+  assert.deepEqual((await delegate(collisionArgs)).sourceLines,[1,4,2,3].map(line=>({file:'<terminal>',line,text:collision.input[line-1]})));
+  assert.equal((await delegate({...collisionArgs,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='* **Row 1** discusses `selected` from another row.\nSee **Row 2** and `candidates`.';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   const trial=JSON.parse(await readFile(new URL('./bench/receipts/tzdata-alias-review.json',import.meta.url),'utf8'));
   const aliasArgs={...args,terminalOutput:trial.input.join('\n')};
   answer=trial.followUps[0].answer;

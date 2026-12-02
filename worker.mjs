@@ -817,6 +817,16 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const match of answer.matchAll(rowHeading)) {
       addStart('<terminal>',Number(match[1]),undefined,match.index);
     }
+    // A bold row label in a list can refer to another table. Require an inline
+    // quote from the named capture row before attaching its source text.
+    const boldRow=/^[ \t]*[-*][ \t]+\*\*row[^\S\r\n]+([1-9]\d*)\*\*[ \t]+([^\r\n]+)/gim;
+    for(const match of answer.matchAll(boldRow)) {
+      const line=Number(match[1]);
+      const source=linesFor('<terminal>')[line-1];
+      if(source && [...match[2].matchAll(/`([^`\r\n]+)`/g)].some(quote=>quote[1].trim() && source.includes(quote[1]))) {
+        addStart('<terminal>',line,undefined,match.index);
+      }
+    }
     // Workers sometimes label verbatim terminal excerpts as rows in a Markdown list.
     const quotedRow=/^[ \t]*[-*][ \t]+row[^\S\r\n]+([1-9]\d*):[ \t]*`([^`\r\n]+)`/gim;
     for(const match of answer.matchAll(quotedRow)) {
