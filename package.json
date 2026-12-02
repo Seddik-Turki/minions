@@ -44,6 +44,7 @@
     "bench/compare-django-catalogs.py",
     "bench/compare-numpy-reshape.py",
     "bench/survey-numpy-reshape.py",
+    "bench/survey-click-patch-equivalence.py",
     "bench/check-named-parallel.mjs",
     "bench/check-typer-click-help.py",
     "bench/compare-capture.mjs",
