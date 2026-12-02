@@ -238,7 +238,25 @@ def compare_license_files(wheels):
             direct = [name for name in declared if f"{directory}/{name}" in names]
             nested = [name for name in declared if f"{directory}/licenses/{name}" in names]
             basename_counts = Counter(name.rsplit("/", 1)[-1] for name in declared)
+            # Include the project license even in releases with no License-File header.
+            declared_paths = {f"{directory}/{prefix}{name}" for prefix in ("", "licenses/") for name in declared}
+            candidates = declared_paths | {f"{directory}/LICENSE.txt", f"{directory}/licenses/LICENSE.txt"}
+            members = []
+            by_basename = {}
+            for entry in archive.infolist():
+                if entry.filename not in candidates or entry.is_dir():
+                    continue
+                payload = archive.read(entry)
+                digest = hashlib.sha256(payload).hexdigest()
+                basename = entry.filename.rsplit("/", 1)[-1]
+                if entry.filename in declared_paths:
+                    by_basename.setdefault(basename, set()).add(digest)
+                members.append({"path": entry.filename, "bytes": len(payload), "sha256": digest})
             rows.append({
+                "members": members,
+                "distinctDigestsByRepeatedBasename": {name: len(by_basename.get(name, ()))
+                                                      for name, count in basename_counts.items() if count > 1},
+                "emptyMembers": [entry["path"] for entry in members if entry["bytes"] == 0],
                 "release": wheel.name.split("-")[1], "metadataVersion": headers["Metadata-Version"],
                 "declarations": len(declared), "direct": direct, "underLicenses": nested,
                 "missing": sorted(set(declared) - set(direct) - set(nested)),

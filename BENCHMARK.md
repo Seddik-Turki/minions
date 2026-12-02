@@ -2853,11 +2853,11 @@ To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY -
 
 ### Finding the license files declared by a release
 
-When reviewing a package inventory, an empty metadata field can hide a shipped file, and a filename alone can identify several bundled notices. Across the 27 pinned pip wheels, all 27 shipped a top-level project `LICENSE.txt` in the distribution metadata tree. The first six listed no `License-File` headers. The remaining wheels declared 139 paths in total. Of those, 23 resolved directly under the wheel's `.dist-info/` directory and 116 under `.dist-info/licenses/`. All 139 resolved at their full relative paths. In each of the five sampled wheels from 25.2 onward, 13 declarations shared the basename `LICENSE`. For pip 26.2 those 13 members had 12 distinct SHA-256 digests.
+When reviewing a package inventory, an empty metadata field can hide a shipped file, and a filename alone can identify several bundled notices. Across the 27 pinned pip wheels, all 27 shipped a top-level project `LICENSE.txt` in the distribution metadata tree. The first six listed no `License-File` headers. The remaining wheels declared 139 paths in total. Of those, 23 resolved directly under the wheel's `.dist-info/` directory and 116 under `.dist-info/licenses/`. All 139 resolved to a single nonempty archive member at their full relative paths. In each of the five sampled wheels from 25.2 onward, 13 declarations shared the basename `LICENSE`. For pip 26.2 those 13 members had 12 distinct SHA-256 digests.
 
 For a large inventory, match the declared paths to archive members locally first. If a worker needs to compare specific notices, pass the wheel version and complete member path for each. The counts establish file presence in these artifacts. They do not assess license terms or determine whether a release has supplied every required notice.
 
-Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved paths, missing paths and repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
 ### Checking which command names a wheel installs
 
