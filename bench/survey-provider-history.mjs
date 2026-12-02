@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {refreshProviderLeads, savedLeadChanges} from '../provider-sources.mjs';
+
+const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
+const repo=process.argv[2];
+if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
+const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
+const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
+const home=await mkdtemp(join(tmpdir(),'minions-catalog-history-'));
+process.env.HOME=process.env.USERPROFILE=home;
+const bytes=value=>Buffer.byteLength(JSON.stringify(value,null,2)+'\n');
+const result={tip,revisions:revisions.length,rejected:[],comparisons:0,unchanged:0,added:0,removedFromSource:0,
+  changedProviders:0,fullBytes:0,compactBytes:0};
+let previous;
+try {
+  for(const revision of revisions) {
+    const raw=git('show',revision+':data.json');
+    globalThis.fetch=async()=>new Response(raw);
+    let full;
+    try { full=await refreshProviderLeads('mnfst'); }
+    catch(error) {
+      const report=await savedLeadChanges('mnfst');
+      if(report.lastFailure?.reason!=='invalid_catalog') throw error;
+      result.rejected.push({revision,reason:error.message});
+      previous=undefined;
+      continue;
+    }
+    if(previous) {
+      const current=new Map(full.rows.map(row=>[row.provider,row]));
+      const delta=await savedLeadChanges('mnfst');
+      const {added,removedFromSource,changed}=delta.changes;
+      const recreated=new Map(previous.map(row=>[row.provider,structuredClone(row)]));
+      for(const id of removedFromSource) assert.ok(recreated.delete(id));
+      for(const id of added) {
+        assert.ok(!recreated.has(id));
+        recreated.set(id,current.get(id));
+      }
+      for(const {provider,details} of changed) {
+        const row=recreated.get(provider);
+        for(const [key,change] of Object.entries(details)) {
+          if(key==='models') {
+            row.models=row.models.filter(id=>!change.removedFromSource.includes(id)).concat(change.added).sort();
+          } else if(key==='modelLimits') {
+            const limits=new Map(row.modelLimits.map(({model,rateLimit})=>[model,{rateLimit}]));
+            for(const {model,before,after} of change) {
+              assert.deepEqual(limits.get(model) ?? null,before);
+              if(after===null) limits.delete(model);
+              else limits.set(model,after);
+            }
+            row.modelLimits=[...limits.keys()].sort().map(model=>({model,...limits.get(model)}));
+          } else {
+            assert.deepEqual(row[key],change.before);
+            row[key]=change.after;
+          }
+        }
+      }
+      assert.equal(recreated.size,current.size);
+      for(const [id,row] of recreated) {
+        // Publication time is source-wide and intentionally excluded from provider changes.
+        assert.deepEqual({...row,sourceUpdatedAt:current.get(id).sourceUpdatedAt},current.get(id));
+      }
+      result.comparisons++;
+      if(!added.length && !removedFromSource.length && !changed.length) result.unchanged++;
+      result.added+=added.length;
+      result.removedFromSource+=removedFromSource.length;
+      result.changedProviders+=changed.length;
+      result.fullBytes+=bytes(full);
+      result.compactBytes+=bytes(delta);
+    }
+    previous=full.rows;
+  }
+  console.log(JSON.stringify(result,null,2));
+} finally { await rm(home,{recursive:true,force:true}); }
