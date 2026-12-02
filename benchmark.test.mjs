@@ -7,6 +7,17 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+test('each published benchmark is uniquely addressable and discoverable by its title',async()=>{
+  const {benchmarkSections,suggestBenchmarks}=await import('./benchmark-catalog.mjs');
+  const sections=await benchmarkSections();
+  const seen=new Set();
+  for(const section of sections) {
+    assert.ok(!seen.has(section.uri),'Duplicate benchmark URI: '+section.uri);
+    seen.add(section.uri);
+    assert.equal(suggestBenchmarks(sections,section.title)[0]?.uri,section.uri,section.title);
+  }
+});
+
 test('benchmark evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();
