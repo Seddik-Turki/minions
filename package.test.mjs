@@ -143,6 +143,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
       'Finding release boundaries in package artifacts');
     assert.deepEqual(JSON.parse(relatedWorkflow('unknown-lookup-fixture-567').result.contents[0].text),[]);
     assert.equal(relatedWorkflow('/').error.code,-32602);
+    assert.deepEqual(JSON.parse(relatedWorkflow('branch/digest coverage').result.contents[0].text),coverageHits);
+    assert.equal(readBenchmark('sidekick://reference/related/branch/digest').error.code,-32602);
     const coverageGuide=readBenchmark(coverageHits[0].uri).result.contents[0].text;
     assert.match(coverageGuide,/source revision or file digest/);
     assert.ok(coverageGuide.includes('sidekick://benchmarks/topics/combining-line-coverage-from-overlapping-shards'));
@@ -386,6 +388,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const relatedPage='sidekick://benchmarks/related-page/';
     const ranked=page(relatedPage+'1/worker%20cache%20tokens');
     assert.deepEqual(ranked.items,broad.items);
+    const encodedPage=page(relatedPage+'1/worker%2Fcache%20tokens');
+    assert.deepEqual(encodedPage.items,ranked.items);
+    assert.deepEqual(page(encodedPage.next).items,page(ranked.next).items);
     const uris=new Set();
     let current=ranked;
     for (;;) {

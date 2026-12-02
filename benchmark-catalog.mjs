@@ -82,7 +82,7 @@ export function findBenchmarks(sections, phrase) {
 
 export function matchingBenchmarks(sections,query,related) {
   const terms=query.toLowerCase().normalize('NFC').match(benchmarkWords);
-  if(!terms || query.length>512 || query.includes('/')) throw new Error('Expected search words in one URI segment.');
+  if(!terms || query.length>512) throw new Error('Expected search words in a query of up to 512 characters.');
   const words=[...new Set(terms)];
   const matches=[];
   for(const section of sections) {

@@ -331,6 +331,7 @@ async function respond(msg){
             }
             const encoded=paged ? path.slice(slash+1) : path;
             let query='';
+            if(encoded.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one percent-encoded query segment.'}};
             try {query=decodeURIComponent(encoded);} catch {}
             let matches;
             try {matches=matchingBenchmarks(sections,query,related);} catch(error) {
