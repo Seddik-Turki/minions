@@ -1,5 +1,6 @@
 """Check whether a second entity decode alters parsed Python documentation examples."""
 import ast
+from collections import Counter
 import hashlib
 import sys
 from html import unescape
@@ -29,6 +30,7 @@ class Events(HTMLParser):
         self.events.append(("data", data))
 
 
+span_results = Counter()
 blocks = changed = 0
 changed_pages = set()
 with ZipFile(BytesIO(raw)) as archive:
@@ -38,6 +40,32 @@ with ZipFile(BytesIO(raw)) as archive:
         for index, element in enumerate(root.iter("pre"), 1):
             blocks += 1
             parsed = element.text_content()
+            wrapper = element.getparent().getparent().get("class", "").split()
+            if "highlight-python3" in wrapper:
+                spaced = " ".join(element.itertext())
+                span_results["python3 blocks"] += 1
+                if spaced != parsed:
+                    span_results["text changed"] += 1
+                try:
+                    original_tree = ast.parse(parsed)
+                except (SyntaxError, ValueError):
+                    span_results["original unparseable"] += 1
+                else:
+                    try:
+                        spaced_tree = ast.parse(spaced)
+                    except (SyntaxError, ValueError):
+                        outcome = "became unparseable"
+                    else:
+                        outcome = "same AST" if ast.dump(original_tree) == ast.dump(spaced_tree) else "different AST"
+                    span_results[outcome] += 1
+                    if name.endswith("/howto/logging-cookbook.html") and index == 55:
+                        before = original_tree.body[0].value.value
+                        after = spaced_tree.body[0].value.value
+                        assert before == "ASCII section\ufeffUnicode section"
+                        assert after == before.replace("\ufeff", " \ufeff ")
+
+                    if outcome == "different AST" and span_results[outcome] <= 3:
+                        print("changed AST", name, index, ascii(parsed[:100]), ascii(spaced[:100]))
             decoded = unescape(parsed)
             if name.endswith("/library/html.parser.html") and index == 8:
                 for example in [parsed, decoded]:
@@ -56,3 +84,4 @@ with ZipFile(BytesIO(raw)) as archive:
                               min(len(parsed), len(decoded)))
                 print(name, index, offset, ascii(parsed[offset:offset+30]), ascii(decoded[offset:offset+30]))
 print("HTML pages", len(pages), "pre blocks", blocks, "changed blocks", changed, "changed pages", len(changed_pages))
+print("Space separator", dict(span_results))
