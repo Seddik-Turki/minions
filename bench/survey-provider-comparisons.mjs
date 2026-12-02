@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {communitySources,compareProviderLeads,refreshProviderLeads} from '../provider-sources.mjs';
+import {communitySources,compareProviderLeads,findModelLeads,refreshProviderLeads} from '../provider-sources.mjs';
 
 const args=process.argv.slice(2);
 const measureTokens=args.includes('--tokens');
@@ -17,9 +17,18 @@ const render=value=>JSON.stringify(value,(key,v)=>key==='observedAt' && v ? '202
 const bytes=value=>Buffer.byteLength(render(value));
 try {
   const snapshots=[];
+  const modelListings=new Map();
   for(const source of communitySources) {
     const filename=source.id+'.'+source.url.split('/').at(-1);
     const fixture=await readFile(join(fixtureDir,filename),'utf8');
+    for(const provider of JSON.parse(fixture).providers) {
+      const id=provider.id ?? provider.name?.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      for(const entry of provider.models ?? []) {
+        if(!entry.id) continue;
+        if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
+        modelListings.get(entry.id).push({source:source.id,provider:id});
+      }
+    }
     globalThis.fetch=async url=>{
       assert.equal(String(url),source.url);
       return new Response(fixture);
@@ -50,8 +59,25 @@ try {
     sizes.push(bytes(report));
     if(encoding) targetedTokens.push(encoding.encode(render(report)).length);
   }
+  const modelBytes=[],modelTokens=[],multipleProviders=[];
+  for(const [model,listings] of modelListings) {
+    const report=await findModelLeads(model);
+    const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider})));
+    const byListing=(a,b)=>a.source.localeCompare(b.source) || a.provider.localeCompare(b.provider);
+    assert.deepEqual(matches.sort(byListing),listings.sort(byListing),model);
+    const providers=new Set();
+    for(const {source,provider} of matches) {
+      const row=snapshots.find(s=>s.source.id===source).rows.find(r=>r.provider===provider);
+      providers.add(row.catalogId ?? provider);
+    }
+    if(providers.size>1) multipleProviders.push(model);
+    modelBytes.push(bytes(report));
+    if(encoding) modelTokens.push(encoding.encode(render(report)).length);
+  }
   sizes.sort((a,b)=>a-b);
   console.log(JSON.stringify({sourceRows:snapshots.map(s=>s.rows.length),providers:expected.size,
+    exactModels:{count:modelListings.size,multipleProviders,smallestBytes:Math.min(...modelBytes),
+      largestBytes:Math.max(...modelBytes),...(encoding && {smallestTokens:Math.min(...modelTokens),largestTokens:Math.max(...modelTokens)})},
     allSourcesBytes:snapshots.reduce((sum,s)=>sum+bytes(s),0),smallest:sizes[0],
     largest:sizes.at(-1),allTargetedBytes:sizes.reduce((sum,n)=>sum+n,0),
     ...(encoding && {o200kBase:{allSources:snapshots.reduce((sum,s)=>sum+encoding.encode(render(s)).length,0),
