@@ -3284,3 +3284,11 @@ All 26 adjacent pip wheel pairs contained at least one vendored group in which s
 The largest offset within one group occurred between pip 21.3 and 22.0. The former shipped a 64,499-byte compressed `pip/_vendor/pyparsing.py`. The latter shipped 11 files under `pip/_vendor/pyparsing/` totaling 92,411 compressed bytes, with zero exact member paths shared between the two layouts. Counting new paths alone would suggest a new dependency and 92,411 added bytes. Checking both wheels shows that pyparsing was already bundled and its net contribution grew by 27,912 bytes. Reproduce with `python bench/survey-pip-vendoring.py WHEEL_DIR --compare-sizes`.
 
 Given the three-row inventory, a Gemini 3.5 Flash Lite worker identified the prior module, computed the net change and correctly left runtime and memory effects unknown (two requests, 661 input and 203 output tokens). It cited rows 1, 2 and 3 in prose. The parent checked the figures against the two ZIP directories. For this short input the parent can read the inventory directly. No host-token baseline was measured.
+
+### Can the host shorten a catalog model ID for routing?
+
+Every one of 40 accepted mnfst catalog revisions contained distinct exact model IDs sharing the text after their last slash. Grouping IDs by that final segment yielded 202 ambiguous groups across revisions and 17 distinct ambiguous names overall. The pinned tip had six ambiguous groups. The comparison preserves case and suffixes such as `:free`, and counts a repeated exact ID only once per group.
+
+For example, `gpt-oss-120b` was itself an exact OVHcloud listing. The same final segment occurred in `openai/gpt-oss-120b` at Groq and Runcrate and in `@cf/openai/gpt-oss-120b` at Cloudflare. A shortened name loses both namespace and provider context even when it happens to be a valid ID elsewhere. Use the provider and its exact ID when checking eligibility, capacity or endpoint compatibility.
+
+Run `node bench/survey-provider-history.mjs PATH_TO_MNFST_CLONE` and inspect `modelIdLeaves`. A separate SQLite grouping of the raw revision rows reproduced the counts. This measures published names; it does not establish that the listed backends serve identical weights or that their routes remain available.

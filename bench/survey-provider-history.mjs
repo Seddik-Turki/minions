@@ -96,6 +96,9 @@ const idsByDisplayName=new Map();
 const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
 let previousAddresses=new Map();
+const ambiguousModelLeaves=new Set();
+const leafStudy={acceptedRevisions:0,revisionsWithAmbiguity:0,ambiguousGroups:0,atTip:[]};
+result.modelIdLeaves=leafStudy;
 const replacementReports=[];
 let comparisonBytes=0;
 const cliTokens={changes:0,replacements:0};
@@ -220,6 +223,19 @@ try {
       modelRemovals.returns.push({provider,model,removedAt:missingModels.get(key),returnedAt:revision});
       missingModels.delete(key);
     }
+    // Preserve spelling and suffixes. Strip only the namespace up to the last slash.
+    const byLeaf=new Map();
+    for(const id of byId.keys()) {
+      const leaf=id.split('/').at(-1);
+      if(!byLeaf.has(leaf)) byLeaf.set(leaf,[]);
+      byLeaf.get(leaf).push(id);
+    }
+    const ambiguous=[...byLeaf].filter(([,ids])=>ids.length>1);
+    leafStudy.acceptedRevisions++;
+    if(ambiguous.length) leafStudy.revisionsWithAmbiguity++;
+    leafStudy.ambiguousGroups+=ambiguous.length;
+    for(const [leaf] of ambiguous) ambiguousModelLeaves.add(leaf);
+    if(revision===tip) leafStudy.atTip=ambiguous.map(([leaf,ids])=>({leaf,ids:ids.sort()}));
     previousModels=models;
     if(previous) {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
@@ -375,6 +391,7 @@ try {
         removedIdListed:models?.has(removed) ?? null,addedIdListed:models?.has(added) ?? null};
     });
   }
+  leafStudy.distinctAmbiguousLeaves=ambiguousModelLeaves.size;
   result.displayNames={providerNamePairs:idsByDisplayName.size,
     multipleIds:[...idsByDisplayName].filter(([,ids])=>ids.size>1).map(([key,ids])=>{
       const [provider,name]=JSON.parse(key);
