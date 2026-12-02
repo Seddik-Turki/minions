@@ -14,6 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['22']
+        include:
+          - os: ubuntu-latest
+            node: '22.0.0'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -22,12 +26,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run test:package
       - name: Replay the flight-weather SQL scorer offline
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 bench/test-flight-weather-scoring.py
       - name: Verify benchmark receipt accounting offline
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 bench/test_host_measurements.py
