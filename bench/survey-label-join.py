@@ -36,4 +36,28 @@ print("Eligible places", db.execute("SELECT count(*) FROM places").fetchone()[0]
       "eligible labels", db.execute("SELECT count(*) FROM labels").fetchone()[0])
 print("Matching labels", matches, "matching IDs", distinct_ids, "distinct scores", len(set(expected.values())))
 print("Joined sum", inflated, "distinct-value sum", distinct_values, "place-level sum", grouped)
+# Replay the two worker predicates with the same schema and aggregate.
+def worker_totals(connection):
+    totals = []
+    for predicate in ["l.name LIKE 'San %'", "l.name GLOB 'San *'"]:
+        query = f"""SELECT COALESCE(SUM(p.pop), 0) FROM places p WHERE p.pop > 0
+                    AND EXISTS (SELECT 1 FROM labels l WHERE l.place_id=p.id AND {predicate})"""
+        totals.append(connection.execute(query).fetchone()[0])
+    return totals
+
+
+full = worker_totals(db)
+assert full[1] == sum(expected.values())
+print("Published corpus LIKE/GLOB", full)
+db.execute("DELETE FROM labels")
+db.execute("DELETE FROM places")
+assert worker_totals(db) == [0, 0]
+db.executemany("INSERT INTO places VALUES (?,?)", [(1,10), (2,10), (3,9), (4,-3), (5,100)])
+db.executemany("INSERT INTO labels VALUES (?,?,?)", [
+    (1,"a","San A"), (1,"b","San B"), (2,"a","San C"),
+    (3,"a","san D"), (4,"a","San E"), (5,"a","Santa")
+])
+fixture = worker_totals(db)
+assert fixture == [29, 20]
+print("Case-sensitive fixture LIKE/GLOB", fixture)
 db.close()
