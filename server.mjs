@@ -109,6 +109,7 @@ const resources=[
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
 const captureBeforePrefix='sidekick://workspace/captures/before/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
+const researchPrefix='sidekick://providers/research/';
 const inspectPrefix='sidekick://providers/inspect/';
 // The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
 // comparison: no_snapshot (nothing saved yet), baseline (first refresh, nothing earlier to compare),
@@ -149,6 +150,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
+  {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
@@ -418,11 +420,13 @@ async function respond(msg){
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await compareProviderLeads(id))}]};
         break;
       }
-      if(typeof uri==='string' && uri.startsWith(inspectPrefix)) {
+      const offlineDossier=typeof uri==='string' && uri.startsWith(researchPrefix);
+      if(offlineDossier || (typeof uri==='string' && uri.startsWith(inspectPrefix))) {
         // One exact lowercase provider ID: no extra path segments, query, fragment or percent-encoding.
-        const providerId=uri.slice(inspectPrefix.length);
-        if(!validProviderId(providerId)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID: use sidekick://providers/inspect/{id} with a lowercase ID of letters, digits, ".", "_" or "-".'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await providerDossier(providerId))}]};
+        const prefix=offlineDossier ? researchPrefix : inspectPrefix;
+        const providerId=uri.slice(prefix.length);
+        if(!validProviderId(providerId)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID: use '+prefix+'{id} with a lowercase ID of letters, digits, ".", "_" or "-".'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await providerDossier(providerId,{offline:offlineDossier}))}]};
         break;
       }
       const resource=resources.find(r=>r.uri===uri);

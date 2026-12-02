@@ -381,7 +381,7 @@ export function providerResearchIndex() {
     const curated=curatedProvider(id);
     return {id,checkedAt:curated?.termsCheckedAt ?? savedResearch[id]?.checkedAt,
       summary:curated?.freeTier ?? savedResearch[id].findings[0].claim,
-      dossierUri:'sidekick://providers/inspect/'+id};
+      dossierUri:'sidekick://providers/research/'+id};
   });
 }
 // ---------- Local provider research notes ----------

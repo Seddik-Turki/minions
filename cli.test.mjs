@@ -1682,6 +1682,21 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   // A developer's own gateway, local model, route or memory settings must not change what is served.
   for(const key of ['FREELLMAPI_URL','FREELLMAPI_ADMIN_TOKEN','FREELLMAPI_API_KEY','SIDEKICK_TOOLS','SIDEKICK_OLLAMA_MODEL','SIDEKICK_ROUTES',
     'SIDEKICK_CODEX_FREE_MODEL','SIDEKICK_ANTIGRAVITY_FREE','SIDEKICK_MEMORY','SIDEKICK_OPENROUTER_DISCOVERY']) delete childEnv[key];
+  function readResource(uri) {
+    const request={jsonrpc:'2.0',id:1,method:'resources/read',params:{uri}};
+    const reply=execFileSync(process.execPath,[bin,'serve','--workspace',home],{
+      env:childEnv,encoding:'utf8',input:JSON.stringify(request)+'\n',timeout:10000});
+    return JSON.parse(reply);
+  }
+  const research=JSON.parse(readResource('sidekick://providers/research').result.contents[0].text);
+  assert.ok(research.some(row=>row.id==='vercel-ai-gateway'));
+  for(const row of research) {
+    const dossier=JSON.parse(readResource(row.dossierUri).result.contents[0].text);
+    assert.equal(dossier.id,row.id);
+    assert.equal(dossier.catalog.available,false);
+  }
+  assert.equal(readResource('sidekick://providers/research/bad/id').error.code,-32602);
+  assert.equal(existsSync(netLog),false,'following offline index links must never refresh an empty cache');
   const prefix='sidekick://providers/inspect/';
   const malformed=['','Groq','groq/extra','groq?x=1','groq#frag','%67roq','../free','.hidden','a'.repeat(65)];
   const requests=[
@@ -1719,7 +1734,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    [prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
