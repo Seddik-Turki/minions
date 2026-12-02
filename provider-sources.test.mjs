@@ -441,6 +441,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.ok(typo.sources.every(s=>s.claims.length===0));
   assert.deepEqual(typo.sources.find(s=>s.source==='free-llm-api-hub').caseVariants,['openai/gpt-oss-120b']);
   assert.equal(hubSource.caseVariants,undefined);
+  assert.equal(hubSource.qualifiedIds,undefined);
+  const bare=(await findModelLeads('gpt-oss-120b')).sources.find(s=>s.source==='free-llm-api-hub');
+  assert.deepEqual(bare.qualifiedIds,['@cf/openai/gpt-oss-120b','openai/gpt-oss-120b']);
+  assert.deepEqual(bare.claims.map(c=>c.provider),doc.providers.filter(p=>p.models.some(m=>m.id==='gpt-oss-120b')).map(p=>p.id).sort());
+  for(const query of ['gpt-oss','gpt-oss-120b:free','absent/gpt-oss-120b','GPT-OSS-120B']) {
+    assert.ok((await findModelLeads(query)).sources.every(s=>!s.qualifiedIds));
+  }
   assert.ok((await findModelLeads('OPENAI/GPT-OSS')).sources.every(s=>!s.caseVariants && !s.claims.length));
   const summary=await compareProviderLeads('groq');
   assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);

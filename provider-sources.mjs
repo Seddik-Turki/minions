@@ -59,6 +59,7 @@ export async function findModelLeads(model) {
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const foldAscii=value=>value.replace(/[A-Z]/g,letter=>letter.toLowerCase());
   const folded=foldAscii(model);
+  const qualifiedSuffix=model.includes('/') ? null : '/'+model;
   const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
   const sources=await Promise.all(communitySources.map(async source=>{
     const saved=await savedProviderLeads(source.id);
@@ -75,12 +76,15 @@ export async function findModelLeads(model) {
       maxOutput:claimFor(row.listedModelOutputLimits),
     }));
     const variants=new Set();
-    if(!claims.length) {
+    const qualified=new Set();
+    if(!claims.length || qualifiedSuffix) {
       for(const row of saved.rows) for(const listed of row.models) {
-        if(foldAscii(listed)===folded) variants.add(listed);
+        if(!claims.length && foldAscii(listed)===folded) variants.add(listed);
+        if(qualifiedSuffix && listed.endsWith(qualifiedSuffix)) qualified.add(listed);
       }
     }
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+      ...(qualified.size ? {qualifiedIds:[...qualified].sort()} : {}),
       ...(variants.size ? {caseVariants:[...variants].sort()} : {}),
       sourceUpdatedAt:saved.rows[0]?.sourceUpdatedAt ?? null,
       modelInventory:source.id!=='open-free-llm-api',claims};
