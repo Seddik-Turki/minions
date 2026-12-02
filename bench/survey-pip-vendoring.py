@@ -221,7 +221,11 @@ def compare_sizes(wheels):
             deltas = {key: packed[key] - previous[key] for key in sorted(previous.keys() | packed.keys())}
             assert sum(deltas.values()) == size - rows[-1]["wheelBytes"]
             row["wheelDelta"] = sum(deltas.values())
-            row["largestIncrease"] = {k: v for k, v in deltas.items() if v == max(deltas.values()) and v > 0}
+            peak = max(deltas.values())
+            row["largestIncrease"] = {k: v for k, v in deltas.items() if v == peak and v > 0}
+            row["groupDeltas"] = {key: delta for key, delta in deltas.items() if delta}
+            row["grossIncrease"] = sum(delta for delta in deltas.values() if delta > 0)
+            row["grossDecrease"] = sum(-delta for delta in deltas.values() if delta < 0)
         rows.append(row)
         previous = packed
     return rows

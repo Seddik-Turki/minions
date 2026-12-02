@@ -490,6 +490,8 @@ For a response decoder mismatch, trace the parsed media type through the dispatc
 
 ## Finding release boundaries in package artifacts
 
+For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
+
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)
 
 For release-boundary questions, report the last observed presence and first observed absence. If the user needs the exact release, enumerate intervening versions from the registry and check their artifacts. Distinguish when a feature stopped being the default from when its implementation stopped shipping.
