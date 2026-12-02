@@ -275,6 +275,15 @@ try {
       const {added,removedFromSource,changed}=delta.changes;
       if(process.argv.includes('--provider-changes')) {
         const counts=result.providerLookup ??= {queries:0,added:0,removed:0,changed:0,withdrawnModels:0};
+        // Compare equivalent source coverage: three individual CLI reports versus one provider lookup.
+        const otherSources=await Promise.all(['free-llm-api-hub','open-free-llm-api'].map(id=>savedLeadChanges(id)));
+        const oneSourceBytes=bytes(delta);
+        let revisionLookupBytes=0;
+        const allSourceBytes=[delta,...otherSources].reduce((sum,source)=>sum+bytes(source),0);
+        const sizes=result.providerLookupBytes ??= {
+          changed:{queries:0,allSources:0,oneProvider:0,smaller:0,oneSource:0,smallerThanOneSource:0},
+          unchanged:{queries:0,allSources:0,oneProvider:0,smaller:0,oneSource:0,smallerThanOneSource:0}
+        };
         const rows=[...previous,...current.values()];
         const canonical=new Map(rows.map(row=>[row.provider,row.catalogId ?? row.provider]));
         for(const id of new Set(canonical.values())) {
@@ -287,12 +296,27 @@ try {
             .map(({provider,models})=>({provider,models}));
           if(inventories.length) expected.removedProviderModels=inventories;
           assert.deepEqual(source.changes,expected);
+          const group=(expected.added.length || expected.removedFromSource.length || expected.changed.length)
+            ? sizes.changed : sizes.unchanged;
+          const focusedBytes=bytes(report);
+          group.queries++;
+          group.allSources+=allSourceBytes;
+          group.oneSource+=oneSourceBytes;
+          group.smallerThanOneSource+=focusedBytes<oneSourceBytes;
+          revisionLookupBytes+=focusedBytes;
+          group.oneProvider+=focusedBytes;
+          group.smaller+=focusedBytes<allSourceBytes;
           counts.queries++;
           counts.added+=expected.added.length;
           counts.removed+=expected.removedFromSource.length;
           counts.changed+=expected.changed.length;
           counts.withdrawnModels+=inventories.reduce((sum,row)=>sum+row.models.length,0);
         }
+        const sweep=result.providerSweepBytes ??= {comparisons:0,allSources:0,individualLookups:0,allSourcesSmaller:0};
+        sweep.comparisons++;
+        sweep.allSources+=allSourceBytes;
+        sweep.individualLookups+=revisionLookupBytes;
+        sweep.allSourcesSmaller+=allSourceBytes<revisionLookupBytes;
       }
       const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>
         sameNameCandidates.map(candidate=>({provider,...candidate})));
