@@ -60,6 +60,9 @@ const idsByDisplayName=new Map();
 const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
 let previousAddresses=new Map();
+const replacementReports=[];
+let comparisonBytes=0;
+let previousRevision;
 let previous;
 try {
   for(const revision of revisions) {
@@ -192,9 +195,12 @@ try {
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
       const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>
-        sameNameCandidates.map(candidate=>({revision,provider,...candidate})));
+        sameNameCandidates.map(candidate=>({provider,...candidate})));
+      const provenance={source:'mnfst',previousRevision,revision};
+      comparisonBytes+=bytes({...provenance,report:delta});
+      replacementReports.push({...provenance,candidates});
       const order=(a,b)=>a.provider.localeCompare(b.provider) || a.removed.localeCompare(b.removed);
-      assert.deepEqual(candidates.sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
+      assert.deepEqual(candidates.map(c=>({revision,...c})).sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
       assert.deepEqual(delta.changes.removedProviderModels ?? [],
         previous.filter(row=>!current.has(row.provider) && row.models.length)
           .map(({provider,models})=>({provider,models})));
@@ -251,6 +257,7 @@ try {
       result.fullBytes+=bytes(full);
       result.compactBytes+=bytes(delta);
     }
+    previousRevision=revision;
     previous=full.rows;
   }
   // Recheck both IDs at the pinned tip. A missing provider is distinct from
@@ -271,5 +278,7 @@ try {
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
-  console.log(JSON.stringify(result,null,2));
+  result.replacementReportBytes={allChanges:comparisonBytes,
+    candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
+  console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
 } finally { await rm(home,{recursive:true,force:true}); }
