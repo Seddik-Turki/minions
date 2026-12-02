@@ -227,6 +227,24 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(fresh.previousObservedAt,initial.observedAt);
   assert.equal(fresh.lastFailure,null);
   assert.equal(fresh.stale,false);
+  const {savedLeadChanges}=await adapter();
+  assert.deepEqual((await savedLeadChanges('mnfst')).changes.removedFromSource,['groq']);
+  const fixture=doc.providers.find(p=>p.models.some(m=>m.id));
+  fixture.models=[{id:'stable',rateLimit:'5 RPM'},{id:'retired'},{id:'adjusted',rateLimit:'40 RPM'}];
+  await refreshProviderLeads('mnfst');
+  fixture.models=[{id:'stable',rateLimit:'5 RPM'},{id:'new'},{id:'adjusted',rateLimit:'20 RPM'}];
+  await refreshProviderLeads('mnfst');
+  const compact=await savedLeadChanges('mnfst');
+  assert.equal('rows' in compact,false);
+  assert.equal(compact.changes.changed.length,1);
+  assert.deepEqual(compact.changes.changed[0].details,{
+    models:{added:['new'],removedFromSource:['retired']},
+    modelLimits:[
+      {model:'adjusted',before:{rateLimit:'40 RPM'},after:{rateLimit:'20 RPM'}},
+      {model:'retired',before:{rateLimit:null},after:null},
+      {model:'new',before:null,after:{rateLimit:null}}
+    ]
+  });
   doc=data('free-llm-api-hub');
   await refreshProviderLeads('free-llm-api-hub');
   t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});

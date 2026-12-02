@@ -8,7 +8,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {communitySources,compareProviderLeads,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {communitySources,compareProviderLeads,savedLeadChanges,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -93,6 +93,7 @@ const resources=[
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/research',name:'Bundled public research on provider eligibility, with dates and dossier links',mimeType:'application/json'},
   {uri:'sidekick://providers/leads/uncatalogued',name:'Providers outside the Minions catalog found in saved community sources',mimeType:'application/json'},
+  ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id+'/changes',name:'Compact saved listing changes from '+id,mimeType:'application/json'})),
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id,name:'Saved community leads from '+id,mimeType:'application/json'})),
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
@@ -439,6 +440,7 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/research' ? JSON.stringify(providerResearchIndex())
         : resource.uri==='sidekick://providers/leads/uncatalogued' ? JSON.stringify(await uncataloguedProviderLeads())
+        : resource.uri.startsWith('sidekick://providers/leads/') && resource.uri.endsWith('/changes') ? JSON.stringify(await savedLeadChanges(resource.uri.split('/').at(-2)))
         : resource.uri.startsWith('sidekick://providers/leads/') ? JSON.stringify(await savedProviderLeads(resource.uri.split('/').at(-1)))
         : resource.uri==='sidekick://providers/leads' ? JSON.stringify(await savedProviderLeads())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())

@@ -176,6 +176,33 @@ export async function savedProviderLeads(id=defaultSource) {
     })};
 }
 
+export async function savedLeadChanges(id) {
+  const {rows,changes,...status}=await savedProviderLeads(id);
+  if(!changes) return {...status,changes:null};
+  const changed=changes.changed.map(({provider,fields,before,after})=>{
+    const details={};
+    for(const field of fields) {
+      if(field==='models') {
+        const previous=new Set(before.models), current=new Set(after.models);
+        details.models={added:[...current].filter(model=>!previous.has(model)),
+          removedFromSource:[...previous].filter(model=>!current.has(model))};
+      } else if(field==='modelLimits') {
+        const previous=new Map((before.modelLimits ?? []).map(row=>[row.model,row]));
+        const current=new Map((after.modelLimits ?? []).map(row=>[row.model,row]));
+        details.modelLimits=[];
+        for(const model of new Set([...previous.keys(),...current.keys()])) {
+          const old=previous.get(model), next=current.get(model);
+          if(!old || !next || old.rateLimit!==next.rateLimit)
+            details.modelLimits.push({model,before:old ? {rateLimit:old.rateLimit} : null,
+              after:next ? {rateLimit:next.rateLimit} : null});
+        }
+      } else details[field]={before:before[field],after:after[field]};
+    }
+    return {provider,details};
+  });
+  return {...status,changes:{...changes,changed}};
+}
+
 async function recordObservation(id, fields, failed=false) {
   const dir=directory(id);
   await mkdir(dir,{recursive:true});
