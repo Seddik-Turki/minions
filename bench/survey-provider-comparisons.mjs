@@ -27,6 +27,7 @@ try {
         if(!entry.id) continue;
         if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
         modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:provider.limits?.summary ?? null,
+          listedLimitsUrl:provider.limits?.detail_url ?? null,
           cardRequired:typeof provider.card_required==='boolean' ? provider.card_required : null});
       }
     }
@@ -61,11 +62,20 @@ try {
     if(encoding) targetedTokens.push(encoding.encode(render(report)).length);
   }
   const modelBytes=[],modelTokens=[],multipleProviders=[];
+  let listingsWithLimitsUrl=0;
+  const limitsUrls=new Set();
   for(const [model,listings] of modelListings) {
     const report=await findModelLeads(model);
-    const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider,providerRateLimit:c.providerRateLimit,cardRequired:c.cardRequired})));
+    const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider,providerRateLimit:c.providerRateLimit,
+      listedLimitsUrl:c.listedLimitsUrl,cardRequired:c.cardRequired})));
     const byListing=(a,b)=>a.source.localeCompare(b.source) || a.provider.localeCompare(b.provider);
     assert.deepEqual(matches.sort(byListing),listings.sort(byListing),model);
+    for(const claim of matches) {
+      if(claim.listedLimitsUrl) {
+        listingsWithLimitsUrl++;
+        limitsUrls.add(claim.listedLimitsUrl);
+      }
+    }
     const providers=new Set();
     for(const {source,provider} of matches) {
       const row=snapshots.find(s=>s.source.id===source).rows.find(r=>r.provider===provider);
@@ -77,7 +87,7 @@ try {
   }
   sizes.sort((a,b)=>a-b);
   console.log(JSON.stringify({sourceRows:snapshots.map(s=>s.rows.length),providers:expected.size,
-    exactModels:{count:modelListings.size,multipleProviders,smallestBytes:Math.min(...modelBytes),
+    exactModels:{count:modelListings.size,multipleProviders,listingsWithLimitsUrl,distinctLimitsUrls:limitsUrls.size,smallestBytes:Math.min(...modelBytes),
       largestBytes:Math.max(...modelBytes),...(encoding && {smallestTokens:Math.min(...modelTokens),largestTokens:Math.max(...modelTokens)})},
     allSourcesBytes:snapshots.reduce((sum,s)=>sum+bytes(s),0),smallest:sizes[0],
     largest:sizes.at(-1),allTargetedBytes:sizes.reduce((sum,n)=>sum+n,0),
