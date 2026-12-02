@@ -42,6 +42,7 @@
     "codex-retry-edit-pilot.json",
     "retry-edit-pilot.json",
     "pilot.json",
+    "bench/score-benchmark-discovery.mjs",
     "bench/check-wheel-records.py",
     "bench/compare-django-distributions.py",
     "bench/compare-django-catalogs.py",
