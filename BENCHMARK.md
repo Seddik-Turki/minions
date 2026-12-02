@@ -1381,6 +1381,12 @@ Given six lines of evidence, the Cerebras GPT-OSS-120B worker chose the correct 
 
 Reproduce with `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL`. The [script](bench/survey-tzdata.py) verifies both wheel digests and reads their zone data directly, independently of the host database.
 
+### Reviewing a stored time-zone alias
+
+The 2025.2 wheel contains 598 zone IDs and 257 declared links. Every link has the same compiled TZif bytes as its target. Across all IDs there are 341 distinct payloads, but only 60 distinct offset profiles on the 24 monthly samples above. A migration from `Europe/Kiev` can use its declared target `Europe/Kyiv`. Helsinki matches Kyiv on all 24 samples. At noon UTC on 1990-01-15, however, Kyiv was UTC+03:00 and Helsinki UTC+02:00 in this wheel. The replay reads the packaged link table and checks this historical instant. [IANA backward compatibility links](https://data.iana.org/time-zones/tzdb-2025b/backward)
+
+Given four evidence rows, OpenCode DeepSeek V4.1 Flash Free chose Kyiv and cited the packaged link, file comparison and sampled offsets. It incorrectly described the sampling frequency as twice per month. The 24 samples covered two years at one per month. Its two requests used 6,989 input and 519 output tokens, with zero cost reported by OpenCode. We recorded the answer as incorrect for the frequency error. The parent independently verified the historical offset difference. This trial measured no comparative savings.
+
 ### Verify a historical offset claim against the release files
 
 Of the 597 zone IDs shared by the two pinned wheels, only `Asia/Tehran` and `Iran` had different binary files. Testing noon UTC every day from 1900 through 2024 found 51 differing offsets out of 45,656 samples for each ID. At noon UTC on November 11, 1978, the old release gave 16:00 local and the new release gave 15:30. This supplies a counterexample to the claim that recent monthly agreement implies identical histories.

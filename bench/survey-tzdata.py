@@ -21,6 +21,28 @@ def zone_files(path, digest):
                 for name in wheel.read("tzdata/zones").decode().splitlines()}
 
 
+def compare_aliases(path, files, zones, instants):
+    with ZipFile(path) as wheel:
+        rows = wheel.read("tzdata/zoneinfo/tzdata.zi").decode().splitlines()
+    links = {alias: target for row in rows if row.startswith("L ")
+             for _, target, alias in [row.split()]}
+    for alias, target in links.items():
+        if files[alias] != files[target]:
+            raise ValueError(f"Packaged alias differs from its target: {alias} -> {target}")
+    signatures = {tuple(instant.astimezone(zone).utcoffset() for instant in instants)
+                  for zone in zones.values()}
+    print("zone IDs", len(files), "declared links", len(links), "distinct TZif payloads",
+          len(set(files.values())), "distinct sampled offset profiles", len(signatures))
+    for name in ("Europe/Kiev", "Europe/Kyiv", "Europe/Helsinki"):
+        print(name, "declared target", links.get(name), "TZif SHA-256", hashlib.sha256(files[name]).hexdigest())
+    historical = datetime(1990, 1, 15, 12, tzinfo=timezone.utc)
+    print("Offsets at", historical.isoformat(), {name: str(historical.astimezone(zones[name]).utcoffset())
+                                                  for name in ("Europe/Kyiv", "Europe/Helsinki")})
+    print("Kyiv and Helsinki offsets match at every sampled instant:",
+          all(t.astimezone(zones["Europe/Kyiv"]).utcoffset() == t.astimezone(zones["Europe/Helsinki"]).utcoffset()
+              for t in instants))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path)
@@ -32,6 +54,7 @@ if __name__ == "__main__":
     print("added", sorted(new.keys() - old.keys()), "removed", sorted(old.keys() - new.keys()))
     instants = [datetime(year, month, 15, 12, tzinfo=timezone.utc)
                 for year in (2025, 2026) for month in range(1, 13)]
+    compare_aliases(args.new, new_files, new, instants)
     shared = sorted(old.keys() & new.keys())
     changes = [(name, instant.isoformat()) for name in shared for instant in instants
                if instant.astimezone(old[name]).utcoffset() != instant.astimezone(new[name]).utcoffset()]
