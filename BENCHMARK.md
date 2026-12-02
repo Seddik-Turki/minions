@@ -2946,3 +2946,11 @@ A Groq GPT-OSS 120B worker correctly distinguished plain export from deduplicati
 Reversing the source order exposed a difference that row counts missed. Both insert-or-ignore and insert-or-replace committed 7,308 rows in each order. The coordinate keys matched exactly. At 34 keys the surviving place ID changed, giving 34 IDs unique to each order. The complete coordinate-to-ID mapping from replace in reverse order equaled the mapping from ignore in source order. These results apply to the replay's unique constraint and single transaction.
 
 Run `python bench/survey-point-rounding.py <ne_10m_populated_places.geojson>` to check the source digest, count keys and pairs, and compare all three insert policies in source and reverse order in temporary in-memory databases. [Replay script](bench/survey-point-rounding.py)
+
+## Reviewing a top-N report with tied values
+
+Of 7,342 Natural Earth populated-place records, 7,332 had positive POP_MAX and entered this comparison. They had 6,835 distinct population values. Across all row positions, 497 cutoffs split equal-population groups, including 114 of the first 1,000 cutoffs. These results describe the published dataset and its positive-value filter. [Pinned population data](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_populated_places.geojson)
+
+For a top-1,000 report, exactly 1,000 places fit a row limit with stable ID tie-breaking. Keeping every place tied at the 1,000th row's population of 500,000 produced 1,007 rows. Keeping the first 1,000 distinct population values produced 1,120 rows. A Groq GPT-OSS 120B worker selected score-only RANK for the boundary-ties request. It explained that including the unique ID inside the window order breaks ties and that the ID can order the final result instead. The replay verified both selections against the exact stable IDs. For a population-sorted display, order the final result by population descending and ID. Worker usage was 842 input and 614 output tokens. This single interpretation trial did not measure host savings.
+
+Run `python bench/survey-population-ranks.py <ne_10m_populated_places.geojson>` to verify the file digest, compare every SQLite rank with independently accumulated score-group boundaries, and reproduce the selected ID sets. [Replay script](bench/survey-population-ranks.py)
