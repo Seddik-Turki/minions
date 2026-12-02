@@ -1,4 +1,5 @@
 """Compare shipped gettext runtime entries with catalogs rebuilt from the matching PO files."""
+import argparse
 from collections import Counter
 from gettext import GNUTranslations
 import hashlib
@@ -16,7 +17,8 @@ def catalog(blob):
     return entries, translation
 
 
-def survey(django, parser):
+def survey(django, parser, million_boundaries=False):
+    probes = (999_999, 1_000_000, 1_000_001, 1_999_999, 2_000_000, 2_000_001) if million_boundaries else range(201)
     for path, digest in [
         (django, "236e023f021f5ce7dee5779de7b286565fdea5f4ab86bae5338e3f7b69896cf0"),
         (parser, "1c77ee1b81feb31df9bca258cbc58db1bbb32d10214b173882452c73af06d62d"),
@@ -45,7 +47,7 @@ def survey(django, parser):
                           only_rebuilt=len(missing), only_shipped=len(extra), changed=changed)
             rebuilt_rule = rebuilt_catalog.info().get("plural-forms")
             shipped_rule = shipped_catalog.info().get("plural-forms")
-            index_differences = [n for n in range(201) if rebuilt_catalog.plural(n) != shipped_catalog.plural(n)]
+            index_differences = [n for n in probes if rebuilt_catalog.plural(n) != shipped_catalog.plural(n)]
             first_difference = next(iter(index_differences), None)
             example = None
             for entry in po.translated_entries() if index_differences else []:
@@ -65,8 +67,8 @@ def survey(django, parser):
                     break
             counts.update(different_returned_text=example is not None)
             has_plurals = any(isinstance(key, tuple) for key in shipped)
-            counts.update(different_index_0_to_200=first_difference is not None,
-                          different_index_with_plural_entries=first_difference is not None and has_plurals)
+            counts["different_index_million_boundaries" if million_boundaries else "different_index_0_to_200"] += first_difference is not None
+            counts.update(different_index_with_plural_entries=first_difference is not None and has_plurals)
             counts.update(different_binary=shipped_bytes != rebuilt_bytes,
                           different_plural_forms=shipped_rule != rebuilt_rule)
             if missing or extra or changed or shipped_rule != rebuilt_rule:
@@ -74,9 +76,15 @@ def survey(django, parser):
                                     "only_shipped": len(extra), "changed": changed, "plural_forms_changed": shipped_rule != rebuilt_rule,
                                     "first_index_difference": first_difference, "has_plural_entries": has_plurals,
                                     "returned_text_example": example})
-    return {"counts": counts, "unpaired_po": sorted(sources - binaries),
+    return {"tested_counts": list(probes), "counts": counts, "unpaired_po": sorted(sources - binaries),
             "unpaired_mo": sorted(binaries - sources), "differing_pairs": differences}
 
 
 if __name__ == "__main__":
-    print(json.dumps(survey(Path(sys.argv[1]), Path(sys.argv[2])), indent=2))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("django", type=Path)
+    cli.add_argument("parser", type=Path)
+    cli.add_argument("--million-boundaries", action="store_true",
+                     help="probe immediately before, at and after one and two million")
+    options = cli.parse_args()
+    print(json.dumps(survey(options.django, options.parser, options.million_boundaries), indent=2))

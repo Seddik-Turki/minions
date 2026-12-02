@@ -129,6 +129,8 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 ## Reviewing localized text
 
+For compiled gettext catalogs, compare the shipped translations and plural-selection metadata with a rebuild. Run actual message lookups at zero, ordinary counts, and boundaries named in the rule. Different indices can select the same translated text. Compute counts locally, then give a worker the disputed message, locale, counts, selected indices and returned strings if interpretation needs more context.
+
 For quantity messages, run plural selection with the configured locale, precision and runtime. Include decimals near rounding boundaries and relevant large values. Check the resolved language and exact key alongside rendered text. Matching output can hide a change in fallback, and an explicit zero key can override the cardinal category. Check wording against the translation requirement.
 
 Check format placeholders locally. For messages with multiple people, compare who performs and receives each action in both languages. A correct translation can reverse the order of the names. Ask the worker to identify the roles and cite the disputed message IDs. In a translation comparison, a changed name, number or unit can identify a passage worth inspecting. Account for locale-specific formatting and check the surrounding meaning. Two candidates can each contain a different error.
