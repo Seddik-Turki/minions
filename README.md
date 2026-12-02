@@ -24,6 +24,8 @@ You can also ask in plain language:
 
 For this question, the host can read `sidekick://benchmarks/related/format%20checker%20registry` and open the study on explicitly supplying a format checker. This lookup uses the packaged research and makes no provider request. Substitute terms from your own task, such as `push options receiver` or `subtest coverage`. [Schema study and replay](BENCHMARK.md#does-explicitly-supplying-a-format-checker-enforce-every-format)
 
+From the terminal, run `free-sidekick benchmarks search format checker registry`, then `free-sidekick benchmarks read <topic-uri>` with a URI from the results. Search returns ten studies per page. If `nextPage` has a value, pass it with `--page`. Both commands work offline before connecting a worker.
+
 The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
 This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.

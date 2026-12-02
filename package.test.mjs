@@ -311,6 +311,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.deepEqual(readBenchmark(replayUri).result.contents, [{uri:replayUri, mimeType:'text/plain', text:source}]);
     }
     const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
+    const benchmarkCli=(...args)=>execFileSync(process.execPath,[cli,'benchmarks',...args],{env:isolated,cwd:dir,encoding:'utf8'});
+    const found=JSON.parse(benchmarkCli('search','format','checker','registry'));
+    assert.deepEqual(found.items,related('format checker registry').items);
+    assert.equal(found.nextPage,null);
+    assert.match(benchmarkCli('read',found.items[0].uri),/explicitly supplying a format checker/i);
+    const secondPage=JSON.parse(benchmarkCli('search','worker','--page','2'));
+    const mcpPage=JSON.parse(readBenchmark('sidekick://benchmarks/related-page/2/worker').result.contents[0].text);
+    assert.deepEqual(secondPage.items,mcpPage.items);
+    assert.equal(secondPage.nextPage,3);
+    assert.deepEqual(JSON.parse(benchmarkCli('search','unmatchedxyz123')),{total:0,items:[],nextPage:null});
     const ciTitles = JSON.parse(readBenchmark('sidekick://benchmarks/search/ci').result.contents[0].text);
     assert.ok(ciTitles.some(item => item.title.includes('citation scoring')));
     assert.match(ciTitles[0].title, /\bCI\b/i);

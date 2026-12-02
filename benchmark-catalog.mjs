@@ -1,0 +1,91 @@
+import {readFile} from 'node:fs/promises';
+const {files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const benchmarkUri='sidekick://benchmarks';
+const receiptPrefix=benchmarkUri+'/receipts/';
+const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\.json$/.test(file))
+  .map(file=>[receiptPrefix+file.split('/').pop(),file]));
+const replayPrefix=benchmarkUri+'/replays/';
+const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
+  .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
+const sourcePrefix=benchmarkUri+'/sources/';
+const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt)$/.test(file) ||
+  file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
+const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
+function markdownSections(document,maxDepth=3) {
+  const headings=[];
+  let fence='';
+  for(const match of document.matchAll(/^ {0,3}(?:(`{3,}|~{3,})|(#{2,4})[ \t]+)([^\r\n]*)/gm)) {
+    const marker=match[1];
+    const rest=match[3];
+    if(marker) {
+      if(fence) {
+        if(marker[0]===fence[0] && marker.length>=fence.length && !rest.trim()) fence='';
+      } else if(marker[0]==='~' || !rest.includes('`')) {
+        fence=marker;
+      }
+    } else if(!fence && rest.trim() && match[2].length<=maxDepth) {
+      headings.push({title:rest.trimEnd().replace(/[ \t]+#+$/, '').trim(),index:match.index});
+    }
+  }
+  return headings.map((heading,index)=>{
+    return {title:heading.title,markdown:document.slice(heading.index,headings[index+1]?.index).trim()};
+  });
+}
+function topicId(title) {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+}
+// Keep combining marks attached to the letter or number they qualify.
+const benchmarkWords = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+let benchmarkCache;
+async function benchmarkSections() {
+  const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
+  if(benchmarkCache?.document===document) return benchmarkCache.sections;
+  const topics=markdownSections(document).flatMap(parent=>{
+    const uri=benchmarkUri+'/topics/'+topicId(parent.title);
+    const children=markdownSections(parent.markdown,4).slice(1);
+    return [{...parent,uri}, ...children.map(child=>({...child,uri:uri+'/'+topicId(child.title)}))];
+  });
+  // A Markdown fragment identifies a heading in the complete report. MCP serves each topic separately.
+  const fragments=new Map();
+  for(const {title,uri} of topics) {
+    const fragment=title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/ /g,'-');
+    if(!fragments.has(fragment)) fragments.set(fragment,uri);
+  }
+  const sections=topics.map(({title,markdown,uri})=>{
+    let text=markdown
+      .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
+      .replace(/\]\(((?:bench|scripts)\/[\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
+    const artifactLinks=new Set();
+    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
+      const file=match[1], artifact=artifactUris.get(file);
+      if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
+    }
+    if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
+    const lowerTitle=title.toLowerCase().normalize('NFC');
+    const lowerMarkdown=markdown.toLowerCase();
+    return {title,uri,text,markdown,lowerTitle,lowerMarkdown,
+      searchMarkdown:lowerMarkdown.normalize('NFC'),
+      titleWords:new Set(lowerTitle.match(benchmarkWords))};
+  });
+  benchmarkCache={document,sections};
+  return sections;
+}
+
+export function matchingBenchmarks(sections,query,related) {
+  const terms=query.toLowerCase().normalize('NFC').match(benchmarkWords);
+  if(!terms || query.length>512 || query.includes('/')) throw new Error('Expected search words in one URI segment.');
+  const words=[...new Set(terms)];
+  const matches=[];
+  for(const section of sections) {
+    const title=section.lowerTitle;
+    const searchable=related ? section.searchMarkdown : title;
+    if(!words.every(word=>searchable.includes(word))) continue;
+    matches.push({uri:section.uri,title:section.title,
+      titleMatches:words.filter(word=>title.includes(word)).length,
+      wholeWords:words.filter(word=>section.titleWords.has(word)).length});
+  }
+  matches.sort((a,b)=>b.titleMatches-a.titleMatches || b.wholeWords-a.wholeWords);
+  return matches;
+}
+
+export {benchmarkUri, receiptPrefix, receiptFiles, replayPrefix, replayFiles, sourcePrefix, sourceFiles, markdownSections, topicId, benchmarkSections};

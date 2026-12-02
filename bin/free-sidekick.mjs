@@ -833,6 +833,8 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
+  benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period]  Full or selected-period JSON usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -869,6 +871,28 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'benchmarks': {
+    const [action, ...words] = options._;
+    const {benchmarkSections, matchingBenchmarks} = await import('../benchmark-catalog.mjs');
+    const sections = await benchmarkSections();
+    if (action === 'read' && words.length === 1 && Object.keys(options).length === 1) {
+      const topic = sections.find(section => section.uri === words[0]);
+      if (!topic) fail('Unknown benchmark topic URI');
+      console.log(topic.markdown);
+      break;
+    }
+    if (action !== 'search' || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
+      fail('Use benchmarks search <words> [--page N] or benchmarks read <topic-uri>');
+    const page = Number(options.page ?? 1);
+    if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
+    try {
+      const matches = matchingBenchmarks(sections, words.join(' '), true);
+      const start = (page - 1) * 10;
+      const items = matches.slice(start, start + 10).map(({title, uri}) => ({title, uri}));
+      console.log(JSON.stringify({total: matches.length, items, nextPage: start + 10 < matches.length ? page + 1 : null}, null, 2));
+    } catch (error) { fail(error.message); }
+    break;
+  }
   case 'usage': {
     const jsonPeriod = options['json-period'];
     if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period'].includes(key)) ||
