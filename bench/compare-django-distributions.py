@@ -41,6 +41,7 @@ def compare(source, wheel):
     common = source_files.keys() & wheel_files.keys()
     return {
         "source_files": len(source_files), "wheel_files": len(wheel_files),
+        "metadata_bytes_match": source_files["PKG-INFO"] == wheel_files["Django-5.1.4.dist-info/METADATA"],
         "common": len(common), "changed": sorted(k for k in common if source_files[k] != wheel_files[k]),
         "source_only_by_root": Counter(k.split("/")[0] for k in source_only),
         "wheel_only_by_root": Counter(k.split("/")[0] for k in wheel_only),
