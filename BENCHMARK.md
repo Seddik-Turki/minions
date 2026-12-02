@@ -2782,3 +2782,15 @@ Add `--million-boundaries` to rerun the same 1,226 pairs at six counts: one belo
 The NumPy 2.1.3 CPython 3.12 Windows x86-64 wheel contained 196 .pyi paths, 78 with a same-path .py sibling. In both reshape overloads, shape and newshape independently have defaults. The implementation requires exactly one non-None shape argument. A direct check against that wheel on Windows with Python 3.12 raised TypeError for np.reshape([1]) and for np.reshape([1], shape=(1,), newshape=(1,)). The control np.reshape([1], shape=(1,)) returned an array containing 1. The signatures were inspected directly; this experiment did not run a static type checker. [Release wheel](https://pypi.org/project/numpy/2.1.3/#files) · [Stub declarations](https://github.com/numpy/numpy/blob/98464cc0cbc1f211482a0756ded305bed1599f18/numpy/_core/fromnumeric.pyi#L92-L111) · [Runtime checks](https://github.com/numpy/numpy/blob/98464cc0cbc1f211482a0756ded305bed1599f18/numpy/_core/fromnumeric.py#L309-L316)
 
 Minions accepts a line-anchored public GitHub .pyi link alongside the implementation. In the live trial Gemini 3.5 Flash Lite read both excerpts but exhausted its round budget before answering. The attempt reported eight requests, 9,624 input and 447 output tokens, including three rejected tool calls. The parent resolved the question with the two short passages and the runtime check. When both locations are known, check them directly; the trial supplied no evidence of delegation savings.
+
+A follow-up ran strict mypy 1.13.0 and NumPy 2.1.3 on the same five literal call expressions under CPython 3.12.16 on Windows. Run `python -I bench/compare-numpy-reshape.py` from an environment containing those two versions. The replay uses a fresh mypy configuration, checks diagnostics by source line and calls each function separately to preserve errors and warnings.
+
+| Arguments after the input array | Strict mypy | Runtime |
+| --- | --- | --- |
+| None | Accepted | TypeError, missing shape |
+| shape=(1,), newshape=(1,) | Accepted | TypeError, both supplied |
+| shape=(1,) | Accepted | Returned [1] |
+| newshape=(1,) | Accepted | Returned [1] with DeprecationWarning |
+| (1,), order=123 | Rejected | TypeError, order requires a string |
+
+The invalid-order control confirms the checker recognized a type error at this call site. These results apply to the tested checker configuration and release. The local replay made no worker requests.

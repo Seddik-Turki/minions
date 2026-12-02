@@ -44,6 +44,10 @@ For a known field in a supplied `.json` report, give the worker its JSON Pointer
 
 In full tool mode, use list_workspace to find reports in an authorized directory by filename. If the result is truncated, pass nextAfter as after with the same directory and query. Select specific file paths for delegation.
 
+### Comparing Python type stubs with runtime behavior
+
+Use line-anchored .pyi and .py links from the same release for a declaration and its implementation. For disputed call shapes, run the same expressions through the named type checker and the pinned runtime. Include a valid call and a call the checker should reject. Keep diagnostics, exceptions and deprecation warnings distinct.
+
 ### Reading public Python source excerpts
 
 For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
