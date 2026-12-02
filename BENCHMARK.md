@@ -539,6 +539,8 @@ We checked the MCP search at `b17b768` against an independent Python scan of the
 
 There were eligible cases in 59 receipts and 147 arrays. All 270 queries agreed: 229 string, 37 boolean and four null comparisons. In 31 queries some rows lacked the selected path. Two queries required pagination, giving 274 MCP reads in total. These results cover the sampled paths and values in this corpus. Numeric spellings and duplicate-key ambiguity are tested separately by the routing regressions.
 
+Run `python bench/survey-receipt-search.py` to replay the short-string, boolean and null cases. Add `--numeric` to sample numeric fields using their exact JSON spelling. The numeric replay found eligible fields in 48 receipts and 98 arrays. All 194 queries agreed with the independent row scan, including 17 with missing fields and two requiring pagination (198 MCP reads). Both modes check each page and its continuation index using only local files.
+
 ### Equal-quality comparisons by repeat
 
 For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only. To locate direct-arm runs by index, the [record search](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records/0/%2Fruns/arm/%22direct%22) returned all 18 indices in 80 bytes of resource text. A separate local scan of the archived receipt confirmed every index.
