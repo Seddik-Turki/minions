@@ -30,6 +30,11 @@ for(const name of Object.values(claimTypes)) {
   result[name]={continuingPairs:0,changedClaims:0,distinctChangedPairs:0,freeTierQualified:0};
   changedPairs.set(name,new Set());
 }
+const crossProviderFields=['context','maxOutput','modality','rateLimit'];
+const sharedModels=new Set();
+const crossProvider={modelRevisionGroups:0,distinctModels:0,
+  differingPublishedText:Object.fromEntries(crossProviderFields.map(field=>[field,0]))};
+result.crossProvider=crossProvider;
 let previousModels=new Map();
 let previousAddresses=new Map();
 let previous;
@@ -77,11 +82,14 @@ try {
       continue;
     }
     const models=new Map();
+    const byId=new Map();
     for(const provider of sourceRows) {
       for(const model of provider.models) {
         if(!model.id) continue;
         const key=JSON.stringify([provider.name,model.id]);
         models.set(key,model);
+        if(!byId.has(model.id)) byId.set(model.id,[]);
+        byId.get(model.id).push(model);
         const prior=previousModels.get(key);
         if(!prior) continue;
         for(const [field,name] of Object.entries(claimTypes)) {
@@ -93,6 +101,15 @@ try {
           changedPairs.get(name).add(key);
           if([before,after].some(value=>typeof value==='string' && /\bfree\b/i.test(value))) counts.freeTierQualified++;
         }
+      }
+    }
+    for(const [id,listings] of byId) {
+      if(listings.length<2) continue;
+      sharedModels.add(id);
+      crossProvider.modelRevisionGroups++;
+      for(const field of crossProviderFields) {
+        const values=listings.map(row=>row[field]?.trim()).filter(value=>value && !/^(?:[-\u2013\u2014]+|not published)$/i.test(value));
+        if(new Set(values).size>1) crossProvider.differingPublishedText[field]++;
       }
     }
     previousModels=models;
@@ -155,6 +172,7 @@ try {
     }
     previous=full.rows;
   }
+  crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
   console.log(JSON.stringify(result,null,2));
 } finally { await rm(home,{recursive:true,force:true}); }
