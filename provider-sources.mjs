@@ -98,6 +98,9 @@ export function parseProviderLeads(document) {
       quota:typeof row.limits?.summary==='string' ? row.limits.summary : null,
       reset:null, cardRequired:typeof row.card_required==='boolean' ? row.card_required : null,
       trainsOnData:null, sourceCheckedAt:realDate(row.last_verified)?row.last_verified:null,
+      listedResponsesApi:[true,false,'partial','unverified'].includes(row.supports_responses_api)
+        ? row.supports_responses_api : null,
+      sourceClaim:typeof row.notes==='string' ? row.notes.trim() || null : null,
       listedProtocols:typeof row.api_format==='string' && row.api_format.trim() ? [row.api_format.trim()] : [],
       listedDocs:researchSource(row.docs_url),
       listedSignupUrl:researchSource(row.signup_url),listedApiBaseUrl:researchSource(row.api_base_url),
@@ -169,7 +172,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});

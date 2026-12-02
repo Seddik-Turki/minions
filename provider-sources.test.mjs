@@ -176,6 +176,17 @@ test('free-llm-api-hub and open-free-llm-api rows parse their real quirks withou
   assert.deepEqual(providerNamed(hub, /groq/i).models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
   const open = await rowsFor('open-free-llm-api');
   const hubGroq=providerNamed(hub,/groq/i), openGroq=providerNamed(open,/groq/i);
+  assert.equal(hubGroq.listedResponsesApi,true);
+  assert.match(hubGroq.sourceClaim,/previous_response_id/);
+  assert.equal(providerNamed(hub,/cloudflare/i).listedResponsesApi,'partial');
+  assert.equal(providerNamed(hub,/cerebras/i).listedResponsesApi,'unverified');
+  const {parseProviderSource}=await adapter();
+  const document=data('free-llm-api-hub');
+  const groq=document.providers.find(row=>row.id==='groq');
+  for(const [raw,expected] of [[false,false],['false',null],[undefined,null]]) {
+    groq.supports_responses_api=raw;
+    assert.equal(providerNamed(parseProviderSource('free-llm-api-hub',document),/^groq$/).listedResponsesApi,expected);
+  }
   assert.deepEqual(hubGroq.listedProtocols,['openai-chat']);
   assert.deepEqual(openGroq.listedProtocols,['OpenAI Chat Completions','OpenAI Responses']);
   assert.match(providerNamed(open,/^cline$/i).listedProtocols[0],/CLI\/IDE only/);
