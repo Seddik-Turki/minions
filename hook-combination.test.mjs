@@ -588,6 +588,23 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
   assert.deepEqual([m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[1,0]);
 });
 
+test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
+  const {usageSummary}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-fetch-history-');
+  const memory=path.join(workspace,'history.ndjson');
+  const attempts=[
+    {reason:'worker_error',error:'fetch failed'},
+    {reason:'worker_error',error:'upstream text mentions fetch failed'},
+    {reason:'transient_network',error:'fetch failed'},
+    {kind:'route_cancelled',reason:'worker_error',error:'fetch failed'}
+  ];
+  await writeFile(memory,attempts.map((attempt,i)=>JSON.stringify({...attempt,time:new Date().toISOString(),
+    delegationId:'attempt-'+i,platform:'fixture',model:'example'})).join('\n'));
+  const report=await usageSummary({workspace,memory});
+  assert.deepEqual(report.periods.all.measured.unsuccessfulReasons,
+    {fetch_failed:1,worker_error:1,transient_network:1,route_cancelled:1});
+});
+
 test('usage panel distinguishes reported zero from absent and null token counts', async t => {
   const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-token-coverage-');

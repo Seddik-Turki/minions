@@ -53,7 +53,9 @@ function summarize(events, captures, price) {
     const totals = [measured,modelRow];
     if (e.error || e.reason || e.kind === 'route_cancelled') {
       unsuccessfulTurns.add(key);
-      const reason = e.kind === 'route_cancelled' ? e.kind : failureCodes.has(e.reason) ? e.reason : 'unclassified';
+      let reason = failureCodes.has(e.reason) ? e.reason : 'unclassified';
+      if (e.kind === 'route_cancelled') reason = e.kind;
+      else if (reason === 'worker_error' && e.error === 'fetch failed') reason = 'fetch_failed';
       measured.unsuccessfulReasons[reason] = (measured.unsuccessfulReasons[reason] ?? 0) + 1;
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
     }
