@@ -130,7 +130,7 @@ def python_payloads(path):
 
 
 def compare_records(wheels):
-    totals = Counter()
+    totals = Counter(uniqueAcrossBothInventories=0, oneToOneWithOtherCopies=0)
     previous = None
     for wheel in wheels:
         current = python_payloads(wheel)
@@ -142,11 +142,17 @@ def compare_records(wheels):
                 if previous[name] != current[name]:
                     totals["changedPayloads"] += 1
                     totals["sameSizeChanges"] += previous[name][1] == current[name][1]
+            old_copies = Counter(previous.values())
+            new_copies = Counter(current.values())
             removed = Counter(previous[name] for name in previous.keys() - current.keys())
             added = Counter(current[name] for name in current.keys() - previous.keys())
             for signature in removed.keys() & added.keys():
                 if removed[signature] == added[signature] == 1:
                     totals["oneToOneDigestGroups"] += 1
+                    if old_copies[signature] == new_copies[signature] == 1:
+                        totals["uniqueAcrossBothInventories"] += 1
+                    else:
+                        totals["oneToOneWithOtherCopies"] += 1
                 else:
                     totals["ambiguousDigestGroups"] += 1
         previous = current
