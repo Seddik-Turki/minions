@@ -2874,3 +2874,11 @@ Two synthetic catalog exports contain one row per assigned Unicode code point, e
 With Unicode 15.0.0, each export contains 149,251 rows. Exact display-key equality produces 137,035 pairs. NFC equality produces 151,545 pairs, including 2,294 cross-ID matches. A total of 1,970 left rows match multiple right rows under NFC. Joining by stable source ID gives exactly 149,251 intended pairs. These counts concern a constructed catalog and depend on the Unicode version.
 
 In a four-row extract, the angstrom sign and Latin capital A with ring above share an NFC key. A Groq GPT-OSS 120B worker enumerated all four normalized join pairs, identified the two intended pairs, and selected the stable ID specified in the contract. It used 846 input and 858 output tokens. The worker saw the extract and contract only. Parent-token savings were unmeasured. [Worker prompt, extract and answer](bench/receipts/unicode-join-fanout.json)
+
+## Matching Natural Earth features across map scales
+
+A join between the 1:110 million and 1:50 million admin-0 country layers has an explicit identity rule in this task: features match if their Natural Earth ADM0_A3 values agree. The layers contain 177 and 242 features respectively. Each layer has distinct administrative codes, with 177 shared across scales. An equality join on ISO_A3 returns 212 pairs. All 35 extra pairs come from the shared placeholder `-99`. Five features on one side and eight on the other share it, producing 40 pairs where only five meet the rule. Dropping the placeholder loses all five valid pairs.
+
+Run `python bench/survey-natural-earth-joins.py` to download both GeoJSON files from the [pinned Natural Earth release](https://github.com/nvkelso/natural-earth-vector/tree/f1890d9f152c896d250a77557a5751a93d494776/geojson), verify their SHA-256 digests, and compare the actual pair sets. The identity rule is specific to this cross-layer task.
+
+Groq GPT-OSS 120B received just the contract and two lists of codes. It gave all nine requested correct, spurious and missed counts for three join strategies. One sentence misread the scale as “ten-meter”; the labels refer to map scales in millions. Worker usage was 4,255 input and 1,876 output tokens. Host usage was unmeasured. [Input, answer and usage](bench/receipts/natural-earth-joins.json)

@@ -1,0 +1,33 @@
+{
+  "input": "Contract: match a feature across layers when its Natural Earth ADM0_A3 is the same. Each layer has one feature per ADM0_A3.\n110m features with ISO_A3=\"-99\": NOR FRA CYN SOL KOS (ADM0_A3 codes)\n50m features with ISO_A3=\"-99\": SOL NOR KOS FRA CYN IOA ATC KAS (ADM0_A3 codes)",
+  "task": "Within this bucket, compare joining on ISO_A3, dropping the bucket, and joining on ADM0_A3. For each give correct, spurious and missed pair counts. Which satisfies the contract? Cite the rows.",
+  "answer": "**What the terminal shows**\n\n*Line 2* – 110 m layer: five features have `ISO_A3 = \"-99\"` and their **ADM0_A3** codes are  \n\n```\nNOR FRA CYN SOL KOS\n```  \n\n*Line 3* – 50 m layer: eight features have `ISO_A3 = \"-99\"` and their **ADM0_A3** codes are  \n\n```\nSOL NOR KOS FRA CYN IOA ATC KAS\n```  \n\n(​see <terminal>:2‑3).\n\nBecause every layer contains exactly **one** feature per `ADM0_A3`, the contract to be satisfied is:\n\n> *Match a feature across layers when its Natural Earth `ADM0_A3` is the same*.\n\n---\n\n### 1. Join on **ISO_A3**\n\nAll ten‑meter and fifty‑meter features that carry the placeholder value `\"-99\"` share the **same** `ISO_A3`.  \nTherefore a naïve `ISO_A3` join pairs **every** 110 m “‑99” feature with **every** 50 m “‑99” feature:\n\n* 110 m “‑99” count = 5  \n* 50 m “‑99” count = 8  \n\nTotal possible pairs = 5 × 8 = **40**.\n\nOnly the five pairs whose **ADM0_A3** values are identical are actually correct (the intersect of the two lists: `NOR, FRA, CYN, SOL, KOS`).  \n\n|                     | Count |\n|---------------------|-------|\n| **Correct pairs**   | **5** |\n| **Spurious pairs**  | 40 − 5 = **35** |\n| **Missed pairs**    | **0** (within this bucket) |\n\n---\n\n### 2. Drop the bucket (i.e., exclude all records whose `ISO_A3 = \"-99\"`)\n\nIf we simply discard the whole bucket, no cross‑layer pair is produced from these rows.\n\n|                     | Count |\n|---------------------|-------|\n| **Correct pairs**   | **0** |\n| **Spurious pairs**  | **0** |\n| **Missed pairs**    | **5** (the five legitimate `ADM0_A3` matches that the contract requires) |\n\n---\n\n### 3. Join on **ADM0_A3**\n\nJoining on the true identifier `ADM0_A3` pairs each feature with its exact counterpart in the other layer.  \nBecause each `ADM0_A3` appears once per layer, the five matching codes listed above produce exactly five correct matches and **no** incorrect ones.\n\n|                     | Count |\n|---------------------|-------|\n| **Correct pairs**   | **5** |\n| **Spurious pairs**  | **0** |\n| **Missed pairs**    | **0** |\n\n---\n\n## Which method satisfies the contract?\n\nThe contract demands **one‑to‑one matches based on `ADM0_A3`**.  \nOnly the **ADM0_A3 join** yields *all correct pairs* with *no spurious or missed pairs* (Table 3).  \n\n*Therefore, joining on `ADM0_A3` satisfies the contract.*  \n\n**Citations**\n\n* Feature lists for the bucket – <terminal>:2‑3.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "110m features with ISO_A3=\"-99\": NOR FRA CYN SOL KOS (ADM0_A3 codes)"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "50m features with ISO_A3=\"-99\": SOL NOR KOS FRA CYN IOA ATC KAS (ADM0_A3 codes)"
+    }
+  ],
+  "usage": {
+    "requests": 6,
+    "inputTokens": 4255,
+    "outputTokens": 1876,
+    "tools": [
+      "read_file",
+      "read_file",
+      "search_text",
+      "read_file",
+      "search_text"
+    ]
+  }
+}
