@@ -29,10 +29,20 @@ def failure_rows(root, include_retries=False):
         for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
             for child in case:
                 if child.tag in tags:
-                    yield {"suiteIndex": suite_index, "caseIndex": case_index,
+                    row = {"suiteIndex": suite_index, "caseIndex": case_index,
                            "suite": suite.get("name"), "case": case.attrib,
                            "kind": child.tag.removeprefix(prefix), "attributes": child.attrib,
-                           "text": "".join(child.itertext())}
+                           "text": child.text or ""}
+                    if len(child):
+                        if not row["text"].strip():
+                            row["text"] = ""
+                        row["parts"] = []
+                        for part in child:
+                            entry = {"kind": part.tag.rpartition("}")[2], "text": "".join(part.itertext())}
+                            if part.tail and part.tail.strip():
+                                entry["tail"] = part.tail
+                            row["parts"].append(entry)
+                    yield row
 
 
 def case_index(rows):
@@ -112,7 +122,10 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                 selected_bytes = sum(len(json_line(row)) for row in failures
                                      if (row["suiteIndex"], row["caseIndex"]) == (first["suiteIndex"], first["caseIndex"]))
                 failure_bytes["cases"] += len(index)
-                failure_bytes["textBytes"] += sum(len(row["text"].encode("utf8")) for row in failures)
+                for row in failures:
+                    failure_bytes["textBytes"] += len(row["text"].encode("utf8"))
+                    for part in row.get("parts", []):
+                        failure_bytes["textBytes"] += len((part["text"] + part.get("tail", "")).encode("utf8"))
                 failure_bytes["indexBytes"] += index_bytes
                 failure_bytes["indexPlusFirstBytes"] += index_bytes + selected_bytes
                 failure_bytes["indexPlusFirstSmallerReports"] += index_bytes + selected_bytes < len(projection)

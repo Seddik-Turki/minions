@@ -1,0 +1,82 @@
+"""Offline regression checks for JUnit diagnostic projection in survey-junit-duplicates.py."""
+import json
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+SCRIPT = Path(__file__).with_name("survey-junit-duplicates.py")
+failure_rows = runpy.run_path(str(SCRIPT))["failure_rows"]
+
+REPORT = """<testsuite name="S">
+  <testcase classname="Foo" name="bar">
+    <flakyFailure message="boom" type="java.lang.AssertionError"><stackTrace>at Foo.bar(Foo.java:1)</stackTrace><system-out>LOGLINE</system-out><system-err>ERR</system-err></flakyFailure>
+  </testcase>
+  <testcase classname="Foo" name="baz"><failure message="m" type="t">line one
+at Foo.baz(Foo.java:2)</failure></testcase>
+  <testcase classname="Foo" name="bar"><error message="e">plain &amp; escaped</error></testcase>
+</testsuite>"""
+
+
+def run(*args, report):
+    return subprocess.run([sys.executable, str(SCRIPT), "--report", str(report), *args],
+                          capture_output=True, check=True).stdout
+
+
+class FailureRowsTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.report = Path(self.folder.name) / "results.xml"
+        self.report.write_text(REPORT, encoding="utf8")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def test_retry_children_keep_separate_bodies(self):
+        rows = list(failure_rows(ElementTree.fromstring(REPORT), include_retries=True))
+        flaky = rows[0]
+        self.assertEqual(flaky["kind"], "flakyFailure")
+        self.assertEqual(flaky["parts"], [
+            {"kind": "stackTrace", "text": "at Foo.bar(Foo.java:1)"},
+            {"kind": "system-out", "text": "LOGLINE"},
+            {"kind": "system-err", "text": "ERR"},
+        ])
+        self.assertNotIn("Foo.java:1)LOGLINE", json.dumps(flaky))
+        self.assertEqual(flaky["text"], "")
+
+    def test_mixed_content_keeps_each_tail_after_its_child(self):
+        xml = "<testsuite><testcase><error>Start<a>A</a> then <b>B</b> done</error></testcase></testsuite>"
+        row = next(failure_rows(ElementTree.fromstring(xml)))
+        self.assertEqual(row["text"], "Start")
+        self.assertEqual(row["parts"], [{"kind": "a", "text": "A", "tail": " then "},
+                                        {"kind": "b", "text": "B", "tail": " done"}])
+
+    def test_namespaced_retry_parts_use_local_names(self):
+        xml = REPORT.replace('<testsuite name="S">', '<testsuite xmlns="urn:x" name="S">')
+        flaky = next(failure_rows(ElementTree.fromstring(xml), include_retries=True))
+        self.assertEqual([part["kind"] for part in flaky["parts"]], ["stackTrace", "system-out", "system-err"])
+
+    def test_plain_failure_text_is_unchanged(self):
+        rows = list(failure_rows(ElementTree.fromstring(REPORT)))
+        self.assertEqual([row["kind"] for row in rows], ["failure", "error"])
+        self.assertEqual(rows[0]["text"], "line one\nat Foo.baz(Foo.java:2)")
+        self.assertEqual(rows[1]["text"], "plain & escaped")
+        self.assertTrue(all("parts" not in row for row in rows))
+
+    def test_index_omits_bodies_and_case_matches_full_output(self):
+        full = [json.loads(line) for line in run("--include-retries", report=self.report).splitlines()]
+        index = run("--include-retries", "--index", report=self.report).decode("utf8")
+        for needle in ("LOGLINE", "Foo.java", "escaped", "parts"):
+            self.assertNotIn(needle, index)
+        for entry in map(json.loads, index.splitlines()):
+            position = [entry["suiteIndex"], entry["caseIndex"]]
+            selected = [json.loads(line) for line in
+                        run("--include-retries", "--case", *map(str, position), report=self.report).splitlines()]
+            self.assertEqual(selected, [row for row in full if [row["suiteIndex"], row["caseIndex"]] == position])
+
+
+if __name__ == "__main__":
+    unittest.main()
