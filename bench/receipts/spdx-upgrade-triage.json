@@ -60,5 +60,30 @@
         "read_file"
       ]
     }
-  ]
+  ],
+  "keyedTrial": {
+    "input": [
+      "ID | expression | packaging 25.0 | packaging 26.0",
+      "r1 | CGAL-linking-exception | reject | reject",
+      "r2 | MIT WITH CGAL-linking-exception | reject | accept",
+      "r3 | MIT-Click | reject | accept",
+      "r4 | MIT WITH MIT-Click | reject | reject",
+      "r5 | MIT | accept | accept"
+    ],
+    "task": "Read the comparison. Return only one JSON array of [ID,label] pairs, one per data row. Labels: changed, stable-accept, stable-reject. Match the two outcomes. The parent will recover expressions from source IDs.",
+    "answer": "[\n  [\"r1\",\"stable-reject\"],\n  [\"r2\",\"changed\"],\n  [\"r3\",\"changed\"],\n  [\"r4\",\"stable-reject\"],\n  [\"r5\",\"stable-accept\"]\n]",
+    "route": "groq",
+    "model": "openai/gpt-oss-120b",
+    "inputTokens": 838,
+    "outputTokens": 242,
+    "requests": 2,
+    "tools": [
+      "read_file"
+    ],
+    "score": {
+      "total": 5,
+      "correct": 5,
+      "mismatches": []
+    }
+  }
 }

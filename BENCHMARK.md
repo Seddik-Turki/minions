@@ -1529,6 +1529,8 @@ For a large SBOM migration, run the comparison locally and give a worker the cha
 
 A live Groq worker (openai/gpt-oss-120b) reviewed five expressions checked on both versions. It identified both newly accepted expressions and the stable MIT control, but missed both positions that still failed. A follow-up requesting one row per expression correctly classified all five and returned five exact source lines. Its answer nevertheless substituted nonbreaking hyphens in the identifiers and added commentary to two labels. For machine ingestion, join by the verified source row and take identifier text directly from the input. The two turns used 2,360 worker input tokens and 1,731 output tokens across four requests. One synthetic trial establishes neither a success rate nor savings over a local comparison. [Worker answers and source rows](bench/receipts/spdx-upgrade-triage.json)
 
+A fresh delegation to the same model used stable row IDs and requested only ID-label pairs. The bundled batch scorer accepted all five pairs and found zero mismatches against the outcomes from the two validators. The worker used 838 input and 242 output tokens across two requests. For this fixture, a local comparison of the two outcome columns also gives all five labels directly. The worker trial checks response format and coverage.
+
 Reproduce with Python 3.10+ and uv using `python bench/survey-spdx-upgrade.py`. The first run needs access to the pinned packages or a populated uv cache.
 
 ### Count author identities for a release note
