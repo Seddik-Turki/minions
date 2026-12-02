@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 import hashlib
+from itertools import groupby
 import json
 import sys
 from pathlib import Path
@@ -33,9 +34,28 @@ def failure_rows(root, include_retries=False):
                            "text": "".join(child.itertext())}
 
 
-def emit_rows(rows):
+def case_index(rows):
+    for (suite, case), entries in groupby(rows, key=lambda row: (row["suiteIndex"], row["caseIndex"])):
+        first = next(entries)
+        kinds = Counter([first["kind"]])
+        kinds.update(row["kind"] for row in entries)
+        yield {"suiteIndex": suite, "caseIndex": case, "suite": first["suite"],
+               "classname": first["case"].get("classname"), "name": first["case"].get("name"), "kinds": kinds}
+
+
+def json_line(row):
+    return (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
+
+
+def emit_rows(rows, index=False, case=None):
+    if index:
+        rows = case_index(rows)
+    elif case is not None:
+        rows = [row for row in rows if [row["suiteIndex"], row["caseIndex"]] == case]
+        if not rows:
+            raise ValueError("no matching diagnostic at the requested suite and case indexes")
     for row in rows:
-        sys.stdout.buffer.write((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8"))
+        sys.stdout.buffer.write(json_line(row))
 
 
 def survey(archive, digest, prefix, selected=None, include_retries=False):
@@ -74,8 +94,17 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
             if selected is not None:
                 selected_report = {"path": path, "diagnostics": failures}
             if failures:
-                projection = "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"
-                                     for row in failures).encode("utf8")
+                projection = b"".join(map(json_line, failures))
+                index = list(case_index(failures))
+                index_bytes = sum(len(json_line(row)) for row in index)
+                first = failures[0]
+                selected_bytes = sum(len(json_line(row)) for row in failures
+                                     if (row["suiteIndex"], row["caseIndex"]) == (first["suiteIndex"], first["caseIndex"]))
+                failure_bytes["cases"] += len(index)
+                failure_bytes["textBytes"] += sum(len(row["text"].encode("utf8")) for row in failures)
+                failure_bytes["indexBytes"] += index_bytes
+                failure_bytes["indexPlusFirstBytes"] += index_bytes + selected_bytes
+                failure_bytes["indexPlusFirstSmallerReports"] += index_bytes + selected_bytes < len(projection)
                 failure_bytes["reports"] += 1
                 failure_bytes["diagnostics"] += len(failures)
                 failure_bytes["xmlBytes"] += len(raw)
@@ -101,14 +130,21 @@ if __name__ == "__main__":
     parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
     parser.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
+    view = parser.add_mutually_exclusive_group()
+    view.add_argument("--index", action="store_true", help="list case identities and diagnostic counts")
+    view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
     args = parser.parse_args()
+    if (args.index or args.case) and args.report is None and args.failure_rows is None:
+        parser.error("--index and --case need a local or archive report")
+    if args.case and min(args.case) < 1:
+        parser.error("suite and case indexes start at one")
     if args.include_retries and args.report is None and args.failure_rows is None:
         parser.error("--include-retries requires --report or --failure-rows")
     if args.report is not None:
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries))
+            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries), args.index, args.case)
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)
@@ -122,6 +158,9 @@ if __name__ == "__main__":
         matches = [report for report in result.values() if report is not None]
         if len(matches) != 1:
             parser.error("expected one matching JUnit report")
-        emit_rows(matches[0]["diagnostics"])
+        try:
+            emit_rows(matches[0]["diagnostics"], args.index, args.case)
+        except ValueError as error:
+            parser.error(str(error))
     else:
         print(json.dumps(result, indent=2))
