@@ -116,6 +116,15 @@
     "trainsOnData": null
   },
   {
+    "id": "modelscope",
+    "label": "ModelScope",
+    "researchOnly": true,
+    "freeTier": "ModelScope's onboarding guide describes daily account and per-model limits for ModelScope-served inference. Verify the regional endpoint, serving provider, model and current account balance in Usage & Quota before estimating available free calls. Minions has no account-level verification.",
+    "termsSource": "https://www.modelscope.ai/posts/434362",
+    "termsCheckedAt": "2026-12-02",
+    "trainsOnData": null
+  },
+  {
     "id": "vercel-ai-gateway",
     "label": "Vercel AI Gateway",
     "researchOnly": true,
