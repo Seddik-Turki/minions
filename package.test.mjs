@@ -280,6 +280,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(ciTitles.some(item => item.title.includes('citation scoring')));
     assert.match(ciTitles[0].title, /\bCI\b/i);
     assert.ok(related('ci').items.every(item => /\bCI\b/i.test(item.title)));
+    const unicodeStudy='Auditing Unicode identifier collisions before a migration';
+    assert.ok(related('Maße').items.some(item=>item.title===unicodeStudy));
+    assert.deepEqual(related('Astropy বাংলা'),{total:0,items:[]});
+    assert.deepEqual(related('বাংলা'),{total:0,items:[]});
+    const composed=related('é migration');
+    assert.ok(composed.items.some(item=>item.title===unicodeStudy));
+    assert.deepEqual(related('e\u0301 migration'),composed);
     const citation=related('Astropy journal DOI');
     assert.ok(citation.items.some(topic=>topic.title==='Selecting a scientific software citation'));
     assert.deepEqual(related('journal Astropy DOI DOI'),citation);

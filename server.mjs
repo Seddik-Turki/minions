@@ -54,6 +54,8 @@ function markdownSections(document,maxDepth=3) {
 function topicId(title) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 }
+// Keep combining marks attached to the letter or number they qualify.
+const benchmarkWords = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
 let benchmarkCache;
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
@@ -79,9 +81,11 @@ async function benchmarkSections() {
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
-    const lowerTitle=title.toLowerCase();
-    return {title,uri,text,markdown,lowerTitle,lowerMarkdown:markdown.toLowerCase(),
-      titleWords:new Set(lowerTitle.match(/[a-z0-9]+/g))};
+    const lowerTitle=title.toLowerCase().normalize('NFC');
+    const lowerMarkdown=markdown.toLowerCase();
+    return {title,uri,text,markdown,lowerTitle,lowerMarkdown,
+      searchMarkdown:lowerMarkdown.normalize('NFC'),
+      titleWords:new Set(lowerTitle.match(benchmarkWords))};
   });
   benchmarkCache={document,sections};
   return sections;
@@ -367,13 +371,13 @@ async function respond(msg){
             const encoded=paged ? path.slice(slash+1) : path;
             let query='';
             try {query=decodeURIComponent(encoded);} catch {}
-            const terms=query.toLowerCase().match(/[a-z0-9]+/g);
+            const terms=query.toLowerCase().normalize('NFC').match(benchmarkWords);
             if(!terms || query.length>512 || query.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}};
             const words=[...new Set(terms)];
             const matches=[];
             for(const section of sections) {
               const title=section.lowerTitle;
-              const searchable=related ? section.lowerMarkdown : title;
+              const searchable=related ? section.searchMarkdown : title;
               if(!words.every(word=>searchable.includes(word))) continue;
               matches.push({uri:section.uri,title:section.title,
                 titleMatches:words.filter(word=>title.includes(word)).length,
