@@ -127,7 +127,11 @@ export function formatUsage(report) {
   if (!m.delegations && !m.captures && !pairCount) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
   const input = row => row.attempts && row.attemptsWithInputTokens === 0 ? 'unknown' : row.workerInputTokens;
   const output = row => row.attempts && row.attemptsWithOutputTokens === 0 ? 'unknown' : row.workerOutputTokens;
+  const coverage = row => row.attemptsWithInputTokens < row.attempts || row.attemptsWithOutputTokens < row.attempts
+    ? `input on ${row.attemptsWithInputTokens}/${row.attempts} attempts, output on ${row.attemptsWithOutputTokens}/${row.attempts} attempts` : '';
   const unsuccessful = m.unsuccessfulAttempts;
+  const totalCoverage = coverage(m);
+  const unsuccessfulCoverage = unsuccessful && coverage(unsuccessful);
   const openCodeAttempts = m.models.reduce((total, model) => total + (model.provider === 'opencode' ? model.attempts : 0), 0);
   const reported = openCodeAttempts - m.openCodeAttemptsWithoutCost;
   const costLine = openCodeAttempts
@@ -138,9 +142,10 @@ export function formatUsage(report) {
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
-    ...(m.attemptsWithInputTokens < m.attempts || m.attemptsWithOutputTokens < m.attempts
-      ? [`Token reporting coverage: input on ${m.attemptsWithInputTokens}/${m.attempts} attempts, output on ${m.attemptsWithOutputTokens}/${m.attempts} attempts`] : []),
+    ...(totalCoverage ? ['Token reporting coverage: '+totalCoverage] : []),
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
+    ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
+      ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),
     ...(m.openRouterMismatchedUsage ? [
       `Additional tokens reported by OpenRouter on model mismatches: ${m.openRouterMismatchedUsage.inputTokens ?? 'unknown'} input / ${m.openRouterMismatchedUsage.outputTokens ?? 'unknown'} output (${m.openRouterMismatchedUsage.responses} responses)`
     ] : []),
