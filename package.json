@@ -277,6 +277,7 @@
     "bench/survey-week-years.py",
     "bench/receipts/week-year-review.json",
     "bench/survey-pep-replacements.mjs",
+    "bench/survey-provider-history.mjs",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
     "bench/compare-project-markdown.py",
