@@ -281,6 +281,7 @@
     "bench/survey-place-name-keys.py",
     "bench/survey-point-rounding.py",
     "bench/survey-population-ranks.py",
+    "bench/survey-label-join.py",
     "bench/survey-provider-history.mjs",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
