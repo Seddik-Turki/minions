@@ -1527,6 +1527,8 @@ A dependency upgrade changed the outcome for **40 of 778** correctly positioned 
 
 For a large SBOM migration, run the comparison locally and give a worker the changed identifiers and validator versions if the parent needs a cited explanation. One disputed ID can be checked directly. This replay measures validator behavior. Worker accuracy, token savings and identifiers absent from the newer catalog are outside its coverage.
 
+A live Groq worker (openai/gpt-oss-120b) reviewed five expressions checked on both versions. It identified both newly accepted expressions and the stable MIT control, but missed both positions that still failed. A follow-up requesting one row per expression correctly classified all five and returned five exact source lines. Its answer nevertheless substituted nonbreaking hyphens in the identifiers and added commentary to two labels. For machine ingestion, join by the verified source row and take identifier text directly from the input. The two turns used 2,360 worker input tokens and 1,731 output tokens across four requests. One synthetic trial establishes neither a success rate nor savings over a local comparison. [Worker answers and source rows](bench/receipts/spdx-upgrade-triage.json)
+
 Reproduce with Python 3.10+ and uv using `python bench/survey-spdx-upgrade.py`. The first run needs access to the pinned packages or a populated uv cache.
 
 ### Count author identities for a release note

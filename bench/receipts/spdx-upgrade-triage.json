@@ -1,0 +1,64 @@
+{
+  "input": [
+    "expression | packaging 25.0 | packaging 26.0",
+    "CGAL-linking-exception | reject | reject",
+    "MIT WITH CGAL-linking-exception | reject | accept",
+    "MIT-Click | reject | accept",
+    "MIT WITH MIT-Click | reject | reject",
+    "MIT | accept | accept"
+  ],
+  "turns": [
+    {
+      "task": "Triage the two identifiers with changing outcomes. For each, distinguish version-dependent acceptance from a position that still fails after upgrade. Cite both relevant terminal rows for each identifier. Name the unchanged control and cite it. No legal or billing claims.",
+      "answer": "**Identifiers whose outcomes change between the two packaging versions**\n\n| Identifier | Outcome in packaging 25.0 | Outcome in packaging 26.0 | Interpretation |\n|------------|--------------------------|--------------------------|----------------|\n| **MIT WITH CGAL‑linking‑exception** | reject | accept | **Version‑dependent acceptance** – the identifier is still rejected in the older release but is accepted after the upgrade (see terminal row 3). |\n| **MIT‑Click** | reject | accept | **Version‑dependent acceptance** – the identifier also moves from a reject to an accept status when the package version is increased (see terminal row 4). |\n\n**Unchanged control (reference point)**  \n\nThe identifier **MIT** shows the same result in both versions (accept → accept), proving that the test harness is consistent across upgrades (see terminal row 6).  \n\n*If a position had remained rejected after the upgrade, it would be highlighted as a “still‑fails‑after‑upgrade” case; among the rows that change, both identifiers now succeed, so no such failing‑after‑upgrade case appears.*",
+      "sourceLines": [],
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 810,
+      "outputTokens": 1257,
+      "tools": [
+        "read_file"
+      ]
+    },
+    {
+      "task": "Return one line per data row in the original order: terminal:N | exact expression | version-sensitive or always rejected or always accepted. Cover every data row, including unchanged rejections.",
+      "answer": "terminal:2 | CGAL‑linking‑exception | always rejected (<terminal>:2)  \nterminal:3 | MIT WITH CGAL‑linking‑exception | version‑sensitive (accepts in 26.0) (<terminal>:3)  \nterminal:4 | MIT‑Click | version‑sensitive (accepts in 26.0) (<terminal>:4)  \nterminal:5 | MIT WITH MIT‑Click | always rejected (<terminal>:5)  \nterminal:6 | MIT | always accepted (<terminal>:6)",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "CGAL-linking-exception | reject | reject"
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "MIT WITH CGAL-linking-exception | reject | accept"
+        },
+        {
+          "file": "<terminal>",
+          "line": 4,
+          "text": "MIT-Click | reject | accept"
+        },
+        {
+          "file": "<terminal>",
+          "line": 5,
+          "text": "MIT WITH MIT-Click | reject | reject"
+        },
+        {
+          "file": "<terminal>",
+          "line": 6,
+          "text": "MIT | accept | accept"
+        }
+      ],
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 1550,
+      "outputTokens": 474,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}

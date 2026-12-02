@@ -314,6 +314,7 @@
     "bench/score-paws-second-review.mjs",
     "bench/receipts/usgs-claim-scope.json",
     "bench/receipts/country-code-import.json",
+    "bench/receipts/spdx-upgrade-triage.json",
     "bench/receipts/tzdata-alias-review.json",
     "bench/receipts/migration-evidence-order.json",
     "bench/receipts/natural-earth-joins.json",
