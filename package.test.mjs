@@ -344,6 +344,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.deepEqual(readBenchmark(replayUri).result.contents, [{uri:replayUri, mimeType:'text/plain', text:source}]);
     }
     const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
+    const slashQuery=related('CI/CD coverage');
+    assert.ok(slashQuery.total>0);
+    assert.deepEqual(slashQuery,related('CI CD coverage'));
+    assert.equal(readBenchmark('sidekick://benchmarks/related/CI/CD%20coverage').error.code,-32602);
+    const upgrade=related('validator upgrade').items.find(item=>item.title==='Diagnosing a validator upgrade from a catalog diff');
+    assert.ok(upgrade?.uri.includes('/checking-whether-expression-validation-catches-deprecated-ids/'));
+    assert.ok(readBenchmark(upgrade.uri).result.contents[0].text.includes('](sidekick://benchmarks/replays/survey-spdx-upgrade.py)'));
     const benchmarkCli=(...args)=>execFileSync(process.execPath,[cli,'benchmarks',...args],{env:isolated,cwd:dir,encoding:'utf8'});
     for (const phrase of ['bench/survey-pip-vendoring.py','--compare-launchers','--help']) {
       const result=JSON.parse(benchmarkCli('find','--',phrase));

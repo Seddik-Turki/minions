@@ -1521,6 +1521,14 @@ We passed each of the 738 identifiers to Python packaging 25.0 in two positions:
 
 Run `uv run --no-project --with packaging==25.0 python bench/survey-spdx-catalogs.py DIRECTORY --expressions` with the same two digest-verified files. Given four summary rows, Groq GPT-OSS 120B returned both expected counts (33 deprecated IDs accepted, zero wrong-role acceptances) and cited precisely rows 2, 3 and 4. The worker used 864 input and 465 output tokens. No host-cost comparison was run.
 
+#### Diagnosing a validator upgrade from a catalog diff
+
+A dependency upgrade changed the outcome for **40 of 778** correctly positioned SPDX identifiers. The replay takes all 699 licenses and 79 exceptions bundled with Python packaging 26.0 (SPDX 3.27.0), then submits identical expressions to packaging 25.0 and 26.0. Both accepted 666 licenses and 72 exceptions. Only 26.0 accepted the remaining 33 licenses and seven exceptions, including `MIT-Click` and `MIT WITH CGAL-linking-exception`. An older validator can therefore reject an identifier even when it occupies the correct position.
+
+For a large SBOM migration, run the comparison locally and give a worker the changed identifiers and validator versions if the parent needs a cited explanation. One disputed ID can be checked directly. This replay measures validator behavior. Worker accuracy, token savings and identifiers absent from the newer catalog are outside its coverage.
+
+Reproduce with Python 3.10+ and uv using `python bench/survey-spdx-upgrade.py`. The first run needs access to the pinned packages or a populated uv cache.
+
 ### Count author identities for a release note
 
 Across all 74,086 commits reachable from [Git v2.46.0](https://github.com/git/git/tree/39bf06adf96da25b87c9aa7d35a32ef3683eb4a4), we found 2,540 distinct author name/email pairs. Applying that release's mailmap produced 2,244 pairs and changed the author pair on 14,897 commits. For the narrower v2.45.0..v2.46.0 interval, the corresponding numbers were 1,040 commits, 72 raw pairs, 69 mapped pairs and 72 changed commits. Git shortlog independently reproduced the mapped counts and commit totals for both populations. Both counts include merges and use the author header only.
@@ -3137,11 +3145,3 @@ No fragment spelling in this sample changed after percent decoding. A global set
 A Groq GPT-OSS 120B worker correctly proposed the three-page global-set counterexample and identified the source-page lookup errors. Its summary treated the one missing anchor as an exception to agreement, even though both checks rejected that link. We marked the response incorrect. Worker usage was 813 input and 945 output tokens. Host savings were unmeasured.
 
 Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-doc-fragment-scope.py <release.zip>`. [Replay script](bench/survey-doc-fragment-scope.py)
-
-#### Diagnosing a validator upgrade from a catalog diff
-
-A dependency upgrade changed the outcome for **40 of 778** correctly positioned SPDX identifiers. The replay takes all 699 licenses and 79 exceptions bundled with Python packaging 26.0 (SPDX 3.27.0), then submits identical expressions to packaging 25.0 and 26.0. Both accepted 666 licenses and 72 exceptions. Only 26.0 accepted the remaining 33 licenses and seven exceptions, including `MIT-Click` and `MIT WITH CGAL-linking-exception`. An older validator can therefore reject an identifier even when it occupies the correct position.
-
-For a large SBOM migration, run the comparison locally and give a worker the changed identifiers and validator versions if the parent needs a cited explanation. One disputed ID can be checked directly. This replay measures validator behavior. Worker accuracy, token savings and identifiers absent from the newer catalog are outside its coverage.
-
-Reproduce with Python 3.10+ and uv using `python bench/survey-spdx-upgrade.py`. The first run needs access to the pinned packages or a populated uv cache.
