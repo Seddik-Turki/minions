@@ -23,7 +23,6 @@ Only models whose provider is configured appear in the `delegate` tool descripti
 | `uno-minimax` | MiniMax M3.1 Flash (UnoRouter) | UnoRouter | general | no | slow | Extra general-purpose fallback. | Slow on the free pool (about 45 s per request); shares 50 calls/day. |
 | `oc-deepseek` | DeepSeek V4.1 Flash (OpenCode) | OpenCode Zen (via OpenCode CLI) | source | no | medium | Strong code reading and cross-file reasoning; no key needed. | Runs the OpenCode CLI locked down in a temp folder. Free model may log or train on inputs. In paired log trials (2026-11-28) every completed run read the file and found the right record; one strict-format run was unavailable. Check the answer format and cited lines. |
 | `oc-nemotron` | Nemotron 3.5 Lightning (OpenCode) | OpenCode Zen (via OpenCode CLI) | terminal | no | medium | Fast general worker through OpenCode; no key needed. | Runs the OpenCode CLI locked down in a temp folder. Free model may log or train on inputs. In paired log trials (2026-11-28) every completed run read the file and found the right record, but under a strict single-answer format it put the citation first or merged it with the answer; one run was unavailable. Check the answer format and cited lines. |
-| `codestral` | Codestral (Mistral) | Mistral La Plateforme | source | no | fast | Dedicated coding model; fast (~0.3 s) code reading and one-line fixes. | Free plan trains on inputs; tight per-minute limit. |
 | `cerebras-gptoss` | GPT-OSS 120B (Cerebras) | Cerebras | terminal | no | fast | Very fast inference; big logs and terminal output. | Time-limited trial; 5 requests/min, 1M tokens/day. |
 | `cerebras-qwen` | Qwen 3.8 27B (Cerebras) | Cerebras | source | no | fast | Very fast code reading. | Time-limited trial; 300 requests/min. |
 | `glm-45-flash` | GLM-4.5 Flash (Z.ai) | Z.ai (GLM) | source | no | medium | Free agentic model; verified with tools. | Rate limits unpublished; about 4 s per call. |
@@ -36,7 +35,7 @@ Only models whose provider is configured appear in the `delegate` tool descripti
 |---|---|---|
 | Huge log or terminal capture | `cerebras-gptoss`, `groq`, `uno-gptoss`, `cf-gptoss` | Fastest models; one reverse search usually finds the last error. |
 | Cross-file bug, unfamiliar code | `nemotron`, `oc-deepseek`, `cerebras-qwen`, `cf-glm` | Stronger models follow imports and cite both files. |
-| One-line fix (`proposeEdit`) | `codestral`, `nemotron`, `laguna` | Coding models with reliable structured edits; verify before applying. |
+| One-line fix (`proposeEdit`) | `nemotron`, `laguna` | Coding models with reliable structured edits; verify before applying. |
 | Screenshot or UI | `groq-vision`, `gemini-lite`, `glm-vision` | Vision-capable; the router picks one automatically when `images` is set. |
 | Private or proprietary input | set `confidential: true` | Restricts to providers documented not to train on inputs (fewer models). |
 | Important answer | two `spawn`s on different models, or `excludeModels` for a second opinion | Free models can misquote numbers or timestamps. |
@@ -53,7 +52,6 @@ Only models whose provider is configured appear in the `delegate` tool descripti
 | OpenRouter | free key `SIDEKICK_OPENROUTER_FREE_KEY` | unknown | Only explicit :free model IDs are used; 20 requests/min and 50 requests/day without credits. |
 | UnoRouter | free key `SIDEKICK_UNOROUTER_FREE_KEY` | unknown | Only explicit :free model IDs are used; free accounts get 50 calls/day. Some models need a one-time provider consent at unorouter.com/consents. |
 | OVHcloud AI Endpoints (anonymous) | no key (opt in: SIDEKICK_OVH_ANONYMOUS=1) | unknown | No key. Opt-in: on 2026-11-21 OVH allowed one anonymous request per model per year from this IP. |
-| Mistral La Plateforme | free key `SIDEKICK_MISTRAL_FREE_KEY` | **yes** | Free (Experiment) plan: only Codestral had a non-zero rate limit on 2026-11-21; Devstral, Small and Medium returned limit 0. Inputs may be used for training. |
 | Cerebras | trial key `SIDEKICK_CEREBRAS_FREE_KEY` | unknown | Free Trial: $5 of credits expire after 30 days. A verified payment method is required. Access stops at expiry or exhaustion until credits are purchased. Use only with a trial account. |
 | Cohere (trial key) | trial key `SIDEKICK_COHERE_FREE_KEY` | unknown | Trial key: 20 requests/min, 1,000 calls/month; trial keys are not for production or commercial use. |
 | OpenCode Zen (via OpenCode CLI) | local CLI (no API key) | **yes** | Built-in free models in the OpenCode CLI, no key. Runs locked down in a temporary folder. Free models may log or train on inputs. |

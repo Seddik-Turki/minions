@@ -13,7 +13,6 @@ Put free-tier keys in the checkout's `.env` (ignored by git). Recognised names:
 | `NVIDIA_API_KEY` | NVIDIA Build | Nemotron 3 Ultra, Laguna XS 2.1 |
 | `GROQ_API_KEY` | Groq | GPT-OSS 120B, Qwen 3.8 vision |
 | `CEREBRAS_API_KEY` | Cerebras Free Trial (trial account only) | GPT-OSS 120B, Qwen 3.8 27B |
-| `MISTRAL_API_KEY` | Mistral | Codestral |
 | `GEMINI_API_KEY` | Google AI Studio | Gemini Flash / Flash-Lite (trains on inputs) |
 | `OPENROUTER_API_KEY` | OpenRouter | `:free` models only |
 | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Workers AI | GPT-OSS 120B, GLM-4.7 Flash |

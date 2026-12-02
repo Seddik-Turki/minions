@@ -412,29 +412,6 @@
     }
   },
   {
-    "id": "codestral",
-    "profile": "sidekick-mistral-codestral",
-    "platform": "mistral",
-    "transport": "direct",
-    "model": "codestral-latest",
-    "tier": "free-account",
-    "capabilities": [
-      "text",
-      "code",
-      "tools"
-    ],
-    "fits": [
-      "source"
-    ],
-    "source": "https://docs.mistral.ai/getting-started/models/",
-    "card": {
-      "name": "Codestral (Mistral)",
-      "summary": "Dedicated coding model; fast (~0.3 s) code reading and one-line fixes.",
-      "cautions": "Free plan trains on inputs; tight per-minute limit.",
-      "speed": "fast"
-    }
-  },
-  {
     "id": "cerebras-gptoss",
     "profile": "sidekick-cerebras-gptoss",
     "platform": "cerebras",

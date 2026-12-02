@@ -221,3 +221,17 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(aliases.catalogId,'gemini');
   assert.deepEqual(aliases.sources.flatMap(s=>s.claims.map(row=>row.provider)),['google-gemini','google-ai-studio']);
 });
+
+test('retired Mistral direct API remains researchable without offering a free route', async t => {
+  const {providerDossier}=await import('./discovery.mjs');
+  const {delegate}=await import('./worker.mjs');
+  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network request');});
+  const dossier=await providerDossier('mistral',{offline:true});
+  assert.equal(dossier.status,'research_only');
+  assert.deepEqual(dossier.routes,[]);
+  assert.equal(dossier.userActionToEnable,null);
+  assert.ok(dossier.curated.officialSources.includes('https://docs.mistral.ai/admin/billing-usage/usage-limits/'));
+  await assert.rejects(delegate({onlyRoute:'codestral',nativeFallback:false,task:'Read the fixture',terminalOutput:'sample'}),
+    /Unknown onlyRoute ID/);
+  assert.equal(network.mock.callCount(),0);
+});

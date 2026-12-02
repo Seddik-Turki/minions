@@ -1,6 +1,6 @@
 # Adds or replaces provider keys in Free Sidekick's .env without echoing them.
 # Usage: ./scripts/Add-EnvKeys.ps1   (press Enter on a prompt to skip that key)
-param([string[]]$Names = @('MISTRAL_API_KEY', 'ZAI_API_KEY', 'OLLAMA_API_KEY', 'CEREBRAS_API_KEY', 'COHERE_API_KEY',
+param([string[]]$Names = @('ZAI_API_KEY', 'OLLAMA_API_KEY', 'CEREBRAS_API_KEY', 'COHERE_API_KEY',
     'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'))
 $ErrorActionPreference = 'Stop'
 $envFile = Join-Path (Split-Path $PSScriptRoot) '.env'

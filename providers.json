@@ -118,13 +118,10 @@
   {
     "id": "mistral",
     "label": "Mistral La Plateforme",
-    "url": "https://api.mistral.ai/v1/chat/completions",
-    "keyEnv": "SIDEKICK_MISTRAL_FREE_KEY",
-    "aliasEnv": [
-      "MISTRAL_API_KEY"
-    ],
-    "signup": "https://console.mistral.ai/api-keys",
-    "freeTier": "Free (Experiment) plan: only Codestral had a non-zero rate limit on 2026-11-21; Devstral, Small and Medium returned limit 0. Inputs may be used for training.",
+    "researchOnly": true,
+    "freeTier": "Free mode includes Vibe and Studio usage. Mistral's billing guide says model API requests require prepaid pay-as-you-go or an eligible paid plan. Minions observed Codestral access on 2026-11-21; Mistral deprecated codestral-latest on 2026-11-30.",
+    "termsSource": "https://docs.mistral.ai/admin/billing-usage/usage-limits/",
+    "termsCheckedAt": "2026-12-02",
     "trainsOnData": true
   },
   {

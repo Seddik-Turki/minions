@@ -447,12 +447,14 @@ export async function providerDossier(id,{offline=false}={}) {
       contextLength:m.contextLength??null,inputModalities:m.inputModalities??[],hasRoute:routeFor.has(m.model),...selection(m)})),
     omittedModels:Math.max(0,rows.length-dossierModelLimit)
   }:{available:false,reason:offline?'No saved catalog snapshot; offline, so no request was made.':'Public catalog unavailable: '+catalogError};
-  const supported=Boolean(curated || selectable.length);
-  const status=supported?'supported':rows.length?'catalog_only':inventory?'not_listed':'unknown';
+  const supported=Boolean((curated && !curated.researchOnly) || selectable.length);
+  const status=curated?.researchOnly?'research_only':supported?'supported':rows.length?'catalog_only':inventory?'not_listed':'unknown';
   const research=[];
   if(!inventory) research.push(offline?'No saved catalog: run free-sidekick providers refresh when a public catalog request is acceptable.':'The public catalog could not be read; retry later.');
   else if(inventory.stale) research.push('The catalog snapshot is older than a day; run free-sidekick providers refresh for current listings.');
-  if(status==='catalog_only') {
+  if(status==='research_only') {
+    research.push(curated.freeTier);
+  } else if(status==='catalog_only') {
     research.push(catalog.docs?'Confirm '+catalog.docs+' is the official documentation, and find the signup page.':'Find the official documentation and signup page; the catalog lists none.');
     research.push('Confirm on the official pricing page that the $0 listing is a real free tier, and record its limits and data-use terms.');
     research.push('No selectable route exists: adding one needs a curated provider and route entry and a live probe with the user\'s consent.');

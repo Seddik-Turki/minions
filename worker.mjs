@@ -48,7 +48,7 @@ export const routes = JSON.parse(await readFile(new URL('./routes.json', import.
 const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 // Direct providers come from providers.json, so adding a free provider is a data change.
 // Anonymous providers send no key, which guarantees their zero-cost tier; they are opt-in.
-export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8'));
+export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8')).filter(p=>!p.researchOnly);
 const endpoints = Object.fromEntries(providers.map(p => [p.id, {...p, key: p.keyEnv}]));
 if(process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && antigravityBinary()) {
   routes.push({id:'antigravity-flash',profile:'antigravity-flash',model:'gemini-3.8-flash-low',platform:'antigravity',

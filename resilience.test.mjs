@@ -749,8 +749,8 @@ test('the catalog takes the cooldown basis from the record that sets the time', 
     {route: 'groq', model: 'openai/gpt-oss-120b', time: iso(now - 500), cooldown: now + 120000},
     // laguna: a 30-day Retry-After saved by this release is a provider minimum and is honored in full.
     {route: 'laguna', time: iso(now - 1000), cooldown: now + 30 * 86400000, cooldownBasis: 'retry-after', providerDeadline: true},
-    // codestral: an unmarked older 30-day record keeps its stored time; its provenance is uncertain.
-    {route: 'sidekick-mistral-codestral', time: iso(now - 1000), cooldown: now + 30 * 86400000, cooldownBasis: 'retry-after'},
+    // uno-gptoss: an unmarked older 30-day record keeps its stored time; its provenance is uncertain.
+    {route: 'sidekick-uno-gptoss', time: iso(now - 1000), cooldown: now + 30 * 86400000, cooldownBasis: 'retry-after'},
     // nemotron: an inferred recheck is still bounded to six hours.
     {route: 'nemotron', time: iso(now - 1000), cooldown: now + 30 * 86400000, cooldownBasis: 'provider-recheck'},
     // cohere-command: a gateway recheck is bounded the same way.
@@ -779,8 +779,8 @@ test('the catalog takes the cooldown basis from the record that sets the time', 
     assert.equal(of(id).cooldownUntil, now - 1000 + 6 * 3600000, id);
     assert.match(of(id).cooldownBasis, /recheck$/, id);
   }
-  assert.equal(of('codestral').cooldownBasis, 'retry-after-legacy');
-  assert.equal(of('codestral').cooldownUntil, now + 30 * 86400000);
+  assert.equal(of('uno-gptoss').cooldownBasis, 'retry-after-legacy');
+  assert.equal(of('uno-gptoss').cooldownUntil, now + 30 * 86400000);
   assert.equal(of('cerebras-gptoss').cooldownBasis, 'retry-after-legacy');
   assert.equal(of('cerebras-gptoss').cooldownUntil, now - 1000 + 6 * 3600000);
   assert.equal(of('cerebras-qwen').cooldownBasis, 'retry-after-truncated');

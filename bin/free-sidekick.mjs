@@ -23,7 +23,7 @@ import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const binPath = fileURLToPath(import.meta.url);
-const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
+const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8')).filter(p=>!p.researchOnly);
 const keyed = providerCatalog.filter(p => p.keyEnv);
 // File names for saved keys; the first three match the earlier PowerShell installer.
 const legacyNames = {nvidia: 'Nvidia', groq: 'Groq', openrouter: 'OpenRouter'};
@@ -646,7 +646,7 @@ ${rows.join('\n')}
 |---|---|---|
 | Huge log or terminal capture | \`cerebras-gptoss\`, \`groq\`, \`uno-gptoss\`, \`cf-gptoss\` | Fastest models; one reverse search usually finds the last error. |
 | Cross-file bug, unfamiliar code | \`nemotron\`, \`oc-deepseek\`, \`cerebras-qwen\`, \`cf-glm\` | Stronger models follow imports and cite both files. |
-| One-line fix (\`proposeEdit\`) | \`codestral\`, \`nemotron\`, \`laguna\` | Coding models with reliable structured edits; verify before applying. |
+| One-line fix (\`proposeEdit\`) | \`nemotron\`, \`laguna\` | Coding models with reliable structured edits; verify before applying. |
 | Screenshot or UI | \`groq-vision\`, \`gemini-lite\`, \`glm-vision\` | Vision-capable; the router picks one automatically when \`images\` is set. |
 | Private or proprietary input | set \`confidential: true\` | Restricts to providers documented not to train on inputs (fewer models). |
 | Important answer | two \`spawn\`s on different models, or \`excludeModels\` for a second opinion | Free models can misquote numbers or timestamps. |
