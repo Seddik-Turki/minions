@@ -2696,3 +2696,22 @@ Gemini 3.5 Flash Lite used read_file and identified all four primary disposition
 Run `python bench/survey-cpython-email.py Python-3.12.0.tar.xz` with the [official source archive](https://www.python.org/ftp/python/3.12.0/Python-3.12.0.tar.xz). The replay verifies its SHA-256 digest and reads the 48 msg_*.txt fixtures from the email test directory. On Python 3.12, 25 messages had immediate attachment candidates. Of those, 20 included at least one candidate without a filename. Four of the 48 had named parts outside the immediate candidate list. Eleven had a parser defect recorded on at least one part. These counts overlap and describe parser test cases, not the prevalence of problems in user mail.
 
 Two fixtures show why simply collecting every filename also gives an incomplete picture. In msg_04.txt, two different text/plain parts have the same filename and only one appears in the immediate candidate list. In msg_36.txt, the immediate list is empty, while a nested message/external-body part names a document. That name alone cannot establish that the document bytes arrived. Preserve the MIME path, type, disposition and any parser defects when a delivery decision depends on them. All counts were computed locally without worker calls.
+
+### Finding a hidden failure in a merged JUnit report
+
+GitLab documents that duplicate test names can cause later results to disappear from the test report. The job script determines the exit status. This synthetic example puts both shards in one XML document with a known order and uses identical class and name attributes for the duplicate. [GitLab unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/)
+
+```xml
+<testsuite name="combined">
+<!-- shard A -->
+<testcase classname="Cart" name="round_trip"/>
+<testcase classname="Cart" name="empty"/>
+<!-- shard B -->
+<testcase classname="Cart" name="round_trip"><failure>GBP rounded to 1.99 instead of 2.00</failure></testcase>
+<testcase classname="Cart" name="refund"><error>fixture missing</error></testcase>
+</testsuite>
+```
+
+A local XML parse found four cases. Keeping the first occurrence leaves two passes and the refund error visible. The later round_trip failure disappears. The XML provides no job exit status. For a real discrepancy, preserve artifact order, inspect the raw duplicate entries and check the job exit separately.
+
+One Minions worker on gemini/gemini-3.5-flash-lite read this capture and returned all three conclusions. Its receipt quoted lines 3, 6 and 7 exactly and reported 689 input and 144 output tokens across two requests. The parent verified the quotes and accepted the answer. This was a diagnostic accuracy check on a synthetic report. Host token savings and GitLab UI behavior were not measured.
