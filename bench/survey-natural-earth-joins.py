@@ -26,10 +26,39 @@ def records(scale):
     return rows
 
 
+def check_csv_import(rows):
+    import io
+    import pandas as pd
+
+    source = pd.DataFrame([(r["ADM0_A3"], r["ISO_A2"]) for r in rows], columns=["id", "code"])
+    # The export contract maps the source placeholder to an empty CSV field.
+    source["code"] = source["code"].replace("-99", "")
+    csv_text = source.to_csv(index=False)
+    expected = source.set_index("id")["code"].replace("", None).to_dict()
+    options = {
+        "default": {},
+        "stringDtype": {"dtype": {"code": "string"}},
+        "emptyOnly": {"keep_default_na": False, "na_values": {"code": [""]}},
+    }
+    changes = {}
+    for name, kwargs in options.items():
+        imported = pd.read_csv(io.StringIO(csv_text), **kwargs).set_index("id")["code"]
+        actual = {key: None if pd.isna(value) else value for key, value in imported.items()}
+        if actual.keys() != expected.keys():
+            raise ValueError("Import changed the set of row identifiers")
+        changes[name] = [key for key in expected if actual[key] != expected[key]]
+    return {"pandas": pd.__version__, "rows": len(rows), "emptyFields": sum(v is None for v in expected.values()),
+            "changedRows": changes}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scales", nargs=2, choices=DIGESTS, default=["110m", "50m"])
+    parser.add_argument("--csv-import", choices=DIGESTS, help="Check country-code CSV round trips at one scale (requires pandas)")
     args = parser.parse_args()
+    if args.csv_import:
+        print(json.dumps(check_csv_import(records(args.csv_import)), indent=2))
+        raise SystemExit(0)
     left, right = (records(scale) for scale in args.scales)
     pairs = [(a, b) for a in left for b in right if a["ISO_A3"] == b["ISO_A3"]]
     intended = {(a["ADM0_A3"], b["ADM0_A3"]) for a in left for b in right if a["ADM0_A3"] == b["ADM0_A3"]}
