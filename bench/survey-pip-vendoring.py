@@ -132,8 +132,12 @@ def python_payloads(path):
 def compare_records(wheels):
     totals = Counter(uniqueAcrossBothInventories=0, oneToOneWithOtherCopies=0)
     previous = None
+    previous_packed = {}
+    totals["unchangedPayloadDifferentCompressedSize"] = 0
     for wheel in wheels:
         current = python_payloads(wheel)
+        with ZipFile(wheel) as archive:
+            packed = {name: archive.getinfo(name).compress_size for name in current}
         totals["verifiedPythonEntries"] += len(current)
         if previous is not None:
             totals["comparisons"] += 1
@@ -141,7 +145,13 @@ def compare_records(wheels):
                 totals["sharedPaths"] += 1
                 if previous[name] != current[name]:
                     totals["changedPayloads"] += 1
-                    totals["sameSizeChanges"] += previous[name][1] == current[name][1]
+                    same_size = previous[name][1] == current[name][1]
+                    same_packed = previous_packed[name] == packed[name]
+                    totals["sameSizeChanges"] += same_size
+                    totals["sameCompressedSizeChanges"] += same_packed
+                    totals["bothSizesEqualChanges"] += same_size and same_packed
+                elif previous_packed[name] != packed[name]:
+                    totals["unchangedPayloadDifferentCompressedSize"] += 1
             old_copies = Counter(previous.values())
             new_copies = Counter(current.values())
             removed = Counter(previous[name] for name in previous.keys() - current.keys())
@@ -156,6 +166,7 @@ def compare_records(wheels):
                 else:
                     totals["ambiguousDigestGroups"] += 1
         previous = current
+        previous_packed = packed
     return dict(totals)
 
 
