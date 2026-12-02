@@ -77,6 +77,7 @@ export function readJsonPointer(source,pointer,options) {
 
 export function findJsonRecords(source,{pointer,field,fieldPointer,literal,start=0}) {
   if(pointer!=='' && !validJsonPointer(pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
+  if((field===undefined)===(fieldPointer===undefined)) throw Error('Supply exactly one of field or fieldPointer');
   if(fieldPointer!==undefined && !validJsonPointer(fieldPointer)) throw Error('Expected a slash-prefixed record field pointer');
   const fields=fieldPointer===undefined ? [field] : pointerKeys(fieldPointer);
   if(typeof fields[0]!=='string' || typeof literal!=='string') throw Error('Expected a field and JSON scalar literal');

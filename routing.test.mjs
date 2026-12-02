@@ -2883,9 +2883,15 @@ test('native SARIF reports support rule lookup and return exact location evidenc
     if(!responses.length) message=call('find_json_records',{pointer:'/runs/0/results',field:'ruleId',literal:'"unused-import"'});
     else if(responses.length===1) {
       assert.deepEqual(JSON.parse(responses[0].content).indices,[1]);
+      const schema=tools.find(tool=>tool.function.name==='find_json_records').function.parameters;
+      assert.ok(schema.properties.fieldPointer);
+      assert.ok(!schema.required.includes('field'));
+      message=call('find_json_records',{pointer:'/runs/0/results',fieldPointer:'/locations/0/physicalLocation/region/startLine',literal:'5'});
+    } else if(responses.length===2) {
+      assert.deepEqual(JSON.parse(responses[1].content),{indices:[1],nextStart:null});
       message=call('read_json_value',{pointer});
     } else {
-      assert.equal(responses[1].content,'5');
+      assert.equal(responses[2].content,'5');
       message={role:'assistant',content:'The unused import is on source line 5.'};
     }
     return Response.json({model,choices:[{message}]});
@@ -2910,4 +2916,7 @@ test('nested record searches validate the selected path through the lookahead ro
   assert.deepEqual(search('[{"score.flags":false}]','/score/flags').indices,[]);
   assert.deepEqual(search('[{"score.flags":false}]','/score.flags').indices,[0]);
   assert.throws(()=>search(source,'score.flags'),/record field pointer/);
+  for(const selector of [{},{field:'score',fieldPointer:'/score'}]) {
+    assert.throws(()=>findJsonRecords(source,{pointer:'',literal:'false',...selector}),/exactly one/);
+  }
 });
