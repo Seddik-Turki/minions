@@ -145,7 +145,8 @@ export function diffProviderSources(previous,current) {
   for(const row of current) {
     const old=before.get(row.provider);
     if(!old) continue;
-    const fields=Object.keys(row).filter(key=>JSON.stringify(old[key])!==JSON.stringify(row[key]));
+    // catalogId is assigned by Minions and can change independently of the source.
+    const fields=Object.keys(row).filter(key=>key!=='catalogId' && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
   }
@@ -169,8 +170,8 @@ export async function savedProviderLeads(id=defaultSource) {
     previousObservedAt:good.length===2?snapshots[0].observedAt:null,
     changes:good.length===2?diffProviderSources(snapshots[0].rows,current.rows):null,
     rows:current.rows.map(row=>{
-      const known=catalog.find(p=>p.id===row.catalogId);
-      return {...row,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
+      const known=knownProvider(row.provider);
+      return {...row,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
     })};
 }
 

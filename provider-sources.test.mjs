@@ -3,7 +3,7 @@
 // licenses, structure, freshness markers and the known disagreements with Minions' own provider records.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -197,6 +197,17 @@ test('failure and recovery are scoped to a source and preserve its last good com
   t.mock.method(globalThis,'fetch', async () => Response.json(doc,{status}));
   const initial = await refreshProviderLeads('mnfst');
   assert.equal(initial.comparison,'baseline');
+  // A prior Minions release saved this alias before it knew the curated provider.
+  const folder=join(dir,'.free-sidekick','provider-sources','mnfst');
+  const snapshot=join(folder,readdirSync(folder)[0]);
+  const old=JSON.parse(readFileSync(snapshot,'utf8'));
+  old.rows.find(row=>row.provider==='google-gemini').catalogId=null;
+  const oldText=JSON.stringify(old);
+  await writeFile(snapshot,oldText);
+  const upgraded=await savedProviderLeads('mnfst');
+  assert.deepEqual(upgraded.rows,initial.rows);
+  assert.ok(upgraded.rows.find(row=>row.provider==='google-gemini').curatedTerms);
+  assert.equal(readFileSync(snapshot,'utf8'),oldText);
   status = 404;
   await assert.rejects(refreshProviderLeads('mnfst'),/404/);
   const stale = await savedProviderLeads('mnfst');
@@ -211,6 +222,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   doc = {...doc,providers:doc.providers.filter(p=>p.name!=='Groq')};
   const fresh = await refreshProviderLeads('mnfst');
   assert.deepEqual(fresh.changes.removedFromSource,['groq']);
+  assert.deepEqual(fresh.changes.changed,[]);
   assert.equal(fresh.previousObservedAt,initial.observedAt);
   assert.equal(fresh.lastFailure,null);
   assert.equal(fresh.stale,false);
