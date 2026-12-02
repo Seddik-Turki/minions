@@ -38,7 +38,8 @@ export async function compareProviderLeads(id) {
     return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
       stale:saved.stale,lastFailure:saved.lastFailure,claims};
   }));
-  return {requestedId:id,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,sources};
+  return {requestedId:id,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
+    curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,sources};
 }
 
 function communitySource(id) {

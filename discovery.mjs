@@ -468,7 +468,8 @@ export async function providerDossier(id,{offline=false}={}) {
     if(unrouted) research.push(unrouted+' catalog-listed $0 model'+(unrouted===1?'':'s')+' without a route; evaluate before adding any.');
   }
   return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
-    curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,trainsOnData:curated.trainsOnData??null,
+    curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
+      ...(curated.termsCheckedAt?{termsCheckedAt:curated.termsCheckedAt}:{}),trainsOnData:curated.trainsOnData??null,
       access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
       officialSources:[...new Set([curated.termsSource,...selectable.map(r=>r.source)].filter(Boolean))]}:null,
     routes:selectable,catalog,

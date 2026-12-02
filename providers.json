@@ -17,7 +17,9 @@
     "url": "https://api.groq.com/openai/v1/chat/completions",
     "keyEnv": "SIDEKICK_GROQ_FREE_KEY",
     "signup": "https://console.groq.com/keys",
-    "freeTier": "Free plan: about 30 requests/min, 1,000 requests/day and 8,000 tokens/min per model.",
+    "freeTier": "For openai/gpt-oss-120b, openai/gpt-oss-20b and qwen/qwen3.8-27b, Groq lists 30 requests/min, 1,000 requests/day, 8,000 tokens/min and 200,000 tokens/day on the free plan. Limits apply at the organization level and can vary by account.",
+    "termsSource": "https://console.groq.com/docs/rate-limits",
+    "termsCheckedAt": "2026-12-02",
     "quotaHeaders": true,
     "trainsOnData": false,
     "aliasEnv": [
