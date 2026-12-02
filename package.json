@@ -53,6 +53,7 @@
     "bench/survey-django-translations.py",
     "bench/mime-attachment-triage.py",
     "bench/survey-cpython-email.py",
+    "bench/survey-junit-duplicates.py",
     "bench/replay-rmtree-callbacks.py",
     "bench/survey-mutable-defaults.py",
     "bench/survey-context-cleanup.py",

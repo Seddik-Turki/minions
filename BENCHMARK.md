@@ -2715,3 +2715,16 @@ GitLab documents that duplicate test names can cause later results to disappear 
 A local XML parse found four cases. Keeping the first occurrence leaves two passes and the refund error visible. The later round_trip failure disappears. The XML provides no job exit status. For a real discrepancy, preserve artifact order, inspect the raw duplicate entries and check the job exit separately.
 
 One Minions worker on gemini/gemini-3.5-flash-lite read this capture and returned all three conclusions. Its receipt quoted lines 3, 6 and 7 exactly and reported 689 input and 144 output tokens across two requests. The parent verified the quotes and accepted the answer. This was a diagnostic accuracy check on a synthetic report. Host token savings and GitLab UI behavior were not measured.
+
+#### Duplicate identities in two public CI fixture collections
+
+Replay with `python bench/survey-junit-duplicates.py junitparser.zip xunit-plugin.zip`. Download the two pinned source archives in argument order. The script checks their SHA-256 digests. [junitparser archive](https://codeload.github.com/gastlygem/junitparser/zip/d601dd866f68c6b45204b9112a16f2b8eab95282) · [Jenkins xUnit plugin archive](https://codeload.github.com/jenkinsci/xunit-plugin/zip/0afa700702a6617f483cfd9407711976dc0bd74a)
+
+| Fixture directory | XML files | JUnit report roots | Named cases | Reports with duplicate identities | Repeated identities | Identities with mixed outcomes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| junitparser tests/data | 6 | 6 | 14 | 0 | 0 | 0 |
+| Jenkins xUnit plugin src/test/resources | 281 | 163 | 2,854 | 10 | 62 | 7 |
+
+The replay groups direct testcase children of testsuite elements by class and name inside each report. An absent class is a distinct value. It recognizes unqualified XML tags and counts failure, error and skipped children. Five Jenkins XML files could not be parsed. The seven mixed identities occurred in four files, including an input and expected output for the same conversion. These fixture counts describe test coverage and cannot establish the frequency of collisions in production.
+
+One Boost.Test fixture already repeats the same test name at input lines 5, 23 and 41. In its expected JUnit output the third occurrence carries a failure at lines 54–55. A first-occurrence display could hide that failure. Gemini 3.5 Flash Lite correctly identified both facts from a locally extracted nine-line public excerpt using read_file (770 input and 120 output tokens). The parent checked the cited coordinates against both files. The survey and counts came from the local parser. [Boost.Test input](https://github.com/jenkinsci/xunit-plugin/blob/0afa700702a6617f483cfd9407711976dc0bd74a/src/test/resources/org/jenkinsci/plugins/xunit/types/boosttest/testcase12/input.xml#L5-L41) · [Expected JUnit output](https://github.com/jenkinsci/xunit-plugin/blob/0afa700702a6617f483cfd9407711976dc0bd74a/src/test/resources/org/jenkinsci/plugins/xunit/types/boosttest/testcase12/result.xml#L54-L55)
