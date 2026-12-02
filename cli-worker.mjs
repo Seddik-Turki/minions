@@ -137,11 +137,12 @@ export async function openCodePreflight(bin, {timeoutMs = 15000} = {}) {
     return missing.length ? {ok: false, missing, reason: `OpenCode at ${bin} does not list ${missing.join(', ')} in "opencode run --help". ` +
       'Minions needs these options to keep OpenCode workers isolated, so it will not use this version. ' +
       'Set SIDEKICK_OPENCODE_BIN to a compatible executable whose "run --help" lists those options.'} : {ok: true, missing: []};
-  }, error => ({ok: false, missing: [],
-    // A timeout or a local resource error (no space, too many open files) may pass on a later try; a missing
-    // or forbidden file and a failing "run --help" are kept until the binary changes.
-    transient: Boolean(error.transient) || Boolean(error.code && !['ENOENT', 'EACCES', 'EPERM'].includes(error.code)),
-    reason: `Could not check OpenCode at ${bin}: ${error.message}`})));
+  }, error => {
+    // Retry timeouts and temporary resource errors on the next check.
+    const transient = Boolean(error.transient || (error.code && !['ENOENT', 'EACCES', 'EPERM'].includes(error.code)));
+    const retry = transient ? ' Retry the original command to check OpenCode again.' : '';
+    return {ok: false, missing: [], transient, reason: `Could not check OpenCode at ${bin}: ${error.message}.${retry}`};
+  }));
   const result = await preflights.get(key);
   if (result.transient) preflights.delete(key);
   return result;

@@ -1474,6 +1474,7 @@ test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a t
     assert.equal(check.ok, false);
     assert.equal(check.transient, true);
     assert.match(check.reason, /did not answer "run --help"/);
+    assert.match(check.reason, /Retry the original command/);
     const runs = (await readFile(pids, 'utf8')).trim().split('\n').map(Number);
     assert.equal(runs.length, attempt, 'a timeout is not cached: the check runs again');
     for (let i = 0; i < 30 && alive(runs.at(-1)); i++) await new Promise(resolve => setTimeout(resolve, 100));
