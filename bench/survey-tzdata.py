@@ -1,5 +1,6 @@
 """Compare the packaged zone IDs and sampled offsets in two pinned tzdata wheels."""
 import argparse
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
 from io import BytesIO
@@ -29,10 +30,28 @@ def compare_aliases(path, files, zones, instants):
     for alias, target in links.items():
         if files[alias] != files[target]:
             raise ValueError(f"Packaged alias differs from its target: {alias} -> {target}")
-    signatures = {tuple(instant.astimezone(zone).utcoffset() for instant in instants)
-                  for zone in zones.values()}
+    def offsets(zone, grid):
+        return tuple(instant.astimezone(zone).utcoffset() for instant in grid)
+
+    def equal_pairs(values):
+        return sum(n * (n - 1) // 2 for n in Counter(values).values())
+
+    historical_grid = [datetime(year, month, 15, 12, tzinfo=timezone.utc)
+                       for year in range(1970, 2025) for month in range(1, 13)]
+    signatures = {name: offsets(zone, instants) for name, zone in zones.items()}
+    recent_pairs = equal_pairs(signatures.values())
+    still_match = equal_pairs((signatures[name], offsets(zone, historical_grid)) for name, zone in zones.items())
+    print("Pairs with matching recent offsets", recent_pairs,
+          "of which identical TZif bytes", equal_pairs(files.values()),
+          "and differing offsets on the historical grid", recent_pairs - still_match)
     print("zone IDs", len(files), "declared links", len(links), "distinct TZif payloads",
-          len(set(files.values())), "distinct sampled offset profiles", len(signatures))
+          len(set(files.values())), "distinct sampled offset profiles", len(set(signatures.values())))
+    cordoba, tucuman = (zones["America/Argentina/" + city] for city in ("Cordoba", "Tucuman"))
+    witness = datetime(2004, 6, 1, 12, tzinfo=timezone.utc)
+    print("Cordoba and Tucuman match both monthly grids:",
+          offsets(cordoba, historical_grid + instants) == offsets(tucuman, historical_grid + instants))
+    print("Cordoba and Tucuman at", witness.isoformat(),
+          witness.astimezone(cordoba).isoformat(), witness.astimezone(tucuman).isoformat())
     for name in ("Europe/Kiev", "Europe/Kyiv", "Europe/Helsinki"):
         print(name, "declared target", links.get(name), "TZif SHA-256", hashlib.sha256(files[name]).hexdigest())
     historical = datetime(1990, 1, 15, 12, tzinfo=timezone.utc)

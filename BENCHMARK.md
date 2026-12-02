@@ -1389,6 +1389,12 @@ Given four evidence rows, OpenCode DeepSeek V4.1 Flash Free chose Kyiv and cited
 
 On the same four inputs, the parent asked for the replacement, precise cadence and limits of the historical evidence. The worker corrected the frequency to once monthly and explained that the digest difference identifies no specific historical offset. We accepted that revision after checking the original rows. The follow-up used another 7,729 input and 192 output tokens in two requests. Its compact evidence included rows 1 and 3; the parent checked the cadence against row 4 directly. Replaying the saved answer after the citation parser fix now returns all four rows, in answer order (1, 2, 4, 3). This is one observed correction. The benchmark receipts are a selection of trials and cannot establish a general recovery rate. [Paired turn evidence and prompts](bench/receipts/tzdata-alias-review.json)
 
+### Auditing a time-zone merge rule across every pair
+
+Across the 598 IDs, 5,878 unordered pairs matched at all 24 monthly samples in 2025 and 2026. Of these, 819 pairs had identical TZif payloads. Another 4,424 had a demonstrated offset difference on a second grid of 660 monthly samples spanning 1970 through 2024. That leaves 635 pairs with different payloads and agreement on both grids. All probes were at noon UTC on the 15th. A counterexample comes from two of those 635: at noon UTC on June 1, 2004, Argentina's Cordoba and Tucuman zones had offsets of UTC−03:00 and UTC−04:00 respectively. The [pinned-wheel replay](bench/survey-tzdata.py) computes the group sizes and checks that pair.
+
+Given the counts and grid definitions, Groq GPT-OSS 120B correctly calculated 635 but recommended merging all 635 without affecting offsets at other times. The off-grid example disproves that recommendation. We recorded the response as incorrect. Two requests used 833 input and 362 output worker tokens. No comparative host usage was measured.
+
 ### Verify a historical offset claim against the release files
 
 Of the 597 zone IDs shared by the two pinned wheels, only `Asia/Tehran` and `Iran` had different binary files. Testing noon UTC every day from 1900 through 2024 found 51 differing offsets out of 45,656 samples for each ID. At noon UTC on November 11, 1978, the old release gave 16:00 local and the new release gave 15:30. This supplies a counterexample to the claim that recent monthly agreement implies identical histories.
