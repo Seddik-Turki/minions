@@ -805,7 +805,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0]==='<terminal>') {
-    for(const match of answer.matchAll(/(?:^|[\s(`\[])terminal:([1-9]\d*)(?=$|[\s,;!?)`\]]|\.(?=\s|$))/g)) {
+    for(const match of answer.matchAll(/(?:^|[\s(`\[])terminal:([1-9]\d*)(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/g)) {
       addStart('<terminal>',Number(match[1]),undefined,match.index);
     }
     // A worker can introduce its analysis with a citation heading, e.g. "**Terminal Row 2 (P2):**".
