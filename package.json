@@ -284,6 +284,7 @@
     "bench/survey-label-join.py",
     "bench/survey-html-entities.py",
     "bench/survey-doc-example-decoding.py",
+    "bench/survey-doc-fragment-scope.py",
     "bench/survey-provider-history.mjs",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
