@@ -130,10 +130,11 @@ export function parseProviderSource(sourceId, document) {
     const known=knownProvider(provider);
     const limits=new Map();
     const groupLimits=[];
+    const contexts=new Map();
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
       for(const model of item.models) {
-        const rateLimit=normalizedRateLimit(model?.rateLimit);
+        const rateLimit=normalizedLimitText(model?.rateLimit);
         if(model?.id===null || model?.id==='') {
           const label=typeof model.name==='string' ? model.name.trim() : '';
           if(label && rateLimit) groupLimits.push({label,rateLimit});
@@ -141,6 +142,8 @@ export function parseProviderSource(sourceId, document) {
         }
         if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
         limits.set(model.id,rateLimit);
+        const context=normalizedLimitText(model.context);
+        if(context) contexts.set(model.id,context);
       }
     } else if(typeof item.status!=='string' || !Number.isSafeInteger(item.free_models_count) || item.free_models_count<0) {
       throw Error('Invalid status inventory');
@@ -151,7 +154,8 @@ export function parseProviderSource(sourceId, document) {
       modelLimits:models.map(model=>({model,rateLimit:limits.get(model)})),
       quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
       listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
-      ...(inventory ? {listedProviderUrl:researchSource(item.url),listedApiBaseUrl:researchSource(item.baseUrl),
+      ...(inventory ? {listedModelContexts:Object.fromEntries(models.filter(id=>contexts.has(id)).map(id=>[id,contexts.get(id)])),
+        listedProviderUrl:researchSource(item.url),listedApiBaseUrl:researchSource(item.baseUrl),
         groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count,
           listedProtocols:Array.isArray(item.verified_protocols)
             ? [...new Set(item.verified_protocols.filter(value=>typeof value==='string').map(value=>value.trim()).filter(Boolean))].sort()
@@ -162,14 +166,14 @@ export function parseProviderSource(sourceId, document) {
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
 }
 
-function normalizedRateLimit(value) {
+function normalizedLimitText(value) {
   const rate=typeof value==='string' ? value.trim() : '';
   return rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null;
 }
 
 function normalizeSnapshotRow(row) {
-  if(!row.modelLimits?.some(limit=>normalizedRateLimit(limit.rateLimit)!==limit.rateLimit)) return row;
-  return {...row,modelLimits:row.modelLimits.map(limit=>({...limit,rateLimit:normalizedRateLimit(limit.rateLimit)}))};
+  if(!row.modelLimits?.some(limit=>normalizedLimitText(limit.rateLimit)!==limit.rateLimit)) return row;
+  return {...row,modelLimits:row.modelLimits.map(limit=>({...limit,rateLimit:normalizedLimitText(limit.rateLimit)}))};
 }
 
 export function diffProviderSources(previous,current) {
@@ -186,7 +190,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits','listedModelContexts','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
@@ -226,6 +230,12 @@ export async function savedLeadChanges(id) {
         const previous=new Set(before.models), current=new Set(after.models);
         details.models={added:[...current].filter(model=>!previous.has(model)),
           removedFromSource:[...previous].filter(model=>!current.has(model))};
+      } else if(field==='listedModelContexts') {
+        const old=new Map(Object.entries(before[field])), next=new Map(Object.entries(after[field]));
+        details[field]=[];
+        for(const model of new Set([...old.keys(),...next.keys()])) {
+          if(old.get(model)!==next.get(model)) details[field].push({model,before:old.get(model) ?? null,after:next.get(model) ?? null});
+        }
       } else if(field==='modelLimits') {
         const previous=new Map((before.modelLimits ?? []).map(row=>[row.model,row]));
         const current=new Map((after.modelLimits ?? []).map(row=>[row.model,row]));

@@ -141,6 +141,24 @@ test('mnfst rows keep the published Groq limits and never pass an em dash throug
   assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
 });
 
+test('context claims retain tier qualifiers and ignore inventory groups without a model ID',async()=>{
+  const {parseProviderSource,diffProviderSources}=await adapter();
+  const doc=data('mnfst');
+  const item=doc.providers[0];
+  item.models=[{id:'example',context:'128K (8K on free)'},{id:'unknown',context:'Not published'},
+    {id:null,name:'group',context:'1M'}];
+  const parse=()=>parseProviderSource('mnfst',doc).find(row=>row.models.includes('example'));
+  const old=parse();
+  assert.deepEqual(old.listedModelContexts,{example:'128K (8K on free)'});
+  const legacy={...old};
+  delete legacy.listedModelContexts;
+  assert.deepEqual(diffProviderSources([legacy],[old]).changed,[]);
+  item.models[0].context='131K (65K on free)';
+  const [change]=diffProviderSources([old],[parse()]).changed;
+  assert.deepEqual(change.fields,['listedModelContexts']);
+  assert.equal(change.after.listedModelContexts.example,'131K (65K on free)');
+});
+
 test('legacy quota placeholders stay quiet while published and withdrawn limits still change',async()=>{
   const {diffProviderSources}=await adapter();
   const legacy={provider:'example',modelLimits:[{model:'a',rateLimit:'Not published'},{model:'b',rateLimit:'5 RPM'}]};

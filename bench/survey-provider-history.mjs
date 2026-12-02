@@ -107,6 +107,14 @@ try {
         for(const [key,change] of Object.entries(details)) {
           if(key==='models') {
             row.models=row.models.filter(id=>!change.removedFromSource.includes(id)).concat(change.added).sort();
+          } else if(key==='listedModelContexts') {
+            const contexts=new Map(Object.entries(row[key]));
+            for(const {model,before,after} of change) {
+              assert.equal(contexts.get(model) ?? null,before);
+              if(after===null) contexts.delete(model);
+              else contexts.set(model,after);
+            }
+            row[key]=Object.fromEntries(contexts);
           } else if(key==='modelLimits') {
             const limits=new Map(row.modelLimits.map(({model,rateLimit})=>[model,{rateLimit}]));
             for(const {model,before,after} of change) {
