@@ -2734,3 +2734,21 @@ A second live run passed the two pinned XML line ranges directly through publicD
 With unique short-name lookup enabled, we repeated the two-excerpt question on Gemini 3.5 Flash Lite and explicitly asked it to read input.xml and result.xml. Both reads succeeded on the first route. The receipt quoted the correct original lines 41 and 55 and recorded 2,278 input and 251 output tokens across three requests. The prompt and routing policy differed from the previous trial. This checks the lookup workflow without measuring a causal token saving.
 
 In a recovery check on the converted lines 53–55, we instructed Gemini 3.5 Flash Lite to request line 1 first. The worker received one invalid_line error, made one successful read_file call and answered on the same route (three requests, 2,182 input and 246 output tokens). It correctly named the test and reported a failure, but cited only line 54. That line establishes the name. The failure element appears on line 55, which the parent had to check separately. The trial verified tool recovery and exposed incomplete citation coverage.
+
+### Reconciling duplicate JSON status fields
+
+A generated job report can contain two member names that decode to the same string within one object. JSON Pointer cannot uniquely resolve that member. In the synthetic report below, the current Minions readJsonPointer returned "passed" for /run/status because JSON.parse retained the last member. A scalar receipt from that lookup misses the conflicting value. [RFC 6901 section 4](https://www.rfc-editor.org/rfc/rfc6901#section-4)
+
+```json
+{
+  "run": {
+    "status": "failed",
+    "st\u0061tus": "passed"
+  },
+  "retry": {"status": "queued"}
+}
+```
+
+Given the raw seven lines, gemini/gemini-3.5-flash-lite used read_file and correctly located the conflicting values on lines 3 and 4 and the independent retry state on line 6. The receipt copied all three lines (640 input and 218 output tokens). This was a diagnostic accuracy check on a prompted duplicate, with no host-token comparison.
+
+The replay `python bench/survey-json-duplicate-keys.py JSONTestSuite.zip` (Python 3.11+) scans every must-accept y_ fixture in the pinned test_parsing directory using a per-object pairs hook. Across 95 inputs and 14 objects, two fixtures repeated the decoded key "a". These inputs test parser behavior and provide no estimate of production prevalence. [Pinned source archive](https://codeload.github.com/nst/JSONTestSuite/zip/1ef36fa01286573e846ac449e8683f8833c5b26a)

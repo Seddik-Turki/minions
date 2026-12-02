@@ -48,6 +48,10 @@ In full tool mode, use list_workspace to find reports in an authorized directory
 
 For a public Python implementation question, supply the relevant GitHub .py link with a line anchor in publicDocs. The worker reads the selected passage with original line numbers. Verify cited ranges that the compact receipt did not quote.
 
+### Conflicting JSON fields
+
+If a report may contain repeated names, check the raw object before using a scalar lookup as evidence. Minions currently keeps the last value during JSON parsing. A local parser that preserves member pairs can find repeated decoded names, including Unicode escapes, within each object. Give a worker the matching raw records when their meaning needs interpretation, and verify a source line for each conflicting value.
+
 ### Reading SARIF lint reports
 
 For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.

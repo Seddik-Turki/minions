@@ -54,6 +54,7 @@
     "bench/mime-attachment-triage.py",
     "bench/survey-cpython-email.py",
     "bench/survey-junit-duplicates.py",
+    "bench/survey-json-duplicate-keys.py",
     "bench/replay-rmtree-callbacks.py",
     "bench/survey-mutable-defaults.py",
     "bench/survey-context-cleanup.py",
