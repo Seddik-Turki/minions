@@ -11,6 +11,7 @@
     "skills/",
     ".claude-plugin/",
     "server.mjs",
+    "runtime-identity.mjs",
     "benchmark-catalog.mjs",
     "worker.mjs",
     "json-pointer.mjs",

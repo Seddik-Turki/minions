@@ -188,7 +188,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(readBenchmark('sidekick://reference/missing').error.code,-32002);
     const runtime = JSON.parse(readBenchmark('sidekick://session/runtime').result.contents[0].text);
     assert.equal(runtime.version,manifest.version);
-    for (const file of ['server.mjs','worker.mjs']) {
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'runtime'],{env:isolated,cwd:dir})),runtime);
+    for (const file of ['server.mjs','worker.mjs','discovery.mjs','provider-sources.mjs','providers.json','routes.json']) {
       const bytes = await readFile(path.join(installed,file));
       assert.equal(runtime.sha256[file],createHash('sha256').update(bytes).digest('hex'));
     }

@@ -833,6 +833,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  runtime                                      Print local package version and runtime hashes as JSON
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
@@ -876,6 +877,12 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'runtime': {
+    if (rest.length) fail('Usage: free-sidekick runtime');
+    const {readRuntimeIdentity} = await import('../runtime-identity.mjs');
+    console.log(JSON.stringify(await readRuntimeIdentity(), null, 2));
+    break;
+  }
   case 'benchmarks': {
     const [action, ...words] = options._;
     const {benchmarkSections, matchingBenchmarks, findBenchmarks} = await import('../benchmark-catalog.mjs');

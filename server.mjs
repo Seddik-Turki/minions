@@ -3,7 +3,8 @@ import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
-import {createHash,randomUUID} from 'node:crypto';
+import {readRuntimeIdentity} from './runtime-identity.mjs';
+import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
@@ -19,13 +20,9 @@ setDefaultAutoSelectFamilyAttemptTimeout(validTimeout ? connectAttemptMs : Math.
 const jobs=createJobs();
 const receiptEvidence=' Verify claims against sourceLines copied by Minions from the input. Read more if needed.';
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
-const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
-// Snapshot the installed files at startup so later edits do not change a running server's report.
-const runtimeFiles = ['server.mjs','worker.mjs'];
-const runtimeIdentity = {version, sha256:Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>{
-  const bytes = await readFile(new URL(file,import.meta.url));
-  return [file,createHash('sha256').update(bytes).digest('hex')];
-})))};
+// Keep the startup snapshot even if the checkout changes under this server.
+const runtimeIdentity = await readRuntimeIdentity();
+const {version} = runtimeIdentity;
 const referenceUri='sidekick://reference';
 const resources=[
   {uri:referenceUri,name:'Index of delegation reference sections',mimeType:'application/json'},
@@ -39,7 +36,7 @@ const resources=[
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
-  {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of server and worker files',mimeType:'application/json'},
+  {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of server, worker and provider discovery files',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
   {uri:'sidekick://usage/summary',name:'Local worker usage and estimated capture token equivalents',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
