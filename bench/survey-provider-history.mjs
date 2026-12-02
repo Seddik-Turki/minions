@@ -38,6 +38,9 @@ result.crossProvider=crossProvider;
 const repeatedSharedLimits={providerRevisionGroups:0,modelListings:0,maxModelsPerGroup:0,providers:[]};
 const sharedLimitProviders=new Set();
 result.repeatedSharedLimits=repeatedSharedLimits;
+const missingModels=new Map();
+const modelRemovals={count:0,listedElsewhereAtRemoval:0,returns:[]};
+result.modelRemovals=modelRemovals;
 let previousModels=new Map();
 let previousAddresses=new Map();
 let previous;
@@ -80,6 +83,7 @@ try {
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
       result.rejected.push({revision,reason:error.message});
       previousModels.clear();
+      missingModels.clear();
       previous=undefined;
       absentSince.clear();
       continue;
@@ -127,6 +131,18 @@ try {
         const values=listings.map(row=>row[field]?.trim()).filter(value=>value && !/^(?:[-\u2013\u2014]+|not published)$/i.test(value));
         if(new Set(values).size>1) crossProvider.differingPublishedText[field]++;
       }
+    }
+    for(const [key,prior] of previousModels) {
+      if(models.has(key)) continue;
+      modelRemovals.count++;
+      if(byId.has(prior.id)) modelRemovals.listedElsewhereAtRemoval++;
+      missingModels.set(key,revision);
+    }
+    for(const key of models.keys()) {
+      if(!missingModels.has(key)) continue;
+      const [provider,model]=JSON.parse(key);
+      modelRemovals.returns.push({provider,model,removedAt:missingModels.get(key),returnedAt:revision});
+      missingModels.delete(key);
     }
     previousModels=models;
     if(previous) {
