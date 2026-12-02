@@ -511,6 +511,12 @@ Exact totals over each arm's 18 runs:
 - This comparison has no native-subagent arm, so it does not bear on the native-subagent figures earlier in this document.
 - A single worker route served every delegation, so other routes are unmeasured.
 
+### Counting benchmark runs without opening every record
+
+At revision `8428d39`, we enumerated all 133 entries in `receiptFiles` and read each receipt and its `/outline` from the local MCP server. We counted UTF-8 bytes of the returned text, excluding the JSON-RPC envelope. On the Windows checkout the full receipts totaled 566,191 bytes and the root outlines totaled 10,595 bytes. Every root outline was smaller. The full-text byte counts depend on checkout line endings. This comparison measures the cost in bytes of inspecting the structure; an outline cannot answer questions about row contents or quality.
+
+For example, to count trials in the matched Claude Code study, its [root outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline) lists the field `runs`. The [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns) reports an array of 54 elements. The two response bodies together were 133 bytes; the full receipt was 39,908 bytes. When the field is already known, only the second read is needed. Determining how many trials passed requires inspecting their results.
+
 ### Equal-quality comparisons by repeat
 
 For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only. To locate direct-arm runs by index, the [record search](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records/0/%2Fruns/arm/%22direct%22) returned all 18 indices in 80 bytes of resource text. A separate local scan of the archived receipt confirmed every index.
