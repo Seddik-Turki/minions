@@ -54,13 +54,20 @@ print("RANK by pop / by pop and id:", len(with_ties), len(unique_ranks))
 def pages(connection, page_size, include_id):
     where = ""
     params = ()
+    previous_end = None
     while True:
         batch = connection.execute("SELECT id, pop FROM places " + where +
                            " ORDER BY pop DESC, id ASC LIMIT ?", (*params, page_size)).fetchall()
         if not batch:
             return
-        yield [ident for ident, _ in batch]
+        first_id, first_pop = batch[0]
         last_id, last_pop = batch[-1]
+        # Negate the descending score so normal tuple order matches the SQL order.
+        first_key = (-first_pop, first_id) if include_id else (-first_pop,)
+        if previous_end is not None and first_key <= previous_end:
+            raise AssertionError(f"Cursor failed to advance: previous={previous_end}, next={first_key}")
+        previous_end = (-last_pop, last_id) if include_id else (-last_pop,)
+        yield [ident for ident, _ in batch]
         if include_id:
             where = "WHERE pop < ? OR (pop = ? AND id > ?)"
             params = (last_pop, last_pop, last_id)
