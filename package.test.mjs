@@ -581,6 +581,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const history=path.join(dir,'usage-fixture.ndjson');
     await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'fixture',turn:1,
       platform:'opencode',model:'fixture',requests:1,inputTokens:317,outputTokens:29,usageComplete:true,openCodeReportedCost:0})+'\n');
+    await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'partial',turn:1,
+      platform:'opencode',model:'fixture',requests:1,inputTokens:0})+'\n',{flag:'a'});
     for (const price of ['', '2.50']) {
       const panelEnv={...env,SIDEKICK_MEMORY:history,MINIONS_PARENT_INPUT_USD_PER_MILLION:price};
       const options={cwd:dir,env:panelEnv,encoding:'utf8',timeout:20000};
@@ -590,6 +592,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
         input:JSON.stringify({jsonrpc:'2.0',id:2,method:'resources/read',params:{uri}})+'\n'});
       assert.deepEqual(JSON.parse(wire).result.contents,[{uri,mimeType:'text/plain',text:cliPanel}]);
       assert.match(cliPanel,/317 input \/ 29 output/);
+      assert.ok(cliPanel.includes('input on 2/2 attempts, output on 1/2 attempts'));
       assert.ok(cliPanel.indexOf('opencode/fixture') < cliPanel.indexOf('Estimated parent input equivalent'));
       assert.equal(cliPanel.includes('Estimated input cost equivalent'),Boolean(price));
     }
