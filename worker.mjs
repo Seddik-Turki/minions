@@ -1201,6 +1201,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   // Large or multi-file inputs often need several reads before the answer round.
   const rounds=Math.min(12,envMs('SIDEKICK_WORKER_ROUNDS',8));
   let forceFinal=false;
+  let fullCaptureReads=0;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
     const sibling=localCooldowns.get(route.id);
@@ -1218,7 +1219,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(isLocalRuntime(route.platform)) await inspectLocalRuntimeModel(route.platform,route.model,signal);
     const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
     // Groq rejects the entire response if the model requests a read while tool_choice is none.
-    const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
+    const answerOnly=finalRound && fullCaptureReads>=2;
+    const allowGroqRead=!answerOnly && finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
     const roundTools=readyForEdit?[editTool]:smallCapture && !receipt.tools.length ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
@@ -1237,7 +1239,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...providerRouting,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained ? {} : {tools:roundTools}),...(direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:maxTokens,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...providerRouting,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained || answerOnly ? {} : {tools:roundTools}),...(answerOnly || direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:maxTokens,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -1398,6 +1400,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(partial) allowFollowUpTools=true;
         } else if(/\n\[Continue read_file at line \d+(?:, column \d+)?\]$/.test(result)) {
           allowFollowUpTools=true;
+        } else if(smallCapture && !input.editFiles && direct && route.platform==='groq' &&
+                  call.function.name==='read_file' && args.file==='<terminal>' &&
+                  (args.line ?? 1)===1 && args.column===undefined) {
+          // The full numbered capture is already in the conversation. A repeated complete read needs only an answer.
+          if(++fullCaptureReads>=2) forceFinal=true;
         } else if(excerptReads && call.function.name==='read_file' && args.column===undefined &&
                   (args.line ?? input.lineStarts.get(args.file))===input.lineStarts.get(args.file)) {
           excerptReads.add(args.file);

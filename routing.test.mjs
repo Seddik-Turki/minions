@@ -1464,6 +1464,25 @@ test('syntax checks honor the .js module mode and use the inspected snapshot',as
   assert.equal(commonjs,'Syntax check passed');
   assert.match(module,/Strict mode code may not include a with statement/i);
 });
+test('Groq gets an answer-only request after rereading a complete short capture',async t=>{
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools,tool_choice}=JSON.parse(opts.body);
+    requests++;
+    if(requests===3) {
+      assert.equal(tools,undefined);
+      assert.equal(tool_choice,undefined);
+      assert.equal(messages.at(-1).content,'1: old state\n2: new state');
+    } else assert.ok(tools.some(t=>t.function.name==='read_file'));
+    const message=requests===3 ? {role:'assistant',content:'Updated (<terminal>:2).'} :
+      {role:'assistant',tool_calls:[{id:'read'+requests,type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Locate the change',terminalOutput:'old state\nnew state',onlyRoute:'groq'});
+  assert.equal(result.status,'completed');
+  assert.equal(requests,3);
+  assert.equal(result.sourceLines[0].line,2);
+});
 test('compact log receipts carry original records even when a worker misquotes a timestamp',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
