@@ -270,6 +270,8 @@ test('the diff separates additions, removals from a source and changed limits', 
   const withoutGroq = rows.filter(row => row !== groq);
   const removed = diffProviderSources(rows, withoutGroq);
   assert.deepEqual(removed.removedFromSource, [groq.provider]);
+  assert.deepEqual(removed.removedProviderModels,[{provider:groq.provider,models:groq.models}]);
+  assert.equal(diffProviderSources([{provider:'counts-only',models:[],listedModelCount:12}],[]).removedProviderModels,undefined);
   assert.deepEqual([removed.added, removed.changed], [[], []]);
   assert.deepEqual(diffProviderSources(withoutGroq, rows).added, [groq.provider]);
   const tightened = rows.map(row => ({...row, sourceUpdatedAt: '2026-12-02'}));

@@ -234,7 +234,13 @@ export function diffProviderSources(previous,current) {
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
   }
-  return {added,removedFromSource,changed};
+  const delta={added,removedFromSource,changed};
+  const removedProviderModels=removedFromSource.flatMap(provider=>{
+    const models=before.get(provider).models;
+    return models?.length ? [{provider,models}] : [];
+  });
+  if(removedProviderModels.length) delta.removedProviderModels=removedProviderModels;
+  return delta;
 }
 
 export async function savedProviderLeads(id=defaultSource) {

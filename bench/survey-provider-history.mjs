@@ -149,6 +149,9 @@ try {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
+      assert.deepEqual(delta.changes.removedProviderModels ?? [],
+        previous.filter(row=>!current.has(row.provider) && row.models.length)
+          .map(({provider,models})=>({provider,models})));
       const recreated=new Map(previous.map(row=>[row.provider,structuredClone(row)]));
       for(const id of removedFromSource) assert.ok(recreated.delete(id));
       for(const id of added) {
