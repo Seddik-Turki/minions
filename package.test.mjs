@@ -245,7 +245,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const flightReplay='sidekick://benchmarks/replays/survey-flight-percentiles.py';
     assert.ok(flightText.includes(']('+flightReplay+')'));
     assert.match(readBenchmark(flightReplay).result.contents[0].text,/def rank95/);
-    for (const filename of ['survey-week-sql.sql', 'survey-doctest.py', 'mime-attachment-triage.py', 'survey-cpython-email.py']) {
+    for (const filename of [
+      'survey-week-sql.sql', 'survey-doctest.py', 'mime-attachment-triage.py', 'survey-cpython-email.py',
+      'compare-click-fish.py', 'compare-numpy-reshape.py', 'compare-markdown-presets.py',
+      'compare-project-markdown.py', 'replay-csv-spectrum.py'
+    ]) {
       const replayUri = 'sidekick://benchmarks/replays/' + filename;
       const topics = findTopics('bench/' + filename);
       assert.ok(topics.length > 0, filename);
