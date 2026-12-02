@@ -24,6 +24,29 @@ const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json'
 const home=await mkdtemp(join(tmpdir(),'minions-catalog-history-'));
 process.env.HOME=process.env.USERPROFILE=home;
 const bytes=value=>Buffer.byteLength(JSON.stringify(value,null,2)+'\n');
+// Classify only fully specified, like-for-like catalog claims. Monetary, qualified and
+// approximate claims have no single ordering here. K and M denote decimal multiples.
+function exactQuota(text) {
+  if(typeof text!=='string') return null;
+  const values=new Map();
+  for(const part of text.split(/,\s+/)) {
+    const match=/^((?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d*))([KM]?) (RPM|RPD|TPM|TPD|req\/hr)$/.exec(part);
+    if(!match || values.has(match[3])) return null;
+    const magnitude=BigInt(match[1].replaceAll(',',''))*({K:1000n,M:1000000n,'':1n}[match[2]]);
+    values.set(match[3],magnitude);
+  }
+  return values;
+}
+function quotaDirection({before,after}) {
+  const old=exactQuota(before), current=exactQuota(after);
+  if(!old || !current || old.size!==current.size || [...old.keys()].some(unit=>!current.has(unit))) return 'notComparable';
+  const lower=[...old].some(([unit,value])=>current.get(unit)<value);
+  const higher=[...old].some(([unit,value])=>current.get(unit)>value);
+  if(lower && higher) return 'mixed';
+  if(lower) return 'lower';
+  if(higher) return 'higher';
+  return 'equal';
+}
 const result={tip,revisions:revisions.length,rejected:[],comparisons:0,unchanged:0,added:0,removedFromSource:0,
   changedProviders:0,fullBytes:0,compactBytes:0};
 // Pair exact provider IDs only within contiguous runs of valid observations.
@@ -343,6 +366,8 @@ try {
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
+  result.retainedQuotaDirections={lower:0,higher:0,mixed:0,equal:0,notComparable:0};
+  for(const change of result.retainedModelQuotaChanges) result.retainedQuotaDirections[quotaDirection(change)]++;
   if(encoding) result.quotaCliOutputTokens=quotaGroups;
   if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
