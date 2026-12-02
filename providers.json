@@ -116,6 +116,15 @@
     "trainsOnData": null
   },
   {
+    "id": "vercel-ai-gateway",
+    "label": "Vercel AI Gateway",
+    "researchOnly": true,
+    "freeTier": "Eligible teams receive $5 per month for a subset of models starting with their first gateway request. Free requests have per-model rate limits. Purchasing gateway credits moves the team to paid usage and ends the monthly free credit. Verify the team's tier and the model's free eligibility before onboarding.",
+    "termsSource": "https://vercel.com/docs/ai-gateway/pricing",
+    "termsCheckedAt": "2026-12-02",
+    "trainsOnData": null
+  },
+  {
     "id": "ollama-cloud",
     "label": "Ollama Cloud",
     "researchOnly": true,

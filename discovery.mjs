@@ -328,6 +328,19 @@ function enableStep(p) {
 // Saved public research for providers Minions does not support. Static facts with the date they were read: an
 // inspection repeats no request, and nothing here shows the offer is still published, eligible or usable today.
 const savedResearch={
+  'vercel-ai-gateway':{
+    checkedAt:'2026-12-02',
+    findings:[
+      {claim:'Vercel publishes a filtered list of models eligible for its free credit. Check eligibility separately from support for tools.',
+        source:'https://vercel.com/ai-gateway/models?freeTier=true'},
+      {claim:'The gateway supports tool calling on compatible models.',
+        source:'https://vercel.com/docs/ai-gateway/inputs-and-tools/tool-use'},
+      {claim:'Per-model free-tier rate limits return HTTP 429. Buying gateway credits changes the team to paid usage. BYOK requires the paid tier.',
+        source:'https://vercel.com/docs/ai-gateway/pricing'}
+    ],
+    unknown:['Current team tier and remaining credit','Response after monthly free credit exhaustion on a free-only team','Observed tool execution through Minions'],
+    caution:'The public models API lists the wider catalog. A tool-use tag alone does not establish eligibility for the monthly credit.'
+  },
   siliconflow:{
     checkedAt:'2026-12-02',
     model:'THUDM/GLM-4-9B-0414',
