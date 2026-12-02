@@ -61,6 +61,7 @@ export async function findModelLeads(model) {
       provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
+      providerRateLimit:normalizedLimitText(row.quota),
       context:claimFor(row.listedModelContexts),
       modality:claimFor(row.listedModelModalities),
       maxOutput:claimFor(row.listedModelOutputLimits),
