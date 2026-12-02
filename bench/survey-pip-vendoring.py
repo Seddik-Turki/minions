@@ -13,6 +13,7 @@ import json
 import os
 import re
 import subprocess
+import ssl
 import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -302,27 +303,63 @@ def compare_launchers(wheels):
     return rows
 
 
-def compare_certificates(wheels):
-    member = "pip/_vendor/certifi/cacert.pem"
+CERTIFICATE_MEMBER = "pip/_vendor/certifi/cacert.pem"
+
+
+def wheel_certificates(wheel):
     begin, end = b"-----BEGIN CERTIFICATE-----", b"-----END CERTIFICATE-----"
+    with ZipFile(wheel) as archive:
+        raw = archive.read(CERTIFICATE_MEMBER)
+    blocks = re.findall(begin + b"(.*?)" + end, raw, re.DOTALL)
+    if not blocks or len(blocks) != raw.count(begin) or len(blocks) != raw.count(end):
+        raise ValueError(f"Incomplete certificate bundle in {wheel.name}")
+    return raw, [base64.b64decode(b"".join(block.split()), validate=True) for block in blocks]
+
+
+def compare_certificates(wheels):
     previous = None
     rows = []
     for wheel in wheels:
-        with ZipFile(wheel) as archive:
-            raw = archive.read(member)
-        blocks = re.findall(begin + b"(.*?)" + end, raw, re.DOTALL)
-        if not blocks or len(blocks) != raw.count(begin) or len(blocks) != raw.count(end):
-            raise ValueError(f"Incomplete certificate bundle in {wheel.name}")
-        fingerprints = set()
-        for block in blocks:
-            der = base64.b64decode(b"".join(block.split()), validate=True)
-            fingerprints.add(hashlib.sha256(der).hexdigest())
-        rows.append({"wheel": wheel.name, "member": member, "bundleSha256": hashlib.sha256(raw).hexdigest(),
-                     "certificates": len(blocks), "distinct": len(fingerprints),
+        raw, certificates = wheel_certificates(wheel)
+        fingerprints = {hashlib.sha256(der).hexdigest() for der in certificates}
+        rows.append({"wheel": wheel.name, "member": CERTIFICATE_MEMBER, "bundleSha256": hashlib.sha256(raw).hexdigest(),
+                     "certificates": len(certificates), "distinct": len(fingerprints),
                      "added": sorted(fingerprints - previous) if previous is not None else None,
                      "removed": sorted(previous - fingerprints) if previous is not None else None})
         previous = fingerprints
     return rows
+
+
+def compare_certificate_subjects(wheels):
+    subjects = {}
+    history = {}
+    previous = {}
+    previous_wheel = None
+    collisions = []
+    transitions = []
+    for wheel in wheels:
+        _, certificates = wheel_certificates(wheel)
+        current = {}
+        for der in certificates:
+            fingerprint = hashlib.sha256(der).hexdigest()
+            if fingerprint not in subjects:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                context.load_verify_locations(cadata=der)
+                certificate, = context.get_ca_certs()
+                subjects[fingerprint] = certificate["subject"]
+            subject = subjects[fingerprint]
+            current.setdefault(subject, set()).add(fingerprint)
+            history.setdefault(subject, set()).add(fingerprint)
+        for subject, members in current.items():
+            if len(members) > 1:
+                collisions.append({"wheel": wheel.name, "subject": subject, "fingerprints": sorted(members)})
+            if subject in previous and previous[subject] != members:
+                transitions.append({"from": previous_wheel, "to": wheel.name, "subject": subject,
+                                    "before": sorted(previous[subject]), "after": sorted(members)})
+        previous, previous_wheel = current, wheel.name
+    return {"distinctCertificates": len(subjects), "distinctSubjects": len(history),
+            "reusedSubjects": sum(len(group) > 1 for group in history.values()),
+            "collisions": collisions, "transitions": transitions}
 
 
 def compare_license_files(wheels):
@@ -508,6 +545,7 @@ if __name__ == "__main__":
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
+        ("--compare-certificate-subjects", compare_certificate_subjects, "find shared subjects across bundled CA certificates"),
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
