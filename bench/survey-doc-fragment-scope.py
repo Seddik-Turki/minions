@@ -13,13 +13,20 @@ from lxml import html
 raw = Path(sys.argv[1]).read_bytes()
 if hashlib.sha256(raw).hexdigest() != "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa":
     sys.exit("Expected python-3.12.0-docs-html.zip")
+def target_counts(root):
+    ids = Counter(root.xpath("//@id"))
+    names = Counter(root.xpath("//a/@name"))
+    # ID lookup takes precedence over legacy named anchors.
+    return {**names, **ids}
+
+
 anchors = {}
 links = []
 with ZipFile(BytesIO(raw)) as archive:
     for page in sorted(name for name in archive.namelist() if name.endswith(".html")):
         root = html.fromstring(archive.read(page), parser=html.HTMLParser(encoding="utf-8"))
         assert not root.xpath("//base[@href]"), "Relative resolution requires handling base href"
-        anchors[page] = set(root.xpath("//@id | //a/@name"))
+        anchors[page] = target_counts(root)
         for href in root.xpath("//a/@href"):
             url = urlsplit(href)
             if not url.fragment or url.scheme or url.netloc or url.path.startswith("/"):
@@ -36,7 +43,11 @@ def audit(anchors, links):
             counts["target outside indexed HTML"] += 1
             continue
         fragment = unquote(raw_fragment)
-        correct = fragment in anchors[target]
+        matches = anchors[target].get(fragment, 0)
+        correct = matches > 0
+        if matches > 1:
+            counts["link occurrences with multiple targets"] += 1
+            examples.setdefault("multiple targets", (page, target, raw_fragment))
         if not correct:
             examples.setdefault("unmatched", (page, target, raw_fragment))
         counts["fragment changed by decoding"] += raw_fragment != fragment
@@ -58,7 +69,21 @@ print(dict(counts))
 for key, example in examples.items():
     print(key, *example)
 
-fixture, _ = audit({"a.html": set(), "b.html": {"café"}, "c.html": {"demo"}},
+fixture, _ = audit({"a.html": {}, "b.html": {"caf\u00e9": 1}, "c.html": {"demo": 1}},
                    [("a.html", "b.html", "demo"), ("a.html", "b.html", "caf%C3%A9")])
 assert fixture["any page false positive"] == 1 and fixture["raw fragment false negative"] == 1
 print("Distinguishing fixture", dict(fixture))
+
+duplicate_fixture = html.fromstring("""
+<div><a id="same" name="same"></a><a name="same"></a>
+<span id="twice"></span><span id="twice"></span>
+<a name="legacy"></a><a name="legacy"></a></div>""")
+targets = target_counts(duplicate_fixture)
+assert targets == {"same": 1, "twice": 2, "legacy": 2}
+duplicates, _ = audit({"test.html": targets},
+                      [("test.html", "test.html", key) for key in targets])
+assert duplicates["link occurrences with multiple targets"] == 2
+repeated = Counter(key for page in anchors.values() for key, count in page.items()
+                   if key and count > 1)
+print("Repeated targets (number of pages per name)", repeated.most_common(10))
+print("Link occurrences with multiple targets", counts["link occurrences with multiple targets"])
