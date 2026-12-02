@@ -9,6 +9,9 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
 
+// Node 22.0 exposes fetch as a lazy accessor. Initialize its writable value for mock.method.
+globalThis.fetch = globalThis.fetch;
+
 const dir = new URL('./bench/fixtures/provider-sources/', import.meta.url);
 const read = name => readFileSync(new URL(name, dir));
 const manifest = JSON.parse(read('sources.json'));
