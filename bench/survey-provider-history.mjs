@@ -78,6 +78,8 @@ let comparisonBytes=0;
 const cliTokens={changes:0,replacements:0};
 const cliGroups=Object.fromEntries(['withCandidates','withoutCandidates'].map(key=>
   [key,{comparisons:0,changes:0,replacements:0,smallerReports:0}]));
+const quotaGroups=Object.fromEntries(['withQuotaChanges','withoutQuotaChanges'].map(key=>
+  [key,{comparisons:0,changes:0,quotas:0,smallerReports:0}]));
 let previousRevision;
 let previous;
 try {
@@ -229,7 +231,7 @@ try {
       const sortClaims=(a,b)=>key(a).localeCompare(key(b));
       const expectedQuota=result.retainedModelQuotaChanges.filter(row=>row.revision===revision)
         .map(({provider,model,before,after})=>({provider,model,before,after}));
-      assert.deepEqual(quotaReport.quotaChanges.sort(sortClaims),expectedQuota.sort(sortClaims));
+      assert.deepEqual([...quotaReport.quotaChanges].sort(sortClaims),expectedQuota.sort(sortClaims));
       const delta=await savedLeadChanges('mnfst');
       const {added,removedFromSource,changed}=delta.changes;
       const candidates=changed.flatMap(({provider,sameNameCandidates=[]})=>
@@ -253,6 +255,14 @@ try {
           group[command]+=counts[command];
         }
         if(counts.replacements<counts.changes) group.smallerReports++;
+        const quotaCli=JSON.parse(execFileSync(process.execPath,[cli,'providers','leads','quotas','--source','mnfst'],{encoding:'utf8'}));
+        assert.deepEqual(quotaCli,quotaReport);
+        const quotas=reportTokens(quotaCli);
+        const quotaGroup=quotaGroups[expectedQuota.length ? 'withQuotaChanges' : 'withoutQuotaChanges'];
+        quotaGroup.comparisons++;
+        quotaGroup.changes+=counts.changes;
+        quotaGroup.quotas+=quotas;
+        if(quotas<counts.changes) quotaGroup.smallerReports++;
       }
       const order=(a,b)=>a.provider.localeCompare(b.provider) || a.removed.localeCompare(b.removed);
       assert.deepEqual(candidates.map(c=>({revision,...c})).sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
@@ -333,6 +343,7 @@ try {
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
+  if(encoding) result.quotaCliOutputTokens=quotaGroups;
   if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};

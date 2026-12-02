@@ -3255,3 +3255,12 @@ Across 39 adjacent valid comparisons in the pinned mnfst catalog, 81 provider/mo
 For example, the Hugging Face listing for Qwen/Qwen2.5-7B-Instruct changed from about 1,000 requests per day to credit-metered between revisions 1af1103 and ea1f943, with the same listed inventory. The replay reports the exact old and new strings in `retainedModelQuotaChanges`. Run `node bench/survey-provider-history.mjs PATH_TO_MNFST_CLONE`. The replay resets its comparison baseline after a rejected revision. A separate pass over the raw JSON reproduced all 81 changes with their inventory flags.
 
 When checking free capacity, compare the saved per-model quota claim even when the model list matches. A change in a community catalog is grounds to check the provider's terms and account limits. It does not establish when an enforced limit changed.
+
+For a host checking only retained-model quota wording, the focused CLI report used 10,611 output tokens across the 39 comparisons. Reading the full changes report consumed 105,445 output tokens under the same tokenizer, an 89.9% reduction in report size. The focused report was smaller on every comparison.
+
+| Saved comparison | Comparisons | Full changes output tokens | Quota lookup output tokens |
+| --- | ---: | ---: | ---: |
+| Contained a retained-model quota change | 11 | 69,024 | 6,215 |
+| Contained none | 28 | 36,421 | 4,396 |
+
+Replay with `--tokens` and js-tiktoken 1.0.21 using o200k_base. The replay runs the CLI on each saved comparison, checks the result against the expected quota changes, and tokenizes pretty-printed JSON with observation times normalized. The empty comparisons still carry source and comparison status. This measures text delivered to the host for this lookup; it does not measure end-to-end session usage or billing.
