@@ -145,8 +145,9 @@ export function diffProviderSources(previous,current) {
   for(const row of current) {
     const old=before.get(row.provider);
     if(!old) continue;
-    // catalogId is assigned by Minions and can change independently of the source.
-    const fields=Object.keys(row).filter(key=>key!=='catalogId' && JSON.stringify(old[key])!==JSON.stringify(row[key]));
+    // Source publication dates and Minions catalog mappings are independent of each provider listing.
+    const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
+      && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
   }

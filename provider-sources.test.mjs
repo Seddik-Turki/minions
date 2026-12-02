@@ -170,13 +170,14 @@ test('the diff separates additions, removals from a source and changed limits', 
   assert.deepEqual(removed.removedFromSource, [groq.provider]);
   assert.deepEqual([removed.added, removed.changed], [[], []]);
   assert.deepEqual(diffProviderSources(withoutGroq, rows).added, [groq.provider]);
-  const tightened = structuredClone(rows);
+  const tightened = rows.map(row => ({...row, sourceUpdatedAt: '2026-12-02'}));
+  assert.deepEqual(diffProviderSources(rows, tightened).changed, [], 'a catalog date alone changes no provider listing');
   const target = providerNamed(tightened, /groq/i);
   target.modelLimits = target.modelLimits.map(limit => ({...limit, rateLimit: '30 RPM, 1,000 RPD, 6,000 TPM, 100,000 TPD'}));
   const {changed} = diffProviderSources(rows, tightened);
   assert.equal(changed.length, 1);
   assert.equal(changed[0].provider, groq.provider);
-  assert.ok(changed[0].fields.includes('modelLimits'));
+  assert.deepEqual(changed[0].fields, ['modelLimits']);
   assert.notDeepEqual(changed[0].before, changed[0].after);
   const snapshot = JSON.stringify(rows);
   diffProviderSources(rows, tightened);
