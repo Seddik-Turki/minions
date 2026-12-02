@@ -837,6 +837,7 @@ Commands:
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
+  captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare]   List free tool-capable endpoints and optionally compare models.dev
@@ -909,6 +910,20 @@ else switch (command) {
   case 'captures': {
     // Local and read-only: no inference, no settings, and the captures folder is never created.
     const sub = options._[0];
+    if (sub === 'show') {
+      if (options._.length !== 2 || options.workspace === true ||
+          Object.keys(options).some(key => !['_', 'workspace'].includes(key))) {
+        fail('Usage: free-sidekick captures show <id> [--workspace DIR]');
+      }
+      const {captureMetadata, CaptureError} = await import('./capture-output.mjs');
+      const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT}, 'Capture workspace not found');
+      let metadata;
+      try { metadata = await captureMetadata(workspace, options._[1]); }
+      catch (error) { fail('captures show: ' + (error instanceof CaptureError ? error.message : 'could not inspect the capture')); }
+      if (!metadata) fail('captures show: unknown workspace capture');
+      console.log(JSON.stringify(metadata, null, 2));
+      break;
+    }
     if (sub === 'raw') {
       // Exact saved bytes on stdout, nothing added; every error goes to stderr and names only relative identifiers.
       const unknown = Object.keys(options).filter(key => !['_', 'workspace'].includes(key));

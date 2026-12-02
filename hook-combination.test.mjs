@@ -225,6 +225,17 @@ test('captures list recovers paired paths from a real capture without reading st
   const paths = (await readdir(dir)).filter(name => /\.(stdout|stderr)$/.test(name)).sort();
   assert.equal(paths.length, 2);
   const id = paths[0].split('.')[0];
+  const show = await runCli(['captures', 'show', id, '--workspace', ws]);
+  assert.equal(show.code, 0, show.stderr);
+  assert.deepEqual(JSON.parse(show.stdout), {id, streams:['stdout','stderr'].map((stream,index)=>({
+    stream, path:'minions-captures/'+id+'.'+stream,
+    bytes:Buffer.byteLength([bigOutput('private-marker'),'stderr-marker'][index])
+  }))});
+  for (const missing of ['2020-01-01T00-00-00-000Z-aabbcc001122','bad']) {
+    const failed=await runCli(['captures','show',missing,'--workspace',ws]);
+    assert.notEqual(failed.code,0);
+    assert.equal(failed.stdout,'');
+  }
   const older = '2020-01-01T00-00-00-000Z-aabbcc001122';
   await writeFile(path.join(dir, older + '.stdout'), 'older output');
   await writeFile(path.join(dir, 'unrelated.stdout'), 'unrelated');
