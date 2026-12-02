@@ -9,11 +9,15 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-def failure_rows(root):
+def failure_rows(root, include_retries=False):
     namespace, _, local_name = root.tag.rpartition("}")
     if local_name not in {"testsuite", "testsuites"}:
         raise ValueError("expected a JUnit testsuite or testsuites root")
     prefix = namespace + "}" if namespace else ""
+    kinds = {"failure", "error"}
+    if include_retries:
+        kinds.update({"flakyFailure", "flakyError", "rerunFailure", "rerunError"})
+    tags = {prefix + kind for kind in kinds}
     suites = [root] if local_name == "testsuite" else list(reversed(root.findall(prefix + "testsuite")))
     suite_index = 0
     while suites:
@@ -22,7 +26,7 @@ def failure_rows(root):
         suites.extend(reversed(suite.findall(prefix + "testsuite")))
         for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
             for child in case:
-                if child.tag in {prefix + "failure", prefix + "error"}:
+                if child.tag in tags:
                     yield {"suiteIndex": suite_index, "caseIndex": case_index,
                            "suite": suite.get("name"), "case": case.attrib,
                            "kind": child.tag.removeprefix(prefix), "attributes": child.attrib,
@@ -34,7 +38,7 @@ def emit_rows(rows):
         sys.stdout.buffer.write((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8"))
 
 
-def survey(archive, digest, prefix, selected=None):
+def survey(archive, digest, prefix, selected=None, include_retries=False):
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
         raise ValueError(f"unexpected archive digest for {archive}")
     counts = Counter()
@@ -59,7 +63,7 @@ def survey(archive, digest, prefix, selected=None):
                 continue
             counts["report_roots"] += 1
             states = defaultdict(list)
-            failures = list(failure_rows(root))
+            failures = list(failure_rows(root, include_retries))
             for suite in root.iter("testsuite"):
                 for case in suite.findall("testcase"):
                     if not case.get("name"):
@@ -96,20 +100,23 @@ if __name__ == "__main__":
     parser.add_argument("xunit_plugin_zip", type=Path, nargs="?")
     parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
+    parser.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
     args = parser.parse_args()
+    if args.include_retries and args.report is None and args.failure_rows is None:
+        parser.error("--include-retries requires --report or --failure-rows")
     if args.report is not None:
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            emit_rows(failure_rows(ElementTree.parse(args.report).getroot()))
+            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries))
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)
     if args.junitparser_zip is None or args.xunit_plugin_zip is None:
         parser.error("supply both pinned archives or --report FILE")
     result = {
-        "junitparser": survey(args.junitparser_zip, "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205", "tests/data/", args.failure_rows),
-        "xunit_plugin": survey(args.xunit_plugin_zip, "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3", "src/test/resources/", args.failure_rows),
+        "junitparser": survey(args.junitparser_zip, "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205", "tests/data/", args.failure_rows, args.include_retries),
+        "xunit_plugin": survey(args.xunit_plugin_zip, "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3", "src/test/resources/", args.failure_rows, args.include_retries),
     }
     if args.failure_rows is not None:
         matches = [report for report in result.values() if report is not None]
