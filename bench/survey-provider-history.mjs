@@ -351,6 +351,23 @@ try {
   // Recheck both IDs at the pinned tip. A missing provider is distinct from
   // a continuing provider dropping a model. Neither proves endpoint status.
   if(previous) {
+    // Per-listing ceilings for one fresh minute, considered independently.
+    // Do not add ceilings across models: some share a provider or account limit.
+    const pairedMinuteLimits=previous.flatMap(row=>row.modelLimits.flatMap(({model,rateLimit})=>{
+      const limits=exactQuota(rateLimit);
+      return limits?.has('RPM') && limits.has('TPM') ? [{provider:row.provider,model,limits}] : [];
+    }));
+    result.minuteBatchScenarios=[250,1000,4000].map(tokensPerRequest=>{
+      const requestsPerTask=2;
+      const examples=pairedMinuteLimits.map(({provider,model,limits})=>{
+        const requestBound=limits.get('RPM')/BigInt(requestsPerTask);
+        const tokenBound=limits.get('TPM')/BigInt(tokensPerRequest*requestsPerTask);
+        return {provider,model,requestBound:Number(requestBound),combinedBound:Number(
+          requestBound<tokenBound ? requestBound : tokenBound)};
+      });
+      return {requestsPerTask,tokensPerRequest,pairedListings:examples.length,
+        reducedListings:examples.filter(row=>row.combinedBound<row.requestBound).length,examples};
+    });
     const tipRows=new Map(previous.map(row=>[row.provider,new Set(row.models)]));
     result.replacementTipChecks=result.sameNameIdChanges.map(({revision,provider,removed,added})=>{
       const models=tipRows.get(provider);
