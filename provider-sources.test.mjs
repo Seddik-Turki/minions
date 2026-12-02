@@ -175,6 +175,15 @@ test('free-llm-api-hub and open-free-llm-api rows parse their real quirks withou
   const hub = await rowsFor('free-llm-api-hub');
   assert.deepEqual(providerNamed(hub, /groq/i).models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
   const open = await rowsFor('open-free-llm-api');
+  const hubGroq=providerNamed(hub,/groq/i), openGroq=providerNamed(open,/groq/i);
+  assert.equal(hubGroq.listedSignupUrl,'https://console.groq.com/keys');
+  assert.equal(openGroq.listedKeyUrl,hubGroq.listedSignupUrl);
+  assert.equal(hubGroq.listedApiBaseUrl,'https://api.groq.com/openai/v1');
+  assert.equal(openGroq.listedApiBaseUrl,hubGroq.listedApiBaseUrl);
+  for(const row of open.filter(row=>['cline','perch-ai'].includes(row.provider))) {
+    assert.equal(row.listedApiBaseUrl,null);
+    assert.equal(row.listedKeyUrl,null);
+  }
   // status.json lists counts, not model IDs, so its rows carry no invented models.
   assert.ok(open.every(row => row.models.length === 0 && row.modelLimits.length === 0));
   assert.ok(providerNamed(open, /grok|xai/i), 'a slug that is not URL-safe still parses');

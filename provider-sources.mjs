@@ -90,6 +90,7 @@ export function parseProviderLeads(document) {
       reset:null, cardRequired:typeof row.card_required==='boolean' ? row.card_required : null,
       trainsOnData:null, sourceCheckedAt:realDate(row.last_verified)?row.last_verified:null,
       listedDocs:researchSource(row.docs_url),
+      listedSignupUrl:researchSource(row.signup_url),listedApiBaseUrl:researchSource(row.api_base_url),
     });
   }
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
@@ -136,7 +137,8 @@ export function parseProviderSource(sourceId, document) {
       quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
       listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
       ...(inventory ? {listedProviderUrl:researchSource(item.url),listedApiBaseUrl:researchSource(item.baseUrl),
-        groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
+        groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count,
+          listedKeyUrl:researchSource(item.api_key_url),listedApiBaseUrl:researchSource(item.base_url)}),
     });
   }
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
@@ -154,7 +156,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
