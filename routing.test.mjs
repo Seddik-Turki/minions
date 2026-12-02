@@ -40,6 +40,12 @@ test('an assignment can bound automatic failover before using a local fallback',
   assert.equal(result.attempts.filter(attempt=>attempt.platform).length,1);
   assert.equal(models.size,1);
 
+  const pinned=await worker.delegate({...args,onlyRoute:'groq',nativeFallback:false});
+  assert.equal(pinned.status,'unavailable');
+  assert.equal(pinned.onlyRoute,'groq');
+  assert.equal(pinned.attempts.filter(attempt=>attempt.platform).length,1);
+  assert.equal(models.size,1);
+
   // The same cap can also land exactly on the final eligible route.
   const [selectedModel]=models;
   const excludeModels=(await worker.catalog()).map(route=>route.model).filter(model=>model!==selectedModel);
