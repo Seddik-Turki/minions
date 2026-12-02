@@ -361,6 +361,11 @@ test('failure and recovery are scoped to a source and preserve its last good com
     const detail=await compareProviderLeads(provider);
     assert.deepEqual(detail.sources.filter(s=>s.listing==='listed').map(s=>s.source),sources);
   }
+  const {findModelLeads}=await adapter();
+  const modelReport=await findModelLeads('openai/gpt-oss-120b');
+  assert.ok(modelReport.sources.find(s=>s.source==='free-llm-api-hub').claims.some(c=>c.provider==='groq'));
+  assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').modelInventory,false);
+  assert.ok((await findModelLeads('OPENAI/GPT-OSS-120B')).sources.every(s=>s.claims.length===0));
   const summary=await compareProviderLeads('groq');
   assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);
   const aliases=await compareProviderLeads('google-ai-studio');

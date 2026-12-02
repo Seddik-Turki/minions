@@ -8,7 +8,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {communitySources,compareProviderLeads,savedLeadChanges,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {communitySources,findModelLeads,validListedModel,compareProviderLeads,savedLeadChanges,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -121,6 +121,7 @@ const resources=[
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
 const captureIdPrefix='sidekick://workspace/captures/id/';
 const captureBeforePrefix='sidekick://workspace/captures/before/';
+const leadModelPrefix='sidekick://providers/leads/model/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
 const researchPrefix='sidekick://providers/research/';
 const inspectPrefix='sidekick://providers/inspect/';
@@ -163,6 +164,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
   {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
@@ -452,6 +454,14 @@ async function respond(msg){
         const page=await listCaptures(process.env.SIDEKICK_ROOT,{before});
         if(page.truncated) page.next=captureBeforePrefix+page.captures.at(-1).id;
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(leadModelPrefix)) {
+        const part=uri.slice(leadModelPrefix.length);
+        let model;
+        try { if(!/[/?#]/.test(part)) model=decodeURIComponent(part); } catch {}
+        if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await findModelLeads(model))}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadProviderPrefix)) {

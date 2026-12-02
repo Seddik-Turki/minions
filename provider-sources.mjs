@@ -48,6 +48,28 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+export function validListedModel(model) {
+  return typeof model==='string' && model.length>0 && model.length<=512 && !/[\s\x00-\x1f\x7f]/u.test(model);
+}
+
+export async function findModelLeads(model) {
+  if(!validListedModel(model)) throw Error('Invalid model ID');
+  const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
+  const sources=await Promise.all(communitySources.map(async source=>{
+    const saved=await savedProviderLeads(source.id);
+    const claims=saved.rows.filter(row=>row.models.includes(model)).map(row=>({
+      provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
+      rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
+      context:claimFor(row.listedModelContexts),
+      modality:claimFor(row.listedModelModalities),
+      maxOutput:claimFor(row.listedModelOutputLimits),
+    }));
+    return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+      modelInventory:source.id!=='open-free-llm-api',claims};
+  }));
+  return {model,sources};
+}
+
 export async function compareProviderLeads(id) {
   if(!validProviderId(id)) throw Error('Invalid provider ID');
   const known=knownProvider(id);

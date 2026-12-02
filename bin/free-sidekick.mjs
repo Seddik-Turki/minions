@@ -849,6 +849,7 @@ Commands:
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
+  providers leads --model ID                    Find exact model IDs across saved community catalogs
   providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   providers leads [--source ID]                Read saved leads and changes offline
@@ -995,6 +996,13 @@ else switch (command) {
       }
       const {uncataloguedProviderLeads}=await import('../provider-sources.mjs');
       console.log(JSON.stringify(await uncataloguedProviderLeads(),null,2));
+      break;
+    }
+    if(options._[0]==='leads' && options.model!==undefined) {
+      if(options._.length!==1 || Object.keys(options).some(k=>!['_','model'].includes(k))) fail('Usage: free-sidekick providers leads --model ID');
+      const {findModelLeads}=await import('../provider-sources.mjs');
+      try { console.log(JSON.stringify(await findModelLeads(options.model),null,2)); }
+      catch(error) { fail('providers leads: '+error.message); }
       break;
     }
     if(options._[0]==='leads' && options.provider!==undefined) {
