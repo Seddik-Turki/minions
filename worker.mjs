@@ -614,9 +614,9 @@ function publicDocumentUrl(source) {
     url.hostname='raw.githubusercontent.com';
     url.pathname=url.pathname.replace(/^(\/[^/]+\/[^/]+)\/blob\//,'$1/');
   }
-  const anchoredExcerpt=url.hash && /\.(?:py|xml)$/i.test(url.pathname);
+  const anchoredExcerpt=url.hash && /\.(?:pyi?|xml)$/i.test(url.pathname);
   if(url.hostname!=='raw.githubusercontent.com' || !/^\/[^/]+\/[^/]+\/[^/]+\/.+/.test(url.pathname) || !(readableDocumentPath(url.pathname) || anchoredExcerpt))
-    throw Error('Expected a public GitHub Markdown, reStructuredText, AsciiDoc, CITATION.cff, CITATION.bib or text file, or a Python or XML file with a line anchor');
+    throw Error('Expected a public GitHub Markdown, reStructuredText, AsciiDoc, CITATION.cff, CITATION.bib or text file, or a Python source, Python stub or XML file with a line anchor');
   if(!url.hash) return {url};
   const match=/^#L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(url.hash);
   if(!match) throw Error('Expected a GitHub line anchor such as #L10-L15');

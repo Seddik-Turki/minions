@@ -494,7 +494,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
     if(String(url)===raw.replace('guide.md','report.xml')) {
       return new Response('<testsuite>\n<testcase name="a"/>\n<testcase name="a">\n<failure/>\n</testcase>\n</testsuite>');
     }
-    if(String(url)===raw || String(url)===raw.replace('guide.md','module.py')) {
+    if(String(url)===raw || [raw.replace('guide.md','module.py'),raw.replace('guide.md','module.pyi')].includes(String(url))) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
     }
@@ -558,6 +558,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file:pythonFile,line:3,text:'class Example'},{file:pythonFile,line:4,text:'use --brief'}
   ]);
   await assert.rejects(worker.delegate({...args,publicDocs:[pythonFile.split('#')[0]]}),/line anchor/);
+  const stubFile=file.replace('guide.md','module.pyi');
+  assert.deepEqual((await worker.delegate({...args,publicDocs:[stubFile]})).sourceLines,[
+    {file:stubFile,line:3,text:'class Example'},{file:stubFile,line:4,text:'use --brief'}
+  ]);
+  await assert.rejects(worker.delegate({...args,publicDocs:[stubFile.split('#')[0]]}),/line anchor/);
   const xmlFile=file.replace('guide.md','report.xml');
   assert.deepEqual((await worker.delegate({...args,publicDocs:[xmlFile]})).sourceLines,[
     {file:xmlFile,line:3,text:'<testcase name="a">'},{file:xmlFile,line:4,text:'<failure/>'}
