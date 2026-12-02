@@ -62,6 +62,7 @@
     "bench/survey-junit-duplicates.py",
     "bench/survey-json-duplicate-keys.py",
     "bench/survey-media-types.py",
+    "bench/survey-pip-vendoring.py",
     "bench/replay-rmtree-callbacks.py",
     "bench/survey-mutable-defaults.py",
     "bench/survey-context-cleanup.py",
