@@ -183,6 +183,13 @@ test('free-llm-api-hub and open-free-llm-api rows parse their real quirks withou
   const {parseProviderSource}=await adapter();
   const document=data('free-llm-api-hub');
   const groq=document.providers.find(row=>row.id==='groq');
+  assert.equal(hubGroq.listedLimitsUrl,'https://console.groq.com/docs/rate-limits');
+  assert.ok(hubGroq.listedEvidenceUrls.includes('https://console.groq.com/docs/responses-api'));
+  groq.sources=['https://example.org/docs','https://EXAMPLE.org/docs','https://example.org/?token=example',null];
+  groq.limits.detail_url='http://example.org/rates';
+  const edited=providerNamed(parseProviderSource('free-llm-api-hub',document),/^groq$/);
+  assert.deepEqual(edited.listedEvidenceUrls,['https://example.org/docs']);
+  assert.equal(edited.listedLimitsUrl,null);
   for(const [raw,expected] of [[false,false],['false',null],[undefined,null]]) {
     groq.supports_responses_api=raw;
     assert.equal(providerNamed(parseProviderSource('free-llm-api-hub',document),/^groq$/).listedResponsesApi,expected);
