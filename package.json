@@ -64,6 +64,7 @@
     "bench/survey-cpython-email.py",
     "bench/survey-junit-duplicates.py",
     "bench/check-junit-counters.py",
+    "bench/receipts/junit-counter-audit.json",
     "bench/survey-json-duplicate-keys.py",
     "bench/survey-media-types.py",
     "bench/survey-natural-earth-joins.py",
