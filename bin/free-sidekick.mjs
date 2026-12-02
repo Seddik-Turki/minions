@@ -823,6 +823,7 @@ Commands:
   providers refresh                            Update the free-model candidate list
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
+  providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
   providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -942,6 +943,14 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if(options._[0]==='leads' && options.uncatalogued!==undefined) {
+      if(options._.length!==1 || options.uncatalogued!==true || Object.keys(options).some(k=>!['_','uncatalogued'].includes(k))) {
+        fail('Usage: free-sidekick providers leads --uncatalogued');
+      }
+      const {uncataloguedProviderLeads}=await import('../provider-sources.mjs');
+      console.log(JSON.stringify(await uncataloguedProviderLeads(),null,2));
+      break;
+    }
     if(options._[0]==='leads' && options.provider!==undefined) {
       if(options._.length!==1 || typeof options.provider!=='string' || Object.keys(options).some(k=>!['_','provider'].includes(k))) {
         fail('Usage: free-sidekick providers leads --provider ID');

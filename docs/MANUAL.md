@@ -230,4 +230,4 @@ A failed fetch whose underlying errors are connection timeouts or unreachable ne
 
 For per-model quota leads use `free-sidekick providers sources refresh --source mnfst`; for reported provider status and model counts use `--source open-free-llm-api`. Read each saved listing offline at `sidekick://providers/leads/mnfst` or `sidekick://providers/leads/open-free-llm-api`. If a refresh fails, check `lastFailure.observedAt` and the last successful `observedAt` before relying on its rows.
 
-To compare one provider across saved sources, run `free-sidekick providers leads --provider groq` or read `sidekick://providers/leads/provider/groq`. Each source retains its own dates, model scope and quota claims.
+To find providers outside the curated catalog, run `free-sidekick providers leads --uncatalogued` or read `sidekick://providers/leads/uncatalogued`. Follow a candidate’s comparison URI for its source claims. To compare one provider across saved sources, run `free-sidekick providers leads --provider groq` or read `sidekick://providers/leads/provider/groq`. Each source retains its own dates, model scope and quota claims.

@@ -214,7 +214,16 @@ test('failure and recovery are scoped to a source and preserve its last good com
   doc=data('free-llm-api-hub');
   await refreshProviderLeads('free-llm-api-hub');
   t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});
-  const {compareProviderLeads}=await adapter();
+  const {compareProviderLeads,uncataloguedProviderLeads}=await adapter();
+  const discovery=await uncataloguedProviderLeads();
+  assert.equal(discovery.sources.find(s=>s.source==='open-free-llm-api').observedAt,null);
+  assert.ok(discovery.candidates.some(c=>c.provider==='aion-labs'));
+  assert.ok(!discovery.candidates.some(c=>['mistral','google-gemini','google-ai-studio'].includes(c.provider)));
+  for(const {provider,sources,comparisonUri} of discovery.candidates) {
+    assert.equal(comparisonUri,'sidekick://providers/leads/provider/'+provider);
+    const detail=await compareProviderLeads(provider);
+    assert.deepEqual(detail.sources.filter(s=>s.listing==='listed').map(s=>s.source),sources);
+  }
   const summary=await compareProviderLeads('groq');
   assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);
   const aliases=await compareProviderLeads('google-ai-studio');

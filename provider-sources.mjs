@@ -27,6 +27,27 @@ function knownProvider(id) {
   return catalog.find(p=>p.id===(aliases.get(id) ?? id) || p.catalogId===id);
 }
 
+export async function uncataloguedProviderLeads() {
+  const snapshots=await Promise.all(communitySources.map(source=>savedProviderLeads(source.id)));
+  const candidates=new Map();
+  for(const snapshot of snapshots) {
+    for(const row of snapshot.rows) {
+      if(knownProvider(row.provider)) continue;
+      const sources=candidates.get(row.provider) ?? [];
+      sources.push(snapshot.source.id);
+      candidates.set(row.provider,sources);
+    }
+  }
+  return {
+    sources:snapshots.map(({source,observedAt,stale,lastFailure})=>({
+      source:source.id,observedAt:observedAt ?? null,stale,lastFailure,
+    })),
+    candidates:[...candidates.keys()].sort().map(provider=>({
+      provider,sources:candidates.get(provider),comparisonUri:'sidekick://providers/leads/provider/'+provider,
+    })),
+  };
+}
+
 export async function compareProviderLeads(id) {
   if(!validProviderId(id)) throw Error('Invalid provider ID');
   const known=knownProvider(id);
