@@ -130,6 +130,36 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,env,encoding:'utf8',timeout:20000,
       input:JSON.stringify({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri}})+'\n'
     }));
+    const catalogStub=path.join(dir,'catalog-stub.mjs');
+    await writeFile(catalogStub,`globalThis.fetch=async()=> {
+      const id=process.env.FIXTURE_MODEL;
+      if (!id) return new Response(null,{status:503});
+      return Response.json({lastUpdated:'2026-11-15',providers:[{name:'Example',models:[{id,name:'Stable label'}]}]});
+    };`);
+    const refreshCatalog=id=>spawnSync(process.execPath,[cli,'providers','sources','refresh','--source','mnfst'],{
+      cwd:dir,encoding:'utf8',timeout:20000,env:{...env,NODE_OPTIONS:'--import='+pathToFileURL(catalogStub).href,FIXTURE_MODEL:id}
+    });
+    const replacementReport=()=>{
+      const args=[cli,'providers','leads','replacements','--source','mnfst'];
+      const report=JSON.parse(execFileSync(process.execPath,args,{cwd:dir,env,encoding:'utf8',timeout:20000}));
+      const response=readBenchmark('sidekick://providers/leads/mnfst/replacements');
+      assert.deepEqual(JSON.parse(response.result.contents[0].text),report);
+      return report;
+    };
+    const baselineRefresh=refreshCatalog('previous-id');
+    assert.equal(baselineRefresh.status,0,baselineRefresh.stderr);
+    assert.equal(replacementReport().candidates,null);
+    const nextRefresh=refreshCatalog('current-id');
+    assert.equal(nextRefresh.status,0,nextRefresh.stderr);
+    const currentReport=replacementReport();
+    assert.equal(currentReport.stale,false);
+    assert.deepEqual(currentReport.candidates,[{provider:'example',name:'Stable label',removed:'previous-id',added:'current-id'}]);
+    const failedRefresh=refreshCatalog('');
+    assert.equal(failedRefresh.status,1);
+    assert.match(failedRefresh.stderr,/503/);
+    const staleReport=replacementReport();
+    assert.equal(staleReport.stale,true);
+    assert.deepEqual(staleReport.candidates,currentReport.candidates);
     const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
     const findWorkflow=phrase=>JSON.parse(readBenchmark('sidekick://reference/find/'+encodeURIComponent(phrase)).result.contents[0].text);
