@@ -527,6 +527,8 @@ Elapsed time changed the trade-off for interactive debugging. Across the 16 qual
 
 Fresh input (ordinary input plus cache creation) and cache reads can move in opposite directions. On the small fixture, delegation used fewer fresh input tokens in three of five qualifying pairs against direct inspection. It used fewer total host tokens in zero of five. In the late-evidence pairs against direct inspection, delegation used 128,357 fresh input tokens versus 214,203 and 528,423 cache-read tokens versus 518,787. Against targeted search on that same fixture, delegation used more fresh input and more cache-read tokens in every qualifying pair. These are host usage counters. The receipt contains no subscription quota measurement.
 
+Across the 16 strict pairs against direct inspection, delegation reduced host tokens in seven pairs and the combined reported host and worker token count in six. Late-evidence repeat 3 accounts for the difference. Direct used 147,206 host tokens. Delegation used 140,772 host tokens plus 6,459 worker input and 527 worker output tokens, for 147,758 combined. Against the installed parent, the single host win also remained a combined win. The combined column counts only pairs with complete worker counters and matching call and turn counts. It adds provider-reported token units across different models; it does not measure money, compute or quota consumption.
+
 Recompute the per-fixture counts from the published receipt without a provider account:
 
 ```sh

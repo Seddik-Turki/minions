@@ -144,6 +144,14 @@ function summarize(file, size) {
   };
 }
 
+function combinedReportedTokens(run) {
+  const worker = run.worker;
+  const counts = [run.tokens?.total, worker?.inputTokens, worker?.outputTokens, worker?.turns, run.workerCalls];
+  if (!counts.every(value => Number.isSafeInteger(value) && value >= 0) ||
+      worker.incompleteUsageTurns !== 0 || worker.turns !== run.workerCalls) return undefined;
+  return run.tokens.total + worker.inputTokens + worker.outputTokens;
+}
+
 function comparePairs(args) {
   const file = option(args, '--receipts');
   if (!file) throw Error('Pass --receipts FILE holding the scored runs');
@@ -154,8 +162,8 @@ function comparePairs(args) {
     if (byKey.has(key)) throw Error('Duplicate run: ' + key);
     byKey.set(key, run);
   }
-  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster | Fewer fresh input tokens | Fewer cache-read tokens |');
-  console.log('|---|---|---:|---:|---:|---:|---:|---:|');
+  console.log('| Fixture | Baseline | Strict pairs | Fewer host tokens | Lower CLI estimate | Faster | Fewer fresh input tokens | Fewer cache-read tokens | Fewer reported host + worker tokens |');
+  console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|');
   for (const size of new Set(runs.map(run => run.size))) {
     for (const arm of ['direct', 'neutral']) {
       const pairs = [];
@@ -171,7 +179,7 @@ function comparePairs(args) {
         wins(r => r.cliCostUsd), wins(r => r.durationMs),
         wins(({tokens}) => Number.isFinite(tokens?.input) && Number.isFinite(tokens?.cacheCreation)
           ? tokens.input + tokens.cacheCreation : undefined),
-        wins(r => r.tokens?.cacheRead)].join(' | ') + ' |');
+        wins(r => r.tokens?.cacheRead), wins(combinedReportedTokens)].join(' | ') + ' |');
     }
   }
 }
