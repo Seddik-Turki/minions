@@ -400,6 +400,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const groqClaim=hubSource.claims.find(c=>c.provider==='groq');
   assert.equal(groqClaim.providerRateLimit,doc.providers.find(p=>p.id==='groq').limits.summary);
   assert.equal(groqClaim.rateLimit,null);
+  assert.equal(groqClaim.listedLimitsUrl,'https://console.groq.com/docs/rate-limits');
   assert.equal(groqClaim.cardRequired,null);
   for(const [provider,expected] of [['cerebras',true],['google-ai-studio',false]]) {
     const model=doc.providers.find(row=>row.id===provider).models[0].id;

@@ -62,6 +62,7 @@ export async function findModelLeads(model) {
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
+      listedLimitsUrl:row.listedLimitsUrl ?? null,
       cardRequired:typeof row.cardRequired==='boolean' ? row.cardRequired : null,
       context:claimFor(row.listedModelContexts),
       modality:claimFor(row.listedModelModalities),
