@@ -759,7 +759,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       const suffix=answer.slice(m.index+m[0].length,m.index+m[0].length+24);
       const anchor=file.startsWith('https://') && m[0].endsWith('#L'+m[1]);
       const range=anchor ? /^-L(\d+)\b/.exec(suffix)
-        : /^[-–](\d+)\b(?!:)/.exec(suffix);
+        : /^[-\u2010\u2011\u2013](\d+)\b(?!:)/.exec(suffix);
       const last=Number(range?.[1]);
       if(anchor && range && last<first) continue;
       const column=anchor ? undefined : Number(/^:(\d+)\b/.exec(suffix)?.[1]);
