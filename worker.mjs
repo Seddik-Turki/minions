@@ -523,6 +523,7 @@ const readJsonTool=fn('read_json_value','Look up a field in a complete JSON or S
 const findJsonTool=fn('find_json_records','Find array indices with an exact scalar field value. Use a JSON Pointer to the array (empty string for root), either a literal field name (field) or a row-relative JSON Pointer (fieldPointer), and a JSON literal as text (e.g. 42 for a number, \"job-42\" including quotes for a string). Numeric spelling must match. Continue at nextStart when present.',{file:str,pointer:str,field:str,fieldPointer:str,literal:str,start:{type:'integer',minimum:0}},['file','pointer','literal']);
 const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
+const readCaptureTool=fn('read_file','Read the complete numbered terminal capture.',{file:{type:'string',enum:['<terminal>']}},['file']);
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Supply a one-based column to read a 1024-character window on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
@@ -1223,7 +1224,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const allowGroqRead=!answerOnly && finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && !receipt.tools.length ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    const roundTools=readyForEdit?[editTool]:smallCapture && !receipt.tools.length ? [readCaptureTool] : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+captureCitation+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {

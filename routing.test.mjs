@@ -1473,7 +1473,10 @@ test('Groq gets an answer-only request after rereading a complete short capture'
       assert.equal(tools,undefined);
       assert.equal(tool_choice,undefined);
       assert.equal(messages.at(-1).content,'1: old state\n2: new state');
-    } else assert.ok(tools.some(t=>t.function.name==='read_file'));
+    } else {
+      const read=tools.find(t=>t.function.name==='read_file');
+      assert.deepEqual(Object.keys(read.function.parameters.properties),requests===1 ? ['file'] : ['file','line','column']);
+    }
     const message=requests===3 ? {role:'assistant',content:'Updated (<terminal>:2).'} :
       {role:'assistant',tool_calls:[{id:'read'+requests,type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
     return Response.json({model,choices:[{message}]});

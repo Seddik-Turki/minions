@@ -3226,3 +3226,14 @@ Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-do
 For a migration that groups events by local date, a timezone's base offset can give the wrong UTC boundary. We checked both sides of 2011-12-30 10:00:00 UTC in all 598 zone IDs from the digest-pinned tzdata 2025.2 wheel used by `bench/survey-tzdata.py`. Only Pacific/Apia advanced its offset by 24 hours at that instant. Its clock went from December 29 at 23:59:59 (-10:00) to December 31 at 00:00:00 (+14:00). Pacific/Pago_Pago advanced one second normally and stayed at -11:00. This check covers one transition instant.
 
 A Minions worker received nine excerpt rows with original source line numbers embedded in the text. Groq served openai/gpt-oss-120b in four requests (2,626 input and 882 output tokens). It identified the skipped date and zone, but described the WS rule name as an abbreviation and cited terminal rows 799-800 in a nine-row excerpt. We scored the answer incorrect. For these questions, check adjacent UTC instants against the compiled zone, and distinguish excerpt coordinates from original source coordinates. No paired host-token baseline was measured. [IANA source release 2025b, australasia](https://github.com/eggert/tz/blob/2025b/australasia#L796-L800)
+
+A follow-up kept the task, nine excerpt rows and Groq model fixed. One input prefixed each data row with its original source number. The other kept the same numbers in a parent-side lookup table and sent just the row text. We checked each returned receipt line against the exact input and mapped its row index back to the original. A complete citation for the jump needs both transition records (original lines 799 and 800).
+
+| First read tool | Original numbers in worker text | Verified original lines in receipt | Worker tokens in / out |
+| --- | --- | --- | --- |
+| Paged | No | 799, 796, 798 | 1,063 / 856 |
+| Paged | Yes | No answer after reading rows 1 through 7 individually | 5,231 / 254 (partial) |
+| Whole capture | Yes | None; out-of-range citation 799 | 1,023 / 889 |
+| Whole capture | No | 799, 796, 713 | 1,007 / 901 |
+
+The two mapped excerpts yielded traceable citations, but neither receipt included original line 800. All three completed answers named the right date and zone. Each condition ran once. For small captures the initial read tool now offers the whole capture; follow-up reads retain their paging controls. Verify both sides of a transition before accepting the explanation. Host tokens and billing were not measured.
