@@ -1,0 +1,39 @@
+"""Audit multilingual place-name indexes with Natural Earth 5.1.2 and Python 3.12."""
+import hashlib
+import json
+import sys
+import unicodedata
+from collections import defaultdict
+from itertools import combinations
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+if hashlib.sha256(raw).hexdigest() != "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b":
+    sys.exit("Expected Natural Earth v5.1.2 ne_10m_populated_places.geojson")
+if unicodedata.unidata_version != "15.0.0":
+    sys.exit("Use Python with Unicode 15.0.0")
+places = [feature["properties"] for feature in json.loads(raw)["features"]]
+assert len({place["NE_ID"] for place in places}) == len(places)
+names = [(place["NE_ID"], field, name) for place in places for field, name in place.items()
+         if field.startswith("NAME_") and isinstance(name, str) and name.strip()]
+print("places", len(places), "language fields", len({field for _, field, _ in names}), "labels", len(names))
+nfc = lambda value: unicodedata.normalize("NFC", value)
+for scoped in (True, False):
+    for policy, key in [("lower", str.lower), ("fold", str.casefold), ("NFC after fold", lambda s: nfc(s.casefold()))]:
+        groups = defaultdict(set)
+        changed = 0
+        for ident, field, name in names:
+            normalized = key(name)
+            changed += normalized != name.lower()
+            groups[(field if scoped else "", normalized)].add(ident)
+        scoped_pairs = {(field, pair) for (field, _), ids in groups.items()
+                        for pair in combinations(sorted(ids), 2)}
+        pairs = {pair for _, pair in scoped_pairs}
+        if policy == "lower":
+            baseline = pairs
+            baseline_scoped = scoped_pairs
+        print("language scoped", scoped, policy, "changed labels", changed, "ambiguous keys",
+              sum(len(ids) > 1 for ids in groups.values()), "distinct place pairs", len(pairs),
+              "new pairs", len(pairs - baseline), "lost pairs", len(baseline - pairs),
+              "new pairs within scope", sorted(scoped_pairs - baseline_scoped),
+              "lost pairs within scope", sorted(baseline_scoped - scoped_pairs))
