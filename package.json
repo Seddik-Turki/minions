@@ -40,6 +40,7 @@
     "retry-edit-pilot.json",
     "pilot.json",
     "bench/check-wheel-records.py",
+    "bench/compare-django-distributions.py",
     "bench/check-named-parallel.mjs",
     "bench/check-typer-click-help.py",
     "bench/compare-capture.mjs",
