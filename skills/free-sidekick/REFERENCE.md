@@ -406,7 +406,7 @@ Extract a code block by concatenating its text nodes in document order with thei
 
 ### Checking documentation discoverability
 
-For each new page, collect incoming links separately from its outgoing links. Resolve relative paths from the referring page and verify the destination fragment. Give a worker the added and removed references, their direction, and which link forms were checked. Claims about external bookmarks or deployed navigation need evidence from those sources. [Incoming link audit](sidekick://benchmarks/search/new%20documentation%20page%20discoverable)
+For each new page, collect incoming links separately from its outgoing links. Resolve each link from the referring page, then look up the decoded fragment among IDs and named anchors on that destination page. An anchor on a third page can mask a broken link if the audit pools anchors across the site. Run the corpus check locally and give a worker the referring URL, resolved destination and unmatched fragment when a failure needs interpretation. [Fragment lookup replay](sidekick://benchmarks/search/fragment%20lookup%20scope) Give a worker the added and removed references, their direction, and which link forms were checked. Claims about external bookmarks or deployed navigation need evidence from those sources. [Incoming link audit](sidekick://benchmarks/search/new%20documentation%20page%20discoverable)
 
 ### Checking platform availability
 

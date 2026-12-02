@@ -226,9 +226,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     assert.equal(pending.size, 0, 'missing guide lookup replies');
     const findTopics=query=>JSON.parse(readBenchmark('sidekick://benchmarks/find/'+encodeURIComponent(query)).result.contents[0].text);
-    for (const [title, filename] of [
+    for (const [title, filename, linkIndex = 0] of [
       ['Reviewing generated documentation changes', 'compare-npm-archive-members.py'],
-      ['Checking documentation discoverability', 'compare-npm-doc-fragments.py'],
+      ['Checking documentation discoverability', 'survey-doc-fragment-scope.py'],
+      ['Checking documentation discoverability', 'compare-npm-doc-fragments.py', 1],
       ['Reviewing HTML entity decoding', 'survey-html-entities.py'],
       ['Extracting syntax-highlighted code', 'survey-doc-example-decoding.py'],
       ['Checking platform availability', 'survey-platform-availability.py'],
@@ -237,7 +238,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const docTopic = referenceIndex.find(entry => entry.title === 'Checking documentation claims');
       const section = docTopic.subsections.find(entry => entry.title === title);
       const guide = readBenchmark(section.uri).result.contents[0].text;
-      const searchUri = guide.match(/\]\((sidekick:\/\/benchmarks\/search\/[^)]+)\)/)[1];
+      const searchUri = [...guide.matchAll(/\]\((sidekick:\/\/benchmarks\/search\/[^)]+)\)/g)][linkIndex][1];
       const hits = JSON.parse(readBenchmark(searchUri).result.contents[0].text);
       const replay = 'sidekick://benchmarks/replays/' + filename;
       assert.ok(hits.some(hit => readBenchmark(hit.uri).result.contents[0].text.includes('](' + replay + ')')), title);
