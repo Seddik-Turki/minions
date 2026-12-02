@@ -151,7 +151,7 @@ export function formatUsage(report) {
     ? `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${reported} of ${openCodeAttempts} OpenCode attempts reported cost, ${m.attempts} worker attempts overall)`
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
-    `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
@@ -166,7 +166,7 @@ export function formatUsage(report) {
     costLine,
     ...(m.models.some(row => row.provider === 'openrouter')
       ? [`OpenRouter reported cost subtotal (credits): ${m.openRouterReportedCostCredits ?? 'unknown'} (${m.openRouterResponsesWithCost} responses reported cost)`] : []),
-    `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
+    `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures in this workspace`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
   const remaining = m.models.slice(5);
   if (remaining.length) {

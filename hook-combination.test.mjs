@@ -528,7 +528,17 @@ test('usage summary contract: measured figures from history and capture metadata
   process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION = '3';
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
+  const otherWorkspace=await tempDir(t,'minions-usage-other-project-');
+  const otherReport=await usageSummary({workspace:otherWorkspace,memory,sessionId:'S',now});
+  const otherWeek=otherReport.periods['7d'].measured;
+  assert.deepEqual(otherWeek.models,week.models);
+  assert.equal(otherWeek.delegations,week.delegations);
+  assert.ok(week.captureBytesRemoved>0);
+  assert.equal(otherWeek.captureBytesRemoved,0);
+  assert.equal(otherWeek.captures,0);
   const text = formatUsage(priced);
+  assert.match(text,/delegation turns in configured worker history/);
+  assert.match(text,/measured captures in this workspace/);
   assert.ok(text.includes('OpenCode reported cost subtotal (USD): 0 (1 of 2 OpenCode attempts reported cost, 4 worker attempts overall)'));
   assert.match(text, /Completed turns with an unsuccessful attempt in this period: 1 of 2/);
   assert.match(text, /unsuccessful attempts reported unknown input \/ unknown output/);
