@@ -312,6 +312,7 @@
     "bench/score-paws-second-review.mjs",
     "bench/receipts/usgs-claim-scope.json",
     "bench/receipts/country-code-import.json",
+    "bench/receipts/tzdata-alias-review.json",
     "bench/receipts/natural-earth-joins.json",
     "bench/receipts/source-wheel-dependencies.json",
     "bench/receipts/source-wheel-files.json",

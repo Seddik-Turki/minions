@@ -1,0 +1,44 @@
+{
+  "source": "tzdata 2025.2 wheel, verified by bench/survey-tzdata.py",
+  "input": [
+    "tzdata 2025.2 packaged tzdata.zi: L Europe/Kyiv Europe/Kiev (L TARGET ALIAS)",
+    "Europe/Kiev and Europe/Kyiv have identical compiled TZif bytes.",
+    "Europe/Helsinki has a different TZif SHA-256 from Europe/Kyiv.",
+    "Kyiv and Helsinki matched offsets at 24 noon UTC samples, the 15th of each month in 2025 and 2026."
+  ],
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "task": "Review two proposed replacements for stored Europe/Kiev: Europe/Kyiv and Europe/Helsinki. Which is the declared target in this release, and what does the offset comparison establish? Cite evidence lines.",
+  "turn": 1,
+  "verdict": "incorrect",
+  "answerExcerpt": "Two noon-UTC probes per month miss any transition that occurs at another hour",
+  "sourceLineNumbers": [
+    1,
+    2,
+    4,
+    3
+  ],
+  "usage": {
+    "requests": 2,
+    "inputTokens": 6989,
+    "outputTokens": 519,
+    "openCodeReportedCost": 0
+  },
+  "followUps": [
+    {
+      "turn": 2,
+      "task": "Check your previous explanation against the four supplied rows. State the declared replacement, the precise sampling cadence, and whether the evidence identifies a particular historical offset difference. Cite the rows. Keep it under 80 words.",
+      "answer": "Declared replacement: **Europe/Kyiv** — line 1's `L Europe/Kyiv Europe/Kiev` makes Kyiv the target, Kiev the alias (<terminal>:1), with identical TZif bytes (:2).\n\nCadence: 24 noon-UTC samples, **one per month** on the 15th, across 2025–2026 (:4) — my earlier \"two probes per month\" miscounted.\n\nNo: line 3's differing SHA-256 identifies no particular historical offset difference; claiming Helsinki alters pre-2025 rules was unsupported (:3).",
+      "verdict": "accepted",
+      "sourceLineNumbers": [
+        1,
+        3
+      ],
+      "usage": {
+        "requests": 2,
+        "inputTokens": 7729,
+        "outputTokens": 192,
+        "openCodeReportedCost": 0
+      }
+    }
+  ]
+}
