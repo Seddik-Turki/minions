@@ -1866,6 +1866,38 @@ test('numbered reads report the first omitted position and permit the next tool 
   assert.equal(tail.column,9898);
   assert.equal(tail.text,'remainder'+'!'.repeat(110));
 });
+test('long-line continuations keep surrogate pairs intact across both page sizes',async t=>{
+  const file='unicode-pages.txt';
+  const source='a'.repeat(9896)+'🔧'+'b'.repeat(1021)+'🌍end';
+  await writeFile(path.join(root,file),source);
+  const pages=[];
+  let column;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    if(last.role==='tool') {
+      if(column===undefined) {
+        const [,text,next]=last.content.match(/^1: (.*)\n\[Continue read_file at line 1, column (\d+)\]$/);
+        pages.push(text);
+        column=Number(next);
+      } else {
+        const page=JSON.parse(last.content);
+        assert.equal(page.column,column);
+        pages.push(page.text);
+        column=page.nextColumn;
+      }
+    }
+    const message=column===null ? {role:'assistant',content:'done'} :
+      {role:'assistant',tool_calls:[{id:'p'+pages.length,type:'function',function:{
+        name:'read_file',arguments:JSON.stringify({file,line:1,column})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Read all pages',files:[file],onlyRoute:'groq'});
+  assert.equal(result.answer,'done');
+  assert.equal(pages.join(''),source);
+  assert.deepEqual(pages,['a'.repeat(9896),'🔧'+'b'.repeat(1021),'🌍end']);
+});
+
 test('a search position leads to consecutive reads deep inside a long line',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'column-memory');
