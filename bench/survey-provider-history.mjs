@@ -41,6 +41,8 @@ result.repeatedSharedLimits=repeatedSharedLimits;
 const missingModels=new Map();
 const modelRemovals={count:0,listedElsewhereAtRemoval:0,returns:[]};
 result.modelRemovals=modelRemovals;
+const idsByDisplayName=new Map();
+const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
 let previousAddresses=new Map();
 let previous;
@@ -91,9 +93,17 @@ try {
     const models=new Map();
     const byId=new Map();
     for(const provider of sourceRows) {
+      const currentNames=new Map();
       const sharedLimits=new Map();
       for(const model of provider.models) {
         if(!model.id) continue;
+        if(typeof model.name==='string' && model.name.trim()) {
+          const nameKey=JSON.stringify([provider.name,model.name]);
+          if(!idsByDisplayName.has(nameKey)) idsByDisplayName.set(nameKey,new Set());
+          idsByDisplayName.get(nameKey).add(model.id);
+          if(currentNames.has(nameKey) && currentNames.get(nameKey)!==model.id) simultaneousDisplayNames.add(nameKey);
+          currentNames.set(nameKey,model.id);
+        }
         const limit=model.rateLimit?.trim();
         if(limit && /\bshared\b/i.test(limit)) {
           if(!sharedLimits.has(limit)) sharedLimits.set(limit,new Set());
@@ -207,6 +217,11 @@ try {
     }
     previous=full.rows;
   }
+  result.displayNames={providerNamePairs:idsByDisplayName.size,
+    multipleIds:[...idsByDisplayName].filter(([,ids])=>ids.size>1).map(([key,ids])=>{
+      const [provider,name]=JSON.parse(key);
+      return {provider,name,ids:[...ids],listedTogether:simultaneousDisplayNames.has(key)};
+    })};
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
