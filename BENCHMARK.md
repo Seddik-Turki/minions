@@ -2752,3 +2752,9 @@ A generated job report can contain two member names that decode to the same stri
 Given the raw seven lines, gemini/gemini-3.5-flash-lite used read_file and correctly located the conflicting values on lines 3 and 4 and the independent retry state on line 6. The receipt copied all three lines (640 input and 218 output tokens). This was a diagnostic accuracy check on a prompted duplicate, with no host-token comparison.
 
 The replay `python bench/survey-json-duplicate-keys.py JSONTestSuite.zip` (Python 3.11+) scans every must-accept y_ fixture in the pinned test_parsing directory using a per-object pairs hook. Across 95 inputs and 14 objects, two fixtures repeated the decoded key "a". These inputs test parser behavior and provide no estimate of production prevalence. [Pinned source archive](https://codeload.github.com/nst/JSONTestSuite/zip/1ef36fa01286573e846ac449e8683f8833c5b26a)
+
+#### Checking report bytes before reading JSON fields
+
+The same replay also checks all 318 test_parsing files for malformed UTF-8. Twenty-five contain invalid byte sequences. Ten of those became parseable JSON after a decoder replaced damaged bytes with U+FFFD. Python and Node independently identified the same ten filenames. These are conformance test inputs, so the counts describe the fixture collection.
+
+Minions now checks the original bytes of local JSON, JSONL, NDJSON and SARIF reports before delegation, and checks packaged JSON receipts before returning their contents or a projection. A regression test puts byte FF inside a quoted string and verifies rejection before any provider call. A receipt containing the correctly encoded replacement character remains readable. For evidence already supplied as decoded terminal text, this check requires going back to the original file.

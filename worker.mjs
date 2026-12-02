@@ -1,3 +1,4 @@
+import {isUtf8} from 'node:buffer';
 import {readableDocumentPath} from './public-docs.mjs';
 import {ambiguousJsonField,findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
@@ -586,7 +587,9 @@ async function snapshot(files,images) {
         pictures.push({type:'image_url',image_url:{url:'data:image/'+(png?'png':'jpeg')+';base64,'+bytes.toString('base64')}});
         continue;
       }
-      const data = await readFile(resolved,'utf8');
+      const bytes=await readFile(resolved);
+      if(isJsonFile(file) && !isUtf8(bytes)) throw Error('Invalid UTF-8 in supplied JSON file: '+JSON.stringify(file));
+      const data=bytes.toString('utf8');
       if (data.includes('\0')) throw Error('Expected a text file');
       items.set(file,isLog(file)?terminalRecords(data):data);
     } catch (error) {

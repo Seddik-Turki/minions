@@ -12,10 +12,26 @@ def survey(archive):
         if file_digest(stream, "sha256").hexdigest() != "5b205e1f9533123411e794f1f052cf50df8e723a855f629a07f777f472af53d8":
             raise ValueError("unexpected archive digest")
     result = {"files": 0, "objects": 0, "duplicates": []}
+    encoding = {"files": 0, "invalid_utf8": 0, "parsed_after_replacement": []}
+    result["encoding_survey"] = encoding
     with ZipFile(archive) as source:
         for entry in sorted(source.namelist()):
             name = Path(entry).name
-            if "/test_parsing/" not in entry or not name.startswith("y_") or not name.endswith(".json"):
+            if "/test_parsing/" not in entry or not name.endswith(".json"):
+                continue
+            raw = source.read(entry)
+            encoding["files"] += 1
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError:
+                encoding["invalid_utf8"] += 1
+                try:
+                    json.loads(raw.decode("utf-8", errors="replace"))
+                except json.JSONDecodeError:
+                    pass
+                else:
+                    encoding["parsed_after_replacement"].append(name)
+            if not name.startswith("y_"):
                 continue
             result["files"] += 1
 
@@ -26,7 +42,7 @@ def survey(archive):
                         result["duplicates"].append({"fixture": name, "key": key, "occurrences": count})
                 return pairs
 
-            json.loads(source.read(entry), object_pairs_hook=record_pairs)
+            json.loads(raw, object_pairs_hook=record_pairs)
     return result
 
 

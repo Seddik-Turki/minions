@@ -1,3 +1,4 @@
+import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
@@ -252,6 +253,7 @@ async function respond(msg){
           const file=receiptFiles.get(projection ? receiptPrefix+projection[1] : uri);
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
           const bytes=await readFile(new URL('./'+file,import.meta.url));
+          if(!isUtf8(bytes)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Benchmark receipt contains invalid UTF-8'}};
           if(projection) {
             const source=bytes.toString('utf8');
             let value;

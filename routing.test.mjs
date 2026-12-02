@@ -912,6 +912,16 @@ test('JSON record search pages exact typed IDs without rounding or coercion',asy
   assert.throws(()=>lookup('1',-1),/array start/);
 });
 
+test('malformed UTF-8 JSON inputs are rejected before a worker request',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected provider request');});
+  const damaged=Buffer.from([0x5b,0x22,0xff,0x22,0x5d]);
+  for(const file of ['broken.json','broken.jsonl','broken.ndjson','broken.sarif']) {
+    await writeFile(path.join(root,file),damaged);
+    await assert.rejects(delegate({task:'Read the value',files:[file],onlyRoute:'groq'}),/Invalid UTF-8 in supplied JSON file/);
+  }
+  assert.equal(fetch.mock.callCount(),0);
+});
+
 test('JSON worker lookup returns exact bounded evidence from a large supplied report',async t=>{
   const file='build-report.json';
   const companion='build-summary.json';
