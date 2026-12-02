@@ -1687,6 +1687,26 @@ test('recorded terminal answers resolve escaped source names and numbered ranges
   }
 });
 
+test('a collected follow-up quotes Unicode-escaped terminal citations in answer order',async t=>{
+  let answer = 'Read <terminal>:2';
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model} = JSON.parse(opts.body);
+    const message = messages.at(-1).role === 'tool' ? {role:'assistant',content:answer} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const rows = ['Static archive','116361 checked','515 pages','0 links to repeated targets','1 unmatched link'];
+  const jobs = createJobs(delegate);
+  const first = await jobs.delegate({task:'Triage the audit',terminalOutput:rows.join('\n'),onlyRoute:'groq'});
+  answer = String.raw`0 of 116361 checked, 1 unmatched【\u003cterminal\u003e:4】,【\u003cterminal\u003e:2】,【\u003cterminal\u003e:5】`;
+  const handle = jobs.follow_up({delegationId:first.delegationId,afterTurn:1,task:'Cite the three counts'});
+  for (const compact of [false,true]) {
+    const [result] = await jobs.wait_many({delegationIds:[handle.delegationId],compact});
+    assert.equal(result.turn,2);
+    assert.deepEqual(result.sourceLines,[4,2,5].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+  }
+});
+
 test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   let answer='Selected destination (terminal:3), other candidates (terminal:2). Outside (terminal:4).';
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
