@@ -1720,6 +1720,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
   answer='Boundary cited as terminal:2 and terminal:3. Ignore /tmp/terminal:1, terminal:1.5 and terminal:1-extra. Also ignore terminal:1,000 rows.';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
+  answer='(**Terminal:3**;terminal:2,terminal:1) and "terminal:2".';
+  assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[3,2,1]);
+  answer='"Terminal:2" then "terminal:1".';
+  assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[2,1]);
+  answer='Ignore /tmp/Terminal:1, **terminal:2-extra**, terminal:1,000 and **terminal:3**suffix.';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   for(const dash of ['-', '\u2010', '\u2011', '\u2013']) {
     for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`]) {
       answer=citation;

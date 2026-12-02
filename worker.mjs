@@ -805,8 +805,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0]==='<terminal>') {
-    for(const match of answer.matchAll(/(?:^|[\s(`\[])terminal:([1-9]\d*)(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/g)) {
-      addStart('<terminal>',Number(match[1]),undefined,match.index);
+    for(const match of answer.matchAll(/(?:^|[\s(;`,\[])(\*\*|["'])?terminal:([1-9]\d*)\1(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/gi)) {
+      addStart('<terminal>',Number(match[2]),undefined,match.index);
     }
     // Some answers name the sole source once, then abbreviate later citations to "(:N)".
     let namedCapture = false;
