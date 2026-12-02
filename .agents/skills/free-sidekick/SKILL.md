@@ -25,7 +25,7 @@ If a call returns `native_fallback`, `unavailable` or an error, continue the tas
 
 When the user names a model, provider or keyless route, set `onlyRoute` to that route ID from the model list, for example `oc-nemotron` for keyless OpenCode or `ollama` for local-only work. Use `onlyRoute: "local"` for any connected local runtime (`ollama`, `lmstudio`, `llamacpp`) when the work must not leave the machine. If that worker is unavailable, report it to the user rather than switching routes. Use `prefer` only when the user permits another provider to take over.
 
-For classification batches, ask for exact source IDs and use the bundled validate-batch.mjs checker described in REFERENCE.md.
+For classification batches, assign each input row a stable ID and ask for one ID and label per row. Check coverage with validate-batch.mjs as described in REFERENCE.md. Join validated IDs back to the input to recover exact identifiers, paths or commands.
 
 For retrospective classification, filter recorded labels locally when they answer the question. When only titles are available, compare a local rule against previously labeled examples before delegating.
 

@@ -284,7 +284,7 @@ If the repository returns 404 the reporter lacks access, which for an invited be
 
 ## Dependency license inventories
 
-For dependency license inventories, look up individual identifiers locally in the pinned license and exception catalogs. Preserve the field role and deprecation flag. Resolve custom references from the supplied inventory. A worker can explain ambiguous rows using those facts and the original declaration.
+For dependency license inventories, look up individual identifiers locally in the pinned license and exception catalogs. Preserve the field role and deprecation flag. Resolve custom references from the supplied inventory. A worker can explain ambiguous rows using those facts and the original declaration. For an upgrade, run the same expressions against both pinned validators and keep the unchanged failures as controls. In one Groq trial the first answer missed both persistent failures. A row-by-row follow-up classified all five expressions correctly but substituted nonbreaking hyphens in the identifiers. Copy exact expressions from the verified rows. [Validator upgrade trial](sidekick://benchmarks/topics/checking-whether-expression-validation-catches-deprecated-ids/diagnosing-a-validator-upgrade-from-a-catalog-diff)
 
 ## Release contributor counts
 
