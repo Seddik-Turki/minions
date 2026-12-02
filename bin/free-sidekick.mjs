@@ -821,6 +821,9 @@ Commands:
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
+  providers sources                            List public discovery sources and refresh commands
+  providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
+  providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
@@ -938,6 +941,18 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if(['sources','leads'].includes(options._[0])) {
+      const command=options._.join(' ');
+      if(!['sources','sources refresh','leads'].includes(command) || Object.keys(options).some(k=>!['_','source'].includes(k)) ||
+         (options.source!==undefined && (command==='sources' || typeof options.source!=='string'))) {
+        fail('Usage: free-sidekick providers sources [refresh --source ID] | providers leads [--source ID]');
+      }
+      const {providerSources,refreshProviderLeads,savedProviderLeads}=await import('../provider-sources.mjs');
+      if(command==='sources') { console.log(JSON.stringify(providerSources,null,2)); break; }
+      try { console.log(JSON.stringify(await (command==='leads'?savedProviderLeads(options.source):refreshProviderLeads(options.source)),null,2)); }
+      catch(error) { fail('providers '+command+': '+error.message); }
+      break;
+    }
     if(options._[0]==='coverage') {
       if(options._.length!==1 || options.workspace===true || Object.keys(options).some(k=>!['_','workspace'].includes(k)))
         fail('Usage: free-sidekick providers coverage [--workspace DIR]');

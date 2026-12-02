@@ -40,3 +40,7 @@ Offer feedback when Minions itself misbehaves (a wrong route, a failed install s
 ## Setup and provider updates
 
 For installation or additional routes, read **Connecting a provider** in the adjacent REFERENCE.md, or open `sidekick://reference/connecting-a-provider` if MCP is already connected. Follow the user's provider preference, guide private credential entry, and verify a synthetic tool call on the selected route. Obtain consent before switching providers. For discovering providers or adapting to changes, use **Provider research and integration** in the same reference.
+
+For new free providers or changed quotas, read `sidekick://providers/leads` or run `free-sidekick providers leads`. To research current listings, run `free-sidekick providers sources refresh`. Compare the community claim and its verification date with the curated terms, official pricing and local probe evidence. A removal means the entry disappeared from that list. Record confirmed findings with `providers note`. Obtain consent before creating accounts, entering keys, enabling routes or sharing project data.
+
+For per-model quota leads use `free-sidekick providers sources refresh --source mnfst`; for reported provider status and model counts use `--source open-free-llm-api`. Read each saved listing offline at `sidekick://providers/leads/mnfst` or `sidekick://providers/leads/open-free-llm-api`. If a refresh fails, check `lastFailure.observedAt` and the last successful `observedAt` before relying on its rows.

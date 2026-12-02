@@ -1,0 +1,161 @@
+import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+
+import {realDate,researchSource,validProviderId} from './discovery.mjs';
+
+const catalog=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+const defaultSource='free-llm-api-hub';
+export const communitySources=[
+  ['mnfst','mnfst/awesome-free-llm-apis','data.json'],
+  [defaultSource,'SidSharma010/free-llm-api-hub','providers.json'],
+  ['open-free-llm-api','open-free-llm-api/awesome-freellm-apis','status.json'],
+].map(([id,repo,file])=>({
+  id,trust:'community',command:'providers sources refresh --source '+id,
+  url:'https://raw.githubusercontent.com/'+repo+'/main/'+file,
+  repository:'https://github.com/'+repo,
+}));
+export const providerSources=[
+  ...communitySources,
+  {id:'models.dev',trust:'community-model-catalog',url:'https://models.dev/api.json',command:'providers refresh'},
+  {id:'openrouter',trust:'first-party-endpoint-list',url:'https://openrouter.ai/api/v1/models',command:'discover openrouter'},
+];
+const aliases=new Map([['google-ai-studio','gemini'],['nvidia-nim','nvidia'],['google-gemini','gemini'],['cohere','cohere-direct'],
+  ['z-ai-zhipu-ai','zai'],['ovhcloud-ai-endpoints','ovh'],['mistral-ai','mistral']]);
+function communitySource(id) {
+  const source=communitySources.find(entry=>entry.id===id);
+  if(!source) throw Error('Unknown community source: '+id);
+  return source;
+}
+const directory=id=>join(homedir(),'.free-sidekick','provider-sources',id);
+
+export function parseProviderLeads(document) {
+  if(document?.schema_version!==1 || !Array.isArray(document.providers) || !document.providers.length) {
+    throw Error('Unrecognized or empty community catalog');
+  }
+  const rows=new Map();
+  for(const row of document.providers) {
+    if(!validProviderId(row?.id) || rows.has(row.id) ||
+       !Array.isArray(row.models) || row.models.some(model=>typeof model?.id!=='string' || !model.id)) {
+      throw Error('Invalid or duplicate community provider row');
+    }
+    const known=catalog.find(p=>p.id===(aliases.get(row.id) ?? row.id) || p.catalogId===row.id);
+    rows.set(row.id,{
+      provider:row.id, catalogId:known?.id ?? null,
+      models:[...new Set(row.models.map(model=>model.id))].sort(),
+      modelLimits:[],
+      quota:typeof row.limits?.summary==='string' ? row.limits.summary : null,
+      reset:null, cardRequired:typeof row.card_required==='boolean' ? row.card_required : null,
+      trainsOnData:null, sourceCheckedAt:realDate(row.last_verified)?row.last_verified:null,
+      listedDocs:researchSource(row.docs_url),
+    });
+  }
+  return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
+}
+
+// Accept decoded source documents. Catalog-level dates describe the listing,
+// while sourceCheckedAt is reserved for a provider-specific verification date.
+export function parseProviderSource(sourceId, document) {
+  if(sourceId==='free-llm-api-hub') return parseProviderLeads(document);
+  if(!['mnfst','open-free-llm-api'].includes(sourceId)) throw Error('Unknown community source');
+  const inventory=sourceId==='mnfst';
+  const sourceUpdatedAt=inventory ? document?.lastUpdated : document?.catalog_updated_at;
+  if(!realDate(sourceUpdatedAt) || !Array.isArray(document.providers) || !document.providers.length) {
+    throw Error('Unrecognized or empty community catalog');
+  }
+  const rows=new Map();
+  for(const item of document.providers) {
+    const key=inventory ? item?.name : item?.slug;
+    const provider=typeof key==='string' ? key.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') : null;
+    if(!validProviderId(provider) || rows.has(provider)) throw Error('Invalid or duplicate community provider row');
+    const known=catalog.find(p=>p.id===(aliases.get(provider) ?? provider) || p.catalogId===provider);
+    const limits=new Map();
+    if(inventory) {
+      if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
+      for(const model of item.models) {
+        // A source may include a group description with no routable model ID.
+        if(model?.id===null || model?.id==='') continue;
+        if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
+        const rate=typeof model.rateLimit==='string' ? model.rateLimit.trim() : '';
+        limits.set(model.id,rate && !/^[-—–]+$/.test(rate) ? rate : null);
+      }
+    } else if(typeof item.status!=='string' || !Number.isSafeInteger(item.free_models_count) || item.free_models_count<0) {
+      throw Error('Invalid status inventory');
+    }
+    const models=[...limits.keys()].sort();
+    rows.set(provider,{
+      provider,catalogId:known?.id ?? null,models,
+      modelLimits:models.map(model=>({model,rateLimit:limits.get(model)})),
+      quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
+      listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
+      ...(inventory ? {} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
+    });
+  }
+  return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
+}
+
+export function diffProviderSources(previous,current) {
+  const before=new Map(previous.map(row=>[row.provider,row]));
+  const after=new Map(current.map(row=>[row.provider,row]));
+  const added=current.filter(row=>!before.has(row.provider)).map(row=>row.provider);
+  const removedFromSource=previous.filter(row=>!after.has(row.provider)).map(row=>row.provider);
+  const changed=[];
+  for(const row of current) {
+    const old=before.get(row.provider);
+    if(!old) continue;
+    const fields=Object.keys(row).filter(key=>JSON.stringify(old[key])!==JSON.stringify(row[key]));
+    if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
+      after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
+  }
+  return {added,removedFromSource,changed};
+}
+
+export async function savedProviderLeads(id=defaultSource) {
+  const source=communitySource(id), dir=directory(id);
+  let files;
+  try { files=(await readdir(dir)).filter(name=>/^\d{13}(?:\.\d{3})?-[a-f0-9-]+(?:\.failed)?\.json$/.test(name)).sort(); }
+  catch(error) { if(error.code!=='ENOENT') throw error; files=[]; }
+  const latest=files.at(-1);
+  const read=name=>readFile(join(dir,name),'utf8').then(JSON.parse);
+  const lastFailure=latest?.endsWith('.failed.json') ? await read(latest) : null;
+  const status={source,lastFailure,stale:lastFailure!==null};
+  const good=files.filter(name=>!name.endsWith('.failed.json')).slice(-2);
+  if(!good.length) return {...status,comparison:'no_snapshot',rows:[],changes:null};
+  const snapshots=await Promise.all(good.map(read));
+  const current=snapshots.at(-1);
+  return {...status,observedAt:current.observedAt,comparison:good.length===1?'baseline':'compared',
+    previousObservedAt:good.length===2?snapshots[0].observedAt:null,
+    changes:good.length===2?diffProviderSources(snapshots[0].rows,current.rows):null,
+    rows:current.rows.map(row=>{
+      const known=catalog.find(p=>p.id===row.catalogId);
+      return {...row,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
+    })};
+}
+
+async function recordObservation(id, fields, failed=false) {
+  const dir=directory(id);
+  await mkdir(dir,{recursive:true});
+  const time=performance.timeOrigin+performance.now();
+  const timestamp=new Date(time).toISOString();
+  const file=join(dir,time.toFixed(3)+'-'+randomUUID()+(failed?'.failed':'')+'.json');
+  const temp=file+'.tmp';
+  try { await writeFile(temp,JSON.stringify({observedAt:timestamp,...fields})); await rename(temp,file); }
+  finally { await rm(temp,{force:true}); }
+}
+
+export async function refreshProviderLeads(id=defaultSource) {
+  const source=communitySource(id);
+  let response,rows;
+  try {
+    response=await fetch(source.url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(!response.ok) throw Error('Community catalog HTTP '+response.status);
+    rows=parseProviderSource(id,await response.json());
+  } catch(error) {
+    const reason=!response?'fetch_failed':response.ok?'invalid_catalog':'http_error';
+    await recordObservation(id,{reason,httpStatus:response?.status ?? null},true);
+    throw error;
+  }
+  await recordObservation(id,{rows});
+  return savedProviderLeads(id);
+}

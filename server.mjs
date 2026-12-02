@@ -8,6 +8,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {communitySources,savedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -90,6 +91,8 @@ const resources=[
   {uri:benchmarkUri,name:'Index of packaged benchmark topics and evidence',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
+  ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id,name:'Saved community leads from '+id,mimeType:'application/json'})),
+  {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
@@ -420,6 +423,8 @@ async function respond(msg){
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
+        : resource.uri.startsWith('sidekick://providers/leads/') ? JSON.stringify(await savedProviderLeads(resource.uri.split('/').at(-1)))
+        : resource.uri==='sidekick://providers/leads' ? JSON.stringify(await savedProviderLeads())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
         : resource.uri==='skill://sidekick-usage/SKILL.md' ? await readFile(new URL('./codex/skills/sidekick-usage/SKILL.md',import.meta.url),'utf8')
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');

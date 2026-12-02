@@ -357,12 +357,12 @@ const researchRoot=()=>join(homedir(),'.free-sidekick','provider-research');
 const researchDir=id=>join(researchRoot(),createHash('sha256').update(id).digest('hex').slice(0,32));
 const RESEARCH_SHOWN=10;
 const findingFile=/^[0-9a-f]{64}\.json$/;
-function realDate(value) {
+export function realDate(value) {
   if(typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time=Date.parse(value+'T00:00:00Z');
   return Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===value;
 }
-function researchSource(value) {
+export function researchSource(value) {
   if(typeof value!=='string' || value.length>2000 || /[?#\s]/.test(value)) return null;
   let url;
   try { url=new URL(value); } catch { return null; }
