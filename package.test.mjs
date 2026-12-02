@@ -312,6 +312,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const related=query=>JSON.parse(readBenchmark('sidekick://benchmarks/related/'+encodeURIComponent(query)).result.contents[0].text);
     const benchmarkCli=(...args)=>execFileSync(process.execPath,[cli,'benchmarks',...args],{env:isolated,cwd:dir,encoding:'utf8'});
+    for (const phrase of ['bench/survey-pip-vendoring.py','--compare-launchers','--help']) {
+      const result=JSON.parse(benchmarkCli('find','--',phrase));
+      const expected=findTopics(phrase);
+      assert.deepEqual(result.items,expected.slice(0,10));
+      assert.equal(result.total,expected.length);
+      if (phrase!=='--help') assert.ok(result.total>0);
+    }
+    const literalPage=JSON.parse(benchmarkCli('find','--page','2','--','worker'));
+    assert.deepEqual(literalPage.items,findTopics('worker').slice(10,20));
+    assert.equal(literalPage.nextPage,3);
     const found=JSON.parse(benchmarkCli('search','format','checker','registry'));
     assert.deepEqual(found.items,related('format checker registry').items);
     assert.equal(found.nextPage,null);

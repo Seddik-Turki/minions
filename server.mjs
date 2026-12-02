@@ -1,4 +1,4 @@
-import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,matchingBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,matchingBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
@@ -307,12 +307,13 @@ async function respond(msg){
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a positive page number before the search phrase.'}};
             }
             const encoded=paged ? path.slice(slash+1) : path;
-            let literal='';
-            try {literal=decodeURIComponent(encoded).trim().toLowerCase();} catch {}
-            if(!literal || literal.length>512 || encoded.includes('/')) {
+            let matches;
+            try {
+              if(encoded.includes('/')) throw new Error('Unescaped slash');
+              matches=findBenchmarks(sections,decodeURIComponent(encoded));
+            } catch {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
             }
-            const matches=sections.filter(section=>section.lowerMarkdown.includes(literal) || section.text.toLowerCase().includes(literal));
             const start=paged ? (page-1)*10 : 0;
             const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
             text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);

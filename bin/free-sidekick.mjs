@@ -834,6 +834,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
+  benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period]  Full or selected-period JSON usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -862,8 +863,12 @@ Commands:
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
-const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isHelpFlag);
-const options = parseArgs(rest);
+// Literal benchmark searches can include flag names, including --help.
+const separator = command === 'benchmarks' && rest[0] === 'find' ? rest.indexOf('--') : -1;
+const optionArgs = separator < 0 ? rest : rest.slice(0, separator);
+const helpRequested = command === 'help' || isHelpFlag(command) || optionArgs.some(isHelpFlag);
+const options = parseArgs(optionArgs);
+if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'serve':
@@ -873,7 +878,7 @@ else switch (command) {
     break;
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, matchingBenchmarks} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, matchingBenchmarks, findBenchmarks} = await import('../benchmark-catalog.mjs');
     const sections = await benchmarkSections();
     if (action === 'read' && words.length === 1 && Object.keys(options).length === 1) {
       const topic = sections.find(section => section.uri === words[0]);
@@ -881,12 +886,13 @@ else switch (command) {
       console.log(topic.markdown);
       break;
     }
-    if (action !== 'search' || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
-      fail('Use benchmarks search <words> [--page N] or benchmarks read <topic-uri>');
+    if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
+      fail('Use benchmarks search <words>, benchmarks find <phrase>, or benchmarks read <topic-uri>');
     const page = Number(options.page ?? 1);
     if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
     try {
-      const matches = matchingBenchmarks(sections, words.join(' '), true);
+      const query = words.join(' ');
+      const matches = action === 'find' ? findBenchmarks(sections, query) : matchingBenchmarks(sections, query, true);
       const start = (page - 1) * 10;
       const items = matches.slice(start, start + 10).map(({title, uri}) => ({title, uri}));
       console.log(JSON.stringify({total: matches.length, items, nextPage: start + 10 < matches.length ? page + 1 : null}, null, 2));

@@ -71,6 +71,12 @@ async function benchmarkSections() {
   return sections;
 }
 
+export function findBenchmarks(sections, phrase) {
+  const literal = phrase.trim().toLowerCase();
+  if (!literal || literal.length > 512) throw new Error('Expected a search phrase of 1 to 512 characters');
+  return sections.filter(section => section.lowerMarkdown.includes(literal) || section.text.toLowerCase().includes(literal));
+}
+
 export function matchingBenchmarks(sections,query,related) {
   const terms=query.toLowerCase().normalize('NFC').match(benchmarkWords);
   if(!terms || query.length>512 || query.includes('/')) throw new Error('Expected search words in one URI segment.');
