@@ -64,6 +64,7 @@ export async function findModelLeads(model) {
       providerRateLimit:normalizedLimitText(row.quota),
       listedLimitsUrl:row.listedLimitsUrl ?? null,
       cardRequired:typeof row.cardRequired==='boolean' ? row.cardRequired : null,
+      displayName:claimFor(row.listedModelNames),
       context:claimFor(row.listedModelContexts),
       modality:claimFor(row.listedModelModalities),
       maxOutput:claimFor(row.listedModelOutputLimits),
@@ -144,7 +145,7 @@ export function parseProviderLeads(document) {
 // Accept decoded source documents. Catalog-level dates describe the listing,
 // while sourceCheckedAt is reserved for a provider-specific verification date.
 const modelClaimFields=new Map([
-  ['listedModelContexts','context'],['listedModelModalities','modality'],['listedModelOutputLimits','maxOutput'],
+  ['listedModelNames','name'],['listedModelContexts','context'],['listedModelModalities','modality'],['listedModelOutputLimits','maxOutput'],
 ]);
 
 class ModelIdError extends Error {

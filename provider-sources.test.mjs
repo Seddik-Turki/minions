@@ -153,6 +153,13 @@ test('context claims retain tier qualifiers and ignore inventory groups without 
   const legacy={...old};
   delete legacy.listedModelContexts;
   assert.deepEqual(diffProviderSources([legacy],[old]).changed,[]);
+  item.models[0].name='Example display name';
+  const renamed=parse();
+  assert.deepEqual(renamed.listedModelNames,{example:'Example display name'});
+  assert.deepEqual(diffProviderSources([old],[renamed]).changed[0].fields,['listedModelNames']);
+  const {listedModelNames,...beforeNameTracking}=old;
+  assert.deepEqual(diffProviderSources([beforeNameTracking],[renamed]).changed,[]);
+  delete item.models[0].name;
   item.models[0].context='131K (65K on free)';
   const [change]=diffProviderSources([old],[parse()]).changed;
   assert.deepEqual(change.fields,['listedModelContexts']);

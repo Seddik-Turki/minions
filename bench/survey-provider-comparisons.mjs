@@ -27,7 +27,7 @@ try {
         if(!entry.id) continue;
         if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
         modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:provider.limits?.summary ?? null,
-          listedLimitsUrl:provider.limits?.detail_url ?? null,
+          listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:entry.name ?? null,
           cardRequired:typeof provider.card_required==='boolean' ? provider.card_required : null});
       }
     }
@@ -67,7 +67,7 @@ try {
   for(const [model,listings] of modelListings) {
     const report=await findModelLeads(model);
     const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider,providerRateLimit:c.providerRateLimit,
-      listedLimitsUrl:c.listedLimitsUrl,cardRequired:c.cardRequired})));
+      listedLimitsUrl:c.listedLimitsUrl,displayName:c.displayName,cardRequired:c.cardRequired})));
     const byListing=(a,b)=>a.source.localeCompare(b.source) || a.provider.localeCompare(b.provider);
     assert.deepEqual(matches.sort(byListing),listings.sort(byListing),model);
     for(const claim of matches) {
