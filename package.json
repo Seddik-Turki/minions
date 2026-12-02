@@ -220,6 +220,7 @@
     "bench/receipts/changelog-boundaries.json",
     "bench/receipts/release-audit-claims.json",
     "bench/score-release-audit.mjs",
+    "bench/score-migration-evidence.py",
     "bench/survey-week-sql.sql",
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
