@@ -28,6 +28,9 @@ def compare_aliases(path, files, zones, instants):
     links = {alias: target for row in rows if row.startswith("L ")
              for _, target, alias in [row.split()]}
     for alias, target in links.items():
+        for role, name in (("alias", alias), ("target", target)):
+            if name not in files:
+                raise ValueError(f"Missing {role} {name} in tzdata/zones for link {alias} -> {target}")
         if files[alias] != files[target]:
             raise ValueError(f"Packaged alias differs from its target: {alias} -> {target}")
     def offsets(zone, grid):
