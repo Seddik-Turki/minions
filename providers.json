@@ -5,7 +5,9 @@
     "url": "https://integrate.api.nvidia.com/v1/chat/completions",
     "keyEnv": "SIDEKICK_NVIDIA_FREE_KEY",
     "signup": "https://build.nvidia.com/settings/api-keys",
-    "freeTier": "Free development endpoint for NVIDIA Build accounts.",
+    "freeTier": "Developer Program members can prototype on free NVIDIA-hosted NIM endpoints. Request limits vary by model and can change with concurrent demand. Check the signed-in Build account for a model's limit.",
+    "termsSource": "https://forums.developer.nvidia.com/t/nvidia-nim-faq/300317",
+    "termsCheckedAt": "2026-12-02",
     "trainsOnData": null,
     "aliasEnv": [
       "NVIDIA_API_KEY"
