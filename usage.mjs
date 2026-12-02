@@ -13,12 +13,19 @@ function tokenTotals() {
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
   const unsuccessfulTurns = new Set();
+  const reviews = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, failed:0, cancelled:0, unknownOutcome:0,
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(),
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
   for (const e of events) {
+    if (e.kind === 'answer_review' && e.delegationId && Number.isSafeInteger(e.turn) && e.turn > 0 &&
+        ['accepted','incorrect'].includes(e.verdict)) {
+      if (!reviews.has(e.delegationId)) reviews.set(e.delegationId,new Map());
+      reviews.get(e.delegationId).set(e.turn,e.verdict);
+      continue;
+    }
     if (!e.delegationId || (e.kind && !['route_cancelled','route_start','turn_failed'].includes(e.kind))) continue;
     const key = JSON.stringify([e.delegationId,e.turn ?? 1]);
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
@@ -68,6 +75,15 @@ function summarize(events, captures, price) {
       else measured.openCodeAttemptsWithoutCost++;
     }
   }
+  const pairs = {acceptedAfterIncorrect:0,incorrectAfterIncorrect:0};
+  for (const verdicts of reviews.values()) {
+    for (const [turn,verdict] of verdicts) {
+      if (verdicts.get(turn - 1) !== 'incorrect') continue;
+      if (verdict === 'accepted') pairs.acceptedAfterIncorrect++;
+      else pairs.incorrectAfterIncorrect++;
+    }
+  }
+  measured.reviewedFollowUps = pairs;
   measured.delegations = turns.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
@@ -106,7 +122,9 @@ export function formatUsage(report) {
   const period = report.periods[report.defaultPeriod];
   if (!period) return 'Minions usage · session attribution unavailable';
   const {measured:m,estimated:e} = period;
-  if (!m.delegations && !m.captures) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
+  const pairs = m.reviewedFollowUps;
+  const pairCount = pairs ? pairs.acceptedAfterIncorrect + pairs.incorrectAfterIncorrect : 0;
+  if (!m.delegations && !m.captures && !pairCount) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
   const input = row => row.attempts && row.attemptsWithInputTokens === 0 ? 'unknown' : row.workerInputTokens;
   const output = row => row.attempts && row.attemptsWithOutputTokens === 0 ? 'unknown' : row.workerOutputTokens;
   const unsuccessful = m.unsuccessfulAttempts;
@@ -117,6 +135,7 @@ export function formatUsage(report) {
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),

@@ -491,7 +491,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
-      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'unsuccessfulAttempts', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -535,6 +535,23 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.match(text, /Estimated parent input equivalent/);
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
+});
+
+test('usage pairs only consecutive reviewed turns from one delegation in the selected period', async t => {
+  const {usageSummary,formatUsage} = await import('./usage.mjs');
+  const workspace = await tempDir(t,'minions-reviewed-follow-ups-');
+  const memory = path.join(workspace,'history.ndjson');
+  const now = Date.now(), today = new Date(now).toISOString(), older = new Date(now-9*86400000).toISOString();
+  const review = (delegationId,turn,verdict,time=today) => ({kind:'answer_review',delegationId,turn,verdict,time});
+  const events = [review('a',1,'incorrect'),review('a',2,'incorrect'),review('a',2,'accepted'),
+    review('b',1,'incorrect'),review('b',2,'incorrect'),review('b',4,'accepted'),
+    review('c',1,'incorrect',older),review('c',2,'accepted'),review('d',2,'accepted')];
+  await writeFile(memory,events.map(e=>JSON.stringify(e)).join('\n'));
+  const report = await usageSummary({workspace,memory,now});
+  assert.deepEqual(report.periods['7d'].measured.reviewedFollowUps,{acceptedAfterIncorrect:1,incorrectAfterIncorrect:1});
+  assert.deepEqual(report.periods.all.measured.reviewedFollowUps,{acceptedAfterIncorrect:2,incorrectAfterIncorrect:1});
+  assert.equal(report.periods.all.measured.attempts,0);
+  assert.match(formatUsage(report),/after an incorrect answer: 1 accepted, 1 incorrect/);
 });
 
 test('usage shows unsuccessful route tokens within a completed turn', async t => {
