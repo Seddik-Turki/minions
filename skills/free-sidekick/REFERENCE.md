@@ -202,6 +202,8 @@ When the user asks to discover a provider or adapt to a change, lead the investi
 
 ## Provider research and integration
 
+When a route hits a quota, check whether the proposed replacement shares that allowance. Exact-model lookup preserves the source's per-model wording in `rateLimit` and provider-level wording in `providerRateLimit`. A shared daily allowance can appear on several model rows. Count it once when the source identifies the pool. If membership is unclear, leave remaining capacity unknown and check the account's quota page or observed reset before promising a handoff.
+
 When reviewing a worker shortlist, check the evidence behind each claim. A catalog row can justify investigating a model. For account cost, check the applicable tier and overage settings. For tool support, inspect a successful tool call from the exact route and model. Keep either result unknown when its evidence is missing, even if the worker labels it confirmed.
 
 1. Start from the user's constraint, such as zero spend, no API key, vision, or a specific data policy. For screenshot tasks, read `sidekick://providers/free/vision` for exact model IDs with advertised image input. Read `sidekick://providers/free` for general catalog leads, or read `sidekick://providers/changes` for the last saved comparison. Use the changed fields and their previous and current values to focus your research. The CLI equivalent is `free-sidekick providers changes`. Use `providers refresh` when current catalog data is needed. From a checkout, use `node bin/free-sidekick.mjs` for the CLI.

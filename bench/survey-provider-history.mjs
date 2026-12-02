@@ -35,6 +35,9 @@ const sharedModels=new Set();
 const crossProvider={modelRevisionGroups:0,distinctModels:0,
   differingPublishedText:Object.fromEntries(crossProviderFields.map(field=>[field,0]))};
 result.crossProvider=crossProvider;
+const repeatedSharedLimits={providerRevisionGroups:0,modelListings:0,maxModelsPerGroup:0,providers:[]};
+const sharedLimitProviders=new Set();
+result.repeatedSharedLimits=repeatedSharedLimits;
 let previousModels=new Map();
 let previousAddresses=new Map();
 let previous;
@@ -84,8 +87,14 @@ try {
     const models=new Map();
     const byId=new Map();
     for(const provider of sourceRows) {
+      const sharedLimits=new Map();
       for(const model of provider.models) {
         if(!model.id) continue;
+        const limit=model.rateLimit?.trim();
+        if(limit && /\bshared\b/i.test(limit)) {
+          if(!sharedLimits.has(limit)) sharedLimits.set(limit,new Set());
+          sharedLimits.get(limit).add(model.id);
+        }
         const key=JSON.stringify([provider.name,model.id]);
         models.set(key,model);
         if(!byId.has(model.id)) byId.set(model.id,[]);
@@ -101,6 +110,13 @@ try {
           changedPairs.get(name).add(key);
           if([before,after].some(value=>typeof value==='string' && /\bfree\b/i.test(value))) counts.freeTierQualified++;
         }
+      }
+      for(const ids of sharedLimits.values()) {
+        if(ids.size<2) continue;
+        sharedLimitProviders.add(provider.name);
+        repeatedSharedLimits.providerRevisionGroups++;
+        repeatedSharedLimits.modelListings+=ids.size;
+        repeatedSharedLimits.maxModelsPerGroup=Math.max(repeatedSharedLimits.maxModelsPerGroup,ids.size);
       }
     }
     for(const [id,listings] of byId) {
@@ -172,6 +188,7 @@ try {
     }
     previous=full.rows;
   }
+  repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
   console.log(JSON.stringify(result,null,2));
