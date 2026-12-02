@@ -766,6 +766,7 @@ async function doctor(options) {
       line(true, `${what}: launcher found`);
       if (status.differentInstall) {
         line(null, `Registered launcher uses a different Minions installation: ${status.script}`);
+        console.log('     The host loads tools and receipt parsing from that launcher. Reopen the host session after changing its registration.');
         console.log('     Its default .env comes from that installation. Check provider availability using the registered launcher and the host environment.');
       }
     }
