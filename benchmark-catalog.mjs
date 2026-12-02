@@ -2,14 +2,15 @@ import {readFile} from 'node:fs/promises';
 const {files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const benchmarkUri='sidekick://benchmarks';
 const receiptPrefix=benchmarkUri+'/receipts/';
-const receiptFiles=new Map(packageFiles.filter(file=>/^bench\/receipts\/[\w.-]+\.json$/.test(file))
+const pilotReceipts=new Set(['pilot.json','build-log-pilot.json','codex-retry-edit-pilot.json','retry-delay-pilot.json','retry-edit-pilot.json']);
+const receiptFiles=new Map(packageFiles.filter(file=>pilotReceipts.has(file) || /^bench\/receipts\/[\w.-]+\.json$/.test(file))
   .map(file=>[receiptPrefix+file.split('/').pop(),file]));
 const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt)$/.test(file) ||
-  file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
+  /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 function markdownSections(document,maxDepth=3) {
   const headings=[];
@@ -54,7 +55,7 @@ async function benchmarkSections() {
   const sections=topics.map(({title,markdown,uri})=>{
     let text=markdown
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
-      .replace(/\]\(((?:bench|scripts)\/[\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
+      .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
     const artifactLinks=new Set();
     for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
       const file=match[1], artifact=artifactUris.get(file);

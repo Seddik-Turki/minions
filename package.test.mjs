@@ -277,6 +277,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(readBenchmark(topic.uri).result.contents[0].text.includes(']('+receipt+')'),title);
       assert.equal(readBenchmark(receipt).result.contents[0].text,await readFile(path.join(installed,'bench','receipts',name),'utf8'));
     }
+    for (const file of ['pilot.json','build-log-pilot.json','codex-retry-edit-pilot.json','retry-delay-pilot.json','retry-edit-pilot.json',
+      'demo/asset-build.log','demo/retry.cjs','demo/units.cjs']) {
+      const demo=file.startsWith('demo/');
+      const uri='sidekick://benchmarks/'+(demo ? 'sources/' : 'receipts/')+encodeURIComponent(file);
+      const topics=findTopics(file);
+      assert.ok(topics.some(topic=>readBenchmark(topic.uri).result.contents[0].text.includes(']('+uri+')')),file);
+      assert.deepEqual(readBenchmark(uri).result.contents,[{uri,mimeType:demo ? 'text/plain' : 'application/json',
+        text:await readFile(path.join(installed,file),'utf8')}]);
+    }
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);
