@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-def failure_rows(root, include_retries=False):
+def failure_rows(root, include_retries=False, *, warn_unvisited=False):
     namespace, _, local_name = root.tag.rpartition("}")
     if local_name not in {"testsuite", "testsuites"}:
         raise ValueError("expected a JUnit testsuite or testsuites root")
@@ -21,12 +21,14 @@ def failure_rows(root, include_retries=False):
         kinds.update({"flakyFailure", "flakyError", "rerunFailure", "rerunError"})
     tags = {prefix + kind for kind in kinds}
     suites = [root] if local_name == "testsuite" else list(reversed(root.findall(prefix + "testsuite")))
+    visited_cases = 0
     suite_index = 0
     while suites:
         suite = suites.pop()
         suite_index += 1
         suites.extend(reversed(suite.findall(prefix + "testsuite")))
         for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
+            visited_cases += 1
             for child in case:
                 if child.tag in tags:
                     row = {"suiteIndex": suite_index, "caseIndex": case_index,
@@ -43,6 +45,20 @@ def failure_rows(root, include_retries=False):
                                 entry["tail"] = part.tail
                             row["parts"].append(entry)
                     yield row
+
+    if warn_unvisited:
+        # A testcase's diagnostic payload can itself contain XML. Count only outer testcase elements.
+        total = 0
+        pending = [root]
+        while pending:
+            element = pending.pop()
+            if element.tag.rpartition("}")[2] == "testcase":
+                total += 1
+            else:
+                pending.extend(element)
+        if visited_cases < total:
+            print(f"Partial projection: visited {visited_cases} of {total} testcase elements. "
+                  "Check suite nesting and XML namespaces before interpreting the result.", file=sys.stderr)
 
 
 def case_index(rows):
@@ -104,7 +120,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                     suite_counters[difference["field"]] += 1
                     suite_counters["matchesDiagnosticCount"] += difference["declared"] == difference["diagnostics"]
             states = defaultdict(list)
-            failures = list(failure_rows(root, include_retries))
+            failures = list(failure_rows(root, include_retries, warn_unvisited=selected is not None))
             for suite in root.iter("testsuite"):
                 for case in suite.findall("testcase"):
                     if not case.get("name"):
@@ -169,7 +185,7 @@ if __name__ == "__main__":
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries), args.index, args.case)
+            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries, warn_unvisited=True), args.index, args.case)
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)

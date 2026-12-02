@@ -59,6 +59,26 @@ class FailureRowsTest(unittest.TestCase):
         flaky = next(failure_rows(ElementTree.fromstring(xml), include_retries=True))
         self.assertEqual([part["kind"] for part in flaky["parts"]], ["stackTrace", "system-out", "system-err"])
 
+    def test_partial_coverage_is_visible_without_changing_json_lines(self):
+        body = '<testcase><error>hidden</error></testcase>'
+        for hidden in [f'<wrapper><testsuite>{body}</testsuite></wrapper>',
+                       f'<testsuite xmlns="urn:other">{body}</testsuite>']:
+            for visible in ['', '<testsuite><testcase><failure>visible</failure></testcase></testsuite>']:
+                self.report.write_text(f'<testsuites>{visible}{hidden}</testsuites>', encoding="utf8")
+                result = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report)],
+                                        capture_output=True, text=True, check=True)
+                rows = [json.loads(line) for line in result.stdout.splitlines()]
+                self.assertEqual([row["text"] for row in rows], ["visible"] if visible else [])
+                self.assertIn("visited 1 of 2" if visible else "visited 0 of 1", result.stderr)
+
+    def test_case_markup_in_diagnostic_text_is_not_an_extra_case(self):
+        self.report.write_text("<testsuite><testcase><error><testcase>sample</testcase></error>"
+                               "</testcase></testsuite>", encoding="utf8")
+        result = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report)],
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(json.loads(result.stdout)["parts"][0]["text"], "sample")
+
     def test_plain_failure_text_is_unchanged(self):
         rows = list(failure_rows(ElementTree.fromstring(REPORT)))
         self.assertEqual([row["kind"] for row in rows], ["failure", "error"])
