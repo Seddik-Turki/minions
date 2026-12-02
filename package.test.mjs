@@ -224,6 +224,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const scripts=['mime-attachment-triage.py','survey-cpython-email.py'];
     assert.deepEqual(emailStudy.trimEnd().split('\n').slice(-2),
       scripts.map(name=>'- ['+name+'](sidekick://benchmarks/replays/'+name+')'));
+    for(const [title,name] of [
+      ['Equal-quality comparisons by repeat','matched-direct-vs-minions-2026-11-29.json'],
+      ['Five matched Claude Code pairs on migration claims','browser-migration-claims.json']
+    ]) {
+      const topic=benchmarkIndex.find(item=>item.title===title);
+      const receipt='sidekick://benchmarks/receipts/'+name;
+      assert.ok(readBenchmark(topic.uri).result.contents[0].text.includes(']('+receipt+')'),title);
+      assert.equal(readBenchmark(receipt).result.contents[0].text,await readFile(path.join(installed,'bench','receipts',name),'utf8'));
+    }
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);
