@@ -5,6 +5,7 @@ import base64
 import csv
 from collections import Counter
 from configparser import ConfigParser
+from importlib.machinery import PathFinder
 from io import TextIOWrapper
 from email.parser import BytesParser
 import hashlib
@@ -304,10 +305,20 @@ def compare_import_paths(wheels):
             collisions = []
             for init in sorted(name for name in names if name.endswith("/__init__.py")):
                 module = init.removesuffix("/__init__.py") + ".py"
-                if module in names:
-                    collisions.append({"module": module, "package": init,
-                                       "moduleBytes": archive.getinfo(module).file_size,
-                                       "initBytes": archive.getinfo(init).file_size})
+                if module not in names:
+                    continue
+                with TemporaryDirectory() as scratch:
+                    module_path = Path(archive.extract(module, scratch))
+                    archive.extract(init, scratch)
+                    spec = PathFinder.find_spec(module_path.stem, [str(module_path.parent)])
+                    if spec is None or spec.origin is None:
+                        raise ValueError(f"No import origin for {module} in {wheel.name}")
+                    selected = Path(spec.origin).relative_to(scratch).as_posix()
+                classes = {member: [node.name for node in ast.parse(archive.read(member)).body
+                                    if isinstance(node, ast.ClassDef)] for member in (module, init)}
+                collisions.append({"module": module, "package": init, "selected": selected,
+                                   "moduleBytes": archive.getinfo(module).file_size,
+                                   "initBytes": archive.getinfo(init).file_size, "topLevelClasses": classes})
         rows.append({"release": wheel.name.split("-")[1], "collisions": collisions})
     return rows
 
