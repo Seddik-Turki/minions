@@ -88,6 +88,8 @@ Run `node bin/free-sidekick.mjs providers refresh` for a model-level comparison.
 
 Settings supplied by the launching process take precedence over the checkout configuration file (or `SIDEKICK_ENV_FILE`), followed by saved user settings. The Antigravity workspace enable/disable choice takes precedence for that workspace.
 
+For example, run `free-sidekick providers leads --provider gemini` to compare Google's listings. In the pinned source fixtures, mnfst and open-free-llm-api call this provider `google-gemini`, while free-llm-api-hub calls it `google-ai-studio`. Either spelling returns the same three source claims as `gemini`. The comparison keeps each source's original provider ID, observation date and quota wording. Count these as three listings for one provider when planning account setup.
+
 ## Local workers: Ollama, LM Studio and llama.cpp
 
 Three named local routes share one harness: `ollama`, `lmstudio` and `llamacpp`. Each serves one selected model, sends no credential and talks only to a loopback origin. The default origins are `http://127.0.0.1:11434` (Ollama), `http://127.0.0.1:1234` (LM Studio local server) and `http://127.0.0.1:8080` (`llama-server`). For LM Studio and llama.cpp, set `SIDEKICK_LMSTUDIO_URL` or `SIDEKICK_LLAMACPP_URL` to another `http://127.0.0.1:PORT` (or `localhost`, `[::1]`) origin. Any other host, scheme, path or credential is refused and nothing is requested.
