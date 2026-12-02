@@ -1,0 +1,36 @@
+{
+  "source": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=7&eventtype=earthquake&orderby=time-asc",
+  "checkedAt": "2026-12-02",
+  "csv": "time,latitude,longitude,depth,mag,magType,nst,gap,dmin,rms,net,id,updated,place,type,horizontalError,depthError,magError,magNst,status,locationSource,magSource\n2024-01-01T07:10:09.476Z,37.4874,137.271,10,7.5,mww,282,36,0.957,0.55,us,us6000m0xl,2026-11-17T17:16:05.547Z,\"2024 Noto Peninsula, Japan Earthquake\",earthquake,4.03,1.807,0.034,82,reviewed,us,us\n2024-01-22T18:09:04.340Z,41.2555,78.6538,13,7,mww,121,29,0.428,0.64,us,us7000lsze,2026-10-18T05:35:44.712Z,\"128 km WNW of Aykol, China\",earthquake,4.68,1.811,0.054,33,reviewed,us,us\n2024-04-02T23:58:12.173Z,23.8356,121.5976,40,7.4,mww,322,17,0.337,0.93,us,us7000m9g4,2026-09-27T23:41:04.477Z,\"15 km S of Hualien City, Taiwan\",earthquake,4.73,1.877,0.027,133,reviewed,us,us\n2024-06-28T05:36:36.902Z,-15.8277,-74.454,24,7.2,mww,105,46,4.675,0.93,us,us6000n8tq,2025-02-09T14:16:45.954Z,\"10 km WSW of Atiquipa, Peru\",earthquake,8.89,1.881,0.041,56,reviewed,us,us\n2024-07-11T02:13:18.585Z,6.0838,123.1503,639.503,7.1,mww,401,17,2.604,0.84,us,us7000myfa,2024-10-08T21:28:11.485Z,\"106 km WSW of Sangay, Philippines\",earthquake,8.06,4.43,0.055,32,reviewed,us,us\n2024-07-19T01:50:48.571Z,-23.0791,-67.8404,127.291,7.4,mww,119,19,0.336,1.06,us,us7000n05d,2025-09-25T18:56:47.009Z,\"41 km ESE of San Pedro de Atacama, Chile\",earthquake,7.08,3.027,0.026,144,reviewed,us,us\n2024-08-08T07:42:55.206Z,31.7599,131.5021,24,7.1,mww,252,34,5.748,0.74,us,us6000nith,2025-09-08T03:47:56.356Z,\"2024 Hyuganada Sea, Japan Earthquake\",earthquake,6.71,1.855,0.031,99,reviewed,us,us\n2024-08-17T19:10:26.820Z,52.9308,160.1331,29,7,mww,146,63,0.902,0.99,us,us7000n7n8,2025-09-18T19:56:54.995Z,\"102 km E of Petropavlovsk-Kamchatsky, Russia\",earthquake,6.98,1.868,0.03,105,reviewed,us,us\n2024-12-05T18:44:21.110Z,40.374,-125.02166666667,10,7,mw,172,229,0.5261,0.23,nc,nc75095651,2026-11-21T00:43:33.426Z,\"2024 Offshore Cape Mendocino, California Earthquake\",earthquake,0.63,31.61,0.018,303,reviewed,nc,nc\n2024-12-17T01:47:25.741Z,-17.6914,168.0842,54.372,7.3,mww,246,18,2.386,0.64,us,us7000nzf3,2026-07-17T17:21:07.060Z,\"24 km WNW of Port-Vila, Vanuatu\",earthquake,6.75,4.068,0.036,73,reviewed,us,us",
+  "task": "In this entire USGS CSV snapshot, report number of events, the maximum magnitude and every event ID attaining it, and the maximum depth (km) and every ID attaining it. Cite terminal line numbers for the extrema. Distinguish depth from magnitude.",
+  "answer": "**Summary of the USGS CSV snapshot**\n\n| Item | Result | Event ID(s) | Source line(s) |\n|------|--------|-------------|----------------|\n| Number of events | **10** (lines 2 through 11) | – | 2‑11 |\n| Maximum magnitude | **7.5** | **us6000m0xl** | line 2 |\n| Maximum depth (km) | **639.503 km** | **us7000myfa** | line 6 |\n\n**Explanation**\n\n* The file header is on line 1; the following 10 data rows (lines 2‑11) each represent a separate earthquake event, giving a total of **10 events**.  \n* The highest magnitude value appears in the *mag* column on line 2 (`7.5`), with the corresponding event ID `us6000m0xl`. No other row matches this magnitude.  \n* The deepest hypocenter is recorded in the *depth* column on line 6 (`639.503 km`), with the event ID `us7000myfa`. No other row reaches this depth.  ",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "2024-01-01T07:10:09.476Z,37.4874,137.271,10,7.5,mww,282,36,0.957,0.55,us,us6000m0xl,2026-11-17T17:16:05.547Z,\"2024 Noto Peninsula, Japan Earthquake\",earthquake,4.03,1.807,0.034,82,reviewed,us,us"
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": "2024-07-11T02:13:18.585Z,6.0838,123.1503,639.503,7.1,mww,401,17,2.604,0.84,us,us7000myfa,2024-10-08T21:28:11.485Z,\"106 km WSW of Sangay, Philippines\",earthquake,8.06,4.43,0.055,32,reviewed,us,us"
+    },
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "time,latitude,longitude,depth,mag,magType,nst,gap,dmin,rms,net,id,updated,place,type,horizontalError,depthError,magError,magNst,status,locationSource,magSource"
+    }
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "requests": 2,
+    "inputTokens": 1903,
+    "outputTokens": 613,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
