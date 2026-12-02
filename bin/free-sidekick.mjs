@@ -769,7 +769,7 @@ async function doctor(options) {
       return {state: 'unknown', note: 'uses a launcher Minions did not write; not checked'};
     for (const launcher of pinnedNode ? [entry.command, script] : [script]) {
       try { if (statSync(launcher).isFile()) continue; } catch {}
-      return {state:'stale',script:launcher};
+      return {state:'stale',script:launcher,component:launcher===script?'Minions launcher':'Node executable'};
     }
     try {
       const differentInstall = path.relative(realpathSync.native(binPath), realpathSync.native(script)) !== '';
@@ -783,18 +783,21 @@ async function doctor(options) {
       line(true, `${what}: launcher found`);
       if (status.differentInstall) {
         line(null, `Registered launcher uses a different Minions installation: ${status.script}`);
-        console.log('     The host loads tools and receipt parsing from that launcher. Reopen the host session after changing its registration.');
-        console.log('     Its default .env comes from that installation. Check provider availability using the registered launcher and the host environment.');
+        console.log('     When this registration is active, its launcher supplies the tools and receipt parsing. SIDEKICK_ENV_FILE can override its installation .env.');
+        console.log(`     To use this checkout for this scope, run: ${reinstall}`);
+        console.log('     Reopen the host session after updating the registration.');
       }
     }
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
-      line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
+      line(false, `${what} points to a ${status.component} that is missing or not a file: ${status.script}`);
       console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
-  const projectArg = ' --workspace <project>   (project: ' + workspace + ')';
+  // Quote the path for PowerShell on Windows and a POSIX shell elsewhere.
+  const escapedWorkspace = workspace.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''");
+  const projectArg = " --workspace '" + escapedWorkspace + "'";
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
   else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
@@ -804,6 +807,8 @@ async function doctor(options) {
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
   showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
   showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
+  if (['verified','stale'].includes(codexProject.state) && codexUser.state !== 'absent')
+    console.log('     In a trusted Codex project, its project registration takes precedence over the user registration.');
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');

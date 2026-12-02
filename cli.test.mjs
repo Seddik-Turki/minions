@@ -1969,9 +1969,9 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(staleLine(claude, gone)), out);
-  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexProject, gone)));
-  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host codex --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host codex --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexUser, gone)));
   assert.ok(out.includes('run: node bin/free-sidekick.mjs install --scope user --host codex'));
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
@@ -1984,7 +1984,17 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   await writeFile(alternate, "throw Error('doctor must never execute this file');");
   out = await doctor({[projectToml]: tomlEntry(alternate)});
   assert.ok(out.includes('Registered launcher uses a different Minions installation: ' + alternate), out);
-  assert.ok(out.includes('Its default .env comes from that installation.'), out);
+  assert.match(out,/SIDEKICK_ENV_FILE can override/);
+  assert.ok(out.includes(`To use this checkout for this scope, run: node bin/free-sidekick.mjs install --host codex --workspace '${project}'`));
+  for (const projectLauncher of [bin,gone]) {
+    out = await doctor({[projectToml]:tomlEntry(projectLauncher),[userToml]:tomlEntry(alternate)});
+    assert.match(out,/trusted Codex project.*project registration takes precedence/);
+    assert.match(out,/To use this checkout for this scope, run: node bin\/free-sidekick\.mjs install --scope user --host codex/);
+    assert.doesNotMatch(out,/The host loads tools/);
+  }
+  const missingNode=path.join(dir,'missing','node.exe');
+  out=await doctor({[claudeFile]:claudeEntry(missingNode,[bin,'serve'])});
+  assert.ok(out.includes('Node executable that is missing or not a file: '+missingNode));
   // The reverse, and a directory in place of the launcher.
   out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
   assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);
