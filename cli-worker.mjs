@@ -117,7 +117,7 @@ async function readRunHelp(bin, timeoutMs) {
         clearTimeout(timer);
         clearTimeout(fallback);
         if (timedOut) return fail();
-        if (code !== 0) return reject(Error('OpenCode run --help failed (exit ' + code + ')'));
+        if (code !== 0) return reject(Object.assign(Error('OpenCode run --help failed (exit ' + code + ')'), {transient: true}));
         resolve(text);
       });
     });

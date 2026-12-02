@@ -1457,6 +1457,22 @@ test('a configured relative OpenCode launcher survives the isolated preflight cw
   });
   assert.deepEqual(JSON.parse(result), {ok: true, missing: []});
 });
+test('a failed OpenCode help command can recover without replacing the executable', async t => {
+  const {openCodePreflight, requiredRunFlags} = await import('./cli-worker.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-recover-opencode-'));
+  t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 5}));
+  const ready = path.join(dir, 'ready');
+  const bin = path.join(dir, 'opencode.mjs');
+  await writeFile(bin, `import {existsSync} from 'node:fs';
+    if (!existsSync(${JSON.stringify(ready)})) process.exit(1);
+    console.log(${JSON.stringify(requiredRunFlags.join(' '))});`);
+  const first = await openCodePreflight(bin);
+  assert.equal(first.ok, false);
+  assert.equal(first.transient, true);
+  assert.match(first.reason, /exit 1.*Retry the original command/);
+  await writeFile(ready, '');
+  assert.equal((await openCodePreflight(bin)).ok, true);
+});
 test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
   const {openCodePreflight} = await import('./cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-hung-opencode-'));
