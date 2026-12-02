@@ -1,9 +1,10 @@
 """Audit multilingual place-name indexes with Natural Earth 5.1.2 and Python 3.12."""
 import hashlib
 import json
+import sqlite3
 import sys
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
@@ -24,6 +25,29 @@ for fields in [("NAME",), ("ADM0_A3", "NAME"), ("ADM0_A3", "ADM1NAME", "NAME")]:
     if len(fields) == 3:
         for key in conflicts:
             print("Repeated tuple", key, "source IDs", [ident for k, ident in keyed if k == key])
+
+# Replay the same snapshot twice, preserving JSON null as SQL NULL.
+source = [(p["NE_ID"], p["ADM0_A3"], p["ADM1NAME"], p["NAME"]) for p in places]
+source_ids = Counter(row[0] for row in source)
+null_region_ids = {ident for ident, _, region, _ in source if region is None}
+for key in ("country, region, name", "id"):
+    db = sqlite3.connect(":memory:")
+    db.execute(f"CREATE TABLE places (id INTEGER NOT NULL, country TEXT, region TEXT, name TEXT, UNIQUE ({key}))")
+    for attempt in (1, 2):
+        db.executemany(f"""INSERT INTO places VALUES (?, ?, ?, ?)
+            ON CONFLICT ({key}) DO UPDATE SET id=excluded.id, country=excluded.country,
+            region=excluded.region, name=excluded.name""", source)
+        imported = Counter(ident for ident, in db.execute("SELECT id FROM places"))
+        missing = source_ids - imported
+        extra = imported - source_ids
+        print("SQLite key", key, "pass", attempt, "rows", imported.total(),
+              "missing IDs", sorted(missing), "extra copies", extra.total())
+        if key == "id":
+            assert imported == source_ids
+        else:
+            assert set(missing) == {1159139819}
+            assert extra == (Counter(null_region_ids) if attempt == 2 else Counter())
+    db.close()
 
 names = [(place["NE_ID"], field, name) for place in places for field, name in place.items()
          if field.startswith("NAME_") and isinstance(name, str) and name.strip()]

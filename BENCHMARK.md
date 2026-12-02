@@ -3038,6 +3038,12 @@ A Groq GPT-OSS 120B worker correctly rejected the claim that every language reta
 
 Run `python bench/survey-place-name-keys.py <ne_10m_populated_places.geojson>` with Python 3.12. The replay checks the file digest and outputs the changed language-specific pairs with both record IDs. [Replay script](bench/survey-place-name-keys.py)
 
+### Checking whether a retried import preserves feature identities
+
+A SQLite upsert on `UNIQUE(country, region, name)` imported the 7,342-feature snapshot as 7,341 rows on the first pass. The Bandar Lampung collision replaced source ID 1159139819. Repeating the same import produced 7,460 rows: that ID was still missing and 119 features each had an extra copy. All 119 had a null region, so their composite keys did not conflict. The second pass added 119 rows over the first pass and left 118 more rows than the source. With a unique constraint on source ID instead, both passes preserved exactly one row for every source ID. The [SQLite replay](bench/survey-place-name-keys.py) checks each ID's multiplicity.
+
+Groq GPT-OSS 120B correctly explained why the net excess of 118 represented 119 duplicate copies and one missing feature. It cited the correct retry row once, then cited the unique-ID control for the claim that composite keys with a null region were duplicated. We marked that evidence attribution incorrect. The worker reported 857 input and 723 output tokens. The experiment did not measure host-token savings.
+
 ## Checking a coordinate export before using it as a database key
 
 Natural Earth v5.1.2 has 7,342 populated-place records with distinct IDs and distinct point coordinates. Decimal half-even rounding of longitude and latitude to two places preserved 7,342 distinct coordinate keys. At one decimal place, 34 pairs shared a key. At zero decimal places, 1,468 keys each contained multiple IDs, yielding 3,134 colliding ID pairs. Rounding alone retains one feature per input when the export preserves IDs. These counts measure collisions, not positional accuracy. [Source GeoJSON](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_populated_places.geojson)
