@@ -21,11 +21,28 @@ result.returnedListings=[];
 // Count source rows per revision, including revisions rejected by the adapter.
 const coverage={missingId:0,emptyId:0,explicitNullId:0,withLimitText:0,withMatchingNamedLimit:0};
 result.sourceRowCoverage=coverage;
+const addressChanges={};
+for(const field of ['url','baseUrl']) addressChanges[field]={firstListed:0,withdrawn:0,replaced:[]};
+result.sourceAddressChanges=addressChanges;
+let previousAddresses=new Map();
 let previous;
 try {
   for(const revision of revisions) {
     const raw=git('show',revision+':data.json');
-    for(const provider of JSON.parse(raw).providers) {
+    const sourceRows=JSON.parse(raw).providers;
+    const addresses=new Map(sourceRows.map(provider=>[provider.name,provider]));
+    assert.equal(addresses.size,sourceRows.length,'duplicate provider name in source address comparison');
+    for(const provider of sourceRows) {
+      const prior=previousAddresses.get(provider.name);
+      if(prior) {
+        for(const [field,changes] of Object.entries(addressChanges)) {
+          const before=prior[field] || null, after=provider[field] || null;
+          if(before===after) continue;
+          if(before===null) changes.firstListed++;
+          else if(after===null) changes.withdrawn++;
+          else changes.replaced.push({revision,provider:provider.name,before,after});
+        }
+      }
       const namedLimits=new Set(provider.models.filter(model=>typeof model.id==='string' && model.id)
         .map(model=>model.rateLimit));
       for(const model of provider.models) {
@@ -39,6 +56,7 @@ try {
         if(namedLimits.has(limit)) coverage.withMatchingNamedLimit++;
       }
     }
+    previousAddresses=addresses;
     globalThis.fetch=async()=>new Response(raw);
     let full;
     try { full=await refreshProviderLeads('mnfst'); }

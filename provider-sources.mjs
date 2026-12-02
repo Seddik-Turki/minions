@@ -135,7 +135,8 @@ export function parseProviderSource(sourceId, document) {
       modelLimits:models.map(model=>({model,rateLimit:limits.get(model)})),
       quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
       listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
-      ...(inventory ? {groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
+      ...(inventory ? {listedProviderUrl:researchSource(item.url),listedApiBaseUrl:researchSource(item.baseUrl),
+        groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
     });
   }
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
@@ -152,8 +153,8 @@ export function diffProviderSources(previous,current) {
     if(!old) continue;
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
-      // Pre-upgrade snapshots did not observe group limits. The first observation is a baseline.
-      && !(key==='groupLimits' && !Object.hasOwn(old,key))
+      // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
+      && !(['groupLimits','listedProviderUrl','listedApiBaseUrl'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});

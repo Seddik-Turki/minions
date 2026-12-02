@@ -141,6 +141,22 @@ test('mnfst rows keep the published Groq limits and never pass an em dash throug
   assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
 });
 
+test('listed API addresses establish a baseline and later report replacements',async()=>{
+  const row=providerNamed(await rowsFor('mnfst'),/aion/i);
+  assert.equal(row.listedApiBaseUrl,'https://api.aionlabs.ai/v1');
+  assert.equal(new URL(row.listedProviderUrl).protocol,'https:');
+  const {diffProviderSources}=await adapter();
+  const legacy={...row};
+  delete legacy.listedApiBaseUrl;
+  delete legacy.listedProviderUrl;
+  assert.deepEqual(diffProviderSources([legacy],[row]).changed,[]);
+  const next={...row,listedApiBaseUrl:'https://example.org/v2'};
+  const [change]=diffProviderSources([row],[next]).changed;
+  assert.deepEqual(change.fields,['listedApiBaseUrl']);
+  assert.deepEqual(change.before,{listedApiBaseUrl:row.listedApiBaseUrl});
+  assert.deepEqual(change.after,{listedApiBaseUrl:next.listedApiBaseUrl});
+});
+
 test('group quota leads keep their source label and establish a baseline for older snapshots', async () => {
   const rows=await rowsFor('mnfst');
   const row=providerNamed(rows,/modelscope/i);
