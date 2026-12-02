@@ -112,14 +112,19 @@ export function parseProviderSource(sourceId, document) {
     if(!validProviderId(provider) || rows.has(provider)) throw Error('Invalid or duplicate community provider row');
     const known=knownProvider(provider);
     const limits=new Map();
+    const groupLimits=[];
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
       for(const model of item.models) {
-        // A source may include a group description with no routable model ID.
-        if(model?.id===null || model?.id==='') continue;
+        const rate=typeof model?.rateLimit==='string' ? model.rateLimit.trim() : '';
+        const rateLimit=rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null;
+        if(model?.id===null || model?.id==='') {
+          const label=typeof model.name==='string' ? model.name.trim() : '';
+          if(label && rateLimit) groupLimits.push({label,rateLimit});
+          continue;
+        }
         if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
-        const rate=typeof model.rateLimit==='string' ? model.rateLimit.trim() : '';
-        limits.set(model.id,rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null);
+        limits.set(model.id,rateLimit);
       }
     } else if(typeof item.status!=='string' || !Number.isSafeInteger(item.free_models_count) || item.free_models_count<0) {
       throw Error('Invalid status inventory');
@@ -130,7 +135,7 @@ export function parseProviderSource(sourceId, document) {
       modelLimits:models.map(model=>({model,rateLimit:limits.get(model)})),
       quota:null,reset:null,cardRequired:null,trainsOnData:null,sourceCheckedAt:null,sourceUpdatedAt,
       listedDocs:null,sourceClaim:(inventory ? item.description : item.tagline) ?? null,
-      ...(inventory ? {} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
+      ...(inventory ? {groupLimits:groupLimits.sort((a,b)=>a.label.localeCompare(b.label) || a.rateLimit.localeCompare(b.rateLimit))} : {listedStatus:item.status,listedModelCount:item.free_models_count}),
     });
   }
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
@@ -147,6 +152,8 @@ export function diffProviderSources(previous,current) {
     if(!old) continue;
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
+      // Pre-upgrade snapshots did not observe group limits. The first observation is a baseline.
+      && !(key==='groupLimits' && !Object.hasOwn(old,key))
       && JSON.stringify(old[key])!==JSON.stringify(row[key]));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});

@@ -141,6 +141,20 @@ test('mnfst rows keep the published Groq limits and never pass an em dash throug
   assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
 });
 
+test('group quota leads keep their source label and establish a baseline for older snapshots', async () => {
+  const rows=await rowsFor('mnfst');
+  const row=providerNamed(rows,/modelscope/i);
+  assert.deepEqual(row.groupLimits,[{label:'+ API-Inference-enabled models',rateLimit:'Dynamic quotas + dynamic concurrency'}]);
+  assert.ok(!row.models.includes(row.groupLimits[0].label));
+  assert.deepEqual(providerNamed(rows,/nvidia/i).groupLimits,[]);
+  const {diffProviderSources}=await adapter();
+  const legacy={...row};
+  delete legacy.groupLimits;
+  assert.deepEqual(diffProviderSources([legacy],[row]).changed,[]);
+  const removed=diffProviderSources([row],[{...row,groupLimits:[]}]).changed;
+  assert.deepEqual(removed,[{provider:row.provider,fields:['groupLimits'],before:{groupLimits:row.groupLimits},after:{groupLimits:[]}}]);
+});
+
 test('free-llm-api-hub and open-free-llm-api rows parse their real quirks without inventing data', async () => {
   const hub = await rowsFor('free-llm-api-hub');
   assert.deepEqual(providerNamed(hub, /groq/i).models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
