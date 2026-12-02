@@ -253,6 +253,16 @@ try {
     }
     previous=full.rows;
   }
+  // Recheck both IDs at the pinned tip. A missing provider is distinct from
+  // a continuing provider dropping a model. Neither proves endpoint status.
+  if(previous) {
+    const tipRows=new Map(previous.map(row=>[row.provider,new Set(row.models)]));
+    result.replacementTipChecks=result.sameNameIdChanges.map(({revision,provider,removed,added})=>{
+      const models=tipRows.get(provider);
+      return {revision,provider,removed,added,providerListed:Boolean(models),
+        removedIdListed:models?.has(removed) ?? null,addedIdListed:models?.has(added) ?? null};
+    });
+  }
   result.displayNames={providerNamePairs:idsByDisplayName.size,
     multipleIds:[...idsByDisplayName].filter(([,ids])=>ids.size>1).map(([key,ids])=>{
       const [provider,name]=JSON.parse(key);
