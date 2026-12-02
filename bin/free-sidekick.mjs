@@ -834,6 +834,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   runtime                                      Print local package version and runtime hashes as JSON
+  benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
@@ -886,8 +887,14 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, matchingBenchmarks, findBenchmarks} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks} = await import('../benchmark-catalog.mjs');
     const sections = await benchmarkSections();
+    if (action === 'suggest') {
+      if (!words.length || Object.keys(options).length !== 1) fail('Use benchmarks suggest <question>');
+      try { console.log(JSON.stringify(suggestBenchmarks(sections, words.join(' ')), null, 2)); }
+      catch (error) { fail(error.message); }
+      break;
+    }
     if (action === 'read' && words.length === 1 && Object.keys(options).length === 1) {
       const topic = sections.find(section => section.uri === words[0]);
       if (!topic) fail('Unknown benchmark topic URI');

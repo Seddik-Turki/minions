@@ -1,4 +1,4 @@
-import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,sectionSearchFields,matchingBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,sectionSearchFields,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
@@ -84,6 +84,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related-page/{page}/{query}',name:'benchmark-related-topics-page',description:'Page through ranked related topics, ten per page starting at page 1.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/suggest/{question}',name:'benchmark-question',description:'Suggest up to five benchmark topics from words in a question. Each result shows the matched terms.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
@@ -321,6 +322,15 @@ async function respond(msg){
             const start=paged ? (page-1)*10 : 0;
             const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
             text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);
+          }
+          else if(uri.startsWith(benchmarkUri+'/suggest/')) {
+            const encoded=uri.slice((benchmarkUri+'/suggest/').length);
+            try {
+              if(encoded.includes('/')) throw Error('Expected one question segment');
+              text=JSON.stringify(suggestBenchmarks(sections,decodeURIComponent(encoded)));
+            } catch {
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one percent-encoded question of up to 512 characters.'}};
+            }
           }
           else if(uri.startsWith(benchmarkUri+'/search/') || uri.startsWith(benchmarkUri+'/related/') || uri.startsWith(benchmarkUri+'/related-page/')) {
             const paged=uri.startsWith(benchmarkUri+'/related-page/');

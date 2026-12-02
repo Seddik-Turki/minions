@@ -490,6 +490,8 @@ For a response decoder mismatch, trace the parsed media type through the dispatc
 
 ## Finding release boundaries in package artifacts
 
+To find an earlier study from a question, use `free-sidekick benchmarks suggest "why did the package download get bigger"` or read `sidekick://benchmarks/suggest/{question}` with the question percent-encoded. Check the matched words before opening a suggested topic.
+
 For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
 
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)

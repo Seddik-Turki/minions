@@ -403,6 +403,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.equal(result.total,expected.length);
       if (phrase!=='--help') assert.ok(result.total>0);
     }
+    const question='why did the package download get bigger';
+    const suggestions=JSON.parse(benchmarkCli('suggest',question));
+    const suggested=readBenchmark('sidekick://benchmarks/suggest/'+encodeURIComponent(question));
+    assert.deepEqual(JSON.parse(suggested.result.contents[0].text),suggestions);
+    assert.equal(suggestions[0].title,'Which component made a wheel download grow?');
+    assert.ok(suggestions[0].matched.includes('download'));
+    assert.deepEqual(JSON.parse(benchmarkCli('suggest','why did it')),[]);
+    assert.equal(readBenchmark('sidekick://benchmarks/suggest/%ZZ').error.code,-32602);
     const literalPage=JSON.parse(benchmarkCli('find','--page','2','--','worker'));
     assert.deepEqual(literalPage.items,findTopics('worker').slice(10,20));
     assert.equal(literalPage.nextPage,3);

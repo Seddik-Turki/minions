@@ -68,7 +68,8 @@ async function benchmarkSections() {
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
-    return {title,uri,text,markdown,...sectionSearchFields(title,markdown)};
+    const fields=sectionSearchFields(title,markdown);
+    return {title,uri,text,markdown,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
   benchmarkCache={document,sections};
   return sections;
@@ -78,6 +79,27 @@ export function findBenchmarks(sections, phrase) {
   const literal = phrase.trim().toLowerCase();
   if (!literal || literal.length > 512) throw new Error('Expected a search phrase of 1 to 512 characters');
   return sections.filter(section => section.lowerMarkdown.includes(literal) || section.text.toLowerCase().includes(literal));
+}
+
+const questionWords=new Set('a an the did do does is are was were has have how why when what which can could should my our we i to for of in on at get got and or it this that'.split(' '));
+export function suggestBenchmarks(sections,question) {
+  const terms=question.toLowerCase().normalize('NFC').match(benchmarkWords);
+  if(!terms || question.length>512) throw Error('Expected a question of up to 512 characters.');
+  const words=[...new Set(terms)].filter(word=>!questionWords.has(word));
+  const scores=new Map();
+  for(const word of words) {
+    const hits=sections.filter(section=>section.bodyWords.has(word));
+    const weight=Math.log((sections.length+1)/(hits.length+1));
+    if(!weight) continue;
+    for(const section of hits) {
+      const row=scores.get(section) ?? {uri:section.uri,title:section.title,matched:[],score:0};
+      row.matched.push(word);
+      row.score+=weight*(section.titleWords.has(word)?3:1);
+      scores.set(section,row);
+    }
+  }
+  return [...scores.values()].sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
+    .map(({uri,title,matched})=>({uri,title,matched}));
 }
 
 export function matchingBenchmarks(sections,query,related) {
