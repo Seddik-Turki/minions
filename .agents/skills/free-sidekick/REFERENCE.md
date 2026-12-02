@@ -302,6 +302,12 @@ When a dashboard and raw report disagree, group testcase records locally by clas
 
 For a TAP report, check the runner exit status and parse the report locally. A line such as `not ok 1001` identifies test point 1001. Inspect its TODO directive and the test plan before counting failures. If the parser flags a structural problem, send the worker the diagnostic and the relevant plan and result lines. If the exit status is missing, report the parser's verdict and leave the job outcome unknown. [Public parser fixtures](sidekick://benchmarks/search/malformed%20report) and [Node runner replay](sidekick://benchmarks/find/replay-tap-todo.py)
 
+### Can we combine these coverage reports?
+
+Check the source revision or file digest, the measured file paths, and whether every job collected statement or branch coverage. For matching sources, combine executed line identities per file and count their union against the common executable lines. Counts or percentages alone leave the overlap unknown. For branch coverage, compare the executed source-to-destination line pairs as well. A single run enabling every mode can cover all the same statements while skipping branches that separate runs exercised.
+
+Run the coverage tool locally for this calculation. If interpreting many job reports needs a worker, send the relevant revisions, paths, missing lines and missing branches with their job IDs. Ask the worker to cite which job supplies each disputed line or branch. If the revisions differ, rerun against the target revision before claiming coverage there. [Coverage merge replay](sidekick://benchmarks/topics/combining-line-coverage-from-overlapping-shards)
+
 ### Python unittest matrix coverage
 
 A successful method can iterate over an empty matrix. For an exact case count, check a loop counter or complete case-level result events. In a flat subtest matrix, collect skips as well as successes, failures and errors. Keep the count unknown if the run reports only method totals. [Subtest coverage replay](sidekick://benchmarks/search/passing%20unittest%20summary)
