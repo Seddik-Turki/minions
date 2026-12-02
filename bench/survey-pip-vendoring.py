@@ -1,4 +1,4 @@
-"""Inventory pip wheel dependency declarations and bundled requests source without imports."""
+"""Inspect pinned pip wheel contents and replay installation reports offline."""
 import argparse
 import ast
 import base64
@@ -8,8 +8,11 @@ from io import TextIOWrapper
 from email.parser import BytesParser
 import hashlib
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -147,17 +150,50 @@ def compare_records(wheels):
     return dict(totals)
 
 
+def compare_reports(wheels):
+    """Run each verified pip containing the report module against the same local wheel."""
+    target = wheels[0].resolve()
+    groups = {}
+    with TemporaryDirectory() as scratch:
+        for wheel in wheels:
+            version = wheel.name.split("-")[1]
+            with ZipFile(wheel) as archive:
+                if "pip/_internal/models/installation_report.py" not in archive.namelist():
+                    groups.setdefault("reportModuleAbsent", []).append(version)
+                    continue
+            output = Path(scratch) / f"{version}.json"
+            env = {**os.environ, "PYTHONPATH": str(wheel.resolve()), "PIP_CONFIG_FILE": os.devnull}
+            run = subprocess.run(
+                [sys.executable, "-S", "-m", "pip", "--isolated", "--disable-pip-version-check",
+                 "install", "--report", str(output), "--dry-run", "--ignore-installed",
+                 "--no-index", "--no-deps", str(target)],
+                cwd=scratch, env=env, text=True, capture_output=True, timeout=60,
+            )
+            if run.returncode:
+                raise RuntimeError(f"pip {version} failed: {run.stderr}")
+            report = json.loads(output.read_text(encoding="utf8"))
+            packages = [(item["metadata"]["name"], item["metadata"]["version"]) for item in report["install"]]
+            if report["pip_version"] != version or packages != [("pip", target.name.split("-")[1])]:
+                raise ValueError(f"Unexpected report producer or selected package for {version}")
+            key = report["version"]
+            groups.setdefault(key, []).append(version)
+    return groups
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     parser.add_argument("--compare-records", action="store_true", help="compare Python payloads across the pinned releases")
+    parser.add_argument("--compare-reports", action="store_true", help="exercise installation reports offline (use Python 3.11)")
     args = parser.parse_args()
+    if args.compare_records and args.compare_reports:
+        parser.error("choose one comparison mode")
     if args.download:
         download_missing(args.directory)
     wheels = sorted(args.directory.glob("pip-*.whl"))
-    if args.published or args.download or args.compare_records:
+    if args.published or args.download or args.compare_records or args.compare_reports:
         names = {wheel.name for wheel in wheels}
         if names != PUBLISHED.keys():
             parser.error(f"published corpus mismatch: missing={sorted(PUBLISHED.keys() - names)}, extra={sorted(names - PUBLISHED.keys())}")
@@ -166,5 +202,9 @@ if __name__ == "__main__":
                 parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
-    result = compare_records([args.directory / name for name in PUBLISHED]) if args.compare_records else [inspect_wheel(wheel) for wheel in wheels]
+    if args.compare_records or args.compare_reports:
+        ordered = [args.directory / name for name in PUBLISHED]
+        result = compare_reports(ordered) if args.compare_reports else compare_records(ordered)
+    else:
+        result = [inspect_wheel(wheel) for wheel in wheels]
     print(json.dumps(result, indent=2))
