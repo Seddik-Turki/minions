@@ -1,0 +1,17 @@
+{
+  "task": "A teammate proposes joining these exports on NFC(display_key). How many matching pairs would that produce, how many are intended, and which join key meets the contract? Cite lines that establish your counts and recommendation.",
+  "input": "Join contract: Match the same catalog record across exports. source_id is stable and unique per export. display_key may be encoded differently.\nleft: source_id=197 display_key=[U+00C5]\nleft: source_id=8491 display_key=[U+212B]\nright: source_id=197 display_key=[U+0041 U+030A]\nright: source_id=8491 display_key=[U+0041 U+030A]\nCanonical NFC key for all four display_key values: [U+00C5]",
+  "answer": "**How many pairs would the NFC‑join produce?**  \nAll four rows collapse to the same NFC key – line 6 tells us that the canonical NFC form of every `display_key` is **[U+00C5]**. Because the two left‑hand rows (lines 2‑3) and the two right‑hand rows (lines 4‑5) all share that single NFC key, a join on `NFC(display_key)` would pair each left row with each right row:\n\n- left 197 ↔ right 197  \n- left 197 ↔ right 8491  \n- left 8491 ↔ right 197  \n- left 8491 ↔ right 8491  \n\n**Result:** **4 matching pairs**.\n\n**How many pairs are actually intended?**  \nThe join contract (line 1) says the stable, unique identifier across exports is `source_id`; `display_key` may be encoded differently. Therefore the only legitimate matches are those with the same `source_id`:\n\n- left 197 ↔ right 197 (lines 2 & 4)  \n- left 8491 ↔ right 8491 (lines 3 & 5)  \n\n**Result:** **2 intended pairs**.\n\n**Which join key satisfies the contract?**  \nThe contract explicitly calls out `source_id` as the stable, unique key (line 1) and warns that `display_key` “may be encoded differently.” Hence the correct join key is **`source_id`**, not the NFC‑normalized `display_key`.  \n\n**Recommendation:** Join on `source_id` to obtain the intended two‑record matches; joining on `NFC(display_key)` would over‑match and produce four pairs.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "requests": 2,
+    "inputTokens": 846,
+    "outputTokens": 858,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
