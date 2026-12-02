@@ -74,6 +74,8 @@ The first successful delegation proves one route works. Ask your agent “show m
 
 For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
 
+If a free model ID stops working, ask your agent: “Refresh the community catalog, check whether my provider listed a replacement, and verify its free tier before suggesting a switch.” Minions compares locally saved observations. The first refresh establishes a baseline. [Provider discovery guide](docs/MANUAL.md#finding-new-free-providers)
+
 ### Claude Code plugin
 
 Run these commands inside Claude Code:
