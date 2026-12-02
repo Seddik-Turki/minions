@@ -49,4 +49,34 @@ cutoff = ordered[999][1]
 assert with_ties == sorted(ident for ident, pop in rows if pop >= cutoff)
 assert unique_ranks == sorted(row[0] for row in ordered[:1000])
 print("RANK by pop / by pop and id:", len(with_ties), len(unique_ranks))
+# Walk the same immutable table under the same total order with two cursor shapes.
+def walk(page_size, include_id):
+    seen = []
+    where = ""
+    params = ()
+    while True:
+        batch = db.execute("SELECT id, pop FROM places " + where +
+                           " ORDER BY pop DESC, id ASC LIMIT ?", (*params, page_size)).fetchall()
+        if not batch:
+            return seen
+        seen.extend(ident for ident, _ in batch)
+        last_id, last_pop = batch[-1]
+        if include_id:
+            where = "WHERE pop < ? OR (pop = ? AND id > ?)"
+            params = (last_pop, last_pop, last_id)
+        else:
+            where = "WHERE pop < ?"
+            params = (last_pop,)
+
+
+db.execute("CREATE INDEX by_score ON places(pop DESC, id ASC)")
+expected = [ident for ident, _, _, _, _ in ordered]
+for size in [10, 50, 100, 500, 1000]:
+    partial = walk(size, False)
+    complete = walk(size, True)
+    assert complete == expected
+    returned = set(partial)
+    assert partial == [ident for ident in expected if ident in returned]
+    print("Page size", size, "score-only missing", len(expected) - len(partial),
+          "score-and-ID missing", len(expected) - len(complete))
 db.close()
