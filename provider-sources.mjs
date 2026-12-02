@@ -59,9 +59,18 @@ export async function compareProviderLeads(id) {
     return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
       stale:saved.stale,lastFailure:saved.lastFailure,claims};
   }));
+  const listedAddresses=new Map();
+  for(const source of sources) {
+    for(const url of new Set(source.claims.map(row=>row.listedApiBaseUrl).filter(Boolean))) {
+      if(!listedAddresses.has(url)) listedAddresses.set(url,[]);
+      listedAddresses.get(url).push({source:source.source,stale:source.stale});
+    }
+  }
+  const apiBaseUrlVariants=[...listedAddresses].map(([url,sources])=>({url,sources}));
   return {requestedId:id,dossierUri:'sidekick://providers/research/'+(known?.id ?? id),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
     accountLimitsUrl:known?.accountLimitsUrl ?? null,
-    curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,sources};
+    curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,
+    ...(apiBaseUrlVariants.length>1 ? {apiBaseUrlVariants} : {}),sources};
 }
 
 function communitySource(id) {

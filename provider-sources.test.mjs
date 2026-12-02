@@ -304,6 +304,11 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const summary=await compareProviderLeads('groq');
   assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);
   const aliases=await compareProviderLeads('google-ai-studio');
+  assert.equal(summary.apiBaseUrlVariants,undefined);
+  assert.deepEqual(aliases.apiBaseUrlVariants,[
+    {url:'https://generativelanguage.googleapis.com/v1beta',sources:[{source:'mnfst',stale:false}]},
+    {url:'https://generativelanguage.googleapis.com/v1beta/openai/',sources:[{source:'free-llm-api-hub',stale:false}]},
+  ]);
   assert.equal(aliases.catalogId,'gemini');
   assert.deepEqual(aliases.sources.flatMap(s=>s.claims.map(row=>row.provider)),['google-gemini','google-ai-studio']);
 });
