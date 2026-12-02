@@ -1,4 +1,4 @@
-"""Replay NumPy reshape call diagnostics with mypy 1.13.0 and NumPy 2.1.3."""
+"""Replay NumPy reshape call diagnostics with mypy 1.13.0 against NumPy 2.0.2 or 2.1.3."""
 from importlib.metadata import version
 import json
 from pathlib import Path
@@ -15,13 +15,14 @@ CASES = {
     "both_shapes": "np.reshape([1], shape=(1,), newshape=(1,))",
     "shape": "np.reshape([1], shape=(1,))",
     "legacy_keyword": "np.reshape([1], newshape=(1,))",
+    "positional_shape": "np.reshape([1], (1,))",
     "invalid_order": "np.reshape([1], (1,), order=123)",
 }
 
 
 def compare():
-    if (version("mypy"), version("numpy")) != ("1.13.0", "2.1.3"):
-        raise ValueError("Use mypy 1.13.0 and NumPy 2.1.3 in the same interpreter")
+    if version("mypy") != "1.13.0" or version("numpy") not in {"2.0.2", "2.1.3"}:
+        raise ValueError("Use mypy 1.13.0 with NumPy 2.0.2 or 2.1.3")
     with TemporaryDirectory() as scratch:
         root = Path(scratch)
         sample = root / "calls.py"
