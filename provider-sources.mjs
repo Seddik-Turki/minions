@@ -49,7 +49,7 @@ export async function uncataloguedProviderLeads() {
 }
 
 export function validListedModel(model) {
-  return typeof model==='string' && model.length>0 && model.length<=512 && !/[\s\x00-\x1f\x7f]/u.test(model);
+  return typeof model==='string' && model.length>0 && model.length<=512 && model.isWellFormed() && !/[\s\x00-\x1f\x7f]/u.test(model);
 }
 
 export async function findModelLeads(model) {
@@ -110,11 +110,13 @@ export function parseProviderLeads(document) {
     throw Error('Unrecognized or empty community catalog');
   }
   const rows=new Map();
-  for(const row of document.providers) {
+  for(const [providerIndex,row] of document.providers.entries()) {
     if(!validProviderId(row?.id) || rows.has(row.id) ||
-       !Array.isArray(row.models) || row.models.some(model=>typeof model?.id!=='string' || !model.id)) {
+       !Array.isArray(row.models)) {
       throw Error('Invalid or duplicate community provider row');
     }
+    const invalidIndex=row.models.findIndex(model=>!validListedModel(model?.id));
+    if(invalidIndex!==-1) throw new ModelIdError('invalid_model_id','/providers/'+providerIndex+'/models/'+invalidIndex+'/id');
     const known=knownProvider(row.id);
     rows.set(row.id,{
       provider:row.id, catalogId:known?.id ?? null,
@@ -177,8 +179,8 @@ export function parseProviderSource(sourceId, document) {
           if(label && rateLimit) groupLimits.push({label,rateLimit});
           continue;
         }
-        if(typeof model?.id!=='string' || limits.has(model.id)) {
-          const code=typeof model?.id==='string' ? 'duplicate_model_id' : 'invalid_model_id';
+        if(!validListedModel(model?.id) || limits.has(model.id)) {
+          const code=limits.has(model?.id) ? 'duplicate_model_id' : 'invalid_model_id';
           const pointer='/providers/'+providerIndex+'/models/'+modelIndex+'/id';
           throw new ModelIdError(code,pointer);
         }

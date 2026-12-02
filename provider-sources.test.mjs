@@ -262,6 +262,24 @@ test('unknown sources and malformed documents are rejected, and inputs are not m
   }
 });
 
+test('named IDs accepted from either inventory round-trip as exact resource segments',async()=>{
+  const {parseProviderSource,validListedModel}=await adapter();
+  for(const source of ['mnfst','free-llm-api-hub']) {
+    const doc=data(source);
+    for(const id of ['bad id','x'.repeat(513),'\u0000','\ud800','\udfff']) {
+      doc.providers[0].models[0].id=id;
+      assert.equal(validListedModel(id),false);
+      assert.throws(()=>parseProviderSource(source,doc),{code:'invalid_model_id',pointer:'/providers/0/models/0/id'});
+    }
+    for(const id of ['x'.repeat(512),'org/模型-😀:free','literal%2F','a#?b']) {
+      doc.providers[0].models[0].id=id;
+      assert.equal(validListedModel(id),true);
+      const rows=parseProviderSource(source,doc);
+      assert.ok(rows.some(row=>row.models.includes(decodeURIComponent(encodeURIComponent(id)))));
+    }
+  }
+});
+
 test('the diff separates additions, removals from a source and changed limits', async () => {
   const {diffProviderSources} = await adapter();
   const rows = await rowsFor('mnfst');
