@@ -1072,6 +1072,18 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const selfContained=!pictures.length && !items.size;
   const large=[...items.values()].some(value=>value.length>10000);
   const filenames=[...items.keys()];
+  // Workers often shorten a public link to its basename or drop the line anchor.
+  // Resolve only within this turn's supplied inputs. Collisions require the exact key.
+  const publicAliases=new Map();
+  for(const file of filenames) {
+    const publicFile=file.startsWith('https://');
+    const base=publicFile ? file.split('#')[0] : file;
+    const aliases=new Set([path.posix.basename(base.replaceAll('\\','/'))]);
+    if(publicFile) aliases.add(base);
+    for(const alias of aliases) {
+      publicAliases.set(alias,publicFile && !publicAliases.has(alias) ? file : null);
+    }
+  }
   const hasJson=filenames.some(isJsonFile);
   const availableTools=structuredClone(functions);
   if(filenames.length===1 && filenames[0]==='<terminal>') {
@@ -1293,6 +1305,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.tools.push(call.function.name);
           receipt.proposedEdit={file,line,before,after};
           return `Proposed replacement for ${file}:${line}`;
+        }
+        if(['read_file','search_text','overview'].includes(call.function.name) && !items.has(args.file)) {
+          const supplied=publicAliases.get(args.file);
+          if(supplied) args.file=supplied;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
         // Structured/container summaries start with '{'. Only quote actual scalar reads.

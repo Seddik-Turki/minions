@@ -489,6 +489,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   let downloads=0;
   let citationAnswer;
   let commonIndent='';
+  let overrideCalls;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw.replace('guide.md','report.xml')) {
       return new Response('<testsuite>\n<testcase name="a"/>\n<testcase name="a">\n<failure/>\n</testcase>\n</testsuite>');
@@ -498,7 +499,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
       return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
-    const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
+    const calls=overrideCalls ?? [['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file,line:5}],['read_file',{file,line:5,column:1}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
       ? {role:'assistant',content:citationAnswer??JSON.stringify(messages.filter(m=>m.role==='tool').map(m=>m.content))}
@@ -562,6 +563,23 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file:xmlFile,line:3,text:'<testcase name="a">'},{file:xmlFile,line:4,text:'<failure/>'}
   ]);
   await assert.rejects(worker.delegate({...args,publicDocs:[xmlFile.split('#')[0]]}),/line anchor/);
+  overrideCalls=[['read_file',{file:'report.xml'}],['search_text',{file:xmlFile.split('#')[0],text:'failure'}],
+    ['overview',{file:pythonFile}],['read_file',{file:'module.py'}]];
+  citationAnswer=undefined;
+  const aliases=await worker.delegate({...args,publicDocs:[xmlFile,pythonFile]});
+  assert.deepEqual(aliases.attempts[0].targetedFiles,[xmlFile,pythonFile]);
+  const aliasResults=JSON.parse(aliases.answer);
+  assert.match(aliasResults[0],/4: <failure\/>/);
+  assert.ok(aliasResults[1].startsWith(xmlFile+':4:'));
+  assert.equal(aliasResults[3],'3: class Example\n4: use --brief');
+  overrideCalls=[['read_file',{file:'report.xml'}],['read_file',{file:xmlFile.split('#')[0]}],['read_file',{file:xmlFile}]];
+  const collision=await worker.delegate({...args,publicDocs:[xmlFile,xmlFile.replace('#L3-L4','#L2')]});
+  const [shortName,withoutAnchor,exact]=JSON.parse(collision.answer);
+  assert.equal(shortName,'Tool error: File was not supplied by the parent');
+  assert.equal(withoutAnchor,shortName);
+  assert.equal(exact,aliasResults[0]);
+  overrideCalls=undefined;
+  citationAnswer='【L3-L4】';
   const ambiguous=await worker.delegate(args);
   assert.equal(ambiguous.sourceLines,undefined);
   citationAnswer='Excerpt line 1 maps to original **line 3** and the qualification is original **line 4**. Outside: original line 5.';
