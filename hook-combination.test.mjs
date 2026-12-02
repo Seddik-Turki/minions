@@ -4,7 +4,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
+import {appendFile, mkdtemp, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -600,7 +600,7 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
 });
 
 test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
-  const {usageSummary}=await import('./usage.mjs');
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-fetch-history-');
   const memory=path.join(workspace,'history.ndjson');
   const attempts=[
@@ -614,6 +614,11 @@ test('usage distinguishes a generic fetch failure without inferring a timeout or
   const report=await usageSummary({workspace,memory});
   assert.deepEqual(report.periods.all.measured.unsuccessfulReasons,
     {fetch_failed:1,worker_error:1,transient_network:1,route_cancelled:1});
+  assert.match(formatUsage(report),/by reason: fetch_failed 1, route_cancelled 1, transient_network 1, worker_error 1/);
+  await appendFile(memory,'\n'+JSON.stringify({reason:'rate_limited',time:new Date().toISOString(),
+    delegationId:'attempt-extra',platform:'fixture',model:'example'}));
+  const panel=formatUsage(await usageSummary({workspace,memory}));
+  assert.match(panel,/by reason: fetch_failed 1, rate_limited 1, route_cancelled 1, other 2/);
 });
 
 test('usage panel distinguishes reported zero from absent and null token counts', async t => {

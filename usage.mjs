@@ -141,8 +141,9 @@ export function formatUsage(report) {
     ? `input on ${row.attemptsWithInputTokens}/${row.attempts} attempts, output on ${row.attemptsWithOutputTokens}/${row.attempts} attempts` : '';
   const unsuccessful = m.unsuccessfulAttempts;
   const reasons = Object.entries(m.unsuccessfulReasons ?? {}).sort(([a,x],[b,y])=>y-x || a.localeCompare(b));
-  const reasonLabels = reasons.slice(0,3).map(([reason,n])=>reason+' '+n);
-  if (reasons.length > 3) reasonLabels.push('other '+reasons.slice(3).reduce((sum,[,n])=>sum+n,0));
+  const namedReasons = reasons.length <= 4 ? reasons : reasons.slice(0,3);
+  const reasonLabels = namedReasons.map(([reason,n])=>reason+' '+n);
+  if (reasons.length > 4) reasonLabels.push('other '+reasons.slice(3).reduce((sum,[,n])=>sum+n,0));
   const totalCoverage = coverage(m);
   const unsuccessfulCoverage = unsuccessful && coverage(unsuccessful);
   const openCodeAttempts = m.models.reduce((total, model) => total + (model.provider === 'opencode' ? model.attempts : 0), 0);
