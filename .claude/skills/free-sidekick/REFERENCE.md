@@ -20,6 +20,8 @@ For a missing CI artifact, filter the attempt's jobs by caller name and retain t
 
 Pin the runtime and Unicode version, normalization order, and lookup scope. Compute old and proposed keys locally for each stable record ID. Within each language or tenant, compare the sets of distinct ID pairs that share a key. Report how many labels changed separately from how many pairs started or stopped matching. If the global pair set stays equal, check whether a previously matching pair gained a match in another scope. Give a worker the specific differing rows when the cause still needs interpretation.
 
+For an import that stores one record per derived key, replay the same input in source and reverse order. Compare the committed key-to-record-ID mappings and check the transaction outcome. Matching row counts can hide a different surviving record at the same key. [Coordinate import replay](sidekick://benchmarks/topics/checking-a-coordinate-export-before-using-it-as-a-database-key)
+
 Use the [Unicode case-folding replay](sidekick://benchmarks/topics/auditing-unicode-identifier-collisions-before-a-migration) for scalar rules and synthetic examples. Use the [multilingual place-name replay](sidekick://benchmarks/topics/checking-multilingual-place-names-against-the-migration) for the grouped comparison on actual labels.
 
 ## Schema migration reviews

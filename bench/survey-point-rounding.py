@@ -19,6 +19,21 @@ for feature in json.loads(raw, parse_float=Decimal, parse_int=Decimal)["features
     assert place_id not in points
     points[place_id] = tuple(geometry["coordinates"])
 
+def import_points(rows, insert):
+    db = sqlite3.connect(":memory:")
+    try:
+        db.execute("CREATE TABLE places (id INTEGER, x INTEGER, y INTEGER, UNIQUE(x,y))")
+        try:
+            with db:
+                db.executemany(insert + " INTO places VALUES (?, ?, ?)", rows)
+            outcome = "committed"
+        except sqlite3.IntegrityError:
+            outcome = "rolled back"
+        return outcome, {(x, y): ident for x, y, ident in db.execute("SELECT x,y,id FROM places")}
+    finally:
+        db.close()
+
+
 for digits in [None, 5, 4, 3, 2, 1, 0]:
     groups = defaultdict(list)
     step = Decimal(1).scaleb(-digits) if digits is not None else None
@@ -38,13 +53,17 @@ for digits in [None, 5, 4, 3, 2, 1, 0]:
     if digits == 1:
         # Integer tenths avoid introducing another rounding policy in SQLite.
         rows = [(ident, int(x * 10), int(y * 10)) for (x, y), ids in groups.items() for ident in ids]
-        for insert in ["INSERT", "INSERT OR IGNORE"]:
-            with sqlite3.connect(":memory:") as db:
-                db.execute("CREATE TABLE places (id INTEGER, x INTEGER, y INTEGER, UNIQUE(x,y))")
-                try:
-                    with db:
-                        db.executemany(insert + " INTO places VALUES (?, ?, ?)", rows)
-                    outcome = "committed"
-                except sqlite3.IntegrityError:
-                    outcome = "rolled back"
-                print(insert, outcome, "rows", db.execute("SELECT count(*) FROM places").fetchone()[0])
+        order = {ident: index for index, ident in enumerate(points)}
+        rows.sort(key=lambda row: order[row[0]])
+        for insert in ["INSERT", "INSERT OR IGNORE", "INSERT OR REPLACE"]:
+            forward_outcome, forward = import_points(rows, insert)
+            reverse_outcome, backward = import_points(reversed(rows), insert)
+            assert forward_outcome == reverse_outcome and forward.keys() == backward.keys()
+            changed_keys = sum(forward[key] != backward[key] for key in forward)
+            changed_ids = set(forward.values()) ^ set(backward.values())
+            print(insert, forward_outcome, "rows per order", len(forward),
+                  "keys with different IDs", changed_keys, "symmetric ID difference", len(changed_ids))
+            if insert == "INSERT OR IGNORE":
+                ignored = forward
+            if insert == "INSERT OR REPLACE":
+                assert backward == ignored, "last-wins in reverse must reproduce first-wins in source order"

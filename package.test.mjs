@@ -133,12 +133,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
     const lookupGuide=reference('Auditing identifier lookup migrations');
     const lookupLinks=[...lookupGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
-    assert.equal(lookupLinks.length,2);
-    for (const [index,filename] of ['survey-casefold.py','survey-place-name-keys.py'].entries()) {
+    assert.equal(lookupLinks.length,3);
+    for (const [index,filename] of ['survey-point-rounding.py','survey-casefold.py','survey-place-name-keys.py'].entries()) {
       const text=readBenchmark(lookupLinks[index][1]).result.contents[0].text;
       const replay='sidekick://benchmarks/replays/'+filename;
       assert.ok(text.includes(']('+replay+')'),filename);
-      assert.match(readBenchmark(replay).result.contents[0].text,/unicodedata/);
+      assert.match(readBenchmark(replay).result.contents[0].text,/ne_10m_populated_places|CaseFolding-15/);
     }
     const setupTopic=referenceIndex.find(entry=>entry.uri==='sidekick://reference/connecting-a-provider');
     const setupText=reference(setupTopic.title);
