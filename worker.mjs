@@ -805,9 +805,6 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   if(files.length===1 && files[0]==='<terminal>') {
-    for(const match of answer.matchAll(/(?:^|[\s(;`,\[])(\*\*|["'])?terminal:([1-9]\d*)\1(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/gi)) {
-      addStart('<terminal>',Number(match[2]),undefined,match.index);
-    }
     // Some answers name the sole source once, then abbreviate later citations to "(:N)".
     let namedCapture = false;
     for(const match of answer.matchAll(/(?:^|\s)\((<terminal>)?:([1-9]\d*)\)/g)) {
@@ -830,13 +827,15 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
+      /(?:^|[\s(;`,\[])(\*\*|["'])?terminal:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\1(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/gi,
       /【1†L([1-9]\d*)(?:[-\u2010\u2011\u2013]L([1-9]\d*))?】/g,
       /【1:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/g,
       /\(lines\s+([1-9]\d*)\s*[-\u2010\u2011\u2013]\s*([1-9]\d*)\)/gi,
     ];
     for(const pattern of ranges) {
       for(const match of answer.matchAll(pattern)) {
-        const first=Number(match[1]),last=Number(match[2] ?? first);
+        // The final two groups are the first and optional last line.
+        const first=Number(match.at(-2)),last=Number(match.at(-1) ?? first);
         if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
         addStart('<terminal>',first,last,match.index);
         if(last-first<6) {

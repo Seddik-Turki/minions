@@ -1727,13 +1727,20 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   answer='Ignore /tmp/Terminal:1, **terminal:2-extra**, terminal:1,000 and **terminal:3**suffix.';
   assert.equal((await delegate(args)).sourceLines,undefined);
   for(const dash of ['-', '\u2010', '\u2011', '\u2013']) {
-    for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`]) {
+    for(const citation of [`【1†L2${dash}L3】`, `【1:2${dash}3】`, `**Terminal:2${dash}3**`]) {
       answer=citation;
       assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3],citation);
     }
     answer=`Counts (lines 1${dash}2). Removed targets (terminal:3). Ignore (lines 3-1) and (app.js lines 4-5).`;
     assert.deepEqual((await delegate(args)).sourceLines.map(entry=>entry.line),[1,2,3]);
   }
+  answer='terminal:3-2 terminal:1- terminal:1-3.txt /tmp/terminal:1-3';
+  assert.equal((await delegate(args)).sourceLines,undefined);
+  answer='terminal:2-4 and terminal:8-10';
+  const ranged=await delegate(args);
+  assert.deepEqual(ranged.sourceLines.map(row=>row.line),[2,3]);
+  assert.equal(ranged.sourceLines[0].partialRange.citedEndLine,4);
+  assert.deepEqual(ranged.outOfRangeCitations,[{file:'<terminal>',line:8,endLine:10,suppliedStartLine:1,suppliedEndLine:3}]);
   answer='- Row\u202f2: `candidates` – matching row.\n- Row 3: `selected`\n- Row 1: `different`\n- Row 9: `selected`';
   assert.deepEqual((await delegate(args)).sourceLines,[
     {file:'<terminal>',line:2,text:'candidates'}, {file:'<terminal>',line:3,text:'selected'},
