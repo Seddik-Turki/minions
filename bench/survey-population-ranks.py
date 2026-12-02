@@ -6,6 +6,7 @@ import sys
 from collections import Counter
 from itertools import accumulate
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 raw = Path(sys.argv[1]).read_bytes()
 if hashlib.sha256(raw).hexdigest() != "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b":
@@ -50,16 +51,15 @@ assert with_ties == sorted(ident for ident, pop in rows if pop >= cutoff)
 assert unique_ranks == sorted(row[0] for row in ordered[:1000])
 print("RANK by pop / by pop and id:", len(with_ties), len(unique_ranks))
 # Walk the same immutable table under the same total order with two cursor shapes.
-def walk(page_size, include_id):
-    seen = []
+def pages(connection, page_size, include_id):
     where = ""
     params = ()
     while True:
-        batch = db.execute("SELECT id, pop FROM places " + where +
+        batch = connection.execute("SELECT id, pop FROM places " + where +
                            " ORDER BY pop DESC, id ASC LIMIT ?", (*params, page_size)).fetchall()
         if not batch:
-            return seen
-        seen.extend(ident for ident, _ in batch)
+            return
+        yield [ident for ident, _ in batch]
         last_id, last_pop = batch[-1]
         if include_id:
             where = "WHERE pop < ? OR (pop = ? AND id > ?)"
@@ -72,11 +72,45 @@ def walk(page_size, include_id):
 db.execute("CREATE INDEX by_score ON places(pop DESC, id ASC)")
 expected = [ident for ident, _, _, _, _ in ordered]
 for size in [10, 50, 100, 500, 1000]:
-    partial = walk(size, False)
-    complete = walk(size, True)
+    partial = [ident for page in pages(db, size, False) for ident in page]
+    complete = [ident for page in pages(db, size, True) for ident in page]
     assert complete == expected
     returned = set(partial)
     assert partial == [ident for ident in expected if ident in returned]
     print("Page size", size, "score-only missing", len(expected) - len(partial),
           "score-and-ID missing", len(expected) - len(complete))
+
+# Two real connections, one committed update between the first and second reads.
+db.commit()
+with TemporaryDirectory() as folder:
+    for snapshot in [False, True]:
+        filename = Path(folder) / f"places-{snapshot}.sqlite"
+        reader = sqlite3.connect(filename)
+        writer = sqlite3.connect(filename)
+        try:
+            db.backup(writer)
+            assert writer.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+            if snapshot:
+                reader.execute("BEGIN")
+            sequence = pages(reader, 100, True)
+            first_page = next(sequence)
+            assert first_page == expected[:100]
+            demoted, promoted = expected[0], expected[100]
+            with writer:
+                writer.executemany("UPDATE places SET pop=? WHERE id=?",
+                                   [(1, demoted), (scores[0] + 1, promoted)])
+            result = first_page + [ident for page in sequence for ident in page]
+            counts_seen = Counter(result)
+            duplicates = {ident for ident, count in counts_seen.items() if count > 1}
+            missing = set(expected) - counts_seen.keys()
+            assert len(result) == len(expected)
+            if snapshot:
+                assert result == expected
+            else:
+                assert duplicates == {demoted} and missing == {promoted}
+            print("Single read transaction", snapshot, "rows", len(result),
+                  "duplicates", sorted(duplicates), "missing", sorted(missing))
+        finally:
+            reader.close()
+            writer.close()
 db.close()
