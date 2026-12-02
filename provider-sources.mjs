@@ -347,11 +347,12 @@ export async function savedLeadChanges(id) {
   return {...status,changes:{...changes,changed}};
 }
 
-export async function providerLeadChanges(id) {
+export async function providerLeadChanges(id,sourceId) {
   if(!validProviderId(id)) throw Error('Invalid provider ID');
   const known=knownProvider(id);
   const matches=provider=>provider===id || (known && knownProvider(provider)?.id===known.id);
-  const sources=await Promise.all(communitySources.map(async source=>{
+  const selected=sourceId===undefined ? communitySources : [communitySource(sourceId)];
+  const sources=await Promise.all(selected.map(async source=>{
     const {changes,...status}=await savedLeadChanges(source.id);
     if(!changes) return {...status,changes:null};
     const filtered={

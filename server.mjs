@@ -99,6 +99,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
+  {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
   {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
@@ -405,11 +406,15 @@ async function respond(msg){
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadProviderPrefix)) {
-        const part=uri.slice(leadProviderPrefix.length);
-        const changes=part.endsWith('/changes');
-        const id=changes ? part.slice(0,-8) : part;
+        const parts=uri.slice(leadProviderPrefix.length).split('/');
+        const [id,view,source]=parts;
+        const changes=view==='changes';
+        if((parts.length>1 && !changes) || parts.length>3 ||
+           (source!==undefined && !communitySources.some(item=>item.id===source))) {
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider changes path or catalog'}};
+        }
         if(!validProviderId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await (changes ? providerLeadChanges : compareProviderLeads)(id))}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(changes ? await providerLeadChanges(id,source) : await compareProviderLeads(id))}]};
         break;
       }
       const offlineDossier=typeof uri==='string' && uri.startsWith(researchPrefix);

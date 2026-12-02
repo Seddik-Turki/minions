@@ -231,7 +231,7 @@ When reviewing a worker shortlist, check the evidence behind each claim. A catal
 
 ### Looking up saved provider claims
 
-When the question names one provider, run `free-sidekick providers leads changes --provider ID` or read `sidekick://providers/leads/provider/{id}/changes` to check its latest change in each saved source. Compare source dates before interpreting disagreements. For a catalog-wide sweep, read the changes for each source once. A loop over providers repeats source metadata.
+When the question names one provider, run `free-sidekick providers leads changes --provider ID` or read `sidekick://providers/leads/provider/{id}/changes` to check its latest change in each saved source. If the question also names a catalog, add `--source ID` to read only that source. Compare source dates before interpreting disagreements. For a catalog-wide sweep, read the changes for each source once. A loop over providers repeats source metadata.
 
 When asked what changed in free model quotas, read `sidekick://providers/leads/mnfst/changes` or run `free-sidekick providers leads changes --source mnfst`. This compares the last two successful observations offline. If the user wants current listings, run `free-sidekick providers sources refresh --source mnfst` first. A first snapshot establishes a baseline. For reported provider status and model counts, use the source `open-free-llm-api`.
 

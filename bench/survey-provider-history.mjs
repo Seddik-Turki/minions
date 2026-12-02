@@ -290,6 +290,9 @@ try {
           const match=provider=>canonical.get(provider)===id;
           const report=await providerLeadChanges(id);
           const source=report.sources.find(item=>item.source.id==='mnfst');
+          const scoped=await providerLeadChanges(id,'mnfst');
+          assert.deepEqual(scoped,{provider:id,sources:[source]});
+          result.scopedProviderLookupBytes=(result.scopedProviderLookupBytes ?? 0)+bytes(scoped);
           const expected={added:added.filter(match),removedFromSource:removedFromSource.filter(match),
             changed:changed.filter(row=>match(row.provider))};
           const inventories=previous.filter(row=>match(row.provider) && !current.has(row.provider) && row.models.length)
