@@ -94,6 +94,7 @@ function summarize(events, captures, price) {
   }
   measured.reviewedFollowUps = pairs;
   measured.delegations = turns.size;
+  measured.turnsWithUnsuccessfulAttempts = unsuccessfulTurns.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
     if (outcome === 'completed' && unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
@@ -156,7 +157,7 @@ export function formatUsage(report) {
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(totalCoverage ? ['Token reporting coverage: '+totalCoverage] : []),
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
-    ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')] : []),
+    ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')+(m.turnsWithUnsuccessfulAttempts === undefined ? '' : ` (across ${m.turnsWithUnsuccessfulAttempts} delegation turns)`)] : []),
     ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
       ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),
     ...(m.openRouterMismatchedUsage ? [

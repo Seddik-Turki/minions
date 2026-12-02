@@ -491,7 +491,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
-      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -566,6 +566,7 @@ test('usage shows unsuccessful route tokens within a completed turn', async t =>
   const totals = report.periods['7d'].measured;
   assert.deepEqual([totals.completed,totals.failed,totals.attempts],[1,0,7]);
   assert.deepEqual([totals.workerInputTokens,totals.workerOutputTokens],[74295,3593]);
+  assert.equal(totals.turnsWithUnsuccessfulAttempts,new Set(events.filter(e=>e.error || e.reason || e.kind==='route_cancelled').map(e=>e.turn ?? 1)).size);
   assert.deepEqual(totals.unsuccessfulAttempts,{attempts:6,workerInputTokens:26822,workerOutputTokens:2129,attemptsWithInputTokens:6,attemptsWithOutputTokens:6,attemptsWithIncompleteUsage:6});
   const groq = totals.models.find(row => row.provider === 'groq').unsuccessfulAttempts;
   assert.deepEqual([groq.attempts, groq.workerInputTokens, groq.workerOutputTokens], [1, 1069, 147]);
