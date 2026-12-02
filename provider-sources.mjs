@@ -133,8 +133,7 @@ export function parseProviderSource(sourceId, document) {
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
       for(const model of item.models) {
-        const rate=typeof model?.rateLimit==='string' ? model.rateLimit.trim() : '';
-        const rateLimit=rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null;
+        const rateLimit=normalizedRateLimit(model?.rateLimit);
         if(model?.id===null || model?.id==='') {
           const label=typeof model.name==='string' ? model.name.trim() : '';
           if(label && rateLimit) groupLimits.push({label,rateLimit});
@@ -163,7 +162,19 @@ export function parseProviderSource(sourceId, document) {
   return [...rows.values()].sort((a,b)=>a.provider.localeCompare(b.provider));
 }
 
+function normalizedRateLimit(value) {
+  const rate=typeof value==='string' ? value.trim() : '';
+  return rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null;
+}
+
+function normalizeSnapshotRow(row) {
+  if(!row.modelLimits?.some(limit=>normalizedRateLimit(limit.rateLimit)!==limit.rateLimit)) return row;
+  return {...row,modelLimits:row.modelLimits.map(limit=>({...limit,rateLimit:normalizedRateLimit(limit.rateLimit)}))};
+}
+
 export function diffProviderSources(previous,current) {
+  previous=previous.map(normalizeSnapshotRow);
+  current=current.map(normalizeSnapshotRow);
   const before=new Map(previous.map(row=>[row.provider,row]));
   const after=new Map(current.map(row=>[row.provider,row]));
   const added=current.filter(row=>!before.has(row.provider)).map(row=>row.provider);
@@ -201,7 +212,7 @@ export async function savedProviderLeads(id=defaultSource) {
     changes:good.length===2?diffProviderSources(snapshots[0].rows,current.rows):null,
     rows:current.rows.map(row=>{
       const known=knownProvider(row.provider);
-      return {...row,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
+      return {...normalizeSnapshotRow(row),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
     })};
 }
 

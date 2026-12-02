@@ -141,6 +141,18 @@ test('mnfst rows keep the published Groq limits and never pass an em dash throug
   assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
 });
 
+test('legacy quota placeholders stay quiet while published and withdrawn limits still change',async()=>{
+  const {diffProviderSources}=await adapter();
+  const legacy={provider:'example',modelLimits:[{model:'a',rateLimit:'Not published'},{model:'b',rateLimit:'5 RPM'}]};
+  const baseline={...legacy,modelLimits:[{model:'a',rateLimit:null},{model:'b',rateLimit:'5 RPM'}]};
+  assert.deepEqual(diffProviderSources([legacy],[baseline]).changed,[]);
+  const next={...baseline,modelLimits:[{model:'a',rateLimit:'20 RPM'},{model:'b',rateLimit:null}]};
+  const [change]=diffProviderSources([legacy],[next]).changed;
+  assert.deepEqual(change.before.modelLimits,baseline.modelLimits);
+  assert.deepEqual(change.after.modelLimits,next.modelLimits);
+  assert.equal(legacy.modelLimits[0].rateLimit,'Not published');
+});
+
 test('listed API addresses establish a baseline and later report replacements',async()=>{
   const row=providerNamed(await rowsFor('mnfst'),/aion/i);
   assert.equal(row.listedApiBaseUrl,'https://api.aionlabs.ai/v1');
@@ -267,6 +279,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const snapshot=join(folder,readdirSync(folder)[0]);
   const old=JSON.parse(readFileSync(snapshot,'utf8'));
   old.rows.find(row=>row.provider==='google-gemini').catalogId=null;
+  for(const entry of providerNamed(old.rows,/llm7/i).modelLimits) entry.rateLimit='Not published';
   const oldText=JSON.stringify(old);
   await writeFile(snapshot,oldText);
   const upgraded=await savedProviderLeads('mnfst');
