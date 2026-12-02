@@ -49,8 +49,9 @@ async function benchmarkSections() {
   if(benchmarkCache?.document===document) return benchmarkCache.sections;
   const topics=markdownSections(document).flatMap(parent=>{
     const uri=benchmarkUri+'/topics/'+topicId(parent.title);
-    const children=markdownSections(parent.markdown,4).slice(1);
-    return [{...parent,uri}, ...children.map(child=>({...child,uri:uri+'/'+topicId(child.title)}))];
+    const children=markdownSections(parent.markdown,4).slice(1).map(child=>({...child,uri:uri+'/'+topicId(child.title)}));
+    const subtopics=children.map(({title,uri})=>({title,uri}));
+    return [{...parent,uri,subtopics}, ...children];
   });
   // A Markdown fragment identifies a heading in the complete report. MCP serves each topic separately.
   const fragments=new Map();
@@ -58,7 +59,7 @@ async function benchmarkSections() {
     const fragment=title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/ /g,'-');
     if(!fragments.has(fragment)) fragments.set(fragment,uri);
   }
-  const sections=topics.map(({title,markdown,uri})=>{
+  const sections=topics.map(({title,markdown,uri,subtopics=[]})=>{
     let text=markdown
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
       .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
@@ -67,9 +68,12 @@ async function benchmarkSections() {
       const file=match[1], artifact=artifactUris.get(file);
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }
+    const links=subtopics.map(child=>'- ['+child.title+']('+child.uri+')');
+    const navigation=links.length ? '\n\nSubtopics\n\n'+links.join('\n') : '';
+    text+=navigation;
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
     const fields=sectionSearchFields(title,markdown);
-    return {title,uri,text,markdown,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
+    return {title,uri,text,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
   benchmarkCache={document,sections};
   return sections;

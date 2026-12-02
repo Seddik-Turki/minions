@@ -898,7 +898,7 @@ else switch (command) {
     if (action === 'read' && words.length === 1 && Object.keys(options).length === 1) {
       const topic = sections.find(section => section.uri === words[0]);
       if (!topic) fail('Unknown benchmark topic URI');
-      console.log(topic.markdown);
+      console.log(topic.markdown+topic.navigation);
       break;
     }
     if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
