@@ -18,7 +18,7 @@ FIELDS = [
 ]
 
 
-def survey(directory):
+def survey(directory, expressions=False):
     index = {}
     for catalog, (key, digest) in CATALOGS.items():
         raw = (directory / f"{catalog}.json").read_bytes()
@@ -39,8 +39,37 @@ def survey(directory):
     for field, identifier in FIELDS:
         print(" | ".join((field, identifier, *index.get(identifier, ("absent", "n/a")))))
 
+    if expressions:
+        compare_expressions(index)
+
+
+def compare_expressions(index):
+    from packaging import __version__
+    from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
+
+    if __version__ != "25.0":
+        raise ValueError("Use packaging 25.0 for the expression replay")
+    counts = Counter()
+    unexpected = []
+    for identifier, (catalog, deprecated) in index.items():
+        for position, expression in (("alone", identifier), ("after WITH", "MIT WITH " + identifier)):
+            try:
+                canonical = canonicalize_license_expression(expression)
+            except InvalidLicenseExpression:
+                canonical = None
+            accepted = canonical is not None
+            counts[catalog, position, deprecated, accepted] += 1
+            expected_position = "alone" if catalog == "licenses" else "after WITH"
+            if accepted != (position == expected_position):
+                unexpected.append((expression, canonical))
+    for (catalog, position, deprecated, accepted), count in sorted(counts.items()):
+        print(f"{catalog}, {position}, deprecated={deprecated}, accepted={accepted}: {count}")
+    print("Unexpected validation results:", unexpected)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Folder with licenses.json and exceptions.json")
-    survey(parser.parse_args().directory)
+    parser.add_argument("--expressions", action="store_true", help="Compare catalog roles with packaging 25.0 expression validation")
+    args = parser.parse_args()
+    survey(args.directory, args.expressions)

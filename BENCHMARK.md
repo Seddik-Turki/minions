@@ -1515,6 +1515,12 @@ In a synthetic five-field inventory, a local join annotated each identifier with
 
 To reproduce the counts and worker input, save [licenses.json](https://raw.githubusercontent.com/spdx/license-list-data/d685a936bed3dbdd9b668c51f5e0f467ed5d1bd5/json/licenses.json) and [exceptions.json](https://raw.githubusercontent.com/spdx/license-list-data/d685a936bed3dbdd9b668c51f5e0f467ed5d1bd5/json/exceptions.json) together, then run `python bench/survey-spdx-catalogs.py DIRECTORY`. The [replay](bench/survey-spdx-catalogs.py) verifies both file digests. Its five synthetic fields exercise individual identifiers. Full SPDX expression parsing and legal interpretation are outside this test.
 
+### Checking whether expression validation catches deprecated IDs
+
+We passed each of the 738 identifiers to Python packaging 25.0 in two positions: standalone and after `MIT WITH`. Across 1,476 parser calls, every license ID was accepted standalone and every exception ID was accepted after `WITH`. All 738 opposite-position cases were rejected. All 33 deprecated IDs (32 licenses and one exception) were nevertheless accepted in the expected position. A dependency report that needs to flag deprecated identifiers must also read the catalog flag. These are synthetic parser inputs and say nothing about what a package actually declares. [SPDX exception catalog and expression role](https://spdx.org/licenses/exceptions-index.html)
+
+Run `uv run --no-project --with packaging==25.0 python bench/survey-spdx-catalogs.py DIRECTORY --expressions` with the same two digest-verified files. Given four summary rows, Groq GPT-OSS 120B returned both expected counts (33 deprecated IDs accepted, zero wrong-role acceptances) and cited precisely rows 2, 3 and 4. The worker used 864 input and 465 output tokens. No host-cost comparison was run.
+
 ### Count author identities for a release note
 
 Across all 74,086 commits reachable from [Git v2.46.0](https://github.com/git/git/tree/39bf06adf96da25b87c9aa7d35a32ef3683eb4a4), we found 2,540 distinct author name/email pairs. Applying that release's mailmap produced 2,244 pairs and changed the author pair on 14,897 commits. For the narrower v2.45.0..v2.46.0 interval, the corresponding numbers were 1,040 commits, 72 raw pairs, 69 mapped pairs and 72 changed commits. Git shortlog independently reproduced the mapped counts and commit totals for both populations. Both counts include merges and use the author header only.
