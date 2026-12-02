@@ -355,6 +355,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(readBenchmark('sidekick://benchmarks/receipts/../../package.json').error.code,-32002);
     const numericReceipt='{"rows":[9007199254740993,-0,1e400,1.234567890123456789],"rawJSON":7}';
     await writeFile(path.join(installed,'bench','receipts','dataset-card-review.json'),numericReceipt);
+    const fieldOutline=pointer=>JSON.parse(readBenchmark(receiptUri+'/outline/'+encodeURIComponent(pointer)).result.contents[0].text);
+    assert.deepEqual(fieldOutline('/rows'),{type:'array',length:4});
+    assert.deepEqual(fieldOutline('/rows/2'),{type:'number'});
+    assert.equal(readBenchmark(receiptUri+'/outline/%ZZ').error.code,-32602);
+    assert.equal(readBenchmark(receiptUri+'/outline/%2Fmissing').error.code,-32002);
     assert.equal(readBenchmark(receiptUri+'/value/%2Frows').result.contents[0].text,
       '[9007199254740993,-0,1e400,1.234567890123456789]');
     assert.equal(readBenchmark(receiptUri+'/value/%2Frows%2F0%2FrawJSON').error.code,-32002);
@@ -362,6 +367,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     await writeFile(path.join(installed,'bench','receipts','dataset-card-review.json'),
       String.raw`{"run":{"status":"failed","st\u0061tus":"passed"},"retry":{"status":"queued"}}`);
     assert.equal(readBenchmark(receiptUri+'/value/%2Frun%2Fstatus').error.code,-32002);
+    assert.deepEqual(fieldOutline('/retry'),{type:'object',keys:['status']});
+    assert.deepEqual(fieldOutline('/retry/status'),{type:'string'});
+    assert.match(readBenchmark(receiptUri+'/outline/%2Frun').error.message,/duplicate member/);
     assert.match(readBenchmark(receiptUri+'/value/%2Frun').error.message,/duplicate member/);
     assert.equal(readBenchmark(receiptUri+'/value/%2Fretry%2Fstatus').result.contents[0].text,'"queued"');
     const receiptPath=path.join(installed,'bench','receipts','dataset-card-review.json');

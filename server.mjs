@@ -135,6 +135,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level keys or array length.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
@@ -250,7 +251,7 @@ async function respond(msg){
           mimeType='text/plain';
           text=await readFile(new URL('./'+file,import.meta.url),'utf8');
         } else if(uri.startsWith(receiptPrefix)) {
-          const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|value\/([^/]+))$/);
+          const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|(?:outline|value)\/([^/]+))$/);
           const file=receiptFiles.get(projection ? receiptPrefix+projection[1] : uri);
           if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
           const bytes=await readFile(new URL('./'+file,import.meta.url));
@@ -273,6 +274,13 @@ async function respond(msg){
                 throw error;
               }
               if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
+              if(projection[2].startsWith('outline/')) {
+                if(Array.isArray(value)) value={type:'array',length:value.length};
+                else if(JSON.isRawJSON(value)) value={type:'number'};
+                else if(value===null) value={type:'null'};
+                else if(typeof value==='object') value={type:'object',keys:Object.keys(value)};
+                else value={type:typeof value};
+              }
             }
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
             break;
