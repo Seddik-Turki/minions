@@ -39,6 +39,16 @@ test('an assignment can bound automatic failover before using a local fallback',
   assert.equal(result.reasonCode,'route_attempt_limit');
   assert.equal(result.attempts.filter(attempt=>attempt.platform).length,1);
   assert.equal(models.size,1);
+
+  // The same cap can also land exactly on the final eligible route.
+  const [selectedModel]=models;
+  const excludeModels=(await worker.catalog()).map(route=>route.model).filter(model=>model!==selectedModel);
+  for(const nativeFallback of [false,true]) {
+    const exhausted=await worker.delegate({...args,excludeModels,maxRouteAttempts:1,nativeFallback});
+    assert.equal(exhausted.reasonCode,'routes_exhausted');
+    assert.equal(exhausted.status,nativeFallback ? 'native_fallback' : 'unavailable');
+    assert.equal(exhausted.attempts.filter(attempt=>attempt.platform).length,1);
+  }
 });
 
 test('a follow-up enforces the original route cap on its own turn',async t=>{
