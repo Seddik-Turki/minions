@@ -69,7 +69,7 @@ If a report may contain repeated names, check the raw object before using a scal
 For SARIF lint reports, a local filter can match a known rule ID directly. When a worker needs findings as evidence for a broader question, supply the original .sarif file. Match ruleId in each relevant /runs/N/results array and read the matching artifact URIs and source regions. An artifact startLine identifies a line in the analyzed file. Cite the report entry separately using its JSON Pointer.
 
 ## Captured command output
-If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
+If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, follow the returned `next` URI over MCP, or pass the last listed ID with `--before <id>` on the CLI. When you know the job ID or failure signature, search the relevant stream for that marker.
 
 When the opt-in capture hook is installed, a large Bash or PowerShell result is replaced by a short receipt:
 

@@ -412,10 +412,11 @@ async function respond(msg){
           text:panel ? formatUsage(report) : JSON.stringify(report)}]};
         break;
       }
-      if(typeof uri==='string' && uri.startsWith(captureBeforePrefix)) {
-        const before=uri.slice(captureBeforePrefix.length);
-        if(!validCaptureId(before)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a capture ID after /before/.'}};
+      if(uri==='sidekick://workspace/captures' || (typeof uri==='string' && uri.startsWith(captureBeforePrefix))) {
+        const before=uri.startsWith(captureBeforePrefix) ? uri.slice(captureBeforePrefix.length) : undefined;
+        if(before!==undefined && !validCaptureId(before)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a capture ID after /before/.'}};
         const page=await listCaptures(process.env.SIDEKICK_ROOT,{before});
+        if(page.truncated) page.next=captureBeforePrefix+page.captures.at(-1).id;
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
         break;
       }
@@ -438,7 +439,6 @@ async function respond(msg){
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary())
-        : resource.uri==='sidekick://workspace/captures' ? JSON.stringify(await listCaptures(process.env.SIDEKICK_ROOT))
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())

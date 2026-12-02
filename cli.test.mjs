@@ -2630,6 +2630,23 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   ],truncated:false});
   assert.deepEqual((await readdir(captures)).sort(),['.gitignore',older+'.log',older+'.stdout',
     newer+'.stderr',newer+'.stdout','notes.txt'].sort(),'earlier captures are preserved');
+  const readPage=resource=>{
+    const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:resource}})+'\n';
+    const reply=execFileSync(process.execPath,[bin,'serve','--workspace',populated],{env:childEnv,encoding:'utf8',input,timeout:30000});
+    return JSON.parse(JSON.parse(reply).result.contents[0].text);
+  };
+  const ids=Array.from({length:41},(_,i)=>'2026-11-29T10-00-00-000Z-'+i.toString(16).padStart(12,'0'));
+  for(const id of ids) await writeFile(path.join(captures,id+'.stdout'),'');
+  const first=readPage(uri);
+  assert.equal(first.next,uri+'/before/'+first.captures.at(-1).id);
+  await writeFile(path.join(captures,'2026-11-30T10-00-00-000Z-aaaaaaaaaaaa.stdout'),'');
+  await rm(path.join(captures,first.captures.at(-1).id+'.stdout'));
+  const second=readPage(first.next);
+  assert.equal(second.next,uri+'/before/'+second.captures.at(-1).id);
+  const last=readPage(second.next);
+  assert.equal(last.truncated,false);
+  assert.equal(last.next,undefined);
+  assert.deepEqual([first,second,last].flatMap(page=>page.captures.map(row=>row.id)),[...ids.reverse(),newer,older]);
   // Startup may probe the local Ollama endpoint; nothing may reach a hosted provider.
   const urls=existsSync(netLog)?(await readFile(netLog,'utf8')).trim().split('\n').filter(Boolean).map(s=>new URL(s)):[];
   assert.deepEqual(urls.filter(u=>!['127.0.0.1','localhost','[::1]'].includes(u.hostname)).map(String),[],'no hosted request');
