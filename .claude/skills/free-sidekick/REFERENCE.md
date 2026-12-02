@@ -24,6 +24,12 @@ For an import that stores one record per derived key, replay the same input in s
 
 Use the [Unicode case-folding replay](sidekick://benchmarks/topics/auditing-unicode-identifier-collisions-before-a-migration) for scalar rules and synthetic examples. Use the [multilingual place-name replay](sidekick://benchmarks/topics/checking-multilingual-place-names-against-the-migration) for the grouped comparison on actual labels.
 
+## Checking report format compatibility
+
+When a release changes a report version, search the downstream reader for the version check and the fields it consumes. Generate reports with both producer versions using the same input, then run the reader on each. Record whether it accepted the report and whether it returned the expected values. If the real reader is unavailable, name the operation your fixture exercises and leave other consumers unverified.
+
+For a large release diff, compare file contents locally and give the worker the changed producer and reader excerpts. Ask it to identify the expression that could fail and an input that would demonstrate the failure. A small version-only diff and an available reader usually need just the local replay. In the [pip wheel study](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel), the same package-name and version lookup worked across both report formats.
+
 ## Schema migration reviews
 
 If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.

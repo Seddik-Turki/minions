@@ -134,6 +134,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
     const findWorkflow=phrase=>JSON.parse(readBenchmark('sidekick://reference/find/'+encodeURIComponent(phrase)).result.contents[0].text);
     assert.deepEqual(findWorkflow('eQuAl measure values'),[{title:'Reviewing a data join',uri:'sidekick://reference/reviewing-a-data-join'}]);
+    const reportGuide=reference('Checking report format compatibility');
+    const reportTopic='sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel';
+    assert.ok(reportGuide.includes(reportTopic));
+    assert.ok(readBenchmark(reportTopic).result.contents[0].text.includes('--compare-reports'));
     const formatHit=findWorkflow('checker passed to the validator');
     assert.equal(formatHit.length,1);
     assert.equal(formatHit[0].title,'Diagnosing format validation differences');
