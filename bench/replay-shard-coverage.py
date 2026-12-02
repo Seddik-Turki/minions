@@ -79,7 +79,12 @@ def compare_checkout_paths(directory):
         for filename in ("fixture.py", "runner.py"):
             shutil.copyfile(directory / filename, root / filename)
 
-    for relative in (False, True):
+    for label, relative in (("absolute", False), ("relative", True), ("changed-source", True)):
+        if label == "changed-source":
+            # The current revision requires a new mode to reach lines 6 and 7.
+            current = roots[0] / "fixture.py"
+            current.write_text(current.read_text(encoding="utf-8").replace(
+                "if 'b' in modes:", "if 'c' in modes:"), encoding="utf-8")
         shards = []
         for root, mode in zip(roots, ("a", "b")):
             config = root / ".coveragerc"
@@ -88,7 +93,7 @@ def compare_checkout_paths(directory):
             subprocess.run([sys.executable, "-m", "coverage", "run", "--data-file", data,
                             "runner.py", mode], cwd=root, check=True)
             shards.append(data)
-        merged = directory / f"combined-{relative}"
+        merged = directory / f"combined-{label}"
         subprocess.run([sys.executable, "-m", "coverage", "combine", "--data-file", merged,
                         *shards], cwd=roots[0], check=True)
         data = CoverageData(basename=str(merged))
@@ -100,8 +105,25 @@ def compare_checkout_paths(directory):
             str(roots[1] / "fixture.py"): SHARD_B,
         }
         check_equal(f"relative_files={relative} paths and lines", rows, expected)
-        print(f"relative_files={relative}: {len(rows)} fixture path(s), "
+        print(f"{label} (relative_files={relative}): {len(rows)} fixture path(s), "
               f"executed line counts {sorted(map(len, rows.values()))}.")
+        if label == "changed-source":
+            def report(datafile):
+                subprocess.run([sys.executable, "-m", "coverage", "json", "--data-file", datafile,
+                                "--include", "fixture.py", "-o", "report.json"], cwd=roots[0], check=True)
+                return json.loads((roots[0] / "report.json").read_text(encoding="utf-8"))["files"]["fixture.py"]
+
+            # Collect the exact same A and B runs again, both against current source.
+            baseline = directory / "both-on-current"
+            for mode in ("a", "b"):
+                subprocess.run([sys.executable, "-m", "coverage", "run", "--append", "--data-file", baseline,
+                                "runner.py", mode], cwd=roots[0], check=True)
+            mixed, clean = report(merged), report(baseline)
+            check_equal("mixed-revision missing lines", mixed["missing_lines"], [])
+            check_equal("current-revision missing lines", clean["missing_lines"], [6, 7])
+            check_equal("current-revision covered lines", set(clean["executed_lines"]), SHARD_A)
+            print("Mixed revisions report 8/8 on current source; rerunning both modes there covers 6/8.")
+
 
 
 if __name__ == "__main__":
