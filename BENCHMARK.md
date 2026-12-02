@@ -2913,9 +2913,9 @@ For a historical comparison run `uv run --no-project --with packaging==24.2 pyth
 
 The three pinned fixtures contain 48 source rows for 28 providers after applying the catalog mappings. A lookup for one provider returned 1,867 to 6,635 bytes of formatted JSON, compared with 60,057 bytes for all three full reports. For every provider, the replay checked each source's normalized claims and listing status against the corresponding full report. This checks retrieval coverage. The source claims themselves still require verification.
 
-For a survey covering all 28 providers, the targeted lookups totaled 92,309 bytes. Reading the three reports once and grouping them locally used less output for that workload. These figures measure response bytes. The replay used no model and measured neither host tokens nor answer quality.
+For a survey covering all 28 providers, the targeted lookups totaled 92,309 bytes. Reading the three reports once and grouping them locally used less output for that workload. With the o200k_base tokenizer, a targeted report used 525 to 1,709 tokens of JSON text, versus 16,736 tokens for the three full reports. Looking up all providers individually used 25,179 tokens. The replay fixes the refresh timestamps for reproducibility. These counts cover report text only. The benchmark made no model calls and measured neither billed host usage nor answer quality.
 
-Run `node bench/survey-provider-comparisons.mjs` from the repository, or pass the path to its pinned `bench/fixtures/provider-sources` directory. [Replay script](bench/survey-provider-comparisons.mjs)
+Run `node bench/survey-provider-comparisons.mjs` from the repository, or pass the path to its pinned `bench/fixtures/provider-sources` directory. To repeat the token counts, make `js-tiktoken@1.0.21` available to Node (a temporary installation on `NODE_PATH` works) and add `--tokens`. [Replay script](bench/survey-provider-comparisons.mjs)
 
 ## Tracking changes in community provider listings
 
