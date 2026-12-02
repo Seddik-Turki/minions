@@ -16,6 +16,12 @@ Read a short gate definition locally to count prerequisites and identify allowed
 
 For a missing CI artifact, filter the attempt's jobs by caller name and retain the upload step outcome. Compare against the complete artifact inventory for the run. Verify pagination, run ID and attempt before drawing conclusions from an absent name. When these few records answer the question, read them locally. A successful upload step with an empty-match policy of `ignore` still needs log evidence to explain the absence.
 
+## Auditing identifier lookup migrations
+
+Pin the runtime and Unicode version, normalization order, and lookup scope. Compute old and proposed keys locally for each stable record ID. Within each language or tenant, compare the sets of distinct ID pairs that share a key. Report how many labels changed separately from how many pairs started or stopped matching. If the global pair set stays equal, check whether a previously matching pair gained a match in another scope. Give a worker the specific differing rows when the cause still needs interpretation.
+
+Use the [Unicode case-folding replay](sidekick://benchmarks/topics/auditing-unicode-identifier-collisions-before-a-migration) for scalar rules and synthetic examples. Use the [multilingual place-name replay](sidekick://benchmarks/topics/checking-multilingual-place-names-against-the-migration) for the grouped comparison on actual labels.
+
 ## Schema migration reviews
 
 If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.
