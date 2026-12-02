@@ -74,6 +74,8 @@ let previousAddresses=new Map();
 const replacementReports=[];
 let comparisonBytes=0;
 const cliTokens={changes:0,replacements:0};
+const cliGroups=Object.fromEntries(['withCandidates','withoutCandidates'].map(key=>
+  [key,{comparisons:0,changes:0,replacements:0,smallerReports:0}]));
 let previousRevision;
 let previous;
 try {
@@ -212,6 +214,9 @@ try {
       comparisonBytes+=bytes({...provenance,report:delta});
       replacementReports.push({...provenance,candidates});
       if(encoding) {
+        const group=cliGroups[candidates.length ? 'withCandidates' : 'withoutCandidates'];
+        group.comparisons++;
+        const counts={};
         for(const command of ['changes','replacements']) {
           const report=JSON.parse(execFileSync(process.execPath,[cli,'providers','leads',command,'--source','mnfst'],{encoding:'utf8'}));
           if(command==='changes') assert.deepEqual(report,delta);
@@ -219,8 +224,11 @@ try {
             const {changes,...status}=delta;
             assert.deepEqual(report,{...status,candidates});
           }
-          cliTokens[command]+=reportTokens(report);
+          counts[command]=reportTokens(report);
+          cliTokens[command]+=counts[command];
+          group[command]+=counts[command];
         }
+        if(counts.replacements<counts.changes) group.smallerReports++;
       }
       const order=(a,b)=>a.provider.localeCompare(b.provider) || a.removed.localeCompare(b.removed);
       assert.deepEqual(candidates.map(c=>({revision,...c})).sort(order),result.sameNameIdChanges.filter(c=>c.revision===revision).sort(order));
@@ -301,7 +309,7 @@ try {
   repeatedSharedLimits.providers=[...sharedLimitProviders].sort();
   crossProvider.distinctModels=sharedModels.size;
   for(const [name,pairs] of changedPairs) result[name].distinctChangedPairs=pairs.size;
-  if(encoding) result.cliOutputTokens=cliTokens;
+  if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
   console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
