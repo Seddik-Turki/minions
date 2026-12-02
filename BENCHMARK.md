@@ -3247,3 +3247,11 @@ Of 26 adjacent pairs, 20 wheels grew. The largest uncompressed group in the newe
 A Groq openai/gpt-oss-120b worker read a four-row extract including the header and identified both examples correctly (two requests, 811 input and 582 output tokens). It used citation markers the receipt parser did not resolve and omitted the offsetting decrease. The parent checked both component deltas directly against ZIP member records and both net changes against wheel file sizes. Use the local replay for attribution; no parent-token saving was measured.
 
 The size replay also returns signed byte changes for each changed group in `groupDeltas`. Across 24 of the 26 release pairs, at least one group grew and another shrank. In 26.2, group increases totaled 29,941 bytes and reductions totaled 26,270 bytes, yielding only 3,671 bytes of net growth. The certifi payload shrank by 20,395 compressed bytes and idna by 5,376. These figures use library-level net changes; changes among files within one library can offset each other. A second reader of the ZIP central directories independently reproduced every group delta across all 26 pairs.
+
+### Can a stable model list hide a quota change?
+
+Across 39 adjacent valid comparisons in the pinned mnfst catalog, 81 provider/model observations kept the same model ID while the published per-model quota wording changed. In 19 of those observations the provider's entire set of listed model IDs stayed identical. Those 19 observations span six providers and five revision pairs. Counts are model observations; one provider-wide wording change can affect several models.
+
+For example, the Hugging Face listing for Qwen/Qwen2.5-7B-Instruct changed from about 1,000 requests per day to credit-metered between revisions 1af1103 and ea1f943, with the same listed inventory. The replay reports the exact old and new strings in `retainedModelQuotaChanges`. Run `node bench/survey-provider-history.mjs PATH_TO_MNFST_CLONE`. The replay resets its comparison baseline after a rejected revision. A separate pass over the raw JSON reproduced all 81 changes with their inventory flags.
+
+When checking free capacity, compare the saved per-model quota claim even when the model list matches. A change in a community catalog is grounds to check the provider's terms and account limits. It does not establish when an enforced limit changed.

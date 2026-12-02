@@ -28,6 +28,7 @@ const result={tip,revisions:revisions.length,rejected:[],comparisons:0,unchanged
   changedProviders:0,fullBytes:0,compactBytes:0};
 // Pair exact provider IDs only within contiguous runs of valid observations.
 const absentSince=new Map();
+result.retainedModelQuotaChanges=[];
 result.returnedListings=[];
 // Count source rows per revision, including revisions rejected by the adapter.
 const coverage={missingId:0,emptyId:0,explicitNullId:0,withLimitText:0,withMatchingNamedLimit:0};
@@ -200,6 +201,15 @@ try {
       for(const prior of previous) {
         const next=current.get(prior.provider);
         if(!next) continue;
+        const nextLimits=new Map(next.modelLimits.map(item=>[item.model,item.rateLimit]));
+        const sameInventory=prior.models.length===next.models.length && prior.models.every(id=>next.models.includes(id));
+        for(const {model,rateLimit:before} of prior.modelLimits) {
+          if(!nextLimits.has(model)) continue;
+          const after=nextLimits.get(model);
+          if(before!==after) result.retainedModelQuotaChanges.push({
+            previousRevision,revision,provider:prior.provider,model,before,after,sameInventory
+          });
+        }
         const nextByName=uniqueModelsByName(next);
         for(const [name,removed] of uniqueModelsByName(prior)) {
           const added=nextByName.get(name);
