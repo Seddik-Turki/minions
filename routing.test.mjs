@@ -2163,6 +2163,25 @@ test('log searches preserve overwritten progress frames and expose distant error
   assert.equal(result.answer.match(/ERROR E451 missing map/g)?.length,2);
   assert.ok(result.answer.length<700);
 });
+test('overview keeps whole Unicode characters in sampled lines and the final line',async t=>{
+  const prefix='a'.repeat(159);
+  const lines=[prefix+'🔧tail',...Array(18).fill('repeat'),prefix+'e\u0301tail'];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:messages.at(-1).content}
+      : {role:'assistant',tool_calls:[{id:'overview',type:'function',function:{
+          name:'overview',arguments:JSON.stringify({file:'<terminal>'})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Survey the supplied capture',terminalOutput:lines.join('\n'),onlyRoute:'groq'});
+  const overview=JSON.parse(result.answer);
+  assert.equal(overview.lines,20);
+  assert.equal(overview.samples[0],'1: '+prefix+'…');
+  assert.equal(overview.samples.at(-1),'20: '+prefix+'…');
+  assert.ok(overview.samples.includes('3: repeat'));
+});
+
 test('Unicode at search preview boundaries leaves complete text and an exact source column',async t=>{
   const emoji='\u{1f527}';
   const prefix='a'.repeat(400)+emoji+'b'.repeat(74);

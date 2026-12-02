@@ -957,8 +957,8 @@ async function tool(name,args,items,lineStarts) {
     const lines=sourceRecords(content,lineStarts.has(args.file));
     const stride=Math.max(1,Math.ceil(lines.length/18));
     const samples=[];
-    for(let i=0;i<lines.length;i+=stride) samples.push((first+i)+': '+lines[i].slice(0,160));
-    if((lines.length-1)%stride) samples.push((first+lines.length-1)+': '+lines.at(-1).slice(0,160));
+    for(let i=0;i<lines.length;i+=stride) samples.push((first+i)+': '+excerpt(lines[i],0,160));
+    if((lines.length-1)%stride) samples.push((first+lines.length-1)+': '+excerpt(lines.at(-1),0,160));
     const landmark=/\b(?:error|exception|failed|fatal|export|class|function|def|interface)\b/i;
     const count=lines.reduce((n,line)=>n+Number(landmark.test(line)),0);
     const selected=[];
