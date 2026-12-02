@@ -176,6 +176,9 @@ test('free-llm-api-hub and open-free-llm-api rows parse their real quirks withou
   assert.deepEqual(providerNamed(hub, /groq/i).models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
   const open = await rowsFor('open-free-llm-api');
   const hubGroq=providerNamed(hub,/groq/i), openGroq=providerNamed(open,/groq/i);
+  assert.deepEqual(hubGroq.listedProtocols,['openai-chat']);
+  assert.deepEqual(openGroq.listedProtocols,['OpenAI Chat Completions','OpenAI Responses']);
+  assert.match(providerNamed(open,/^cline$/i).listedProtocols[0],/CLI\/IDE only/);
   assert.equal(hubGroq.listedSignupUrl,'https://console.groq.com/keys');
   assert.equal(openGroq.listedKeyUrl,hubGroq.listedSignupUrl);
   assert.equal(hubGroq.listedApiBaseUrl,'https://api.groq.com/openai/v1');
