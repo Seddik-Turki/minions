@@ -1111,8 +1111,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const capture=items.get('<terminal>');
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
+  const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
+    ? new Set() : null;
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
+    excerptReads && !large?'Read each required excerpt using read_file with its supplied filename. Omit line to start at the original first line. Batch the independent reads and cite the original source lines.':
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
     filenames.length && filenames.every(file=>jsonDocument.test(file))?'Start with the JSON tool appropriate for a structured lookup or syntax check. Batch independent field reads across files. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
@@ -1343,6 +1346,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(partial) allowFollowUpTools=true;
         } else if(/\n\[Continue read_file at line \d+(?:, column \d+)?\]$/.test(result)) {
           allowFollowUpTools=true;
+        } else if(excerptReads && call.function.name==='read_file' && args.column===undefined &&
+                  (args.line ?? input.lineStarts.get(args.file))===input.lineStarts.get(args.file)) {
+          excerptReads.add(args.file);
+          if(excerptReads.size===items.size) forceFinal=true;
         }
       }
       catch(e){

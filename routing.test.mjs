@@ -490,6 +490,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
   let citationAnswer;
   let commonIndent='';
   let overrideCalls;
+  let finalInstruction;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw.replace('guide.md','report.xml')) {
       return new Response('<testsuite>\n<testcase name="a"/>\n<testcase name="a">\n<failure/>\n</testcase>\n</testsuite>');
@@ -499,6 +500,7 @@ test('GitHub line links preserve source coordinates and limit all document tools
       return new Response('outside\r\nrevision '+downloads+'\r\n'+commonIndent+'class Example\r\n'+commonIndent+'use --brief\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') finalInstruction=messages[0].content;
     const calls=overrideCalls ?? [['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file,line:5}],['read_file',{file,line:5,column:1}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
@@ -577,6 +579,10 @@ test('GitHub line links preserve source coordinates and limit all document tools
   assert.match(aliasResults[0],/4: <failure\/>/);
   assert.ok(aliasResults[1].startsWith(xmlFile+':4:'));
   assert.equal(aliasResults[3],'3: class Example\n4: use --brief');
+  assert.match(finalInstruction,/Answer the parent question using the tool results/);
+  overrideCalls=[['read_file',{file:'report.xml',line:4}],['read_file',{file:'module.py'}]];
+  await worker.delegate({...args,publicDocs:[xmlFile,pythonFile]});
+  assert.doesNotMatch(finalInstruction,/Answer the parent question using the tool results/);
   citationAnswer='Found report.xml:4 and module.py:3.';
   assert.deepEqual((await worker.delegate({...args,publicDocs:[xmlFile,pythonFile]})).sourceLines,[
     {file:xmlFile,line:4,text:'<failure/>'},{file:pythonFile,line:3,text:'class Example'}

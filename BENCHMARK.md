@@ -2794,3 +2794,5 @@ A follow-up ran strict mypy 1.13.0 and NumPy 2.1.3 on the same five literal call
 | (1,), order=123 | Rejected | TypeError, order requires a string |
 
 The invalid-order control confirms the checker recognized a type error at this call site. These results apply to the tested checker configuration and release. The local replay made no worker requests.
+
+After changing the worker instructions to batch short excerpt reads and request an answer once every supplied excerpt was read in full, we repeated the original question on the same Gemini Lite route. The worker read both excerpts in one batch and answered correctly in two requests (1,721 input and 473 output tokens). Its cited lines showed the shape default and both raises. The parent also checked stub line 99 for the newshape default and implementation lines 309 and 312–313 for the conditions. The earlier attempt exhausted eight requests. These two observations verify one recovery and do not establish an average savings rate.
