@@ -314,6 +314,18 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual(upgraded.rows,initial.rows);
   assert.ok(upgraded.rows.find(row=>row.provider==='google-gemini').curatedTerms);
   assert.equal(readFileSync(snapshot,'utf8'),oldText);
+  const originalDoc=doc;
+  for(const [badId,code] of [[doc.providers[0].models[0].id,'duplicate_model_id'],[42,'invalid_model_id']]) {
+    doc=structuredClone(originalDoc);
+    const models=doc.providers[0].models;
+    const pointer='/providers/0/models/'+models.length+'/id';
+    models.push({id:badId});
+    await assert.rejects(refreshProviderLeads('mnfst'),error=>error.message.includes(pointer));
+    const failure=await savedProviderLeads('mnfst');
+    assert.deepEqual(failure.lastFailure.validation,{code,pointer});
+    assert.deepEqual(failure.rows,initial.rows);
+  }
+  doc=originalDoc;
   status = 404;
   await assert.rejects(refreshProviderLeads('mnfst'),/404/);
   const stale = await savedProviderLeads('mnfst');

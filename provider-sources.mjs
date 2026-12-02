@@ -143,6 +143,14 @@ const modelClaimFields=new Map([
   ['listedModelContexts','context'],['listedModelModalities','modality'],['listedModelOutputLimits','maxOutput'],
 ]);
 
+class ModelIdError extends Error {
+  constructor(code,pointer) {
+    super((code==='duplicate_model_id' ? 'Duplicate' : 'Invalid')+' model ID at '+pointer);
+    this.code=code;
+    this.pointer=pointer;
+  }
+}
+
 export function parseProviderSource(sourceId, document) {
   if(sourceId==='free-llm-api-hub') return parseProviderLeads(document);
   if(!['mnfst','open-free-llm-api'].includes(sourceId)) throw Error('Unknown community source');
@@ -152,7 +160,7 @@ export function parseProviderSource(sourceId, document) {
     throw Error('Unrecognized or empty community catalog');
   }
   const rows=new Map();
-  for(const item of document.providers) {
+  for(const [providerIndex,item] of document.providers.entries()) {
     const key=inventory ? item?.name : item?.slug;
     const provider=typeof key==='string' ? key.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') : null;
     if(!validProviderId(provider) || rows.has(provider)) throw Error('Invalid or duplicate community provider row');
@@ -162,14 +170,18 @@ export function parseProviderSource(sourceId, document) {
     const modelsById=new Map();
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');
-      for(const model of item.models) {
+      for(const [modelIndex,model] of item.models.entries()) {
         const rateLimit=normalizedLimitText(model?.rateLimit);
         if(model?.id===null || model?.id==='') {
           const label=typeof model.name==='string' ? model.name.trim() : '';
           if(label && rateLimit) groupLimits.push({label,rateLimit});
           continue;
         }
-        if(typeof model?.id!=='string' || limits.has(model.id)) throw Error('Invalid or duplicate model ID');
+        if(typeof model?.id!=='string' || limits.has(model.id)) {
+          const code=typeof model?.id==='string' ? 'duplicate_model_id' : 'invalid_model_id';
+          const pointer='/providers/'+providerIndex+'/models/'+modelIndex+'/id';
+          throw new ModelIdError(code,pointer);
+        }
         limits.set(model.id,rateLimit);
         modelsById.set(model.id,model);
       }
@@ -318,7 +330,9 @@ export async function refreshProviderLeads(id=defaultSource) {
     rows=parseProviderSource(id,await response.json());
   } catch(error) {
     const reason=!response?'fetch_failed':response.ok?'invalid_catalog':'http_error';
-    await recordObservation(id,{reason,httpStatus:response?.status ?? null},true);
+    const failure={reason,httpStatus:response?.status ?? null};
+    if(error instanceof ModelIdError) failure.validation={code:error.code,pointer:error.pointer};
+    await recordObservation(id,failure,true);
     throw error;
   }
   await recordObservation(id,{rows});

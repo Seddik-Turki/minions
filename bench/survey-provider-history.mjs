@@ -81,7 +81,7 @@ try {
     catch(error) {
       const report=await savedLeadChanges('mnfst');
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
-      result.rejected.push({revision,reason:error.message});
+      result.rejected.push({revision,reason:error.message,validation:report.lastFailure.validation});
       previousModels.clear();
       missingModels.clear();
       previous=undefined;
