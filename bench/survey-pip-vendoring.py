@@ -10,6 +10,7 @@ from email.parser import BytesParser
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -294,6 +295,37 @@ def compare_startup(wheels):
     return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
 
 
+def compare_command_options(wheels):
+    """Read the option declarations in install and download help from each wheel."""
+    options = ("--dry-run", "--report", "--no-deps")
+    rows = []
+    for wheel in wheels:
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
+        env["PIP_CONFIG_FILE"] = os.devnull
+        with TemporaryDirectory() as scratch:
+            with ZipFile(wheel) as archive:
+                archive.extractall(scratch)
+            for command in ("install", "download"):
+                run = subprocess.run(
+                    [sys.executable, "-B", "-S", "-m", "pip", "--isolated", command, "--help"],
+                    cwd=scratch, env=env, capture_output=True, text=True, timeout=30,
+                )
+                if run.returncode:
+                    rows.append({"release": wheel.name.split("-")[1], "command": command,
+                                 "advertised": None, "diagnostic": (run.stderr.strip().splitlines() or [f"exit {run.returncode}"])[-1].replace(scratch, "<wheel>")})
+                    continue
+                declared = set()
+                for line in run.stdout.splitlines():
+                    if line.lstrip().startswith("-"):
+                        declaration = re.split(r"\s{2,}", line.strip(), maxsplit=1)[0]
+                        declared.update(re.findall(r"--[\w-]+", declaration))
+                if "--help" not in declared:
+                    raise ValueError(f"Unrecognized help format in {wheel.name} {command}")
+                rows.append({"release": wheel.name.split("-")[1], "command": command,
+                             "advertised": [option for option in options if option in declared]})
+    return rows
+
+
 def compare_python_targets(wheels):
     """Compare explicit minor-version classifiers with an offline resolver selection."""
     releases = {}
@@ -342,6 +374,7 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
     for flag, replay, help_text in [
+        ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),

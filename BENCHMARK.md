@@ -2923,6 +2923,12 @@ For an alias discrepancy, compare the wheel declarations with a fresh install us
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-launchers` on the verified corpus with Python 3.11.18. Each install uses a temporary target, dependencies disabled and no package index. [Replay script](bench/survey-pip-vendoring.py)
 
+#### Distinguishing a missing pip option from the wrong subcommand
+
+Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
+
+For a CI migration, collect the executable version, exact subcommand and advertised options before asking a worker to explain a change. The first observed release boundary applies to the sampled wheels. Rendering help checks discoverability and leaves execution semantics untested. Reproduce offline with `python bench/survey-pip-vendoring.py DIRECTORY --compare-command-options` on the verified corpus. [Replay script](bench/survey-pip-vendoring.py)
+
 
 The sample uses the PyPI wheel from each exact two-component pip release numbered 20.0 through 26.2 inclusive, including historical releases regardless of yanked status. The downloads were checked against the SHA-256 values from PyPI. Run `python bench/survey-pip-vendoring.py DIRECTORY --download` to fetch the published sample into an empty directory. To replay offline, use `--published` with the same directory. Both modes verify all 27 filenames and pinned SHA-256 digests. Omit the flags to inventory a custom sample. The replay reads ZIP members and Python syntax without installing or importing the wheels. It prints each archive digest, dependency declarations, file count, Requests pin and packaged version assignment. [PyPI release files and hashes](https://pypi.org/pypi/pip/json)
 
