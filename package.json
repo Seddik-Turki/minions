@@ -279,6 +279,7 @@
     "bench/survey-pep-replacements.mjs",
     "bench/survey-casefold.py",
     "bench/survey-place-name-keys.py",
+    "bench/survey-point-rounding.py",
     "bench/survey-provider-history.mjs",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
