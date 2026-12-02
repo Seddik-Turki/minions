@@ -29,6 +29,7 @@ function knownProvider(id) {
 
 export async function uncataloguedProviderLeads() {
   const snapshots=await Promise.all(communitySources.map(source=>savedProviderLeads(source.id)));
+  const staleIds=new Set(snapshots.filter(snapshot=>snapshot.stale).map(snapshot=>snapshot.source.id));
   const candidates=new Map();
   for(const snapshot of snapshots) {
     for(const row of snapshot.rows) {
@@ -39,12 +40,14 @@ export async function uncataloguedProviderLeads() {
     }
   }
   return {
-    sources:snapshots.map(({source,observedAt,stale,lastFailure})=>({
-      source:source.id,observedAt:observedAt ?? null,stale,lastFailure,
+    sources:snapshots.map(({source,rows,observedAt,stale,lastFailure})=>({
+      source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
     })),
-    candidates:[...candidates.keys()].sort().map(provider=>({
-      provider,sources:candidates.get(provider),comparisonUri:'sidekick://providers/leads/provider/'+provider,
-    })),
+    candidates:[...candidates.keys()].sort().map(provider=>{
+      const sources=candidates.get(provider);
+      const staleSources=sources.filter(id=>staleIds.has(id));
+      return {provider,sources,...(staleSources.length && {staleSources}),comparisonUri:'sidekick://providers/leads/provider/'+provider};
+    }),
   };
 }
 

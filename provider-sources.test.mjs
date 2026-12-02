@@ -444,6 +444,14 @@ test('failure and recovery are scoped to a source and preserve its last good com
     {url:'https://generativelanguage.googleapis.com/v1beta/openai/',sources:[{source:'free-llm-api-hub',stale:false}]},
   ]);
   assert.equal(aliases.catalogId,'gemini');
+  assert.equal(discovery.sources.find(s=>s.source==='mnfst').sourceUpdatedAt,data('mnfst').lastUpdated);
+  assert.equal(discovery.sources.find(s=>s.source==='free-llm-api-hub').sourceUpdatedAt,null);
+  assert.ok(discovery.candidates.every(c=>c.staleSources===undefined));
+  await assert.rejects(refreshProviderLeads('mnfst'));
+  const afterFailure=await uncataloguedProviderLeads();
+  assert.ok(discovery.candidates.some(c=>c.sources.includes('mnfst')));
+  assert.deepEqual(afterFailure.candidates,discovery.candidates.map(c=>c.sources.includes('mnfst')
+    ? {...c,staleSources:['mnfst']} : c));
   assert.deepEqual(aliases.sources.flatMap(s=>s.claims.map(row=>row.provider)),['google-gemini','google-ai-studio']);
 });
 
