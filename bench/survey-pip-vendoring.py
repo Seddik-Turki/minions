@@ -1,6 +1,10 @@
 """Inventory pip wheel dependency declarations and bundled requests source without imports."""
 import argparse
 import ast
+import base64
+import csv
+from collections import Counter
+from io import TextIOWrapper
 from email.parser import BytesParser
 import hashlib
 import json
@@ -100,16 +104,60 @@ def download_missing(directory):
             temp_path.unlink(missing_ok=True)
 
 
+def python_payloads(path):
+    with ZipFile(path) as archive:
+        names = [name for name in archive.namelist() if name.startswith("pip/") and name.endswith(".py")]
+        record, = [name for name in archive.namelist() if name.endswith(".dist-info/RECORD")]
+        result = {}
+        with TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
+            for name, digest, size in csv.reader(stream):
+                if not name.startswith("pip/") or not name.endswith(".py"):
+                    continue
+                data = archive.read(name)
+                actual = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+                if size != str(len(data)) or digest != "sha256=" + actual or name in result:
+                    raise ValueError(f"Invalid RECORD row in {path.name}: {name}")
+                result[name] = (digest, len(data))
+        if Counter(names) != Counter(result.keys()):
+            raise ValueError(f"Python path inventory mismatch: {path.name}")
+        return result
+
+
+def compare_records(wheels):
+    totals = Counter()
+    previous = None
+    for wheel in wheels:
+        current = python_payloads(wheel)
+        totals["verifiedPythonEntries"] += len(current)
+        if previous is not None:
+            totals["comparisons"] += 1
+            for name in previous.keys() & current.keys():
+                totals["sharedPaths"] += 1
+                if previous[name] != current[name]:
+                    totals["changedPayloads"] += 1
+                    totals["sameSizeChanges"] += previous[name][1] == current[name][1]
+            removed = Counter(previous[name] for name in previous.keys() - current.keys())
+            added = Counter(current[name] for name in current.keys() - previous.keys())
+            for signature in removed.keys() & added.keys():
+                if removed[signature] == added[signature] == 1:
+                    totals["oneToOneDigestGroups"] += 1
+                else:
+                    totals["ambiguousDigestGroups"] += 1
+        previous = current
+    return dict(totals)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
+    parser.add_argument("--compare-records", action="store_true", help="compare Python payloads across the pinned releases")
     args = parser.parse_args()
     if args.download:
         download_missing(args.directory)
     wheels = sorted(args.directory.glob("pip-*.whl"))
-    if args.published or args.download:
+    if args.published or args.download or args.compare_records:
         names = {wheel.name for wheel in wheels}
         if names != PUBLISHED.keys():
             parser.error(f"published corpus mismatch: missing={sorted(PUBLISHED.keys() - names)}, extra={sorted(names - PUBLISHED.keys())}")
@@ -118,4 +166,5 @@ if __name__ == "__main__":
                 parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
-    print(json.dumps([inspect_wheel(wheel) for wheel in wheels], indent=2))
+    result = compare_records([args.directory / name for name in PUBLISHED]) if args.compare_records else [inspect_wheel(wheel) for wheel in wheels]
+    print(json.dumps(result, indent=2))
