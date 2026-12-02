@@ -839,6 +839,7 @@ Commands:
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
+  providers research                           List bundled provider findings and dossier links offline
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
@@ -961,6 +962,12 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if(options._[0]==='research') {
+      if(options._.length!==1 || Object.keys(options).some(k=>k!=='_')) fail('Usage: free-sidekick providers research');
+      const {providerResearchIndex}=await import('../discovery.mjs');
+      console.log(JSON.stringify(providerResearchIndex(),null,2));
+      break;
+    }
     if(options._[0]==='leads' && options.uncatalogued!==undefined) {
       if(options._.length!==1 || options.uncatalogued!==true || Object.keys(options).some(k=>!['_','uncatalogued'].includes(k))) {
         fail('Usage: free-sidekick providers leads --uncatalogued');

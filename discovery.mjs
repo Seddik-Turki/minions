@@ -374,6 +374,16 @@ const savedResearch={
     caution:'Recheck the dated sources before a probe. A configured fallback could move work to a paid model.'
   }
 };
+// Index the public research shipped with Minions. Looking up an account is unnecessary here.
+export function providerResearchIndex() {
+  const ids=new Set([...Object.keys(savedResearch), ...curatedProviders.filter(p=>p.researchOnly).map(p=>p.id)]);
+  return [...ids].sort().map(id=>{
+    const curated=curatedProvider(id);
+    return {id,checkedAt:curated?.termsCheckedAt ?? savedResearch[id]?.checkedAt,
+      summary:curated?.freeTier ?? savedResearch[id].findings[0].claim,
+      dossierUri:'sidekick://providers/inspect/'+id};
+  });
+}
 // ---------- Local provider research notes ----------
 // Dated public findings recorded by an operator or agent, kept per provider under ~/.free-sidekick. Each finding is
 // one immutable file named by the hash of its content and published with a rename, so an identical retry is a

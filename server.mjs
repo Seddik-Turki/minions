@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
-import {openRouterDiscoveryReport,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {communitySources,compareProviderLeads,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -91,6 +91,7 @@ const resources=[
   {uri:benchmarkUri,name:'Index of packaged benchmark topics and evidence',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
+  {uri:'sidekick://providers/research',name:'Bundled public research on provider eligibility, with dates and dossier links',mimeType:'application/json'},
   {uri:'sidekick://providers/leads/uncatalogued',name:'Providers outside the Minions catalog found in saved community sources',mimeType:'application/json'},
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id,name:'Saved community leads from '+id,mimeType:'application/json'})),
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
@@ -432,6 +433,7 @@ async function respond(msg){
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
+        : resource.uri==='sidekick://providers/research' ? JSON.stringify(providerResearchIndex())
         : resource.uri==='sidekick://providers/leads/uncatalogued' ? JSON.stringify(await uncataloguedProviderLeads())
         : resource.uri.startsWith('sidekick://providers/leads/') ? JSON.stringify(await savedProviderLeads(resource.uri.split('/').at(-1)))
         : resource.uri==='sidekick://providers/leads' ? JSON.stringify(await savedProviderLeads())
