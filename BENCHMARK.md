@@ -2851,6 +2851,16 @@ A live Groq openai/gpt-oss-120b worker reviewed two short diffs selected from th
 
 To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY --compare-reports` with Python 3.11.18. Of the 27 pinned wheels, ten lacked the installation-report module and were skipped. Each of the other 17 ran an offline dry-run install against the same pip 20.0 wheel. Two producers (22.2 and 22.3) emitted format `"0"`. The other 15 (23.0 through 26.2 in the sample) emitted `"1"`. The same reader extracted the expected package name and version from all 17 reports. A consumer that accepts only format `"0"` would reject 15. This checks one consumer operation on a single-wheel install. Dependency resolution and other report fields need their own fixtures.
 
+### Which release will the installer select for a Python target?
+
+An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
+
+For 13 of 14 unpinned targets, the latest release explicitly listing the minor version agreed with the download result, including Python 3.4 where both yielded no candidate. Python 3.6 selected pip 21.3, 3.7 selected 24.0, and 3.8 selected 25.0. For the synthetic target 3.16, no wheel explicitly listed the minor version, but pip selected 26.2, whose constraint is `>=3.10`. A separate test pinned pip 20.0 and targeted 3.15. The resolver accepted that wheel, although its explicit classifiers ended at 3.8.
+
+For a named package and target, run the resolver locally first. If a worker interprets a discrepancy, give it the exact requirement, available releases, target, classifier and selected file. A successful download establishes eligibility under those inputs. Verifying that the installed application runs requires a test on the target interpreter.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
+
 ### Finding the license files declared by a release
 
 When reviewing a package inventory, an empty metadata field can hide a shipped file, and a filename alone can identify several bundled notices. Across the 27 pinned pip wheels, all 27 shipped a top-level project `LICENSE.txt` in the distribution metadata tree. The first six listed no `License-File` headers. The remaining wheels declared 139 paths in total. Of those, 23 resolved directly under the wheel's `.dist-info/` directory and 116 under `.dist-info/licenses/`. All 139 resolved to a single nonempty archive member at their full relative paths. In each of the five sampled wheels from 25.2 onward, 13 declarations shared the basename `LICENSE`. For pip 26.2 those 13 members had 12 distinct SHA-256 digests.

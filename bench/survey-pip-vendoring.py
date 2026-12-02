@@ -267,6 +267,47 @@ def compare_license_files(wheels):
     return rows
 
 
+def compare_python_targets(wheels):
+    """Compare explicit minor-version classifiers with an offline resolver selection."""
+    releases = {}
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            metadata, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+            headers = BytesParser().parsebytes(archive.read(metadata), headersonly=True)
+            releases[headers["Version"]] = headers
+    resolver, = [wheel for wheel in wheels if wheel.name.split("-")[1] == "26.2"]
+    env = {**os.environ, "PYTHONPATH": str(resolver.resolve()), "PIP_CONFIG_FILE": os.devnull}
+    cases = [("pip", target) for target in ["2.7", *(f"3.{minor}" for minor in range(4, 17))]]
+    cases.append(("pip==20.0", "3.15"))
+    rows = []
+    for requirement, target in cases:
+        classifier = f"Programming Language :: Python :: {target}"
+        advertised = [version for version, headers in releases.items()
+                      if requirement in ("pip", f"pip=={version}") and classifier in headers.get_all("Classifier", [])]
+        with TemporaryDirectory() as scratch:
+            run = subprocess.run(
+                [sys.executable, "-S", "-m", "pip", "--isolated", "--disable-pip-version-check", "download",
+                 "--no-index", "--no-deps", "--only-binary=:all:", "--find-links", str(resolver.resolve().parent),
+                 "--python-version", target, "--dest", scratch, requirement],
+                cwd=scratch, env=env, capture_output=True, text=True, timeout=60,
+            )
+            downloads = list(Path(scratch).glob("*.whl"))
+            selected = None
+            if run.returncode:
+                if downloads or "Packages require a different Python" not in run.stderr:
+                    raise RuntimeError(f"Unexpected resolver failure for {requirement} on {target}: {run.stderr}")
+            else:
+                fetched, = downloads
+                if hashlib.sha256(fetched.read_bytes()).hexdigest() != PUBLISHED[fetched.name]:
+                    raise ValueError(f"Unexpected download: {fetched.name}")
+                selected = fetched.name.split("-")[1]
+            rows.append({"targetPython": target, "requirement": requirement,
+                         "latestWithClassifier": advertised[-1] if advertised else None,
+                         "resolverSelection": selected,
+                         "requiresPython": releases[selected]["Requires-Python"] if selected else None})
+    return rows
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -274,6 +315,7 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
     for flag, replay, help_text in [
+        ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
