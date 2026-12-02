@@ -2909,6 +2909,14 @@ A Groq GPT-OSS 120B worker received the Requests counts, two example declaration
 
 For a historical comparison run `uv run --no-project --with packaging==24.2 python bench/survey-source-wheel-files.py --requests-history`. The replay checks both archives for each of 17 consecutive stable-version numbers published from Requests 2.25.0 through 2.32.5, including yanked releases. For the first 13, source metadata contained zero dependency headers while the wheel contained six to nine. Releases 2.32.2 and 2.32.3 had six on each side. Their text differed in whitespace, quoting and identifier spelling, but multisets of parsed Requirement objects compared equal with packaging 24.2, including markers and specifiers. For 2.32.4 and 2.32.5 even the ordered header strings matched. A raw text comparison would therefore date agreement two releases later than the parsed comparison. This replay compares declarations and does not resolve or install dependencies.
 
+## Looking up one provider across three saved catalogs
+
+The three pinned fixtures contain 48 source rows for 28 providers after applying the catalog mappings. A lookup for one provider returned 1,867 to 6,635 bytes of formatted JSON, compared with 60,057 bytes for all three full reports. For every provider, the replay checked each source's normalized claims and listing status against the corresponding full report. This checks retrieval coverage. The source claims themselves still require verification.
+
+For a survey covering all 28 providers, the targeted lookups totaled 92,309 bytes. Reading the three reports once and grouping them locally used less output for that workload. These figures measure response bytes. The replay used no model and measured neither host tokens nor answer quality.
+
+Run `node bench/survey-provider-comparisons.mjs` from the repository, or pass the path to its pinned `bench/fixtures/provider-sources` directory. [Replay script](bench/survey-provider-comparisons.mjs)
+
 ## Tracking changes in community provider listings
 
 Across 42 first-parent revisions that touched the mnfst catalog through November 29, 2026, Minions parsed 40. Two early revisions lacked model IDs required by the adapter. The replay compares adjacent accepted revisions and skips gaps. Across 39 comparisons it found 13 provider additions, 12 removals from the listing, and 110 changes to existing provider entries. Six comparisons contained no provider-level changes. One provider can appear in several comparisons. [Pinned source catalog](https://github.com/mnfst/awesome-free-llm-apis/blob/96fcf4a2f93050b545eb35cca4d568cebf80d1e2/data.json)
