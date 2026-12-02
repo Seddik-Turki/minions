@@ -1696,7 +1696,13 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     assert.equal(dossier.catalog.available,false);
   }
   assert.equal(readResource('sidekick://providers/research/bad/id').error.code,-32602);
-  assert.equal(existsSync(netLog),false,'following offline index links must never refresh an empty cache');
+  for(const [lead,expectedId] of [['google-ai-studio','gemini'],['uncatalogued-example','uncatalogued-example']]) {
+    const comparison=JSON.parse(readResource('sidekick://providers/leads/provider/'+lead).result.contents[0].text);
+    const dossier=JSON.parse(readResource(comparison.dossierUri).result.contents[0].text);
+    assert.equal(dossier.id,expectedId);
+    assert.equal(dossier.catalog.available,false);
+  }
+  assert.equal(existsSync(netLog),false,'following research or community lead links must never refresh an empty cache');
   const prefix='sidekick://providers/inspect/';
   const malformed=['','Groq','groq/extra','groq?x=1','groq#frag','%67roq','../free','.hidden','a'.repeat(65)];
   const requests=[

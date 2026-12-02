@@ -59,7 +59,7 @@ export async function compareProviderLeads(id) {
     return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
       stale:saved.stale,lastFailure:saved.lastFailure,claims};
   }));
-  return {requestedId:id,dossierUri:'sidekick://providers/inspect/'+(known?.id ?? id),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
+  return {requestedId:id,dossierUri:'sidekick://providers/research/'+(known?.id ?? id),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
     accountLimitsUrl:known?.accountLimitsUrl ?? null,
     curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,sources};
 }
