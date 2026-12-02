@@ -23,6 +23,24 @@ export const providerSources=[
 ];
 const aliases=new Map([['google-ai-studio','gemini'],['nvidia-nim','nvidia'],['google-gemini','gemini'],['cohere','cohere-direct'],
   ['z-ai-zhipu-ai','zai'],['ovhcloud-ai-endpoints','ovh'],['mistral-ai','mistral']]);
+function knownProvider(id) {
+  return catalog.find(p=>p.id===(aliases.get(id) ?? id) || p.catalogId===id);
+}
+
+export async function compareProviderLeads(id) {
+  if(!validProviderId(id)) throw Error('Invalid provider ID');
+  const known=knownProvider(id);
+  const sources=await Promise.all(communitySources.map(async source=>{
+    const saved=await savedProviderLeads(source.id);
+    const claims=saved.rows.filter(row=>row.provider===id || (known && row.catalogId===known.id))
+      .map(({curatedTerms,curatedTrainsOnData,...row})=>row);
+    const listing=saved.comparison==='no_snapshot'?'no_snapshot':claims.length?'listed':'absent_from_snapshot';
+    return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
+      stale:saved.stale,lastFailure:saved.lastFailure,claims};
+  }));
+  return {requestedId:id,catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,sources};
+}
+
 function communitySource(id) {
   const source=communitySources.find(entry=>entry.id===id);
   if(!source) throw Error('Unknown community source: '+id);
@@ -40,7 +58,7 @@ export function parseProviderLeads(document) {
        !Array.isArray(row.models) || row.models.some(model=>typeof model?.id!=='string' || !model.id)) {
       throw Error('Invalid or duplicate community provider row');
     }
-    const known=catalog.find(p=>p.id===(aliases.get(row.id) ?? row.id) || p.catalogId===row.id);
+    const known=knownProvider(row.id);
     rows.set(row.id,{
       provider:row.id, catalogId:known?.id ?? null,
       models:[...new Set(row.models.map(model=>model.id))].sort(),
@@ -69,7 +87,7 @@ export function parseProviderSource(sourceId, document) {
     const key=inventory ? item?.name : item?.slug;
     const provider=typeof key==='string' ? key.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') : null;
     if(!validProviderId(provider) || rows.has(provider)) throw Error('Invalid or duplicate community provider row');
-    const known=catalog.find(p=>p.id===(aliases.get(provider) ?? provider) || p.catalogId===provider);
+    const known=knownProvider(provider);
     const limits=new Map();
     if(inventory) {
       if(!Array.isArray(item.models)) throw Error('Invalid model inventory');

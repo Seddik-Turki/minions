@@ -230,3 +230,5 @@ When Node tries multiple network addresses, the Minions MCP server gives each ad
 A failed fetch whose underlying errors are connection timeouts or unreachable networks is recorded as `transient_network`. The attempt remains visible in the receipt. Route performance history excludes it, and that failure alone leaves the route available for the next delegation.
 
 For per-model quota leads use `free-sidekick providers sources refresh --source mnfst`; for reported provider status and model counts use `--source open-free-llm-api`. Read each saved listing offline at `sidekick://providers/leads/mnfst` or `sidekick://providers/leads/open-free-llm-api`. If a refresh fails, check `lastFailure.observedAt` and the last successful `observedAt` before relying on its rows.
+
+To compare one provider across saved sources, run `free-sidekick providers leads --provider groq` or read `sidekick://providers/leads/provider/groq`. Each source retains its own dates, model scope and quota claims.

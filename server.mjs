@@ -8,7 +8,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {communitySources,savedProviderLeads} from './provider-sources.mjs';
+import {communitySources,compareProviderLeads,savedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -106,6 +106,7 @@ const resources=[
 // Read-only provider dossier, the same JSON as free-sidekick providers inspect <id>. Discovered through
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
 const captureBeforePrefix='sidekick://workspace/captures/before/';
+const leadProviderPrefix='sidekick://providers/leads/provider/';
 const inspectPrefix='sidekick://providers/inspect/';
 // The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
 // comparison: no_snapshot (nothing saved yet), baseline (first refresh, nothing earlier to compare),
@@ -145,6 +146,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
+  {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
@@ -406,6 +408,12 @@ async function respond(msg){
         if(!validCaptureId(before)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a capture ID after /before/.'}};
         const page=await listCaptures(process.env.SIDEKICK_ROOT,{before});
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(leadProviderPrefix)) {
+        const id=uri.slice(leadProviderPrefix.length);
+        if(!validProviderId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await compareProviderLeads(id))}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(inspectPrefix)) {

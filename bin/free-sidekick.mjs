@@ -823,6 +823,7 @@ Commands:
   providers refresh                            Update the free-model candidate list
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
+  providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
@@ -941,6 +942,15 @@ else switch (command) {
     break;
   }
   case 'providers': {
+    if(options._[0]==='leads' && options.provider!==undefined) {
+      if(options._.length!==1 || typeof options.provider!=='string' || Object.keys(options).some(k=>!['_','provider'].includes(k))) {
+        fail('Usage: free-sidekick providers leads --provider ID');
+      }
+      const {compareProviderLeads}=await import('../provider-sources.mjs');
+      try { console.log(JSON.stringify(await compareProviderLeads(options.provider),null,2)); }
+      catch(error) { fail('providers leads: '+error.message); }
+      break;
+    }
     if(['sources','leads'].includes(options._[0])) {
       const command=options._.join(' ');
       if(!['sources','sources refresh','leads'].includes(command) || Object.keys(options).some(k=>!['_','source'].includes(k)) ||

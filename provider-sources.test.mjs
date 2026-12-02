@@ -211,4 +211,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(fresh.previousObservedAt,initial.observedAt);
   assert.equal(fresh.lastFailure,null);
   assert.equal(fresh.stale,false);
+  doc=data('free-llm-api-hub');
+  await refreshProviderLeads('free-llm-api-hub');
+  t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});
+  const {compareProviderLeads}=await adapter();
+  const summary=await compareProviderLeads('groq');
+  assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);
+  const aliases=await compareProviderLeads('google-ai-studio');
+  assert.equal(aliases.catalogId,'gemini');
+  assert.deepEqual(aliases.sources.flatMap(s=>s.claims.map(row=>row.provider)),['google-gemini','google-ai-studio']);
 });
