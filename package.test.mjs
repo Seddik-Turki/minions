@@ -136,6 +136,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(findWorkflow('eQuAl measure values'),[{title:'Reviewing a data join',uri:'sidekick://reference/reviewing-a-data-join'}]);
     const coverageHits=findWorkflow('Can we combine these coverage reports?');
     assert.equal(coverageHits.length,1);
+    const relatedWorkflow=query=>readBenchmark('sidekick://reference/related/'+encodeURIComponent(query));
+    assert.deepEqual(JSON.parse(relatedWorkflow('digest BRANCH coverage').result.contents[0].text),coverageHits);
+    assert.deepEqual(findWorkflow('digest BRANCH coverage'),[]);
+    assert.equal(JSON.parse(relatedWorkflow('release artifact boundary').result.contents[0].text)[0].title,
+      'Finding release boundaries in package artifacts');
+    assert.deepEqual(JSON.parse(relatedWorkflow('unknown-lookup-fixture-567').result.contents[0].text),[]);
+    assert.equal(relatedWorkflow('/').error.code,-32602);
     const coverageGuide=readBenchmark(coverageHits[0].uri).result.contents[0].text;
     assert.match(coverageGuide,/source revision or file digest/);
     assert.ok(coverageGuide.includes('sidekick://benchmarks/topics/combining-line-coverage-from-overlapping-shards'));

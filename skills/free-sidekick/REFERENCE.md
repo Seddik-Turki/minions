@@ -466,7 +466,11 @@ Group spans by trace and parent, clip direct-child intervals to the parent windo
 
 When both plan lines are already in context, read them directly. In one matched host pair explicit delegation increased total host tokens and missed the standalone JSON requirement. Check whether the plan reports SCAN or SEARCH as well as whether the index covers the query. Verify the ordered rows under the actual data-format contract before recommending a predicate rewrite. Include imported boundary values and compare record IDs in both directions, since equal counts can hide a swapped record. If the predicate must stay intact, test whether an expression index serves it. A shorter plan or fewer progress callbacks alone cannot establish elapsed-time speedup. [Range-search replay](sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches)
 
+## Reviewing response decoder selection
+
 For a response decoder mismatch, trace the parsed media type through the dispatch predicate locally. For a broader investigation, give the worker the chosen handler, message framing and cited response excerpt. [JSON dispatch survey](sidekick://benchmarks/topics/reviewing-json-response-dispatch)
+
+## Finding release boundaries in package artifacts
 
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)
 

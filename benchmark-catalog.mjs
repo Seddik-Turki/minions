@@ -37,6 +37,12 @@ function topicId(title) {
 }
 // Keep combining marks attached to the letter or number they qualify.
 const benchmarkWords = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+export function sectionSearchFields(title,markdown) {
+  const lowerTitle=title.toLowerCase().normalize('NFC');
+  const lowerMarkdown=markdown.toLowerCase();
+  return {lowerTitle,lowerMarkdown,searchMarkdown:lowerMarkdown.normalize('NFC'),
+    titleWords:new Set(lowerTitle.match(benchmarkWords))};
+}
 let benchmarkCache;
 async function benchmarkSections() {
   const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
@@ -62,11 +68,7 @@ async function benchmarkSections() {
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
-    const lowerTitle=title.toLowerCase().normalize('NFC');
-    const lowerMarkdown=markdown.toLowerCase();
-    return {title,uri,text,markdown,lowerTitle,lowerMarkdown,
-      searchMarkdown:lowerMarkdown.normalize('NFC'),
-      titleWords:new Set(lowerTitle.match(benchmarkWords))};
+    return {title,uri,text,markdown,...sectionSearchFields(title,markdown)};
   });
   benchmarkCache={document,sections};
   return sections;
