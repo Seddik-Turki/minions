@@ -1538,6 +1538,20 @@ test('a Windows npm global install is found through its package executable, neve
   assert.equal(findOpenCode(), null);
 });
 
+test('task latency averages only successful attempts with a recorded duration',async()=>{
+  const memory='partial-route-latency';
+  const worker=await freshWorker(memory);
+  const route=worker.routes.find(r=>r.id==='groq');
+  const base={route:route.profile,model:route.model,time:new Date().toISOString(),taskKind:'source'};
+  const records=[{}, {elapsedMs:null}, {elapsedMs:'100'}, {elapsedMs:-10},
+    {elapsedMs:0}, {elapsedMs:200}, {elapsedMs:900,error:'failed'}];
+  await writeFile(path.join(root,memory),records.map(record=>JSON.stringify({...base,...record})).join('\n')+'\n');
+  const row=(await worker.catalog()).find(r=>r.id===route.id).performance.source;
+  assert.equal(row.completed,6);
+  assert.equal(row.timedCompletions,2);
+  assert.equal(row.meanSuccessMs,100);
+});
+
 test('a curated OpenRouter route keeps backed exact-model verdicts and its own operating history', async () => {
   const worker = await freshWorker('promoted-model-verdicts');
   const route = worker.routes.find(r => r.id === 'cohere');

@@ -337,6 +337,7 @@ export async function catalog(routeList=routes,entries) {
     for (const kind of ['text','source','terminal','image','edit']) {
       const recent=routeOutcomes.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
+      const timed=completed.filter(e=>Number.isFinite(e.elapsedMs) && e.elapsedMs>=0);
       const latestReviews=new Map();
       for(const review of reviewHistory) {
         if(review.taskKind!==kind) continue;
@@ -347,7 +348,8 @@ export async function catalog(routeList=routes,entries) {
       const reviews=[...latestReviews.values()].slice(-20);
       performance[kind]={attempts:recent.length, completed:completed.length,
         reviewed:reviews.length,accepted:reviews.filter(v=>v==='accepted').length,
-        meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
+        timedCompletions:timed.length,
+        meanSuccessMs:timed.length?Math.round(timed.reduce((total,e)=>total+e.elapsedMs,0)/timed.length):null};
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;
@@ -1618,7 +1620,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const difference=score(b)-score(a);
     if(difference) return difference;
     const left=a.performance[taskKind],right=b.performance[taskKind];
-    return left.completed>=3 && right.completed>=3 ? left.meanSuccessMs-right.meanSuccessMs : 0;
+    return left.timedCompletions>=3 && right.timedCompletions>=3 ? left.meanSuccessMs-right.meanSuccessMs : 0;
   }
   if(!candidates.length && docs.size && requires.includes('web')) {
     return {delegationId,name,status:'needs_input',reason:'No eligible worker supports open-ended web discovery. If the supplied publicDocs cover the question, retry with the same URLs and remove web from requires. The harness fetches those documents.',attempts};
