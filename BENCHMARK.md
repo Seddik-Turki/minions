@@ -2814,3 +2814,15 @@ Run `python bench/survey-click-patch-equivalence.py CLICK_CHECKOUT` in a complet
 For the fish-completion change, c3535905 is outside the ancestry of Click 8.4.2. Another commit, b7e5fd4c, has the same stable patch ID and is in that release's ancestry. Both changed the implementation and its tests. At the release endpoint both file blob IDs differed from their versions at b7e5fd4c. Changes to those paths after the fix included typing edits and an additional test. Release behavior requires checking the relevant final code or running a release-specific test. [First commit](https://github.com/pallets/click/commit/c3535905c77a29afc84861b29d3ad366ce5451bd) · [Matching commit](https://github.com/pallets/click/commit/b7e5fd4cc7de70280eccd39f2bb956df617e5519) · [Release comparison](https://github.com/pallets/click/compare/b7e5fd4cc7de70280eccd39f2bb956df617e5519...b2e30a175449cfda909ee4fbf4a29a6a071cad53)
 
 Gemini 3.5 Flash Lite read six evidence lines and correctly distinguished the two commit identities, but asserted that the fix was present under current behavior while acknowledging that later reverts and runtime tests were unchecked. The parent marked the answer incorrect. The worker used 732 input and 250 output tokens across two requests. This measures interpretation on one case, with no host-cost comparison.
+
+#### Does the released shell actually return the candidates?
+
+On Linux with Fish 3.7.0, run `python3 bench/compare-click-fish.py CLICK_CHECKOUT` (use `--fish PATH` for a specific binary). For each pinned revision, the replay launches a temporary Click command, verifies the imported source path, generates its Fish integration script and asks Fish to complete the same prefix. One candidate has a description containing a newline and a tab; the other has no description.
+
+| Click revision | Fish exit | Completion lines | Standard error |
+| --- | ---: | --- | --- |
+| Parent of matching fix, 5b1aba82 | 0 | None | 215 lines, beginning with “string split: missing argument” |
+| Matching fix, b7e5fd4c | 0 | alpha with escaped newline and sanitized tab in its description; alpine without a description | Empty |
+| Release 8.4.2, b2e30a17 | 0 | Same two lines as the matching fix | Empty |
+
+This verifies the two candidate values and description handling for this shell version, command and prefix at the release endpoint. In a separate trial, Gemini 3.5 Flash Lite read four summary lines, identified the distinguishing outputs and correctly explained why the shared zero exit status alone could not establish success (651 input and 195 output tokens). The parent checked its references to lines 2–4 against the probe. No host-token comparison was run.

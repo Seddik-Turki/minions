@@ -107,7 +107,7 @@ For a strict pytest XPASS, search the test ID locally. Before proposing to remov
 
 For a snapshot migration, group identical before/after outputs locally and keep the IDs in each group. Give the worker one example per distinct change plus separate counts of entities and test cases. Preserve whitespace and Unicode escapes when the rendered difference matters.
 
-For a Git change inventory, parse NUL-delimited status records locally with the intended rename threshold. Give a worker both commit IDs, the threshold, and separate counts of status records and affected paths. To establish who moved a file or why, inspect the relevant commits.
+For a Git change inventory, parse NUL-delimited status records locally with the intended rename threshold. Give a worker both commit IDs, the threshold, and separate counts of status records and affected paths. To establish who moved a file or why, inspect the relevant commits. For a suspected missing backport, check patch equivalence and release ancestry. Verify the behavior at the release itself with a focused probe. Give a worker the observed outputs and expected result when asking it to interpret the probe; an exit code can miss an empty result.
 
 For a release digest, check which labels the project actually uses for documentation. Preserve the PR number and repository when filtering across projects. For title-only classification, compare the worker with a local keyword rule on previously labeled rows. Across 300 PRs, handing only the 16 disputed titles to Gemini improved agreement from 285 to 286 and found no additional documentation PRs.
 
