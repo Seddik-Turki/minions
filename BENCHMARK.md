@@ -517,6 +517,18 @@ At revision `8428d39`, we enumerated all 133 entries in `receiptFiles` and read 
 
 For example, to count trials in the matched Claude Code study, its [root outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline) lists the field `runs`. The [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns) reports an array of 54 elements. The two response bodies together were 133 bytes; the full receipt was 39,908 bytes. When the field is already known, only the second read is needed. Determining how many trials passed requires inspecting their results.
 
+#### Which successful host sessions failed the quality check?
+
+All 54 host sessions in this receipt reported `status: "success"`. Three failed the strict scorer. The following command prints the zero-based run index, fixture, arm, repeat, worker call count, host status, answer grade and citation grade for each failure. Run it in the Minions checkout.
+
+```sh
+node -e "const {runs}=require('./bench/receipts/matched-direct-vs-minions-2026-11-29.json'); console.log(JSON.stringify(runs.flatMap((r,i)=>r.strict.passed ? [] : [[i,r.size,r.arm,r.repeat,r.workerCalls,r.status,r.strict.answerCorrect,r.strict.citationsCorrect]])))"
+```
+
+Run 11 (small, explicit delegation, repeat 4) made one worker call and failed the citation grade. Run 45 (late, direct read, repeat 4) failed both grades. Run 48 (late, neutral, repeat 5) failed the citation grade. Runs 45 and 48 made zero worker calls. These counts describe participation; they do not identify what caused a grading failure.
+
+We cross-checked the result by reading `/runs/{i}/strict/passed` for every index, then fetching the three failing rows. The 57 MCP reads returned 2,306 bytes of resource text. One local pass over the same receipt produced the identical result in 144 UTF-8 bytes of compact JSON excluding the trailing newline. For a checkout-wide aggregate over a nested field, run the local filter. For a known record and field, use a pointer read.
+
 ### Equal-quality comparisons by repeat
 
 For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only. To locate direct-arm runs by index, the [record search](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records/0/%2Fruns/arm/%22direct%22) returned all 18 indices in 80 bytes of resource text. A separate local scan of the archived receipt confirmed every index.
