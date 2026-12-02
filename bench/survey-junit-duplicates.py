@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import hashlib
 from itertools import groupby
 import json
+import runpy
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -64,6 +65,9 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     counts = Counter()
     conflicts = []
     failure_bytes = Counter()
+    compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
+    suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
+                     "matchesDiagnosticCount": 0}
     selected_report = None
     with ZipFile(archive) as source:
         for entry in sorted(source.namelist()):
@@ -82,6 +86,13 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
             if root.tag not in {"testsuite", "testsuites"}:
                 continue
             counts["report_roots"] += 1
+            if compare_counters is not None:
+                comparison = compare_counters(root)
+                suite_counters["comparedFields"] += comparison["comparedFields"]
+                suite_counters["reportsWithDifferences"] += bool(comparison["differences"])
+                for difference in comparison["differences"]:
+                    suite_counters[difference["field"]] += 1
+                    suite_counters["matchesDiagnosticCount"] += difference["declared"] == difference["diagnostics"]
             states = defaultdict(list)
             failures = list(failure_rows(root, include_retries))
             for suite in root.iter("testsuite"):
@@ -120,7 +131,8 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                 conflicts.append({"path": path, "example": mixed[0], "outcomes": states[mixed[0]]})
     if selected is not None:
         return selected_report
-    return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes}
+    return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
+            "suiteCounters": suite_counters}
 
 
 if __name__ == "__main__":
