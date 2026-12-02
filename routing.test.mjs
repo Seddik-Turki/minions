@@ -2894,3 +2894,20 @@ test('native SARIF reports support rule lookup and return exact location evidenc
   assert.equal(result.status,'completed',result.reason);
   assert.deepEqual(result.jsonEvidence,[{file,pointer,scalarJson:'5'}]);
 });
+
+test('nested record searches validate the selected path through the lookahead row',async()=>{
+  const {findJsonRecords}=await import('./json-pointer.mjs');
+  const search=(source,fieldPointer,start=0)=>findJsonRecords(source,{pointer:'',fieldPointer,literal:'false',start});
+  const row='{"score":{"flags":[{"a/b":false}]},"noise":0,"noise":1}';
+  const pointer='/score/flags/0/a~1b';
+  const source='['+Array(21).fill(row).join(',')+']';
+  assert.deepEqual(search(source,pointer),{indices:Array.from({length:20},(_,i)=>i),nextStart:20});
+  assert.deepEqual(search(source,pointer,20),{indices:[20],nextStart:null});
+  for(const duplicate of ['{"score":null,"score":{}}','{"score":{"flags":0,"flags":1}}',
+    '{"score":{"flags":[{"a/b":true,"a/b":false}]}}']) {
+    assert.throws(()=>search('['+duplicate+']',pointer),/duplicate member/);
+  }
+  assert.deepEqual(search('[{"score.flags":false}]','/score/flags').indices,[]);
+  assert.deepEqual(search('[{"score.flags":false}]','/score.flags').indices,[0]);
+  assert.throws(()=>search(source,'score.flags'),/record field pointer/);
+});

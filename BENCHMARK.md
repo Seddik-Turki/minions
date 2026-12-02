@@ -529,6 +529,8 @@ Run 11 (small, explicit delegation, repeat 4) made one worker call and failed th
 
 We cross-checked the result by reading `/runs/{i}/strict/passed` for every index, then fetching the three failing rows. The 57 MCP reads returned 2,306 bytes of resource text. One local pass over the same receipt produced the identical result in 144 UTF-8 bytes of compact JSON excluding the trailing newline. For a checkout-wide aggregate over a nested field, run the local filter. For a known record and field, use a pointer read.
 
+With the nested [strict-failure lookup](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records-by-path/0/%2Fruns/%2Fstrict%2Fpassed/false), an MCP-only host can get indices 11, 45 and 48 in one request, then open just those three records to check worker participation. The field pointer is relative to each row. The existing `records` lookup still treats its field as a literal member name.
+
 ### Equal-quality comparisons by repeat
 
 For the number of runs alone, read the [runs outline](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/outline/%2Fruns). Its 28-byte JSON response reports an array length of 54. Reading the full runs array returned 37,025 UTF-8 bytes. Both measurements cover MCP resource text only. To locate direct-arm runs by index, the [record search](sidekick://benchmarks/receipts/matched-direct-vs-minions-2026-11-29.json/records/0/%2Fruns/arm/%22direct%22) returned all 18 indices in 80 bytes of resource text. A separate local scan of the archived receipt confirmed every index.
