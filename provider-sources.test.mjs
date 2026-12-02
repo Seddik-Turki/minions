@@ -377,6 +377,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual((await savedReplacementCandidates('mnfst')).candidates,[]);
   const {savedLeadChanges}=await adapter();
   assert.deepEqual((await savedLeadChanges('mnfst')).changes.removedFromSource,['groq']);
+  const {providerLeadChanges}=await adapter();
+  const forGroq=await providerLeadChanges('groq');
+  const groqSource=forGroq.sources.find(row=>row.source.id==='mnfst');
+  assert.deepEqual(groqSource.changes,{added:[],removedFromSource:['groq'],changed:[]});
+  const forOther=await providerLeadChanges('nvidia');
+  assert.deepEqual(forOther.sources.find(row=>row.source.id==='mnfst').changes,
+    {added:[],removedFromSource:[],changed:[]});
   const fixture=doc.providers.find(p=>p.models.some(m=>m.id));
   fixture.models=[{id:'stable',rateLimit:'5 RPM'},{id:'retired'},{id:'adjusted',rateLimit:'40 RPM'}];
   await refreshProviderLeads('mnfst');

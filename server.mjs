@@ -10,7 +10,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {communitySources,findModelLeads,validListedModel,compareProviderLeads,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -99,6 +99,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
+  {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
   {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
@@ -404,9 +405,11 @@ async function respond(msg){
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadProviderPrefix)) {
-        const id=uri.slice(leadProviderPrefix.length);
+        const part=uri.slice(leadProviderPrefix.length);
+        const changes=part.endsWith('/changes');
+        const id=changes ? part.slice(0,-8) : part;
         if(!validProviderId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await compareProviderLeads(id))}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await (changes ? providerLeadChanges : compareProviderLeads)(id))}]};
         break;
       }
       const offlineDossier=typeof uri==='string' && uri.startsWith(researchPrefix);

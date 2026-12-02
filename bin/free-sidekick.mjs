@@ -858,6 +858,7 @@ Commands:
   providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads quotas [--source ID]          Read changed quota claims for retained models
   providers leads replacements [--source ID]   Read possible same-name ID replacements
+  providers leads changes --provider ID        Changes for one provider across saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -1052,11 +1053,12 @@ else switch (command) {
       break;
     }
     if(options._[0]==='leads' && options.provider!==undefined) {
-      if(options._.length!==1 || typeof options.provider!=='string' || Object.keys(options).some(k=>!['_','provider'].includes(k))) {
-        fail('Usage: free-sidekick providers leads --provider ID');
+      const changes=options._.join(' ')==='leads changes';
+      if((options._.length!==1 && !changes) || typeof options.provider!=='string' || Object.keys(options).some(k=>!['_','provider'].includes(k))) {
+        fail('Usage: free-sidekick providers leads [changes] --provider ID');
       }
-      const {compareProviderLeads}=await import('../provider-sources.mjs');
-      try { console.log(JSON.stringify(await compareProviderLeads(options.provider),null,2)); }
+      const {compareProviderLeads,providerLeadChanges}=await import('../provider-sources.mjs');
+      try { console.log(JSON.stringify(await (changes ? providerLeadChanges : compareProviderLeads)(options.provider),null,2)); }
       catch(error) { fail('providers leads: '+error.message); }
       break;
     }

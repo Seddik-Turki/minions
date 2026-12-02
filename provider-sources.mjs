@@ -347,6 +347,21 @@ export async function savedLeadChanges(id) {
   return {...status,changes:{...changes,changed}};
 }
 
+export async function providerLeadChanges(id) {
+  if(!validProviderId(id)) throw Error('Invalid provider ID');
+  const known=knownProvider(id);
+  const matches=provider=>provider===id || (known && knownProvider(provider)?.id===known.id);
+  const sources=await Promise.all(communitySources.map(async source=>{
+    const {changes,...status}=await savedLeadChanges(source.id);
+    return {...status,changes:changes && {
+      added:changes.added.filter(matches),
+      removedFromSource:changes.removedFromSource.filter(matches),
+      changed:changes.changed.filter(row=>matches(row.provider))
+    }};
+  }));
+  return {provider:id,sources};
+}
+
 export async function savedQuotaChanges(id) {
   const {changes,...status}=await savedLeadChanges(id);
   const quotaChanges=changes ? changes.changed.flatMap(({provider,details})=>
