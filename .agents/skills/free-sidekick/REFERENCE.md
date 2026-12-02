@@ -46,7 +46,7 @@ In full tool mode, use list_workspace to find reports in an authorized directory
 
 ### Comparing Python type stubs with runtime behavior
 
-Use line-anchored .pyi and .py links from the same release for a declaration and its implementation. For disputed call shapes, run the same expressions through the named type checker and the pinned runtime. Include a valid call and a call the checker should reject. Keep diagnostics, exceptions and deprecation warnings distinct.
+Use line-anchored .pyi and .py links from the same release for a declaration and its implementation. For disputed call shapes, run the same expressions through the named type checker and the pinned runtime. Include a valid call and a call the checker should reject. Keep diagnostics, exceptions and deprecation warnings distinct. When triaging migration call sites, include the enclosing assertion and its line number. A call inside an expected-error or expected-warning test can be intentional.
 
 ### Reading public Python source excerpts
 
