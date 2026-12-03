@@ -1,4 +1,5 @@
 """Offline regression checks for JUnit diagnostic projection in survey-junit-duplicates.py."""
+import hashlib
 import json
 import runpy
 import subprocess
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
+from zipfile import ZipFile
 
 SCRIPT = Path(__file__).with_name("survey-junit-duplicates.py")
 failure_rows = runpy.run_path(str(SCRIPT))["failure_rows"]
@@ -90,6 +92,33 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual((audit["comparedFields"], audit["withoutNumericCounter"]), (2, 2))
         self.assertEqual([(row["declared"], row["affectedCases"], row["diagnostics"])
                           for row in audit["differences"]], [(0, 1, 2), (None, 1, 2), (None, 1, 2)])
+
+    def test_archived_namespaced_report_agrees_with_extracted_file(self):
+        xml = REPORT.replace('<testsuite name="S">', '<testsuite xmlns="urn:junit" name="S" failures="1">')
+        self.report.write_text(xml, encoding="utf8")
+        archive = self.report.with_suffix(".zip")
+        with ZipFile(archive, "w") as output:
+            output.writestr("source/results.xml", xml)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        survey = runpy.run_path(str(SCRIPT))["survey"]
+        for retries in (False, True):
+            archived = survey(archive, digest, "", "results.xml", retries)
+            args = ["--include-retries"] if retries else []
+            extracted = [json.loads(line) for line in run(*args, report=self.report).splitlines()]
+            self.assertEqual(archived["diagnostics"], extracted)
+        summary = survey(archive, digest, "")
+        self.assertEqual(summary["counts"]["named_cases"], 3)
+        self.assertEqual(summary["mixed_reports"][0]["outcomes"], ["pass", "error"])
+        self.assertEqual(summary["suiteCounters"]["comparedFields"], 1)
+        self.assertEqual(summary["failureProjection"]["diagnostics"], 2)
+
+    def test_check_xml_requires_conversion(self):
+        root = ElementTree.fromstring('<testsuites xmlns="http://check.sourceforge.net/ns"><suite/></testsuites>')
+        with self.assertRaisesRegex(ValueError, "Check XML"):
+            list(failure_rows(root))
+        compare = runpy.run_path(str(SCRIPT.with_name("check-junit-counters.py")))["compare"]
+        with self.assertRaisesRegex(ValueError, "Check XML"):
+            compare(root)
 
     def test_plain_failure_text_is_unchanged(self):
         rows = list(failure_rows(ElementTree.fromstring(REPORT)))

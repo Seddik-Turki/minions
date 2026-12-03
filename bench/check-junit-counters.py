@@ -5,6 +5,8 @@ from xml.etree import ElementTree
 
 
 def compare(root, skips=False):
+    if root.tag == "{http://check.sourceforge.net/ns}testsuites":
+        raise ValueError("Check XML input requires conversion to JUnit before counter comparison")
     namespace, _, name = root.tag.rpartition("}")
     if name not in {"testsuite", "testsuites"}:
         raise ValueError("expected JUnit testsuite or testsuites")

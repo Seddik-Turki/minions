@@ -11,7 +11,13 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
+# Check uses a testsuites root for its own suite/test format.
+CHECK_ROOT = "{http://check.sourceforge.net/ns}testsuites"
+
+
 def failure_rows(root, include_retries=False, *, warn_unvisited=False):
+    if root.tag == CHECK_ROOT:
+        raise ValueError("Check XML input requires conversion to JUnit before diagnostic projection")
     namespace, _, local_name = root.tag.rpartition("}")
     if local_name not in {"testsuite", "testsuites"}:
         raise ValueError("expected a JUnit testsuite or testsuites root")
@@ -110,8 +116,10 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
             except ElementTree.ParseError:
                 counts["unparseable"] += 1
                 continue
-            if root.tag not in {"testsuite", "testsuites"}:
+            namespace, _, root_name = root.tag.rpartition("}")
+            if root.tag == CHECK_ROOT or root_name not in {"testsuite", "testsuites"}:
                 continue
+            tag_prefix = namespace + "}" if namespace else ""
             counts["report_roots"] += 1
             if compare_counters is not None:
                 skipped = compare_counters(root, skips=True)
@@ -128,11 +136,12 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                     suite_counters["matchesDiagnosticCount"] += difference["declared"] == difference["diagnostics"]
             states = defaultdict(list)
             failures = list(failure_rows(root, include_retries, warn_unvisited=selected is not None))
-            for suite in root.iter("testsuite"):
-                for case in suite.findall("testcase"):
+            for suite in root.iter(tag_prefix + "testsuite"):
+                for case in suite.findall(tag_prefix + "testcase"):
                     if not case.get("name"):
                         continue
-                    outcome = sorted({child.tag for child in case if child.tag in {"failure", "error", "skipped"}})
+                    outcome = [kind for kind in ("error", "failure", "skipped")
+                               if case.find(tag_prefix + kind) is not None]
                     key = (case.get("classname"), case.get("name"))
                     states[key].append("+".join(outcome) or "pass")
             if selected is not None:
