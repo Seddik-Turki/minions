@@ -363,6 +363,8 @@ For an investigation with a structured Loghub event ID, count rows by dataset an
 
 Of 761 recurring groups, 440 contained several distinct rendered Content values. For each recurring group, selecting rows with Content exactly equal to its first observed message recovered 10,151 of 31,398 rows (32.3%). This is a within-group recall measurement against the supplied EventIds. It does not score substring search or establish that every occurrence belongs to the same operational incident. A worker can investigate representative differences after the local grouping preserves the count and source positions.
 
+For one structured file, use `python bench/survey-loghub-levels.py HDFS_2k.log_structured.csv --event-id E6`. In the pinned HDFS sample it returns 314 matches. The first and last matching LineIds in file order are 3 and 1991, and the first three distinct message examples occur at 3, 6 and 7. Each preview is limited to 240 characters and flags truncation. A SQL comparison checked the most frequent, least frequent and an absent ID in each dataset (48 lookups), including the selected example positions and preview text.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

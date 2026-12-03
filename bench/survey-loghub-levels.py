@@ -16,7 +16,10 @@ parser.add_argument("--tokens", action="store_true", help="also count the batche
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
+parser.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 args = parser.parse_args()
+if args.event_id is not None and (not args.event_id.strip() or args.bgl_full or args.bgl_alerts or args.batches or args.tokens or args.event_recurrence):
+    parser.error("--event-id needs a nonempty ID and a single structured CSV without other modes")
 if args.event_recurrence and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
     parser.error("--event-recurrence is a separate replay")
 if args.bgl_full and (args.bgl_alerts or args.batches or args.tokens):
@@ -26,6 +29,35 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not args.batches:
     parser.error("--tokens requires --batches")
 root = args.checkout
+
+
+if args.event_id is not None:
+    matches = 0
+    first_line = last_line = None
+    examples = {}
+    try:
+        with root.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, strict=True)
+            fields = reader.fieldnames or []
+            if any(fields.count(key) != 1 for key in ("EventId", "Content", "LineId")):
+                parser.error("expected one EventId, Content and LineId column")
+            for row in reader:
+                if None in row or None in row.values() or not row["EventId"] or not row["LineId"]:
+                    parser.error(f"incomplete or malformed record ending at CSV line {reader.line_num}")
+                if row["EventId"] != args.event_id:
+                    continue
+                matches += 1
+                last_line = row["LineId"]
+                if matches == 1:
+                    first_line = last_line
+                content = row["Content"]
+                if len(examples) < 3 and content not in examples:
+                    examples[content] = {"lineId": last_line, "preview": content[:240], "truncated": len(content) > 240}
+    except (OSError, UnicodeError, csv.Error) as error:
+        parser.error(str(error))
+    print(json.dumps({"file": root.name, "eventId": args.event_id, "matches": matches, "firstLineId": first_line,
+                      "lastLineId": last_line, "examples": list(examples.values())}, ensure_ascii=True))
+    raise SystemExit(0)
 
 
 if args.event_recurrence:
