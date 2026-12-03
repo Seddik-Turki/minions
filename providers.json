@@ -116,6 +116,17 @@
     "trainsOnData": null
   },
   {
+    "id": "inference-net",
+    "label": "Inference.net",
+    "researchOnly": true,
+    "documentedModels": ["deepseek-v4.1-flash-with-ads"],
+    "freeTier": "Free accounts have a published request rate of 30 RPM. A recurring zero-price inference allowance has not been established. The DeepSeek V4.1 Flash with Ads model page lists $0.098 input and $0.57 output per million tokens. Ad-supported models share sampled full requests and responses, including tool calls, with the advertising partner even when team zero data retention is enabled. Minions has not made an inference call.",
+    "termsSource": "https://fast.inference.net/models/deepseek-v4-1-flash-with-ads/",
+    "additionalSources": ["https://fast.inference.net/docs/rate-limits/", "https://fast.inference.net/docs/data-retention/", "https://fast.inference.net/docs/integrations/overview/"],
+    "termsCheckedAt": "2026-12-03",
+    "trainsOnData": null
+  },
+  {
     "id": "siliconflow",
     "label": "SiliconFlow",
     "researchOnly": true,
