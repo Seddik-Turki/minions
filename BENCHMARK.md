@@ -349,6 +349,12 @@ To test the receipt itself, add `--batches` to the replay. It feeds each sample 
 
 For tokenizer calibration, use `--batches --tokens` with js-tiktoken 1.0.21 available to Node. In one run, o200k_base encoded the 32 original streams as 443,145 tokens and the replacement streams as 29,917 (stdout and stderr encoded separately). The difference was 413,228 tokens. The four dashboard estimates summed to 266,202, about 36% below that difference. Generated timestamps and random capture filenames can change the replacement token count slightly between runs. This comparison applies to these logs and this encoding. It excludes tool-message framing, later file reads, and host caching.
 
+### Do fatal log records identify alerts?
+
+An operator building an alert inventory needs the dataset's alert annotation as well as its severity field. In the pinned 2,000-row BGL sample, the raw alert tag and severity agreed with their respective CSV fields on every record. Selecting ERROR or FATAL returned 388 records. It included all 143 tagged alerts and 245 non-alerts (41 ERROR and 204 FATAL). Precision was 36.9% and recall was 100% on this sample. The tags describe individual records. Counting distinct incidents would require a separate grouping rule. [BGL alert-tag definition](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033/BGL)
+
+Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --bgl-alerts`. A Gemini Lite worker given only the five-row cross-tab and its header correctly returned 143 true positives and zero false negatives, but omitted the 204 non-alert FATAL records and reported 77.72% precision. The receipt reported 648 input and 453 output tokens. For this aggregate, verify the predicted-positive denominator by summing both columns of every selected severity row.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

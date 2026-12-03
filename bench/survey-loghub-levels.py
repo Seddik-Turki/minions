@@ -1,3 +1,4 @@
+from collections import Counter
 import argparse
 import csv
 import json
@@ -10,10 +11,32 @@ parser = argparse.ArgumentParser(description="Compare Minions captures with Logh
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
 parser.add_argument("--tokens", action="store_true", help="also count the batches with js-tiktoken o200k_base")
+parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 args = parser.parse_args()
+if args.bgl_alerts and args.batches:
+    parser.error("--bgl-alerts and --batches select different comparisons")
 if args.tokens and not args.batches:
     parser.error("--tokens requires --batches")
 root = args.checkout
+
+
+if args.bgl_alerts:
+    directory = root / "BGL"
+    with (directory / "BGL_2k.log_structured.csv").open(encoding="utf8", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    raw = (directory / "BGL_2k.log").read_bytes().splitlines()
+    if len(records) != 2000 or len(raw) != len(records):
+        raise ValueError("Expected 2,000 paired BGL records")
+    counts = Counter()
+    for number, (record, line) in enumerate(zip(records, raw), 1):
+        fields = line.split(None, 9)
+        if (int(record["LineId"]), record["Label"].encode(), record["Level"].encode()) != (number, fields[0], fields[8]):
+            raise ValueError(f"BGL label mismatch at row {number}")
+        counts[record["Level"], record["Label"] != "-"] += 1
+    print("level non_alert alert")
+    for level in sorted({level for level, alert in counts}):
+        print(level, counts[level, False], counts[level, True])
+    raise SystemExit(0)
 
 
 def token_counts(streams):
