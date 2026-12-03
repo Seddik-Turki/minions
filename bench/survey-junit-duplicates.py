@@ -141,9 +141,18 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                 projection = b"".join(map(json_line, failures))
                 index = list(case_index(failures))
                 index_bytes = sum(len(json_line(row)) for row in index)
-                first = failures[0]
-                selected_bytes = sum(len(json_line(row)) for row in failures
-                                     if (row["suiteIndex"], row["caseIndex"]) == (first["suiteIndex"], first["caseIndex"]))
+                case_bytes = Counter()
+                for row in failures:
+                    case_bytes[row["suiteIndex"], row["caseIndex"]] += len(json_line(row))
+                selected_bytes = next(iter(case_bytes.values()))
+                cheaper = sum(index_bytes + size < len(projection) for size in case_bytes.values())
+                failure_bytes["cheaperCaseChoices"] += cheaper
+                if cheaper == len(index):
+                    failure_bytes["everyChoiceCheaperReports"] += 1
+                elif cheaper:
+                    failure_bytes["someChoicesCheaperReports"] += 1
+                else:
+                    failure_bytes["noChoiceCheaperReports"] += 1
                 failure_bytes["cases"] += len(index)
                 for row in failures:
                     failure_bytes["textBytes"] += len(row["text"].encode("utf8"))
