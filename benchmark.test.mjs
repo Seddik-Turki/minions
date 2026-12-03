@@ -492,6 +492,9 @@ test('Playwright report projection retains nested project evidence and flags inc
   const projection=JSON.parse(read());
   assert.deepEqual(projection.counts,doc.stats);
   assert.equal(projection.runnerErrorCount,1);
+  const inspect=index=>execFileSync(process.execPath,[reader,file,'--runner-error',index],{encoding:'utf8',stdio:'pipe'});
+  assert.deepEqual(JSON.parse(inspect('0')),{index:0,message:'runner diagnostic',value:null,location:null});
+  for(const index of ['1','-1','0.1','9007199254740993']) assert.throws(()=>inspect(index));
   assert.deepEqual(projection.cases,[{file:spec.file,line:9,titlePath:['file','group','export'],specId:'abc',
     projectId:'mobile',expectedStatus:'passed',outcome:'unexpected',attempts:[{retry:0,status:'failed'}]}]);
   doc.stats.expected++;

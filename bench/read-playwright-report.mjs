@@ -1,7 +1,10 @@
 import {readFileSync} from 'node:fs';
 
-if (process.argv.length !== 3) throw Error('Usage: node bench/read-playwright-report.mjs REPORT.json');
-const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const [file, option, indexText, ...extra] = process.argv.slice(2);
+if (!file || extra.length || (option !== undefined && (option !== '--runner-error' || !/^(0|[1-9]\d*)$/.test(indexText)))) {
+  throw Error('Usage: node bench/read-playwright-report.mjs REPORT.json [--runner-error ZERO_BASED_INDEX]');
+}
+const report = JSON.parse(readFileSync(file, 'utf8'));
 const counts = {expected: 0, flaky: 0, unexpected: 0, skipped: 0};
 const cases = [];
 function visit(suites, parentPath) {
@@ -27,4 +30,11 @@ for (const [status, count] of Object.entries(counts)) {
   if (report.stats?.[status] !== count) throw Error('Incomplete case inventory for ' + status);
 }
 if (!Array.isArray(report.errors)) throw Error('Missing runner error list');
-console.log(JSON.stringify({counts, runnerErrorCount: report.errors.length, cases}));
+if (option === '--runner-error') {
+  const index = Number(indexText);
+  if (!Number.isSafeInteger(index) || index >= report.errors.length) throw Error('Runner error index outside report');
+  const {message, value, location} = report.errors[index];
+  console.log(JSON.stringify({index, message: message ?? null, value: value ?? null, location: location ?? null}));
+} else {
+  console.log(JSON.stringify({counts, runnerErrorCount: report.errors.length, cases}));
+}
