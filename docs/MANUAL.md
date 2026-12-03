@@ -6,7 +6,7 @@ Reinstalling updates skill files that still match the version Minions installed.
 
 ## Keys
 
-Put free-tier keys in the checkout's `.env` (ignored by git). Recognised names:
+Run `node bin/free-sidekick.mjs keys set groq` in a terminal to enter a Groq key privately. Windows encrypts the key for the current user. Linux and macOS store it in a user-only configuration file with mode 0600. To configure providers through the checkout’s git-ignored `.env` file, use these names.
 
 | Variable | Provider | Free models |
 |---|---|---|
@@ -61,8 +61,6 @@ On Linux, the official v2 npm package is `@opencode/cli`. A fresh Ubuntu 24.04 p
 On Windows x64, `npm install -g @opencode/cli` provides the v2 CLI. In an isolated profile, v2.4.4 resolved through the npm shim and passed a keyless FreeOnly probe with `opencode/deepseek-v4.1-flash-free`. Alternatively, download the standalone CLI from the [official OpenCode installation guide](https://opencode.ai/docs/) and extract `opencode.exe` to a directory you intend to keep. If it is outside PATH, set `$env:SIDEKICK_OPENCODE_BIN` to its full path in PowerShell before running `connect opencode`. Minions saves the path after successful project registration. With v2.4.3, a fresh Windows profile registered both hosts and a new MCP process served a cited read with the launcher outside PATH and the environment override cleared. If your npm global prefix is outside PATH, set `SIDEKICK_OPENCODE_BIN` to the full path of its `opencode.cmd` or `opencode.ps1`. Minions uses that location to find the package's native executable. Minions uses `--standalone` to start a private worker with its own permission settings. Minions also requires `--archived`. On Ubuntu 24.04, both npm builds tested (`opencode-ai@1.19.6` and `opencode-ai@0.0.0-dev-202611170722`) omitted both options and stopped setup before registration. The Windows npm build of 1.19.6 also lacks these options. If your build omits it, choose a compatible OpenCode build or use `connect openrouter` for browser sign-in.
 
 OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. To set up a project with only these routes, run `node bin/free-sidekick.mjs connect opencode --workspace /path/to/project`. It tries the OpenCode routes in catalog order, skips OpenRouter sign-in and Ollama discovery, and registers the project after the first route returns a verified receipt for the requested model. Add `--model <route-id>`, for example `--model oc-deepseek`, or the OpenCode model ID to test one route. If the CLI is missing or disabled (`SIDEKICK_OPENCODE_CLI=0`), or no route passes, the command stops without registering anything; it does not fall back to account sign-in. Later delegations still use any configured worker. Use plain `connect` for automatic selection, `connect openrouter` for browser sign-in, or `connect local` for Ollama.
-
-On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
 
 ## Finding new free providers
 
