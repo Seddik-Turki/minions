@@ -94,6 +94,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
                      "matchesDiagnosticCount": 0}
+    skip_counters = {"comparedFields": 0, "withoutNumericCounter": 0, "disagreements": 0, "unreportedWithSkippedCases": 0}
     selected_report = None
     with ZipFile(archive) as source:
         for entry in sorted(source.namelist()):
@@ -113,6 +114,12 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                 continue
             counts["report_roots"] += 1
             if compare_counters is not None:
+                skipped = compare_counters(root, skips=True)
+                for field in ("comparedFields", "withoutNumericCounter"):
+                    skip_counters[field] += skipped[field]
+                for difference in skipped["differences"]:
+                    field = "unreportedWithSkippedCases" if difference["declared"] is None else "disagreements"
+                    skip_counters[field] += 1
                 comparison = compare_counters(root)
                 suite_counters["comparedFields"] += comparison["comparedFields"]
                 suite_counters["reportsWithDifferences"] += bool(comparison["differences"])
@@ -161,7 +168,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     if selected is not None:
         return selected_report
     return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
-            "suiteCounters": suite_counters}
+            "suiteCounters": suite_counters, "skipCounters": skip_counters}
 
 
 if __name__ == "__main__":

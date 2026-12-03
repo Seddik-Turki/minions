@@ -79,6 +79,18 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.assertEqual(json.loads(result.stdout)["parts"][0]["text"], "sample")
 
+    def test_skip_audit_distinguishes_zero_from_missing(self):
+        xml = "<testsuites>" + "".join(
+            f"<testsuite {attr}><testcase><skipped/><skipped/></testcase></testsuite>"
+            for attr in ['skipped="0"', "", 'skipped="unknown"', 'skipped="1"']) + "</testsuites>"
+        self.report.write_text(xml, encoding="utf8")
+        result = subprocess.check_output([sys.executable, str(SCRIPT.with_name("check-junit-counters.py")),
+                                          "--skips", str(self.report)])
+        audit = json.loads(result)
+        self.assertEqual((audit["comparedFields"], audit["withoutNumericCounter"]), (2, 2))
+        self.assertEqual([(row["declared"], row["affectedCases"], row["diagnostics"])
+                          for row in audit["differences"]], [(0, 1, 2), (None, 1, 2), (None, 1, 2)])
+
     def test_plain_failure_text_is_unchanged(self):
         rows = list(failure_rows(ElementTree.fromstring(REPORT)))
         self.assertEqual([row["kind"] for row in rows], ["failure", "error"])
