@@ -20,6 +20,7 @@ def survey(repo, revision):
     declared_jobs = {}
     local_calls = []
     uploads = []
+    matrices = []
     with zipfile.ZipFile(io.BytesIO(source)) as archive:
         for name in sorted(archive.namelist()):
             path = PurePosixPath(name)
@@ -31,6 +32,9 @@ def survey(repo, revision):
             counts["workflows"] += 1
             counts["jobs"] += len(jobs)
             for job, settings in jobs.items():
+                strategy = settings.get("strategy", {})
+                if isinstance(strategy, dict) and "matrix" in strategy:
+                    matrices.append(dict(workflow=name, job=job, matrix=strategy["matrix"]))
                 for position, step in enumerate(settings.get("steps", []), start=1):
                     action = step.get("uses", "")
                     if action.partition("@")[0].lower() == "actions/upload-artifact":
@@ -57,7 +61,7 @@ def survey(repo, revision):
         if target not in declared_jobs:
             raise ValueError(f"Unresolved local workflow {target} in {call['workflow']} job {call['job']}")
         call["targetJobs"] = declared_jobs[target]
-    return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls, uploadSteps=uploads)
+    return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls, uploadSteps=uploads, matrices=matrices)
 
 
 if __name__ == "__main__":
