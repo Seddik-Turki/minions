@@ -246,22 +246,39 @@ async function setKey(id, options = {}, issuedKey) {
     } catch {
       fail('Cannot resolve the existing key store. Check its symbolic link and permissions before retrying.');
     }
-    let saved = {};
+    const lock = file + '.lock';
+    const writeError = 'Cannot save the provider key. Check that the key store directory is writable and has free space, then retry.';
     try {
-      saved = JSON.parse(readFileSync(file, 'utf8'));
+      mkdirSync(path.dirname(file), {recursive: true});
+      closeSync(openSync(lock, 'wx', 0o600));
     } catch (error) {
-      if (error.code !== 'ENOENT') fail('Cannot read the existing key store. Check its permissions and JSON before retrying.');
+      if (error.code === 'EEXIST') fail(`Key store is busy. Retry after the other setup finishes. If it was interrupted, confirm all setup processes have exited before removing ${lock}.`);
+      fail(writeError);
     }
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
-      fail('Invalid existing key store. Restore a JSON object of provider keys before retrying.');
-    }
-    saved[id] = value;
+    let failure;
     try {
+      let saved = {};
+      try {
+        saved = JSON.parse(readFileSync(file, 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          failure = 'Cannot read the existing key store. Check its permissions and JSON before retrying.';
+          throw error;
+        }
+      }
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+        failure = 'Invalid existing key store. Restore a JSON object of provider keys before retrying.';
+        throw Error(failure);
+      }
+      saved[id] = value;
       atomicWrite(file, JSON.stringify(saved), 0o600);
+      chmodSync(file, 0o600);
     } catch {
-      fail('Cannot save the provider key. Check that the key store directory is writable and has free space, then retry.');
+      failure ??= writeError;
+    } finally {
+      unlinkSync(lock);
     }
-    chmodSync(file, 0o600);
+    if (failure) fail(failure);
     console.log(`Saved ${providers[id]} key to ${file} (readable only by you).`);
   }
   if (accountEnv) saveSetting(accountEnv, account);

@@ -2307,6 +2307,12 @@ test('POSIX private key setup preserves an unreadable store and unrelated creden
       await chmod(dir,0o700);
     }
   }
+  await writeFile(file+'.lock','');
+  const busy=save();
+  assert.equal(busy.status,1);
+  assert.match(busy.stderr,/Key store is busy/);
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')),{nvidia:'synthetic-existing'});
+  await rm(file+'.lock');
   const interrupt=path.join(home,'interrupt.mjs');
   await writeFile(interrupt, `
     import fs from 'node:fs';
