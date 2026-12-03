@@ -455,7 +455,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   for(const p of expected) assert.deepEqual(claims.find(c=>c.provider===p.slug).providerOffer,{
     tier:p.free_tier,category:p.category,signup:p.signup_requirement,...(p.credits && {creditTerms:p.credits})
   });
-  assert.equal(offer('sail-research')[0].creditTerms,'$5 free credits every month (payment method attached)');
+  assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
+  const {compareProviderLeads}=await adapter();
+  const sail=await compareProviderLeads('sail-research');
+  assert.match(sail.curatedTerms,/each month after attaching a payment method/);
+  assert.equal(sail.sources.find(s=>s.source==='free-llm-com').claims[0].listedCredits,
+    '$5 free credits every month (payment method attached)');
+  const kimi=await findModelLeads('moonshotai/Kimi-K3.1-Pro');
+  assert.ok(kimi.documentedLeads.some(lead=>lead.provider==='sail-research' && lead.status==='research_only'));
   assert.match(offer('cerebrium')[0].creditTerms,/No sign-up credit.*compute billed per second/);
   assert.equal(offer('freeinference')[0].signup,'registration');
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
