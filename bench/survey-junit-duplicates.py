@@ -27,6 +27,7 @@ def failure_rows(root, include_retries=False, *, warn_unvisited=False):
         kinds.update({"flakyFailure", "flakyError", "rerunFailure", "rerunError"})
     tags = {prefix + kind for kind in kinds}
     suites = [root] if local_name == "testsuite" else list(reversed(root.findall(prefix + "testsuite")))
+    foreign_diagnostics = 0
     visited_cases = 0
     suite_index = 0
     while suites:
@@ -36,6 +37,8 @@ def failure_rows(root, include_retries=False, *, warn_unvisited=False):
         for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
             visited_cases += 1
             for child in case:
+                if warn_unvisited and child.tag not in tags and child.tag.rpartition("}")[2] in kinds:
+                    foreign_diagnostics += 1
                 if child.tag in tags:
                     row = {"suiteIndex": suite_index, "caseIndex": case_index,
                            "suite": suite.get("name"), "case": case.attrib,
@@ -53,6 +56,9 @@ def failure_rows(root, include_retries=False, *, warn_unvisited=False):
                     yield row
 
     if warn_unvisited:
+        if foreign_diagnostics:
+            print(f"Partial projection: {foreign_diagnostics} direct diagnostic element(s) used a different "
+                  "XML namespace from the suite. Inspect the source report.", file=sys.stderr)
         # A testcase's diagnostic payload can itself contain XML. Count only outer testcase elements.
         total = 0
         pending = [root]

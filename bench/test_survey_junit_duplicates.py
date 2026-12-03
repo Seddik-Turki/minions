@@ -73,6 +73,15 @@ class FailureRowsTest(unittest.TestCase):
                 self.assertEqual([row["text"] for row in rows], ["visible"] if visible else [])
                 self.assertIn("visited 1 of 2" if visible else "visited 0 of 1", result.stderr)
 
+    def test_foreign_diagnostics_warn_even_when_every_case_was_visited(self):
+        self.report.write_text('<testsuite xmlns:x="urn:extension"><testcase><x:failure/>'
+                               '<x:rerunError/><error><x:failure/></error></testcase></testsuite>', encoding="utf8")
+        for flags, expected in [([], 1), (["--include-retries"], 2)]:
+            result = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report), *flags],
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(result.stdout)["kind"], "error")
+            self.assertIn(f"{expected} direct diagnostic element(s)", result.stderr)
+
     def test_case_markup_in_diagnostic_text_is_not_an_extra_case(self):
         self.report.write_text("<testsuite><testcase><error><testcase>sample</testcase></error>"
                                "</testcase></testsuite>", encoding="utf8")
