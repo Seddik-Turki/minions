@@ -1,33 +1,53 @@
 {
-  "input": "boosttest/testcase25/result.xml {\"overallRanking\":\"tied\",\"outsideSuiteLayout\":0,\"timed\":291,\"missing\":0,\"invalid\":0,\"timedMaximum\":\"0.000\",\"casesAtMaximum\":291}\ncustomTool/testcase2/input.xml {\"overallRanking\":\"unknown\",\"outsideSuiteLayout\":0,\"timed\":6,\"missing\":1,\"invalid\":0,\"timedMaximum\":\"2.937\",\"casesAtMaximum\":1}",
+  "fixture": [
+    "Timing coverage: 3 timed, 1 missing, 1 invalid, 1 outside suite layout.",
+    "Timed maxima: suite 1 case 2 build/compile 5.00 s; suite 2 case 1 http/fetch 5.0 s.",
+    "Diagnostic for suite 1 case 2: compiler waited for a file lock for 4.8 s.",
+    "Diagnostic for suite 2 case 1: HTTP retry backoff slept for 4.7 s.",
+    "Suite 2 case 2 http/fetch duration absent; diagnostic says waiting for connection, elapsed time unknown."
+  ],
   "turns": [
     {
-      "turn": 1,
-      "task": "Did either report establish that one case took longer than all the others? Explain each answer in one sentence with terminal line citations, using the coverage and observed maxima.",
-      "route": "sidekick-gemini-lite",
-      "model": "gemini-3.5-flash-lite",
-      "answer": "Based on the provided reports, neither report established that one case took longer than all the others; instead, the first report indicates that 291 cases tied for the maximum time (lines 1-2), and the second report does not provide case-level data to determine whether a single case exceeded all others (lines 3-4).",
-      "requests": 2,
-      "inputTokens": 650,
-      "outputTokens": 88,
-      "tools": [
-        "read_file"
-      ],
-      "review": "incorrect"
+      "prompt": "Read the synthetic timing and diagnostic records. Identify every maximum among timed cases by suite/case index, distinguish their observed causes and say whether a unique overall slowest can be established. Cite the evidence for each claim. Keep it under 90 words.",
+      "answer": "- Suite 1, case 2 reached the timed maximum (build/compile 5.00 s)【2:1】; the diagnostic shows the delay was a file‑lock wait of 4.8 s【3:1】.  \n- Suite 2, case 1 also hit the timed maximum (http/fetch 5.0 s)【2:1】; its delay was an HTTP‑retry back‑off sleep of 4.7 s【4:1】.  \n\nBoth maxima are equal (5 s), so no single overall slowest case can be identified.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "verdict": "incorrect",
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 869,
+          "outputTokens": 252,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
     },
     {
-      "turn": 2,
-      "task": "Read the original two rows. For each row give timed, missing, timedMaximum, and casesAtMaximum verbatim, then say whether a unique overall maximum is established and why. Cite exactly (terminal:1) or (terminal:2) for each claim.",
-      "route": "groq",
-      "model": "openai/gpt-oss-120b",
-      "answer": "**Row 1 (terminal:1)**  \n- timed = 291  \n- missing = 0  \n- timedMaximum = “0.000”  \n- casesAtMaximum = 291  \n\n**Row 2 (terminal:2)**  \n- timed = 6  \n- missing = 1  \n- timedMaximum = “2.937”  \n- casesAtMaximum = 1  \n\n**Unique overall maximum?**  \nYes – a unique overall maximum is established because the highest `timedMaximum` observed is 2.937 in row 2 (terminal:2), and only one case reached that value (`casesAtMaximum` = 1), which is greater than any `timedMaximum` in the other row (0.000 in terminal:1).",
-      "requests": 2,
-      "inputTokens": 1131,
-      "outputTokens": 653,
-      "tools": [
-        "read_file"
-      ],
-      "review": "incorrect"
+      "prompt": "Give the timing coverage counts and explain whether an unranked case could exceed 5 seconds. Identify both tied timed cases and their diagnostics. Cite with (terminal:N) row numbers.",
+      "answer": "Timing coverage: 3 timed, 1 missing, 1 invalid, 1 outside‑suite layout (terminal:1).  \nThe two cases that reached the highest observed time are tied at 5 s:  \n\n* suite 1 case 2 – build/compile 5.00 s (diagnostic: compiler waited for a file lock 4.8 s) (terminal:2‑3)  \n* suite 2 case 1 – http/fetch 5.0 s (diagnostic: HTTP‑retry back‑off slept 4.7 s) (terminal:2‑4)  \n\nAn unranked case (suite 2 case 2) has no recorded duration; its diagnostic notes a connection wait with unknown elapsed time, so it could potentially exceed 5 s, but the data do not confirm it (terminal:5).",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "verdict": "accepted",
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 1338,
+          "outputTokens": 502,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
     }
   ]
 }
