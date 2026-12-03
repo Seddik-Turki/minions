@@ -365,6 +365,8 @@ Of 761 recurring groups, 440 contained several distinct rendered Content values.
 
 For one structured file, use `python bench/survey-loghub-levels.py HDFS_2k.log_structured.csv --event-id E6`. In the pinned HDFS sample it returns 314 matches. The first and last matching LineIds in file order are 3 and 1991, and the first three distinct message examples occur at 3, 6 and 7. Each preview is limited to 240 characters and flags truncation. A SQL comparison checked the most frequent, least frequent and an absent ID in each dataset (48 lookups), including the selected example positions and preview text.
 
+When the event ID is unknown, run the same script on one CSV with `--top-events N`. The report ranks IDs by decreasing count, then by ID in lexical order. It reports how many additional IDs tie with the final displayed count. A top-three cutoff split a tie in three of the 16 samples, and a top-five cutoff split a tie in four. In HDFS, the third displayed ID has 292 occurrences and another ID has the same count. Increase N to include the omitted peers before claiming the shortlist names every event at that frequency. SQL aggregation independently reproduced the ordering, counts and omitted ties for all 32 rankings.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

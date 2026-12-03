@@ -16,10 +16,17 @@ parser.add_argument("--tokens", action="store_true", help="also count the batche
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
-parser.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
+lookup = parser.add_mutually_exclusive_group()
+lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
+lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 args = parser.parse_args()
-if args.event_id is not None and (not args.event_id.strip() or args.bgl_full or args.bgl_alerts or args.batches or args.tokens or args.event_recurrence):
-    parser.error("--event-id needs a nonempty ID and a single structured CSV without other modes")
+if args.top_events is not None and args.top_events < 1:
+    parser.error("--top-events requires a positive integer")
+if args.event_id is not None and not args.event_id.strip():
+    parser.error("--event-id needs a nonempty ID")
+local_lookup = args.event_id is not None or args.top_events is not None
+if local_lookup and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens or args.event_recurrence):
+    parser.error("event lookups require a single structured CSV without other modes")
 if args.event_recurrence and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
     parser.error("--event-recurrence is a separate replay")
 if args.bgl_full and (args.bgl_alerts or args.batches or args.tokens):
@@ -31,7 +38,8 @@ if args.tokens and not args.batches:
 root = args.checkout
 
 
-if args.event_id is not None:
+if local_lookup:
+    event_counts = Counter()
     matches = 0
     first_line = last_line = None
     examples = {}
@@ -44,6 +52,9 @@ if args.event_id is not None:
             for row in reader:
                 if None in row or None in row.values() or not row["EventId"] or not row["LineId"]:
                     parser.error(f"incomplete or malformed record ending at CSV line {reader.line_num}")
+                if args.top_events is not None:
+                    event_counts[row["EventId"]] += 1
+                    continue
                 if row["EventId"] != args.event_id:
                     continue
                 matches += 1
@@ -55,8 +66,17 @@ if args.event_id is not None:
                     examples[content] = {"lineId": last_line, "preview": content[:240], "truncated": len(content) > 240}
     except (OSError, UnicodeError, csv.Error) as error:
         parser.error(str(error))
-    print(json.dumps({"file": root.name, "eventId": args.event_id, "matches": matches, "firstLineId": first_line,
-                      "lastLineId": last_line, "examples": list(examples.values())}, ensure_ascii=True))
+    if args.top_events is not None:
+        ranked = sorted(event_counts, key=lambda event: (-event_counts[event], event))
+        selected = ranked[:args.top_events]
+        cutoff = event_counts[selected[-1]] if selected else None
+        report = {"file": root.name, "records": sum(event_counts.values()), "distinctEvents": len(ranked),
+                  "events": [{"eventId": event, "matches": event_counts[event]} for event in selected],
+                  "omittedAtCutoff": sum(event_counts[event] == cutoff for event in ranked[len(selected):])}
+    else:
+        report = {"file": root.name, "eventId": args.event_id, "matches": matches, "firstLineId": first_line,
+                  "lastLineId": last_line, "examples": list(examples.values())}
+    print(json.dumps(report, ensure_ascii=True))
     raise SystemExit(0)
 
 
