@@ -353,6 +353,15 @@ test('public changelog distinguishes additions and ended offers and rejects inco
   assert.ok(entries.some(e=>e.title.includes('no longer free')));
   assert.throws(()=>parseDiscoveryFeed(xml.replace('</item>','')));
   assert.throws(()=>parseDiscoveryFeed('<rss></rss>'));
+  const item=xml.replace('<item>','<item class="addition">').replace(entries[0].title,'<![CDATA[A &amp; B </item> <item>]]>');
+  const literal=parseDiscoveryFeed(item);
+  assert.equal(literal.length,50);
+  assert.equal(literal[0].title,'A &amp; B </item> <item>');
+  const changeDate=value=>xml.replace(/<pubDate>[^<]*<\/pubDate>/,'<pubDate>'+value+'</pubDate>');
+  for(const value of ['2','garbage Thu, 03 Dec 2026 10:15:50 +0100','31 Feb 2026 10:15:50 GMT','Wed, 03 Dec 2026 10:15:50 +0100','03 Dec 2026 24:00:00 GMT']) {
+    assert.throws(()=>parseDiscoveryFeed(changeDate(value)),/pubDate/);
+  }
+  assert.equal(parseDiscoveryFeed(changeDate('03 Dec 2026 00:15 +0100'))[0].publishedAt,'2026-12-02T23:15:00.000Z');
 });
 
 test('scouting reuses recent observations and retains independent search evidence after an outage', async t => {
