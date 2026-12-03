@@ -2963,6 +2963,12 @@ For a large inventory, match the declared paths to archive members locally first
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
+### Did the project license change or did its metadata move?
+
+In a dependency inventory, a field disappearing between releases can trigger a false change alert. Across 27 pinned pip wheels, the 22 sampled releases through 25.1 declared `License: MIT` and the MIT license classifier. The five from 25.2 through 26.2 declared `License-Expression: MIT` and omitted both older fields. Comparing only the legacy header would report that the declaration disappeared at 25.2. Comparing only the expression would miss it in the first 22 wheels.
+
+The replay above exports the three original fields separately for each release. A literal comparison of the MIT values settles this particular project-level question. Preserve the original values for unfamiliar text or compound expressions. For a bundled component, inspect its own notice: the pinned 26.2 wheel contains a file headed “Apache License” and “Version 2.0, January 2004” at `pip-26.2.dist-info/licenses/src/pip/_vendor/requests/LICENSE`. This audit compares declarations and file contents. It does not assess license obligations.
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.

@@ -395,6 +395,10 @@ def compare_license_files(wheels):
                                                       for name, count in basename_counts.items() if count > 1},
                 "emptyMembers": [entry["path"] for entry in members if entry["bytes"] == 0],
                 "release": wheel.name.split("-")[1], "metadataVersion": headers["Metadata-Version"],
+                "licenseExpression": headers.get("License-Expression"),
+                "license": headers.get("License"),
+                "licenseClassifiers": [value for value in headers.get_all("Classifier", [])
+                                       if value.startswith("License ::")],
                 "declarations": len(declared), "direct": direct, "underLicenses": nested,
                 "missing": sorted(set(declared) - set(direct) - set(nested)),
                 "repeatedBasenames": {name: count for name, count in basename_counts.items() if count > 1},
