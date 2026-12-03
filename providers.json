@@ -189,6 +189,17 @@
     "trainsOnData": null
   },
   {
+    "id": "orcarouter",
+    "label": "OrcaRouter",
+    "researchOnly": true,
+    "termsSource": "https://docs.orcarouter.ai/routing/free-models",
+    "additionalSources": ["https://api.orcarouter.ai/api/free-package/public", "https://api.orcarouter.ai/v1/models", "https://www.orcarouter.ai/models/deepseek-v4.1-flash-free", "https://www.orcarouter.ai/playground"],
+    "termsCheckedAt": "2026-12-03",
+    "documentedModels": ["deepseek/deepseek-v4.1-flash-free"],
+    "freeTier": "The catalog is public and the browser playground sometimes allows guest messages. The documented chat API uses an account key. For accounts with zero lifetime spend, the public package listed 10 requests/minute and 50/day across the standard free tier, with a daily reset at 00:00 UTC. The exact DeepSeek V4.1 Flash -free ID advertised tool support and zero input/output prices. Quota exhaustion returns HTTP 429. Removing the suffix selects a paid model. Refresh the lineup and account limits before a trial. No tool round trip has been verified.",
+    "trainsOnData": null
+  },
+  {
     "id": "freeinference",
     "label": "FreeInference",
     "researchOnly": true,

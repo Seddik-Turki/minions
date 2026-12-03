@@ -339,7 +339,7 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   const {parseProviderSource}=await adapter();
   const rows=parseProviderSource('free-llm-com',doc);
   assert.equal(rows.length,85);
-  for(const id of ['zro','orcarouter']) assert.equal(rows.find(row=>row.provider===id).catalogId,null);
+  assert.equal(rows.find(row=>row.provider==='zro').catalogId,null);
   assert.deepEqual(rows.find(row=>row.provider==='amd-token-lab').models,[]);
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
@@ -443,8 +443,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(requests,10);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
-  assert.deepEqual(offer('orcarouter'),[{source:'free-llm-com',sourceUpdatedAt:'2026-12-03',
-    tier:'truly_free',category:'renewable',signup:'no'}]);
+  assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
   const {findModelLeads}=await adapter();
   const lookup=await findModelLeads('qwen3.8-27b');
@@ -457,6 +456,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   });
   assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
   const {compareProviderLeads}=await adapter();
+  const orca=await compareProviderLeads('orcarouter');
+  assert.equal(orca.sources.find(s=>s.source==='free-llm-com').claims[0].listedSignupRequirement,'no');
+  assert.match(orca.curatedTerms,/chat API uses an account key/);
   const sail=await compareProviderLeads('sail-research');
   assert.match(sail.curatedTerms,/each month after attaching a payment method/);
   assert.equal(sail.sources.find(s=>s.source==='free-llm-com').claims[0].listedCredits,
