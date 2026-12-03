@@ -29,6 +29,12 @@ function knownProvider(id) {
   return catalog.find(p=>p.id===(aliases.get(id) ?? id) || p.catalogId===id);
 }
 
+function listedOffer(row) {
+  if(!(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits)) return null;
+  return {tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null,
+    ...(row.listedCredits && {creditTerms:row.listedCredits})};
+}
+
 export async function uncataloguedProviderLeads() {
   const snapshots=await Promise.all(communitySources.map(source=>savedProviderLeads(source.id)));
   const staleIds=new Set(snapshots.filter(snapshot=>snapshot.stale).map(snapshot=>snapshot.source.id));
@@ -38,11 +44,8 @@ export async function uncataloguedProviderLeads() {
       if(knownProvider(row.provider)) continue;
       const lead=candidates.get(row.provider) ?? {sources:[],offerClaims:[]};
       lead.sources.push(snapshot.source.id);
-      if(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits) {
-        lead.offerClaims.push({source:snapshot.source.id,sourceUpdatedAt:row.sourceUpdatedAt ?? null,
-          tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null,
-          ...(row.listedCredits && {creditTerms:row.listedCredits})});
-      }
+      const offer=listedOffer(row);
+      if(offer) lead.offerClaims.push({source:snapshot.source.id,sourceUpdatedAt:row.sourceUpdatedAt ?? null,...offer});
       candidates.set(row.provider,lead);
     }
   }
@@ -213,6 +216,7 @@ export async function findModelLeads(model) {
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
+      ...(source.id==='free-llm-com' && {providerOffer:listedOffer(row)}),
       listedLimitsUrl:row.listedLimitsUrl ?? null,
       cardRequired:typeof row.cardRequired==='boolean' ? row.cardRequired : null,
       displayName:claimFor(row.listedModelNames),

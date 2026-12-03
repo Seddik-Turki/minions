@@ -431,6 +431,15 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(offer('orcarouter'),[{source:'free-llm-com',sourceUpdatedAt:'2026-12-03',
     tier:'truly_free',category:'renewable',signup:'no'}]);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
+  const {findModelLeads}=await adapter();
+  const lookup=await findModelLeads('qwen3.8-27b');
+  const claims=lookup.sources.find(s=>s.source==='free-llm-com').claims;
+  const expected=catalog.providers.filter(p=>p.models.some(m=>m.id==='qwen3.8-27b'));
+  assert.equal(expected.length,5);
+  assert.deepEqual(claims.map(c=>c.provider).sort(),expected.map(p=>p.slug).sort());
+  for(const p of expected) assert.deepEqual(claims.find(c=>c.provider===p.slug).providerOffer,{
+    tier:p.free_tier,category:p.category,signup:p.signup_requirement,...(p.credits && {creditTerms:p.credits})
+  });
   assert.equal(offer('sail-research')[0].creditTerms,'$5 free credits every month (payment method attached)');
   assert.match(offer('cerebrium')[0].creditTerms,/No sign-up credit.*compute billed per second/);
   assert.equal(offer('freeinference')[0].signup,'registration');
