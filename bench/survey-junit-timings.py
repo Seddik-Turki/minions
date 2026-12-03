@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import hashlib
 import json
 import re
@@ -12,6 +13,18 @@ from zipfile import ZipFile
 
 # Accept ordinary ASCII decimal seconds, including scientific notation and signed zero.
 SECONDS = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+
+def seconds(value):
+    token = value.strip(" \t\r\n")
+    if SECONDS.fullmatch(token):
+        try:
+            duration = Decimal(token)
+        except InvalidOperation:
+            return None
+        if duration.is_finite() and duration >= 0:
+            return duration
+    return None
 
 
 def slowest(root):
@@ -31,12 +44,8 @@ def slowest(root):
             if value is None:
                 missing += 1
                 continue
-            try:
-                token = value.strip(" \t\r\n")
-                duration = Decimal(token) if SECONDS.fullmatch(token) else None
-            except InvalidOperation:
-                duration = None
-            if duration is None or not duration.is_finite() or duration < 0:
+            duration = seconds(value)
+            if duration is None:
                 invalid += 1
                 continue
             timed += 1
@@ -64,6 +73,26 @@ def encoded(result):
     return (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
 
 
+def count_leaf_suite_totals(root, counts):
+    # Only called on the digest-checked archives. Compare like-for-like direct case timings.
+    for suite in root.iter("testsuite"):
+        cases = suite.findall("testcase")
+        if not cases or suite.find("testsuite") is not None:
+            continue
+        reported = seconds(suite.get("time", ""))
+        durations = [seconds(case.get("time", "")) for case in cases]
+        if reported is None or None in durations:
+            counts["suite_total_incomplete"] += 1
+            continue
+        total = sum(Fraction(value) for value in durations)
+        if total == reported:
+            counts["suite_total_equal"] += 1
+        elif total < reported:
+            counts["suite_total_above_case_sum"] += 1
+        else:
+            counts["suite_total_below_case_sum"] += 1
+
+
 def survey(path, prefix, digest):
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError(f"unexpected archive digest for {path}")
@@ -79,6 +108,7 @@ def survey(path, prefix, digest):
                 continue
             if root.tag not in {"testsuite", "testsuites"}:
                 continue
+            count_leaf_suite_totals(root, counts)
             result = slowest(root)
             if result["overallRanking"] == "no_cases":
                 continue

@@ -1,12 +1,22 @@
+from collections import Counter
 import runpy
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-slowest = runpy.run_path(str(Path(__file__).with_name("survey-junit-timings.py")))["slowest"]
+survey = runpy.run_path(str(Path(__file__).with_name("survey-junit-timings.py")))
+slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_leaf_suite_duration_sum(self):
+        root = ElementTree.fromstring('<testsuite time="100"><testcase time="99"/>'
+                                      '<testsuite time="0.3"><testcase time=".1"/><testcase time=".2"/></testsuite>'
+                                      '<testsuite time="1"><testcase/></testsuite></testsuite>')
+        counts = Counter()
+        survey["count_leaf_suite_totals"](root, counts)
+        self.assertEqual(counts, {"suite_total_equal": 1, "suite_total_incomplete": 1})
+
     def test_overall_ranking_requires_complete_coverage(self):
         tied = '<testcase time="7.2"/><testcase time="7.20"/>'
         for rows, ranking, winner_count in [
