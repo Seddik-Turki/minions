@@ -82,14 +82,20 @@ if local_lookup:
 
 if args.event_recurrence:
     totals = Counter()
+    window_rows = 250
+    windows = Counter()
     templates_by_id = {}
     files = sorted(root.glob("*/*_2k.log_structured.csv"))
     if len(files) != 16:
         parser.error("expected the 16 Loghub 2k structured samples")
     for source in files:
         groups = {}
+        blocks = []
         with source.open(encoding="utf8", newline="") as stream:
-            for row in csv.DictReader(stream):
+            for index, row in enumerate(csv.DictReader(stream)):
+                if index % window_rows == 0:
+                    blocks.append(Counter())
+                blocks[-1][row["EventId"]] += 1
                 groups.setdefault(row["EventId"], Counter())[row["Content"]] += 1
                 templates_by_id.setdefault(row["EventId"], set()).add(row["EventTemplate"])
         rows = sum(messages.total() for messages in groups.values())
@@ -97,6 +103,17 @@ if args.event_recurrence:
             parser.error(f"expected 2,000 records in {source.name}")
         totals["rows"] += rows
         totals["groups"] += len(groups)
+        frequencies = {event: messages.total() for event, messages in groups.items()}
+        peak = max(frequencies.values())
+        full_winners = {event for event, count in frequencies.items() if count == peak}
+        for index, block in enumerate(blocks):
+            peak = max(block.values())
+            winners = {event for event, count in block.items() if count == peak}
+            outcome = "equal" if winners == full_winners else "overlap" if winners & full_winners else "disjoint"
+            windows[outcome] += 1
+            if index == 0:
+                windows["first_" + outcome] += 1
+                windows["groupsAbsentFromFirst"] += len(groups) - len(block)
         for messages in groups.values():
             count = messages.total()
             if count > 1:
@@ -104,7 +121,8 @@ if args.event_recurrence:
                 totals["varyingContentGroups"] += len(messages) > 1
                 totals["recurringRows"] += count
                 totals["firstContentMatches"] += messages[next(iter(messages))]
-    print(json.dumps({**totals, "datasets": len(files), "distinctIds": len(templates_by_id),
+    print(json.dumps({**totals, "datasets": len(files), "windowRows": window_rows, "windowLeaders": windows,
+                      "distinctIds": len(templates_by_id),
                       "idsWithMultipleTemplates": sum(len(values) > 1 for values in templates_by_id.values())}))
     raise SystemExit(0)
 
