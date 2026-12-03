@@ -9,7 +9,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
-  const dir=await mkdtemp(path.join(tmpdir(),'minions-packed-'));
+  const dir=await mkdtemp(path.join(tmpdir(),'minions packed [café]-'));
   const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
@@ -68,6 +68,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
     const codexPrompt=path.join(codexHome,'prompts','sidekick-usage.md');
     install('--scope','project','--workspace',dir);
+    const skillStatus=JSON.parse(execFileSync(process.execPath,[cli,'skills','status','--workspace',dir],{env,cwd:dir}));
+    assert.equal(skillStatus.hosts.length,2);
+    for (const host of skillStatus.hosts) {
+      assert.equal(host.files.length,4);
+      for (const file of host.files) assert.equal(file.status,'matches');
+    }
     const midpoint=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-midpoint-review.json'),'utf8'));
     const expected=new Map(midpoint.review.map(({id},i)=>[id,midpoint.expected[i]]));
     for (const hostDir of ['.agents','.claude']) {
