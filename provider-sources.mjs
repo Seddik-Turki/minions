@@ -255,6 +255,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'Check gateway capture and upstream training separately. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
+  const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
   const {entries:feedEntries,...feedStatus}=changelog;
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
@@ -262,6 +263,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     recordedLeads:recordedLeads.map(({provider,dossierUri,latestOfferEvidence})=>({provider,dossierUri,
       ...(latestOfferEvidence && {offerCheckedAt:latestOfferEvidence.checkedAt,
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
+    huggingFacePromotions:summarizeInventory(huggingFacePromotions),
+    electronHubTools:summarizeInventory(electronHubTools),
     changelog:{...feedStatus,count:feedEntries.length},
     repositorySearch:{...repositoryStatus,count:repositories.length,
       searches:queryReports.map(({newIds,...status})=>({...status,newCount:newIds?.length ?? null}))}};

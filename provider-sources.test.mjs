@@ -453,6 +453,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
   assert.equal(cold.repositorySearch.observedAt,null);
+  const coldSummary=await providerScout({summary:true});
+  assert.equal(coldSummary.electronHubTools.count,null);
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
@@ -593,6 +595,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   offline=true;
   const stalePromotion=(await providerScout({refresh:true,summary:true})).huggingFacePromotions;
   assert.equal(stalePromotion.stale,true);
+  assert.equal(stalePromotion.count,1);
+  assert.equal(stalePromotion.entries,undefined);
+  const electronSummary=(await providerScout({summary:true})).electronHubTools;
+  assert.equal(electronSummary.entries,undefined);
+  assert.equal(electronSummary.count,transitioned.electronHubTools.entries.length);
+  assert.deepEqual(electronSummary.newIds,transitioned.electronHubTools.newIds);
+  assert.deepEqual(electronSummary.noLongerListedIds,transitioned.electronHubTools.noLongerListedIds);
   assert.equal(stalePromotion.observedAt,promotion.observedAt);
   assert.deepEqual(stalePromotion.noLongerListedIds,promotion.noLongerListedIds);
   const afterFailure=(await findModelLeads('sample/model:successor')).huggingFacePromotions;
