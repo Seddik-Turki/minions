@@ -109,6 +109,14 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 
 For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
 
+### Try a build-log investigation
+
+After setup, paste this into the connected project chat:
+
+> Use a Minions free worker to investigate the sample build failure. Find `demo/asset-build.log` in the Minions installation. If the project is elsewhere, copy the sample into a new temporary folder inside this project so the worker can read it. Give the worker the project-relative path, disable native fallback, and ask which stage failed, which input it needed, and what happened to packaging. Show me the serving provider, model, and cited log lines.
+
+Check the answer against the [sample log](demo/asset-build.log). Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
