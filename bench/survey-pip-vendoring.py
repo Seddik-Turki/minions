@@ -506,6 +506,21 @@ def compare_certificate_subjects(wheels):
             "collisions": collisions, "transitions": transitions}
 
 
+def compare_typing_markers(wheels):
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            names = archive.namelist()
+            markers = sorted(name for name in names if name.endswith("/py.typed"))
+            rows.append({
+                "release": wheel.name.split("-")[1],
+                "packageMarker": "pip/py.typed" in markers,
+                "markerPaths": markers,
+                "stubFiles": sum(name.endswith(".pyi") for name in names),
+            })
+    return rows
+
+
 def compare_project_urls(wheels):
     metadata_bytes = 0
     rows = []
@@ -760,6 +775,7 @@ if __name__ == "__main__":
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
         ("--compare-certificate-subjects", compare_certificate_subjects, "find shared subjects across bundled CA certificates"),
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
+        ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
