@@ -228,6 +228,30 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
+def combined_handoff(papers, question_ids):
+    if len(set(question_ids)) != 2:
+        raise ValueError("select two distinct question IDs")
+    questions = []
+    passages = {}
+    paper_id = None
+    for question_id in question_ids:
+        handoff = measure(papers, method="bm25", question_id=question_id)
+        if handoff is None:
+            raise ValueError("unknown Qasper question ID")
+        if paper_id is not None and paper_id != handoff["paper"]:
+            raise ValueError("both questions must belong to the same paper")
+        paper_id = handoff["paper"]
+        allowed = []
+        for passage in handoff["passages"]:
+            position = (passage["section"], passage["paragraph"])
+            location = f"S{position[0]}P{position[1]}"
+            allowed.append(location)
+            passages[position] = {"id": location, "text": passage["text"]}
+        questions.append({"question": handoff["question"], "allowedPassages": allowed})
+    return {"paper": paper_id, "questions": questions,
+            "passages": [passages[position] for position in sorted(passages)]}
+
+
 def paired_index(papers, report_overlap=False):
     totals = Counter()
     pairs = []
@@ -285,15 +309,22 @@ if __name__ == "__main__":
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
     parser.add_argument("--paired-index", action="store_true", help="List evaluator-only question IDs for the matched BM25 paper trial")
     parser.add_argument("--paired-overlap", action="store_true", help="Measure shared paragraph text in matched BM25 handoffs")
+    parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
+                        help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     args = parser.parse_args()
-    modes = [args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+    modes = [args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.paired_index or args.paired_overlap:
+    if args.combine:
+        try:
+            result = combined_handoff(papers, args.combine)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)

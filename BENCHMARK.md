@@ -2734,6 +2734,8 @@ On the two previously tested papers, one fresh Groq GPT-OSS 120B turn per paper 
 
 The combined turns used 16.4% fewer reported worker tokens overall and produced longer answers. Per-paper totals fell from 4,058 to 3,381 and from 2,926 to 2,457. Fewer worker calls can reduce repeated instructions even for disjoint passages. This comparison used one run per arm per paper, with separate runs first. The combined worker could see the whole union, so passage restrictions depended on following the prompt. Parent usage and billed cost were unmeasured.
 
+Use two same-paper question IDs from the evaluation index in `python bench/survey-qasper.py PATH_TO_TGZ --combine QUESTION_A QUESTION_B`. This prints each passage once per location and preserves the supplied question order. Ask for a separate cited answer or abstention for each question.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.
