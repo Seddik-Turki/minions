@@ -189,6 +189,17 @@
     "trainsOnData": null
   },
   {
+    "id": "zro",
+    "label": "Zro by MoonMath",
+    "researchOnly": true,
+    "termsSource": "https://zro.moonmath.ai/terms",
+    "additionalSources": ["https://zro.moonmath.ai/", "https://zro.moonmath.ai/privacy", "https://zro.moonmath.ai/docs/models", "https://zro.moonmath.ai/docs/plans"],
+    "termsCheckedAt": "2026-12-03",
+    "documentedModels": ["deepseek-v4.1-flash"],
+    "freeTier": "Zro advertises a daily free allowance for deepseek-v4.1-flash with an account API key. The allowance size and stop behavior remain unverified. Requests using the free daily allowance may be retained; paid inference has separate retention terms. Zro-hosted MCP web search and fetch have per-call prices. A Minions local-tool round trip on the free allowance has not been verified.",
+    "trainsOnData": null
+  },
+  {
     "id": "orcarouter",
     "label": "OrcaRouter",
     "researchOnly": true,

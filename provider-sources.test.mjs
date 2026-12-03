@@ -339,7 +339,8 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   const {parseProviderSource}=await adapter();
   const rows=parseProviderSource('free-llm-com',doc);
   assert.equal(rows.length,85);
-  assert.equal(rows.find(row=>row.provider==='zro').catalogId,null);
+  assert.equal(rows.find(row=>row.provider==='zro').catalogId,'zro');
+  assert.ok(rows.some(row=>row.catalogId===null));
   assert.deepEqual(rows.find(row=>row.provider==='amd-token-lab').models,[]);
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
@@ -456,6 +457,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   });
   assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
   const {compareProviderLeads}=await adapter();
+  const zro=await compareProviderLeads('zro');
+  assert.match(zro.curatedTerms,/free daily allowance may be retained/);
+  assert.ok((await findModelLeads('deepseek-v4.1-flash')).documentedLeads.some(lead=>lead.provider==='zro'));
   const orca=await compareProviderLeads('orcarouter');
   assert.equal(orca.sources.find(s=>s.source==='free-llm-com').claims[0].listedSignupRequirement,'no');
   assert.match(orca.curatedTerms,/chat API uses an account key/);
