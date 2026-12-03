@@ -179,6 +179,18 @@
     "trainsOnData": true
   },
   {
+    "id": "electronhub",
+    "label": "Electron Hub",
+    "researchOnly": true,
+    "termsSource": "https://www.electronhub.ai/pricing",
+    "termsCheckedAt": "2026-12-03",
+    "documentedModels": ["deepseek-v3.2:free"],
+    "documentedModelsSource": "https://api.electronhub.ai/v1/models",
+    "additionalSources": ["https://tos.electronhub.ai/service-terms", "https://www.electronhub.ai/models/deepseek-v3.2-free"],
+    "freeTier": "The free account advertises $0.25 in credits renewed Sundays at 21:00 UTC, no card, and 5 requests/minute. A separate daily allowance for :free models resets at 21:00 UTC, with up to 200 requests/day through ad rewards. Some models require account verification. Accepted requests consume allowance even if they later fail. The public inventory lists deepseek-v3.2:free with function_call true and per-request pricing coefficient 2. Paid wallet draw, quota exhaustion and a two-turn tool call remain unverified for this model. Auto routing can add fees and optional fallbacks can select another model.",
+    "trainsOnData": null
+  },
+  {
     "id": "huggingface",
     "label": "Hugging Face Inference Providers",
     "researchOnly": true,
