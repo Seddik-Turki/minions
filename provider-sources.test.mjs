@@ -475,6 +475,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.match(freeInference.curatedTerms,/confidential inputs/);
   const deepseek=await findModelLeads('deepseek-v4-flash');
   assert.ok(deepseek.documentedLeads.some(lead=>lead.provider==='freeinference' && lead.status==='research_only'));
+  const verifiedSource=deepseek.documentedLeads.find(lead=>lead.provider==='freeinference');
+  assert.equal(verifiedSource.source,'https://freeinference.org/v1/models');
+  assert.equal(verifiedSource.termsSource,'https://freeinference.org/terms');
   assert.ok(!(await findModelLeads('bge-m3')).documentedLeads?.some(lead=>lead.provider==='freeinference'));
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);

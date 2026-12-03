@@ -195,6 +195,7 @@
     "termsSource": "https://zro.moonmath.ai/terms",
     "additionalSources": ["https://zro.moonmath.ai/", "https://zro.moonmath.ai/privacy", "https://zro.moonmath.ai/docs/models", "https://zro.moonmath.ai/docs/plans"],
     "termsCheckedAt": "2026-12-03",
+    "documentedModelsSource": "https://zro.moonmath.ai/docs/models",
     "documentedModels": ["deepseek-v4.1-flash"],
     "freeTier": "Zro advertises a daily free allowance for deepseek-v4.1-flash with an account API key. The allowance size and stop behavior remain unverified. Requests using the free daily allowance may be retained; paid inference has separate retention terms. Zro-hosted MCP web search and fetch have per-call prices. A Minions local-tool round trip on the free allowance has not been verified.",
     "trainsOnData": null
@@ -206,6 +207,7 @@
     "termsSource": "https://docs.orcarouter.ai/routing/free-models",
     "additionalSources": ["https://api.orcarouter.ai/api/free-package/public", "https://api.orcarouter.ai/v1/models", "https://www.orcarouter.ai/models/deepseek-v4.1-flash-free", "https://www.orcarouter.ai/playground"],
     "termsCheckedAt": "2026-12-03",
+    "documentedModelsSource": "https://www.orcarouter.ai/models/deepseek-v4.1-flash-free",
     "documentedModels": ["deepseek/deepseek-v4.1-flash-free"],
     "freeTier": "The catalog is public and the browser playground sometimes allows guest messages. The documented chat API uses an account key. For accounts with zero lifetime spend, the public package listed 10 requests/minute and 50/day across the standard free tier, with a daily reset at 00:00 UTC. The exact DeepSeek V4.1 Flash -free ID advertised tool support and zero input/output prices. Quota exhaustion returns HTTP 429. Removing the suffix selects a paid model. Refresh the lineup and account limits before a trial. No tool round trip has been verified.",
     "trainsOnData": null
@@ -217,6 +219,7 @@
     "termsSource": "https://freeinference.org/terms",
     "additionalSources": ["https://freeinference.org/", "https://freeinference.org/v1/models", "https://doc.freeinference.org/"],
     "termsCheckedAt": "2026-12-03",
+    "documentedModelsSource": "https://freeinference.org/v1/models",
     "documentedModels": ["deepseek-v4-flash", "qwen3.6-35b"],
     "freeTier": "Free research and prototyping service with email registration and no card. Quotas vary with demand. The public inventory advertises tool calling for deepseek-v4-flash and qwen3.6-35b and includes nonzero token pricing metadata; actual account metering and a two-turn tool call remain unverified. bge-m3 produces embeddings. The service logs prompts and responses and may publish anonymized derivatives or forward requests to third parties. Its terms exclude confidential inputs. Use only public or synthetic material for any consented trial.",
     "trainsOnData": null
