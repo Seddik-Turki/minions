@@ -37,3 +37,7 @@ class TimingCoverageTest(unittest.TestCase):
         result = slowest(root)
         self.assertEqual(result["overallRanking"], "tied")
         self.assertEqual(result["timed"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
