@@ -1539,6 +1539,18 @@ test('a Windows npm global install is found through its package executable, neve
   Object.assign(process.env, {PATH: prefix, LOCALAPPDATA: empty, USERPROFILE: empty, HOME: empty});
   delete process.env.SIDEKICK_OPENCODE_BIN;
   assert.equal(findOpenCode(), realpathSync(exe));
+  const desktop=path.join(empty,'Programs','ai.opencode.desktop','resources','opencode-cli.exe');
+  await mkdir(path.dirname(desktop),{recursive:true});
+  await writeFile(desktop,'desktop CLI placeholder');
+  assert.equal(findOpenCode(),desktop,'discover a desktop installation without an override');
+  process.env.LOCALAPPDATA=path.relative(process.cwd(),empty);
+  if (!path.isAbsolute(process.env.LOCALAPPDATA)) {
+    assert.equal(findOpenCode(),realpathSync(exe),'a relative profile location is unusable for desktop lookup');
+  }
+  delete process.env.LOCALAPPDATA;
+  assert.equal(findOpenCode(),realpathSync(exe));
+  process.env.LOCALAPPDATA=empty;
+  await rm(desktop);
   process.env.PATH = [empty, '"' + prefix + '"'].join(path.delimiter);
   assert.equal(findOpenCode(), realpathSync(exe), 'quoted Windows PATH entries may contain spaces');
   const shadow = path.join(empty, 'opencode.exe');

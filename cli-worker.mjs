@@ -59,7 +59,7 @@ export function discoverOpenCode() {
   if (configuredBin && runnable(configuredBin)) return {bin: path.resolve(configuredBin), ignoredOverride: false};
   const ignoredOverride = Boolean(configured);
   const candidates = [
-    windows && path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
+    windows && path.isAbsolute(process.env.LOCALAPPDATA ?? '') && path.join(process.env.LOCALAPPDATA, 'Programs', 'ai.opencode.desktop', 'resources', 'opencode-cli.exe'),
     path.join(os.homedir(), '.opencode', 'bin', windows ? 'opencode.exe' : 'opencode')];
   const found = candidates.find(file => file && runnable(file));
   if (found) return {bin: path.resolve(found), ignoredOverride};
