@@ -130,6 +130,30 @@ def python_payloads(path):
         return result
 
 
+def compare_review_reuse(wheels):
+    previous = {}
+    seen_paths = set()
+    seen_payloads = set()
+    counts = Counter()
+    for wheel in wheels:
+        current = python_payloads(wheel)
+        # Sort paths to give same-wheel duplicates a reproducible first occurrence.
+        for path, payload in sorted(current.items()):
+            if previous.get(path) == payload:
+                outcome = "samePathPreviousRelease"
+            elif (path, payload) in seen_paths:
+                outcome = "samePathEarlierRelease"
+            elif payload in seen_payloads:
+                outcome = "previouslySeenAtAnotherPath"
+            else:
+                outcome = "firstSeenPayload"
+            counts[outcome] += 1
+            seen_paths.add((path, payload))
+            seen_payloads.add(payload)
+        previous = current
+    return {"fileOccurrences": sum(counts.values()), "outcomes": dict(counts)}
+
+
 def compare_syntax(wheels):
     fingerprints = {}
     prior = {}
@@ -632,6 +656,7 @@ if __name__ == "__main__":
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
+        ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
