@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, renameSync, chmodSync, statSync, lstatSync, realpathSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -240,7 +240,12 @@ async function setKey(id, options = {}, issuedKey) {
   } else {
     const value = issuedKey ?? await readHidden(`Enter your ${providers[id]} free-tier key: `);
     if (!value) fail('No key entered.');
-    const file = posixKeyFile();
+    let file = posixKeyFile();
+    try {
+      if (lstatSync(file, {throwIfNoEntry: false})?.isSymbolicLink()) file = realpathSync(file);
+    } catch {
+      fail('Cannot resolve the existing key store. Check its symbolic link and permissions before retrying.');
+    }
     let saved = {};
     try {
       saved = JSON.parse(readFileSync(file, 'utf8'));

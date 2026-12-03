@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {readFileSync, existsSync, realpathSync} from 'node:fs';
-import {mkdtemp, writeFile, readFile, readdir, mkdir, rmdir, rm, chmod} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, readdir, mkdir, rmdir, rm, chmod, symlink, readlink, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -2327,6 +2327,22 @@ test('POSIX private key setup preserves an unreadable store and unrelated creden
   assert.deepEqual(await readdir(dir),['keys.json']);
   assert.equal(save().status,0);
   assert.deepEqual(JSON.parse(await readFile(file,'utf8')),{groq:'synthetic-new',nvidia:'synthetic-existing'});
+  const target=path.join(home,'managed.json');
+  await writeFile(target,JSON.stringify({groq:'synthetic-old',nvidia:'synthetic-existing'}));
+  await rm(file);
+  await symlink('../managed.json',file);
+  const rotated=save();
+  assert.equal(rotated.status,0);
+  assert.doesNotMatch(rotated.stdout+rotated.stderr,/synthetic-/);
+  assert.equal(await readlink(file),'../managed.json');
+  assert.deepEqual(JSON.parse(await readFile(target,'utf8')),{groq:'synthetic-new',nvidia:'synthetic-existing'});
+  assert.equal((await stat(target)).mode & 0o777,0o600);
+  await rm(target);
+  const dangling=save();
+  assert.equal(dangling.status,1);
+  assert.match(dangling.stderr,/Cannot resolve the existing key store/);
+  assert.equal(await readlink(file),'../managed.json');
+  assert.equal(existsSync(target),false);
 });
 
 test('keys set-account saves only the Cloudflare account ID, and doctor names the missing half',async t=>{
