@@ -130,6 +130,24 @@ def python_payloads(path):
         return result
 
 
+def changed_python_paths(directory, versions):
+    releases = {name.split("-")[1]: name for name in PUBLISHED}
+    inventories = []
+    for version in versions:
+        if version not in releases:
+            raise ValueError(f"unknown pinned pip version: {version}")
+        name = releases[version]
+        wheel = directory / name
+        if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[name]:
+            raise ValueError(f"missing wheel or published digest mismatch: {name}")
+        inventories.append(python_payloads(wheel))
+    old, new = inventories
+    shared = old.keys() & new.keys()
+    changed = sorted(path for path in shared if old[path] != new[path])
+    return {"before": versions[0], "after": versions[1], "unchanged": len(shared) - len(changed),
+            "changed": changed, "added": sorted(new.keys() - old.keys()), "removed": sorted(old.keys() - new.keys())}
+
+
 def compare_review_reuse(wheels):
     previous = {}
     seen_paths = set()
@@ -715,6 +733,8 @@ if __name__ == "__main__":
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
+    comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
+                             help="list changed, added and removed Python paths in two pinned pip wheels")
     args = parser.parse_args()
     if args.compare_module_imports is not None:
         module = args.compare_module_imports
@@ -734,7 +754,12 @@ if __name__ == "__main__":
                 parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
-    if args.compare:
+    if args.changed_python:
+        try:
+            result = changed_python_paths(args.directory, args.changed_python)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.compare:
         result = args.compare([args.directory / name for name in PUBLISHED])
     else:
         result = [inspect_wheel(wheel) for wheel in wheels]
