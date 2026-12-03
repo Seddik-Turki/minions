@@ -3390,3 +3390,9 @@ Three consecutive delegations sent the same four-line synthetic build log and qu
 | 3 | 6,977 | 6,784 | 0 | 103 | 5.07 s |
 
 Run 3 reported 6,784 fewer ordinary input tokens than run 2 and exactly 6,784 cache-read tokens. Run 2 was the fastest. OpenCode reported zero cost for all three. These are worker measurements for one short task on one route. The trial had no direct-read host baseline and did not measure parent-token savings.
+
+### Why can the host and checkout show different capture behavior at the same version?
+
+Commit `9abf240` changed how the capture hook surfaced an earlier stderr diagnostic. Its parent and the commit both declared version 0.3.0. Comparing their Git trees finds three changed files: `bin/capture-output.mjs`, its regression test, and the manual. A fingerprint limited to the top-level runtime modules, launcher and routing catalogs would miss the executable change. [Historical change](https://github.com/seddik-degla-ai/minions/commit/9abf240)
+
+Minions now includes the shipped bin modules in both the server’s startup fingerprint and the CLI’s checkout fingerprint. Compare the same filename’s SHA-256 in `sidekick://session/runtime` and `free-sidekick runtime`. Check the host’s hook registration separately to establish which installation launches the hook. A startup fingerprint describes the bytes observed by the server and does not identify a separately launched process.

@@ -246,8 +246,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const runtime = JSON.parse(readBenchmark('sidekick://session/runtime').result.contents[0].text);
     assert.equal(runtime.version,manifest.version);
     assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'runtime'],{env:isolated,cwd:dir})),runtime);
-    const rootModules=packed.files.map(entry=>entry.path).filter(file=>!file.includes('/') && file.endsWith('.mjs'));
-    const fingerprinted=[...rootModules,'providers.json','routes.json','bin/free-sidekick.mjs'];
+    const shippedModules=packed.files.map(entry=>entry.path).filter(file=>file.endsWith('.mjs') && (!file.includes('/') || file.startsWith('bin/')));
+    assert.ok(shippedModules.includes('bin/capture-output.mjs'));
+    assert.ok(shippedModules.includes('bin/history.mjs'));
+    const fingerprinted=[...shippedModules,'providers.json','routes.json'];
     assert.deepEqual(Object.keys(runtime.sha256).sort(),fingerprinted.sort());
     for (const file of fingerprinted) {
       const bytes = await readFile(path.join(installed,file));

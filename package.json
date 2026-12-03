@@ -7,7 +7,15 @@
     "free-sidekick": "bin/free-sidekick.mjs"
   },
   "files": [
-    "bin/",
+    "bin/account-env.mjs",
+    "bin/antigravity-worker.mjs",
+    "bin/capture-output.mjs",
+    "bin/codex-account.mjs",
+    "bin/delegation-reminder.mjs",
+    "bin/free-sidekick.mjs",
+    "bin/grok-account.mjs",
+    "bin/history.mjs",
+    "bin/openrouter-auth.mjs",
     "skills/",
     ".claude-plugin/",
     "server.mjs",

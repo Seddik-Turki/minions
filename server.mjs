@@ -39,7 +39,7 @@ const resources=[
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
-  {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of shipped root modules, launcher and catalogs',mimeType:'application/json'},
+  {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of shipped root and bin modules and routing catalogs',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
   {uri:'sidekick://usage/summary',name:'Local worker usage and estimated capture token equivalents',mimeType:'application/json'},
   {uri:'sidekick://session/usage',name:'Sidekick session usage and last observed quota',mimeType:'application/json'},
