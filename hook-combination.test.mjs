@@ -416,6 +416,16 @@ test('progress redraws expose the original diagnostic after a leading erase-line
   assert.equal(await readFile(path.join(dir,file),'utf8'),stderr);
 });
 
+test('leading redraw and title controls preserve the original diagnostic', async () => {
+  const {firstSevereLine}=await import('./bin/capture-output.mjs');
+  for(const prefix of ['\x1b[2K\x1b[G','\x1b[1G\x1b[0K','\x1b[1A\x1b[K','\x1b]0;build\x07','\x1b]2;build\x1b\\']) {
+    const line=prefix+'ERROR: failed';
+    assert.deepEqual(firstSevereLine(line+'\n'),{number:1,line});
+    assert.equal(firstSevereLine('ER'+prefix+'ROR: joined\n'),null);
+  }
+  assert.equal(firstSevereLine('\x1b]0;unfinished ERROR: x\n'),null);
+});
+
 test('timestamp-delimited severity uses the level field in a Java service log', async () => {
   const {firstSevereLine}=await import('./bin/capture-output.mjs');
   const prefix='2026-12-03 19:13:24,282 - ';

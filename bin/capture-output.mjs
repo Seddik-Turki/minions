@@ -65,7 +65,7 @@ export function firstSevereLine(text, before = text.length) {
     if (boundary.index - start <= SEVERE_LINE_MAX) {
       const line = text.slice(start, boundary.index);
       // Match the visible severity label but keep its original text for exact source comparison.
-      const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '').replace(/^(?:\x1b\[[012]?K)+/, '') : line;
+      const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '').replace(/^(?:\x1b\[[0-9;]*[A-HJK]|\x1b\][012];[^\x07\x1b]*(?:\x07|\x1b\\))+/, '') : line;
       if ((SEVERE.test(visible) || APACHE_ERROR.test(visible) || DATED_LEVEL.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
     }
     start = breaks.lastIndex;
