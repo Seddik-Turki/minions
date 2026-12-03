@@ -11,3 +11,20 @@ export async function readRuntimeIdentity() {
   }));
   return {version, sha256: Object.fromEntries(entries)};
 }
+
+export function compareRuntimeIdentity(host, checkout) {
+  const hashes=host?.sha256;
+  if(typeof host?.version!=='string' || !host.version.trim() || !hashes || typeof hashes!=='object' ||
+     Array.isArray(hashes) || !Object.keys(hashes).length ||
+     Object.values(hashes).some(value=>typeof value!=='string' || !/^[0-9a-f]{64}$/.test(value))) {
+    throw Error('Expected a host runtime report with a version and SHA-256 hashes');
+  }
+  const changed=[], hostOnly=[], checkoutOnly=[];
+  for(const file of [...new Set([...Object.keys(hashes),...Object.keys(checkout.sha256)])].sort()) {
+    if(!Object.hasOwn(hashes,file)) checkoutOnly.push(file);
+    else if(!Object.hasOwn(checkout.sha256,file)) hostOnly.push(file);
+    else if(hashes[file]!==checkout.sha256[file]) changed.push(file);
+  }
+  return {match:host.version===checkout.version && !(changed.length || hostOnly.length || checkoutOnly.length),
+    hostVersion:host.version,checkoutVersion:checkout.version,changed,hostOnly,checkoutOnly};
+}

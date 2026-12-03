@@ -833,7 +833,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
-  runtime                                      Print local package version and runtime hashes as JSON
+  runtime [--compare HOST_JSON|-]                Print local hashes or compare a host report from a file or stdin
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
@@ -883,9 +883,20 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   case 'runtime': {
-    if (rest.length) fail('Usage: free-sidekick runtime');
-    const {readRuntimeIdentity} = await import('../runtime-identity.mjs');
-    console.log(JSON.stringify(await readRuntimeIdentity(), null, 2));
+    if (rest.length && !(rest.length===2 && rest[0]==='--compare')) fail('Usage: free-sidekick runtime [--compare HOST_JSON|-]');
+    const {readRuntimeIdentity,compareRuntimeIdentity} = await import('../runtime-identity.mjs');
+    const checkout=await readRuntimeIdentity();
+    if(!rest.length) console.log(JSON.stringify(checkout,null,2));
+    else {
+      let text;
+      try { text=readFileSync(rest[1]==='-' ? 0 : rest[1],'utf8'); }
+      catch { fail('Could not read the host runtime report'); }
+      let host;
+      try { host=JSON.parse(text.replace(/^\uFEFF/,'')); }
+      catch { fail('Host runtime report is invalid JSON'); }
+      try { console.log(JSON.stringify(compareRuntimeIdentity(host,checkout),null,2)); }
+      catch(error) { fail(error.message); }
+    }
     break;
   }
   case 'benchmarks': {

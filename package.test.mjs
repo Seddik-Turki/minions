@@ -255,6 +255,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const bytes = await readFile(path.join(installed,file));
       assert.equal(runtime.sha256[file],createHash('sha256').update(bytes).digest('hex'));
     }
+    const compareHost=host=>JSON.parse(execFileSync(process.execPath,[cli,'runtime','--compare','-'],
+      {env:isolated,cwd:dir,input:JSON.stringify(host)}));
+    assert.equal(compareHost(runtime).match,true);
+    const oldHost=structuredClone(runtime);
+    delete oldHost.sha256['bin/history.mjs'];
+    oldHost.sha256['old-launcher.mjs']='1'.repeat(64);
+    oldHost.sha256['worker.mjs']='2'.repeat(64);
+    assert.deepEqual(compareHost(oldHost),{match:false,hostVersion:manifest.version,checkoutVersion:manifest.version,
+      changed:['worker.mjs'],hostOnly:['old-launcher.mjs'],checkoutOnly:['bin/history.mjs']});
+    assert.equal(compareHost({...runtime,version:'older'}).match,false);
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     // A documented search can be a valid resource yet silently return an empty list after a heading edit.
