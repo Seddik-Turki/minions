@@ -1884,6 +1884,20 @@ test('OpenRouter comparison preserves confirmed endpoints during a directory out
       throw Error('unexpected URL');
     };`);
   const run=args=>spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'discover','openrouter',...args],{env,encoding:'utf8'});
+  for (const [args,message] of [
+    [['--prompt-tokens','100'],'Supply --prompt-tokens and --output-tokens together'],
+    [['--output-tokens','100'],'Supply --prompt-tokens and --output-tokens together'],
+    [['--prompt-tokens','9007199254740993','--output-tokens','1'],'--prompt-tokens must be at most 9007199254740991'],
+    [['--prompt-tokens','1','--output-tokens','9007199254740992'],'--output-tokens must be at most 9007199254740991'],
+  ]) {
+    const invalid=run(args);
+    assert.equal(invalid.status,1);
+    assert.equal(invalid.stdout,'');
+    assert.equal(invalid.stderr.trim(),'free-sidekick: '+message);
+  }
+  const boundary=run(['--prompt-tokens',String(Number.MAX_SAFE_INTEGER),'--output-tokens','1']);
+  assert.equal(boundary.status,0,boundary.stderr);
+  assert.deepEqual(JSON.parse(boundary.stdout).requestBudget,{promptTokens:Number.MAX_SAFE_INTEGER,outputTokens:1});
   const partial=run(['--compare']);
   assert.equal(partial.status,1);
   const report=JSON.parse(partial.stdout);

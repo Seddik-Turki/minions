@@ -1346,11 +1346,15 @@ else switch (command) {
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {openRouterDiscoveryReport} = await import('../discovery.mjs');
+    if ((options['prompt-tokens'] === undefined) !== (options['output-tokens'] === undefined))
+      fail('Supply --prompt-tokens and --output-tokens together');
     const budgets={};
     for(const [flag,key] of [['prompt-tokens','promptTokens'],['output-tokens','outputTokens']]) {
       if(options[flag]===undefined) continue;
       if(typeof options[flag]!=='string' || !/^[1-9]\d*$/.test(options[flag])) fail('Expected a positive integer for --'+flag);
-      budgets[key]=Number(options[flag]);
+      const value=Number(options[flag]);
+      if (!Number.isSafeInteger(value)) fail('--'+flag+' must be at most '+Number.MAX_SAFE_INTEGER);
+      budgets[key]=value;
     }
     const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), model: options.model,...budgets});
     if (inventory.comparisonError) process.exitCode = 1;
