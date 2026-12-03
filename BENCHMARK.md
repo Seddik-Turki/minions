@@ -3490,3 +3490,21 @@ For 12 independent sessions, a policy that reads suggestions first and fetches t
 To reproduce at the pinned commit, run the benchmark discovery scorer (bench/score-benchmark-discovery.mjs) for its questions and intended titles. Read `sidekick://benchmarks` once and `sidekick://benchmarks/suggest/{question}` for each percent-encoded question. Measure the UTF-8 bytes of the returned resource text, match the intended title, and charge one additional full-index read per miss for independent sessions or one shared read when reusing the index.
 
 A [blind title-selection trial](bench/receipts/catalog-miss-recognition.json) at commit `b3718d4` tested the miss-recognition assumption. One Groq openai/gpt-oss-120b worker received the 12 questions and their five suggested titles, with permission to abstain. It selected the intended title in all nine lists that contained it and abstained on two of the three misses. Always choosing the first suggestion would score seven of the nine hits and zero abstentions. The worker recovered two lower-ranked titles and correctly declined two lists. For the remaining question it chose a guide to recurring jobs at clock changes. The question asks which of two logged events happened first during a repeated local hour. Accepting that adjacent topic would suppress a needed fallback. The batch used 1,720 input and 1,548 output worker tokens across two requests. These results score agreement with the existing topic labels in one run; the study did not test final answers or measure parent-token savings.
+
+## Triage a cancelled CI matrix after a rerun
+
+Filter a matrix trace by run and attempt before choosing the job to investigate. In this synthetic capture, sorting by completion time puts both cancelled jobs ahead of the job with the actionable error.
+
+```text
+run=801 attempt=1 job=linux outcome=failure reason=lint
+run=801 attempt=2 strategy.fail-fast=true
+run=801 attempt=2 job=mac conclusion=cancelled completed=10:03:02Z
+run=801 attempt=2 job=windows conclusion=cancelled completed=10:03:01Z
+run=801 attempt=2 job=linux step=package event=missing_manifest file=dist/manifest.json at=10:03:00Z
+run=801 attempt=2 job=linux conclusion=failure completed=10:03:04Z
+run=801 attempt=2 job=docs conclusion=success completed=10:01:00Z
+```
+
+We asked a Groq `openai/gpt-oss-120b` worker to triage attempt 2 and identify whether the evidence establishes who cancelled the siblings. It called `read_file`, identified the missing manifest in the Linux package step, and left the cancellation cause unresolved. The receipt quoted rows 5 and 6 verbatim. The answer also cited rows 3 and 4, which we checked directly. Row 2 establishes the configured policy. Attributing these cancellations to it requires an event recording the cause.
+
+The worker used 870 input and 258 output tokens across two requests. This seven-row fixture tests interpretation. A local filter suffices at this size. Parent-token savings and performance on production runs remain unmeasured.
