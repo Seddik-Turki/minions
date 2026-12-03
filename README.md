@@ -39,9 +39,7 @@ You'll need Node.js 22+ and access to a free inference route. Hosted workers use
 
 Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. When inviting a tester, include the whole message so their agent can start even if its web lookup returns 404.
 
-> Use Minions in this project: https://github.com/seddik-degla-ai/minions. Set it up with free workers and show me one verified delegation. If the link returns 404, look for bin/free-sidekick.mjs in nearby project folders. My checkout may have another name. Ask me for its path if you miss it. If I have no checkout, use Git to clone and guide me through any invitation or private sign-in. Follow the README in that checkout for this host and use FreeOnly.
-
-For a branch trial, append its name to the invitation. For example: “Use branch `codex/batch-reply-validator` and tell me the commit you installed.” A plain clone follows the repository’s default branch.
+> Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
 
 **For the agent handling that request:**
 
