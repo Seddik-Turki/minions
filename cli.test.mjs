@@ -1733,6 +1733,16 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
       env:childEnv,encoding:'utf8',input:JSON.stringify(request)+'\n',timeout:10000});
     return JSON.parse(reply);
   }
+  for(const id of ['groq','mistral','nosuch']) {
+    const setup=JSON.parse(readResource('sidekick://providers/setup/'+id).result.contents[0].text);
+    const cli=execFileSync(process.execPath,[bin,'providers','setup',id],{env:childEnv,encoding:'utf8'});
+    assert.deepEqual(setup,JSON.parse(cli));
+    assert.equal(setup.activation,'none');
+    assert.equal(setup.dossierUri,'sidekick://providers/research/'+id);
+    assert.equal(Object.hasOwn(setup,'credentialVariables'),id==='groq');
+    assert.ok(!cli.includes(secret));
+  }
+  assert.equal(readResource('sidekick://providers/setup/bad/id').error.code,-32602);
   const research=JSON.parse(readResource('sidekick://providers/research').result.contents[0].text);
   assert.ok(research.some(row=>row.id==='vercel-ai-gateway'));
   for(const row of research) {
@@ -1792,7 +1802,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 

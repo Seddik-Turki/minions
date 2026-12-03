@@ -9,7 +9,7 @@ import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
-import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerScout,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -56,6 +56,7 @@ const captureIdPrefix='sidekick://workspace/captures/id/';
 const captureBeforePrefix='sidekick://workspace/captures/before/';
 const leadModelPrefix='sidekick://providers/leads/model/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
+const setupPrefix='sidekick://providers/setup/';
 const researchPrefix='sidekick://providers/research/';
 const inspectPrefix='sidekick://providers/inspect/';
 // The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
@@ -105,6 +106,7 @@ const resourceTemplates=[
   {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
+  {uriTemplate:setupPrefix+'{id}',name:'provider-setup',description:'Read offline signup, terms and private key entry instructions for a supported provider.',mimeType:'application/json'},
   {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
@@ -431,12 +433,13 @@ async function respond(msg){
         break;
       }
       const offlineDossier=typeof uri==='string' && uri.startsWith(researchPrefix);
-      if(offlineDossier || (typeof uri==='string' && uri.startsWith(inspectPrefix))) {
+      const setup=typeof uri==='string' && uri.startsWith(setupPrefix);
+      if(setup || offlineDossier || (typeof uri==='string' && uri.startsWith(inspectPrefix))) {
         // One exact lowercase provider ID: no extra path segments, query, fragment or percent-encoding.
-        const prefix=offlineDossier ? researchPrefix : inspectPrefix;
+        const prefix=setup ? setupPrefix : offlineDossier ? researchPrefix : inspectPrefix;
         const providerId=uri.slice(prefix.length);
         if(!validProviderId(providerId)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID: use '+prefix+'{id} with a lowercase ID of letters, digits, ".", "_" or "-".'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await providerDossier(providerId,{offline:offlineDossier}))}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(setup ? await providerSetup(providerId) : await providerDossier(providerId,{offline:offlineDossier}))}]};
         break;
       }
       const resource=resources.find(r=>r.uri===uri);

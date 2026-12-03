@@ -927,6 +927,7 @@ Commands:
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL [--discovery-source URL] [--offer TYPE] --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
+  providers setup <id>                         Read offline signup and private credential entry instructions
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
@@ -1209,6 +1210,13 @@ else switch (command) {
         const result=await saveProviderFinding(id,{source:options.source,discoverySource:options['discovery-source'],offer:options.offer,checkedAt:options['checked-at'],claim:options.claim});
         console.log(JSON.stringify(result,null,2));
       } catch(error) { fail('providers note: '+error.message); }
+      break;
+    }
+    if(options._[0]==='setup') {
+      const {providerSetup,validProviderId}=await import('../discovery.mjs');
+      const id=String(options._[1]??'').toLowerCase();
+      if(options._.length!==2 || !validProviderId(id)) fail('Usage: free-sidekick providers setup <provider-id>');
+      console.log(JSON.stringify(await providerSetup(id),null,2));
       break;
     }
     // parseArgs reads "--offline groq" as a value; treat that value as the ID.

@@ -525,6 +525,13 @@ export async function recordedProviderLeads() {
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));
 }
 
+export async function providerSetup(id) {
+  const dossier=await providerDossier(id,{offline:true});
+  const {status,curated,credentialVariables,userActionToEnable,partialSetup}=dossier;
+  return {id:dossier.id,status,activation:'none',dossierUri:'sidekick://providers/research/'+id,
+    ...(status==='supported' ? {curated,userActionToEnable,credentialVariables,partialSetup} : {})};
+}
+
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const notes=await localResearch(researchDir(id),id);
