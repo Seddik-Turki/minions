@@ -2,6 +2,16 @@ import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {delegate,workerNamePattern} from './worker.mjs';
 
+export function servedAttemptUsage(winner) {
+  const reported=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
+  const inputTokens=winner?.inputTokensReported===false ? null : reported(winner?.inputTokens);
+  const outputTokens=winner?.outputTokensReported===false ? null : reported(winner?.outputTokens);
+  if(inputTokens!==null || outputTokens!==null || winner?.inputTokensReported===false) {
+    return {inputTokens,outputTokens,complete:winner.usageComplete===true &&
+      inputTokens!==null && outputTokens!==null && !(winner.httpAttempts>winner.requests)};
+  }
+}
+
 // A handle identifies a conversation within this MCP process. Each new turn
 // gets its own state so a late wait/cancel cannot affect its successor.
 export function createJobs(run=delegate) {
@@ -75,14 +85,8 @@ export function createJobs(run=delegate) {
     // Running snapshots: every recorded attempt has finished; the in-flight one is activeRoute.
     if(result.status==='running') return summarize(summary,attempts,Array.isArray(attempts) ? attempts.slice(-previousLimit) : []);
     if(result.status!=='completed') return result;
-    const winner=attempts?.at(-1);
-    const reported=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
-    const inputTokens=winner?.inputTokensReported===false ? null : reported(winner?.inputTokens);
-    const outputTokens=winner?.outputTokensReported===false ? null : reported(winner?.outputTokens);
-    if(inputTokens!==null || outputTokens!==null || winner?.inputTokensReported===false) {
-      summary.servedAttemptUsage={inputTokens,outputTokens,complete:winner.usageComplete===true &&
-        inputTokens!==null && outputTokens!==null && !(winner.httpAttempts>winner.requests)};
-    }
+    const usage=servedAttemptUsage(attempts?.at(-1));
+    if (usage) summary.servedAttemptUsage=usage;
     return summarize(summary,attempts,result.switched && Array.isArray(attempts) ? attempts.slice(-previousLimit-1,-1) : []);
   }
   function checkTimeout(timeoutMs) {

@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
-import {createJobs} from './jobs.mjs';
+import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,providerSummary,providerResearchIndex,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
@@ -511,7 +511,8 @@ async function runProbe(onlyRoute) {
   const review=result.status==='completed'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})
     : null;
-  console.log(JSON.stringify({...result,...(onlyRoute?{onlyRoute}:{}),verified,review}));
+  const usage=verified && servedAttemptUsage(result.attempts?.at(-1));
+  console.log(JSON.stringify({...result,...(usage ? {servedAttemptUsage:usage} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
   if(!verified) process.exitCode=1;
 }
 if(process.argv[2]==='--probe-openrouter'){

@@ -743,11 +743,12 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     await mkdir(success);
     const output=connect(success,{
       [first.id]:{verified:true,served:{provider:'groq',model:first.model}},
-      [second.id]:{verified:true,served:{provider:'opencode',model:second.model}}});
+      [second.id]:{verified:true,served:{provider:'opencode',model:second.model},servedAttemptUsage:{inputTokens:42,outputTokens:0,complete:true}}});
     // install prints the files it wrote before connect's JSON summary.
     const result=JSON.parse(output.slice(output.indexOf('{\n  "verified"')));
     assert.deepEqual(await probed(),[first.id,second.id]);
     assert.deepEqual(result.worker,{provider:'opencode',model:second.model});
+    assert.deepEqual(result.servedAttemptUsage,{inputTokens:42,outputTokens:0,complete:true});
     assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
     assert.deepEqual(result.previousAttempts,[{route:first.id,reason:'served_mismatch'}]);
     assert.doesNotMatch(output,/groq/,'no provider response details in the output');
