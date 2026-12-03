@@ -2953,6 +2953,8 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
       const data=execFileSync(process.execPath,[bin,'serve','--workspace',home],
         {...options,input:JSON.stringify({...request,params:{uri:lookup}})+'\n'});
       const scoped=JSON.parse(JSON.parse(data).result.contents[0].text);
+      const cliRows=execFileSync(process.execPath,[bin,'usage','--workspace',home,'--since',period,'--provider',provider],options);
+      assert.equal(cliRows.trimEnd(),JSON.parse(data).result.contents[0].text);
       assert.equal(scoped.period,period);
       assert.equal(scoped.provider,provider);
       assert.deepEqual(scoped.models,full.periods[period].measured.models.filter(row=>row.provider===provider));

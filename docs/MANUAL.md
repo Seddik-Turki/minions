@@ -145,7 +145,7 @@ The usage panel also counts turns where a recorded attempt failed and a differen
 
 Each model’s `answerReviews` counts completed turns served by that provider and model, using the latest recorded verdict for the turn in the selected period. Earlier failed attempts receive no review credit. “Unreviewed in period” includes completions with no verdict in that window. The text panel groups models beyond the first five by attempt count. Use `free-sidekick usage --json` for individual model counts. Review coverage depends on which answers the parent chose to check.
 
-For a question about one provider, read `sidekick://usage/models/7d/groq` with the desired period and provider ID. It returns the same individual model measurements as the detailed dashboard. An empty list means no matching attempts in the period. A null list for `session` means session attribution is unavailable.
+For a question about one provider, read `sidekick://usage/models/7d/groq` with the desired period and provider ID. The CLI equivalent is `free-sidekick usage --since 7d --provider groq`. Both return the same individual model measurements as the detailed dashboard. An empty list means no matching attempts in the period. A null list for `session` means session attribution is unavailable.
 
 The usage panel lists OpenCode cache-read and cache-write subtotals with their reporting steps and attempts for the selected period. Older attempts can lack both fields. Cancelling a worker preserves the counts and cost reports received before cancellation. The dashboard treats an older cancelled attempt’s zero token subtotal as unknown if the receipt omitted the reporting flag.
 

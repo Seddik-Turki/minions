@@ -839,6 +839,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period]  Full or selected-period JSON usage
+  usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
@@ -918,14 +919,16 @@ else switch (command) {
   }
   case 'usage': {
     const jsonPeriod = options['json-period'];
-    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period'].includes(key)) ||
+    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider'].includes(key)) ||
         options.workspace === true || [options.json,jsonPeriod].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
     if (options.json && jsonPeriod) fail('Choose either --json or --json-period');
     const workspace = workspaceFrom(options);
-    const {usageSummary,formatUsage} = await import('../usage.mjs');
+    if (options.provider !== undefined && options.json) fail('--provider selects one period. Use --since to choose it.');
+    const {usageSummary,formatUsage,providerModelUsage} = await import('../usage.mjs');
     try {
       const report = await usageSummary({workspace,memory:historyPath(workspace),since:options.since ?? '7d',selectedOnly:!options.json});
-      console.log(options.json || jsonPeriod ? JSON.stringify(report) : formatUsage(report));
+      if (options.provider !== undefined) console.log(JSON.stringify(providerModelUsage(report,options.provider)));
+      else console.log(options.json || jsonPeriod ? JSON.stringify(report) : formatUsage(report));
     } catch (error) { fail(error.message); }
     break;
   }

@@ -160,6 +160,13 @@ export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || proce
   return {schemaVersion:1,defaultPeriod:since,periods};
 }
 
+export function providerModelUsage(report,provider) {
+  if(typeof provider!=='string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(provider)) throw Error('Expected a provider ID');
+  const period=report.defaultPeriod;
+  const models=report.periods[period]?.measured.models.filter(row=>row.provider===provider) ?? null;
+  return {period,provider,models};
+}
+
 export function formatUsage(report) {
   const period = report.periods[report.defaultPeriod];
   if (!period) return 'Minions usage · session attribution unavailable';

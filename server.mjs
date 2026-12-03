@@ -1,7 +1,7 @@
 import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,sectionSearchFields,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
-import {formatUsage,usageSummary} from './usage.mjs';
+import {formatUsage,providerModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
@@ -379,8 +379,7 @@ async function respond(msg){
         if(!match) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a usage period and provider ID'}};
         const [,period,provider]=match;
         const report=await usageSummary({since:period,selectedOnly:true});
-        const models=report.periods[period]?.measured.models.filter(row=>row.provider===provider) ?? null;
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({period,provider,models})}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(providerModelUsage(report,provider))}]};
         break;
       }
       const usagePrefix = [usagePeriodPrefix,usagePanelPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
