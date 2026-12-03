@@ -490,7 +490,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'delegations', 'failed', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'models',
       'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -615,7 +615,11 @@ test('usage counts cross-provider recovery once, within the same turn and period
   ];
   await writeFile(memory,rows.map(([delegationId,turn,platform,extra])=>
     JSON.stringify({time,delegationId,turn,platform,...extra})).join('\n'));
+  const review=(delegationId,turn,verdict)=>JSON.stringify({kind:'answer_review',time,delegationId,turn,verdict});
+  await writeFile(memory,'\n'+[review('a',1,'incorrect'),review('a',1,'accepted'),review('a',2,'incorrect')].join('\n'),{flag:'a'});
   const report=await usageSummary({workspace,memory});
+  assert.deepEqual(report.periods['7d'].measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:0});
+  assert.deepEqual(report.periods.all.measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
   assert.equal(report.periods['7d'].measured.completedAfterOtherProviderFailed,1);
   assert.equal(report.periods.all.measured.completedAfterOtherProviderFailed,2);
   assert.match(formatUsage(report),/different provider after a recorded failure: 1/);

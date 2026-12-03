@@ -141,7 +141,7 @@ Read the MCP resource `sidekick://session/capabilities` to compare enabled worke
 
 For live process usage, read `sidekick://session/usage`. Alongside token subtotals, each model and the total report how many responses supplied each field (`inputReportedResponses` and `outputReportedResponses`). Compare those counts with `responses` before interpreting a zero or partial subtotal.
 
-The usage panel also counts turns where a recorded attempt failed and a different provider subsequently completed the same turn. Both records must fall within the selected period and name their providers. Multiple earlier failures count once. This measures delivery after failover; answer quality requires a separate review.
+The usage panel also counts turns where a recorded attempt failed and a different provider subsequently completed the same turn. Both records must fall within the selected period and name their providers. Multiple earlier failures count once. The panel breaks these turns down by the latest recorded answer review in the selected period: accepted, incorrect, or without a review. A completed turn alone provides no verdict on answer quality.
 
 The usage panel lists OpenCode cache-read and cache-write subtotals with their reporting steps and attempts for the selected period. Older attempts can lack both fields. Cancelling a worker preserves the counts and cost reports received before cancellation. The dashboard treats an older cancelled attempt’s zero token subtotal as unknown if the receipt omitted the reporting flag.
 
