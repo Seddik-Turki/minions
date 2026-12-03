@@ -24,6 +24,9 @@ def survey():
     history = git("log", "--first-parent", "--diff-merges=first-parent", "--reverse",
                   "--format=%x00commit:%H", "--raw", "--no-abbrev", "--no-renames", "-z", TIP)
     counts = Counter()
+    guides = {"skills/free-sidekick/" + name for name in ("SKILL.md", "REFERENCE.md", "MODELS.md")}
+    instruction_changes = Counter()
+    guide_only_paths = Counter()
     extra = []
     version = None
     for record in history.split(b"\0commit:")[1:]:
@@ -47,13 +50,18 @@ def survey():
             counts["versionChanged"] += 1
             continue
         counts["sameVersion"] += 1
+        if paths & guides:
+            instruction_changes["withRuntimeChange" if paths & expanded else "withoutRuntimeChange"] += 1
+            if not paths & expanded:
+                guide_only_paths.update(paths & guides)
         if paths & expanded:
             counts["sameVersionRuntimeChanged"] += 1
             if paths & base:
                 counts["visibleWithOlderInventory"] += 1
             else:
                 extra.append({"revision": revision.decode(), "paths": sorted(paths & expanded)})
-    return {"tip": TIP, "counts": counts, "additionalChanges": extra}
+    return {"tip": TIP, "counts": counts, "additionalChanges": extra,
+            "sameVersionGuideChanges": instruction_changes, "guidePathsWithoutRuntimeChange": guide_only_paths}
 
 
 if __name__ == "__main__":
