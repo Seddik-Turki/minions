@@ -424,13 +424,25 @@ def declared_console_scripts(archive):
 
 def compare_executable_members(wheels):
     rows = []
+    previous = {}
     for wheel in wheels:
         with ZipFile(wheel) as archive:
             files = [entry for entry in archive.infolist() if not entry.is_dir()]
             unix_files = [entry for entry in files if entry.create_system == 3]
-            executable = [entry.filename for entry in unix_files if (entry.external_attr >> 16) & 0o111]
+            current = {entry.filename: (entry.external_attr >> 16, hashlib.sha256(archive.read(entry)).hexdigest())
+                       for entry in unix_files}
+            executable = [name for name, (mode, _) in current.items() if mode & 0o111]
+            changes = []
+            for name in sorted(previous.keys() & current.keys()):
+                old_mode, old_digest = previous[name]
+                new_mode, new_digest = current[name]
+                if (old_mode ^ new_mode) & 0o111:
+                    changes.append({"path": name, "beforeMode": oct(old_mode), "afterMode": oct(new_mode),
+                                    "beforeSha256": old_digest, "afterSha256": new_digest})
             rows.append({"wheel": wheel.name, "files": len(files), "unixFiles": len(unix_files),
-                         "unixExecutableMembers": executable, "consoleScripts": declared_console_scripts(archive)})
+                         "unixExecutableMembers": executable, "consoleScripts": declared_console_scripts(archive),
+                         "sharedExecuteBitChanges": changes})
+            previous = current
     return rows
 
 
