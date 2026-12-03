@@ -15,6 +15,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
     // A directory or glob in the manifest can silently include checkout-local files.
     const sourceManifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
+    const duplicates=sourceManifest.files.filter((file,index,files)=>files.indexOf(file)!==index);
+    assert.deepEqual(duplicates,[],'Duplicate release paths in package.json files');
     const expectedFiles=new Set(['package.json',...sourceManifest.files]);
     assert.deepEqual(packed.files.map(entry=>entry.path).sort(),[...expectedFiles].sort(),
       'The tarball must contain exactly the individually named release files');
