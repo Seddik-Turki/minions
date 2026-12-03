@@ -179,6 +179,16 @@
     "trainsOnData": true
   },
   {
+    "id": "atlascloud",
+    "label": "Atlas Cloud",
+    "researchOnly": true,
+    "termsCheckedAt": "2026-12-03",
+    "termsSource": "https://www.atlascloud.ai/docs/billing",
+    "additionalSources": ["https://www.atlascloud.ai/docs/en/get-started", "https://www.atlascloud.ai/models/anthropic", "https://www.atlascloud.ai/docs/en/mcp-server"],
+    "freeTier": "Successful chat requests incur usage charges. The quickstart directs users to fund a prepaid balance with a minimum $25 top-up and offers optional automatic top-ups. A model page advertises introductory credits after account verification. Amount, eligibility for a tool-capable model, and renewal on an ordinary free account remain unverified. The open-source MCP server still uses metered Atlas inference.",
+    "trainsOnData": null
+  },
+  {
     "id": "electronhub",
     "label": "Electron Hub",
     "researchOnly": true,
