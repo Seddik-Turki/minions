@@ -29,6 +29,9 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Test Minions and its installed tarball
         run: npm run test:release
+      - name: Compare packages from LF and CRLF checkouts
+        if: runner.os == 'Windows'
+        run: python bench/test-package-line-endings.py
       - name: Replay the flight-weather SQL scorer offline
         if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 bench/test-flight-weather-scoring.py
