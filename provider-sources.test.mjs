@@ -330,6 +330,8 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const cold=await findModelLeads('unpublished/fixture');
   assert.ok(cold.sources.every(s=>s.listing==='no_snapshot'));
   assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
+  for (const source of cold.sources) assert.equal(source.refreshCommand,source.modelInventory
+    ? 'free-sidekick providers sources refresh --source '+source.source : undefined);
   assert.equal((await savedQuotaChanges('mnfst')).quotaChanges,null);
   assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
   const initial = await refreshProviderLeads('mnfst');
@@ -451,6 +453,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').sourceUpdatedAt,null);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').modelInventory,false);
   assert.equal(hubSource.listing,'listed');
+  assert.equal(hubSource.refreshCommand,undefined);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').listing,'no_snapshot');
   assert.equal(modelReport.refreshCommand,undefined);
   const baseId='nvidia/nemotron-3-ultra-550b-a55b';
@@ -497,6 +500,9 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.ok(discovery.candidates.every(c=>c.staleSources===undefined));
   await assert.rejects(refreshProviderLeads('mnfst'));
   const afterFailure=await uncataloguedProviderLeads();
+  const staleModel=(await findModelLeads('gpt-oss:20b')).sources.find(s=>s.source==='mnfst');
+  assert.equal(staleModel.stale,true);
+  assert.equal(staleModel.refreshCommand,'free-sidekick providers sources refresh --source mnfst');
   assert.ok(discovery.candidates.some(c=>c.sources.includes('mnfst')));
   assert.deepEqual(afterFailure.candidates,discovery.candidates.map(c=>c.sources.includes('mnfst')
     ? {...c,staleSources:['mnfst']} : c));

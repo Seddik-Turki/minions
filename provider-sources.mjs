@@ -92,6 +92,8 @@ export async function findModelLeads(model) {
       else listing=claims.length ? 'listed' : 'absent_from_snapshot';
     }
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,listing,
+      ...(modelInventory && (listing==='no_snapshot' || saved.stale) ?
+        {refreshCommand:'free-sidekick providers sources refresh --source '+source.id} : {}),
       ...(listedFreeVariant ? {listedFreeVariant:freeVariant} : {}),
       ...(qualified.size ? {qualifiedIds:[...qualified].sort()} : {}),
       ...(variants.size ? {caseVariants:[...variants].sort()} : {}),
