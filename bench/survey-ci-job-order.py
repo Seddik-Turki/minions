@@ -67,17 +67,17 @@ def compare_rerun(run):
             raise ValueError("Ambiguous job names or unexpected attempt")
         attempts.append(by_name)
     first, second = attempts
-    if first.keys() != second.keys():
-        raise ValueError("Different job names across pinned attempts")
     start = get_json(f"https://api.github.com/repos/python/cpython/actions/runs/{run}/attempts/2")["run_started_at"]
-    earlier = [name for name, row in second.items() if row["completed_at"] < start]
-    print("rerun", run, "matchedNames", len(first), "newJobIds",
-          sum(row["id"] != first[name]["id"] for name, row in second.items()),
+    shared = first.keys() & second.keys()
+    print("onlyInFirst", sorted(first.keys() - second.keys()), "onlyInSecond", sorted(second.keys() - first.keys()))
+    earlier = {name for name in shared if second[name]["completed_at"] < start}
+    print("rerun", run, "matchedNames", len(shared), "newJobIdsAmongMatched",
+          sum(second[name]["id"] != first[name]["id"] for name in shared),
           "finishedBeforeRerun", len(earlier), "matchingEarlierTimes",
           sum(all(second[name][field] == first[name][field] for field in ("started_at", "completed_at"))
               for name in earlier))
     for name, row in second.items():
-        if name not in earlier:
+        if name in shared and name not in earlier:
             print("rerunWindow", name, first[name]["conclusion"], row["conclusion"])
 
 
@@ -85,4 +85,5 @@ if __name__ == "__main__":
     for outcome, runs in [("failure", FAILED_RUNS), ("cancelled", CANCELLED_RUNS)]:
         print("workflow conclusion", outcome)
         report(runs)
-    compare_rerun(47088193191)
+    for run in (47088193191, 46939837650, 46909430220):
+        compare_rerun(run)
