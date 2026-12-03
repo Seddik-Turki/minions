@@ -58,7 +58,16 @@ export async function uncataloguedProviderLeads() {
 }
 
 const feedUrl='https://free-llm.com/changelog-feed';
-const repoSearchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent('"zero markup" gateway in:description')+'&per_page=20';
+const omniGuideUrl='https://api.github.com/repos/cheaper-inference/OmniRoute/contents/docs/reference/FREE_TIERS.md';
+function repositoryQueries(now) {
+  const since=new Date(now.getTime()-365*86400000).toISOString().slice(0,10);
+  return [
+    ['gateway',`gateway models in:description stars:>=1000 created:>=${since}`],
+    ['router',`router models in:description stars:>=100 created:>=${since}`],
+    ['directories','free LLM API in:name,description topic:awesome-list'],
+  ];
+}
+
 
 export function parseDiscoveryFeed(xml) {
   if(!xml.includes('<rss ') || !xml.trimEnd().endsWith('</rss>')) throw Error('Invalid discovery feed');
@@ -87,33 +96,47 @@ async function needsScoutRefresh(id,now) {
   return now.getTime()-Date.parse(last.observedAt)>=86400000;
 }
 
-async function scoutEvidence(id,url,refresh,due,now) {
+async function scoutEvidence(id,url,refresh,due,now,query) {
   if(refresh || (due && await needsScoutRefresh(id,now))) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok) throw Error('HTTP '+response.status);
       let entries;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
-      else {
-        const data=await response.json();
-        if(!Array.isArray(data?.items) || data.incomplete_results) throw Error('Incomplete repository search');
-        entries=data.items.map(item=>{
-          if(typeof item.full_name!=='string' || !/^[\w.-]+\/[\w.-]+$/.test(item.full_name)) throw Error('Invalid repository search hit');
-          return {id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null};
-        });
+      else if(id==='omniroute-guide') {
+        const file=await response.json();
+        if(file.type!=='file' || file.path!=='docs/reference/FREE_TIERS.md' || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Invalid OmniRoute guide metadata');
+        entries=[{id:file.sha,url:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+file.sha,
+          title:'OmniRoute free-tier guide',path:file.path}];
       }
-      await recordObservation(id,{entries});
+      else {
+        entries=[];
+        let pageResponse=response;
+        for(let page=1;;page++) {
+          const data=await pageResponse.json();
+          if(!Array.isArray(data?.items) || data.incomplete_results) throw Error('Incomplete repository search');
+          for(const item of data.items) {
+            if(typeof item.full_name!=='string' || !/^[\w.-]+\/[\w.-]+$/.test(item.full_name)) throw Error('Invalid repository search hit');
+            entries.push({id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null});
+          }
+          if(data.items.length<100 || entries.length>=data.total_count || page===10) break;
+          pageResponse=await fetch(url+'&page='+(page+1),{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
+          if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
+        }
+      }
+      await recordObservation(id,{entries,...(query?{query,url}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   const {lastFailure,snapshots}=await latestObservations(id);
   const latest=snapshots.at(-1),previous=snapshots.at(-2);
   const oldIds=new Set(previous?.entries.map(row=>row.id));
-  return {url,observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+  return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
     entries:latest?.entries ?? [],newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
 }
 
 // The host supplies its own web search. Offline callers only read saved observations.
-export async function providerScout({refresh=false,due=false,now=new Date()}={}) {
+export async function providerScout({refresh=false,due=false,now=new Date(),models=[]}={}) {
+  if(!Array.isArray(models) || models.length>12 || models.some(name=>typeof name!=='string' || !name.trim() || name.length>128 || /[\x00-\x1f\x7f]/.test(name))) throw Error('Expected up to 12 model names');
   const refreshResults=refresh || due ? await Promise.all(communitySources.map(async source=>{
     try {
       if(due && !refresh && !await needsScoutRefresh(source.id,now)) return {source:source.id,comparison:'recent_attempt'};
@@ -123,11 +146,28 @@ export async function providerScout({refresh=false,due=false,now=new Date()}={})
   })) : [];
   const leads=await uncataloguedProviderLeads();
   const month=now.toISOString().slice(0,7);
-  const [changelog,repositorySearch]=await Promise.all([
-    scoutEvidence('directory-feed',feedUrl,refresh,due,now),scoutEvidence('repository-search',repoSearchUrl,refresh,due,now)]);
+  const [changelog,omniRouteGuide,...searches]=await Promise.all([
+    scoutEvidence('directory-feed',feedUrl,refresh,due,now),
+    scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
+    ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
+      'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
+  ]);
+  const recentCutoff=now.getTime()-30*86400000;
+  changelog.recentIds=changelog.entries.filter(row=>Date.parse(row.publishedAt)>=recentCutoff && Date.parse(row.publishedAt)<=now.getTime()).map(row=>row.id);
+  const hits=new Map();
+  for(const search of searches) for(const entry of search.entries) {
+    const hit=hits.get(entry.id) ?? {...entry,queries:[]};
+    if(!hit.queries.includes(search.query)) hit.queries.push(search.query);
+    hits.set(entry.id,hit);
+  }
+  const dates=searches.map(s=>s.observedAt).filter(Boolean).sort();
+  const newIds=searches.flatMap(s=>s.newIds ?? []);
+  const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
+    newIds:searches.every(s=>s.newIds===null)?null:[...new Set(newIds)],entries:[...hits.values()],
+    searches:searches.map(({entries,...status})=>({...status,count:entries.length,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
-  return {refreshResults,...leads,recordedLeads,changelog,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
-    queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,'LLM gateway model promotion zero markup free tokens','LLM API free tier discontinued '+month],
+  return {refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+    queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
       'Check gateway capture and upstream training separately. Record dated evidence using providers note.',

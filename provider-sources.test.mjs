@@ -372,7 +372,16 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
-    if(url.startsWith('https://api.github.com/search/')) return Response.json({items:[{full_name:'new-org/new-gateway'}]});
+    if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
+    if(url.startsWith('https://api.github.com/search/')) {
+      const params=new URL(url).searchParams;
+      if(params.get('q').startsWith('router models')) {
+        const items=params.has('page') ? [{full_name:'second-page/late-hit'}] :
+          [{full_name:'new-org/new-gateway'},...Array.from({length:99},(_,i)=>({full_name:'fixture/router-'+i}))];
+        return Response.json({total_count:101,items});
+      }
+      return Response.json({total_count:1,items:[{full_name:'new-org/new-gateway'}]});
+    }
     const source=communitySources.find(item=>item.url===url);
     return Response.json(source.id==='free-llm-com'?catalog:data(source.id));
   });
@@ -385,8 +394,11 @@ test('scouting reuses recent observations and retains independent search evidenc
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
   assert.equal(cold.repositorySearch.observedAt,null);
-  const fresh=await providerScout({due:true});
-  assert.equal(requests,6);
+  const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
+  assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
+  assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit').queries.length,1);
+  assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
+  assert.equal(requests,10);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.deepEqual(offer('orcarouter'),[{source:'free-llm-com',sourceUpdatedAt:'2026-12-03',
     tier:'truly_free',category:'renewable',signup:'no'}]);
@@ -394,8 +406,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(offer('freeinference')[0].signup,'registration');
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);
+  const cached=await providerScout({now:new Date('2026-12-03T23:59:59Z')});
+  assert.equal(cached.changelog.newIds,null);
+  assert.ok(cached.changelog.recentIds.length>0);
+  assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,6);
+  assert.equal(requests,10);
   offline=true;
   const failed=await providerScout({refresh:true});
   assert.equal(failed.changelog.stale,true);
