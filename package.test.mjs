@@ -255,7 +255,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const shippedModules=packed.files.map(entry=>entry.path).filter(file=>file.endsWith('.mjs') && (!file.includes('/') || file.startsWith('bin/')));
     assert.ok(shippedModules.includes('bin/capture-output.mjs'));
     assert.ok(shippedModules.includes('bin/history.mjs'));
-    const fingerprinted=[...shippedModules,'providers.json','routes.json'];
+    const fingerprinted=[...shippedModules,'package.json','providers.json','routes.json'];
     assert.deepEqual(Object.keys(runtime.sha256).sort(),fingerprinted.sort());
     for (const file of fingerprinted) {
       const bytes = await readFile(path.join(installed,file));
