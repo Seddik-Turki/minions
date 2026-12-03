@@ -97,8 +97,14 @@ const simultaneousDisplayNames=new Set();
 let previousModels=new Map();
 let previousAddresses=new Map();
 const ambiguousModelLeaves=new Set();
-const leafStudy={acceptedRevisions:0,revisionsWithAmbiguity:0,ambiguousGroups:0,atTip:[]};
-result.modelIdLeaves=leafStudy;
+const idStudy=()=>({acceptedRevisions:0,revisionsWithAmbiguity:0,ambiguousGroups:0,atTip:[]});
+const leafStudy=result.modelIdLeaves=idStudy();
+result.modelIdNormalization={lowercase:idStudy(),withoutFreeSuffix:idStudy()};
+const idRules=[
+  ['leaf', id=>id.split('/').at(-1), leafStudy],
+  ['key', id=>id.toLowerCase(), result.modelIdNormalization.lowercase],
+  ['key', id=>id.replace(/:free$/, ''), result.modelIdNormalization.withoutFreeSuffix],
+];
 const replacementReports=[];
 let comparisonBytes=0;
 const cliTokens={changes:0,replacements:0};
@@ -223,19 +229,20 @@ try {
       modelRemovals.returns.push({provider,model,removedAt:missingModels.get(key),returnedAt:revision});
       missingModels.delete(key);
     }
-    // Preserve spelling and suffixes. Strip only the namespace up to the last slash.
-    const byLeaf=new Map();
-    for(const id of byId.keys()) {
-      const leaf=id.split('/').at(-1);
-      if(!byLeaf.has(leaf)) byLeaf.set(leaf,[]);
-      byLeaf.get(leaf).push(id);
+    for(const [name,normalize,study] of idRules) {
+      const groups=new Map();
+      for(const id of byId.keys()) {
+        const key=normalize(id);
+        if(!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(id);
+      }
+      const ambiguous=[...groups].filter(([,ids])=>ids.length>1);
+      study.acceptedRevisions++;
+      if(ambiguous.length) study.revisionsWithAmbiguity++;
+      study.ambiguousGroups+=ambiguous.length;
+      if(name==='leaf') for(const [leaf] of ambiguous) ambiguousModelLeaves.add(leaf);
+      if(revision===tip) study.atTip=ambiguous.map(([key,ids])=>({[name]:key,ids:ids.sort()}));
     }
-    const ambiguous=[...byLeaf].filter(([,ids])=>ids.length>1);
-    leafStudy.acceptedRevisions++;
-    if(ambiguous.length) leafStudy.revisionsWithAmbiguity++;
-    leafStudy.ambiguousGroups+=ambiguous.length;
-    for(const [leaf] of ambiguous) ambiguousModelLeaves.add(leaf);
-    if(revision===tip) leafStudy.atTip=ambiguous.map(([leaf,ids])=>({leaf,ids:ids.sort()}));
     previousModels=models;
     if(previous) {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
