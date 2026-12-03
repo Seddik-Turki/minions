@@ -116,6 +116,15 @@
     "trainsOnData": null
   },
   {
+    "id": "siliconflow",
+    "label": "SiliconFlow",
+    "researchOnly": true,
+    "freeTier": "The China-region chat catalog labels Qwen/Qwen2.5-7B-Instruct with both Free and Tools. Verify the exact model ID, regional endpoint and account billing before onboarding. A tool-backed delegation and its charge have yet to be verified by Minions.",
+    "termsSource": "https://cloud.siliconflow.cn/open/models?types=chat",
+    "termsCheckedAt": "2026-12-03",
+    "trainsOnData": null
+  },
+  {
     "id": "runcrate",
     "label": "Runcrate",
     "researchOnly": true,
