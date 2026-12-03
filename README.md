@@ -90,7 +90,13 @@ Run these commands inside Claude Code:
 /plugin install free-sidekick@free-sidekick
 ```
 
-For the tester branch, first clone it using the project install command below. Open Claude Code in that checkout and use `/plugin marketplace add ./` for the first command, then run the same plugin install command. This also works when Claude Code cannot authenticate to GitHub directly.
+For the tester branch, clone it with the project install command below. Claude Code copies files from a local marketplace into its plugin cache, including a checkout-local `.env` and untracked notes. To install the tested build with only its packaged files, create an empty directory outside the checkout that you intend to keep. From the checkout run:
+
+```sh
+npm pack --ignore-scripts --pack-destination "/path/to/plugin-directory"
+```
+
+Extract the tarball named by npm into that empty directory, then open Claude Code in the extracted `package` folder. Run `/plugin marketplace add ./` followed by `/plugin install free-sidekick@free-sidekick`. This uses the local build and needs no GitHub sign-in in Claude Code.
 
 For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
 

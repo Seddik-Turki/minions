@@ -661,9 +661,9 @@ async function install(options) {
       upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {
-      console.log('For all projects, open Claude Code in this Minions installation folder:');
+      console.log('For all projects, prepare the plugin from this Minions installation:');
       console.log('  ' + packageRoot);
-      console.log('Run these commands there to load the plugin from this build:');
+      console.log('Claude copies local marketplace files into its cache. From a checkout, run npm pack --ignore-scripts into a separate directory as described in README (Claude Code plugin). Open Claude Code in the extracted package folder, then run:');
       console.log('  /plugin marketplace add ./');
       console.log('  /plugin install free-sidekick@free-sidekick');
     }
