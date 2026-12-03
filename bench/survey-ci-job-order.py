@@ -16,8 +16,8 @@ def get_json(url):
         return json.load(response)
 
 
-def jobs(run):
-    url = f"https://api.github.com/repos/python/cpython/actions/runs/{run}/attempts/1/jobs"
+def jobs(run, attempt=1):
+    url = f"https://api.github.com/repos/python/cpython/actions/runs/{run}/attempts/{attempt}/jobs"
     page = get_json(url + "?per_page=100")
     rows = page["jobs"]
     if len({row["id"] for row in rows}) != len(rows) or len(rows) != page["total_count"]:
@@ -58,7 +58,31 @@ def report(runs):
     print("jobs", sum(totals.values()), dict(sorted(totals.items())))
 
 
+def compare_rerun(run):
+    attempts = []
+    for attempt in (1, 2):
+        rows = jobs(run, attempt)
+        by_name = {row["name"]: row for row in rows}
+        if len(by_name) != len(rows) or any(row["run_attempt"] != attempt for row in rows):
+            raise ValueError("Ambiguous job names or unexpected attempt")
+        attempts.append(by_name)
+    first, second = attempts
+    if first.keys() != second.keys():
+        raise ValueError("Different job names across pinned attempts")
+    start = get_json(f"https://api.github.com/repos/python/cpython/actions/runs/{run}/attempts/2")["run_started_at"]
+    earlier = [name for name, row in second.items() if row["completed_at"] < start]
+    print("rerun", run, "matchedNames", len(first), "newJobIds",
+          sum(row["id"] != first[name]["id"] for name, row in second.items()),
+          "finishedBeforeRerun", len(earlier), "matchingEarlierTimes",
+          sum(all(second[name][field] == first[name][field] for field in ("started_at", "completed_at"))
+              for name in earlier))
+    for name, row in second.items():
+        if name not in earlier:
+            print("rerunWindow", name, first[name]["conclusion"], row["conclusion"])
+
+
 if __name__ == "__main__":
     for outcome, runs in [("failure", FAILED_RUNS), ("cancelled", CANCELLED_RUNS)]:
         print("workflow conclusion", outcome)
         report(runs)
+    compare_rerun(47088193191)
