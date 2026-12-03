@@ -3,7 +3,7 @@
 // One Node entry point replaces the PowerShell launcher, so a host only needs `node` on PATH.
 //
 //   free-sidekick serve   [--workspace DIR]            MCP server on stdio (what hosts launch)
-//   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
+//   free-sidekick install [--workspace DIR] [--scope project|user] [--host claude|codex|both] [--fallback FreeOnly|AllowNative]
 //   free-sidekick keys set <provider> [--account ID]  Save a key, or use keys login openrouter for browser consent
 //   free-sidekick account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
 //   free-sidekick local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker
@@ -603,8 +603,9 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
-  const hosts = String(options.host ?? 'claude,codex').split(',').map(h => h.trim().toLowerCase()).filter(Boolean);
-  if (!hosts.length || hosts.some(host=>!['claude','codex'].includes(host))) fail('--host must be claude, codex, or claude,codex');
+  const requested = String(options.host ?? 'both').trim().toLowerCase();
+  const hosts = requested === 'both' ? ['claude', 'codex'] : requested.split(',').map(h => h.trim()).filter(Boolean);
+  if (!hosts.length || hosts.some(host=>!['claude','codex'].includes(host))) fail('--host must be claude, codex, both, or claude,codex');
   if (options.fallback!==undefined && !['FreeOnly','AllowNative'].includes(options.fallback)) fail('--fallback must be FreeOnly or AllowNative');
   return {scope,hosts};
 }
@@ -872,7 +873,7 @@ First run:
 
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
-  install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
+  install [--workspace DIR] [--scope project|user] [--host claude|codex|both] [--fallback FreeOnly|AllowNative]
   connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent

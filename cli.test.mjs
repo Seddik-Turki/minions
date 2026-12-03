@@ -614,7 +614,11 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   await writeFile(path.join(workspace, 'CLAUDE.md'), '# Project rules\n\nKeep this.\n');
   await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({mcpServers: {other: {command: 'x'}}}));
   let printed;
-  for (let run = 0; run < 2; run++) printed = execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--fallback', 'FreeOnly'], {env, encoding: 'utf8'});
+  for (const host of ['both', 'claude,codex']) {
+    printed = execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--host', host, '--fallback', 'FreeOnly'], {env, encoding: 'utf8'});
+    assert.ok(existsSync(path.join(workspace, '.agents', 'skills', 'free-sidekick', 'SKILL.md')));
+    assert.ok(existsSync(path.join(workspace, '.claude', 'skills', 'free-sidekick', 'SKILL.md')));
+  }
   // From a checkout there is no `free-sidekick` command: the hint names the checkout, the project and a short
   // command to run from the checkout, without shell-specific quoting.
   const hint = printed.slice(printed.indexOf('Restart Claude Code / Codex.'));

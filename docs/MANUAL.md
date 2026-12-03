@@ -165,7 +165,7 @@ The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs,
 
 | Command | What it does |
 |---|---|
-| `install [--workspace DIR] [--scope project\|user] [--host claude,codex] [--fallback FreeOnly]` | Registers the server, skill and instruction. Safe to re-run. |
+| `install [--workspace DIR] [--scope project\|user] [--host both] [--fallback FreeOnly]` | Registers the server, skill and instruction for Claude Code and Codex by default. Use `--host claude` or `--host codex` for one host. Safe to re-run. |
 | `doctor` | Checks Node, keys, providers, registrations. |
 | `probe <route>` | Live tool-use check of one model. |
 | `keys set <provider> [--account ID]` | Saves a key. |
