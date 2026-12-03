@@ -412,6 +412,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(offer('orcarouter'),[{source:'free-llm-com',sourceUpdatedAt:'2026-12-03',
     tier:'truly_free',category:'renewable',signup:'no'}]);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
+  assert.equal(offer('sail-research')[0].creditTerms,'$5 free credits every month (payment method attached)');
+  assert.match(offer('cerebrium')[0].creditTerms,/No sign-up credit.*compute billed per second/);
   assert.equal(offer('freeinference')[0].signup,'registration');
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);

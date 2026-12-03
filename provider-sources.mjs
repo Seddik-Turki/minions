@@ -38,9 +38,10 @@ export async function uncataloguedProviderLeads() {
       if(knownProvider(row.provider)) continue;
       const lead=candidates.get(row.provider) ?? {sources:[],offerClaims:[]};
       lead.sources.push(snapshot.source.id);
-      if(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement) {
+      if(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits) {
         lead.offerClaims.push({source:snapshot.source.id,sourceUpdatedAt:row.sourceUpdatedAt ?? null,
-          tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null});
+          tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null,
+          ...(row.listedCredits && {creditTerms:row.listedCredits})});
       }
       candidates.set(row.provider,lead);
     }
