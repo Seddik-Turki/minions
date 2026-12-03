@@ -1,0 +1,52 @@
+{
+  "task": "Classify each numbered failed job by where to look next: upstream for a job checking prerequisite results, job for a failure without a named failed step, step for a named actionable step. Return only a JSON array of [rowNumber,label] pairs for all 30 rows. No citations outside the JSON.",
+  "terminalOutput": "failedJob 47131675070 144342960859 iOS failedSteps [(3, 'Build and test')]\nfailedJob 47131675070 144373941913 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47110596430 144268570358 Docs / Check EPUB failedSteps [(5, 'Build EPUB documentation')]\nfailedJob 47110596430 144268570400 Docs / Docs failedSteps [(7, 'Check warnings')]\nfailedJob 47110596430 144268570704 Docs / Doctest failedSteps [(8, 'Run documentation doctest')]\nfailedJob 47110596430 144291906747 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47089256723 144194034127 iOS failedSteps [(3, 'Build and test')]\nfailedJob 47089256723 144194034132 iOS (free-threading) failedSteps [(3, 'Build and test')]\nfailedJob 47089256723 144213964564 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47081095402 144165097581 macOS / build and test (macos-26-intel) failedSteps []\nfailedJob 47081095402 144193234995 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47061170531 144096874675 Windows (free-threading) / Build and test (x64) failedSteps [(6, 'Tests')]\nfailedJob 47061170531 144114003532 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47021980551 143965846415 Check if Autoconf files are up to date failedSteps [(7, 'Check for changes')]\nfailedJob 47021980551 143965846533 Check if generated files are up to date failedSteps [(8, 'Check for changes')]\nfailedJob 47021980551 143988075101 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47011107900 143929006784 Android (x86_64) failedSteps [(3, 'Build and test')]\nfailedJob 47001714595 143895980578 Android (x86_64) failedSteps [(3, 'Build and test')]\nfailedJob 47001714595 143895981797 Sanitizers / MSan failedSteps [(15, 'Tests')]\nfailedJob 47001714595 143910731777 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 46996764548 143878317489 Android (x86_64) failedSteps [(3, 'Build and test')]\nfailedJob 46985223433 143837182582 Docs / Check EPUB failedSteps [(5, 'Build EPUB documentation')]\nfailedJob 46985223433 143837182691 Docs / Doctest failedSteps [(8, 'Run documentation doctest')]\nfailedJob 46985223433 143837182905 Docs / Docs failedSteps [(7, 'Check warnings')]\nfailedJob 46985223433 143841323089 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47160686572 144448475596 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47143534975 144389057224 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47131870671 144370257542 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47110039864 144268307048 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]\nfailedJob 47107921756 144276906156 All required checks pass failedSteps [(2, 'Check whether the needed jobs succeeded or failed')]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "[\n  [1, \"step\"],\n  [2, \"upstream\"],\n  [3, \"step\"],\n  [4, \"step\"],\n  [5, \"step\"],\n  [6, \"upstream\"],\n  [7, \"step\"],\n  [8, \"step\"],\n  [9, \"upstream\"],\n  [10, \"job\"],\n  [11, \"upstream\"],\n  [12, \"step\"],\n  [13, \"upstream\"],\n  [14, \"step\"],\n  [15, \"step\"],\n  [16, \"upstream\"],\n  [17, \"step\"],\n  [18, \"step\"],\n  [19, \"step\"],\n  [20, \"upstream\"],\n  [21, \"step\"],\n  [22, \"step\"],\n  [23, \"step\"],\n  [24, \"step\"],\n  [25, \"upstream\"],\n  [26, \"upstream\"],\n  [27, \"upstream\"],\n  [28, \"upstream\"],\n  [29, \"upstream\"],\n  [30, \"upstream\"]\n]",
+  "attempts": [
+    {
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 1699,
+      "outputTokens": 915,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "expected": [
+    "step",
+    "upstream",
+    "step",
+    "step",
+    "step",
+    "upstream",
+    "step",
+    "step",
+    "upstream",
+    "job",
+    "upstream",
+    "step",
+    "upstream",
+    "step",
+    "step",
+    "upstream",
+    "step",
+    "step",
+    "step",
+    "upstream",
+    "step",
+    "step",
+    "step",
+    "step",
+    "upstream",
+    "upstream",
+    "upstream",
+    "upstream",
+    "upstream",
+    "upstream"
+  ]
+}
