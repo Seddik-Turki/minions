@@ -67,6 +67,7 @@ def audit_exports(bundle):
 def audit(bundle, lock, spdx_licenses=None):
     catalog = None
     classification = Counter()
+    release_declarations = {}
     if spdx_licenses is not None:
         raw = spdx_licenses.read_bytes()
         if hashlib.sha256(raw).hexdigest() != "22cfe1da6dc1c2751373651f8d2ebfdd97ea5e1039730733cdfb9d168734a898":
@@ -99,6 +100,9 @@ def audit(bundle, lock, spdx_licenses=None):
                     row = catalog[declared]
                     state = json.dumps(row["isFsfLibre"]) if "isFsfLibre" in row else "absent"
                 classification[state] += 1
+                release = (manifest["name"], manifest["version"])
+                declarations = release_declarations.setdefault(release, {})
+                declarations[json.dumps(declared, sort_keys=True)] = state
             counts["string declarations"] += isinstance(declared, str) and bool(declared.strip())
             entry = packages.get(path)
             if entry and entry.get("link") is True:
@@ -120,6 +124,10 @@ def audit(bundle, lock, spdx_licenses=None):
     print("Bundled dependency locations:", len(seen))
     if catalog is not None:
         print("SPDX isFsfLibre by bundled location:", json.dumps(classification, sort_keys=True))
+        by_release = Counter(next(iter(states.values())) if len(states) == 1 else "conflicting declarations"
+                             for states in release_declarations.values())
+        print("Distinct bundled name/version pairs:", len(release_declarations))
+        print("SPDX isFsfLibre by name/version:", json.dumps(by_release, sort_keys=True))
     for name, count in sorted(counts.items()):
         print(f"{name}: {count}")
 
