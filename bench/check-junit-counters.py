@@ -16,6 +16,7 @@ def compare(root, skips=False):
     compared = 0
     differences = []
     unreported = 0
+    disabled_declarations = []
     fields = [("skipped", "skipped")] if skips else [("failures", "failure"), ("errors", "error")]
     suite_index = 0
     while suites:
@@ -31,6 +32,11 @@ def compare(root, skips=False):
             counts = [len(case.findall(prefix + kind)) for case in cases]
             affected = sum(count > 0 for count in counts)
             numeric = value.isascii() and value.isdecimal()
+            if skips and "disabled" in suite.attrib:
+                disabled_declarations.append({"suiteIndex": suite_index, "suite": suite.get("name"),
+                                              "disabledAttribute": suite.get("disabled"),
+                                              "skippedAttribute": suite.get("skipped"),
+                                              "casesWithSkippedElement": affected})
             if numeric:
                 compared += 1
             elif skips:
@@ -42,6 +48,8 @@ def compare(root, skips=False):
     result = {"comparedFields": compared, "differences": differences}
     if skips:
         result["withoutNumericCounter"] = unreported
+        if disabled_declarations:
+            result["disabledDeclarations"] = disabled_declarations
     return result
 
 

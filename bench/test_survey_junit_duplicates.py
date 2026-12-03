@@ -135,6 +135,17 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual(rows[1]["text"], "service unavailable")
         self.assertEqual(json.loads(run("--skipped-only", "--case", "1", "3", report=self.report)), rows[1])
 
+    def test_disabled_and_skipped_declarations_remain_separate(self):
+        compare = runpy.run_path(str(SCRIPT.with_name("check-junit-counters.py")))["compare"]
+        root = ElementTree.fromstring('<testsuites><testsuite disabled="1"/>'
+                                      '<testsuite disabled="2" skipped="0"><testcase><skipped/></testcase>'
+                                      '<testcase><skipped/></testcase></testsuite></testsuites>')
+        report = compare(root, skips=True)
+        rows = report["disabledDeclarations"]
+        self.assertEqual([(r["disabledAttribute"], r["skippedAttribute"], r["casesWithSkippedElement"])
+                          for r in rows], [("1", None, 0), ("2", "0", 2)])
+        self.assertEqual([r["suiteIndex"] for r in report["differences"]], [2])
+
     def test_check_xml_requires_conversion(self):
         root = ElementTree.fromstring('<testsuites xmlns="http://check.sourceforge.net/ns"><suite/></testsuites>')
         with self.assertRaisesRegex(ValueError, "Check XML"):
