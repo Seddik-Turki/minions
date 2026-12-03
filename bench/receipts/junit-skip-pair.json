@@ -1,0 +1,60 @@
+{
+  "sourceMember": "xunit-plugin-0afa700702a6617f483cfd9407711976dc0bd74a/src/test/resources/org/jenkinsci/plugins/xunit/types/nunit/testcase9/result.xml",
+  "prompt": "Return only a JSON array of [testcase name, reported skip message] for every skipped case in source order. Preserve message text exactly. Use null for a missing message.",
+  "expected": [
+    [
+      "ExplicitlyRunTest",
+      "Explicit selection required"
+    ],
+    [
+      "MockTest4",
+      "ignoring this test method for now"
+    ],
+    [
+      "MockTest5",
+      "Method MockTest5's signature is not correct: it must be a public method."
+    ],
+    [
+      "Test1",
+      null
+    ],
+    [
+      "Test2",
+      null
+    ],
+    [
+      "Test3",
+      null
+    ]
+  ],
+  "turns": [
+    {
+      "input": "full XML",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 1365,
+      "outputTokens": 881,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "[\n  [\"ExplicitlyRunTest\",\"Explicit selection required\"],\n  [\"MockTest4\",\"ignoring this test method for now\"],\n  [\"MockTest5\",\"Method MockTest5's signature is not correct: it must be a public method.\"],\n  [\"Test1\",null],\n  [\"Test2\",null],\n  [\"Test3\",null]\n]\n\n*Evidence*  \n- ExplicitlyRunTest skip message: `<skipped message=\"Explicit selection required\" />` (terminal:5)  \n- MockTest4 skip message: `<skipped message=\"ignoring this test method for now\" />` (terminal:11)  \n- MockTest5 skip message: `<skipped message=\"Method MockTest5's signature is not correct: it must be a public method.\" />` (terminal:14)  \n- Test1 skip (no message): `<skipped />` (terminal:19)  \n- Test2 skip (no message): `<skipped />` (terminal:22)  \n- Test3 skip (no message): `<skipped />` (terminal:25)",
+      "exactValues": true,
+      "strictJson": false
+    },
+    {
+      "input": "skipped-case JSONL",
+      "model": "openai/gpt-oss-120b",
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 1111,
+      "outputTokens": 412,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "[\n  [\"ExplicitlyRunTest\", \"Explicit selection required\"],\n  [\"MockTest4\", \"ignoring this test method for now\"],\n  [\"MockTest5\", \"Method MockTest5's signature is not correct: it must be a public method.\"],\n  [\"Test1\", null],\n  [\"Test2\", null],\n  [\"Test3\", null]\n]",
+      "exactValues": true,
+      "strictJson": true
+    }
+  ]
+}
