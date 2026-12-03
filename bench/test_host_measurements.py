@@ -32,6 +32,21 @@ class WorkerMeasurementsTest(unittest.TestCase):
             self.assertNotEqual(before["sourceSha256"]["worker.mjs"], after["sourceSha256"]["worker.mjs"])
             self.assertEqual(before["sourceSha256"]["server.mjs"], after["sourceSha256"]["server.mjs"])
 
+    def test_cache_evidence_preserves_reported_zero_and_excludes_unreported_fields(self):
+        attempts = [
+            {"openCodeCache": {"read": {"tokens": 24, "reportedSteps": 2, "detail": "private"},
+                               "write": {"tokens": 0, "reportedSteps": 1}, "other": "private"}},
+            {"openCodeCache": {"read": {"tokens": True, "reportedSteps": 1},
+                               "write": {"tokens": 4, "reportedSteps": 0}}},
+            {"openCodeCache": None}, {},
+        ]
+        for status in ("completed", "unavailable"):
+            summary = worker_measurements({"status": status, "attempts": attempts})
+            self.assertEqual(summary["attemptUsage"], [
+                {"openCodeCache": {"read": {"tokens": 24, "reportedSteps": 2},
+                                   "write": {"tokens": 0, "reportedSteps": 1}}}, {}, {}, {},
+            ])
+
     def test_failed_attempt_evidence(self):
         receipt = {"status": "unavailable", "attempts": [
             {"requests": 1, "inputTokens": 0, "inputTokensReported": True,

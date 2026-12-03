@@ -49,6 +49,21 @@ def diagnostic_fields(record, *keys):
             if isinstance(record.get(key), str) and record[key] in DIAGNOSTIC_CODES}
 
 
+def cache_measurements(attempt):
+    cache = attempt.get("openCodeCache")
+    if not isinstance(cache, dict):
+        return {}
+    measured = {}
+    for direction in ("read", "write"):
+        row = cache.get(direction)
+        if not isinstance(row, dict):
+            continue
+        tokens, steps = row.get("tokens"), row.get("reportedSteps")
+        if type(tokens) is int and tokens >= 0 and type(steps) is int and steps > 0:
+            measured[direction] = {"tokens": tokens, "reportedSteps": steps}
+    return measured
+
+
 def worker_measurements(receipt):
     """Keep usage evidence from full failure receipts as well as compact successes."""
     summary = {key: receipt.get(key) for key in ("status", "served", "servedAttemptUsage", "attemptCount")}
@@ -64,6 +79,9 @@ def worker_measurements(receipt):
             if isinstance(attempt, dict):
                 measurement.update({key: attempt[key] for key in fields if key in attempt})
                 measurement.update(diagnostic_fields(attempt, "reason"))
+                cache = cache_measurements(attempt)
+                if cache:
+                    measurement["openCodeCache"] = cache
                 code = attempt.get("providerCode")
                 if isinstance(code, str) and code in PROVIDER_CODES:
                     measurement["providerCode"] = code
