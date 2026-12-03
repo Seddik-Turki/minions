@@ -2274,6 +2274,11 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   assert.equal(attempt.inputTokens,12);
   assert.equal(attempt.outputTokens,4);
   assert.equal(attempt.usageComplete,false);
+  const records=(await readFile(process.env.SIDEKICK_MEMORY,'utf8')).trim().split('\n').map(JSON.parse);
+  const cancelled=records.find(row=>row.kind==='route_cancelled' && row.delegationId===handle.delegationId);
+  assert.deepEqual([cancelled.requests,cancelled.httpAttempts,cancelled.inputTokens,cancelled.outputTokens,
+    cancelled.inputTokensReported,cancelled.outputTokensReported,cancelled.usageComplete],[1,2,12,4,true,true,false]);
+  assert.equal('targetedFiles' in cancelled,false);
   assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,inputReportedResponses:1,outputReportedResponses:1,incompleteResponses:0});
 });
 test('parallel duplicate reads retain full evidence once and reply to each tool call',async t=>{

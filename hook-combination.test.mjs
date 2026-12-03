@@ -599,6 +599,18 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
   assert.deepEqual([m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[1,0]);
 });
 
+test('older cancellations with ambiguous zeros do not inflate token reporting coverage',async t=>{
+  const {usageSummary}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-cancel-coverage-');
+  const memory=path.join(workspace,'history.ndjson');
+  const base={time:new Date().toISOString(),kind:'route_cancelled',platform:'sample',model:'m',
+    inputTokens:0,outputTokens:0};
+  const rows=[{}, {inputTokens:9}, {inputTokensReported:true,outputTokensReported:false}];
+  await writeFile(memory,rows.map((row,i)=>JSON.stringify({...base,delegationId:String(i),...row})).join('\n'));
+  const m=(await usageSummary({workspace,memory})).periods['7d'].measured;
+  assert.deepEqual([m.cancelled,m.workerInputTokens,m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[3,9,2,0]);
+});
+
 test('usage separates OpenCode cache measurements from ordinary input and older attempts',async t=>{
   const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-cache-usage-');

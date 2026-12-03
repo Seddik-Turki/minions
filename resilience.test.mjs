@@ -456,6 +456,21 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   const blocked=await jobs.delegate({...args,task:'check blocked route'});
   assert.equal(blocked.attempts[0].error,'blocked_until_reset');
 
+  await worker.resetCooldown('oc-deepseek');
+  const controller=new AbortController();
+  await assert.rejects(worker.delegate({...args,task:'final charge'},{
+    signal:controller.signal,onUsage(_platform,_model,inputTokens) {
+      if(inputTokens===5) controller.abort();
+    }
+  }),{name:'AbortError'});
+  const records=(await readFile(process.env.SIDEKICK_MEMORY,'utf8')).trim().split('\n').map(JSON.parse);
+  const saved=records.findLast(row=>row.kind==='route_cancelled');
+  assert.equal(saved.reason,'paid_usage_reported');
+  assert.equal(saved.openCodeReportedCharge,0.125);
+  const restarted=await import('./worker.mjs?fixture=cancelled-charge-restart');
+  assert.ok((await restarted.catalog()).find(row=>row.id==='oc-deepseek').blockedUntilReset);
+  assert.deepEqual(saved.openCodeCache,{read:{tokens:16,reportedSteps:2},write:{tokens:0,reportedSteps:1}});
+
 });
 test('OpenCode restores JSON citations without changing numeric literals', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');

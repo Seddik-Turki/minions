@@ -1775,8 +1775,15 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       if(receipt.httpAttempts > receipt.requests) receipt.usageComplete=false;
       if(signal?.aborted) {
         onAttempt?.({...receipt,reason:'cancelled',elapsedMs:Date.now()-start,usageComplete:false});
+        const accounting={};
+        for(const key of ['requests','httpAttempts','inputTokens','outputTokens','inputTokensReported',
+          'outputTokensReported','openCodeCache','openCodeReportedCost','openCodeReportedCharge',
+          'openRouterReportedCostCredits','openRouterResponsesWithCost','mismatchedResponseUsage']) {
+          if(receipt[key]!==undefined) accounting[key]=receipt[key];
+        }
+        if(e.reason==='paid_usage_reported') accounting.reason=e.reason;
         await recordQuietly(r,{kind:'route_cancelled',delegationId,turn,name,platform:r.platform,
-          inputTokens:receipt.inputTokens,outputTokens:receipt.outputTokens});
+          ...accounting,usageComplete:false});
         signal.throwIfAborted();
       }
       receipt.error=e.message;
