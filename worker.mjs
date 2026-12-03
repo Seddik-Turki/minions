@@ -1,7 +1,7 @@
 import {isUtf8} from 'node:buffer';
 import {readableDocumentPath} from './public-docs.mjs';
 import {ambiguousJsonField,findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
-import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
+import {currentSession, observations, annotateQuotaFreshness, servedAttempt} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -350,7 +350,7 @@ export async function catalog(routeList=routes,entries) {
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
       const recent=routeOutcomes.filter(e=>e.taskKind===kind).slice(-20);
-      const completed=recent.filter(e=>!failedAttempt(e));
+      const completed=recent.filter(servedAttempt);
       const timed=completed.filter(e=>Number.isFinite(e.elapsedMs) && e.elapsedMs>=0);
       const latestReviews=new Map();
       for(const review of reviewHistory) {

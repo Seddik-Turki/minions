@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {currentSession, observations} from './bin/history.mjs';
+import {currentSession, observations, servedAttempt} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
 const ESTIMATED_BYTES_PER_TOKEN = 4;
@@ -51,8 +51,7 @@ function summarize(events, captures, price) {
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
     if (e.kind === 'turn_failed') { turns.set(key,'failed'); continue; }
     if (e.kind === 'route_start') continue;
-    // A missing request count is common in legacy history. An explicit zero cannot establish delivery.
-    const served=!e.kind && !e.error && !e.reason && (e.requests===undefined || (count(e.requests) && e.requests>0));
+    const served=servedAttempt(e);
     if (e.kind === 'route_cancelled') turns.set(key,'cancelled');
     else if (served) turns.set(key,'completed');
     const provider = e.platform ?? profileProviders.get(JSON.stringify([e.route,e.model])) ?? 'unknown';

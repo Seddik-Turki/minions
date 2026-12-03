@@ -2809,6 +2809,19 @@ test('a reason-only failure is excluded from completed timing and answer review'
   }
 });
 
+test('route performance excludes zero-request attempts from completed counts and latency',async()=>{
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const base={route:route.profile,model:route.model,platform:route.platform,taskKind:'terminal'};
+  const entries=[{...base,requests:0,elapsedMs:900},{...base,requests:2,elapsedMs:10},{...base,elapsedMs:20}];
+  const [row]=await worker.catalog([route],entries);
+  const stats=row.performance.terminal;
+  assert.equal(stats.attempts,3);
+  assert.equal(stats.completed,2);
+  assert.equal(stats.timedCompletions,2);
+  assert.equal(stats.meanSuccessMs,15);
+});
+
 test('shared model IDs retain provider attribution for reviews and older route history',async()=>{
   const model='gpt-oss-120b';
   const profile='sidekick-ovh-gptoss';

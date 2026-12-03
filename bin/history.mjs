@@ -1,5 +1,11 @@
 import {readFile} from 'node:fs/promises';
 
+// Older successful attempts may lack a request count. An explicit zero cannot establish delivery.
+export function servedAttempt(event) {
+  return !event.kind && !event.error && !event.reason &&
+    (event.requests === undefined || (Number.isSafeInteger(event.requests) && event.requests > 0));
+}
+
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt
