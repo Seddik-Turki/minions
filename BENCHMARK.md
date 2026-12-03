@@ -2863,6 +2863,8 @@ The replay builds an isolated repository with the complete Node template and sev
 
 Given the relevant rules and the seven paths, Gemini 3.5 Flash Lite agreed on six final decisions. It initially called src/.env.example visible but reversed itself and incorrectly described the slashless exception as root-only. Git resolved the question locally without inference. The worker used 1,830 input and 757 output tokens in four requests. This comparison measures path verdicts only. [Pinned Node template](https://github.com/github/gitignore/blob/5e329a286aeb62cf9f7ffa6cf8721c4c3caae5b4/Node.gitignore)
 
+The replay also places identical one-line nested ignore files containing `!.env.local` under `src/` and `node_modules/pkg/`. Git reports `src/.env.local` as visible and identifies line 1 of `src/.gitignore`. For `node_modules/pkg/.env.local`, it reports the root template's `node_modules/` rule at line 41. The ignored parent prevents the nested exception from taking effect. When explaining a missing file, query the exact path and quote Git's winning rule and source file. Finding an exception by searching the repository alone can give the wrong answer.
+
 ### Listing tracked paths and matching ignore rules in bulk
 
 The same replay stages the empty .env.local fixture in its temporary repository. Git lists the path in the index and ordinary check-ignore returns status 1 for it. With --no-index the rule query returns status 0. A matching ignore rule therefore cannot establish that a file is absent from the index.

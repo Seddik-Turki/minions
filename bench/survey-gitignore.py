@@ -43,6 +43,22 @@ def replay(archive):
             reason = git("check-ignore", "--no-index", "--verbose", "--", name)
             print(name, "ignored" if expected else "visible", reason.stdout.strip() or "(no rule)")
 
+        # A nested exception is effective only if Git traverses its directory.
+        for directory in ("src", "node_modules/pkg"):
+            Path(temp, directory, ".gitignore").write_text("!.env.local\n", encoding="ascii")
+            name = directory + "/.env.local"
+            Path(temp, name).touch()
+            visible = directory == "src"
+            assert git("check-ignore", "--no-index", "--quiet", "--", name).returncode == (1 if visible else 0)
+            source = (directory + "/.gitignore") if visible else ".gitignore"
+            pattern = "!.env.local" if visible else "node_modules/"
+            detail = git("check-ignore", "--no-index", "--verbose", "-z", "--stdin", data=name.encode() + b"\0", binary=True)
+            detail.check_returncode()
+            origin, line, matched, pathname, terminator = detail.stdout.split(b"\0")
+            assert (origin.decode(), matched.decode(), pathname.decode(), terminator) == (source, pattern, name, b"")
+            assert line.isdigit()
+            print(name, "visible" if visible else "ignored", source, line.decode(), pattern)
+
         # Stage only an empty synthetic fixture inside this disposable repository.
         git("add", "--force", "--", ".env.local").check_returncode()
         assert git("ls-files", "--error-unmatch", "--", ".env.local").returncode == 0
@@ -53,7 +69,7 @@ def replay(archive):
         # outcomes below, including visible paths with and without a matching rule.
         records = []
         for i in range(256):
-            directory = f"café {i:03}"
+            directory = f"cafÃ© {i:03}"
             records.extend([
                 (f"{directory}/.env.local", b".env.*"),
                 (f"{directory}/.env.example", b"!.env.example"),
