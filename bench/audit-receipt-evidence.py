@@ -1,10 +1,40 @@
 """Inventory machine-readable evidence shapes without pooling unlike trials."""
+import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LABELS = {"passed": "PASS", "failed": "FAIL", "inapplicable": "INAPPLICABLE"}
+
+
+def numbered_sources():
+    citation = re.compile(r"【([1-9][0-9]*)(?:†L([1-9][0-9]*)(?:[-‐‑–]L([1-9][0-9]*))?|:([1-9][0-9]*)(?:[-‐‑–]([1-9][0-9]*))?)】")
+    files = sorted((ROOT / "bench/receipts").glob("*.json"))
+    pairs = set()
+    matches = []
+    eligible = 0
+    for file in files:
+        data = json.loads(file.read_bytes())
+        if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("input", "answer")):
+            continue
+        eligible += 1
+        pair = (data["input"], data["answer"])
+        if pair in pairs:
+            continue
+        pairs.add(pair)
+        lines = re.split(r"\r\n|\r|\n", pair[0])
+        rows = len(lines) - (lines[-1] == "")
+        refs = []
+        for match in citation.finditer(pair[1]):
+            source, start, end, short_start, short_end = match.groups()
+            first = int(start or short_start)
+            last = int(end or short_end or first)
+            refs.append({"citation": match[0], "sourceOne": source == "1", "inBounds": 1 <= first <= last <= rows})
+        if refs:
+            matches.append({"file": file.name, "inputRows": rows, "references": refs})
+    return {"files": len(files), "eligible": eligible, "uniquePairs": len(pairs), "matches": matches}
 
 
 def audit():
@@ -44,4 +74,9 @@ def audit():
 
 
 if __name__ == "__main__":
-    audit()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--numbered-sources", action="store_true", help="audit numbered citations in top-level input/answer pairs")
+    if parser.parse_args().numbered_sources:
+        print(json.dumps(numbered_sources(), indent=2))
+    else:
+        audit()

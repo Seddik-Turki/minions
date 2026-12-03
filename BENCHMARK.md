@@ -2034,6 +2034,8 @@ Groq GPT-OSS 120B received the six lines, identified E as the payload change and
 
 Run `python bench/audit-receipt-evidence.py` to inventory explicit verdict fields and compare the two accessibility batches that record both an expected and a returned label per case. Of 72 JSON receipt files at this revision, two have that paired case structure, one records run-level strict pass flags, one records run-level verdicts and one has a top-level verdict. This counts files with those specific fields. Other receipts use independent scoring scripts, prose assessments or differently structured labels. A single accuracy rate across all receipts would require comparable tasks, units and scoring rules.
 
+To audit numbered references in saved answers, run `python bench/audit-receipt-evidence.py --numbered-sources`. At `4f32684`, 27 of 137 receipt files had a top-level string input and answer. All 27 pairs were distinct. Five answers contained 11 recognized numbered citations. All 11 named source 1, but only nine ranges fit the saved input. In the [ACT split review](bench/receipts/act-split-review.json), the worker twice cited lines 1–2 of a one-line input. The underlying counts are present on line 1. Check the cited range and the claim it supports separately. This audit covers the two bracketed numbered formats in those saved pairs. It does not estimate citation accuracy across providers or nested trial records.
+
 | Rule | Correct labels in completed batch | Expected failures flagged | Expected failures passed | Expected failures called inapplicable |
 |---|---:|---:|---:|---:|
 | Button accessible name | 16/17 | 4/5 | 0 | 1 |
