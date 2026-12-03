@@ -81,6 +81,18 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
     {outcome:'unknown',requests:0},{outcome:'unknown'},{outcome:'completed',requests:2},{outcome:'completed'}
   ].map(row=>({route:'uncatalogued',...row})));
 });
+test('feedback evidence can report a cancellation as the only attempt',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-cancel-feedback-');
+  const memory=path.join(dir,'history');
+  const rows=['route_start','route_cancelled'].map(kind=>({kind,delegationId:'cancel-fixture',
+    route:'private route',reason:'private reason',name:'private task',requests:0}));
+  await writeFile(memory,rows.map(row=>JSON.stringify(row)).join('\n'));
+  const result=spawnSync(process.execPath,[bin,'feedback','evidence','cancel-fixture'],{
+    env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.doesNotMatch(result.stdout,/private|cancel-fixture/);
+  assert.deepEqual(JSON.parse(result.stdout).attempts,[{route:'uncatalogued',outcome:'cancelled',requests:0}]);
+});
 test('provider coverage separates local credentials, trials and catalog routes without leaking values',()=>{
   const settings={...env,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-private-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:''};
   const run=spawnSync(process.execPath,[bin,'providers','coverage'],{env:settings,encoding:'utf8'});

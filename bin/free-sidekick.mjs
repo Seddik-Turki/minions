@@ -1144,13 +1144,14 @@ else switch (command) {
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
     const reasons=new Set(['transient_network','timeout','rate_limited','model_unavailable','worker_error','paid_usage_reported','context_too_large','consent_required']);
-    const attempts=history.filter(e=>!e.kind && e.delegationId===id).map(e=>{
+    const attempts=history.filter(e=>e.delegationId===id && (!e.kind || e.kind==='route_cancelled')).map(e=>{
       const route=routes.find(r=>r.profile===e.route && r.model===e.model);
+      const evidence={route:route?.id ?? 'uncatalogued',
+        ...(Number.isSafeInteger(e.requests) && e.requests>=0?{requests:e.requests}:{})};
+      if(e.kind==='route_cancelled') return {...evidence,outcome:'cancelled'};
       const failed=Boolean(e.error || e.reason);
       const outcome=failed?'failed':servedAttempt(e)?'completed':'unknown';
-      return {route:route?.id ?? 'uncatalogued',outcome,
-        ...(failed?{reason:reasons.has(e.reason)?e.reason:'unclassified'}:{}),
-        ...(Number.isSafeInteger(e.requests) && e.requests>=0?{requests:e.requests}:{})};
+      return {...evidence,outcome,...(failed?{reason:reasons.has(e.reason)?e.reason:'unclassified'}:{})};
     });
     if(!attempts.length) fail('No attempt evidence for that delegation in the selected history.');
     const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
