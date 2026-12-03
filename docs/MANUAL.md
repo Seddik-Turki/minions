@@ -4,6 +4,22 @@ Use `node bin/free-sidekick.mjs connect --scope user --host codex` to verify a w
 
 Reinstalling updates skill files that still match the version Minions installed. It preserves locally edited files and differing files from older installations that have no recorded version. The installer prints the path of each preserved file so you can merge updates from the package’s `skills/free-sidekick/` directory.
 
+## Claude reports an invalid API key before calling a worker
+
+If Claude reports an invalid API key before any Minions tool call, check how the host authenticated. In PowerShell, print just the selected method:
+
+```powershell
+(claude auth status --json | ConvertFrom-Json).authMethod
+```
+
+If you intended to use your saved Claude subscription and the method is `api_key`, compare with a child PowerShell process that omits the shell's Anthropic key:
+
+```powershell
+pwsh -NoProfile -Command 'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; (claude auth status --json | ConvertFrom-Json).authMethod'
+```
+
+If the child reports `claude.ai`, you can launch Claude from the project for this session with `pwsh -NoProfile -Command 'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; claude'`. The parent shell retains its setting. If you intended API-key authentication, correct the host key through your private credential setup instead. Once Claude accepts a prompt, verify a worker with the [quickstart file-read check](../README.md#quickstart).
+
 ## Keys
 
 Run `node bin/free-sidekick.mjs keys set groq` in a terminal to enter a Groq key privately. Windows encrypts the key for the current user. Linux and macOS store it in a user-only configuration file with mode 0600. To configure providers through the checkout’s git-ignored `.env` file, use these names.

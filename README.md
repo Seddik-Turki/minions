@@ -37,7 +37,7 @@ You'll need Node.js 22+ and access to a free inference route. Hosted workers use
 
 ### Ask your coding agent
 
-Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. When inviting a tester, include the whole message so their agent can start even if its web lookup returns 404.
+Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. When inviting a tester, include the whole message so their agent can start even if its web lookup returns 404. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
 
 > Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
 
