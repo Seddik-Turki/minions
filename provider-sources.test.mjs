@@ -404,7 +404,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url.startsWith('https://api.github.com/search/')) {
       const params=new URL(url).searchParams;
       if(params.get('q').startsWith('router models')) {
-        const items=params.has('page') ? [{full_name:'second-page/late-hit'}] :
+        const items=params.has('page') ? [{full_name:'second-page/late-hit',description:'😀'.repeat(513),pushed_at:'2024-08-21T07:00:59Z'}] :
           [{full_name:'new-org/new-gateway'},...Array.from({length:99},(_,i)=>({full_name:'fixture/router-'+i}))];
         return Response.json({total_count:101,items});
       }
@@ -424,7 +424,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.repositorySearch.observedAt,null);
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
-  assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit').queries.length,1);
+  const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
+  assert.equal(lateHit.queries.length,1);
+  assert.equal(lateHit.pushedAt,'2024-08-21T07:00:59Z');
+  assert.equal(lateHit.description,'😀'.repeat(512));
+  assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(requests,10);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;

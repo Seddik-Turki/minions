@@ -140,7 +140,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!Array.isArray(data?.items) || data.incomplete_results) throw Error('Incomplete repository search');
           for(const item of data.items) {
             if(typeof item.full_name!=='string' || !/^[\w.-]+\/[\w.-]+$/.test(item.full_name)) throw Error('Invalid repository search hit');
-            entries.push({id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null});
+            entries.push({id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null,
+              pushedAt:item.pushed_at ?? null});
           }
           if(data.items.length<100 || entries.length>=data.total_count || page===10) break;
           pageResponse=await fetch(url+'&page='+(page+1),{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -153,8 +154,13 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
   const {lastFailure,snapshots}=await latestObservations(id);
   const latest=snapshots.at(-1),previous=snapshots.at(-2);
   const oldIds=new Set(previous?.entries.map(row=>row.id));
+  const entries=(latest?.entries ?? []).map(entry=>{
+    if(!query || typeof entry.description!=='string' || entry.description.length<=512) return entry;
+    const description=Array.from(entry.description).slice(0,512).join('');
+    return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
+  });
   return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
-    entries:latest?.entries ?? [],newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
+    entries,newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
 }
 
 // The host supplies its own web search. Offline callers only read saved observations.
