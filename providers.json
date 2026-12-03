@@ -116,6 +116,15 @@
     "trainsOnData": null
   },
   {
+    "id": "runcrate",
+    "label": "Runcrate",
+    "researchOnly": true,
+    "freeTier": "A GitHub account at least 30 days old can access five models without a card, including openai/gpt-oss-120b. Google sign-in requires a verified card. Workspace members and keys share an allowance that resets on Monday. With Extra usage off, exhausted allowance stops requests and busy capacity returns an overload error. With Extra usage on and available credit, either condition can incur charges. Confirm the workspace setting before any free-only trial. Third-party providers process free requests.",
+    "termsSource": "https://www.runcrate.ai/inference/free",
+    "termsCheckedAt": "2026-12-03",
+    "trainsOnData": null
+  },
+  {
     "id": "modelscope",
     "label": "ModelScope",
     "researchOnly": true,
