@@ -1759,11 +1759,12 @@ test('single terminal receipts quote numbered source citations in answer order',
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Later range 【1†L1-L8】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】. Also 【1:6-7】, ignore reversed 【1:7-2】, repeated 【1:3】, unknown 【2:7】.'}
+      ? {role:'assistant',content:'Test 【1†L3-L4】. Strict 【1†L1】. Overlap 【1†L4-L5】. Later range 【1†L1-L8】. Ignore 【2†L2】, 【1†L7-L6】 and 【1†L99】. Also 【1:6-7】, ignore reversed 【1:7-2】, repeated 【1:3】, unknown 【2:7】 and 【7†L7】.'}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"XPASS"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Explain CI',terminalOutput:capture,onlyRoute:'groq'});
+  assert.equal(result.unknownNumberedSourceCitations,3);
   assert.deepEqual(result.sourceLines,[3,4,1,5,6,7].map(line=>({file:'<terminal>',line,text:capture.split('\n')[line-1],...(line===1?{partialRange:{citedEndLine:8,suppliedEndLine:7}}:{})})));
 });
 
@@ -1788,6 +1789,26 @@ test('recorded terminal answers resolve escaped source names and numbered ranges
       return {file:'<terminal>',line,text:text.slice(0,300),...(text.length>300?{truncated:true}:{})};
     }),filename);
   }
+});
+
+test('release comparison keeps unknown numbered sources separate from corrected terminal citations',async t=>{
+  const terminalOutput='Same code in A, B and C\nImport setting\nReturn setting\nA loaded 15\nB loaded 70\nC ships 95, selection unknown';
+  let answer='All unknown【7†L7】. Same code【1†L1】, import【2†L2】, return【3†L3】.';
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:answer} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const run=()=>delegate({task:'Which settings were loaded?',terminalOutput,onlyRoute:'groq'});
+  const first=await run();
+  assert.equal(first.unknownNumberedSourceCitations,3);
+  assert.deepEqual(first.sourceLines.map(row=>row.line),[1]);
+  assert.equal(first.outOfRangeCitations,undefined);
+  answer=String.raw`A 15【\u003cterminal\u003e:4】 B 70【\u003cterminal\u003e:5】 C unknown【\u003cterminal\u003e:6】`;
+  const corrected=await run();
+  assert.equal(corrected.unknownNumberedSourceCitations,undefined);
+  assert.deepEqual(corrected.sourceLines.map(row=>row.text),terminalOutput.split('\n').slice(3));
 });
 
 test('angle-bracket terminal citations preserve the date-line answer ranges',async t=>{

@@ -735,6 +735,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const records=new Map();
   const outOfRangeCitations=[];
   let outOfRangeCitationsTruncated=false;
+  let unknownNumberedSourceCitations=0;
   function addStart(file,line,last,offset,column,ambiguousExcerpt=false) {
     if(!Number.isSafeInteger(line) || line<1) return;
     references.push({file,line,offset,column});
@@ -853,6 +854,10 @@ function citedSourceLines(answer,{items,lineStarts}) {
         references.push({file:'<terminal>',line,offset:match.index});
       }
     }
+    // Count occurrences separately from line-range errors: only source 1 maps to this capture.
+    for(const match of answer.matchAll(/【([1-9]\d*)(?:†L[1-9]\d*(?:[-\u2010\u2011\u2013]L[1-9]\d*)?|:[1-9]\d*(?:[-\u2010\u2011\u2013][1-9]\d*)?)】/g)) {
+      if(match[1]!=='1') unknownNumberedSourceCitations++;
+    }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
       /(?:^|[\s(;`,\[])(\*\*|["'])?terminal:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\1(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/gi,
@@ -914,6 +919,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
+    ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
     ...(outOfRangeCitationsTruncated?{outOfRangeCitationsTruncated:true}:{})};
 }
