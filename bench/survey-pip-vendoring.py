@@ -130,6 +130,29 @@ def python_payloads(path):
         return result
 
 
+def compare_timestamps(wheels):
+    prior = {}
+    counts = Counter()
+    uniform = []
+    for wheel in wheels:
+        payloads = python_payloads(wheel)
+        with ZipFile(wheel) as archive:
+            current = {name: (signature, archive.getinfo(name).date_time)
+                       for name, signature in payloads.items()}
+            if len({entry.date_time for entry in archive.infolist()}) == 1:
+                uniform.append(wheel.name)
+        for name in prior.keys() & current.keys():
+            old_signature, old_time = prior[name]
+            signature, stamp = current[name]
+            content = "changed" if signature != old_signature else "unchanged"
+            timestamp = "differentTime" if stamp != old_time else "sameTime"
+            counts[(content, timestamp)] += 1
+        prior = current
+    return {"sharedPathComparisons": sum(counts.values()), "uniformTimestampWheels": uniform,
+            "outcomes": {content: {stamp: counts[content, stamp] for stamp in ("sameTime", "differentTime")}
+                         for content in ("changed", "unchanged")}}
+
+
 def compare_records(wheels):
     totals = Counter(uniqueAcrossBothInventories=0, oneToOneWithOtherCopies=0)
     previous = None
@@ -575,6 +598,7 @@ if __name__ == "__main__":
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
+        ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
