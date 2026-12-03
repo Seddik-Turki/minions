@@ -1639,6 +1639,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     else reason='Configure and verify the FreeLLMAPI profile '+selected.profile+' to enable route '+onlyRoute+'.';
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'route_disabled',reason,attempts};
   }
+  if(selected && confidential && !noTraining(selected))
+    return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'no_confidential_route',
+      reason:`Pinned route ${onlyRoute} does not meet the confidential assignment's no-training requirement.`,attempts};
   const candidates=(selected?[selected]:configured).filter(r=>r.enabled && !excluded.has(r.model) && [...required].every(c=>r.effectiveCapabilities.includes(c)) &&
     (!confidential || noTraining(r)));
   const previousRoute=previousModel && candidates.find(r=>r.platform===previousModel.provider && r.model===previousModel.model);

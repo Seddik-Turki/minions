@@ -19,6 +19,17 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('a pinned worker explains a confidential policy refusal before reading evidence',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected provider call');});
+  const result=await delegate({task:'Review the synthetic log',files:['absent-fixture.txt'],
+    onlyRoute:'nemotron',confidential:true});
+  assert.equal(result.status,'unavailable');
+  assert.equal(result.reasonCode,'no_confidential_route');
+  assert.deepEqual(result.attempts,[]);
+  assert.equal(result.missingCapabilities,undefined);
+  assert.equal(fetch.mock.callCount(),0);
+});
+
 test('latency orders equally scored routes around a route with incomplete timing',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');
