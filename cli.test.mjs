@@ -69,11 +69,17 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
   const dir=await mkdtemp(path.join(tmpdir(),'minions-feedback-'));
   const memory=path.join(dir,'history');
   const attempt={delegationId:'fixture',route:'sidekick-groq',model:'arbitrary private model',error:'private transcript',reason:'private reason',requests:1};
-  await writeFile(memory,[attempt,{...attempt,kind:'route_start'},{...attempt,delegationId:'other'}].map(e=>JSON.stringify(e)).join('\n'));
+  const records=[attempt,{...attempt,kind:'route_start'},{...attempt,delegationId:'other'},
+    ...[{reason:'rate_limited',requests:2},{requests:0},{requests:'2'},{requests:2},{}]
+      .map(fields=>({delegationId:'fixture',...fields}))];
+  await writeFile(memory,records.map(e=>JSON.stringify(e)).join('\n'));
   const run=spawnSync(process.execPath,[bin,'feedback','evidence','fixture'],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   assert.doesNotMatch(run.stdout,/private|fixture|sidekick-groq/);
-  assert.deepEqual(JSON.parse(run.stdout).attempts,[{route:'uncatalogued',outcome:'failed',reason:'unclassified',requests:1}]);
+  assert.deepEqual(JSON.parse(run.stdout).attempts,[
+    {outcome:'failed',reason:'unclassified',requests:1},{outcome:'failed',reason:'rate_limited',requests:2},
+    {outcome:'unknown',requests:0},{outcome:'unknown'},{outcome:'completed',requests:2},{outcome:'completed'}
+  ].map(row=>({route:'uncatalogued',...row})));
 });
 test('provider coverage separates local credentials, trials and catalog routes without leaking values',()=>{
   const settings={...env,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-private-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:''};

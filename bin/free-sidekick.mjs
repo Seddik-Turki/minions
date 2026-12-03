@@ -1140,14 +1140,16 @@ else switch (command) {
     const [action,id]=options._;
     if(action!=='evidence' || options._.length!==2 || typeof id!=='string' || options.workspace===true ||
       Object.keys(options).some(k=>!['_','workspace'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--workspace DIR]');
-    const {observations}=await import('./history.mjs');
+    const {observations,servedAttempt}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
     const reasons=new Set(['transient_network','timeout','rate_limited','model_unavailable','worker_error','paid_usage_reported','context_too_large','consent_required']);
     const attempts=history.filter(e=>!e.kind && e.delegationId===id).map(e=>{
       const route=routes.find(r=>r.profile===e.route && r.model===e.model);
-      return {route:route?.id ?? 'uncatalogued',outcome:e.error?'failed':'completed',
-        ...(e.error?{reason:reasons.has(e.reason)?e.reason:'unclassified'}:{}),
+      const failed=Boolean(e.error || e.reason);
+      const outcome=failed?'failed':servedAttempt(e)?'completed':'unknown';
+      return {route:route?.id ?? 'uncatalogued',outcome,
+        ...(failed?{reason:reasons.has(e.reason)?e.reason:'unclassified'}:{}),
         ...(Number.isSafeInteger(e.requests) && e.requests>=0?{requests:e.requests}:{})};
     });
     if(!attempts.length) fail('No attempt evidence for that delegation in the selected history.');
