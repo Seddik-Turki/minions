@@ -4,6 +4,7 @@ import path from 'node:path';
 import {currentSession, observations} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
+const ESTIMATED_BYTES_PER_TOKEN = 4;
 const profileProviders=new Map();
 for(const route of JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'))) {
   const key=JSON.stringify([route.profile,route.model]);
@@ -148,7 +149,7 @@ function summarize(events, captures, price) {
     measured.captureReplacementBytes += c.replacementBytes;
   }
   measured.captureBytesRemoved = measured.captureOriginalBytes - measured.captureReplacementBytes;
-  const tokens = Math.round(measured.captureBytesRemoved / 4);
+  const tokens = Math.round(measured.captureBytesRemoved / ESTIMATED_BYTES_PER_TOKEN);
   return {measured, estimated:{parentInputTokensEquivalent:tokens,
     parentInputCostEquivalentUsd:price === null ? null : tokens * price / 1e6}};
 }
@@ -256,7 +257,7 @@ export function formatUsage(report) {
       ? ` · served answers: ${reviews.accepted} accepted, ${reviews.incorrect} incorrect, ${reviews.withoutReviewInPeriod} unreviewed in period` : '';
     lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}`);
   }
-  lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
+  lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens (capture bytes removed / ${ESTIMATED_BYTES_PER_TOKEN} bytes per token)`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
   return lines.join('\n');
 }
