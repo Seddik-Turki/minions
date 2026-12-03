@@ -282,6 +282,10 @@ export async function runFeedback(options, {feedback, log = console.log, error =
   const service = feedback ?? createFeedback({repo});
   try {
     if (command === 'preview') {
+      for (const name of ['input','evidence-file','workspace']) {
+        if (options[name] !== undefined && (typeof options[name] !== 'string' || !options[name].trim()))
+          return fail('--' + name + ' requires a path.');
+      }
       let fields = {};
       if (options.input) fields = JSON.parse(readLimited(options.input, 131072, 'The input file'));
       if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return fail('The input file must hold a JSON object.');

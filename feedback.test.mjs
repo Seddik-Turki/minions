@@ -235,6 +235,16 @@ test('the command line previews exactly what is sent, hides secrets everywhere, 
   assert.match(body,/quota_exhausted/);
   assert.ok(!body.includes('\0') && !body.includes(secret));
 
+  const pending=path.join(home,'.free-sidekick','feedback','pending');
+  const existing=await readdir(pending);
+  for (const option of ['--evidence-file','--input','--workspace']) {
+    const incomplete=cli('preview','--title',fields.title,'--summary',fields.summary,option,'--json');
+    assert.equal(incomplete.status,1,option);
+    assert.equal(incomplete.stdout,'');
+    assert.ok(incomplete.stderr.includes(option+' requires a path'),incomplete.stderr);
+  }
+  assert.deepEqual(await readdir(pending),existing);
+
   const missing = cli('preview', '--input', path.join(home, 'missing.json'), '--json');
   assert.equal(missing.status, 1, 'a missing input file is an error, not a preview');
   assert.equal(missing.stdout, '');
