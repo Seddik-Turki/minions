@@ -3149,6 +3149,12 @@ For an alias discrepancy, compare the wheel declarations with a fresh install us
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-launchers` on the verified corpus with Python 3.11.18. Each install uses a temporary target, dependencies disabled and no package index. [Replay script](bench/survey-pip-vendoring.py)
 
+### Can executable permissions identify wheel commands?
+
+Across the same 27 pinned pip wheels, 23 had zero Unix executable file members. The other four (25.3 through 26.2 in this corpus) marked only `pip/_internal/__init__.py` executable. All 27 declared both `pip` and `pip3` as console scripts. For a packaging investigation, read the console-script declarations to identify advertised commands. To answer which launchers a particular installer creates, use the installation replay above.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-executable-members` for the file counts, Unix-origin member coverage, executable paths and declared commands for each wheel. The replay reads ZIP metadata in place.
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
