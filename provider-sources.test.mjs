@@ -344,6 +344,25 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
 
+test('credit-only changes survive saving and reloading the catalog snapshots', async () => {
+  const {parseProviderSource,diffProviderSources}=await adapter();
+  const snapshot=extra=>JSON.parse(JSON.stringify(parseProviderSource('free-llm-com',{
+    schema_version:2,updated_at:'2026-12-03',provider_count:1,
+    providers:[{slug:'example',models:[{id:'same-model'}],...extra}]
+  })));
+  const baseline=snapshot({credits:'Monthly credit'});
+  const revised=snapshot({credits:'Signup credit only'});
+  const missing=snapshot({});
+  const change=(before,after)=>diffProviderSources(before,after).changed;
+  assert.deepEqual(change(baseline,revised),[{provider:'example',fields:['listedCredits'],
+    before:{listedCredits:'Monthly credit'},after:{listedCredits:'Signup credit only'}}]);
+  assert.deepEqual(change(revised,missing)[0].after,{listedCredits:null});
+  const legacy=structuredClone(missing);
+  delete legacy[0].listedCredits;
+  assert.deepEqual(change(legacy,missing),[]);
+  assert.deepEqual(change(legacy,revised)[0].before,{listedCredits:null});
+});
+
 test('public changelog distinguishes additions and ended offers and rejects incomplete feeds', async () => {
   const xml=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const {parseDiscoveryFeed}=await adapter();

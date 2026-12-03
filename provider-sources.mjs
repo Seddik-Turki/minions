@@ -360,8 +360,8 @@ export function parseProviderSource(sourceId, document) {
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
         sourceUpdatedAt:date,sourceCheckedAt:null,quota:[item.rate_limit,item.daily_limit].map(normalizedLimitText).filter(Boolean).join('; ') || null,
         reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
-        listedSignupRequirement:item.signup_requirement,listedFreeTier:item.free_tier,listedCategory:item.category,
-        listedCredits:item.credits,listedProviderUrl:researchSource(item.website),listedApiBaseUrl:researchSource(item.base_url),
+        listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
+        listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedApiBaseUrl:researchSource(item.base_url),
         listedEvidenceUrls:[researchSource(item.url)].filter(Boolean)};
     }).sort((a,b)=>a.provider.localeCompare(b.provider));
   }
@@ -454,8 +454,8 @@ export function diffProviderSources(previous,current) {
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
       && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
-      && JSON.stringify(old[key])!==JSON.stringify(row[key]));
-    if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k]])),
+      && JSON.stringify(old[key] ?? null)!==JSON.stringify(row[key] ?? null));
+    if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k] ?? null])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
   }
   const delta={added,removedFromSource,changed};
