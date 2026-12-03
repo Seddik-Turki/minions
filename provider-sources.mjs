@@ -206,6 +206,17 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     promotionComparison={coverage:latest?.coverage ?? null,previousObservedAt:previous?.observedAt ?? null,
       noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
   }
+  if(id==='electronhub-tools') {
+    const changes=[];
+    const prior=new Map(previous?.entries.map(entry=>[entry.id,entry]));
+    for(const entry of entries) {
+      const before=prior.get(entry.id);
+      if(before && Object.hasOwn(before,'requestCoefficient') && Object.hasOwn(entry,'requestCoefficient') &&
+         before.requestCoefficient!==entry.requestCoefficient)
+        changes.push({id:entry.id,before:before.requestCoefficient,after:entry.requestCoefficient});
+    }
+    promotionComparison.requestCoefficientChanges=previous ? changes : null;
+  }
   return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
     entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};

@@ -395,7 +395,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
-  let promoted='worker';
+  let promoted='worker', successorPricing={type:'per_token',coefficient:8};
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
@@ -404,7 +404,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url.endsWith('/changelog-feed')) return new Response(feed);
     if(url==='https://api.electronhub.ai/v1/models') {
       const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions'],
-        pricing:promoted==='worker' ? {type:'per_request',coefficient:2} : {type:'per_token',coefficient:8}};
+        pricing:promoted==='worker' ? {type:'per_request',coefficient:2} : successorPricing};
       return Response.json({data:[{...chat,id:promoted+':free'}, {...chat,id:'paid'},
         {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']}]});
     }
@@ -592,6 +592,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(successor.listing,'listed');
   assert.equal(successor.offers[0].requestCoefficient,null);
   assert.equal((await findModelLeads('text:free')).electronHubTools.listing,'no_matching_promotion');
+  assert.equal(fresh.electronHubTools.requestCoefficientChanges,null);
+  assert.deepEqual(transitioned.electronHubTools.requestCoefficientChanges,[]);
   const promotion=transitioned.huggingFacePromotions;
   assert.deepEqual(promotion.newIds,['sample/model:successor']);
   assert.deepEqual(promotion.noLongerListedIds,['sample/model:worker']);
@@ -616,6 +618,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   const unchanged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.deepEqual(unchanged.noLongerListedIds,[]);
   assert.deepEqual(unchanged.newIds,[]);
+  for(const [before,after] of [[null,2],[2,3],[3,0],[0,null]]) {
+    successorPricing=after===null ? {} : {type:'per_request',coefficient:after};
+    const data=(await providerScout({refresh:true,summary:true})).electronHubTools;
+    assert.deepEqual(data.newIds,[]);
+    assert.deepEqual(data.noLongerListedIds,[]);
+    assert.deepEqual(data.requestCoefficientChanges,[{id:'successor:free',before,after}]);
+  }
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
   assert.deepEqual(transfer.searches.find(s=>s.query.startsWith('gateway models')).newIds,
