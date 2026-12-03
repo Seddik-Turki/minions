@@ -181,6 +181,7 @@
     "bench/receipts/release-churn.json",
     "bench/compare-zip-builds.py",
     "bench/audit-receipt-evidence.py",
+    "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/wheel-launcher-path.json",
     "bench/receipts/zip-build-comparison.json",
     "bench/receipts/background-release-review.json",
