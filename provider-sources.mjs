@@ -316,6 +316,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
+      'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
       'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
       'Check gateway capture and upstream training separately. Record dated evidence using providers note.',

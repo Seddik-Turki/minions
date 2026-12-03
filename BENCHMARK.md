@@ -3140,6 +3140,10 @@ A fresh turn on the same Groq model received the same three rows. This time the 
 
 Run `node bench/survey-provider-comparisons.mjs` from the repository, or pass the path to its pinned `bench/fixtures/provider-sources` directory. To repeat the token counts, make `js-tiktoken@1.0.21` available to Node (a temporary installation on `NODE_PATH` works) and add `--tokens`. [Replay script](bench/survey-provider-comparisons.mjs)
 
+In a separate December 3, 2026 discovery trial at `807e286`, Claude Code searched the scout's three default queries with eight provider names held out of the queries. None appeared in the top ten titles or URLs for any query. Reading linked pages identified six of the eight. A single directory supplied four of those six leads. Ten top-ten pages went unread, so six is the observed count for this run.
+
+The follow-up found evidence of a one-time invite credit at AgentRouter and a seven-day API key lifetime at iFlow. Neither observation established a recurring free allowance. Across all six leads the reviewer confirmed **zero renewable free API offers**. One shutdown report was available only as a first-party search snippet, with conflicting dates. The trial measures discovery and offer verification on a selected sample. It included no inference probes, and search rankings change over time. [AgentRouter status](https://agentrouter.org/api/status) · [iFlow quickstart](https://platform.iflow.cn/en/cli/quickstart)
+
 ## Tracking changes in community provider listings
 
 To reproduce the single-provider lookup check, run `node bench/survey-provider-history.mjs REPO --provider-changes` with the mnfst clone used below. Across 39 snapshot comparisons, 658 provider lookups reproduced the relevant full-report changes: 13 provider additions, 12 removals and 124 changed-provider entries. When a listing disappeared, its previously listed model IDs remained visible in the filtered result (56 model entries across removals). This checks saved community evidence only. A disappearance from the source leaves the provider’s current service availability unresolved.
