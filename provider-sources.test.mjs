@@ -461,6 +461,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(requests,12);
+  const brief=fresh.searchBrief.actions.join(' ');
+  assert.match(brief,/follow provider mentions to official pricing or API terms/i);
+  assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
+  assert.match(brief,/identities found and renewable offers confirmed as separate counts/i);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
