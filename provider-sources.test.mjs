@@ -467,6 +467,9 @@ test('scouting reuses recent observations and retains independent search evidenc
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
   assert.equal(cold.repositorySearch.observedAt,null);
+  assert.equal(cold.searchBrief.modelNameSource,'bundled_routes');
+  assert.equal(cold.searchBrief.modelNames.length,3);
+  for(const name of cold.searchBrief.modelNames) assert.ok(cold.searchBrief.queries.includes('free '+name+' API '+cold.searchBrief.month));
   assert.ok(cold.searchBrief.queries.some(q=>q.includes('rate limits') && q.includes('tool calling') && !q.includes(cold.searchBrief.month)));
   const coldSummary=await providerScout({summary:true});
   assert.equal(coldSummary.electronHubTools.count,null);
@@ -483,6 +486,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(lateHit.description,'😀'.repeat(512));
   assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
+  assert.equal(fresh.searchBrief.modelNameSource,'requested');
+  assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
   assert.equal(requests,13);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);

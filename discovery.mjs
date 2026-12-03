@@ -5,6 +5,20 @@ import {createHash,randomUUID} from 'node:crypto';
 
 const catalogUrl='https://openrouter.ai/api/v1/models';
 const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
+// Sample distinct hosted platforms so a clean profile can research actual model names.
+export function scoutModelExamples() {
+  const platforms=new Set(), models=new Set();
+  for(const route of routes) {
+    if (typeof route.model!=='string' || ['ollama','lmstudio','llamacpp'].includes(route.platform)) continue;
+    const name=route.model.split('/').at(-1).replace(/:free$/, '');
+    if(!name || platforms.has(route.platform) || models.has(name)) continue;
+    platforms.add(route.platform);
+    models.add(name);
+    if(models.size===3) break;
+  }
+  return [...models];
+}
+
 const curatedProviders=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 
 const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
