@@ -326,6 +326,10 @@ test('failure and recovery are scoped to a source and preserve its last good com
   let doc = data('mnfst');
   t.mock.method(globalThis,'fetch', async () => Response.json(doc,{status}));
   const {savedReplacementCandidates,savedQuotaChanges}=await adapter();
+  const {findModelLeads}=await adapter();
+  const cold=await findModelLeads('unpublished/fixture');
+  assert.ok(cold.sources.every(s=>s.listing==='no_snapshot'));
+  assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
   assert.equal((await savedQuotaChanges('mnfst')).quotaChanges,null);
   assert.equal((await savedReplacementCandidates('mnfst')).candidates,null);
   const initial = await refreshProviderLeads('mnfst');
@@ -428,7 +432,6 @@ test('failure and recovery are scoped to a source and preserve its last good com
     const detail=await compareProviderLeads(provider);
     assert.deepEqual(detail.sources.filter(s=>s.listing==='listed').map(s=>s.source),sources);
   }
-  const {findModelLeads}=await adapter();
   const modelReport=await findModelLeads('openai/gpt-oss-120b');
   const hubSource=modelReport.sources.find(s=>s.source==='free-llm-api-hub');
   assert.equal(hubSource.claims.find(c=>c.provider==='groq').sourceCheckedAt,'2026-09-25');
@@ -447,6 +450,9 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(modelReport.sources.find(s=>s.source==='mnfst').sourceUpdatedAt,data('mnfst').lastUpdated);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').sourceUpdatedAt,null);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').modelInventory,false);
+  assert.equal(hubSource.listing,'listed');
+  assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').listing,'no_snapshot');
+  assert.equal(modelReport.refreshCommand,undefined);
   const baseId='nvidia/nemotron-3-ultra-550b-a55b';
   const baseLookup=(await findModelLeads(baseId)).sources.find(s=>s.source==='mnfst');
   assert.equal(baseLookup.listedFreeVariant,baseId+':free');
@@ -463,6 +469,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
     assert.equal(snapshot.claims.length,expectedProviders(base));
   }
   const missing=await findModelLeads('unpublished/fixture');
+  assert.equal(missing.sources.find(s=>s.source==='free-llm-api-hub').listing,'absent_from_snapshot');
   assert.ok(missing.sources.every(s=>!s.listedFreeVariant && !s.claims.length));
   const typo=await findModelLeads('OPENAI/GPT-OSS-120B');
   assert.ok(typo.sources.every(s=>s.claims.length===0));
@@ -494,6 +501,10 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual(afterFailure.candidates,discovery.candidates.map(c=>c.sources.includes('mnfst')
     ? {...c,staleSources:['mnfst']} : c));
   assert.deepEqual(aliases.sources.flatMap(s=>s.claims.map(row=>row.provider)),['google-gemini','google-ai-studio']);
+  t.mock.method(globalThis,'fetch',async()=>Response.json(data('open-free-llm-api')));
+  await refreshProviderLeads('open-free-llm-api');
+  const aggregate=(await findModelLeads('unpublished/fixture')).sources.find(s=>s.source==='open-free-llm-api');
+  assert.equal(aggregate.listing,'no_model_inventory');
 });
 
 test('retired Mistral direct API remains researchable without offering a free route', async t => {

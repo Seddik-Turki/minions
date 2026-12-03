@@ -85,14 +85,21 @@ export async function findModelLeads(model) {
       }
     }
     const listedFreeVariant=freeVariant && saved.rows.some(row=>row.models.includes(freeVariant));
-    return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+    const modelInventory=source.id!=='open-free-llm-api';
+    let listing='no_snapshot';
+    if (saved.comparison!=='no_snapshot') {
+      if (!modelInventory) listing='no_model_inventory';
+      else listing=claims.length ? 'listed' : 'absent_from_snapshot';
+    }
+    return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,listing,
       ...(listedFreeVariant ? {listedFreeVariant:freeVariant} : {}),
       ...(qualified.size ? {qualifiedIds:[...qualified].sort()} : {}),
       ...(variants.size ? {caseVariants:[...variants].sort()} : {}),
       sourceUpdatedAt:saved.rows[0]?.sourceUpdatedAt ?? null,
-      modelInventory:source.id!=='open-free-llm-api',claims};
+      modelInventory,claims};
   }));
-  return {model,sources};
+  const needsBaseline=sources.every(source=>!source.modelInventory || source.listing==='no_snapshot');
+  return {model,sources,...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 export async function compareProviderLeads(id) {
