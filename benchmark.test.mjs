@@ -21,7 +21,11 @@ test('each published benchmark is uniquely addressable and discoverable by its t
 test('benchmark evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();
-  for(const {uri,text} of await benchmarkSections()) {
+  for(const {uri,text,markdown} of await benchmarkSections()) {
+    for(const [file] of markdown.matchAll(/\bbench\/[\w.-]+\.(?:py|mjs|ps1|sql)\b/g)) {
+      const replayUri='sidekick://benchmarks/replays/'+file.slice('bench/'.length);
+      assert.ok(text.includes(']('+replayUri+')'),uri+' is missing the replay for '+file);
+    }
     for(const [,target] of text.matchAll(/\]\(([^)]+)\)/g)) {
       assert.doesNotMatch(target,/^(?:#|bench\/|scripts\/)/,uri+' contains an unresolved evidence link: '+target);
       if(target.startsWith('sidekick://benchmarks/')) targets.set(target,uri);
