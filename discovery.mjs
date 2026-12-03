@@ -136,7 +136,9 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
     if (summary) {
       inventory.models=inventory.models.map(({model,route,providers,endpointLimits})=>({
         model,route,...(checkBudget
-          ? {withinPublishedLimits:endpointLimits.filter(e=>e.budgetCheck.status==='withinPublishedLimits').map(e=>e.provider)}
+          ? {withinPublishedLimits:endpointLimits.filter(e=>e.budgetCheck.status==='withinPublishedLimits').map(e=>e.provider),
+             exceeds:endpointLimits.filter(e=>e.budgetCheck.status==='exceeds').length,
+             unknown:endpointLimits.filter(e=>e.budgetCheck.status==='unknown').length}
           : {providers})
       }));
     }
