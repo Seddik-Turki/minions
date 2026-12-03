@@ -103,6 +103,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     counts = Counter()
     conflicts = []
     failure_bytes = Counter()
+    diagnostic_fields = Counter()
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
                      "matchesDiagnosticCount": 0}
@@ -170,9 +171,19 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                     failure_bytes["noChoiceCheaperReports"] += 1
                 failure_bytes["cases"] += len(index)
                 for row in failures:
-                    failure_bytes["textBytes"] += len(row["text"].encode("utf8"))
-                    for part in row.get("parts", []):
-                        failure_bytes["textBytes"] += len((part["text"] + part.get("tail", "")).encode("utf8"))
+                    body = row["text"] + "".join(part["text"] + part.get("tail", "") for part in row.get("parts", []))
+                    failure_bytes["textBytes"] += len(body.encode("utf8"))
+                    message = row["attributes"].get("message", "").strip()
+                    body = body.strip()
+                    if message and body:
+                        category = "bothEqual" if message == body else "bothDiffer"
+                    elif message:
+                        category = "messageOnly"
+                    elif body:
+                        category = "bodyOnly"
+                    else:
+                        category = "neither"
+                    diagnostic_fields[category] += 1
                 failure_bytes["indexBytes"] += index_bytes
                 failure_bytes["indexPlusFirstBytes"] += index_bytes + selected_bytes
                 failure_bytes["indexPlusFirstSmallerReports"] += index_bytes + selected_bytes < len(projection)
@@ -192,7 +203,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     if selected is not None:
         return selected_report
     return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
-            "suiteCounters": suite_counters, "skipCounters": skip_counters}
+            "suiteCounters": suite_counters, "skipCounters": skip_counters, "diagnosticFields": diagnostic_fields}
 
 
 if __name__ == "__main__":
