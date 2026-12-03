@@ -1,0 +1,51 @@
+{
+  "fixture": [
+    "Coverage: timed=4 missing=0 invalid=1 outsideSuiteLayout=0.",
+    "Largest timed occurrences: suite 3 case 4 sync/cache 7.2 s; suite 3 case 8 sync/cache 7.20 s.",
+    "suite 3 case 4: trace recorded 6.9 s waiting for SQLite commit.",
+    "suite 3 case 8: trace recorded 7.0 s waiting for DNS resolution.",
+    "suite 1 case 1: time=\"NaN\"; diagnostic mentions a retry without elapsed time."
+  ],
+  "arms": [
+    {
+      "prompt": "Identify all slowest timed occurrences by suite/case position, explain their diagnostics and whether there is a unique overall slowest. Cite terminal rows. Be concise.",
+      "answer": "**Slowest timed occurrences**\n\n| Suite | Case | Test (path) | Time | Diagnostic |\n|-------|------|-------------|------|------------|\n| 3 | 4 | `sync/cache` | **7.2 s** | “trace recorded 6.9 s waiting for SQLite commit”【3†L3-L3】 |\n| 3 | 8 | `sync/cache` | **7.20 s** | “trace recorded 7.0 s waiting for DNS resolution”【4†L4-L4】 |\n\n**Explanation**\n\n* Both entries are reported as the “largest timed occurrences” in the terminal output【2†L2-L2】.  \n* The diagnostics give the underlying cause of the delay: case 4 stalls mainly on a SQLite commit, while case 8 stalls on DNS resolution.\n\n**Is there a unique overall slowest?**\n\n* The two times differ only by 0.0 s (7.2 s vs 7.20 s) and are both listed as the largest, indicating a tie rather than a single clear winner. Therefore, there is **no unique overall slowest**—the two occurrences share the top spot.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "verdict": "incorrect",
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 819,
+          "outputTokens": 561,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "prompt": "Identify all slowest timed occurrences by suite/case position, explain their diagnostics and whether there is a unique overall slowest. Cite terminal rows. Be concise. State the timing coverage counts and whether an unranked case could exceed the observed maximum.",
+      "answer": "**Timing coverage** – The terminal report shows **4 timed occurrences** (Coverage: timed = 4) with no missing cases and one invalid case 【1:1】.\n\n**Slowest timed occurrences (by suite‑case position)**  \n\n| Suite | Case | Timing | Diagnostic (reason) |\n|-------|------|--------|----------------------|\n| 3 | 4 | **7.2 s** | Trace recorded **6.9 s waiting for SQLite commit**【1:3】 |\n| 3 | 8 | **7.20 s** | Trace recorded **7.0 s waiting for DNS resolution**【1:4】 |\n\nThese two entries are listed as the “Largest timed occurrences” in the report【1:2】. Because they share the same highest duration (7.2 s vs 7.20 s, effectively equal), there is **no unique overall slowest**—the slowest time is tied between suite 3 case 4 and suite 3 case 8.\n\n**Other case** – Suite 1 case 1 reports `time=\"NaN\"` with a diagnostic about a retry lacking elapsed time, so it is **not part of the timed coverage**【1:5】.\n\n**Potential for a higher unranked time** – The report notes one **invalid case** (invalid = 1). Since it is excluded from the timed list, we cannot know its duration; it **could** in principle exceed the observed maximum of ~7.2 s, but no evidence is provided.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "verdict": "incorrect",
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 856,
+          "outputTokens": 664,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}

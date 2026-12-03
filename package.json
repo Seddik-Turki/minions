@@ -344,6 +344,7 @@
     "bench/receipts/repeated-local-timestamps.json",
     "bench/receipts/usgs-event-extrema.json",
     "bench/receipts/junit-timing-coverage.json",
+    "bench/receipts/junit-timing-first-turn.json",
     "bench/receipts/paws-meaning.json",
     "bench/receipts/paws-meaning-replication.json",
     "bench/receipts/paws-second-review.json",
