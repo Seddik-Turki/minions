@@ -394,7 +394,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
-  let requests=0,offline=false;
+  let requests=0,offline=false,routerOnly=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
@@ -403,9 +403,10 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
     if(url.startsWith('https://api.github.com/search/')) {
       const params=new URL(url).searchParams;
+      if(routerOnly && !params.get('q').startsWith('router models')) return new Response(null,{status:503});
       if(params.get('q').startsWith('router models')) {
         const items=params.has('page') ? [{full_name:'second-page/late-hit',description:'😀'.repeat(513),pushed_at:'2024-08-21T07:00:59Z'}] :
-          [{full_name:'new-org/new-gateway'},...Array.from({length:99},(_,i)=>({full_name:'fixture/router-'+i}))];
+          [{full_name:'new-org/new-gateway',description:routerOnly?'Updated service description':null},...Array.from({length:99},(_,i)=>({full_name:'fixture/router-'+i}))];
         return Response.json({total_count:101,items});
       }
       return Response.json({total_count:1,items:[{full_name:'new-org/new-gateway'}]});
@@ -477,6 +478,17 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
   assert.deepEqual(failed.changelog.entries,fresh.changelog.entries);
   assert.ok(failed.sources.every(row=>row.stale));
+  offline=false;
+  routerOnly=true;
+  const mixed=await providerScout({refresh:true});
+  const hit=mixed.repositorySearch.entries.find(row=>row.id==='new-org/new-gateway');
+  const supplyingSearch=mixed.repositorySearch.searches.find(s=>s.query===hit.metadataQuery);
+  assert.match(hit.metadataQuery,/^router models/);
+  assert.equal(supplyingSearch.stale,false);
+  assert.equal(hit.observedAt,supplyingSearch.observedAt);
+  assert.equal(hit.description,'Updated service description');
+  assert.deepEqual(hit.queries,fresh.repositorySearch.entries[0].queries);
+  assert.equal(mixed.repositorySearch.stale,true);
 });
 
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {

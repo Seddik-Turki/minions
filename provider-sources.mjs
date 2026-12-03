@@ -185,9 +185,12 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   changelog.recentIds=changelog.entries.filter(row=>Date.parse(row.publishedAt)>=recentCutoff && Date.parse(row.publishedAt)<=now.getTime()).map(row=>row.id);
   const hits=new Map();
   for(const search of searches) for(const entry of search.entries) {
-    const hit=hits.get(entry.id) ?? {...entry,queries:[]};
-    if(!hit.queries.includes(search.query)) hit.queries.push(search.query);
-    hits.set(entry.id,hit);
+    const previous=hits.get(entry.id);
+    const queries=previous?.queries ?? [];
+    if(!queries.includes(search.query)) queries.push(search.query);
+    if(!previous || search.observedAt>previous.observedAt) {
+      hits.set(entry.id,{...entry,queries,observedAt:search.observedAt,metadataQuery:search.query});
+    }
   }
   const dates=searches.map(s=>s.observedAt).filter(Boolean).sort();
   const newIds=searches.flatMap(s=>s.newIds ?? []);
