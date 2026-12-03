@@ -618,6 +618,10 @@ test('usage counts cross-provider recovery once, within the same turn and period
   const review=(delegationId,turn,verdict)=>JSON.stringify({kind:'answer_review',time,delegationId,turn,verdict});
   await writeFile(memory,'\n'+[review('a',1,'incorrect'),review('a',1,'accepted'),review('a',2,'incorrect')].join('\n'),{flag:'a'});
   const report=await usageSummary({workspace,memory});
+  const models=report.periods['7d'].measured.models;
+  assert.deepEqual(models.find(row=>row.provider==='third').answerReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
+  assert.deepEqual(models.find(row=>row.provider==='first').answerReviews,{accepted:0,incorrect:0,withoutReviewInPeriod:2});
+  assert.match(formatUsage(report),/third\/unknown .*served answers: 1 accepted, 0 incorrect, 1 unreviewed in period/);
   assert.deepEqual(report.periods['7d'].measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:0});
   assert.deepEqual(report.periods.all.measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
   assert.equal(report.periods['7d'].measured.completedAfterOtherProviderFailed,1);

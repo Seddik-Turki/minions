@@ -15,13 +15,17 @@ function tokenTotals() {
     attemptsWithOutputTokens:0, attemptsWithIncompleteUsage:0};
 }
 
+function reviewCounts() {
+  return {accepted:0, incorrect:0, withoutReviewInPeriod:0};
+}
+
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
   const unsuccessfulTurns = new Set();
   const failedProviders = new Map(), crossProviderRecoveries = new Set();
-  const reviews = new Map();
+  const reviews = new Map(), servingModels = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, cancelled:0, unknownOutcome:0,
-    crossProviderRecoveryReviews:{accepted:0, incorrect:0, withoutReviewInPeriod:0},
+    crossProviderRecoveryReviews:reviewCounts(),
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
@@ -50,8 +54,9 @@ function summarize(events, captures, price) {
       }
     }
     const modelKey = JSON.stringify([provider,model]);
-    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals()});
+    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals(),answerReviews:reviewCounts()});
     const modelRow = models.get(modelKey);
+    if (!e.kind && !e.error && !e.reason) servingModels.set(key,modelRow);
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
     const uncertainZero = (e.requests === 0 && e.httpAttempts > 0) || e.kind === 'route_cancelled';
     const hasInput = e.inputTokensReported !== false && count(e.inputTokens) &&
@@ -116,11 +121,13 @@ function summarize(events, captures, price) {
   measured.turnsWithUnsuccessfulAttempts = unsuccessfulTurns.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
-    if (outcome === 'completed' && unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
-    if (outcome === 'completed' && crossProviderRecoveries.has(key)) {
+    if (outcome !== 'completed') continue;
+    const [id, turn] = JSON.parse(key);
+    const verdict = reviews.get(id)?.get(turn) ?? 'withoutReviewInPeriod';
+    servingModels.get(key).answerReviews[verdict]++;
+    if (unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
+    if (crossProviderRecoveries.has(key)) {
       measured.completedAfterOtherProviderFailed++;
-      const [id, turn] = JSON.parse(key);
-      const verdict = reviews.get(id)?.get(turn) ?? 'withoutReviewInPeriod';
       measured.crossProviderRecoveryReviews[verdict]++;
     }
   }
@@ -212,6 +219,12 @@ export function formatUsage(report) {
         if (subtotal.unsuccessfulAttempts) subtotal.unsuccessfulAttempts[field] += model.unsuccessfulAttempts[field];
       }
     }
+    if (remaining.every(model => model.answerReviews)) {
+      subtotal.answerReviews = reviewCounts();
+      for (const field of Object.keys(subtotal.answerReviews)) {
+        for (const model of remaining) subtotal.answerReviews[field] += model.answerReviews[field];
+      }
+    }
     displayed.push(subtotal);
   }
   for (const model of displayed) {
@@ -220,7 +233,10 @@ export function formatUsage(report) {
     const failed = model.unsuccessfulAttempts;
     const breakdown = failed?.attempts
       ? ` · unsuccessful: ${failed.attempts} (${input(failed)} in / ${output(failed)} out reported)` : '';
-    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}`);
+    const reviews = model.answerReviews;
+    const outcomes = reviews && Object.values(reviews).some(Boolean)
+      ? ` · served answers: ${reviews.accepted} accepted, ${reviews.incorrect} incorrect, ${reviews.withoutReviewInPeriod} unreviewed in period` : '';
+    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}`);
   }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
