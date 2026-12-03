@@ -689,7 +689,7 @@ async function doctor(options) {
   const workspace = await prepareEnvironment(options);
   const major = Number(process.versions.node.split('.')[0]);
   const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
-  console.log(`free-sidekick doctor Ã‚Â· workspace ${workspace}\n`);
+  console.log(`free-sidekick doctor · workspace ${workspace}\n`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
   const retiredSources = [];
   const savedFile = isWindows ? path.join(windowsKeyDir(), 'Mistral.dpapi') : posixKeyFile();

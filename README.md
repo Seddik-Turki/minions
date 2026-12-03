@@ -115,7 +115,7 @@ After setup, paste this into the connected project chat:
 
 > Use a Minions free worker to investigate the sample build failure. Find `demo/asset-build.log` in the Minions installation. If the project is elsewhere, copy the sample into a new temporary folder inside this project so the worker can read it. Give the worker the project-relative path, disable native fallback, and ask which stage failed, which input it needed, and what happened to packaging. Show me the serving provider, model, and cited log lines.
 
-Check the answer against the [sample log](demo/asset-build.log). Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
+Compare the answer and its quoted lines with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
 ## Check your Minions usage
 

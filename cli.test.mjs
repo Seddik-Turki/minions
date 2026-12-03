@@ -2001,6 +2001,7 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   const staleLine = (what, launcher) => ` !! ${what} points to a Minions launcher that is missing or not a file: ${launcher}`;
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
+  assert.equal(out.split(/\r?\n/, 1)[0], `free-sidekick doctor · workspace ${project}`);
   assert.ok(out.includes(staleLine(claude, gone)), out);
   assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexProject, gone)));
