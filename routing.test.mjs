@@ -301,6 +301,10 @@ test('targeted OpenRouter comparison checks only the requested endpoint and dire
     return Response.json({data:{endpoints:[metadata]}});
   });
   await assert.rejects(openRouterDiscoveryReport({model:'openrouter/auto',compare:true}),/exact OpenRouter/);
+  await assert.rejects(openRouterDiscoveryReport({promptToken:100,outputToken:10}),/Unknown OpenRouter discovery field: promptToken/);
+  for(const malformed of [null,[],false,'fixture']) {
+    await assert.rejects(openRouterDiscoveryReport(malformed),/Discovery arguments must be an object/);
+  }
   assert.deepEqual(visited,[]);
   const report=await openRouterDiscoveryReport({model:wanted,compare:true});
   assert.equal(report.requestedModel,wanted);

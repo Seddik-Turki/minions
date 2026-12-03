@@ -110,7 +110,11 @@ function checkEndpointBudget(model, endpoint, prompt, output) {
   return {status:exceeded.length?'exceeds':unknown.length?'unknown':'withinPublishedLimits',exceeded,unknown};
 }
 
-export async function openRouterDiscoveryReport({compare = false, model, promptTokens, outputTokens} = {}, signal) {
+export async function openRouterDiscoveryReport(options = {}, signal) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw Error('Discovery arguments must be an object');
+  const unknown = Object.keys(options).find(key=>!['compare','model','promptTokens','outputTokens'].includes(key));
+  if (unknown !== undefined) throw Error('Unknown OpenRouter discovery field: '+unknown);
+  const {compare = false, model, promptTokens, outputTokens} = options;
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
   if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
     throw Error('model must be an exact OpenRouter publisher/model:free ID');
