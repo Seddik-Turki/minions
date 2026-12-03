@@ -344,6 +344,7 @@
     "bench/receipts/flint-terminal-probe.json",
     "bench/receipts/repeated-local-timestamps.json",
     "bench/receipts/usgs-event-extrema.json",
+    "bench/receipts/catalog-miss-recognition.json",
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/junit-timing-first-turn.json",
     "bench/receipts/paws-meaning.json",

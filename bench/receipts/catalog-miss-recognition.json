@@ -1,0 +1,166 @@
+{
+  "catalogCommit": "b3718d4",
+  "prompt": "For each question select the one listed topic whose title directly addresses the question. If none directly addresses it, choose 0. Topic positions are 1 through 5. Read all 12 rows. Reply only with a JSON array of 12 integers in input order.",
+  "cases": [
+    {
+      "id": 1,
+      "question": "Our test shards both touched the same lines. Can I add their covered-line totals?",
+      "choices": [
+        "Combining line coverage from overlapping shards",
+        "Reviewing a latency target across load-test shards",
+        "Did the failing test recover on retry?",
+        "Tracking changes in community provider listings",
+        "Finding a hidden failure in a merged JUnit report"
+      ],
+      "expected": "Combining line coverage from overlapping shards"
+    },
+    {
+      "id": 2,
+      "question": "Why do the durations of the child spans add up to more than the request took?",
+      "choices": [
+        "Comparing capture on and off for the request-trace task",
+        "Interpreting overlapping trace spans",
+        "What can a partial trace establish?",
+        "Cross-log delegation control, 2026-11-28",
+        "Matched direct, local-search and delegated runs on one host model (2026-11-29)"
+      ],
+      "expected": "Interpreting overlapping trace spans"
+    },
+    {
+      "id": 3,
+      "question": "Our API drops cities that have the same population at the end of a page. How do I reproduce that?",
+      "choices": [
+        "Auditing a ranked API cursor for missing records",
+        "Tracking changes in community provider listings",
+        "Does a valid outgoing link make a new documentation page discoverable?",
+        "Screening identical titles in literature imports",
+        "How often does the end of the log explain the failure?"
+      ],
+      "expected": "Auditing a ranked API cursor for missing records"
+    },
+    {
+      "id": 4,
+      "question": "The export is paginated and rows are changing during the download. Can a tie breaker alone keep it consistent?",
+      "choices": [
+        "Preserving country identifiers during CSV import",
+        "Checking which files ship in a Git source archive",
+        "Matching Natural Earth features across map scales",
+        "Checking which command names a wheel installs",
+        "Checking a coordinate export before using it as a database key"
+      ],
+      "expected": "Auditing a cursor while the source changes"
+    },
+    {
+      "id": 5,
+      "question": "The two clocks both say 01:30 on the fall-back night. Which event happened first?",
+      "choices": [
+        "Reviewing recurring jobs at clock changes",
+        "Audit overnight departures in a transit schedule",
+        "Did the failing test recover on retry?",
+        "Screening a public earthquake catalog for extreme events",
+        "Verify a historical offset claim against the release files"
+      ],
+      "expected": "Ordering events across a repeated local time"
+    },
+    {
+      "id": 6,
+      "question": "Pandas turned the country code NA into a blank. How can I keep that identifier?",
+      "choices": [
+        "Preserving country identifiers during CSV import",
+        "Matching Natural Earth features across map scales",
+        "Conditional expected failures in NumPy and pandas",
+        "Synthetic image reading and blank control",
+        "Comparing capture on and off for the request-trace task"
+      ],
+      "expected": "Preserving country identifiers during CSV import"
+    },
+    {
+      "id": 7,
+      "question": "The model names are identical to yesterday but my daily request allowance shrank. What should I compare?",
+      "choices": [
+        "How many short research tasks fit in a minute?",
+        "Comparing capture on and off for the request-trace task",
+        "Looking up one provider across three saved catalogs",
+        "Will a long worker request fit the advertised free endpoint?",
+        "Can the host shorten a catalog model ID for routing?"
+      ],
+      "expected": "Can a stable model list hide a quota change?"
+    },
+    {
+      "id": 8,
+      "question": "How do I tell whether an XML test failure was followed by a successful retry?",
+      "choices": [
+        "Did the failing test recover on retry?",
+        "Distinguish recovered tests from failed retry attempts",
+        "Cross-file retry diagnosis",
+        "Does a failure banner mean the enclosing test failed?",
+        "Finding a hidden failure in a merged JUnit report"
+      ],
+      "expected": "Did the failing test recover on retry?"
+    },
+    {
+      "id": 9,
+      "question": "Can I rely on the wheel metadata to tell which pip executables appear after installing it?",
+      "choices": [
+        "Identifying bundled dependencies in a pip wheel",
+        "Diagnose a skipped wheel from verbose pip output",
+        "Checking which command names a wheel installs",
+        "Diagnosing same-name modules and packages in wheel contents",
+        "Triaging missing files in a Python wheel"
+      ],
+      "expected": "Checking which command names a wheel installs"
+    },
+    {
+      "id": 10,
+      "question": "The dependency seems new in the release diff. Could the same vendored files have just moved directories?",
+      "choices": [
+        "Did a vendored dependency arrive, or did its files move?",
+        "Does naming one bundled dependency ship just one package?",
+        "Triaging missing files in a Python wheel",
+        "Diagnosing a validator upgrade from a catalog diff",
+        "Export declarations across 215 bundled dependency locations"
+      ],
+      "expected": "Did a vendored dependency arrive, or did its files move?"
+    },
+    {
+      "id": 11,
+      "question": "My code snippet changed after decoding ampersands twice. Is there a small replay for that?",
+      "choices": [
+        "Detecting double decoding in extracted code examples",
+        "Reviewing HTML entity decoding during a parser migration",
+        "Preserving code across syntax-highlighting spans",
+        "Why can a successful CI job have no sanitizer log artifact?",
+        "Matched direct, local-search and delegated runs on one host model (2026-11-29)"
+      ],
+      "expected": "Detecting double decoding in extracted code examples"
+    },
+    {
+      "id": 12,
+      "question": "Why does joining the translated names inflate the sum for countries with multiple labels?",
+      "choices": [
+        "Auditing totals after joining multilingual labels",
+        "Validate file IDs before joining language labels",
+        "Triage of translated compiler diagnostics",
+        "Tracking changes in community provider listings",
+        "Checking multilingual place names against the migration"
+      ],
+      "expected": "Auditing totals after joining multilingual labels"
+    }
+  ],
+  "answer": "[1,2,1,0,1,1,0,1,3,1,1,1]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 1720,
+      "outputTokens": 1548,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}

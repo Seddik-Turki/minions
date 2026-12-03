@@ -504,7 +504,7 @@ For a response decoder mismatch, trace the parsed media type through the dispatc
 
 ## Finding release boundaries in package artifacts
 
-To find an earlier study from a question, use `free-sidekick benchmarks suggest "why did the package download get bigger"` or read `sidekick://benchmarks/suggest/{question}` with the question percent-encoded. Check the matched words before opening a suggested topic. If a full index is already in context from an earlier lookup, reuse its titles and URIs for subsequent questions.
+To find an earlier study from a question, use `free-sidekick benchmarks suggest "why did the package download get bigger"` or read `sidekick://benchmarks/suggest/{question}` with the question percent-encoded. Check whether the title addresses the operation the user asked about. For example, a scheduling guide about clock changes may miss evidence needed to order two logged events during a repeated hour. If a full index is already in context from an earlier lookup, reuse its titles and URIs for subsequent questions.
 
 For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
 
