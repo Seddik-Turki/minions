@@ -345,6 +345,7 @@
     "bench/receipts/migration-evidence-order.json",
     "bench/receipts/natural-earth-joins.json",
     "bench/receipts/source-wheel-dependencies.json",
+    "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/openrouter-endpoint-limits.json",

@@ -276,6 +276,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(compareHost(oldHost),{match:false,hostVersion:manifest.version,checkoutVersion:manifest.version,
       changed:['worker.mjs'],hostOnly:['old-launcher.mjs'],checkoutOnly:['bin/history.mjs']});
     assert.equal(compareHost({...runtime,version:'older'}).match,false);
+    const benchmarkMarkdown=await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
+    const packedPaths=new Set(packed.files.map(entry=>entry.path));
+    for(const [,receipt] of benchmarkMarkdown.matchAll(/\]\((bench\/receipts\/[\w.-]+\.json)\)/g)) {
+      assert.ok(packedPaths.has(receipt), 'Missing linked benchmark receipt: '+receipt);
+      assert.ok(manifest.files.includes(receipt), 'Missing MCP receipt registration: '+receipt);
+    }
     const benchmarkIndex=JSON.parse(readBenchmark('sidekick://benchmarks').result.contents[0].text);
     assert.equal(new Set(benchmarkIndex.map(topic=>topic.uri)).size,benchmarkIndex.length);
     // A documented search can be a valid resource yet silently return an empty list after a heading edit.
