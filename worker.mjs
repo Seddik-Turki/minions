@@ -242,11 +242,14 @@ function directUrl(endpoint) {
 function noTraining(route) {
   return route.transport==='direct' && endpoints[route.platform]?.trainsOnData===false;
 }
+// Legacy notes and reviews stored only the route profile and model.
+const sameProvider = (event,route) => event.platform == null || event.platform === route.platform;
+
 // The latest saved reset for a route, written by this or another process. Without readable history this
 // is 0, so a limit held in memory (for example a sibling job's) is kept rather than guessed away.
 async function savedResetAt(route) {
   const history=await observations(memory);
-  return Date.parse(history.findLast(e=>e.kind==='cooldown_reset' && e.route===route.profile && e.model===route.model)?.time ?? '') || 0;
+  return Date.parse(history.findLast(e=>e.kind==='cooldown_reset' && sameProvider(e,route) && e.route===route.profile && e.model===route.model)?.time ?? '') || 0;
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
@@ -257,7 +260,7 @@ export async function catalog(routeList=routes,entries) {
   const isOpenCodeCli = route => route.transport==='cli' && route.platform==='opencode';
   const openCodeUnusable = routeList.some(isOpenCodeCli) ? await openCodeRefusal() : null;
   return routeList.map(route => {
-    const history = entries.filter(e => e.route === route.profile && e.model === route.model);
+    const history = entries.filter(e => sameProvider(e,route) && e.route === route.profile && e.model === route.model);
     // Capability notes and linked answer reviews: an exact OpenRouter free model may have been used while it was
     // discovery-only, when its profile was the model ID itself, before it became a curated route. Those records
     // still describe the same model. Attempts, latency, quotas, cooldowns and blocks stay with the route's own profile.
@@ -269,7 +272,7 @@ export async function catalog(routeList=routes,entries) {
       e.delegationId && e.taskKind && e.platform==='openrouter' && e.route===formerProfile && e.model===route.model);
     const formerTurns=new Set(formerAttempts.map(turnKey));
     // Every review for this model in file order, so later revisions still replace earlier ones.
-    const reviewHistory=(formerTurns.size?entries:history).filter(e=>e.kind==='answer_review' && e.model===route.model &&
+    const reviewHistory=(formerTurns.size?entries:history).filter(e=>e.kind==='answer_review' && sameProvider(e,route) && e.model===route.model &&
       (e.route===route.profile || (e.route===formerProfile && formerTurns.has(turnKey(e)))));
     // Earlier releases recorded successful edit proposals under the input modality.
     // The tool receipt identifies those turns, including later reviews of them.
@@ -278,7 +281,7 @@ export async function catalog(routeList=routes,entries) {
     for(const event of [...history,...reviewHistory]) {
       if(oldEdits.has(turnKey(event))) event.taskKind='edit';
     }
-    const notes=new Map(entries.filter(e=>e.kind==='capability' && e.model===route.model &&
+    const notes=new Map(entries.filter(e=>e.kind==='capability' && sameProvider(e,route) && e.model===route.model &&
       (e.route===route.profile || e.route===formerProfile)).map(note=>[note.capability,note]));
     const effectiveCapabilities=route.capabilities.filter(capability=>notes.get(capability)?.supported!==false);
     const unavailable=route.capabilities.filter(cap=>!effectiveCapabilities.includes(cap));
@@ -429,7 +432,7 @@ async function discoveredModelHistory(entries) {
     const timestamp=Number.isFinite(time)?time:-Infinity;
     if(!e.kind && e.platform==='openrouter') {
       lastAttempt.set(e.model,Math.max(lastAttempt.get(e.model)??-Infinity,timestamp));
-    } else if(e.kind!=='capability' || e.source!==openRouterNoteSource(e.model) ||
+    } else if(e.kind!=='capability' || (e.platform!=null && e.platform!=='openrouter') || e.source!==openRouterNoteSource(e.model) ||
       typeof e.supported!=='boolean' || typeof e.capability!=='string' || !capabilityName.test(e.capability)) continue;
     lastSeen.set(e.model,Math.max(lastSeen.get(e.model)??-Infinity,timestamp));
   }
@@ -485,11 +488,11 @@ export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
   const history=(await observations(memory)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
   const receipt=history.findLast(e=>!e.kind && !e.error && e.requests>0 && e.taskKind);
-  const route=receipt && (routes.find(r=>r.profile===receipt.route && r.model===receipt.model) ??
-    (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{profile:receipt.route,model:receipt.model}:null));
+  const route=receipt && (routes.find(r=>sameProvider(receipt,r) && r.profile===receipt.route && r.model===receipt.model) ??
+    (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{platform:'openrouter',profile:receipt.route,model:receipt.model}:null));
   if(!route) throw Error('No completed worker receipt for this delegation and turn');
   const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
-  const previous=history.findLast(e=>e.kind==='answer_review');
+  const previous=history.findLast(e=>e.kind==='answer_review' && sameProvider(e,route) && e.route===route.profile && e.model===route.model);
   if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
   return {delegationId,turn,model:route.model,taskKind,verdict};
 }
@@ -506,7 +509,7 @@ const openRouterNoteSource=model=>'https://openrouter.ai/api/v1/models/'+model+'
 export async function remember({model,capability,supported,source}) {
   const catalogSource=openRouterNoteSource(model);
   const route=routes.find(r=>r.id===model || (r.platform==='openrouter' && r.model===model)) ??
-    (freeModelId.test(model) && source===catalogSource?{model,profile:model,source:catalogSource}:null);
+    (freeModelId.test(model) && source===catalogSource?{platform:'openrouter',model,profile:model,source:catalogSource}:null);
   if(!route || typeof capability!=='string' || !capabilityName.test(capability) || typeof supported!=='boolean') throw Error('Invalid capability note');
   const url=new URL(source);
   if(url.protocol!=='https:' || url.origin!==new URL(route.source).origin || url.username || url.password || url.search || url.hash) throw Error('Use an official provider documentation URL');
@@ -515,7 +518,7 @@ export async function remember({model,capability,supported,source}) {
 }
 async function record(route, details) {
   await mkdir(path.dirname(memory),{recursive:true});
-  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),route:route.profile,model:route.model,...details})+'\n');
+  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),platform:route.platform,route:route.profile,model:route.model,...details})+'\n');
 }
 // Routing history is advisory. A locked, full or read-only history file must never
 // turn a finished worker answer into a failed delegation.

@@ -2726,6 +2726,8 @@ test('checked answers influence task-specific selection and revisions count once
   const review={delegationId:a.delegationId,turn:1,verdict:'incorrect'};
   await worker.reviewAnswer(review);
   await worker.reviewAnswer(review);
+  const observations=(await readFile(process.env.SIDEKICK_MEMORY,'utf8')).trim().split('\n').map(JSON.parse);
+  assert.equal(observations.find(e=>e.kind==='answer_review').platform,'groq');
   const metrics=(await worker.catalog()).find(r=>r.id==='groq');
   assert.equal(metrics.performance.text.reviewed,1);
   assert.equal(metrics.performance.text.accepted,0);
@@ -2736,6 +2738,25 @@ test('checked answers influence task-specific selection and revisions count once
   await worker.reviewAnswer({...review,verdict:'accepted'});
   assert.equal((await worker.delegate(task)).served.model,a.served.model);
   await assert.rejects(worker.reviewAnswer({...review,turn:2}),/No completed/);
+});
+
+test('shared model IDs retain provider attribution for reviews and older route history',async()=>{
+  const model='gpt-oss-120b';
+  const profile='sidekick-ovh-gptoss';
+  const base={model,route:profile,taskKind:'text',time:new Date().toISOString(),turn:1};
+  const entries=[
+    {...base,delegationId:'legacy',requests:1},
+    {...base,delegationId:'legacy',kind:'answer_review',verdict:'accepted'},
+    {...base,platform:'cerebras',delegationId:'other',requests:1},
+    {...base,platform:'cerebras',delegationId:'other',kind:'answer_review',verdict:'incorrect'},
+  ];
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='ovh-gptoss');
+  assert.equal(route.model,model);
+  const [row]=await worker.catalog([route],entries);
+  assert.equal(row.performance.text.attempts,1);
+  assert.equal(row.performance.text.reviewed,1);
+  assert.equal(row.performance.text.accepted,1);
 });
 
 test('anonymous OVH routes need no key, send no Authorization header and appear in the roster',async t=>{
