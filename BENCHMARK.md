@@ -1357,6 +1357,12 @@ Download the two pinned archives and run `npm exec --yes --package=typescript@5.
 
 A synthetic pytest 8.3.5 suite had 512 passing round-trip cases and one test, `test_ranges.py::test_zero_prefix`, marked `xfail` with the reason “leading zero parsing.” Its assertion was `int("01") == 1`. With `-o xfail_strict=true`, pytest printed `[XPASS(strict)] leading zero parsing`, reported one failure and 512 passes, and exited 1. Running the same suite with `-o xfail_strict=false` yielded 512 passes, one unexpected pass and exit 0. Only the strictness option changed. [pytest marker semantics](https://docs.pytest.org/en/stable/how-to/skipping.html#strict-parameter)
 
+Given the seven-line strict-run excerpt, a Cerebras GPT-OSS-120B worker correctly named the test, explained the successful assertion and failing job, and limited its conclusion to the observed run. The receipt returned the exit-status line as structured evidence. We checked the test identifier and XPASS marker directly in the capture before accepting the answer. The numbered bracket citations in that answer exposed a receipt parsing gap. A regression test now checks that source 1 in a single terminal capture resolves to the original lines, including short ranges. Two requests used 486 input tokens and 413 output tokens. The receipt supplied no dollar cost.
+
+For this recognizable marker, a local search for `XPASS(strict)` plus the test summary is sufficient for triage. The experiment tested the worker’s interpretation of the excerpt. It had no matched host-token comparison, and it tested no production parser bug.
+
+### Why Playwright CI can fail after a retry passes
+
 A Playwright 1.56.1 synthetic run with one retry produced a 283,503-byte JSON report. Of 131 cases, 128 ordinary passes each printed 1 KiB of padding. The reporter counted 129 expected, one flaky and one unexpected. The run exited 1. A local projection retained each exceptional case's title, expected status, case outcome and ordered attempt statuses. The expected-failure case failed once as expected. The flaky case failed and then passed. The only unexpected case was marked to fail and passed twice. Searching for failed attempts alone would miss the case responsible for the exit. [Playwright case outcomes](https://playwright.dev/docs/api/class-testcase#test-case-outcome)
 
 A Gemini 3.5 Flash Lite worker correctly identified all three cases from the projected rows using two requests, 599 input and 216 output tokens in 11.1 seconds. Its explanation included an unnecessary alternative about run configuration. The parent verified the explicit expected-failure marker against the report. This trial measures interpretation of preselected rows. A targeted local query can answer this fixture directly.
@@ -1364,10 +1370,6 @@ A Gemini 3.5 Flash Lite worker correctly identified all three cases from the pro
 A paired run excluded the unexpected-pass case and kept one retry. Playwright 1.56.1 exited 0 by default and 1 with `--fail-on-flaky-tests`. All 130 tuples of case title, expected status, outcome and ordered attempt statuses matched across the two JSON reports. Both counted 129 expected, one flaky and zero unexpected. Neither report contained the setting name `failOnFlakyTests`. The runner invocation established why the second CI job failed.
 
 To reproduce all three runs, install `@playwright/test@1.56.1` in a scratch npm project. From the Minions checkout, run `node bench/replay-playwright-outcomes.mjs <scratch-project>/node_modules/@playwright/test`. The replay checks exit codes, aggregate counts and per-case attempt sequences. It uses synthetic test functions and requires no browser binaries. Report byte sizes vary with the temporary path and run metadata.
-
-Given the seven-line strict-run excerpt, a Cerebras GPT-OSS-120B worker correctly named the test, explained the successful assertion and failing job, and limited its conclusion to the observed run. The receipt returned the exit-status line as structured evidence. We checked the test identifier and XPASS marker directly in the capture before accepting the answer. The numbered bracket citations in that answer exposed a receipt parsing gap. A regression test now checks that source 1 in a single terminal capture resolves to the original lines, including short ranges. Two requests used 486 input tokens and 413 output tokens. The receipt supplied no dollar cost.
-
-For this recognizable marker, a local search for `XPASS(strict)` plus the test summary is sufficient for triage. The experiment tested the worker’s interpretation of the excerpt. It had no matched host-token comparison, and it tested no production parser bug.
 
 ### Conditional expected failures in NumPy and pandas
 

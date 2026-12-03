@@ -322,7 +322,7 @@ For Maven Surefire XML, count testcase elements, final outcomes and retry elemen
 
 ### Explaining a Playwright exit after retries
 
-Pair each relevant case's expected status and outcome with its ordered attempt statuses. An expected failure can pass on every attempt and make the job fail. When the report shows flaky cases and zero unexpected cases, check the runner exit code, invocation and effective `failOnFlakyTests` setting before attributing the exit to a recovered retry. If CI policy evidence is missing, report the case outcomes and leave the reason for the exit open.
+Pair each relevant case's expected status and outcome with its ordered attempt statuses. An expected failure can pass on every attempt and make the job fail. When the report shows flaky cases and zero unexpected cases, check the runner exit code, invocation and effective `failOnFlakyTests` setting before attributing the exit to a recovered retry. If CI policy evidence is missing, report the case outcomes and leave the reason for the exit open. [Playwright retry experiment](sidekick://benchmarks/topics/why-playwright-ci-can-fail-after-a-retry-passes)
 
 ### Finding slow tests in JUnit reports
 
