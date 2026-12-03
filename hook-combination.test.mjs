@@ -732,6 +732,20 @@ test('usage attributes legacy attempts by profile and ignores zero-request attem
   assert.equal(measured.crossProviderRecoveryReviews.incorrect,1);
 });
 
+test('malformed request counters leave token coverage incomplete and preserve reported usage',async t=>{
+  const {usageSummary}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-invalid-counters-');
+  const memory=path.join(workspace,'history.ndjson');
+  const base={time:new Date().toISOString(),inputTokens:0,outputTokens:0,usageComplete:true};
+  const rows=[{requests:'2'}, {requests:1,httpAttempts:true,inputTokens:14,outputTokensReported:true},
+    {requests:null,inputTokensReported:true,outputTokens:3}, {}];
+  await writeFile(memory,rows.map((row,i)=>JSON.stringify({...base,delegationId:String(i),...row})).join('\n'));
+  const {measured}= (await usageSummary({workspace,memory})).periods.all;
+  assert.equal(measured.attemptsWithIncompleteUsage,3);
+  assert.deepEqual([measured.workerInputTokens,measured.attemptsWithInputTokens],[14,3]);
+  assert.deepEqual([measured.workerOutputTokens,measured.attemptsWithOutputTokens],[3,3]);
+});
+
 test('older cancellations with ambiguous zeros do not inflate token reporting coverage',async t=>{
   const {usageSummary}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-cancel-coverage-');

@@ -69,12 +69,14 @@ function summarize(events, captures, price) {
     const modelRow = models.get(modelKey);
     if (served) servingModels.set(key,modelRow);
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
-    const uncertainZero = (e.requests === 0 && e.httpAttempts > 0) || e.kind === 'route_cancelled';
+    const invalidCounters = (e.requests !== undefined && !count(e.requests)) ||
+      (e.httpAttempts !== undefined && !count(e.httpAttempts));
+    const uncertainZero = invalidCounters || (e.requests === 0 && e.httpAttempts > 0) || e.kind === 'route_cancelled';
     const hasInput = e.inputTokensReported !== false && count(e.inputTokens) &&
       !(uncertainZero && e.inputTokens === 0 && e.inputTokensReported !== true);
     const hasOutput = e.outputTokensReported !== false && count(e.outputTokens) &&
       !(uncertainZero && e.outputTokens === 0 && e.outputTokensReported !== true);
-    const incomplete = e.usageComplete !== true || !hasInput || !hasOutput ||
+    const incomplete = invalidCounters || e.usageComplete !== true || !hasInput || !hasOutput ||
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
     const totals = [measured,modelRow];
     if (e.error || e.reason || e.kind === 'route_cancelled') {
