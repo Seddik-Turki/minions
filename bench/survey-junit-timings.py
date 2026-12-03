@@ -27,13 +27,14 @@ def seconds(value):
     return None
 
 
-def slowest(root, exclude_skipped=False):
+def slowest(root, exclude_skipped=False, summary=False):
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
     suites = [root] if root.tag == "testsuite" else list(reversed(root.findall("testsuite")))
     timed = missing = invalid = excluded = 0
     maximum = None
     winners = []
+    winner_count = 0
     suite_index = 0
     while suites:
         suite = suites.pop()
@@ -55,7 +56,11 @@ def slowest(root, exclude_skipped=False):
             if maximum is None or duration > maximum:
                 maximum = duration
                 winners.clear()
+                winner_count = 0
             if duration == maximum:
+                winner_count += 1
+                if summary:
+                    continue
                 winners.append({"suiteIndex": suite_index, "caseIndex": case_index,
                                 "suite": suite.get("name"), "classname": case.get("classname"),
                                 "name": case.get("name"), "time": value})
@@ -65,12 +70,16 @@ def slowest(root, exclude_skipped=False):
         ranking = "no_cases"
     elif timed < total:
         ranking = "unknown"
-    elif len(winners) == 1:
+    elif winner_count == 1:
         ranking = "unique"
     else:
         ranking = "tied"
     result = {"overallRanking": ranking, "outsideSuiteLayout": total - timed - missing - invalid,
-            "timed": timed, "missing": missing, "invalid": invalid, "slowest": winners}
+            "timed": timed, "missing": missing, "invalid": invalid}
+    if summary:
+        result.update(timedMaximum=str(maximum) if maximum is not None else None, casesAtMaximum=winner_count)
+    else:
+        result["slowest"] = winners
     if exclude_skipped:
         result["excludedSkipped"] = excluded
     return result
@@ -157,12 +166,15 @@ if __name__ == "__main__":
     parser.add_argument("archives", type=Path, nargs="*", metavar="ZIP")
     parser.add_argument("--report", type=Path, help="rank direct testcase children of unqualified JUnit suites")
     parser.add_argument("--exclude-skipped", action="store_true", help="omit cases with a direct skipped element from the report ranking")
+    parser.add_argument("--summary", action="store_true", help="report the maximum recorded seconds and tie count without case rows")
     args = parser.parse_args()
+    if args.summary and args.report is None:
+        parser.error("--summary requires --report")
     if args.exclude_skipped and args.report is None:
         parser.error("--exclude-skipped requires --report")
     if args.report is not None and not args.archives:
         try:
-            result = slowest(ET.parse(args.report).getroot(), args.exclude_skipped)
+            result = slowest(ET.parse(args.report).getroot(), args.exclude_skipped, args.summary)
         except (OSError, ValueError, ET.ParseError) as error:
             parser.exit(2, f"{parser.prog}: {error}\n")
         sys.stdout.buffer.write(encoded(result))

@@ -53,6 +53,16 @@ class TimingCoverageTest(unittest.TestCase):
         ElementTree.SubElement(ElementTree.SubElement(root, "wrapper"), "testcase")
         self.assertEqual(slowest(root, True)["overallRanking"], "unknown")
 
+    def test_summary_counts_ties_after_a_new_maximum(self):
+        root = ElementTree.fromstring('<testsuite><testcase time="1"/><testcase time="2.0"/>'
+                                      '<testcase time="2"/><testcase/></testsuite>')
+        result = slowest(root, summary=True)
+        self.assertEqual((result["overallRanking"], result["timedMaximum"], result["casesAtMaximum"]),
+                         ("unknown", "2.0", 2))
+        self.assertNotIn("slowest", result)
+        empty = slowest(ElementTree.fromstring("<testsuite/>"), summary=True)
+        self.assertEqual((empty["timedMaximum"], empty["casesAtMaximum"]), (None, 0))
+
     def test_ascii_decimal_forms_compare_exactly(self):
         root = ElementTree.fromstring('<testsuite><testcase time=" +1e1 "/><testcase time="10."/><testcase time="-0"/></testsuite>')
         result = slowest(root)
