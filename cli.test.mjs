@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {readFileSync, existsSync, realpathSync} from 'node:fs';
-import {mkdtemp, writeFile, readFile, readdir, mkdir, rm} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, readdir, mkdir, rm, chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -2186,6 +2186,19 @@ test('POSIX private key setup preserves an unreadable store and unrelated creden
     assert.equal(await readFile(file,'utf8'),original);
   }
   await writeFile(file,JSON.stringify({nvidia:'synthetic-existing'}));
+  if (process.getuid() !== 0) {
+    const original=await readFile(file);
+    await chmod(dir,0o500);
+    try {
+      const result=save();
+      assert.equal(result.status,1);
+      assert.match(result.stderr,/key store directory is writable/);
+      assert.doesNotMatch(result.stdout+result.stderr,/synthetic-existing|synthetic-new|at atomicWrite/);
+      assert.deepEqual(await readFile(file),original);
+    } finally {
+      await chmod(dir,0o700);
+    }
+  }
   assert.equal(save().status,0);
   assert.deepEqual(JSON.parse(await readFile(file,'utf8')),{groq:'synthetic-new',nvidia:'synthetic-existing'});
 });

@@ -231,7 +231,11 @@ async function setKey(id, options = {}, issuedKey) {
       fail('Invalid existing key store. Restore a JSON object of provider keys before retrying.');
     }
     saved[id] = value;
-    atomicWrite(file, JSON.stringify(saved), 0o600);
+    try {
+      atomicWrite(file, JSON.stringify(saved), 0o600);
+    } catch {
+      fail('Cannot save the provider key. Check that the key store directory is writable and has free space, then retry.');
+    }
     chmodSync(file, 0o600);
     console.log(`Saved ${providers[id]} key to ${file} (readable only by you).`);
   }
