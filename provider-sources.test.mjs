@@ -394,7 +394,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
-  let requests=0,offline=false,routerOnly=false;
+  let requests=0,offline=false,routerOnly=false,largeInventory=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
@@ -405,6 +405,11 @@ test('scouting reuses recent observations and retains independent search evidenc
       const params=new URL(url).searchParams;
       if(routerOnly && !params.get('q').startsWith('router models')) return new Response(null,{status:503});
       if(params.get('q').startsWith('router models')) {
+        if(largeInventory) {
+          const page=Number(params.get('page') ?? 1);
+          const items=Array.from({length:100},(_,i)=>({full_name:'fixture/item-'+((page-1)*99+i)}));
+          return Response.json({total_count:1200,items});
+        }
         const items=params.has('page') ? [{full_name:'second-page/late-hit',description:'😀'.repeat(513),pushed_at:'2024-08-21T07:00:59Z'}] :
           [{full_name:'new-org/new-gateway',description:routerOnly?'Updated service description':null},...Array.from({length:99},(_,i)=>({full_name:'fixture/router-'+i}))];
         return Response.json({total_count:101,items});
@@ -489,6 +494,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(hit.description,'Updated service description');
   assert.deepEqual(hit.queries,fresh.repositorySearch.entries[0].queries);
   assert.equal(mixed.repositorySearch.stale,true);
+  largeInventory=true;
+  const capped=await providerScout({refresh:true});
+  const coverage=capped.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
+  assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
+  const saved=await providerScout();
+  assert.deepEqual(saved.repositorySearch.searches,capped.repositorySearch.searches);
 });
 
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {

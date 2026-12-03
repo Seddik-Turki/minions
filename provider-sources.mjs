@@ -124,7 +124,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok) throw Error('HTTP '+response.status);
-      let entries;
+      let entries,firstPageTotal;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
       else if(id==='omniroute-guide') {
         const file=await response.json();
@@ -138,6 +138,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
         for(let page=1;;page++) {
           const data=await pageResponse.json();
           if(!Array.isArray(data?.items) || data.incomplete_results) throw Error('Incomplete repository search');
+          if(!Number.isSafeInteger(data.total_count) || data.total_count<0) throw Error('Invalid repository search total');
+          if(page===1) firstPageTotal=data.total_count;
           for(const item of data.items) {
             if(typeof item.full_name!=='string' || !/^[\w.-]+\/[\w.-]+$/.test(item.full_name)) throw Error('Invalid repository search hit');
             entries.push({id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null,
@@ -148,7 +150,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
         }
       }
-      await recordObservation(id,{entries,...(query?{query,url}:{})});
+      await recordObservation(id,{entries,...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   const {lastFailure,snapshots}=await latestObservations(id);
@@ -159,7 +161,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const description=Array.from(entry.description).slice(0,512).join('');
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
-  return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+  return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
     entries,newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
 }
 
@@ -196,7 +198,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const newIds=searches.flatMap(s=>s.newIds ?? []);
   const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
     newIds:searches.every(s=>s.newIds===null)?null:[...new Set(newIds)],entries:[...hits.values()],
-    searches:searches.map(({entries,...status})=>({...status,count:entries.length,limit:1000}))};
+    searches:searches.map(({entries,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
   return {refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
