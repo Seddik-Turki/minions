@@ -29,10 +29,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
         const target=link.split('#')[0];
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
       }
-    }
-    const benchmark=await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
-    for(const [,script] of benchmark.matchAll(/\b(?:node|python) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
-      await access(path.join(installed,script));
+      for(const [,script] of contents.matchAll(/\b(?:node|python) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
+        await access(path.join(installed,script));
+      }
     }
     const keyed=JSON.parse(await readFile(path.join(installed,'bench/receipts/linguist-keyed-review.json'),'utf8'));
     const specFile=path.join(dir,'batch-spec.json'), replyFile=path.join(dir,'worker-reply.txt');
