@@ -129,9 +129,9 @@
     "id": "experiential",
     "label": "Experiential Labs",
     "researchOnly": true,
-    "freeTier": "Free core lists GPT-6 Luna, DeepSeek V4.1 Flash and Clef for payment-verified organizations. Card verification can place a $1 hold or credit a $1 charge to the balance. Each model allows 10 RPM and 250,000 input TPM; the shared daily allowance is one million input plus output tokens. Check credit continuation and the authenticated model list before a trial. The documented :free spelling applies to eligible promotional lanes. New organizations capture prompts and responses by default. Free-plan captured content can be licensed or used for training, and disabling capture generally requires Pro. Consider only public or synthetic inputs.",
+    "freeTier": "Free core lists GPT-6 Luna, DeepSeek V4.1 Flash and Clef for payment-verified organizations. Card verification can place a $1 hold or credit a $1 charge to the balance. Each model allows 10 RPM and 250,000 input TPM; the shared daily allowance is one million input plus output tokens. Check credit continuation and the authenticated model list before a trial. The documented :free spelling applies to eligible promotional lanes. New organizations capture prompts and responses by default. Free-plan captured content can be licensed or used for training, and disabling capture generally requires Pro. Free accounts can require no training by upstream providers. Gateway capture is a separate setting. Consider only public or synthetic inputs.",
     "termsSource": "https://docs.experientiallabs.ai/kb/free-models",
-    "additionalSources": ["https://docs.experientiallabs.ai/kb/credits-and-billing", "https://docs.experientiallabs.ai/kb/data-controls"],
+    "additionalSources": ["https://docs.experientiallabs.ai/kb/credits-and-billing", "https://docs.experientiallabs.ai/kb/data-controls", "https://platform.experientiallabs.ai/.well-known/ai-data-policy.json"],
     "termsCheckedAt": "2026-12-03",
     "trainsOnData": true
   },

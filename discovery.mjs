@@ -575,7 +575,7 @@ export async function providerDossier(id,{offline=false}={}) {
         'Account or key type eligible for free access and any restrictions on production use',
         'Rate and period limits, reset policy, and what happens when quota is exhausted',
         'Exact model ID, tool calling support, and compatible API endpoint',
-        'Retention and training terms for prompts and tool results',
+        'For prompts, tool results and responses, check capture and retention at the gateway and training and retention at each upstream provider. Record free-plan defaults and which controls the account can enforce.',
         'Request-level and account-wide fallback models: whether a failed or exhausted quota silently switches to another, possibly paid, model, and which setting takes precedence'
       ],
       record: 'For each finding, cite the provider page and date checked. Mark unanswered questions unknown.',
