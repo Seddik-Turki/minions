@@ -620,6 +620,10 @@ export async function providerDossier(id,{offline=false}={}) {
     ...(notes?{localResearch:notes}:{}),
     activation:'none',
     userActionToEnable:curated?enableStep(curated):null,
+    ...(curated?.keyEnv && !curated.researchOnly ? {credentialVariables:{
+      key:curated.keyEnv, minionsEnvFileAliases:curated.aliasEnv ?? [],
+      ...(curated.accountEnv ? {account:curated.accountEnv, minionsEnvFileAccountAliases:curated.accountAliasEnv ?? []} : {})
+    }} : {}),
     ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
       whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
       whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'

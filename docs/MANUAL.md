@@ -24,17 +24,19 @@ If the child reports `claude.ai`, you can launch Claude from the project for thi
 
 Run `node bin/free-sidekick.mjs keys set groq` in a terminal to enter a Groq key privately. Windows encrypts the key for the current user. Linux and macOS store it in a user-only configuration file with mode 0600. To configure providers through the checkout’s git-ignored `.env` file, use these names.
 
-| Variable | Provider | Free models |
+| Minions .env variable | Provider | CLI provider ID |
 |---|---|---|
-| `NVIDIA_API_KEY` | NVIDIA Build | Nemotron 3 Ultra, Laguna XS 2.1 |
-| `GROQ_API_KEY` | Groq | GPT-OSS 120B, Qwen 3.8 vision |
-| `CEREBRAS_API_KEY` | Cerebras Free Trial (trial account only) | GPT-OSS 120B, Qwen 3.8 27B |
-| `GEMINI_API_KEY` | Google AI Studio | Gemini Flash / Flash-Lite (trains on inputs) |
-| `OPENROUTER_API_KEY` | OpenRouter | `:free` models only |
-| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Workers AI | GPT-OSS 120B, GLM-4.7 Flash |
-| `ZAI_API_KEY` | Z.ai | GLM Flash |
-| `COHERE_API_KEY` | Cohere (trial) | Command A Plus |
-| `UNOROUTER_API_KEY` | UnoRouter | `:free` models |
+| `NVIDIA_API_KEY` | NVIDIA Build | `nvidia` |
+| `GROQ_API_KEY` | Groq | `groq` |
+| `CEREBRAS_API_KEY` | Cerebras Free Trial (trial account only) | `cerebras` |
+| `GEMINI_API_KEY` | Google AI Studio | `gemini` |
+| `OPENROUTER_API_KEY` | OpenRouter | `openrouter` |
+| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | Workers AI | `cloudflare` |
+| `ZAI_API_KEY` | Z.ai | `zai` |
+| `COHERE_API_KEY` | Cohere (trial) | `cohere-direct` |
+| `UNOROUTER_API_KEY` | UnoRouter | `unorouter` |
+
+For the exact model IDs shipped with your installation, run `node bin/free-sidekick.mjs providers inspect <id> --offline` and read `routes`. The dossier includes the provider’s setup command, access conditions and credential variable names. For example, use `cohere-direct` for the Cohere trial. The aliases in the table apply to the Minions environment file. Use the dossier’s canonical key name when setting a process environment variable.
 
 Run `node bin/free-sidekick.mjs account status groq --workspace /path/to/project` to read the last Groq limits saved for each model. Each observation includes its timestamp and the request or token windows Groq supplied. When a window includes a reset timestamp, `resetPassed` tells you whether that time has elapsed. The remaining count is the original observation. The command reads the same history as this workspace. Other projects or clients can use the allowance without updating that history. The command works offline and returns `quota_unknown` before the first observation. The MCP `capabilities` tool shows the same `resetPassed` flags in each route's `lastObservedQuota`, computed when you read it, so a passed reset means the saved count is out of date, not that the allowance has refilled.
 

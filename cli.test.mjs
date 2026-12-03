@@ -1395,6 +1395,9 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
   // Offline with no saved snapshot: curated facts still answer, the catalog is marked unknown, nothing is fetched.
   const offline=inspect('groq','--offline');
   assert.equal(offline.status,'supported');
+  assert.deepEqual(offline.credentialVariables,{key:'SIDEKICK_GROQ_FREE_KEY',minionsEnvFileAliases:['GROQ_API_KEY']});
+  assert.deepEqual(inspect('cloudflare','--offline').credentialVariables.minionsEnvFileAccountAliases,['CLOUDFLARE_ACCOUNT_ID']);
+  assert.equal(inspect('mistral','--offline').credentialVariables,undefined);
   const trial=inspect('cerebras','--offline');
   assert.equal(trial.curated.access,'free_trial_key');
   assert.match(trial.curated.freeTier,/30 days/);
