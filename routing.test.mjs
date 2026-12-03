@@ -19,6 +19,27 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('latency orders equally scored routes around a route with incomplete timing',async t=>{
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=mixed-latency');
+  const selected=worker.routes.filter(route=>['nemotron','groq','laguna'].includes(route.id));
+  assert.deepEqual(selected.map(route=>route.id),['nemotron','groq','laguna']);
+  const durations={nemotron:900,groq:null,laguna:100};
+  const history=selected.flatMap(route=>Array.from({length:3},()=>({
+    time:new Date().toISOString(),route:route.profile,model:route.model,taskKind:'text',
+    elapsedMs:durations[route.id],requests:1
+  })));
+  await writeFile(process.env.SIDEKICK_MEMORY,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  t.mock.method(globalThis,'fetch',async()=>Response.json({error:{message:'unsupported request'}},{status:400}));
+  const excludeModels=worker.routes.filter(route=>!selected.includes(route)).map(route=>route.model)
+    .filter(model=>!selected.some(route=>route.model===model));
+  const result=await worker.delegate({task:'Check this example',excludeModels,nativeFallback:false});
+  assert.deepEqual(result.attempts.filter(row=>row.platform).map(row=>row.model),
+    [selected[2].model,selected[1].model,selected[0].model]);
+});
+
 test('an assignment can bound automatic failover before using a local fallback',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'bounded-failover');

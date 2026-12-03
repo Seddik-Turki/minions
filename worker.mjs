@@ -1617,10 +1617,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const preferredRoute=previousRoute?.id??prefer;
   function rank(a,b) {
     if(a.id===preferredRoute || b.id===preferredRoute) return Number(b.id===preferredRoute)-Number(a.id===preferredRoute);
-    const difference=score(b)-score(a);
-    if(difference) return difference;
-    const left=a.performance[taskKind],right=b.performance[taskKind];
-    return left.timedCompletions>=3 && right.timedCompletions>=3 ? left.meanSuccessMs-right.meanSuccessMs : 0;
+    return score(b)-score(a);
   }
   if(!candidates.length && docs.size && requires.includes('web')) {
     return {delegationId,name,status:'needs_input',reason:'No eligible worker supports open-ended web discovery. If the supplied publicDocs cover the question, retry with the same URLs and remove web from requires. The harness fetches those documents.',attempts};
@@ -1699,7 +1696,18 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // A cancel during that read (or the previous attempt's history write) ends the delegation here: it must not
     // add skip receipts to a cancelled job or finish as an ordinary unavailable result.
     signal?.throwIfAborted();
-    const r=remaining.sort(compareRemaining).shift();
+    remaining.sort(compareRemaining);
+    // Keep lightly sampled routes in their stable positions. A pairwise latency comparator
+    // cannot do this: slow == unmeasured == fast, yet slow > fast.
+    const timedSlots=[];
+    for(let i=0;i<remaining.length;i++) {
+      if(i && compareRemaining(remaining[0],remaining[i])!==0) break;
+      if(remaining[i].performance[taskKind].timedCompletions>=3) timedSlots.push(i);
+    }
+    const timed=timedSlots.map(i=>remaining[i]).sort((a,b)=>
+      a.performance[taskKind].meanSuccessMs-b.performance[taskKind].meanSuccessMs);
+    timedSlots.forEach((slot,i)=>{remaining[slot]=timed[i];});
+    const r=remaining.shift();
     if(Date.now()>budgetEnd-5000) {
       for(const route of [r,...remaining.splice(0)]) {
         const skipped={route:route.profile,model:route.model,error:'time_budget'};
