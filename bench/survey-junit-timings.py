@@ -138,6 +138,19 @@ def survey(path, prefix, digest):
                 counts["partial"] += 1
             if len(result["slowest"]) > 1:
                 counts["tied_maximum"] += 1
+            for suite in root.iter("testsuite"):
+                for case in suite.findall("testcase"):
+                    if case.find("failure") is None and case.find("error") is None:
+                        continue
+                    raw_time = case.get("time")
+                    duration = seconds(raw_time or "")
+                    if raw_time is None:
+                        coverage = "missing"
+                    elif duration is None:
+                        coverage = "invalid"
+                    else:
+                        coverage = "zero" if duration == 0 else "positive"
+                    counts["failure_case_time_" + coverage] += 1
             skipped_times = [seconds(case.get("time", "")) for suite in root.iter("testsuite")
                              for case in suite.findall("testcase") if case.find("skipped") is not None]
             counts["skipped_cases"] += len(skipped_times)
