@@ -13,6 +13,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
   const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
+    // A directory or glob in the manifest can silently include checkout-local files.
+    const sourceManifest=JSON.parse(await readFile(path.join(root,'package.json'),'utf8'));
+    const expectedFiles=new Set(['package.json',...sourceManifest.files]);
+    assert.deepEqual(packed.files.map(entry=>entry.path).sort(),[...expectedFiles].sort(),
+      'The tarball must contain exactly the individually named release files');
     await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,scripts:{probe:'free-sidekick serve'}}));
     npm(['install','--offline','--ignore-scripts','--no-audit','--no-fund','--prefix',dir,path.join(dir,packed.filename)],dir);
     const installed=path.join(dir,'node_modules','free-sidekick');
