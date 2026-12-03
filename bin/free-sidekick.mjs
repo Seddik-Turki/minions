@@ -879,7 +879,7 @@ Commands:
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
-  providers note <id> --source URL [--discovery-source URL] --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
+  providers note <id> --source URL [--discovery-source URL] [--offer TYPE] --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
@@ -1153,13 +1153,13 @@ else switch (command) {
       break;
     }
     if(options._[0]==='note') {
-      const usage='Usage: free-sidekick providers note <provider-id> --source <public-https-url> [--discovery-source URL] --checked-at YYYY-MM-DD --claim "short public finding"';
+      const usage='Usage: free-sidekick providers note <provider-id> --source <public-https-url> [--discovery-source URL] [--offer TYPE] --checked-at YYYY-MM-DD --claim "short public finding"';
       const id=String(options._[1]??'').toLowerCase();
-      if(options._.length!==2 || Object.keys(options).some(k=>!['_','source','discovery-source','checked-at','claim'].includes(k)) ||
+      if(options._.length!==2 || Object.keys(options).some(k=>!['_','source','discovery-source','offer','checked-at','claim'].includes(k)) ||
         [options.source,options['checked-at'],options.claim].some(v=>typeof v!=='string')) fail(usage);
       const {saveProviderFinding}=await import('../discovery.mjs');
       try {
-        const result=await saveProviderFinding(id,{source:options.source,discoverySource:options['discovery-source'],checkedAt:options['checked-at'],claim:options.claim});
+        const result=await saveProviderFinding(id,{source:options.source,discoverySource:options['discovery-source'],offer:options.offer,checkedAt:options['checked-at'],claim:options.claim});
         console.log(JSON.stringify(result,null,2));
       } catch(error) { fail('providers note: '+error.message); }
       break;

@@ -2823,13 +2823,15 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.equal(run(...note).saved,false);
   const directory='https://example.org/directory';
   const linked=[...note]; linked[2]='linked-lab';
-  linked.push('--discovery-source',directory);
+  linked.push('--offer','trial','--discovery-source',directory);
   assert.equal(run(...linked).saved,true);
   assert.equal(run(...linked).saved,false);
   const scout=run('providers','scout');
   const finding=scout.recordedLeads.find(row=>row.provider==='linked-lab').latestFinding;
   assert.equal(finding.source,source);
   assert.equal(finding.discoverySource,directory);
+  assert.equal(finding.offer,'trial');
+  assert.equal(spawnSync(process.execPath,[bin,...note,'--offer','free-ish'],opts).status,1);
   linked[linked.length-1]='https://example.org/private?key=private-marker';
   const rejected=spawnSync(process.execPath,[bin,...linked],opts);
   assert.equal(rejected.status,1);
