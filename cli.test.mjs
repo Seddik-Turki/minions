@@ -704,6 +704,14 @@ test('subcommand help flags print help before any command runs',async()=>{
       assert.deepEqual(await readdir(workspace),[],args.join(' ')+' wrote project files');
       assert.deepEqual(await readdir(home),[],args.join(' ')+' wrote user files');
     }
+    for (const command of [['install'], ['connect','openrouter']]) {
+      const typo=spawnSync(process.execPath,[bin,...command,'--workspace',workspace,'--fallbak','FreeOnly'],
+        {env:childEnv,cwd:root,encoding:'utf8',timeout:10000});
+      assert.equal(typo.status,1);
+      assert.match(typo.stderr,/Unknown setup option --fallbak/);
+      assert.deepEqual(await readdir(workspace),[]);
+      assert.deepEqual(await readdir(home),[]);
+    }
     const invalid=spawnSync(process.execPath,[bin,'connect','openrouter','--runtime','ollama','--workspace',workspace],
       {env:childEnv,cwd:root,encoding:'utf8',timeout:10000});
     assert.equal(invalid.status,1);

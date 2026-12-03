@@ -600,6 +600,13 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
   return destination;
 }
 
+function validateSetupFlags(options, extra = []) {
+  const allowed = new Set(['_', 'workspace', 'scope', 'host', 'fallback', ...extra]);
+  for (const flag of Object.keys(options)) {
+    if (!allowed.has(flag)) fail(`Unknown setup option --${flag}. Run free-sidekick --help for supported options.`);
+  }
+}
+
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
@@ -869,7 +876,7 @@ First run:
   free-sidekick connect --workspace DIR --host both --fallback FreeOnly
                                                     Verify an available worker and register both hosts
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
-  free-sidekick connect openrouter --workspace DIR   Use a configured key or open browser consent to obtain one
+  free-sidekick connect openrouter --workspace DIR   Use a configured key or print a browser consent link
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -1226,6 +1233,7 @@ else switch (command) {
     break;
   }
   case 'connect': {
+    validateSetupFlags(options, ['model', 'runtime']);
     installOptions(options);
     const mode=options._[0]??'auto';
     if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
@@ -1411,7 +1419,10 @@ else switch (command) {
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
-  case 'install': await install(options); break;
+  case 'install':
+    validateSetupFlags(options);
+    await install(options);
+    break;
   case 'reset': {
     // Clear a route's recorded cooldown, e.g. after granting a provider consent or adding credit.
     if (!options._.length) fail('Usage: free-sidekick reset <route> [<route> ...]');
