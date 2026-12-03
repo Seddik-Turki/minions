@@ -629,6 +629,33 @@ test('usage counts cross-provider recovery once, within the same turn and period
   assert.match(formatUsage(report),/different provider after a recorded failure: 1/);
 });
 
+test('usage attributes legacy attempts by profile and ignores zero-request attempts as serving evidence',async t=>{
+  const {usageSummary}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-serving-provider-');
+  const memory=path.join(workspace,'history.ndjson');
+  const base={time:new Date().toISOString(),model:'gpt-oss-120b',turn:1};
+  const rows=[
+    {delegationId:'legacy',route:'sidekick-ovh-gptoss',requests:1},
+    {delegationId:'legacy',kind:'answer_review',verdict:'accepted'},
+    {delegationId:'failover',platform:'cerebras',error:'429',requests:0},
+    {delegationId:'failover',route:'sidekick-ovh-gptoss',requests:1},
+    {delegationId:'failover',platform:'cerebras',requests:0,httpAttempts:1},
+    {delegationId:'failover',kind:'answer_review',verdict:'accepted'},
+    {delegationId:'failover',kind:'answer_review',verdict:'incorrect'},
+    {delegationId:'zero',platform:'cerebras',requests:0,httpAttempts:1},
+    {delegationId:'no-profile',requests:1},
+  ];
+  await writeFile(memory,rows.map(row=>JSON.stringify({...base,...row})).join('\n'));
+  const {measured}= (await usageSummary({workspace,memory})).periods.all;
+  const provider=id=>measured.models.find(row=>row.provider===id);
+  assert.deepEqual(provider('ovh').answerReviews,{accepted:1,incorrect:1,withoutReviewInPeriod:0});
+  assert.equal(provider('cerebras').attempts,3);
+  assert.deepEqual(provider('cerebras').answerReviews,{accepted:0,incorrect:0,withoutReviewInPeriod:0});
+  assert.equal(provider('unknown').answerReviews.withoutReviewInPeriod,1);
+  assert.equal(measured.unknownOutcome,1);
+  assert.equal(measured.crossProviderRecoveryReviews.incorrect,1);
+});
+
 test('older cancellations with ambiguous zeros do not inflate token reporting coverage',async t=>{
   const {usageSummary}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-cancel-coverage-');

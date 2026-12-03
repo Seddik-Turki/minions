@@ -1,7 +1,15 @@
+import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {currentSession, observations} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
+
+const profileProviders=new Map();
+for(const route of JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'))) {
+  const key=JSON.stringify([route.profile,route.model]);
+  const prior=profileProviders.get(key);
+  profileProviders.set(key,prior===undefined || prior===route.platform ? route.platform : 'unknown');
+}
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -42,21 +50,24 @@ function summarize(events, captures, price) {
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
     if (e.kind === 'turn_failed') { turns.set(key,'failed'); continue; }
     if (e.kind === 'route_start') continue;
+    // A missing request count is common in legacy history. An explicit zero cannot establish delivery.
+    const served=!e.kind && !e.error && !e.reason && (e.requests===undefined || (count(e.requests) && e.requests>0));
     if (e.kind === 'route_cancelled') turns.set(key,'cancelled');
-    else if (!e.error && !e.reason) turns.set(key,'completed');
-    const provider = e.platform ?? 'unknown', model = e.model ?? 'unknown';
-    if (!e.kind && typeof e.platform==='string' && e.platform && provider!=='unknown') {
+    else if (served) turns.set(key,'completed');
+    const provider = e.platform ?? profileProviders.get(JSON.stringify([e.route,e.model])) ?? 'unknown';
+    const model = e.model ?? 'unknown';
+    if (!e.kind && typeof provider==='string' && provider && provider!=='unknown') {
       if (e.error || e.reason) {
         if (!failedProviders.has(key)) failedProviders.set(key,new Set());
         failedProviders.get(key).add(provider);
-      } else if ([...(failedProviders.get(key) ?? [])].some(previous=>previous!==provider)) {
+      } else if (served && [...(failedProviders.get(key) ?? [])].some(previous=>previous!==provider)) {
         crossProviderRecoveries.add(key);
       }
     }
     const modelKey = JSON.stringify([provider,model]);
     if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals(),answerReviews:reviewCounts()});
     const modelRow = models.get(modelKey);
-    if (!e.kind && !e.error && !e.reason) servingModels.set(key,modelRow);
+    if (served) servingModels.set(key,modelRow);
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
     const uncertainZero = (e.requests === 0 && e.httpAttempts > 0) || e.kind === 'route_cancelled';
     const hasInput = e.inputTokensReported !== false && count(e.inputTokens) &&
