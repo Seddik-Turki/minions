@@ -712,6 +712,18 @@ test('subcommand help flags print help before any command runs',async()=>{
       assert.deepEqual(await readdir(workspace),[]);
       assert.deepEqual(await readdir(home),[]);
     }
+    for (const [args,diagnostic] of [
+      [['install','--workspace='],/--workspace requires a value/],
+      [['connect','openrouter','--model'],/--model requires a value/],
+      [['install',workspace],/Use --workspace DIR/],
+      [['connect','openrouter',workspace],/Use --workspace DIR/]
+    ]) {
+      const result=spawnSync(process.execPath,[bin,...args],{env:childEnv,cwd:workspace,encoding:'utf8',timeout:10000});
+      assert.equal(result.status,1);
+      assert.match(result.stderr,diagnostic);
+      assert.deepEqual(await readdir(workspace),[]);
+      assert.deepEqual(await readdir(home),[]);
+    }
     const invalid=spawnSync(process.execPath,[bin,'connect','openrouter','--runtime','ollama','--workspace',workspace],
       {env:childEnv,cwd:root,encoding:'utf8',timeout:10000});
     assert.equal(invalid.status,1);

@@ -602,8 +602,9 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
 
 function validateSetupFlags(options, extra = []) {
   const allowed = new Set(['_', 'workspace', 'scope', 'host', 'fallback', ...extra]);
-  for (const flag of Object.keys(options)) {
+  for (const [flag, value] of Object.entries(options)) {
     if (!allowed.has(flag)) fail(`Unknown setup option --${flag}. Run free-sidekick --help for supported options.`);
+    if (flag !== '_' && (typeof value !== 'string' || !value.trim())) fail(`--${flag} requires a value.`);
   }
 }
 
@@ -1234,6 +1235,7 @@ else switch (command) {
   }
   case 'connect': {
     validateSetupFlags(options, ['model', 'runtime']);
+    if (options._.length > 1) fail('connect accepts one provider mode. Use --workspace DIR for the project path.');
     installOptions(options);
     const mode=options._[0]??'auto';
     if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
@@ -1421,6 +1423,7 @@ else switch (command) {
     break;
   case 'install':
     validateSetupFlags(options);
+    if (options._.length) fail('install accepts options only. Use --workspace DIR for the project path.');
     await install(options);
     break;
   case 'reset': {
