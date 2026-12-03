@@ -465,6 +465,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
   const {findModelLeads}=await adapter();
+  for(const id of ['sample/model','sample/model:worker']) {
+    const report=(await findModelLeads(id)).huggingFacePromotions;
+    assert.equal(report.listing,'listed');
+    assert.deepEqual(report.offers,fresh.huggingFacePromotions.entries);
+  }
+  for(const id of ['model','Sample/model','sample/model:paid'])
+    assert.equal((await findModelLeads(id)).huggingFacePromotions.listing,'no_matching_promotion');
   const lookup=await findModelLeads('qwen3.8-27b');
   const claims=lookup.sources.find(s=>s.source==='free-llm-com').claims;
   const expected=catalog.providers.filter(p=>p.models.some(m=>m.id==='qwen3.8-27b'));
@@ -574,6 +581,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(stalePromotion.stale,true);
   assert.equal(stalePromotion.observedAt,promotion.observedAt);
   assert.deepEqual(stalePromotion.noLongerListedIds,promotion.noLongerListedIds);
+  const afterFailure=(await findModelLeads('sample/model:successor')).huggingFacePromotions;
+  assert.equal(afterFailure.stale,true);
+  assert.deepEqual(afterFailure.offers,promotion.entries);
+  assert.equal((await findModelLeads('sample/model:worker')).huggingFacePromotions.listing,'no_matching_promotion');
   offline=false;
   const unchanged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.deepEqual(unchanged.noLongerListedIds,[]);
@@ -603,6 +614,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.ok(cold.sources.every(s=>s.listing==='no_snapshot'));
   assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
   assert.equal(cold.documentedLeads,undefined);
+  assert.equal(cold.huggingFacePromotions.listing,'no_snapshot');
   const bundled=await findModelLeads('Qwen/Qwen2.5-7B-Instruct');
   assert.deepEqual(bundled.documentedLeads,[{provider:'siliconflow',status:'research_only',
     source:'https://cloud.siliconflow.cn/open/models?types=chat',checkedAt:'2026-12-03',

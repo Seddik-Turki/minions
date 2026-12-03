@@ -61,6 +61,7 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
 const feedUrl='https://free-llm.com/changelog-feed';
 const omniGuideUrl='https://api.github.com/repos/cheaper-inference/OmniRoute/contents/docs/reference/FREE_TIERS.md';
 function repositoryQueries(now) {
@@ -203,7 +204,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const [changelog,omniRouteGuide,huggingFacePromotions,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
-    scoutEvidence('huggingface-promotions','https://router.huggingface.co/v1/models',refresh,due,now),
+    scoutEvidence('huggingface-promotions',huggingFaceInventoryUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -312,7 +313,13 @@ export async function findModelLeads(model) {
     accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
-  return {model,sources,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
+  const {snapshots,lastFailure}=await latestObservations('huggingface-promotions');
+  const snapshot=snapshots.at(-1);
+  const offers=(snapshot?.entries ?? []).filter(entry=>entry.model===model || entry.id===model);
+  const huggingFacePromotions={source:huggingFaceInventoryUrl,observedAt:snapshot?.observedAt ?? null,
+    stale:Boolean(lastFailure),listing:!snapshot ? 'no_snapshot' : offers.length ? 'listed' : 'no_matching_promotion',
+    offers,...((!snapshot || lastFailure) && {refreshCommand:'free-sidekick providers scout --refresh'})};
+  return {model,sources,huggingFacePromotions,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 export async function compareProviderLeads(id) {
