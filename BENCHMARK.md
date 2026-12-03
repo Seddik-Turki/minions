@@ -2703,6 +2703,12 @@ How often can the parent see the extractive answer in a leading citation preview
 
 Run the Qasper replay with `--preview-coverage`. It computes a prefix upper bound and ignores matches in location labels. An independent check using the worker's grapheme-aware preview produced the same counts on the pinned corpus.
 
+#### Can two paper reviewers cite the same evidence and select different answers?
+
+On the pinned Qasper split, 353 questions had at least two answerable extractive annotations citing the exact same nonempty set of body paragraphs. For 264 of those questions, at least two annotators selected different sets of answer text. Counting all pairs within those shared evidence groups gave 171 identical and 390 different span sets. Each question has equal weight in the first count. Questions with more annotators contribute more pairs in the second.
+
+The replay collapses whitespace and ignores span order and duplicates. Punctuation, wording and scope can all produce a difference. The counts alone cannot identify contradictory answers. In the ANTISCAM example above, the same paragraph supports a total corpus size and a separate annotated subset size. For worker evaluation, check which population and unit the question asks about before treating a mismatch with one reference as a wrong answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --evidence-agreement` to reproduce the counts.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.

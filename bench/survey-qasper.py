@@ -61,6 +61,33 @@ def preview_coverage(papers):
     return dict(counts)
 
 
+def evidence_agreement(papers):
+    counts = Counter()
+    for paper in papers.values():
+        body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+        for question in paper["qas"]:
+            groups = {}
+            for annotation in question["answers"]:
+                answer = annotation["answer"]
+                evidence = frozenset(answer["evidence"])
+                spans = frozenset(" ".join(s.split()) for s in answer["extractive_spans"] if s.strip())
+                if not answer["unanswerable"] and spans and evidence and evidence <= body:
+                    groups.setdefault(evidence, Counter())[spans] += 1
+            shared = [variants for variants in groups.values() if sum(variants.values()) >= 2]
+            if shared:
+                counts["questionsWithSharedEvidence"] += 1
+                counts["questionsWithDifferentSpans"] += any(len(v) > 1 for v in shared)
+            for variants in shared:
+                n = sum(variants.values())
+                pairs = n * (n - 1) // 2
+                same = sum(k * (k - 1) // 2 for k in variants.values())
+                counts["sharedEvidenceGroups"] += 1
+                counts["groupsWithDifferentSpans"] += len(variants) > 1
+                counts["sameSpanPairs"] += same
+                counts["differentSpanPairs"] += pairs - same
+    return dict(counts)
+
+
 def neighboring_positions(top, length):
     return {i for center in top for i in (center - 1, center, center + 1) if 0 <= i < length}
 
@@ -187,7 +214,10 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     args = parser.parse_args()
+    if args.evidence_agreement and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage):
+        parser.error("--evidence-agreement is a separate corpus measurement")
     if args.preview_coverage and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors):
         parser.error("--preview-coverage is a separate corpus measurement")
     if args.question_id is not None and (args.neighbors or args.pilot or args.evidence_present):
@@ -197,8 +227,13 @@ if __name__ == "__main__":
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    result = preview_coverage(papers) if args.preview_coverage else measure(papers, args.pilot or args.evidence_present, args.evidence_present,
-                     args.method, args.neighbors, args.question_id)
+    if args.evidence_agreement:
+        result = evidence_agreement(papers)
+    elif args.preview_coverage:
+        result = preview_coverage(papers)
+    else:
+        result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
+                         args.method, args.neighbors, args.question_id)
     if result is None:
         parser.error("unknown Qasper question ID")
     print(json.dumps(result, indent=2))
