@@ -179,6 +179,16 @@
     "trainsOnData": true
   },
   {
+    "id": "huggingface",
+    "label": "Hugging Face Inference Providers",
+    "researchOnly": true,
+    "termsSource": "https://huggingface.co/docs/inference-providers/main/pricing",
+    "additionalSources": ["https://huggingface.co/docs/inference-providers/hub-api", "https://router.huggingface.co/v1/models"],
+    "termsCheckedAt": "2026-12-03",
+    "freeTier": "Free user accounts have no included monthly inference credits under the current billing guide. The public router inventory can identify hosted providers by exact model. Check each provider row for live status, supports_tools and an explicit is_free promotion, then verify the promotion terms and exhaustion behavior before considering a trial. On December 3 the inventory returned 102 models across 49 providers and none of its 452 provider rows reported is_free true. Direct signup offers at those providers require separate verification.",
+    "trainsOnData": null
+  },
+  {
     "id": "runcrate",
     "label": "Runcrate",
     "researchOnly": true,

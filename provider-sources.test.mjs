@@ -463,6 +463,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   });
   assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
   const {compareProviderLeads}=await adapter();
+  const hf=await compareProviderLeads('hugging-face');
+  assert.equal(hf.catalogId,'huggingface');
+  assert.match(hf.curatedTerms,/no included monthly inference credits/);
+  assert.ok(hf.sources.find(source=>source.source==='free-llm-api-hub').claims.some(row=>row.provider==='huggingface'));
   const zro=await compareProviderLeads('zro');
   assert.match(zro.curatedTerms,/free daily allowance may be retained/);
   assert.ok((await findModelLeads('deepseek-v4.1-flash')).documentedLeads.some(lead=>lead.provider==='zro'));

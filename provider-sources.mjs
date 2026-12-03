@@ -24,7 +24,7 @@ export const providerSources=[
   {id:'openrouter',trust:'first-party-endpoint-list',url:'https://openrouter.ai/api/v1/models',command:'discover openrouter'},
 ];
 const aliases=new Map([['google-ai-studio','gemini'],['nvidia-nim','nvidia'],['google-gemini','gemini'],['cohere','cohere-direct'],
-  ['z-ai-zhipu-ai','zai'],['ovhcloud-ai-endpoints','ovh'],['mistral-ai','mistral']]);
+  ['hugging-face','huggingface'],['z-ai-zhipu-ai','zai'],['ovhcloud-ai-endpoints','ovh'],['mistral-ai','mistral']]);
 function knownProvider(id) {
   return catalog.find(p=>p.id===(aliases.get(id) ?? id) || p.catalogId===id);
 }
