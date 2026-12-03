@@ -189,6 +189,16 @@
     "trainsOnData": null
   },
   {
+    "id": "bytez",
+    "label": "Bytez",
+    "researchOnly": true,
+    "termsSource": "https://docs.bytez.com/model-api/docs/billing",
+    "additionalSources": ["https://bytez.com/api/pricing", "https://docs.bytez.com/http-reference/examples/openai-compliant/responsesExample.md"],
+    "termsCheckedAt": "2026-12-03",
+    "freeTier": "Free accounts receive $1 in credits refreshed every four weeks. Open models up to 7B parameters allow one concurrent request. Closed models share the credit balance and allow ten requests per second. Auto-reload can charge a saved payment method. With auto-reload disabled, Bytez documents HTTP 402 on insufficient credits. Verify the account setting and trial model before use. The Responses API documents tools. A Minions tool round trip and the new-account billing settings remain unverified.",
+    "trainsOnData": null
+  },
+  {
     "id": "modelscope",
     "label": "ModelScope",
     "researchOnly": true,
