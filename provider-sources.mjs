@@ -240,7 +240,9 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
     candidates:leads.candidates.map(row=>row.provider),
-    recordedLeads:recordedLeads.map(({provider,dossierUri})=>({provider,dossierUri})),
+    recordedLeads:recordedLeads.map(({provider,dossierUri,latestOfferEvidence})=>({provider,dossierUri,
+      ...(latestOfferEvidence && {offerCheckedAt:latestOfferEvidence.checkedAt,
+        offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     changelog:{...feedStatus,count:feedEntries.length},
     repositorySearch:{...repositoryStatus,count:repositories.length,
       searches:queryReports.map(({newIds,...status})=>({...status,newCount:newIds?.length ?? null}))}};

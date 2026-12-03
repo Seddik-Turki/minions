@@ -2831,6 +2831,23 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.equal(finding.source,source);
   assert.equal(finding.discoverySource,directory);
   assert.equal(finding.offer,'trial');
+  const otherOffer=[...linked];
+  otherOffer[6]='https://example.org/other-plan';
+  otherOffer[10]='paid';
+  run(...otherOffer);
+  const privacyNote=[...note];
+  privacyNote[2]='linked-lab';
+  privacyNote[4]='2026-11-29';
+  privacyNote[8]='Privacy policy reviewed.';
+  run(...privacyNote);
+  const lead=run('providers','scout').recordedLeads.find(row=>row.provider==='linked-lab');
+  assert.equal(lead.latestFinding.claim,privacyNote[8]);
+  assert.equal(lead.latestOfferEvidence.checkedAt,'2026-11-28');
+  assert.deepEqual(lead.latestOfferEvidence.findings.map(f=>[f.offer,f.source]),
+    [['paid',otherOffer[6]],['trial',source]]);
+  const summary=run('providers','scout','--summary').recordedLeads.find(row=>row.provider==='linked-lab');
+  assert.deepEqual(summary.offers,['paid','trial']);
+  assert.equal(summary.offerCheckedAt,'2026-11-28');
   assert.equal(spawnSync(process.execPath,[bin,...note,'--offer','free-ish'],opts).status,1);
   linked[linked.length-1]='https://example.org/private?key=private-marker';
   const rejected=spawnSync(process.execPath,[bin,...linked],opts);

@@ -501,7 +501,10 @@ async function localResearch(dir,expectedId) {
   }
   if(!findings.length) return null;
   findings.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt) || a.source.localeCompare(b.source) || a.claim.localeCompare(b.claim));
-  return {provider,total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+  const offerDate=findings.find(finding=>finding.offer)?.checkedAt;
+  const datedOffers=offerDate ? {latestOfferEvidence:{checkedAt:offerDate,
+    findings:findings.filter(finding=>finding.offer && finding.checkedAt===offerDate)}} : {};
+  return {provider,...datedOffers,total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
@@ -516,6 +519,7 @@ export async function recordedProviderLeads() {
     const research=await localResearch(join(root,entry.name));
     if(!research) continue;
     leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
+      ...(research.latestOfferEvidence && {latestOfferEvidence:research.latestOfferEvidence}),
       dossierUri:'sidekick://providers/research/'+research.provider});
   }
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));
