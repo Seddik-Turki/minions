@@ -30,6 +30,37 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
     return sorted(range(n), key=lambda i: -scores[i])
 
 
+def preview_coverage(papers):
+    counts = Counter()
+    for paper in papers.values():
+        rows = {}
+        for section_no, section in enumerate(paper["full_text"], 1):
+            for paragraph_no, text in enumerate(section["paragraphs"], 1):
+                record = f"Section {section_no}, paragraph {paragraph_no}: " + " ".join(text.split())
+                # Upper bound for a leading JS preview: a grapheme boundary can shorten it further.
+                prefix = record.encode("utf-16-le")[:600].decode("utf-16-le", errors="ignore")
+                rows.setdefault(text, []).append(prefix)
+        for question in paper["qas"]:
+            for item in question["answers"]:
+                answer = item["answer"]
+                spans = {" ".join(span.split()) for span in answer["extractive_spans"] if span.strip()}
+                if answer["unanswerable"] or not spans:
+                    continue
+                counts["extractiveAnnotations"] += 1
+                evidence = set(answer["evidence"])
+                if not evidence or not evidence <= rows.keys():
+                    continue
+                bodies = [" ".join(text.split()) for text in evidence]
+                if not all(any(span in body for body in bodies) for span in spans):
+                    continue
+                counts["allSpansInFullEvidence"] += 1
+                # A location label is metadata; only the visible paragraph text counts.
+                previews = [prefix.split(": ", 1)[1] for text in evidence for prefix in rows[text]]
+                visible = sum(any(span in prefix for prefix in previews) for span in spans)
+                counts["allVisible" if visible == len(spans) else "partlyVisible" if visible else "noneVisible"] += 1
+    return dict(counts)
+
+
 def neighboring_positions(top, length):
     return {i for center in top for i in (center - 1, center, center + 1) if 0 <= i < length}
 
@@ -155,7 +186,10 @@ if __name__ == "__main__":
     parser.add_argument("--neighbors", action="store_true",
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
+    parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
     args = parser.parse_args()
+    if args.preview_coverage and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors):
+        parser.error("--preview-coverage is a separate corpus measurement")
     if args.question_id is not None and (args.neighbors or args.pilot or args.evidence_present):
         parser.error("--question-id selects a single handoff")
     if args.neighbors and (args.pilot or args.evidence_present):
@@ -163,7 +197,7 @@ if __name__ == "__main__":
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
+    result = preview_coverage(papers) if args.preview_coverage else measure(papers, args.pilot or args.evidence_present, args.evidence_present,
                      args.method, args.neighbors, args.question_id)
     if result is None:
         parser.error("unknown Qasper question ID")
