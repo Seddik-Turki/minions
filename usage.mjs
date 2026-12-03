@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {currentSession, observations, servedAttempt} from './bin/history.mjs';
+import {currentSession, observations, servedAttempt, attemptFailureReason} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
 const ESTIMATED_BYTES_PER_TOKEN = 4;
@@ -13,11 +13,6 @@ for(const route of JSON.parse(await readFile(new URL('./routes.json',import.meta
 }
 
 const count = n => Number.isSafeInteger(n) && n >= 0;
-
-// Observation error messages can include provider text. Aggregate only recognized reason codes.
-const failureCodes = new Set(['worker_error','rate_limited','timeout','request_rejected','tool_calls_failed',
-  'upstream_error','model_unavailable','route_cancelled','transient_network','paid_usage_reported',
-  'context_too_large','consent_required','quota_exhausted','credentials_rejected','access_denied','text_tool_call']);
 
 function tokenTotals() {
   return {attempts:0, workerInputTokens:0, workerOutputTokens:0, attemptsWithInputTokens:0,
@@ -81,9 +76,7 @@ function summarize(events, captures, price) {
     const totals = [measured,modelRow];
     if (e.error || e.reason || e.kind === 'route_cancelled') {
       unsuccessfulTurns.add(key);
-      let reason = failureCodes.has(e.reason) ? e.reason : 'unclassified';
-      if (e.kind === 'route_cancelled') reason = e.kind;
-      else if (reason === 'worker_error' && e.error === 'fetch failed') reason = 'fetch_failed';
+      const reason = attemptFailureReason(e);
       measured.unsuccessfulReasons[reason] = (measured.unsuccessfulReasons[reason] ?? 0) + 1;
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
     }

@@ -6,6 +6,17 @@ export function servedAttempt(event) {
     (event.requests === undefined || (Number.isSafeInteger(event.requests) && event.requests > 0));
 }
 
+// Observation error messages can include provider text. Aggregate only recognized reason codes.
+const failureCodes = new Set(['worker_error','rate_limited','timeout','request_rejected','tool_calls_failed',
+  'upstream_error','model_unavailable','route_cancelled','transient_network','paid_usage_reported',
+  'context_too_large','consent_required','quota_exhausted','credentials_rejected','access_denied','text_tool_call']);
+
+export function attemptFailureReason(event) {
+  if (event.kind === 'route_cancelled') return 'route_cancelled';
+  if (event.reason === 'worker_error' && event.error === 'fetch failed') return 'fetch_failed';
+  return failureCodes.has(event.reason) ? event.reason : 'unclassified';
+}
+
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt

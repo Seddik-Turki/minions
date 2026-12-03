@@ -70,14 +70,15 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
   const memory=path.join(dir,'history');
   const attempt={delegationId:'fixture',route:'sidekick-groq',model:'arbitrary private model',error:'private transcript',reason:'private reason',requests:1};
   const records=[attempt,{...attempt,kind:'route_start'},{...attempt,delegationId:'other'},
-    ...[{reason:'rate_limited',requests:2},{requests:0},{requests:'2'},{requests:2},{}]
+    ...[{reason:'quota_exhausted',requests:2},{reason:'worker_error',error:'fetch failed'},{requests:0},{requests:'2'},{requests:2},{}]
       .map(fields=>({delegationId:'fixture',...fields}))];
   await writeFile(memory,records.map(e=>JSON.stringify(e)).join('\n'));
   const run=spawnSync(process.execPath,[bin,'feedback','evidence','fixture'],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   assert.doesNotMatch(run.stdout,/private|fixture|sidekick-groq/);
   assert.deepEqual(JSON.parse(run.stdout).attempts,[
-    {outcome:'failed',reason:'unclassified',requests:1},{outcome:'failed',reason:'rate_limited',requests:2},
+    {outcome:'failed',reason:'unclassified',requests:1},{outcome:'failed',reason:'quota_exhausted',requests:2},
+    {outcome:'failed',reason:'fetch_failed'},
     {outcome:'unknown',requests:0},{outcome:'unknown'},{outcome:'completed',requests:2},{outcome:'completed'}
   ].map(row=>({route:'uncatalogued',...row})));
 });
