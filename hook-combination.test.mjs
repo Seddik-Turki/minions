@@ -490,7 +490,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'delegations', 'failed', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'delegations', 'failed', 'models',
       'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -597,6 +597,28 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
   assert.match(formatUsage(report), /0 in \/ unknown out/);
   const m = report.periods['7d'].measured;
   assert.deepEqual([m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[1,0]);
+});
+
+test('usage counts cross-provider recovery once, within the same turn and period',async t=>{
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-recovered-turns-');
+  const memory=path.join(workspace,'history.ndjson');
+  const time=new Date().toISOString();
+  const failed={error:'failed'};
+  const rows=[
+    ['a',1,'first',failed],['a',1,'second',failed],['a',1,'third',{}],
+    ['b',1,'first',failed],['b',1,'first',{}],
+    ['c',1,'first',failed],['c',2,'second',{}],
+    ['d',1,null,failed],['d',1,'third',{}],
+    ['e',1,'first',{...failed,time:new Date(Date.now()-10*86400000).toISOString()}],['e',1,'second',{}],
+    ['f',1,'first',{}],['f',1,'second',failed]
+  ];
+  await writeFile(memory,rows.map(([delegationId,turn,platform,extra])=>
+    JSON.stringify({time,delegationId,turn,platform,...extra})).join('\n'));
+  const report=await usageSummary({workspace,memory});
+  assert.equal(report.periods['7d'].measured.completedAfterOtherProviderFailed,1);
+  assert.equal(report.periods.all.measured.completedAfterOtherProviderFailed,2);
+  assert.match(formatUsage(report),/different provider after a recorded failure: 1/);
 });
 
 test('older cancellations with ambiguous zeros do not inflate token reporting coverage',async t=>{

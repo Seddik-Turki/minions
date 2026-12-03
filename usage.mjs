@@ -18,8 +18,9 @@ function tokenTotals() {
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
   const unsuccessfulTurns = new Set();
+  const failedProviders = new Map(), crossProviderRecoveries = new Set();
   const reviews = new Map();
-  const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, failed:0, cancelled:0, unknownOutcome:0,
+  const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, cancelled:0, unknownOutcome:0,
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
@@ -39,6 +40,14 @@ function summarize(events, captures, price) {
     if (e.kind === 'route_cancelled') turns.set(key,'cancelled');
     else if (!e.error && !e.reason) turns.set(key,'completed');
     const provider = e.platform ?? 'unknown', model = e.model ?? 'unknown';
+    if (!e.kind && typeof e.platform==='string' && e.platform && provider!=='unknown') {
+      if (e.error || e.reason) {
+        if (!failedProviders.has(key)) failedProviders.set(key,new Set());
+        failedProviders.get(key).add(provider);
+      } else if ([...(failedProviders.get(key) ?? [])].some(previous=>previous!==provider)) {
+        crossProviderRecoveries.add(key);
+      }
+    }
     const modelKey = JSON.stringify([provider,model]);
     if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals()});
     const modelRow = models.get(modelKey);
@@ -107,6 +116,7 @@ function summarize(events, captures, price) {
   for (const [key,outcome] of turns) {
     measured[outcome]++;
     if (outcome === 'completed' && unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
+    if (outcome === 'completed' && crossProviderRecoveries.has(key)) measured.completedAfterOtherProviderFailed++;
   }
   measured.models = [...models.values()].sort((a,b)=>b.attempts-a.attempts || a.model.localeCompare(b.model));
   for (const c of captures) {
@@ -164,6 +174,7 @@ export function formatUsage(report) {
     `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
+    ...(m.completedAfterOtherProviderFailed ? [`Turns completed on a different provider after a recorded failure: ${m.completedAfterOtherProviderFailed}`] : []),
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(totalCoverage ? ['Token reporting coverage: '+totalCoverage] : []),
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
