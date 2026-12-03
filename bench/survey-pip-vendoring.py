@@ -157,6 +157,39 @@ def compare_review_reuse(wheels):
             "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
+def compare_subprocess_imports(wheels):
+    cache = {}
+    counts = Counter()
+    examples = {}
+    two_literal_disagreements = 0
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            for path, signature in python_payloads(wheel).items():
+                if signature not in cache:
+                    source = archive.read(path)
+                    try:
+                        tree = ast.parse(source, filename=path)
+                    except SyntaxError:
+                        cache[signature] = ("unparsed", None, False)
+                    else:
+                        imports = [node.lineno for node in ast.walk(tree) if
+                                   (isinstance(node, ast.Import) and any(a.name == "subprocess" for a in node.names)) or
+                                   (isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "subprocess")]
+                        literal = b"import subprocess" in source
+                        outcome = ("both" if literal else "syntaxOnly") if imports else ("literalOnly" if literal else "neither")
+                        line = min(imports) if imports else next((i for i, row in enumerate(source.splitlines(), 1)
+                                                                 if b"import subprocess" in row), None)
+                        either = literal or b"from subprocess import" in source
+                        cache[signature] = (outcome, line, either != bool(imports))
+                outcome, line, disagreement = cache[signature]
+                two_literal_disagreements += disagreement
+                counts[outcome] += 1
+                if outcome in ("literalOnly", "syntaxOnly") and outcome not in examples:
+                    examples[outcome] = {"wheel": wheel.name, "path": path, "line": line}
+    return {"python": sys.version.split()[0], "files": sum(counts.values()), "distinctPayloads": len(cache),
+            "outcomes": dict(counts), "twoLiteralDisagreements": two_literal_disagreements, "examples": examples}
+
+
 def compare_syntax(wheels):
     fingerprints = {}
     prior = {}
@@ -659,6 +692,7 @@ if __name__ == "__main__":
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
+        ("--compare-subprocess-imports", compare_subprocess_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
