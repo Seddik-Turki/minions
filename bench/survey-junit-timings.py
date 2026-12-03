@@ -109,6 +109,27 @@ def count_leaf_suite_totals(root, counts):
             counts["suite_total_below_case_sum"] += 1
 
 
+def failure_times(root):
+    """Count recorded durations on direct failure/error testcase occurrences."""
+    if root.tag not in {"testsuite", "testsuites"}:
+        raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
+    counts = dict.fromkeys(("positive", "zero", "missing", "invalid"), 0)
+    for suite in root.iter("testsuite"):
+        for case in suite.findall("testcase"):
+            if case.find("failure") is None and case.find("error") is None:
+                continue
+            raw_time = case.get("time")
+            duration = seconds(raw_time or "")
+            if raw_time is None:
+                coverage = "missing"
+            elif duration is None:
+                coverage = "invalid"
+            else:
+                coverage = "zero" if duration == 0 else "positive"
+            counts[coverage] += 1
+    return counts
+
+
 def survey(path, prefix, digest):
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError(f"unexpected archive digest for {path}")
@@ -138,19 +159,9 @@ def survey(path, prefix, digest):
                 counts["partial"] += 1
             if len(result["slowest"]) > 1:
                 counts["tied_maximum"] += 1
-            for suite in root.iter("testsuite"):
-                for case in suite.findall("testcase"):
-                    if case.find("failure") is None and case.find("error") is None:
-                        continue
-                    raw_time = case.get("time")
-                    duration = seconds(raw_time or "")
-                    if raw_time is None:
-                        coverage = "missing"
-                    elif duration is None:
-                        coverage = "invalid"
-                    else:
-                        coverage = "zero" if duration == 0 else "positive"
-                    counts["failure_case_time_" + coverage] += 1
+            for coverage, count in failure_times(root).items():
+                if count:
+                    counts["failure_case_time_" + coverage] += count
             skipped_times = [seconds(case.get("time", "")) for suite in root.iter("testsuite")
                              for case in suite.findall("testcase") if case.find("skipped") is not None]
             counts["skipped_cases"] += len(skipped_times)
@@ -190,14 +201,19 @@ if __name__ == "__main__":
     parser.add_argument("--report", type=Path, help="rank direct testcase children of unqualified JUnit suites")
     parser.add_argument("--exclude-skipped", action="store_true", help="omit cases with a direct skipped element from the report ranking")
     parser.add_argument("--summary", action="store_true", help="report the maximum recorded seconds and tie count without case rows")
+    parser.add_argument("--failure-times", action="store_true",
+                        help="count positive, zero, missing and invalid times on cases with direct failure/error elements")
     args = parser.parse_args()
+    if args.failure_times and (args.report is None or args.summary or args.exclude_skipped):
+        parser.error("--failure-times requires --report and cannot be combined with ranking options")
     if args.summary and args.report is None:
         parser.error("--summary requires --report")
     if args.exclude_skipped and args.report is None:
         parser.error("--exclude-skipped requires --report")
     if args.report is not None and not args.archives:
         try:
-            result = slowest(ET.parse(args.report).getroot(), args.exclude_skipped, args.summary)
+            root = ET.parse(args.report).getroot()
+            result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary)
         except (OSError, ValueError, ET.ParseError) as error:
             parser.exit(2, f"{parser.prog}: {error}\n")
         sys.stdout.buffer.write(encoded(result))

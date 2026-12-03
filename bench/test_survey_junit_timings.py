@@ -9,6 +9,14 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_failure_time_coverage_counts_each_matching_occurrence_once(self):
+        root = ElementTree.fromstring('<testsuites><testsuite><testcase time="0"><failure/><error/></testcase>'
+                                      '<testcase><error/></testcase><testcase time=""><failure/></testcase>'
+                                      '<testcase time="9"><system-out><failure/></system-out></testcase>'
+                                      '<testsuite><testcase time=".5"><error/></testcase></testsuite>'
+                                      '</testsuite></testsuites>')
+        self.assertEqual(survey["failure_times"](root), {"positive": 1, "zero": 1, "missing": 1, "invalid": 1})
+
     def test_leaf_suite_duration_sum(self):
         root = ElementTree.fromstring('<testsuite time="100"><testcase time="99"/>'
                                       '<testsuite time="0.3"><testcase time=".1"/><testcase time=".2"/></testsuite>'
