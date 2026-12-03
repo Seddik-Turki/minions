@@ -2169,6 +2169,27 @@ test('doctor shows the last observed quota windows from local history, omitting 
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
 });
+test('POSIX private key setup preserves an unreadable store and unrelated credentials', {skip:process.platform==='win32'}, async t=>{
+  const home=await mkdtemp(path.join(tmpdir(),'minions-key-update-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const dir=path.join(home,'free-sidekick'), file=path.join(dir,'keys.json');
+  await mkdir(dir);
+  const save=()=>spawnSync(process.execPath,[bin,'keys','set','groq'],{
+    env:{...env,HOME:home,XDG_CONFIG_HOME:home},input:'synthetic-new',encoding:'utf8'
+  });
+  for(const original of ['{"nvidia":"synthetic-existing"', '["synthetic-existing"]', 'null']) {
+    await writeFile(file,original);
+    const result=save();
+    assert.equal(result.status,1);
+    assert.match(result.stderr,/existing key store/i);
+    assert.doesNotMatch(result.stdout+result.stderr,/synthetic-existing|synthetic-new/);
+    assert.equal(await readFile(file,'utf8'),original);
+  }
+  await writeFile(file,JSON.stringify({nvidia:'synthetic-existing'}));
+  assert.equal(save().status,0);
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')),{groq:'synthetic-new',nvidia:'synthetic-existing'});
+});
+
 test('keys set-account saves only the Cloudflare account ID, and doctor names the missing half',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-partial-account-');
   await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline');};");

@@ -222,7 +222,14 @@ async function setKey(id, options = {}, issuedKey) {
     if (!value) fail('No key entered.');
     const file = posixKeyFile();
     let saved = {};
-    try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+    try {
+      saved = JSON.parse(readFileSync(file, 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') fail('Cannot read the existing key store. Check its permissions and JSON before retrying.');
+    }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      fail('Invalid existing key store. Restore a JSON object of provider keys before retrying.');
+    }
     saved[id] = value;
     atomicWrite(file, JSON.stringify(saved), 0o600);
     chmodSync(file, 0o600);
