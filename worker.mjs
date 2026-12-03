@@ -736,6 +736,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const outOfRangeCitations=[];
   let outOfRangeCitationsTruncated=false;
   let unknownNumberedSourceCitations=0;
+  let outOfRangeColumnCitations=0;
   function addStart(file,line,last,offset,column,ambiguousExcerpt=false) {
     if(!Number.isSafeInteger(line) || line<1) return;
     references.push({file,line,offset,column});
@@ -780,7 +781,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
         : /^[-\u2010\u2011\u2013](\d+)\b(?!:)/.exec(suffix);
       const last=Number(range?.[1]);
       if(anchor && range && last<first) continue;
-      const column=anchor ? undefined : Number(/^:(\d+)\b/.exec(suffix)?.[1]);
+      const columnMatch=!anchor && /^:(\d+)\b/.exec(suffix);
+      const column=columnMatch ? Number(columnMatch[1]) : undefined;
       // A bare URL may refer to another supplied excerpt of the same document.
       const ambiguousExcerpt=file.startsWith('https://') && file.includes('#') && !m[0].includes(file+':') &&
         files.some(other=>other!==file && other.split('#')[0]===file.split('#')[0]);
@@ -907,6 +909,10 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length) continue;
     const record=lines[index];
+    if(column!==undefined && (!Number.isSafeInteger(column) || column<1 || column>record.length)) {
+      outOfRangeColumnCitations++;
+      continue;
+    }
     const entry={file,line,...citationPreview(record,column)};
     if(excerpts.some(e=>e.file===file && e.line===line && e.column===entry.column)) continue;
     const citedEndLine=rangeEnds.get(JSON.stringify([file,line]));
@@ -919,6 +925,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
+    ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
     ...(outOfRangeCitationsTruncated?{outOfRangeCitationsTruncated:true}:{})};

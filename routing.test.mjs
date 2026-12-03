@@ -1977,11 +1977,12 @@ test('column citations preserve distinct long-line evidence windows',async t=>{
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:`See inline.log:1:402, inline.log:1:401 and inline.log:1:${lastColumn}.`}
+      ? {role:'assistant',content:`See inline.log:1:0, inline.log:1:402, inline.log:1:401, inline.log:1:${record.length+1} and inline.log:1:${lastColumn}.`}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"status"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Find statuses',files:[file],onlyRoute:'groq'});
+  assert.equal(result.outOfRangeColumnCitations,2);
   assert.deepEqual(result.sourceLines,[
     {file,line:1,column:401,text:record.slice(400,700),truncated:true},
     {file,line:1,column:lastColumn,text:'status=warn',truncated:true}
