@@ -56,5 +56,25 @@
       "exactValues": true,
       "strictJson": true
     }
-  ]
+  ],
+  "originalRuntimeFingerprint": null,
+  "verifiedRuntimeRepeat": {
+    "workerSha256": "74fbadc89b2640a93670bb9d3b8bb79235f02915d44a8152fabcf21ab842985f",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "input": "full XML",
+    "answer": "[[\"ExplicitlyRunTest\",\"Explicit selection required\"],[\"MockTest4\",\"ignoring this test method for now\"],[\"MockTest5\",\"Method MockTest5's signature is not correct: it must be a public method.\"],[\"Test1\",null],[\"Test2\",null],[\"Test3\",null]]",
+    "strictAndExact": true,
+    "usage": {
+      "requests": 2,
+      "inputTokens": 1552,
+      "outputTokens": 433,
+      "tools": [
+        "read_file"
+      ]
+    }
+  }
 }
