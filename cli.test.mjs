@@ -1709,6 +1709,40 @@ test('MCP session/capabilities resource serves the capability summary in the def
   assert.deepEqual(replies.get(3).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
   assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no network request while serving');
 });
+test('known provider setup runs with profile reads, network and subprocesses disabled',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-offline-setup-');
+  const preload=path.join(home,'guard.mjs');
+  await writeFile(preload,`
+    import fs from 'node:fs';
+    import promises from 'node:fs/promises';
+    import child from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    import path from 'node:path';
+    import {fileURLToPath} from 'node:url';
+    const home=path.dirname(fileURLToPath(import.meta.url));
+    function forbidden() { process.exit(91); }
+    for(const [owner,methods] of [[fs,['existsSync','readFileSync','readdirSync']],[promises,['readFile','readdir']]]) {
+      for(const name of methods) {
+        const original=owner[name];
+        owner[name]=function(file,...args) {
+          const target=path.resolve(file instanceof URL ? fileURLToPath(file) : file);
+          if(target===home || target.startsWith(home+path.sep)) forbidden();
+          return original.call(this,file,...args);
+        };
+      }
+    }
+    for(const method of ['spawn','spawnSync','exec','execSync','execFile','execFileSync','fork']) child[method]=forbidden;
+    globalThis.fetch=forbidden;
+    syncBuiltinESMExports();`);
+  const childEnv={...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+    SIDEKICK_ENV_FILE:path.join(home,'private.env')};
+  for(const [id,status] of [['groq','supported'],['mistral','research_only']]) {
+    const output=execFileSync(process.execPath,['--import',pathToFileURL(preload).href,bin,'providers','setup',id],
+      {env:childEnv,encoding:'utf8'});
+    assert.equal(JSON.parse(output).status,status);
+  }
+});
+
 test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-mcp-inspect-');
   const netLog=path.join(home,'network.log');

@@ -525,11 +525,39 @@ export async function recordedProviderLeads() {
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));
 }
 
+function providerRoutes(platform) {
+  return routes.filter(r=>r.platform===platform).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,
+    capabilities:r.capabilities??[],source:r.source??null}));
+}
+
+function setupFields(curated,selectable) {
+  return {
+    curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
+      ...(curated.accountLimitsUrl?{accountLimitsUrl:curated.accountLimitsUrl}:{}),
+      ...(curated.termsCheckedAt?{termsCheckedAt:curated.termsCheckedAt}:{}),trainsOnData:curated.trainsOnData??null,
+      access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
+      officialSources:[...new Set([curated.termsSource,...(curated.additionalSources ?? []),...selectable.map(r=>r.source)].filter(Boolean))]}:null,
+    userActionToEnable:curated?enableStep(curated):null,
+    ...(curated?.keyEnv && !curated.researchOnly ? {credentialVariables:{
+      key:curated.keyEnv, minionsEnvFileAliases:curated.aliasEnv ?? [],
+      ...(curated.accountEnv ? {account:curated.accountEnv, minionsEnvFileAccountAliases:curated.accountAliasEnv ?? []} : {})
+    }} : {}),
+    ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
+      whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
+      whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'
+    }} : {})
+  };
+}
+
 export async function providerSetup(id) {
-  const dossier=await providerDossier(id,{offline:true});
-  const {status,curated,credentialVariables,userActionToEnable,partialSetup}=dossier;
-  return {id:dossier.id,status,activation:'none',dossierUri:'sidekick://providers/research/'+id,
-    ...(status==='supported' ? {curated,userActionToEnable,credentialVariables,partialSetup} : {})};
+  if(!validProviderId(id)) throw Error('Invalid provider ID.');
+  const curated=curatedProvider(id);
+  const selectable=providerRoutes(curated?.id??id);
+  const base={id,activation:'none',dossierUri:'sidekick://providers/research/'+id};
+  if(curated?.researchOnly) return {...base,status:'research_only'};
+  if(curated || selectable.length) return {...base,status:'supported',...setupFields(curated,selectable)};
+  const {status}=await providerDossier(id,{offline:true});
+  return {...base,status};
 }
 
 export async function providerDossier(id,{offline=false}={}) {
@@ -538,8 +566,7 @@ export async function providerDossier(id,{offline=false}={}) {
   const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;
-  const selectable=routes.filter(r=>r.platform===platform).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,
-    capabilities:r.capabilities??[],source:r.source??null}));
+  const selectable=providerRoutes(platform);
   let inventory=null,catalogError=null;
   try { inventory=await providerInventory({offline}); } catch(error) { catalogError=error.message; }
   const rows=inventory?inventory.report.models.filter(m=>m.provider===catalogId):[];
@@ -584,11 +611,7 @@ export async function providerDossier(id,{offline=false}={}) {
     if(unrouted) research.push(unrouted+' catalog-listed $0 model'+(unrouted===1?'':'s')+' without a route; evaluate before adding any.');
   }
   return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
-    curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
-      ...(curated.accountLimitsUrl?{accountLimitsUrl:curated.accountLimitsUrl}:{}),
-      ...(curated.termsCheckedAt?{termsCheckedAt:curated.termsCheckedAt}:{}),trainsOnData:curated.trainsOnData??null,
-      access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
-      officialSources:[...new Set([curated.termsSource,...(curated.additionalSources ?? []),...selectable.map(r=>r.source)].filter(Boolean))]}:null,
+    ...setupFields(curated,selectable),
     routes:selectable,catalog,
     verification:{
       catalogListing:!inventory?'unknown':rows.length?'listed':'not_listed',
@@ -626,14 +649,5 @@ export async function providerDossier(id,{offline=false}={}) {
     researchNeeded:research,
     ...(notes?{localResearch:notes}:{}),
     activation:'none',
-    userActionToEnable:curated?enableStep(curated):null,
-    ...(curated?.keyEnv && !curated.researchOnly ? {credentialVariables:{
-      key:curated.keyEnv, minionsEnvFileAliases:curated.aliasEnv ?? [],
-      ...(curated.accountEnv ? {account:curated.accountEnv, minionsEnvFileAccountAliases:curated.accountAliasEnv ?? []} : {})
-    }} : {}),
-    ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
-      whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
-      whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'
-    }} : {}),
     note:'Inspect only: nothing was enabled or probed, and no keys or settings were read. Enabling a provider is the user\'s explicit decision.'};
 }
