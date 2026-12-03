@@ -403,7 +403,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
     if(url==='https://api.electronhub.ai/v1/models') {
-      const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions']};
+      const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions'],
+        pricing:promoted==='worker' ? {type:'per_request',coefficient:2} : {type:'per_token',coefficient:8}};
       return Response.json({data:[{...chat,id:promoted+':free'}, {...chat,id:'paid'},
         {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']}]});
     }
@@ -461,6 +462,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:5});
   assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker'}]);
   assert.equal(fresh.huggingFacePromotions.noLongerListedIds,null);
+  assert.equal(fresh.electronHubTools.entries[0].requestCoefficient,2);
   const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
   assert.equal(lateHit.queries.length,1);
   assert.equal(lateHit.pushedAt,'2024-08-21T07:00:59Z');
@@ -586,7 +588,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(transitioned.electronHubTools.coverage,{models:4,freeIds:3});
   assert.deepEqual(transitioned.electronHubTools.newIds,['successor:free']);
   assert.deepEqual(transitioned.electronHubTools.noLongerListedIds,['worker:free']);
-  assert.equal((await findModelLeads('successor:free')).electronHubTools.listing,'listed');
+  const successor=(await findModelLeads('successor:free')).electronHubTools;
+  assert.equal(successor.listing,'listed');
+  assert.equal(successor.offers[0].requestCoefficient,null);
   assert.equal((await findModelLeads('text:free')).electronHubTools.listing,'no_matching_promotion');
   const promotion=transitioned.huggingFacePromotions;
   assert.deepEqual(promotion.newIds,['sample/model:successor']);

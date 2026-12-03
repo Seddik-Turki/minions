@@ -142,8 +142,12 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!row.id.endsWith(':free')) continue;
           coverage.freeIds++;
           if(!Array.isArray(row.endpoints)) throw Error('Missing Electron Hub endpoints');
-          if(row.metadata?.function_call===true && row.endpoints.includes('/v1/chat/completions'))
-            entries.push({id:row.id,model:row.id,provider:'electronhub'});
+          if(row.metadata?.function_call===true && row.endpoints.includes('/v1/chat/completions')) {
+            const pricing=row.pricing;
+            const coefficient=pricing?.type==='per_request' && Number.isFinite(pricing.coefficient) && pricing.coefficient>=0
+              ? pricing.coefficient : null;
+            entries.push({id:row.id,model:row.id,provider:'electronhub',requestCoefficient:coefficient});
+          }
         }
       }
       else if(id==='huggingface-promotions') {
