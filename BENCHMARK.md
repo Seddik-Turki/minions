@@ -2756,6 +2756,10 @@ The 391 annotations selecting visuals contained 456 figure or table references, 
 
 Reproduce with `python bench/survey-qasper.py PATH_TO_TGZ --visual-evidence`. These counts measure annotated evidence choices and caption lookup. Vision-worker accuracy on this corpus remains unmeasured.
 
+For those 253 questions, we searched the captions with BM25 using only the question words, breaking ties in source order. A shortlist scored a hit when it contained all selected visuals from at least one answerable annotation that cited a visual. At one image, BM25 found a complete visual set for 73 questions and paper order found one for 36. At three images, the counts were 157 and 119. The BM25 shortlist still missed every complete visual set for 96 questions. Text evidence that an annotation might also require is outside this score.
+
+Use `--caption-retrieval` to replay the comparison or `--caption-search QUESTION_ID` to return up to three candidate captions with their image filenames. If the candidates omit the relevant measure or entity, check references in the body before selecting a page for a vision worker.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.

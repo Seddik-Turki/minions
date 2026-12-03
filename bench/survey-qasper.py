@@ -92,6 +92,40 @@ def visual_evidence(papers):
     return dict(counts)
 
 
+def caption_search(papers, question_id=None):
+    counts = Counter()
+    marker = "FLOAT SELECTED: "
+    for paper_id, paper in papers.items():
+        questions = paper["qas"]
+        if question_id is not None:
+            questions = [q for q in questions if q["question_id"] == question_id]
+            if not questions:
+                continue
+        figures = paper["figures_and_tables"]
+        vocabulary = [Counter(tokens(row["caption"])) for row in figures]
+        frequency = Counter(term for terms in vocabulary for term in terms)
+        lengths = [sum(terms.values()) for terms in vocabulary]
+        for question in questions:
+            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
+            if question_id is not None:
+                return {"paper": paper_id, "question": question["question"],
+                        "candidates": [figures[i] for i in ranked[:3]]}
+            references = []
+            for annotation in question["answers"]:
+                answer = annotation["answer"]
+                selected = {e[len(marker):] for e in answer["evidence"] if e.startswith(marker)}
+                if selected and not answer["unanswerable"]:
+                    references.append(selected)
+            if not references:
+                continue
+            counts["questions"] += 1
+            for name, order in (("sourceOrder", range(len(figures))), ("bm25", ranked)):
+                for k in (1, 3):
+                    shortlist = {figures[i]["caption"] for i in order[:k]}
+                    counts[f"{name}Top{k}"] += any(group <= shortlist for group in references)
+    return dict(counts) if question_id is None else None
+
+
 def evidence_agreement(papers):
     counts = Counter()
     for paper in papers.values():
@@ -369,15 +403,19 @@ if __name__ == "__main__":
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
+    parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
+    parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.visual_evidence:
+    if args.caption_retrieval or args.caption_search is not None:
+        result = caption_search(papers, args.caption_search)
+    elif args.visual_evidence:
         result = visual_evidence(papers)
     elif args.batch_sizes:
         result = batch_sizes(papers)
