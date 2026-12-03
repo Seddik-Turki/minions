@@ -154,6 +154,16 @@ def survey(path, prefix, digest):
                     else:
                         counts["skip_filter_lower_maximum"] += 1
             size = len(encoded(result))
+            summary = slowest(root, summary=True)
+            for field in ("overallRanking", "outsideSuiteLayout", "timed", "missing", "invalid"):
+                assert summary[field] == result[field], (name, field)
+            winners = result["slowest"]
+            assert summary["casesAtMaximum"] == len(winners), name
+            maximum = str(seconds(winners[0]["time"])) if winners else None
+            assert summary["timedMaximum"] == maximum, name
+            summary_size = len(encoded(summary))
+            counts["summary_bytes"] += summary_size
+            counts["summary_smaller_than_full"] += summary_size < size
             counts["xml_bytes"] += len(raw)
             counts["result_bytes"] += size
             counts["smaller_reports"] += size < len(raw)
