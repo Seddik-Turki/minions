@@ -33,9 +33,12 @@ export function tail(text, limit = TAIL_BYTES) {
   let start = buffer.length - limit;
   while (start < buffer.length && (buffer[start] & 0xc0) === 0x80) start++; // do not split a UTF-8 character
   const cut = buffer.subarray(start).toString('utf8');
-  if (buffer[start - 1] === 0x0a) return cut; // starts immediately after a complete line
-  const newline = cut.indexOf('\n');
-  return newline >= 0 && newline < cut.length - 1 ? cut.slice(newline + 1) : cut;
+  const previous = buffer[start - 1];
+  if (previous === 0x0a || (previous === 0x0d && buffer[start] !== 0x0a)) return cut;
+  const boundary = /\r\n|[\r\n]/.exec(cut);
+  if (!boundary) return cut;
+  const next = boundary.index + boundary[0].length;
+  return next < cut.length ? cut.slice(next) : cut;
 }
 
 const SEVERE_LINE_MAX = 512; // bytes; a longer severe line is skipped, never truncated
@@ -47,17 +50,17 @@ const SEVERE = /^(?:(?:\[[^\]\s]{1,40}\]|[\d][\d:.\-T+Z/,]{0,39})\s+){0,2}[[(<]?
 // The first complete severe line that ends before `before` (a string index), with its 1-based line number, or null.
 // Scans line by line without splitting the whole text, so extra memory stays bounded by SEVERE_LINE_MAX.
 export function firstSevereLine(text, before = text.length) {
+  const breaks = /\r\n|[\r\n]/g;
   let start = 0, number = 1;
   while (start < before) {
-    let end = text.indexOf('\n', start);
-    if (end < 0 || end >= before) break; // the line is incomplete or overlaps the tail
-    // UTF-16 length never exceeds the UTF-8 byte count, so this cheap check rejects long lines before slicing.
-    const contentEnd = text[end - 1] === '\r' ? end - 1 : end;
-    if (contentEnd - start <= SEVERE_LINE_MAX) {
-      const line = text.slice(start, contentEnd);
+    const boundary = breaks.exec(text);
+    if (!boundary || breaks.lastIndex > before) break;
+    // UTF-16 length never exceeds the UTF-8 byte count.
+    if (boundary.index - start <= SEVERE_LINE_MAX) {
+      const line = text.slice(start, boundary.index);
       if (SEVERE.test(line) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
     }
-    start = end + 1;
+    start = breaks.lastIndex;
     number++;
   }
   return null;

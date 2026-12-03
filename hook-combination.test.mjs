@@ -369,13 +369,26 @@ test('a severity line already visible in the stderr tail appears only once', asy
 
 test('stderr tail keeps a full first line at the byte boundary', async () => {
   const {tail}=await import('./bin/capture-output.mjs');
-  for (const separator of ['\n','\r\n']) {
+  for (const separator of ['\n','\r\n','\r']) {
     const suffix='ERROR: caf\u00e9'+separator+'last';
     const stderr='previous'+separator+suffix;
     const limit=Buffer.byteLength(suffix);
     assert.equal(tail(stderr,limit),suffix);
     assert.equal(tail(stderr,limit-1),'last');
   }
+});
+
+test('a carriage-return progress stream keeps its earlier error and original record number', async t => {
+  const workspace = await tempDir(t, 'minions-progress-');
+  const stderr = 'start\r\nworking\rERROR cache digest mismatch\r' + 'working\r'.repeat(3000);
+  const {output} = await runHook(bashEvent('progress', workspace, '', stderr), {
+    MINIONS_CAPTURE_ROOT: workspace, FREE_SIDEKICK_REMINDER_STATE_DIR: workspace
+  });
+  const visible = specific(output).updatedToolOutput.stderr;
+  assert.ok(visible.includes('--- earlier stderr line 3 ---\nERROR cache digest mismatch\n'));
+  const dir = path.join(workspace, 'minions-captures');
+  const file = (await readdir(dir)).find(name => name.endsWith('.stderr'));
+  assert.equal(await readFile(path.join(dir, file), 'utf8'), stderr);
 });
 
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
