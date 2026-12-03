@@ -387,7 +387,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.repositorySearch.observedAt,null);
   const fresh=await providerScout({due:true});
   assert.equal(requests,6);
-  assert.ok(fresh.candidates.some(row=>row.provider==='orcarouter'));
+  const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
+  assert.deepEqual(offer('orcarouter'),[{source:'free-llm-com',sourceUpdatedAt:'2026-12-03',
+    tier:'truly_free',category:'renewable',signup:'no'}]);
+  assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
+  assert.equal(offer('freeinference')[0].signup,'registration');
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);
   await providerScout({due:true});

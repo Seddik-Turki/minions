@@ -36,9 +36,13 @@ export async function uncataloguedProviderLeads() {
   for(const snapshot of snapshots) {
     for(const row of snapshot.rows) {
       if(knownProvider(row.provider)) continue;
-      const sources=candidates.get(row.provider) ?? [];
-      sources.push(snapshot.source.id);
-      candidates.set(row.provider,sources);
+      const lead=candidates.get(row.provider) ?? {sources:[],offerClaims:[]};
+      lead.sources.push(snapshot.source.id);
+      if(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement) {
+        lead.offerClaims.push({source:snapshot.source.id,sourceUpdatedAt:row.sourceUpdatedAt ?? null,
+          tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null});
+      }
+      candidates.set(row.provider,lead);
     }
   }
   return {
@@ -46,9 +50,9 @@ export async function uncataloguedProviderLeads() {
       source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
     })),
     candidates:[...candidates.keys()].sort().map(provider=>{
-      const sources=candidates.get(provider);
+      const {sources,offerClaims}=candidates.get(provider);
       const staleSources=sources.filter(id=>staleIds.has(id));
-      return {provider,sources,...(staleSources.length && {staleSources}),comparisonUri:'sidekick://providers/leads/provider/'+provider};
+      return {provider,sources,...(offerClaims.length ? {offerClaims} : {}),...(staleSources.length && {staleSources}),comparisonUri:'sidekick://providers/leads/provider/'+provider};
     }),
   };
 }
