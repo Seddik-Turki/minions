@@ -33,6 +33,7 @@ export function tail(text, limit = TAIL_BYTES) {
   let start = buffer.length - limit;
   while (start < buffer.length && (buffer[start] & 0xc0) === 0x80) start++; // do not split a UTF-8 character
   const cut = buffer.subarray(start).toString('utf8');
+  if (buffer[start - 1] === 0x0a) return cut; // starts immediately after a complete line
   const newline = cut.indexOf('\n');
   return newline >= 0 && newline < cut.length - 1 ? cut.slice(newline + 1) : cut;
 }

@@ -367,6 +367,17 @@ test('a severity line already visible in the stderr tail appears only once', asy
   assert.equal(visible.split('FATAL final diagnostic').length, 2);
 });
 
+test('stderr tail keeps a full first line at the byte boundary', async () => {
+  const {tail}=await import('./bin/capture-output.mjs');
+  for (const separator of ['\n','\r\n']) {
+    const suffix='ERROR: caf\u00e9'+separator+'last';
+    const stderr='previous'+separator+suffix;
+    const limit=Buffer.byteLength(suffix);
+    assert.equal(tail(stderr,limit),suffix);
+    assert.equal(tail(stderr,limit-1),'last');
+  }
+});
+
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
   const {firstSevereLine} = await import('./bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
