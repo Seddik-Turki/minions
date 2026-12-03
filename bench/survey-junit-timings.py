@@ -42,7 +42,16 @@ def slowest(root):
                                 "suite": suite.get("name"), "classname": case.get("classname"),
                                 "name": case.get("name"), "time": value})
     total = sum(element.tag.rpartition("}")[2] == "testcase" for element in root.iter())
-    return {"outsideSuiteLayout": total - timed - missing - invalid, "timed": timed, "missing": missing, "invalid": invalid, "slowest": winners}
+    if total == 0:
+        ranking = "no_cases"
+    elif timed < total:
+        ranking = "unknown"
+    elif len(winners) == 1:
+        ranking = "unique"
+    else:
+        ranking = "tied"
+    return {"overallRanking": ranking, "outsideSuiteLayout": total - timed - missing - invalid,
+            "timed": timed, "missing": missing, "invalid": invalid, "slowest": winners}
 
 
 def encoded(result):
@@ -65,9 +74,10 @@ def survey(path, prefix, digest):
             if root.tag not in {"testsuite", "testsuites"}:
                 continue
             result = slowest(root)
-            if not any(result[field] for field in ("timed", "missing", "invalid")):
+            if result["overallRanking"] == "no_cases":
                 continue
             counts["reports"] += 1
+            counts["overall_" + result["overallRanking"]] += 1
             for field in ("timed", "missing", "invalid"):
                 counts[field] += result[field]
             if not result["timed"]:
