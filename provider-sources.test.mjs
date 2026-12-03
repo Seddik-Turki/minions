@@ -418,7 +418,7 @@ test('scouting reuses recent observations and retains independent search evidenc
       return Response.json({data},{headers:{link:'<?page=2>; title="literal, ; rel=prev"; rel="alternate next"'}});
     }
     if(url==='https://router.huggingface.co/v1/models?page=2') {
-      return Response.json({data:[{id:'second',providers:[{provider:'fixture',status:'live',is_free:true,supports_tools:true}]}]}, {headers:{link:'<?cursor=next>; rel=prev; title="next"'}});
+      return Response.json({data:[{id:pageMode==='overlap' ? 'first' : 'second',providers:[{provider:'fixture',status:'live',is_free:true,supports_tools:true}]}]}, {headers:{link:'<?cursor=next>; rel=prev; title="next"'}});
     }
     if(url==='https://router.huggingface.co/v1/models') {
       const live={status:'live',is_free:true,supports_tools:true};
@@ -642,11 +642,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(paged.stale,false);
   assert.deepEqual(paged.coverage,{models:2,providerRows:1});
   assert.deepEqual(paged.newIds,['second:fixture']);
-  for(const mode of ['truncated','foreign','loop','conflict']) {
+  for(const mode of ['truncated','foreign','loop','conflict','overlap']) {
     pageMode=mode;
     const incomplete=(await providerScout({refresh:true})).huggingFacePromotions;
     assert.equal(incomplete.stale,true);
     assert.deepEqual(incomplete.entries,paged.entries);
+    assert.deepEqual(incomplete.coverage,paged.coverage);
     assert.deepEqual(incomplete.noLongerListedIds,paged.noLongerListedIds);
   }
   const transfer=transitioned.repositorySearch;

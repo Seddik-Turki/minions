@@ -150,11 +150,16 @@ function inventoryNextLinks(header) {
 async function inventoryRows(response,url) {
   const endpoint=new URL(url);
   const seen=new Set([endpoint.href]);
+  const modelIds=new Set();
   const rows=[];
   while(true) {
     const page=await response.json();
     if(!Array.isArray(page?.data)) throw Error('Invalid model inventory');
-    for(const row of page.data) rows.push(row);
+    for(const row of page.data) {
+      if(!validListedModel(row?.id) || modelIds.has(row.id)) throw Error('Invalid or duplicate inventory model');
+      modelIds.add(row.id);
+      rows.push(row);
+    }
     const continuations=inventoryNextLinks(response.headers.get('link') ?? '');
     if(page.next!=null) continuations.push(page.next);
     if(!continuations.length) {
@@ -187,10 +192,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
         const inventory=await inventoryRows(response,url);
         entries=[];
         coverage={models:inventory.length,freeIds:0};
-        const seen=new Set();
         for(const row of inventory) {
-          if(!validListedModel(row?.id) || seen.has(row.id)) throw Error('Invalid or duplicate Electron Hub model');
-          seen.add(row.id);
           if(!row.id.endsWith(':free')) continue;
           coverage.freeIds++;
           if(!Array.isArray(row.endpoints)) throw Error('Missing Electron Hub endpoints');
@@ -207,7 +209,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
         entries=[];
         coverage={models:inventory.length,providerRows:0};
         for(const model of inventory) {
-          if(!validListedModel(model?.id) || !Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
+          if(!Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
           for(const row of model.providers) {
             if(!validProviderId(row?.provider)) throw Error('Invalid Hugging Face provider');
             coverage.providerRows++;
