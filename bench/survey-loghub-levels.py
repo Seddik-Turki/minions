@@ -15,7 +15,10 @@ parser.add_argument("--batches", action="store_true", help="run the Claude captu
 parser.add_argument("--tokens", action="store_true", help="also count the batches with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
+parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
 args = parser.parse_args()
+if args.event_recurrence and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
+    parser.error("--event-recurrence is a separate replay")
 if args.bgl_full and (args.bgl_alerts or args.batches or args.tokens):
     parser.error("--bgl-full is a separate replay")
 if args.bgl_alerts and args.batches:
@@ -23,6 +26,35 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not args.batches:
     parser.error("--tokens requires --batches")
 root = args.checkout
+
+
+if args.event_recurrence:
+    totals = Counter()
+    templates_by_id = {}
+    files = sorted(root.glob("*/*_2k.log_structured.csv"))
+    if len(files) != 16:
+        parser.error("expected the 16 Loghub 2k structured samples")
+    for source in files:
+        groups = {}
+        with source.open(encoding="utf8", newline="") as stream:
+            for row in csv.DictReader(stream):
+                groups.setdefault(row["EventId"], Counter())[row["Content"]] += 1
+                templates_by_id.setdefault(row["EventId"], set()).add(row["EventTemplate"])
+        rows = sum(messages.total() for messages in groups.values())
+        if rows != 2000:
+            parser.error(f"expected 2,000 records in {source.name}")
+        totals["rows"] += rows
+        totals["groups"] += len(groups)
+        for messages in groups.values():
+            count = messages.total()
+            if count > 1:
+                totals["repeatedGroups"] += 1
+                totals["varyingContentGroups"] += len(messages) > 1
+                totals["recurringRows"] += count
+                totals["firstContentMatches"] += messages[next(iter(messages))]
+    print(json.dumps({**totals, "datasets": len(files), "distinctIds": len(templates_by_id),
+                      "idsWithMultipleTemplates": sum(len(values) > 1 for values in templates_by_id.values())}))
+    raise SystemExit(0)
 
 
 if args.bgl_full:

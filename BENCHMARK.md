@@ -357,6 +357,12 @@ Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --bgl-alerts`.
 
 On the full archive of 4,747,963 BGL records, ERROR or FATAL selected 967,856 rows, including 348,398 tagged alerts. Precision was 36.0%. Of 348,460 tagged alerts, 62 had severity FAILURE, reducing recall to 99.98%. The replay retains ten untagged records with unrecognized severity as unknown. It also handles the shorter RAS KERNEL header that omits the repeated node. To reproduce the counts, run `python bench/survey-loghub-levels.py BGL.zip --bgl-full`. The replay verifies the published MD5 and streams the log directly from the archive. [Zenodo BGL archive](https://zenodo.org/records/8196385/files/BGL.zip?download=1)
 
+#### How many times did this log event recur?
+
+For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.
+
+Of 761 recurring groups, 440 contained several distinct rendered Content values. For each recurring group, selecting rows with Content exactly equal to its first observed message recovered 10,151 of 31,398 rows (32.3%). This is a within-group recall measurement against the supplied EventIds. It does not score substring search or establish that every occurrence belongs to the same operational incident. A worker can investigate representative differences after the local grouping preserves the count and source positions.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
