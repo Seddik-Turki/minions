@@ -30,6 +30,12 @@ When a release changes a report version, search the downstream reader for the ve
 
 For a large release diff, compare file contents locally and give the worker the changed producer and reader excerpts. Ask it to identify the expression that could fail and an input that would demonstrate the failure. A small version-only diff and an available reader usually need just the local replay. In the [pip wheel study](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel), the same package-name and version lookup worked across both report formats.
 
+## Checking whether a CLI command works across releases
+
+For a command added or renamed between releases, check the help entry and run the requested operation against each pinned distribution. Confirm the executable or module comes from the intended installation. Use the same inputs, an isolated configuration and a scratch output directory. Record the exit code and check the returned value. For example, the pip wheel replay checks that `cache dir` prints the configured path. A zero exit alone would miss a command that returned a different directory.
+
+If you already have a small registration diff, read it locally. For a broad diff, narrow it to the handler and registration changes before giving a worker a question. Ask which behavior the excerpts establish and which offline command would test the remaining claim. Report the versions and operations you actually exercised.
+
 ## Schema migration reviews
 
 If a local join has already reduced a migration to a handful of evidence rows, answer the claims directly and cite those rows. In five matched Claude Code pairs on the MDN migration, both arms identified all four unknowns in every repeat, and delegation used more host tokens in every pair.
