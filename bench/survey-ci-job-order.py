@@ -10,11 +10,15 @@ FAILED_RUNS = (47131675070, 47110596430, 47089256723, 47081095402, 47061170531,
 CANCELLED_RUNS = (47160686572, 47143534975, 47131870671, 47110039864, 47107921756)
 
 
+def get_json(url):
+    request = Request(url, headers={"User-Agent": "Minions-benchmark"})
+    with urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
 def jobs(run):
     url = f"https://api.github.com/repos/python/cpython/actions/runs/{run}/attempts/1/jobs"
-    request = Request(url + "?per_page=100", headers={"User-Agent": "Minions-benchmark"})
-    with urlopen(request, timeout=30) as response:
-        page = json.load(response)
+    page = get_json(url + "?per_page=100")
     rows = page["jobs"]
     if len({row["id"] for row in rows}) != len(rows) or len(rows) != page["total_count"]:
         raise ValueError(f"Incomplete job list for {run}")
@@ -38,6 +42,15 @@ def report(runs):
                 steps = [(step["number"], step["name"]) for step in row["steps"]
                          if step["conclusion"] == "failure"]
                 print("failedJob", run, row["id"], row["name"], "failedSteps", steps)
+                if not steps:
+                    check = get_json(row["check_run_url"])
+                    output = check["output"]
+                    annotations = get_json(output["annotations_url"] + "?per_page=100")
+                    if len(annotations) != output["annotations_count"]:
+                        raise ValueError(f"Incomplete annotations for job {row['id']}")
+                    for annotation in annotations:
+                        print("jobAnnotation", run, row["id"], annotation["annotation_level"],
+                              annotation["path"], json.dumps(annotation["message"]))
         failure = first_completion(rows, "failure")
         cancelled = first_completion(rows, "cancelled")
         delta = (cancelled - failure).total_seconds() if failure and cancelled else None
