@@ -9,13 +9,32 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
+parser.add_argument("--tokens", action="store_true", help="also count the batches with js-tiktoken o200k_base")
 args = parser.parse_args()
+if args.tokens and not args.batches:
+    parser.error("--tokens requires --batches")
 root = args.checkout
+
+
+def token_counts(streams):
+    script = """
+const {getEncoding}=require('js-tiktoken');
+const {readFileSync}=require('node:fs');
+const encoding=getEncoding('o200k_base');
+const totals=[0,0];
+for (const [original,stdout,stderr] of JSON.parse(readFileSync(0,'utf8'))) {
+  totals[0]+=encoding.encode(original,[],[]).length;
+  totals[1]+=encoding.encode(stdout,[],[]).length+encoding.encode(stderr,[],[]).length;
+}
+console.log(JSON.stringify(totals));
+"""
+    return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(streams).encode()))
 
 
 def measure_batches(rows, expected):
     captured = labeled = visible = 0
     original_bytes = replacement_bytes = 0
+    streams = []
     with TemporaryDirectory() as workspace:
         for start in range(0, len(rows), 250):
             batch = rows[start:start + 250]
@@ -32,6 +51,8 @@ def measure_batches(rows, expected):
             result = json.loads(output)["hookSpecificOutput"]["updatedToolOutput"]
             original_bytes += len(stderr.encode())
             replacement_bytes += sum(len(result[key].encode()) for key in ("stdout", "stderr"))
+            if args.tokens:
+                streams.append((stderr, result["stdout"], result["stderr"]))
             captured += 1
             errors = {row for row, severe in zip(batch, expected[start:start + 250]) if severe}
             labeled += bool(errors)
@@ -44,7 +65,11 @@ def measure_batches(rows, expected):
         keys = ("captures", "captureOriginalBytes", "captureReplacementBytes", "captureBytesRemoved")
         if observed != tuple(measured[key] for key in keys):
             raise ValueError(f"Dashboard disagrees with hook output: expected {dict(zip(keys, observed))}")
-    return captured, labeled, visible, original_bytes, replacement_bytes
+    counts = [captured, labeled, visible, original_bytes, replacement_bytes]
+    if args.tokens:
+        counts.extend(token_counts(streams))
+        counts.append(report["periods"]["all"]["estimated"]["parentInputTokensEquivalent"])
+    return counts
 
 detector = """
 import {firstSevereLine} from './bin/capture-output.mjs';
@@ -53,7 +78,13 @@ const rows=JSON.parse(readFileSync(0,'utf8'));
 console.log(JSON.stringify(rows.map(line=>Boolean(firstSevereLine(line+'\\n')))));
 """
 samples = ['Apache', 'BGL', 'Hadoop', 'Zookeeper']
-print('sample batches captured captured_with_error visible_error original_bytes replacement_bytes' if args.batches else 'sample rows labeled matched other_matches')
+if args.batches:
+    header = "sample batches captured captured_with_error visible_error original_bytes replacement_bytes"
+    if args.tokens:
+        header += " original_tokens replacement_tokens dashboard_estimate"
+    print(header)
+else:
+    print("sample rows labeled matched other_matches")
 for sample in samples:
     source = root / sample / f'{sample}_2k.log_structured.csv'
     with source.open(encoding='utf-8-sig', newline='') as stream:
