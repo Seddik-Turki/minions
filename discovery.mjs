@@ -126,8 +126,10 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
   const discovery=discoverOpenRouter(model,signal).then(inventory=>{
     if(checkBudget) {
       inventory.requestBudget={promptTokens,outputTokens};
+      inventory.endpointBudgetCounts={withinPublishedLimits:0,exceeds:0,unknown:0};
       for(const row of inventory.models) for(const endpoint of row.endpointLimits) {
         endpoint.budgetCheck=checkEndpointBudget(row,endpoint,promptTokens,outputTokens);
+        inventory.endpointBudgetCounts[endpoint.budgetCheck.status]++;
       }
     }
     return inventory;
