@@ -355,6 +355,8 @@ An operator building an alert inventory needs the dataset's alert annotation as 
 
 Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --bgl-alerts`. A Gemini Lite worker given only the five-row cross-tab and its header correctly returned 143 true positives and zero false negatives, but omitted the 204 non-alert FATAL records and reported 77.72% precision. The receipt reported 648 input and 453 output tokens. For this aggregate, verify the predicted-positive denominator by summing both columns of every selected severity row.
 
+On the full archive of 4,747,963 BGL records, ERROR or FATAL selected 967,856 rows, including 348,398 tagged alerts. Precision was 36.0%. Of 348,460 tagged alerts, 62 had severity FAILURE, reducing recall to 99.98%. The replay retains ten untagged records with unrecognized severity as unknown. It also handles the shorter RAS KERNEL header that omits the repeated node. To reproduce the counts, run `python bench/survey-loghub-levels.py BGL.zip --bgl-full`. The replay verifies the published MD5 and streams the log directly from the archive. [Zenodo BGL archive](https://zenodo.org/records/8196385/files/BGL.zip?download=1)
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

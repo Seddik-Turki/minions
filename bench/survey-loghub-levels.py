@@ -1,5 +1,7 @@
 from collections import Counter
 import argparse
+import hashlib
+from zipfile import ZipFile
 import csv
 import json
 import os
@@ -12,12 +14,36 @@ parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
 parser.add_argument("--tokens", action="store_true", help="also count the batches with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
+parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 args = parser.parse_args()
+if args.bgl_full and (args.bgl_alerts or args.batches or args.tokens):
+    parser.error("--bgl-full is a separate replay")
 if args.bgl_alerts and args.batches:
     parser.error("--bgl-alerts and --batches select different comparisons")
 if args.tokens and not args.batches:
     parser.error("--tokens requires --batches")
 root = args.checkout
+
+
+if args.bgl_full:
+    checksum = hashlib.md5()
+    with root.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            checksum.update(block)
+    if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
+        raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
+    counts = Counter()
+    with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+        for line in stream:
+            fields = line.split(None, 9)
+            # Some RAS KERNEL records omit the repeated node after the timestamp.
+            level = fields[7] if fields[5:7] == [b"RAS", b"KERNEL"] else fields[8]
+            counts[level if level in levels else b"unknown", fields[0] != b"-"] += 1
+    print("level non_alert alert")
+    for level in sorted({level for level, alert in counts}):
+        print(level.decode(), counts[level, False], counts[level, True])
+    raise SystemExit(0)
 
 
 if args.bgl_alerts:
