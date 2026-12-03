@@ -122,6 +122,14 @@ def survey(path, prefix, digest):
                 counts["partial"] += 1
             if len(result["slowest"]) > 1:
                 counts["tied_maximum"] += 1
+            skipped_times = [seconds(case.get("time", "")) for suite in root.iter("testsuite")
+                             for case in suite.findall("testcase") if case.find("skipped") is not None]
+            counts["skipped_cases"] += len(skipped_times)
+            counts["skipped_positive_time"] += sum(value is not None and value > 0 for value in skipped_times)
+            if result["overallRanking"] in {"unique", "tied"}:
+                maximum = seconds(result["slowest"][0]["time"])
+                if maximum in skipped_times:
+                    counts["complete_reports_with_skipped_maximum"] += 1
             size = len(encoded(result))
             counts["xml_bytes"] += len(raw)
             counts["result_bytes"] += size
