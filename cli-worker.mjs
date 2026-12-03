@@ -7,6 +7,7 @@
 // - The worker runs in a fresh temporary folder holding copies of only the authorized inputs,
 //   with a dedicated agent whose write/shell/web/meta tools are off and external reads denied.
 import {spawn, execFile} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import {accessSync, constants, realpathSync, statSync} from 'node:fs';
 import os from 'node:os';
@@ -238,48 +239,44 @@ export async function runCliWorker({model, task, items, signal, onStepUsage, onT
       const timer = setTimeout(() => { killTree(child); reject(Object.assign(Error('CLI worker timed out'), {name: 'TimeoutError'})); }, timeoutMs);
       const onAbort = () => { killTree(child); reject(signal.reason ?? Error('Cancelled')); };
       signal?.addEventListener('abort', onAbort, {once: true});
-      let buffer = '', stepTexts = [], providerError = null;
-      child.stdout.setEncoding('utf8');
+      let stepTexts = [], providerError = null;
       let stopped = false;
-      child.stdout.on('data', chunk => {
+      const events = createInterface({input: child.stdout, crlfDelay: Infinity});
+      events.on('line', line => {
         if (stopped) return;
-        buffer += chunk;
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-        for (const line of lines) {
-          let event;
-          try { event = JSON.parse(line); } catch { continue; }
-          if (event.type === 'step_start') stepTexts = [];
-          else if (event.type === 'text' && typeof event.part?.text === 'string') stepTexts.push(event.part.text);
-          else if (event.type === 'tool_use' && event.part?.tool) {
-            const name = event.part.tool;
-            const unexpected = !['read', 'glob', 'grep', 'list'].includes(name);
-            if (unexpected) receipt.unexpectedTools = true;
-            const status = event.part.state?.status;
-            const completed = status === undefined || status === 'completed';
-            if (completed) receipt.tools.push(name);
-            onTool?.(name, completed, unexpected);
-          } else if (event.type === 'step_finish') {
-            const tokens=event.part?.tokens;
-            const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
-            const output=Number.isSafeInteger(tokens?.output) && tokens.output>=0 ? tokens.output : null;
-            const cost = event.part?.cost;
-            const reportedCost = Number.isFinite(cost) && cost >= 0 ? cost : null;
-            onStepUsage?.(input,output,reportedCost);
-            receipt.inputTokens=input===null || receipt.inputTokens===null ? null : receipt.inputTokens+input;
-            receipt.outputTokens=output===null || receipt.outputTokens===null ? null : receipt.outputTokens+output;
-            if (reportedCost > 0) {
-              // A positive cost is visible only after its step ends. Stop before another step can start.
-              stopped = true;
-              clearTimeout(timer);
-              signal?.removeEventListener('abort', onAbort);
-              killTree(child);
-              reject(Object.assign(Error('OpenCode reported a positive step cost'), {reason: 'paid_usage_reported'}));
-              return;
-            }
-            if (event.part?.reason === 'stop') receipt.texts = stepTexts;
-          } else if (event.type === 'error') providerError = event.error;
-        }
+        let event;
+        try { event = JSON.parse(line); } catch { return; }
+        if (!event || typeof event !== 'object') return;
+        if (event.type === 'step_start') stepTexts = [];
+        else if (event.type === 'text' && typeof event.part?.text === 'string') stepTexts.push(event.part.text);
+        else if (event.type === 'tool_use' && event.part?.tool) {
+          const name = event.part.tool;
+          const unexpected = !['read', 'glob', 'grep', 'list'].includes(name);
+          if (unexpected) receipt.unexpectedTools = true;
+          const status = event.part.state?.status;
+          const completed = status === undefined || status === 'completed';
+          if (completed) receipt.tools.push(name);
+          onTool?.(name, completed, unexpected);
+        } else if (event.type === 'step_finish') {
+          const tokens=event.part?.tokens;
+          const input=Number.isSafeInteger(tokens?.input) && tokens.input>=0 ? tokens.input : null;
+          const output=Number.isSafeInteger(tokens?.output) && tokens.output>=0 ? tokens.output : null;
+          const cost = event.part?.cost;
+          const reportedCost = Number.isFinite(cost) && cost >= 0 ? cost : null;
+          onStepUsage?.(input,output,reportedCost);
+          receipt.inputTokens=input===null || receipt.inputTokens===null ? null : receipt.inputTokens+input;
+          receipt.outputTokens=output===null || receipt.outputTokens===null ? null : receipt.outputTokens+output;
+          if (reportedCost > 0) {
+            // A positive cost is visible only after its step ends. Stop before another step can start.
+            stopped = true;
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
+            killTree(child);
+            reject(Object.assign(Error('OpenCode reported a positive step cost'), {reason: 'paid_usage_reported'}));
+            return;
+          }
+          if (event.part?.reason === 'stop') receipt.texts = stepTexts;
+        } else if (event.type === 'error') providerError = event.error;
       });
       child.stderr.on('data', () => {});
       child.on('error', error => { clearTimeout(timer); reject(error); });

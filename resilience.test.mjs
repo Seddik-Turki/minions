@@ -404,7 +404,7 @@ writeFileSync(${JSON.stringify(report)}, JSON.stringify({args, files: readdirSyn
 const e=o=>console.log(JSON.stringify(o));
 e({type:'step_start'}); e({type:'tool_use',part:{tool:'read'}}); e({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:10,output:args.at(-1).includes('partial usage')?undefined:2}}});
 if(args.at(-1).includes('fail after step')) {e({type:'tool_use',part:{tool:'grep',state:{status:'error'}}});e({type:'error',error:{message:'synthetic failure'}});process.exitCode=1;} else {
-e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk full'}}); e({type:'step_finish',part:{reason:'stop',cost:args.at(-1).includes('partial usage')?undefined:0,tokens:{input:5,output:3}}});}`);
+e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk full'}}); process.stdout.write(JSON.stringify({type:'step_finish',part:{reason:'stop',cost:args.at(-1).includes('final charge')?0.125:args.at(-1).includes('partial usage')?undefined:0,tokens:{input:5,output:3}}}));}`);
   const bin = path.join(fakeDir, 'fake.mjs');
   process.env.SIDEKICK_OPENCODE_BIN = bin;
   process.env.SIDEKICK_OPENCODE_CLI = '1';
@@ -446,6 +446,14 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.equal(failed.attempts[0].inputTokens,10);
   assert.deepEqual(failed.attempts[0].tools,['read']);
   assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,inputReportedResponses:3,outputReportedResponses:1,incompleteResponses:2});
+  const charged=await jobs.delegate({...args,task:'final charge'});
+  assert.equal(charged.status,'unavailable');
+  assert.equal(charged.attempts[0].reason,'paid_usage_reported');
+  assert.equal(charged.attempts[0].openCodeReportedCharge,0.125);
+  assert.equal(charged.attempts[0].inputTokens,15);
+  const blocked=await jobs.delegate({...args,task:'check blocked route'});
+  assert.equal(blocked.attempts[0].error,'blocked_until_reset');
+
 });
 test('OpenCode restores JSON citations without changing numeric literals', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');
