@@ -67,6 +67,12 @@ After the first verified delegation, check provider coverage on this machine and
 
 ### Report a problem from your agent
 
+If setup stops before the first worker runs, tell the host which setup step stopped and what appeared on screen. From the Minions checkout, the host can draft a local report without a delegation ID. For example, replace the sample summary with the actual result and set the host to Codex or Claude Code:
+
+```sh
+node bin/free-sidekick.mjs feedback preview --area providers --host Codex --title "First worker setup stopped" --summary "Provider consent completed but the worker check failed."
+```
+
 Ask “investigate what went wrong with Minions and draft a GitHub issue for my review.” The agent can collect local evidence with `free-sidekick feedback evidence <delegation-id>`, reproduce the problem with synthetic input, and propose a fix or a next diagnostic step. Review the destination, title and full body before approving publication. The agent can return a link to an existing issue if the problem is already tracked.
 
 ### More free workers on this laptop
