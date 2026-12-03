@@ -90,15 +90,16 @@ Run these commands inside Claude Code:
 /plugin install free-sidekick@free-sidekick
 ```
 
-If Claude Code cannot authenticate to GitHub, open it in a clean local Minions checkout and use `/plugin marketplace add .` for the first command. Then run the same plugin install command.
+For the tester branch, first clone it using the project install command below. Open Claude Code in that checkout and use `/plugin marketplace add .` for the first command, then run the same plugin install command. This also works when Claude Code cannot authenticate to GitHub directly.
 
 For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
 
 ### Project install for Codex or Claude Code
 
 ```sh
-git clone https://github.com/seddik-degla-ai/minions.git
+git clone --branch codex/batch-reply-validator --single-branch https://github.com/seddik-degla-ai/minions.git
 cd minions
+git rev-parse HEAD
 node bin/free-sidekick.mjs install --workspace "/path/to/your/project" --fallback FreeOnly
 ```
 
