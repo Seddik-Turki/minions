@@ -58,7 +58,9 @@ export function firstSevereLine(text, before = text.length) {
     // UTF-16 length never exceeds the UTF-8 byte count.
     if (boundary.index - start <= SEVERE_LINE_MAX) {
       const line = text.slice(start, boundary.index);
-      if (SEVERE.test(line) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
+      // Match the visible severity label but keep its original text for exact source comparison.
+      const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '') : line;
+      if (SEVERE.test(visible) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
     }
     start = breaks.lastIndex;
     number++;

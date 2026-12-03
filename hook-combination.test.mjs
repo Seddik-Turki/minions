@@ -391,6 +391,17 @@ test('a carriage-return progress stream keeps its earlier error and original rec
   assert.equal(await readFile(path.join(dir, file), 'utf8'), stderr);
 });
 
+test('colored severity labels match the visible level while retaining the exact source line', async () => {
+  const {firstSevereLine,stderrExcerpt}=await import('./bin/capture-output.mjs');
+  const reset='\x1b[0m';
+  const actual='[build] \x1b[38;2;255;0;0mERROR'+reset+': icon missing';
+  const prefix='\x1b[33mINFO'+reset+' expected ERROR in sample\n' +
+    '\x1b[31mERROR'+reset+' '+ 'x'.repeat(510)+'\n';
+  const log=prefix+actual+'\n'+'done\n'.repeat(4000);
+  assert.deepEqual(firstSevereLine(log),{number:3,line:actual});
+  assert.ok(stderrExcerpt(log,'build.stderr').includes('--- earlier stderr line 3 ---\n'+actual+'\n'));
+});
+
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
   const {firstSevereLine} = await import('./bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
