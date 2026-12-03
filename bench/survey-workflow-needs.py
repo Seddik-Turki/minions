@@ -85,15 +85,30 @@ def compare_job_reads(repo, revision):
         git + ["rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], text=True
     ).strip()
     paths = subprocess.check_output(git + ["ls-tree", "--name-only", "-z", commit + ":.github/workflows"])
-    stats = dict(commit=commit, workflows=0, jobs=0, wholeFileBytes=0, projectionBytes=0, smaller=0)
+    stats = dict(commit=commit, workflows=0, jobs=0, wholeFileBytes=0, projectionBytes=0, smaller=0,
+                 jobBlockBytes=0, smallerThanJobBlock=0, equalToJobBlock=0)
     for entry in paths.decode("utf-8").split("\0"):
         if not entry.endswith((".yml", ".yaml")):
             continue
         path = ".github/workflows/" + entry
         raw = subprocess.check_output(git + ["show", commit + ":" + path])
+        text = raw.decode("utf-8")
+        document = yaml.compose(text, Loader=yaml.BaseLoader)
+        job_map = next(value for key, value in document.value if key.value == "jobs")
         jobs = yaml.load(raw, Loader=yaml.BaseLoader)["jobs"]
         stats["workflows"] += 1
-        for job, definition in jobs.items():
+        for key, value in job_map.value:
+            job = key.value
+            definition = jobs[job]
+            start = key.start_mark.index - key.start_mark.column
+            end = value.end_mark.index
+            # Block mappings can end at the indentation of the next sibling.
+            if not text[end - value.end_mark.column:end].strip():
+                end -= value.end_mark.column
+            block = text[start:end]
+            if yaml.load(block, Loader=yaml.BaseLoader) != {job: definition}:
+                raise ValueError(f"Source block cannot reproduce {path} job {job}")
+            block_size = len(block.encode("utf-8"))
             row = survey(repo, commit, (path, job))
             needs = definition.get("needs", [])
             expected = dict(commit=commit, workflow=path, job=job,
@@ -105,6 +120,9 @@ def compare_job_reads(repo, revision):
             size = len((json.dumps(row, indent=2) + "\n").encode("utf-8"))
             stats["jobs"] += 1
             stats["wholeFileBytes"] += len(raw)
+            stats["jobBlockBytes"] += block_size
+            stats["smallerThanJobBlock"] += size < block_size
+            stats["equalToJobBlock"] += size == block_size
             stats["projectionBytes"] += size
             stats["smaller"] += size < len(raw)
     return stats
