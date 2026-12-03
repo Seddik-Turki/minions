@@ -137,6 +137,13 @@ def survey(path, prefix, digest):
                 maximum = seconds(result["slowest"][0]["time"])
                 if maximum in skipped_times:
                     counts["complete_reports_with_skipped_maximum"] += 1
+                    filtered = slowest(root, exclude_skipped=True)
+                    if filtered["overallRanking"] == "no_cases":
+                        counts["skip_filter_no_remaining_cases"] += 1
+                    elif seconds(filtered["slowest"][0]["time"]) == maximum:
+                        counts["skip_filter_same_maximum"] += 1
+                    else:
+                        counts["skip_filter_lower_maximum"] += 1
             size = len(encoded(result))
             counts["xml_bytes"] += len(raw)
             counts["result_bytes"] += size
