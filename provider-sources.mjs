@@ -125,8 +125,23 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok) throw Error('HTTP '+response.status);
-      let entries,firstPageTotal;
+      let entries,firstPageTotal,coverage;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else if(id==='huggingface-promotions') {
+        const inventory=await response.json();
+        if(!Array.isArray(inventory?.data) || !inventory.data.length || inventory.next) throw Error('Incomplete Hugging Face inventory');
+        entries=[];
+        coverage={models:inventory.data.length,providerRows:0};
+        for(const model of inventory.data) {
+          if(!validListedModel(model?.id) || !Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
+          for(const row of model.providers) {
+            if(!validProviderId(row?.provider)) throw Error('Invalid Hugging Face provider');
+            coverage.providerRows++;
+            if(row.status==='live' && row.is_free===true && row.supports_tools===true)
+              entries.push({id:model.id+':'+row.provider,model:model.id,provider:row.provider});
+          }
+        }
+      }
       else if(id==='omniroute-guide') {
         const file=await response.json();
         if(file.type!=='file' || file.path!=='docs/reference/FREE_TIERS.md' || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Invalid OmniRoute guide metadata');
@@ -151,7 +166,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
         }
       }
-      await recordObservation(id,{entries,...(query?{query,url,firstPageTotal}:{})});
+      await recordObservation(id,{entries,...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   const {lastFailure,snapshots}=await latestObservations(id);
@@ -162,7 +177,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const description=Array.from(entry.description).slice(0,512).join('');
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
-  return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+  return {url:latest?.url ?? url,...(id==='huggingface-promotions' && {coverage:latest?.coverage ?? null}),...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
     entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
@@ -179,9 +194,10 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   })) : [];
   const leads=await uncataloguedProviderLeads();
   const month=now.toISOString().slice(0,7);
-  const [changelog,omniRouteGuide,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,huggingFacePromotions,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
+    scoutEvidence('huggingface-promotions','https://router.huggingface.co/v1/models',refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -203,7 +219,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
-  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',

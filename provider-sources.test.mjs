@@ -401,6 +401,14 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
+    if(url==='https://router.huggingface.co/v1/models') {
+      const live={status:'live',is_free:true,supports_tools:true};
+      return Response.json({data:[{id:'sample/model',providers:[
+        {...live,provider:'worker'}, {...live,provider:'paid',is_free:false},
+        {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
+        {...live,provider:'unverified',is_free:'true'}
+      ]}]});
+    }
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
     if(url.startsWith('https://api.github.com/search/')) {
       const params=new URL(url).searchParams;
@@ -442,13 +450,15 @@ test('scouting reuses recent observations and retains independent search evidenc
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
+  assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:5});
+  assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker'}]);
   const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
   assert.equal(lateHit.queries.length,1);
   assert.equal(lateHit.pushedAt,'2024-08-21T07:00:59Z');
   assert.equal(lateHit.description,'😀'.repeat(512));
   assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
-  assert.equal(requests,11);
+  assert.equal(requests,12);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
@@ -496,7 +506,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(cached.changelog.recentIds.length>0);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,11);
+  assert.equal(requests,12);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -514,6 +524,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(!recovered.rows.find(r=>r.provider===provider.slug).models.includes(removed.id));
   offline=true;
   const failed=await providerScout({refresh:true});
+  assert.equal(failed.huggingFacePromotions.stale,true);
+  assert.deepEqual(failed.huggingFacePromotions.entries,fresh.huggingFacePromotions.entries);
   assert.equal(failed.changelog.stale,true);
   assert.equal(failed.repositorySearch.stale,true);
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
