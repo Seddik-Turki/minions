@@ -467,6 +467,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
   assert.equal(cold.repositorySearch.observedAt,null);
+  assert.ok(cold.searchBrief.queries.some(q=>q.includes('rate limits') && q.includes('tool calling') && !q.includes(cold.searchBrief.month)));
   const coldSummary=await providerScout({summary:true});
   assert.equal(coldSummary.electronHubTools.count,null);
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});

@@ -318,7 +318,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
   const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
-    queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
+    queries:['LLM inference API "free tier" rate limits tool calling documentation',
+      'new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
