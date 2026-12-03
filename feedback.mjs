@@ -265,7 +265,10 @@ const usage = `Usage:
 
 const readLimited = (file, limit, label) => {
   if (statSync(file).size > limit) throw Error(`${label} is larger than ${limit} bytes.`);
-  return readFileSync(file, 'utf8');
+  const bytes = readFileSync(file);
+  const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
+  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(encoding).decode(bytes);
 };
 
 // Returns the process exit code: 0 success, 2 possible duplicate, 1 any other problem.

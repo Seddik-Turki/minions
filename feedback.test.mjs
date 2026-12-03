@@ -220,6 +220,21 @@ test('the command line previews exactly what is sent, hides secrets everywhere, 
     readFile(path.join(home, '.free-sidekick', 'feedback', 'pending', name), 'utf8')))).then(parts => parts.join('')));
   for (const leaked of [secret, workspace, 'client-project']) assert.ok(!everything.includes(leaked), `${leaked} leaked`);
 
+  // Windows PowerShell redirection produces BOM-prefixed UTF-16LE evidence.
+  const historyFile=path.join(home,'history.ndjson');
+  await writeFile(historyFile,JSON.stringify({delegationId:'sample',error:secret,reason:'quota_exhausted',requests:0}));
+  const evidence=spawnSync(process.execPath,[bin,'feedback','evidence','sample'],{
+    env:{...env,SIDEKICK_MEMORY:historyFile},cwd:workspace,encoding:'utf8'});
+  assert.equal(evidence.status,0,evidence.stderr);
+  await writeFile(evidenceFile,Buffer.from('\ufeff'+evidence.stdout,'utf16le'));
+  const inputFile=path.join(home,'input.json');
+  await writeFile(inputFile,'\ufeff'+JSON.stringify({title:fields.title,summary:fields.summary}));
+  const encoded=cli('preview','--input',inputFile,'--evidence-file',evidenceFile,'--json');
+  assert.equal(encoded.status,0,encoded.stderr);
+  const body=JSON.parse(encoded.stdout).body;
+  assert.match(body,/quota_exhausted/);
+  assert.ok(!body.includes('\0') && !body.includes(secret));
+
   const missing = cli('preview', '--input', path.join(home, 'missing.json'), '--json');
   assert.equal(missing.status, 1, 'a missing input file is an error, not a preview');
   assert.equal(missing.stdout, '');
