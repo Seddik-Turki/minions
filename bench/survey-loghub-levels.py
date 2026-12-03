@@ -1,7 +1,40 @@
-import csv, json, subprocess, sys
+import argparse
+import csv
+import json
+import os
+import subprocess
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
-root = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
+parser.add_argument("checkout", type=Path)
+parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
+args = parser.parse_args()
+root = args.checkout
+
+
+def measure_batches(rows, expected):
+    captured = labeled = visible = 0
+    with TemporaryDirectory() as workspace:
+        for start in range(0, len(rows), 250):
+            batch = rows[start:start + 250]
+            stderr = "\n".join(batch) + "\n"
+            event = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": workspace,
+                     "tool_response": {"stdout": "", "stderr": stderr}}
+            output = subprocess.check_output(
+                ["node", "bin/capture-output.mjs"], input=json.dumps(event).encode(),
+                env={**os.environ, "MINIONS_CAPTURE_ROOT": workspace})
+            if not output.strip():
+                if len(stderr.encode()) >= 16384:
+                    raise ValueError("Expected capture at or above the 16 KiB threshold")
+                continue
+            result = json.loads(output)["hookSpecificOutput"]["updatedToolOutput"]
+            captured += 1
+            errors = {row for row, severe in zip(batch, expected[start:start + 250]) if severe}
+            labeled += bool(errors)
+            visible += bool(errors.intersection(result["stderr"].split("\n")))
+    return captured, labeled, visible
+
 detector = """
 import {firstSevereLine} from './bin/capture-output.mjs';
 import {readFileSync} from 'node:fs';
@@ -9,7 +42,7 @@ const rows=JSON.parse(readFileSync(0,'utf8'));
 console.log(JSON.stringify(rows.map(line=>Boolean(firstSevereLine(line+'\\n')))));
 """
 samples = ['Apache', 'BGL', 'Hadoop', 'Zookeeper']
-print('sample rows labeled matched other_matches')
+print('sample batches captured captured_with_error visible_error' if args.batches else 'sample rows labeled matched other_matches')
 for sample in samples:
     source = root / sample / f'{sample}_2k.log_structured.csv'
     with source.open(encoding='utf-8-sig', newline='') as stream:
@@ -18,8 +51,11 @@ for sample in samples:
         raise ValueError(f'{sample}: expected 2,000 consecutive LineIds')
     raw = source.with_name(source.name.removesuffix('_structured.csv')).read_bytes().decode('utf-8', errors='replace').split('\n')
     rows = [raw[int(r['LineId'])-1].rstrip('\r') for r in records]
-    found = json.loads(subprocess.check_output(['node','--input-type=module','-e',detector],input=json.dumps(rows).encode()))
     labels = [r['Level'].strip().upper() for r in records]
     expected = [level in {'ERROR','FATAL'} for level in labels]
+    if args.batches:
+        print(sample, len(rows) // 250, *measure_batches(rows, expected))
+        continue
+    found = json.loads(subprocess.check_output(['node','--input-type=module','-e',detector],input=json.dumps(rows).encode()))
     print(sample,len(rows),sum(expected),sum(x and y for x,y in zip(expected,found)),sum(y and not x for x,y in zip(expected,found)))
 

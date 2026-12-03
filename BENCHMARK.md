@@ -345,6 +345,8 @@ We tested the earlier-error matcher on the four Loghub 2k samples whose structur
 
 Replay from the Minions root with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT`. Use Loghub revision `dd61d0952749ee7963bde24220d1be5ede023033`. The replay reads local files and emits aggregate counts. [Loghub data and research citations](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033)
 
+To test the receipt itself, add `--batches` to the replay. It feeds each sample to the Claude capture hook as eight consecutive 250-record stderr streams and checks whether the returned stderr contains a complete record whose structured level is ERROR or FATAL. All 32 batches crossed the capture threshold. Of the 24 containing a labeled error, 22 exposed at least one in the receipt (Apache 8/8, Hadoop 6/6, ZooKeeper 2/2, BGL 6/8). All six BGL hits came from the tail, even though the earlier-error matcher recognized zero BGL records. In the other two BGL batches the diagnostic remained in the saved stream. An excerpt with no visible error warrants searching the full capture. This replay used fixed batch boundaries and measured visibility of any labeled error, not whether the excerpt explained a failure.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
