@@ -270,7 +270,7 @@ export async function catalog(routeList=routes,entries) {
     const turnKey=e=>e.delegationId+'/'+(e.turn??1);
     // Successful discovery-profile attempts on this exact model. A former-profile review counts only when it names
     // one of these turns, so an unlinked or mislabelled review never reaches the curated profile's stats.
-    const formerAttempts=formerProfile===route.profile ? [] : entries.filter(e=>!e.kind && !failedAttempt(e) && e.requests>0 &&
+    const formerAttempts=formerProfile===route.profile ? [] : entries.filter(e=>servedAttempt(e) &&
       e.delegationId && e.taskKind && e.platform==='openrouter' && e.route===formerProfile && e.model===route.model);
     const formerTurns=new Set(formerAttempts.map(turnKey));
     // Every review for this model in file order, so later revisions still replace earlier ones.
@@ -399,7 +399,7 @@ export async function capabilityReport({view='full'}={}) {
     const attempt=route.lastAttempt;
     let lastResult=null;
     const failed=attempt && failedAttempt(attempt);
-    if(failed || attempt?.requests>0) {
+    if(attempt && (failed || servedAttempt(attempt))) {
       lastResult={at:attempt.time??null,status:failed?'failed':'completed',toolCalls:attempt.tools?.length??0};
       if(failed) lastResult.reason=attempt.reason || 'worker_error';
       else if(route.lastAttemptVerdict) lastResult.verdict=route.lastAttemptVerdict;
@@ -490,7 +490,7 @@ export async function modelRoster({compact=false}={}, snapshot) {
 export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
   const history=(await observations(memory)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
-  const receipt=history.findLast(e=>!e.kind && !failedAttempt(e) && e.requests>0 && e.taskKind);
+  const receipt=history.findLast(e=>servedAttempt(e) && e.taskKind);
   const route=receipt && (routes.find(r=>sameProvider(receipt,r) && r.profile===receipt.route && r.model===receipt.model) ??
     (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{platform:'openrouter',profile:receipt.route,model:receipt.model}:null));
   if(!route) throw Error('No completed worker receipt for this delegation and turn');

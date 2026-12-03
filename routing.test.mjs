@@ -2820,6 +2820,27 @@ test('a reason-only failure is excluded from completed timing and answer review'
   }
 });
 
+test('capability summaries and answer reviews use the same completion rule as performance',async t=>{
+  const original=process.env.SIDEKICK_MEMORY;
+  const file=path.join(root,'completion-attribution');
+  process.env.SIDEKICK_MEMORY=file;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=original;});
+  const worker=await import('./worker.mjs?fixture=completion-attribution');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const entry={route:route.profile,platform:route.platform,model:route.model,taskKind:'terminal',
+    time:new Date().toISOString(),delegationId:'fixture-completion'};
+  for(const requests of ['2',1.5,true,0,null,undefined,2]) {
+    await writeFile(file,JSON.stringify({...entry,requests})+'\n');
+    const summary=await worker.capabilityReport({view:'summary'});
+    const model=summary.providers.flatMap(p=>p.models).find(r=>r.id===route.id);
+    const completed=requests===undefined || requests===2;
+    assert.equal(model.lastResult?.status??null,completed?'completed':null);
+    const review=worker.reviewAnswer({delegationId:entry.delegationId,turn:1,verdict:'accepted'});
+    if(completed) assert.equal((await review).model,route.model);
+    else await assert.rejects(review,/No completed worker receipt/);
+  }
+});
+
 test('route performance excludes zero-request attempts from completed counts and latency',async()=>{
   const worker=await import('./worker.mjs');
   const route=worker.routes.find(r=>r.id==='groq');
