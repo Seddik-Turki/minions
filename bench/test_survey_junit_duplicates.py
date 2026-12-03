@@ -121,6 +121,7 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual(summary["suiteCounters"]["comparedFields"], 1)
         self.assertEqual(summary["failureProjection"]["diagnostics"], 2)
         self.assertEqual(summary["diagnosticFields"], {"bothDiffer": 2})
+        self.assertEqual(summary["diagnosticTypesByKind"], {"failure": {"t": 1}, "error": {"": 1}})
 
     def test_check_xml_requires_conversion(self):
         root = ElementTree.fromstring('<testsuites xmlns="http://check.sourceforge.net/ns"><suite/></testsuites>')

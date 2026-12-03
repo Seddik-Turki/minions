@@ -104,6 +104,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     conflicts = []
     failure_bytes = Counter()
     diagnostic_fields = Counter()
+    types_by_kind = defaultdict(Counter)
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
                      "matchesDiagnosticCount": 0}
@@ -184,6 +185,8 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                     else:
                         category = "neither"
                     diagnostic_fields[category] += 1
+                    diagnostic_type = row["attributes"].get("type", "").strip()
+                    types_by_kind[row["kind"]][diagnostic_type] += 1
                 failure_bytes["indexBytes"] += index_bytes
                 failure_bytes["indexPlusFirstBytes"] += index_bytes + selected_bytes
                 failure_bytes["indexPlusFirstSmallerReports"] += index_bytes + selected_bytes < len(projection)
@@ -203,7 +206,8 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     if selected is not None:
         return selected_report
     return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
-            "suiteCounters": suite_counters, "skipCounters": skip_counters, "diagnosticFields": diagnostic_fields}
+            "suiteCounters": suite_counters, "skipCounters": skip_counters, "diagnosticFields": diagnostic_fields,
+            "diagnosticTypesByKind": types_by_kind}
 
 
 if __name__ == "__main__":
