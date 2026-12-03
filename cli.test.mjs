@@ -2821,6 +2821,19 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   const run=(...args)=>JSON.parse(execFileSync(process.execPath,[bin,...args],opts));
   assert.equal(run(...note).saved,true);
   assert.equal(run(...note).saved,false);
+  const directory='https://example.org/directory';
+  const linked=[...note]; linked[2]='linked-lab';
+  linked.push('--discovery-source',directory);
+  assert.equal(run(...linked).saved,true);
+  assert.equal(run(...linked).saved,false);
+  const scout=run('providers','scout');
+  const finding=scout.recordedLeads.find(row=>row.provider==='linked-lab').latestFinding;
+  assert.equal(finding.source,source);
+  assert.equal(finding.discoverySource,directory);
+  linked[linked.length-1]='https://example.org/private?key=private-marker';
+  const rejected=spawnSync(process.execPath,[bin,...linked],opts);
+  assert.equal(rejected.status,1);
+  assert.doesNotMatch(rejected.stderr,/private-marker/);
   for (const [index,value] of [[4,'2026-02-30'],[6,'https://user:private@example.org/'],[6,'http://example.org'],[8,'two\nlines']]) {
     const invalid=[...note]; invalid[index]=value;
     const res=spawnSync(process.execPath,[bin,...invalid],opts);

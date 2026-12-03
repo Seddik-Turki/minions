@@ -443,15 +443,17 @@ export function researchSource(value) {
   return url.href;
 }
 const validClaim=value=>typeof value==='string' && value.trim()!=='' && value.length<=500 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(value);
-const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim])).digest('hex');
+const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim,...(finding.discoverySource ? [finding.discoverySource] : [])])).digest('hex');
 
-export async function saveProviderFinding(id,{source,checkedAt,claim}={}) {
+export async function saveProviderFinding(id,{source,discoverySource,checkedAt,claim}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const href=researchSource(source);
   if(!href) throw Error('source must be an https URL without credentials, query or fragment');
   if(!realDate(checkedAt)) throw Error('checkedAt must be a real date in YYYY-MM-DD form');
   if(!validClaim(claim)) throw Error('claim must be one nonempty line of at most 500 characters');
-  const finding={source:href,checkedAt,claim:claim.trim()};
+  const discoveryHref=researchSource(discoverySource);
+  if(discoverySource!==undefined && !discoveryHref) throw Error('discovery source must be an https URL without credentials, query or fragment');
+  const finding={source:href,checkedAt,claim:claim.trim(),...(discoveryHref && {discoverySource:discoveryHref})};
   const dir=researchDir(id);
   const file=join(dir,findingHash(id,finding)+'.json');
   await mkdir(dir,{recursive:true});
@@ -481,6 +483,11 @@ async function localResearch(dir,expectedId) {
       const row=JSON.parse(await readFile(join(dir,name),'utf8'));
       const finding={source:row?.source,checkedAt:row?.checkedAt,claim:row?.claim};
       if(!validProviderId(row?.provider) || (provider && row.provider!==provider) || researchDir(row.provider)!==dir || researchSource(finding.source)!==finding.source || !realDate(finding.checkedAt) || !validClaim(finding.claim)) continue;
+      if(Object.hasOwn(row,'discoverySource')) {
+        const href=researchSource(row.discoverySource);
+        if(!href || href!==row.discoverySource) continue;
+        finding.discoverySource=href;
+      }
       if(findingHash(row.provider,finding)+'.json'!==name) continue;
       provider=row.provider;
       findings.push(finding);
