@@ -347,7 +347,7 @@ test('free-llm.com catalog yields previously unknown providers without inferring
 test('credit-only changes survive saving and reloading the catalog snapshots', async () => {
   const {parseProviderSource,diffProviderSources}=await adapter();
   const snapshot=extra=>JSON.parse(JSON.stringify(parseProviderSource('free-llm-com',{
-    schema_version:2,updated_at:'2026-12-03',provider_count:1,
+    schema_version:2,updated_at:'2026-12-03',provider_count:1,model_count:1,
     providers:[{slug:'example',models:[{id:'same-model'}],...extra}]
   })));
   const baseline=snapshot({credits:'Monthly credit'});
@@ -442,6 +442,21 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
   assert.equal(requests,10);
+  const {refreshProviderLeads,savedProviderLeads}=await adapter();
+  const sourceId='free-llm-com';
+  const before=await savedProviderLeads(sourceId);
+  const provider=catalog.providers.find(p=>p.models.some(m=>m.id!==null));
+  const index=provider.models.findIndex(m=>m.id!==null);
+  const [removed]=provider.models.splice(index,1);
+  await assert.rejects(refreshProviderLeads(sourceId),/model count/);
+  const partial=await savedProviderLeads(sourceId);
+  assert.equal(partial.stale,true);
+  assert.deepEqual(partial.rows,before.rows);
+  catalog.model_count--;
+  const recovered=await refreshProviderLeads(sourceId);
+  assert.equal(recovered.stale,false);
+  assert.deepEqual(recovered.changes.changed.map(r=>r.provider),[provider.slug]);
+  assert.ok(!recovered.rows.find(r=>r.provider===provider.slug).models.includes(removed.id));
   offline=true;
   const failed=await providerScout({refresh:true});
   assert.equal(failed.changelog.stale,true);

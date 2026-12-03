@@ -351,10 +351,12 @@ export function parseProviderSource(sourceId, document) {
     if(document?.schema_version!==2 || !realDate(date) || !Array.isArray(document.providers) ||
       !document.providers.length || document.provider_count!==document.providers.length) throw Error('Invalid free-llm.com catalog');
     const seen=new Set();
-    return document.providers.map(item=>{
+    let modelRows=0;
+    const rows=document.providers.map(item=>{
       const provider=item?.slug;
       if(!validProviderId(provider) || seen.has(provider) || !Array.isArray(item.models)) throw Error('Invalid or duplicate provider');
       seen.add(provider);
+      modelRows+=item.models.length;
       const models=item.models.map(model=>model.id).filter(id=>id!==null);
       if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
@@ -363,7 +365,9 @@ export function parseProviderSource(sourceId, document) {
         listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
         listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedApiBaseUrl:researchSource(item.base_url),
         listedEvidenceUrls:[researchSource(item.url)].filter(Boolean)};
-    }).sort((a,b)=>a.provider.localeCompare(b.provider));
+    });
+    if(document.model_count!==modelRows) throw Error('Invalid free-llm.com model count');
+    return rows.sort((a,b)=>a.provider.localeCompare(b.provider));
   }
   if(!['mnfst','open-free-llm-api'].includes(sourceId)) throw Error('Unknown community source');
   const inventory=sourceId==='mnfst';
