@@ -2748,6 +2748,14 @@ Across all 1,451 questions on 416 Qasper papers, how much text must a worker rea
 
 Pairing reduced total passage bytes by 15.5%, while the 95th-percentile batch grew by 52.4%. Grouping all questions on each paper removed 38.3% of source bytes and more than doubled the 95th-percentile batch. Before delegating, size the actual passage union for the intended worker and allow room for questions, labels, instructions and answers. Reproduce the table with `python bench/survey-qasper.py PATH_TO_TGZ --batch-sizes`. Percentiles use nearest rank across batches. These are offline payload measurements. Answer quality, provider tokenization and parent usage across this split remain unmeasured.
 
+## Finding figure and table evidence in a paper review
+
+On the Qasper test split, 253 of 1,451 questions had an answerable human annotation that selected a figure or table. For 105 questions, every answerable annotation with recorded evidence included a visual. For 139, an alternative annotation cited only paragraphs found verbatim in the paper body. The other nine had an annotation without a selected visual whose references could not all be matched to body paragraphs.
+
+The 391 annotations selecting visuals contained 456 figure or table references, counting each distinct reference once per annotation. Each reference matched exactly one caption in its own paper after removing the dataset's `FLOAT SELECTED: ` prefix. The test archive lists captions and image filenames and omits the image files. A caption match can locate a table while leaving its cell values unknown. When the requested value is missing from the prose and caption, obtain the referenced page or image and have a vision worker cite the relevant row and column. An annotator's visual selection alone cannot establish that a text answer is impossible.
+
+Reproduce with `python bench/survey-qasper.py PATH_TO_TGZ --visual-evidence`. These counts measure annotated evidence choices and caption lookup. Vision-worker accuracy on this corpus remains unmeasured.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.

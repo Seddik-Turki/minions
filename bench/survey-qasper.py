@@ -66,6 +66,32 @@ def preview_coverage(papers):
     return dict(counts)
 
 
+def visual_evidence(papers):
+    counts = Counter()
+    marker = "FLOAT SELECTED: "
+    for paper in papers.values():
+        body = {text for section in paper["full_text"] for text in section["paragraphs"] if text.strip()}
+        captions = Counter(item["caption"] for item in paper["figures_and_tables"])
+        for question in paper["qas"]:
+            evidence_sets = [set(item["answer"]["evidence"]) for item in question["answers"]
+                             if not item["answer"]["unanswerable"] and item["answer"]["evidence"]]
+            visual_sets = [group for group in evidence_sets if any(e.startswith(marker) for e in group)]
+            if not visual_sets:
+                continue
+            counts["questionsWithVisualEvidence"] += 1
+            counts["allEvidenceSetsIncludeVisual"] += len(visual_sets) == len(evidence_sets)
+            counts["exactBodyOnlyAlternative"] += any(group <= body for group in evidence_sets
+                                                       if group not in visual_sets)
+            for group in visual_sets:
+                counts["visualAnnotations"] += 1
+                for e in group:
+                    if e.startswith(marker):
+                        matches = captions[e[len(marker):]]
+                        counts["uniqueCaption" if matches == 1 else
+                               "ambiguousCaption" if matches else "missingCaption"] += 1
+    return dict(counts)
+
+
 def evidence_agreement(papers):
     counts = Counter()
     for paper in papers.values():
@@ -342,15 +368,18 @@ if __name__ == "__main__":
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
+    parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     args = parser.parse_args()
-    modes = [args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+    modes = [args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.batch_sizes:
+    if args.visual_evidence:
+        result = visual_evidence(papers)
+    elif args.batch_sizes:
         result = batch_sizes(papers)
     elif args.combine:
         try:
