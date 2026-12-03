@@ -335,6 +335,8 @@ In a separate synthetic build log (1,158 lines, 27,278 bytes), the stderr excerp
 
 A live Minions worker received the full stream and answered two of three questions correctly. OpenCode Nemotron identified the recovery and skipped stage but cited the final exit status as the failing input. The missing input was `icon-917.svg`. The receipt reported 4,542 input and 164 output tokens on the initial Gemini attempt and 29,516 input and 108 output tokens on the serving OpenCode attempt. This single trial measured worker usage only.
 
+A follow-up compared two fresh Claude Code sessions on that same log and question. Both used Sonnet 5.5 with only Grep and Read available. Each received the full delegation skill as an appended system prompt. The previous skill ran first, followed by the retry guidance from commit c2b1061. Both answers correctly cited the cache recovery (2–3), missing icon and stage exit (305–306), and skipped packaging (307). The previous session used two searches and two reads. The updated session used one search and two reads. Each arm ran once in fixed order. This pair shows the existing skill already solved the fixture and does not establish an accuracy or cost improvement.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
