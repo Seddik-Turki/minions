@@ -35,3 +35,6 @@ jobs:
       - name: Verify benchmark receipt accounting offline
         if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 bench/test_host_measurements.py
+      - name: Verify JUnit diagnostic projection offline
+        if: runner.os == 'Linux' && matrix.node == '22'
+        run: python3 bench/test_survey_junit_duplicates.py
