@@ -122,6 +122,31 @@ async function needsScoutRefresh(id,now) {
   return now.getTime()-Date.parse(last.observedAt)>=86400000;
 }
 
+function inventoryNextLinks(header) {
+  const targets=[];
+  const link=/<([^<>]*)>/y;
+  // Quoted parameter values can contain commas, semicolons and escaped quotes.
+  const parameter=/\s*;\s*([\w!#$%&'*+.^|~-]+)(?:\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^\s;,"]+)))?/y;
+  let offset=0;
+  while(offset<header.length) {
+    if(/[\s,]/.test(header[offset])) { offset++; continue; }
+    link.lastIndex=offset;
+    const entry=link.exec(header);
+    if(!entry) throw Error('Invalid inventory Link header');
+    offset=link.lastIndex;
+    parameter.lastIndex=offset;
+    let field;
+    while((field=parameter.exec(header))) {
+      const value=field[2] ?? field[3] ?? '';
+      if(field[1].toLowerCase()==='rel' && value.toLowerCase().split(/\s+/).includes('next')) targets.push(entry[1]);
+      offset=parameter.lastIndex;
+    }
+    while(offset<header.length && /\s/.test(header[offset])) offset++;
+    if(offset<header.length && header[offset]!==',') throw Error('Invalid inventory Link header');
+  }
+  return targets;
+}
+
 async function inventoryRows(response,url) {
   const endpoint=new URL(url);
   const seen=new Set([endpoint.href]);
@@ -130,15 +155,18 @@ async function inventoryRows(response,url) {
     const page=await response.json();
     if(!Array.isArray(page?.data)) throw Error('Invalid model inventory');
     for(const row of page.data) rows.push(row);
-    const links=response.headers.get('link') ?? '';
-    const nextLink=/<([^<>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*[,;]|\s*$)/i.exec(links);
-    const next=page.next || nextLink?.[1];
-    if(!next) {
-      if(page.has_more || /\bnext\b/i.test(links) || !rows.length) throw Error('Incomplete model inventory');
+    const continuations=inventoryNextLinks(response.headers.get('link') ?? '');
+    if(page.next!=null) continuations.push(page.next);
+    if(!continuations.length) {
+      if(page.has_more || !rows.length) throw Error('Incomplete model inventory');
       return rows;
     }
-    if(typeof next!=='string') throw Error('Invalid inventory continuation');
-    const target=new URL(next,endpoint);
+    const targets=new Set(continuations.map(value=>{
+      if(typeof value!=='string' || !value.trim()) throw Error('Invalid inventory continuation');
+      return new URL(value,endpoint).href;
+    }));
+    if(targets.size!==1) throw Error('Conflicting inventory continuations');
+    const target=new URL([...targets][0]);
     if(target.origin!==endpoint.origin || target.pathname!==endpoint.pathname || target.username ||
        target.password || target.hash || seen.has(target.href) || seen.size>=100)
       throw Error('Invalid inventory continuation');
