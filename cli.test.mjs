@@ -1747,7 +1747,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -2922,7 +2922,7 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
   const now=Date.now();
   const events=Array.from({length:7},(_,i)=>({
     time:new Date(now-(i===6?10:1)*86400000).toISOString(), delegationId:'turn-'+i,
-    platform:'provider', model:'model-'+i, inputTokens:10, outputTokens:2,
+    platform:i===0?'alternate':'provider', model:'model-'+i, inputTokens:10, outputTokens:2,
     outputTokensReported:i!==5, usageComplete:true,
   }));
   await writeFile(memory,events.map(event=>JSON.stringify(event)).join('\n')+'\n');
@@ -2948,6 +2948,15 @@ test('CLI and MCP usage panels reconcile the same history for the selected perio
     assert.deepEqual(JSON.parse(selected), JSON.parse(detail.text));
     assert.deepEqual(Object.keys(full.periods).sort(), ['30d','7d','all','session','today']);
 
+    for(const provider of ['provider','absent']){
+      const lookup='sidekick://usage/models/'+period+'/'+provider;
+      const data=execFileSync(process.execPath,[bin,'serve','--workspace',home],
+        {...options,input:JSON.stringify({...request,params:{uri:lookup}})+'\n'});
+      const scoped=JSON.parse(JSON.parse(data).result.contents[0].text);
+      assert.equal(scoped.period,period);
+      assert.equal(scoped.provider,provider);
+      assert.deepEqual(scoped.models,full.periods[period].measured.models.filter(row=>row.provider===provider));
+    }
     assert.equal(resource.text,cli);
     assert.equal(resource.uri,uri);
     assert.ok(cli.includes(attempts+' delegation turns in configured worker history · '+attempts+' attempts'));

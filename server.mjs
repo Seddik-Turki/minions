@@ -75,6 +75,7 @@ async function savedChangesResource() {
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
 const usagePeriodPrefix='sidekick://usage/summary/';
+const providerUsagePrefix='sidekick://usage/models/';
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
   {uriTemplate:referenceUri+'/related/{query}',name:'related-delegation-workflows',description:'Find up to ten workflows containing every query word, with title matches first.',mimeType:'application/json'},
@@ -109,6 +110,8 @@ const resourceTemplates=[
   {uriTemplate:captureIdPrefix+'{id}',name:'capture-metadata',description:'Get retained stream paths and sizes for one workspace capture ID.',mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
     description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
+  {uriTemplate:providerUsagePrefix+'{period}/{provider}',name:'provider-model-usage',title:'Usage by model for one provider',
+    description:'Model attempt, token and answer review counts from the selected period. A null models list means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usagePeriodPrefix+'{period}',name:'usage-summary-period',title:'Usage detail for one period',
     description:'Measured and estimated usage, including every model, for session, today, 7d, 30d, or all.',mimeType:'application/json'},
   {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
@@ -369,6 +372,15 @@ async function respond(msg){
           }
         }
         result={contents:[{uri,mimeType,text}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(providerUsagePrefix)) {
+        const match=/^(session|today|7d|30d|all)\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(uri.slice(providerUsagePrefix.length));
+        if(!match) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a usage period and provider ID'}};
+        const [,period,provider]=match;
+        const report=await usageSummary({since:period,selectedOnly:true});
+        const models=report.periods[period]?.measured.models.filter(row=>row.provider===provider) ?? null;
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({period,provider,models})}]};
         break;
       }
       const usagePrefix = [usagePeriodPrefix,usagePanelPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
