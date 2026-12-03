@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {readFileSync, existsSync, realpathSync} from 'node:fs';
-import {mkdtemp, writeFile, readFile, readdir, mkdir, rm, chmod} from 'node:fs/promises';
+import {mkdtemp, writeFile, readFile, readdir, mkdir, rmdir, rm, chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -2169,6 +2169,34 @@ test('doctor shows the last observed quota windows from local history, omitting 
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
 });
+test('Windows key save replaces a file and rejects a directory at the key path', {skip:process.platform!=='win32'}, async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-win-key-save-');
+  const dir=path.join(home,'FreeSidekick','keys'), file=path.join(dir,'Groq.dpapi');
+  const preload=path.join(home,'synthetic-prompt.mjs');
+  // Substitute only the interactive prompt. PowerShell still encrypts the fixture with real DPAPI.
+  await writeFile(preload,`
+    import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    const spawn=cp.spawnSync;
+    cp.spawnSync=(exe,args,options)=>spawn(exe,args.map(arg=>typeof arg==='string'
+      ?arg.replace(/Read-Host '[^']+' -AsSecureString/,"ConvertTo-SecureString 'synthetic-windows-input' -AsPlainText -Force"):arg),options);
+    syncBuiltinESMExports();
+  `);
+  const save=()=>spawnSync(process.execPath,[bin,'keys','set','groq'],{encoding:'utf8',timeout:20000,
+    env:{...env,LOCALAPPDATA:home,NODE_OPTIONS:'--import='+pathToFileURL(preload).href}});
+  await mkdir(file,{recursive:true});
+  const failed=save();
+  assert.equal(failed.status,1);
+  assert.doesNotMatch(failed.stdout+failed.stderr,/synthetic-windows-input|Saved Groq/);
+  assert.deepEqual(await readdir(file),[]);
+  assert.deepEqual(await readdir(dir),['Groq.dpapi']);
+  await rmdir(file);
+  await writeFile(file,'previous fixture');
+  assert.equal(save().status,0);
+  assert.match((await readFile(file,'utf8')).trim(),/^01000000[0-9a-f]+$/i);
+  assert.deepEqual(await readdir(dir),['Groq.dpapi']);
+});
+
 test('POSIX private key setup preserves an unreadable store and unrelated credentials', {skip:process.platform==='win32'}, async t=>{
   const home=await mkdtemp(path.join(tmpdir(),'minions-key-update-'));
   t.after(()=>rm(home,{recursive:true,force:true}));

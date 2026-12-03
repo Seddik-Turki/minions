@@ -221,11 +221,18 @@ async function setKey(id, options = {}, issuedKey) {
     mkdirSync(path.dirname(file), {recursive: true});
     // Read-Host -AsSecureString keeps the key out of this process and of shell history.
     const readSecret = issuedKey ? 'ConvertTo-SecureString ([Console]::In.ReadToEnd()) -AsPlainText -Force' : `Read-Host 'Enter your ${providers[id]} free-tier key (free account, billing disabled)' -AsSecureString`;
+    const staged = file + '.' + randomUUID() + '.tmp';
     const script = `$ErrorActionPreference='Stop'; $s=${readSecret};
-      if(!$s.Length){ throw 'No key entered' }; $t=$env:SIDEKICK_KEY_FILE+'.tmp'; $s | ConvertFrom-SecureString | Set-Content -LiteralPath $t -NoNewline;
-      Move-Item -LiteralPath $t -Destination $env:SIDEKICK_KEY_FILE -Force`;
-    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: windowsKeyEnvironment({SIDEKICK_KEY_FILE: file})});
-    if (result.status !== 0) fail('Key was not saved.');
+      if(!$s.Length){ throw 'No key entered' };
+      $s | ConvertFrom-SecureString | Set-Content -LiteralPath $env:SIDEKICK_KEY_FILE -NoNewline`;
+    const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-Command', script], {stdio: issuedKey ? ['pipe','ignore','ignore'] : 'inherit', input: issuedKey, env: windowsKeyEnvironment({SIDEKICK_KEY_FILE: staged})});
+    try {
+      if (result.status !== 0) throw Error('Encryption failed');
+      renameSync(staged, file);
+    } catch {
+      if (existsSync(staged)) unlinkSync(staged);
+      fail('Key was not saved. Check that the key store directory is writable and the destination is a file.');
+    }
     console.log(`Saved ${providers[id]} key, encrypted for this Windows user.`);
   } else {
     const value = issuedKey ?? await readHidden(`Enter your ${providers[id]} free-tier key: `);
