@@ -18,14 +18,30 @@ FIELDS = [
 ]
 
 
-def survey(directory, expressions=False):
+def survey(directory, expressions=False, classifications=False):
     index = {}
     for catalog, (key, digest) in CATALOGS.items():
         raw = (directory / f"{catalog}.json").read_bytes()
         if sha256(raw).hexdigest() != digest:
             raise ValueError(f"{catalog}.json differs from the pinned SPDX catalog")
         counts = Counter()
-        for entry in json.loads(raw)[catalog]:
+        entries = json.loads(raw)[catalog]
+        if classifications and catalog == "licenses":
+            pairs = Counter()
+            for entry in entries:
+                states = []
+                for field in ("isOsiApproved", "isFsfLibre"):
+                    if field not in entry:
+                        states.append("absent")
+                    elif isinstance(entry[field], bool):
+                        states.append(json.dumps(entry[field]))
+                    else:
+                        raise ValueError(f"Unexpected {field} on {entry[key]}")
+                pairs[tuple(states)] += 1
+            print("isOsiApproved | isFsfLibre | license IDs")
+            for (osi, fsf), count in sorted(pairs.items()):
+                print(f"{osi} | {fsf} | {count}")
+        for entry in entries:
             identifier = entry[key]
             if identifier in index:
                 raise ValueError(f"Ambiguous catalog entry: {identifier}")
@@ -71,5 +87,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Folder with licenses.json and exceptions.json")
     parser.add_argument("--expressions", action="store_true", help="Compare catalog roles with packaging 25.0 expression validation")
+    parser.add_argument("--classifications", action="store_true", help="Count license entries by both published classification flags, preserving absent fields")
     args = parser.parse_args()
-    survey(args.directory, args.expressions)
+    survey(args.directory, args.expressions, args.classifications)
