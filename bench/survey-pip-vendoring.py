@@ -620,6 +620,37 @@ def compare_import_paths(wheels):
     return rows
 
 
+def compare_cache_command(wheels):
+    """Compare top-level help with an offline read of an explicit scratch cache path."""
+    rows = []
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith(("PYTHON", "PIP_"))}
+    env["PIP_CONFIG_FILE"] = os.devnull
+    for wheel in wheels:
+        with TemporaryDirectory() as scratch:
+            with ZipFile(wheel) as archive:
+                archive.extractall(scratch)
+            cache = Path(scratch) / "fixture-cache"
+            cache.mkdir()
+            prefix = [sys.executable, "-B", "-S", "-m", "pip", "--isolated",
+                      "--disable-pip-version-check", "--cache-dir", str(cache)]
+            help_run = subprocess.run(prefix + ["--help"], cwd=scratch, env=env,
+                                      text=True, capture_output=True, timeout=30)
+            operation = subprocess.run(prefix + ["cache", "dir"], cwd=scratch, env=env,
+                                       text=True, capture_output=True, timeout=30)
+            if help_run.returncode == 0 and not re.search(r"^  install\s", help_run.stdout, re.M):
+                raise ValueError(f"Unrecognized top-level help in {wheel.name}")
+            rows.append({"release": wheel.name.split("-")[1], "helpExit": help_run.returncode,
+                         "advertised": None if help_run.returncode else
+                             bool(re.search(r"^  cache\s", help_run.stdout, re.M)),
+                         "operationExit": operation.returncode,
+                         "returnedRequestedPath": operation.returncode == 0
+                             and Path(operation.stdout.strip()) == cache,
+                         "diagnostic": (operation.stderr.strip().splitlines() or [None])[-1]
+                             if operation.returncode else None})
+    return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
+
+
 def compare_command_options(wheels):
     """Read the option declarations in install and download help from each wheel."""
     options = ("--dry-run", "--report", "--no-deps")
@@ -716,6 +747,7 @@ if __name__ == "__main__":
     for flag, replay, help_text in [
         ("--compare-sizes", compare_sizes, "attribute wheel download growth by member group"),
         ("--compare-import-paths", compare_import_paths, "find module files paired with a same-name package"),
+        ("--compare-cache-command", compare_cache_command, "compare the advertised cache command with a real offline cache dir invocation"),
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
