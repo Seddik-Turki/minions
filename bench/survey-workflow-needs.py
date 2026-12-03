@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 import yaml
 
 
-def survey(repo, revision):
+def survey(repo, revision, job_selector=None):
     git = ["git", "-C", repo]
     commit = subprocess.check_output(
         git + ["rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], text=True
@@ -26,8 +26,20 @@ def survey(repo, revision):
             path = PurePosixPath(name)
             if path.parent != PurePosixPath(".github/workflows") or path.suffix not in {".yml", ".yaml"}:
                 continue
+            if job_selector and name != job_selector[0]:
+                continue
             workflow = yaml.load(archive.read(name), Loader=yaml.BaseLoader)
             jobs = workflow["jobs"]
+            if job_selector:
+                job = job_selector[1]
+                if job not in jobs:
+                    raise ValueError(f"Unknown job {job} in {name}")
+                settings = jobs[job]
+                needs = settings.get("needs", [])
+                return dict(commit=commit, workflow=name, job=job,
+                            needs=[needs] if isinstance(needs, str) else needs,
+                            condition=settings.get("if"), strategy=settings.get("strategy"),
+                            uses=settings.get("uses"))
             declared_jobs[name] = sorted(jobs)
             counts["workflows"] += 1
             counts["jobs"] += len(jobs)
@@ -55,6 +67,8 @@ def survey(repo, revision):
                 if len(parents) > 1:
                     counts["joins"] += 1
                     largest.append(dict(workflow=name, job=job, parents=parents))
+    if job_selector:
+        raise ValueError(f"Unknown workflow {job_selector[0]}")
     largest.sort(key=lambda row: -len(row["parents"]))
     for call in local_calls:
         target = call["target"]
@@ -68,5 +82,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo")
     parser.add_argument("revision")
+    parser.add_argument("--job", nargs=2, metavar=("WORKFLOW_PATH", "JOB_ID"),
+                        help="show the configured strategy, condition, dependencies and reusable workflow for one job")
     args = parser.parse_args()
-    print(json.dumps(survey(args.repo, args.revision), indent=2))
+    try:
+        print(json.dumps(survey(args.repo, args.revision, args.job), indent=2))
+    except ValueError as error:
+        parser.exit(2, f"{parser.prog}: {error}\n")
