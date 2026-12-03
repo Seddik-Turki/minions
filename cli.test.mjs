@@ -1985,6 +1985,10 @@ test('OpenRouter comparison preserves confirmed endpoints during a directory out
     };`);
   const run=args=>spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'discover','openrouter',...args],{env,encoding:'utf8'});
   for (const [args,message] of [
+    [['--prompt-token','100','--output-token','50'],'Unknown discovery option --prompt-token'],
+    [['--compare=false'],'--compare does not take a value'],
+    [['--model'],'--model requires an exact OpenRouter publisher/model:free ID'],
+    [['--model','fixture/tool'],'--model requires an exact OpenRouter publisher/model:free ID'],
     [['--prompt-tokens','100'],'Supply --prompt-tokens and --output-tokens together'],
     [['--output-tokens','100'],'Supply --prompt-tokens and --output-tokens together'],
     [['--prompt-tokens','9007199254740993','--output-tokens','1'],'--prompt-tokens must be at most 9007199254740991'],

@@ -1446,7 +1446,12 @@ else switch (command) {
   }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
-    const {openRouterDiscoveryReport} = await import('../discovery.mjs');
+    const unknown = Object.keys(options).find(key=>!['_','model','compare','prompt-tokens','output-tokens'].includes(key));
+    if (unknown !== undefined) fail('Unknown discovery option --'+unknown);
+    if (options.compare !== undefined && options.compare !== true) fail('--compare does not take a value');
+    const {openRouterDiscoveryReport,openRouterFreeModelId} = await import('../discovery.mjs');
+    if (options.model !== undefined && (typeof options.model !== 'string' || !openRouterFreeModelId.test(options.model)))
+      fail('--model requires an exact OpenRouter publisher/model:free ID');
     if ((options['prompt-tokens'] === undefined) !== (options['output-tokens'] === undefined))
       fail('Supply --prompt-tokens and --output-tokens together');
     const budgets={};
