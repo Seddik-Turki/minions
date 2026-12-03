@@ -162,7 +162,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
   return {url:latest?.url ?? url,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
-    entries,newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
+    ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
+    entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
 
 // The host supplies its own web search. Offline callers only read saved observations.
@@ -195,10 +196,11 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     }
   }
   const dates=searches.map(s=>s.observedAt).filter(Boolean).sort();
-  const newIds=searches.flatMap(s=>s.newIds ?? []);
+  const baselineIds=new Set(searches.flatMap(search=>[...search.baselineIds]));
+  const newIds=[...hits.keys()].filter(id=>!baselineIds.has(id));
   const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
-    newIds:searches.every(s=>s.newIds===null)?null:[...new Set(newIds)],entries:[...hits.values()],
-    searches:searches.map(({entries,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
+    newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
+    searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
   return {refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],

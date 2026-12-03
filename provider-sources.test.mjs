@@ -394,7 +394,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
-  let requests=0,offline=false,routerOnly=false,largeInventory=false;
+  let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
@@ -403,6 +403,11 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
     if(url.startsWith('https://api.github.com/search/')) {
       const params=new URL(url).searchParams;
+      if(moved) {
+        const items=params.get('q').startsWith('gateway models')
+          ? [{full_name:'second-page/late-hit'},{full_name:'fixture/brand-new'}] : [];
+        return Response.json({total_count:items.length,items});
+      }
       if(routerOnly && !params.get('q').startsWith('router models')) return new Response(null,{status:503});
       if(params.get('q').startsWith('router models')) {
         if(largeInventory) {
@@ -500,6 +505,16 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
   const saved=await providerScout();
   assert.deepEqual(saved.repositorySearch.searches,capped.repositorySearch.searches);
+  // Re-establish the first inventory, then move the router-only hit to the gateway search.
+  largeInventory=false;
+  routerOnly=false;
+  await providerScout({refresh:true});
+  moved=true;
+  const transfer=(await providerScout({refresh:true})).repositorySearch;
+  assert.deepEqual(transfer.newIds,['fixture/brand-new']);
+  assert.deepEqual(transfer.searches.find(s=>s.query.startsWith('gateway models')).newIds,
+    ['second-page/late-hit','fixture/brand-new']);
+  assert.ok(transfer.searches.every(s=>!Object.hasOwn(s,'baselineIds')));
 });
 
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {
