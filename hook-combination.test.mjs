@@ -599,6 +599,23 @@ test('usage panel distinguishes a reported zero from a missing count', async t =
   assert.deepEqual([m.attemptsWithInputTokens,m.attemptsWithOutputTokens],[1,0]);
 });
 
+test('usage separates OpenCode cache measurements from ordinary input and older attempts',async t=>{
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-cache-usage-');
+  const memory=path.join(workspace,'history.ndjson');
+  const base={time:new Date().toISOString(),platform:'opencode',model:'sample',inputTokens:10};
+  const rows=[{}, {openCodeCache:{read:{tokens:8,reportedSteps:2},write:{tokens:0,reportedSteps:1}}},
+    {error:'failed',openCodeCache:{read:{tokens:3,reportedSteps:1}}},
+    {platform:'other',openCodeCache:{read:{tokens:999,reportedSteps:1}}}];
+  await writeFile(memory,rows.map((row,i)=>JSON.stringify({...base,delegationId:String(i),...row})).join('\n'));
+  const report=await usageSummary({workspace,memory});
+  const measured=report.periods['7d'].measured;
+  assert.equal(measured.workerInputTokens,40);
+  assert.deepEqual(measured.openCodeCache,{read:{tokens:11,reportedSteps:3,reportingAttempts:2},
+    write:{tokens:0,reportedSteps:1,reportingAttempts:1}});
+  assert.match(formatUsage(report),/read 11 .*2\/3 attempts.*write 0 .*1\/3 attempts/);
+});
+
 test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
   const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-fetch-history-');

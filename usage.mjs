@@ -79,6 +79,15 @@ function summarize(events, captures, price) {
       measured.openRouterResponsesWithCost += e.openRouterResponsesWithCost;
     }
     if (provider === 'opencode') {
+      for (const direction of ['read','write']) {
+        const entry=e.openCodeCache?.[direction];
+        if (!count(entry?.tokens) || !count(entry.reportedSteps) || entry.reportedSteps===0) continue;
+        measured.openCodeCache ??= {};
+        const subtotal=measured.openCodeCache[direction] ??= {tokens:0,reportedSteps:0,reportingAttempts:0};
+        subtotal.tokens+=entry.tokens;
+        subtotal.reportedSteps+=entry.reportedSteps;
+        subtotal.reportingAttempts++;
+      }
       if (Number.isFinite(e.openCodeReportedCost) && e.openCodeReportedCost >= 0)
         measured.openCodeReportedCostUsd = (measured.openCodeReportedCostUsd ?? 0) + e.openCodeReportedCost;
       else measured.openCodeAttemptsWithoutCost++;
@@ -165,6 +174,11 @@ export function formatUsage(report) {
       `Additional tokens reported by OpenRouter on model mismatches: ${m.openRouterMismatchedUsage.inputTokens ?? 'unknown'} input / ${m.openRouterMismatchedUsage.outputTokens ?? 'unknown'} output (${m.openRouterMismatchedUsage.responses} responses)`
     ] : []),
     costLine,
+    ...(openCodeAttempts ? ['OpenCode cache tokens reported: '+['read','write'].map(direction=>{
+      const subtotal=m.openCodeCache?.[direction];
+      return subtotal ? `${direction} ${subtotal.tokens} (${subtotal.reportedSteps} steps across ${subtotal.reportingAttempts}/${openCodeAttempts} attempts)`
+        : direction+' unknown';
+    }).join(' / ')] : []),
     ...(m.models.some(row => row.provider === 'openrouter')
       ? [`OpenRouter reported cost subtotal (credits): ${m.openRouterReportedCostCredits ?? 'unknown'} (${m.openRouterResponsesWithCost} responses reported cost)`] : []),
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures in this workspace`];
