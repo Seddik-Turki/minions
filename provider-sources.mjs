@@ -16,6 +16,8 @@ export const communitySources=[
   url:'https://raw.githubusercontent.com/'+repo+'/main/'+file,
   repository:'https://github.com/'+repo,
 }));
+communitySources.push({id:'free-llm-com',trust:'community',url:'https://free-llm.com/catalog.json',
+  repository:'https://free-llm.com',command:'providers sources refresh --source free-llm-com'});
 export const providerSources=[
   ...communitySources,
   {id:'models.dev',trust:'community-model-catalog',url:'https://models.dev/api.json',command:'providers refresh'},
@@ -49,6 +51,82 @@ export async function uncataloguedProviderLeads() {
       return {provider,sources,...(staleSources.length && {staleSources}),comparisonUri:'sidekick://providers/leads/provider/'+provider};
     }),
   };
+}
+
+const feedUrl='https://free-llm.com/changelog-feed';
+const repoSearchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent('"zero markup" gateway in:description')+'&per_page=20';
+
+export function parseDiscoveryFeed(xml) {
+  if(!xml.includes('<rss ') || !xml.trimEnd().endsWith('</rss>')) throw Error('Invalid discovery feed');
+  const textValue=(item,tag)=>{
+    const value=new RegExp('<'+tag+'(?: [^>]*)?>([\\s\\S]*?)</'+tag+'>').exec(item)?.[1]?.trim();
+    if(!value || value.includes('<')) throw Error('Invalid feed '+tag);
+    return value.replace(/&(amp|quot|apos|lt|gt|#39);/g,(_,key)=>({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>','#39':"'"})[key]);
+  };
+  const entries=[];
+  const ids=new Set();
+  for(const [item] of xml.matchAll(/<item>[\s\S]*?<\/item>/g)) {
+    const id=textValue(item,'guid'),title=textValue(item,'title'),url=new URL(textValue(item,'link'));
+    const time=Date.parse(textValue(item,'pubDate'));
+    if(ids.has(id) || !Number.isFinite(time) || url.origin!=='https://free-llm.com') throw Error('Invalid discovery feed entry');
+    ids.add(id);
+    entries.push({id,title,url:url.href,publishedAt:new Date(time).toISOString()});
+  }
+  if(!entries.length || entries.length!==xml.split('<item>').length-1) throw Error('Empty or incomplete discovery feed');
+  return entries;
+}
+
+async function needsScoutRefresh(id,now) {
+  const {lastFailure,snapshots}=await latestObservations(id);
+  const last=lastFailure ?? snapshots.at(-1);
+  if(!last) return true;
+  return now.getTime()-Date.parse(last.observedAt)>=86400000;
+}
+
+async function scoutEvidence(id,url,refresh,due,now) {
+  if(refresh || (due && await needsScoutRefresh(id,now))) {
+    try {
+      const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
+      if(!response.ok) throw Error('HTTP '+response.status);
+      let entries;
+      if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else {
+        const data=await response.json();
+        if(!Array.isArray(data?.items) || data.incomplete_results) throw Error('Incomplete repository search');
+        entries=data.items.map(item=>{
+          if(typeof item.full_name!=='string' || !/^[\w.-]+\/[\w.-]+$/.test(item.full_name)) throw Error('Invalid repository search hit');
+          return {id:item.full_name,url:'https://github.com/'+item.full_name,description:item.description ?? null};
+        });
+      }
+      await recordObservation(id,{entries});
+    } catch(error) { await recordObservation(id,{reason:error.message},true); }
+  }
+  const {lastFailure,snapshots}=await latestObservations(id);
+  const latest=snapshots.at(-1),previous=snapshots.at(-2);
+  const oldIds=new Set(previous?.entries.map(row=>row.id));
+  return {url,observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+    entries:latest?.entries ?? [],newIds:previous?latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id):null};
+}
+
+// The host supplies its own web search. Offline callers only read saved observations.
+export async function providerScout({refresh=false,due=false,now=new Date()}={}) {
+  const refreshResults=refresh || due ? await Promise.all(communitySources.map(async source=>{
+    try {
+      if(due && !refresh && !await needsScoutRefresh(source.id,now)) return {source:source.id,comparison:'recent_attempt'};
+      const snapshot=await refreshProviderLeads(source.id);
+      return {source:source.id,comparison:snapshot.comparison,providers:snapshot.rows.length};
+    } catch(error) { return {source:source.id,error:error.message}; }
+  })) : [];
+  const leads=await uncataloguedProviderLeads();
+  const month=now.toISOString().slice(0,7);
+  const [changelog,repositorySearch]=await Promise.all([
+    scoutEvidence('directory-feed',feedUrl,refresh,due,now),scoutEvidence('repository-search',repoSearchUrl,refresh,due,now)]);
+  return {refreshResults,...leads,changelog,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+    queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,'LLM gateway model promotion zero markup free tokens','LLM API free tier discontinued '+month],
+    actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
+      'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
+      'Check gateway capture and upstream training separately. Record dated evidence using providers note.',
+      'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
 }
 
 export function validListedModel(model) {
@@ -203,6 +281,25 @@ class ModelIdError extends Error {
 
 export function parseProviderSource(sourceId, document) {
   if(sourceId==='free-llm-api-hub') return parseProviderLeads(document);
+  if(sourceId==='free-llm-com') {
+    const date=document?.updated_at?.slice(0,10);
+    if(document?.schema_version!==2 || !realDate(date) || !Array.isArray(document.providers) ||
+      !document.providers.length || document.provider_count!==document.providers.length) throw Error('Invalid free-llm.com catalog');
+    const seen=new Set();
+    return document.providers.map(item=>{
+      const provider=item?.slug;
+      if(!validProviderId(provider) || seen.has(provider) || !Array.isArray(item.models)) throw Error('Invalid or duplicate provider');
+      seen.add(provider);
+      const models=item.models.map(model=>model.id).filter(id=>id!==null);
+      if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
+      return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
+        sourceUpdatedAt:date,sourceCheckedAt:null,quota:[item.rate_limit,item.daily_limit].map(normalizedLimitText).filter(Boolean).join('; ') || null,
+        reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
+        listedSignupRequirement:item.signup_requirement,listedFreeTier:item.free_tier,listedCategory:item.category,
+        listedCredits:item.credits,listedProviderUrl:researchSource(item.website),listedApiBaseUrl:researchSource(item.base_url),
+        listedEvidenceUrls:[researchSource(item.url)].filter(Boolean)};
+    }).sort((a,b)=>a.provider.localeCompare(b.provider));
+  }
   if(!['mnfst','open-free-llm-api'].includes(sourceId)) throw Error('Unknown community source');
   const inventory=sourceId==='mnfst';
   const sourceUpdatedAt=inventory ? document?.lastUpdated : document?.catalog_updated_at;
@@ -305,22 +402,27 @@ export function diffProviderSources(previous,current) {
   return delta;
 }
 
-export async function savedProviderLeads(id=defaultSource) {
-  const source=communitySource(id), dir=directory(id);
+async function latestObservations(id) {
+  const dir=directory(id);
   let files;
   try { files=(await readdir(dir)).filter(name=>/^\d{13}(?:\.\d{3})?-[a-f0-9-]+(?:\.failed)?\.json$/.test(name)).sort(); }
   catch(error) { if(error.code!=='ENOENT') throw error; files=[]; }
   const latest=files.at(-1);
   const read=name=>readFile(join(dir,name),'utf8').then(JSON.parse);
   const lastFailure=latest?.endsWith('.failed.json') ? await read(latest) : null;
-  const status={source,lastFailure,stale:lastFailure!==null};
   const good=files.filter(name=>!name.endsWith('.failed.json')).slice(-2);
-  if(!good.length) return {...status,comparison:'no_snapshot',rows:[],changes:null};
-  const snapshots=await Promise.all(good.map(read));
+  return {lastFailure,snapshots:await Promise.all(good.map(read))};
+}
+
+export async function savedProviderLeads(id=defaultSource) {
+  const source=communitySource(id);
+  const {lastFailure,snapshots}=await latestObservations(id);
+  const status={source,lastFailure,stale:lastFailure!==null};
+  if(!snapshots.length) return {...status,comparison:'no_snapshot',rows:[],changes:null};
   const current=snapshots.at(-1);
-  return {...status,observedAt:current.observedAt,comparison:good.length===1?'baseline':'compared',
-    previousObservedAt:good.length===2?snapshots[0].observedAt:null,
-    changes:good.length===2?diffProviderSources(snapshots[0].rows,current.rows):null,
+  return {...status,observedAt:current.observedAt,comparison:snapshots.length===1?'baseline':'compared',
+    previousObservedAt:snapshots.length===2?snapshots[0].observedAt:null,
+    changes:snapshots.length===2?diffProviderSources(snapshots[0].rows,current.rows):null,
     rows:current.rows.map(row=>{
       const known=knownProvider(row.provider);
       return {...normalizeSnapshotRow(row),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,curatedTrainsOnData:known?.trainsOnData ?? null};
@@ -426,7 +528,7 @@ export async function refreshProviderLeads(id=defaultSource) {
   const source=communitySource(id);
   let response,rows;
   try {
-    response=await fetch(source.url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+    response=await fetch(source.url,{redirect:'error',headers:{'User-Agent':'free-sidekick-research/1.0'},signal:AbortSignal.timeout(15000)});
     if(!response.ok) throw Error('Community catalog HTTP '+response.status);
     rows=parseProviderSource(id,await response.json());
   } catch(error) {

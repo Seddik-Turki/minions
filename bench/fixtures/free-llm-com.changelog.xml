@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Free-LLM Changelog</title>
+    <link>https://free-llm.com/changelog</link>
+    <description>Every provider added, every model that went free (or stopped being free) on Free-LLM.com</description>
+    <language>en-us</language>
+    <atom:link href="https://free-llm.com/changelog-feed" rel="self" type="application/rss+xml" />
+        <item>
+      <title>UncensoredLabs added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-852</guid>
+      <pubDate>Thu, 03 Dec 2026 10:15:50 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Kimi K3.1 Pro is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-851</guid>
+      <pubDate>Wed, 02 Dec 2026 17:12:30 +0100</pubDate>
+      <description>Removed from Hanzo AI&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>Kimi K3 is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-850</guid>
+      <pubDate>Wed, 02 Dec 2026 17:10:58 +0100</pubDate>
+      <description>Removed from Novita AI&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>Volcengine Ark (ByteDance Doubao) added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-849</guid>
+      <pubDate>Sun, 29 Nov 2026 15:49:36 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>NLP Cloud added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-848</guid>
+      <pubDate>Sun, 29 Nov 2026 15:46:01 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>OrcaRouter added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-847</guid>
+      <pubDate>Sun, 29 Nov 2026 15:44:48 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Baseten added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-846</guid>
+      <pubDate>Sun, 29 Nov 2026 15:43:36 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Hanzo AI added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-845</guid>
+      <pubDate>Sun, 29 Nov 2026 15:24:52 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Modal added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-844</guid>
+      <pubDate>Sun, 29 Nov 2026 15:21:54 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Baichuan AI added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-843</guid>
+      <pubDate>Sun, 29 Nov 2026 15:20:34 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>AxForge added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-842</guid>
+      <pubDate>Sun, 29 Nov 2026 15:13:00 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>GLM 5.3 is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-841</guid>
+      <pubDate>Sun, 29 Nov 2026 13:29:34 +0100</pubDate>
+      <description>Removed from Friendli AI&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>GLM 5.2 is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-840</guid>
+      <pubDate>Sun, 29 Nov 2026 13:27:41 +0100</pubDate>
+      <description>Removed from Friendli AI&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>Ling 3.2 Flash is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-839</guid>
+      <pubDate>Sat, 28 Nov 2026 14:03:02 +0100</pubDate>
+      <description>Not available for free at Kilo AI Gateway any more.</description>
+    </item>
+        <item>
+      <title>Kode 14B (tier free, $0) is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-838</guid>
+      <pubDate>Sat, 28 Nov 2026 14:03:02 +0100</pubDate>
+      <description>Not available for free at SimpleLLM any more.</description>
+    </item>
+        <item>
+      <title>Mistral 7B (tier free, $0) is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-837</guid>
+      <pubDate>Sat, 28 Nov 2026 14:03:02 +0100</pubDate>
+      <description>Not available for free at SimpleLLM any more.</description>
+    </item>
+        <item>
+      <title>Arli AI is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-836</guid>
+      <pubDate>Sat, 28 Nov 2026 14:03:02 +0100</pubDate>
+      <description>The pricing page now starts at $15/month with no free plan.</description>
+    </item>
+        <item>
+      <title>GLM-5.3 Flash is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-835</guid>
+      <pubDate>Sat, 28 Nov 2026 14:02:18 +0100</pubDate>
+      <description>Not offered for free by Zro (MoonMath) any more.</description>
+    </item>
+        <item>
+      <title>MiniMax M3 is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-834</guid>
+      <pubDate>Sat, 28 Nov 2026 14:02:18 +0100</pubDate>
+      <description>Not offered for free by FreeInference any more.</description>
+    </item>
+        <item>
+      <title>GLM-5.3 Flash is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-833</guid>
+      <pubDate>Sat, 28 Nov 2026 14:02:18 +0100</pubDate>
+      <description>Not offered for free by FreeInference any more.</description>
+    </item>
+        <item>
+      <title>Muse Glimmer 30B is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-832</guid>
+      <pubDate>Sat, 28 Nov 2026 14:02:18 +0100</pubDate>
+      <description>Not offered for free by Routeway any more.</description>
+    </item>
+        <item>
+      <title>GLM-4.7 Flash is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-831</guid>
+      <pubDate>Sat, 28 Nov 2026 13:44:02 +0100</pubDate>
+      <description>Not in Inferbase&apos;s public model catalog any more.</description>
+    </item>
+        <item>
+      <title>Kimi K2.7 Code is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-830</guid>
+      <pubDate>Sat, 28 Nov 2026 13:44:02 +0100</pubDate>
+      <description>Not in Inferbase&apos;s public model catalog any more.</description>
+    </item>
+        <item>
+      <title>Llama 3.1 8B is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-829</guid>
+      <pubDate>Sat, 28 Nov 2026 13:44:02 +0100</pubDate>
+      <description>Not in Kiosapi.id&apos;s public model catalog any more.</description>
+    </item>
+        <item>
+      <title>Qwen3 30B is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-828</guid>
+      <pubDate>Sat, 28 Nov 2026 13:44:02 +0100</pubDate>
+      <description>Not in Kiosapi.id&apos;s public model catalog any more.</description>
+    </item>
+        <item>
+      <title>MiMo V2.6 Pro is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-827</guid>
+      <pubDate>Sat, 28 Nov 2026 13:21:59 +0100</pubDate>
+      <description>No longer listed in LLMTR&apos;s public model catalog.</description>
+    </item>
+        <item>
+      <title>AMD Token Lab added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-826</guid>
+      <pubDate>Thu, 26 Nov 2026 20:39:35 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Inferaft is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-825</guid>
+      <pubDate>Thu, 26 Nov 2026 11:01:32 +0100</pubDate>
+      <description>The launch grant of 3M free GLM 5.3 Flash tokens has ended; the official pricing page now says there is no free tier and every model needs a plan.</description>
+    </item>
+        <item>
+      <title>Plugsky added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-822</guid>
+      <pubDate>Thu, 26 Nov 2026 10:30:32 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>IteraCompute is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-821</guid>
+      <pubDate>Wed, 25 Nov 2026 00:38:57 +0100</pubDate>
+      <description>The free promotion has ended: the official page now says so, and Qwen3.8-27B has been retired.</description>
+    </item>
+        <item>
+      <title>DeepSeek V4.1 Flash (free) removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-819</guid>
+      <pubDate>Mon, 23 Nov 2026 02:08:53 +0100</pubDate>
+      <description>No longer in Routeway&apos;s public model list.</description>
+    </item>
+        <item>
+      <title>Dots3-Note Preview removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-818</guid>
+      <pubDate>Mon, 23 Nov 2026 01:10:28 +0100</pubDate>
+      <description>No longer in Kilo Gateway&apos;s model list.</description>
+    </item>
+        <item>
+      <title>Cohere North Mini Code removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-817</guid>
+      <pubDate>Mon, 23 Nov 2026 01:10:28 +0100</pubDate>
+      <description>No longer in Kilo Gateway&apos;s model list.</description>
+    </item>
+        <item>
+      <title>Gemini 2.5 Flash-Lite removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-816</guid>
+      <pubDate>Mon, 23 Nov 2026 01:10:28 +0100</pubDate>
+      <description>Google answers &quot;no longer available to new users&quot; (404) and points to Gemini 3.5 Flash-Lite.</description>
+    </item>
+        <item>
+      <title>Gemini 2.5 Flash removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-815</guid>
+      <pubDate>Mon, 23 Nov 2026 01:10:28 +0100</pubDate>
+      <description>Google answers &quot;no longer available to new users&quot; (404) and points to Gemini 3.8 Flash.</description>
+    </item>
+        <item>
+      <title>LLM7.io is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-814</guid>
+      <pubDate>Sat, 21 Nov 2026 03:49:00 +0100</pubDate>
+      <description>Marked no longer free by an admin after community reports.</description>
+    </item>
+        <item>
+      <title>DeepSeek V4.1 Flash is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-811</guid>
+      <pubDate>Sat, 21 Nov 2026 03:32:15 +0100</pubDate>
+      <description>Removed from Novita AI&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>AMD Radeon Cloud (Token Factory) added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-810</guid>
+      <pubDate>Sat, 21 Nov 2026 03:32:03 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Runcrate (free inference) added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-809</guid>
+      <pubDate>Sat, 21 Nov 2026 03:30:53 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Mistral (La Plateforme) is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-807</guid>
+      <pubDate>Sat, 21 Nov 2026 03:21:18 +0100</pubDate>
+      <description>Marked no longer free by an admin after community reports.</description>
+    </item>
+        <item>
+      <title>Ollama Cloud is no longer free</title>
+      <link>https://free-llm.com/changelog?type=provider_removed</link>
+      <guid isPermaLink="false">changelog-event-806</guid>
+      <pubDate>Sat, 21 Nov 2026 03:20:43 +0100</pubDate>
+      <description>Marked no longer free by an admin after community reports.</description>
+    </item>
+        <item>
+      <title>CheapLLM added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-805</guid>
+      <pubDate>Sat, 21 Nov 2026 03:19:42 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Inferaft added to the directory</title>
+      <link>https://free-llm.com/changelog?type=provider_added</link>
+      <guid isPermaLink="false">changelog-event-804</guid>
+      <pubDate>Sat, 21 Nov 2026 03:18:31 +0100</pubDate>
+      <description>New provider listed with a free tier.</description>
+    </item>
+        <item>
+      <title>Gemini 2.5 Pro is no longer free</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-803</guid>
+      <pubDate>Sat, 21 Nov 2026 03:17:13 +0100</pubDate>
+      <description>Removed from Google AI Studio&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>Auto added to IteraCompute</title>
+      <link>https://free-llm.com/changelog?type=model_added</link>
+      <guid isPermaLink="false">changelog-event-799</guid>
+      <pubDate>Sat, 21 Nov 2026 03:15:10 +0100</pubDate>
+      <description>Now listed in IteraCompute&apos;s free tier.</description>
+    </item>
+        <item>
+      <title>Gemini 4 Hydrogen added</title>
+      <link>https://free-llm.com/changelog?type=model_added</link>
+      <guid isPermaLink="false">changelog-event-797</guid>
+      <pubDate>Wed, 18 Nov 2026 20:14:54 +0100</pubDate>
+      <description>Google&apos;s Gemini API pricing page lists gemini-4-hydrogen as free of charge on the free tier (Gemini 4 Carbon and Argon are paid only).</description>
+    </item>
+        <item>
+      <title>Kimi K2.6 removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-796</guid>
+      <pubDate>Wed, 18 Nov 2026 20:14:54 +0100</pubDate>
+      <description>Cloudflare&apos;s Workers AI pricing page now lists it among the models that require a paid billing method, so it is no longer usable on a free account without a card.</description>
+    </item>
+        <item>
+      <title>Kimi K2.7 Code removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-795</guid>
+      <pubDate>Wed, 18 Nov 2026 20:14:54 +0100</pubDate>
+      <description>Cloudflare&apos;s Workers AI pricing page now lists it among the models that require a paid billing method, so it is no longer usable on a free account without a card.</description>
+    </item>
+        <item>
+      <title>DeepSeek V4.1 Flash removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-794</guid>
+      <pubDate>Wed, 18 Nov 2026 20:14:54 +0100</pubDate>
+      <description>Cloudflare&apos;s Workers AI pricing page now lists it among the models that require a paid billing method, so it is no longer usable on a free account without a card.</description>
+    </item>
+        <item>
+      <title>DeepSeek V4 Pro removed</title>
+      <link>https://free-llm.com/changelog?type=model_removed</link>
+      <guid isPermaLink="false">changelog-event-793</guid>
+      <pubDate>Wed, 18 Nov 2026 20:14:54 +0100</pubDate>
+      <description>Cloudflare&apos;s Workers AI pricing page now lists it among the models that require a paid billing method, so it is no longer usable on a free account without a card.</description>
+    </item>
+      </channel>
+</rss>

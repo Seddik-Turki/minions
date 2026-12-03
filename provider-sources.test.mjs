@@ -331,6 +331,70 @@ test('exact model lookup distinguishes outcomes from a single historical provide
   }
 });
 
+// Recorded 2026-12-03 from https://free-llm.com/catalog.json (MIT, schema v2).
+// Raw SHA-256 af628e348408866f0a2592b1d3bb0a0b0eadf50fdca16fc296aeb8bb2dc9984a.
+// The fixture keeps the inspected public fields only and omits anonymous_key and unrelated metadata.
+test('free-llm.com catalog yields previously unknown providers without inferring missing tool IDs', async () => {
+  const doc=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
+  const {parseProviderSource}=await adapter();
+  const rows=parseProviderSource('free-llm-com',doc);
+  assert.equal(rows.length,85);
+  for(const id of ['zro','freeinference','orcarouter']) assert.equal(rows.find(row=>row.provider===id).catalogId,null);
+  assert.deepEqual(rows.find(row=>row.provider==='amd-token-lab').models,[]);
+  assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
+});
+
+test('public changelog distinguishes additions and ended offers and rejects incomplete feeds', async () => {
+  const xml=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
+  const {parseDiscoveryFeed}=await adapter();
+  const entries=parseDiscoveryFeed(xml);
+  assert.equal(entries.length,50);
+  assert.ok(entries.some(e=>e.title.includes('added to the directory')));
+  assert.ok(entries.some(e=>e.title.includes('no longer free')));
+  assert.throws(()=>parseDiscoveryFeed(xml.replace('</item>','')));
+  assert.throws(()=>parseDiscoveryFeed('<rss></rss>'));
+});
+
+test('scouting reuses recent observations and retains independent search evidence after an outage', async t => {
+  const {providerScout,communitySources}=await adapter();
+  const home=await mkdtemp(join(tmpdir(),'minions-scout-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  for(const key of ['HOME','USERPROFILE']) {
+    const original=process.env[key];
+    process.env[key]=home;
+    t.after(()=>{ if(original===undefined) delete process.env[key]; else process.env[key]=original; });
+  }
+  const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
+  const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
+  let requests=0,offline=false;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    requests++;
+    assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
+    if(offline) return new Response(null,{status:503});
+    if(url.endsWith('/changelog-feed')) return new Response(feed);
+    if(url.startsWith('https://api.github.com/search/')) return Response.json({items:[{full_name:'new-org/new-gateway'}]});
+    const source=communitySources.find(item=>item.url===url);
+    return Response.json(source.id==='free-llm-com'?catalog:data(source.id));
+  });
+  const cold=await providerScout();
+  assert.equal(requests,0);
+  assert.equal(cold.repositorySearch.observedAt,null);
+  const fresh=await providerScout({due:true});
+  assert.equal(requests,6);
+  assert.ok(fresh.candidates.some(row=>row.provider==='orcarouter'));
+  assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
+  assert.equal(fresh.changelog.entries.length,50);
+  await providerScout({due:true});
+  assert.equal(requests,6);
+  offline=true;
+  const failed=await providerScout({refresh:true});
+  assert.equal(failed.changelog.stale,true);
+  assert.equal(failed.repositorySearch.stale,true);
+  assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
+  assert.deepEqual(failed.changelog.entries,fresh.changelog.entries);
+  assert.ok(failed.sources.every(row=>row.stale));
+});
+
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {
   const {refreshProviderLeads, savedProviderLeads} = await adapter();
   const dir = await mkdtemp(join(tmpdir(),'minions-lead-history-'));
@@ -514,7 +578,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   }
   assert.ok((await findModelLeads('OPENAI/GPT-OSS')).sources.every(s=>!s.caseVariants && !s.claims.length));
   const summary=await compareProviderLeads('groq');
-  assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot']);
+  assert.deepEqual(summary.sources.map(s=>s.listing),['absent_from_snapshot','listed','no_snapshot','no_snapshot']);
   const aliases=await compareProviderLeads('google-ai-studio');
   assert.equal(summary.apiBaseUrlVariants,undefined);
   assert.deepEqual(aliases.apiBaseUrlVariants,[

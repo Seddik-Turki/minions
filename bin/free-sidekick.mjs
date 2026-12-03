@@ -867,6 +867,7 @@ Commands:
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
+  providers scout [--refresh | --due]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
@@ -1104,6 +1105,13 @@ else switch (command) {
       const {compareProviderLeads,providerLeadChanges}=await import('../provider-sources.mjs');
       try { console.log(JSON.stringify(changes ? await providerLeadChanges(options.provider,options.source) : await compareProviderLeads(options.provider),null,2)); }
       catch(error) { fail('providers leads: '+error.message); }
+      break;
+    }
+    if(options._[0]==='scout') {
+      if(options._.length!==1 || Object.keys(options).some(k=>!['_','refresh','due'].includes(k)) ||
+        [options.refresh,options.due].some(v=>v!==undefined && v!==true) || (options.refresh && options.due)) fail('Usage: free-sidekick providers scout [--refresh | --due]');
+      const {providerScout}=await import('../provider-sources.mjs');
+      console.log(JSON.stringify(await providerScout({refresh:options.refresh===true,due:options.due===true}),null,2));
       break;
     }
     if(['sources','leads'].includes(options._[0])) {
