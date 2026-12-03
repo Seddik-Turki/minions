@@ -228,7 +228,8 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
-def paired_index(papers):
+def paired_index(papers, report_overlap=False):
+    totals = Counter()
     pairs = []
     for paper_id, paper in papers.items():
         candidates = {True: [], False: []}
@@ -239,6 +240,7 @@ def paired_index(papers):
         if not all(candidates.values()):
             continue
         selected = {}
+        payloads = []
         for unanswerable, questions in candidates.items():
             for question in questions:
                 handoff = measure({paper_id: paper}, method="bm25", question_id=question["question_id"])
@@ -249,9 +251,22 @@ def paired_index(papers):
                                                for a in question["answers"]):
                     continue
                 selected["unanswerable" if unanswerable else "answerable"] = question["question_id"]
+                if report_overlap:
+                    payloads.append({(p["section"], p["paragraph"]): len(p["text"].encode("utf-8"))
+                                     for p in handoff["passages"]})
                 break
         if len(selected) == 2:
             pairs.append({"paper": paper_id, **selected})
+            if report_overlap:
+                first, second = payloads
+                merged = first | second
+                totals["pairsWithOverlap"] += bool(first.keys() & second.keys())
+                totals["separatePassages"] += len(first) + len(second)
+                totals["uniquePassages"] += len(merged)
+                totals["separateTextBytes"] += sum(first.values()) + sum(second.values())
+                totals["uniqueTextBytes"] += sum(merged.values())
+    if report_overlap:
+        return {"pairs": len(pairs), **totals}
     return pairs
 
 
@@ -269,24 +284,17 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
     parser.add_argument("--paired-index", action="store_true", help="List evaluator-only question IDs for the matched BM25 paper trial")
+    parser.add_argument("--paired-overlap", action="store_true", help="Measure shared paragraph text in matched BM25 handoffs")
     args = parser.parse_args()
-    if args.paired_index and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage or args.evidence_agreement or args.answerability):
-        parser.error("--paired-index is a separate BM25 corpus measurement")
-    if args.answerability and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage or args.evidence_agreement):
-        parser.error("--answerability is a separate corpus measurement")
-    if args.evidence_agreement and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage):
-        parser.error("--evidence-agreement is a separate corpus measurement")
-    if args.preview_coverage and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors):
-        parser.error("--preview-coverage is a separate corpus measurement")
-    if args.question_id is not None and (args.neighbors or args.pilot or args.evidence_present):
-        parser.error("--question-id selects a single handoff")
-    if args.neighbors and (args.pilot or args.evidence_present):
-        parser.error("--neighbors measures the full eligible multi-paragraph set")
+    modes = [args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+             args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
+    if sum(modes) > 1:
+        parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.paired_index:
-        result = paired_index(papers)
+    if args.paired_index or args.paired_overlap:
+        result = paired_index(papers, args.paired_overlap)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)
     elif args.preview_coverage:
