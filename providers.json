@@ -130,6 +130,49 @@
     "label": "Experiential Labs",
     "researchOnly": true,
     "freeTier": "Free core lists GPT-6 Luna, DeepSeek V4.1 Flash and Clef for payment-verified organizations. Card verification can place a $1 hold or credit a $1 charge to the balance. Each model allows 10 RPM and 250,000 input TPM; the shared daily allowance is one million input plus output tokens. Check credit continuation and the authenticated model list before a trial. The documented :free spelling applies to eligible promotional lanes. New organizations capture prompts and responses by default. Free-plan captured content can be licensed or used for training, and disabling capture generally requires Pro. Free accounts can require no training by upstream providers. Gateway capture is a separate setting. Consider only public or synthetic inputs.",
+    "accountProbe": {
+      "date": "2026-12-03",
+      "source": "Claude Code field report CL-PROVIDER-XPL-2",
+      "scope": "One card-verified Free organization, synthetic inputs, direct gateway API.",
+      "advertisedFreeIds": [
+        "gpt-6-luna:free",
+        "deepseek-v4.1-flash:free",
+        "ergo-1.0:free",
+        "gpt-6-luna-decisions:free"
+      ],
+      "toolRoundTrip": {
+        "models": [
+          "gpt-6-luna:free",
+          "deepseek-v4.1-flash:free"
+        ],
+        "tool": "read_file",
+        "markerAndLineCorrect": true,
+        "reportedCost": 0
+      },
+      "arithmeticOnly": [
+        "ergo-1.0:free"
+      ],
+      "listingOnly": [
+        "gpt-6-luna-decisions:free"
+      ],
+      "accessDenied": {
+        "ids": [
+          "clef",
+          "clef:free"
+        ],
+        "httpStatus": 403,
+        "code": "model_not_granted"
+      },
+      "rateLimit": {
+        "model": "gpt-6-luna:free",
+        "earlierCalls": 3,
+        "burstSuccessful": 7,
+        "burstThrottled": 5,
+        "httpStatus": 429,
+        "retryAfterSeconds": 61
+      },
+      "privacy": "Gateway capture enabled on this plan. The org lacked ZDR entitlement. Upstream data policies varied by route."
+    },
     "termsSource": "https://docs.experientiallabs.ai/kb/free-models",
     "additionalSources": ["https://docs.experientiallabs.ai/kb/credits-and-billing", "https://docs.experientiallabs.ai/kb/data-controls", "https://platform.experientiallabs.ai/.well-known/ai-data-policy.json"],
     "termsCheckedAt": "2026-12-03",

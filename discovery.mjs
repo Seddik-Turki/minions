@@ -553,6 +553,7 @@ export async function providerDossier(id,{offline=false}={}) {
       catalogListing:!inventory?'unknown':rows.length?'listed':'not_listed',
       catalogMeaning:'A listing shows what models.dev advertises; it does not show access, limits, or that a request will succeed.',
       runnable:'not_checked',
+      ...(curated?.accountProbe?{historicalAccountProbe:curated.accountProbe}:{}),
       howToCheck:selectable.length?'After the user enables the provider: free-sidekick probe '+selectable[0].id:null
     },
     // How a listed exact :free ID becomes usable. A dynamic candidate, not a named route and not verified access.
