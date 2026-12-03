@@ -3335,6 +3335,12 @@ Both turns used `read_file` on the same capture and made two model requests each
 
 On December 3, 2026, a separate public OpenRouter metadata check for the exact `google/gemma-4-31b-it:free` ID returned a Google AI Studio endpoint. Both the response ID and its endpoint-level model ID matched. The endpoint listed `tools` and `tool_choice`, zero prompt and completion prices, 262,144 context tokens and a 32,768-token maximum completion. This supplies endpoint-specific evidence of advertised tool support. A real tool-backed delegation and account eligibility still require separate checks. [OpenRouter endpoint catalog](https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints)
 
+### Will a long worker request fit the advertised free endpoint?
+
+A December 3, 2026 keyless catalog scan found ten explicit OpenRouter free model IDs advertising tools and zero inference prices, with one qualifying endpoint each and zero endpoint lookup errors. All ten model-level context lengths matched the endpoint context length. All ten endpoints published a maximum completion size. Only one published a separate maximum prompt size. [Saved discovery response](bench/receipts/openrouter-endpoint-limits.json)
+
+Consider 900,000 input tokens and 4,096 output tokens, including all input overhead in the prompt count. Five advertised windows could contain the sum. One of those five, Nemotron 3.5 Super VL, published a maximum prompt of 868,928 tokens, below the proposed input. The other four omitted a separate prompt cap. For a different request with 4,096 input and 65,536 output tokens, every window could contain the sum, but three endpoints advertised a smaller completion cap. These are metadata checks on hypothetical requests. No large prompt was sent and no successful completion is implied. [Nemotron endpoint catalog](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints)
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.
