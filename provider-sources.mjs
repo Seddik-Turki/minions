@@ -102,7 +102,10 @@ export async function findModelLeads(model) {
       modelInventory,claims};
   }));
   const needsBaseline=sources.every(source=>!source.modelInventory || source.listing==='no_snapshot');
-  return {model,sources,...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
+  const documentedLeads=catalog.filter(provider=>provider.researchOnly && provider.documentedModels?.includes(model))
+    .map(provider=>({provider:provider.id,status:'research_only',source:provider.termsSource,
+      checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id}));
+  return {model,sources,...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 export async function compareProviderLeads(id) {

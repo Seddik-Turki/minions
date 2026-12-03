@@ -330,6 +330,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const cold=await findModelLeads('unpublished/fixture');
   assert.ok(cold.sources.every(s=>s.listing==='no_snapshot'));
   assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
+  assert.equal(cold.documentedLeads,undefined);
+  const bundled=await findModelLeads('Qwen/Qwen2.5-7B-Instruct');
+  assert.deepEqual(bundled.documentedLeads,[{provider:'siliconflow',status:'research_only',
+    source:'https://cloud.siliconflow.cn/open/models?types=chat',checkedAt:'2026-12-03',
+    dossierUri:'sidekick://providers/research/siliconflow'}]);
+  assert.ok(bundled.sources.every(source=>source.listing==='no_snapshot'));
+  assert.equal((await findModelLeads('qwen/Qwen2.5-7B-Instruct')).documentedLeads,undefined);
   for (const source of cold.sources) assert.equal(source.refreshCommand,source.modelInventory
     ? 'free-sidekick providers sources refresh --source '+source.source : undefined);
   assert.equal((await savedQuotaChanges('mnfst')).quotaChanges,null);
