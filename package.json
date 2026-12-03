@@ -84,6 +84,7 @@
     "bench/survey-repeated-timestamps.mjs",
     "bench/replay-usgs-extrema.py",
     "bench/survey-pip-vendoring.py",
+    "bench/survey-runtime-history.py",
     "bench/replay-rmtree-callbacks.py",
     "bench/survey-mutable-defaults.py",
     "bench/survey-context-cleanup.py",
