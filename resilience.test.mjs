@@ -586,6 +586,20 @@ test('reset clears a recorded cooldown such as a consent wait', async t => {
   assert.equal((await worker.catalog()).find(r => r.id === 'uno-minimax').cooldownUntil, 0);
   await assert.rejects(worker.resetCooldown('no-such-route'), /Unknown route/);
 });
+test('Ollama requires numeric weight metadata and an explicit tools capability', async t => {
+  const {inspectLocalModel} = await import('./ollama.mjs');
+  let metadata;
+  t.mock.method(globalThis, 'fetch', async () => Response.json(metadata));
+  for (const count of ['1500000000', true, [1], 0, -1, 1.5]) {
+    metadata = {model_info:{'general.parameter_count':count}, capabilities:['tools']};
+    await assert.rejects(inspectLocalModel('fixture:alias'), /locally installed model weights/);
+  }
+  metadata = {model_info:{'general.parameter_count':1500000000}, capabilities:'no-tools'};
+  await assert.rejects(inspectLocalModel('fixture:alias'), /does not advertise tool calls/);
+  metadata.capabilities = ['tools', 'vision'];
+  assert.deepEqual(await inspectLocalModel('fixture:alias'), ['text','code','tools','vision']);
+});
+
 test('a selected Ollama worker stays on loopback, reads evidence and rejects a cloud alias', async t => {
   const tag = 'fixture:local';
   const old = process.env.SIDEKICK_OLLAMA_MODEL;

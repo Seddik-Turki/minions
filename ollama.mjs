@@ -17,8 +17,9 @@ export async function inspectLocalModel(model, signal) {
   });
   if (!response.ok) throw Error('Ollama model lookup returned HTTP ' + response.status);
   const info = await response.json();
-  if (info.remote_model || info.remote_host || !(info.model_info?.['general.parameter_count'] > 0))
+  const parameters = info?.model_info?.['general.parameter_count'];
+  if (!Number.isSafeInteger(parameters) || parameters <= 0 || info.remote_model || info.remote_host)
     throw Error('Ollama did not confirm locally installed model weights.');
-  if (!info.capabilities?.includes('tools')) throw Error('Ollama model does not advertise tool calls.');
+  if (!Array.isArray(info.capabilities) || !info.capabilities.includes('tools')) throw Error('Ollama model does not advertise tool calls.');
   return ['text','code','tools', ...(info.capabilities.includes('vision') ? ['vision'] : [])];
 }
