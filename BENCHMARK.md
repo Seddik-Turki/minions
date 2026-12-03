@@ -3332,3 +3332,15 @@ Across the same archived fixture directories, 16 of 770 comparable counter field
 For a skipped-test audit, use `python bench/check-junit-counters.py --skips results.xml`. Across 386 leaf suites in the same 172 reports, 258 supplied a numeric skipped counter. Two disagreed with the direct case details: the Jenkins customTool/testcase2 input declared zero skips and contained two skipped cases, while the xunitdotnet/testcase2 result declared one and contained none. Of the other 128 suites, one contained a skipped case despite lacking a numeric skipped counter. The helper reports its declared count as null. Reproduce the counts under `skipCounters` in the two-archive replay.
 
 In a [two-turn synthetic worker trial](bench/receipts/junit-counter-audit.json), Gemini Flash Lite located both suites and correctly kept duplicate testcase occurrences separate. The first question asked for “affected case occurrences” and “diagnostic elements.” The worker counted a retry-only case among the affected cases. A follow-up specified direct final failure children and requested a separate retry count. The worker then returned both expected rows: 3 declared / 2 affected / 3 final elements / 0 retries, and 2 / 0 / 0 / 1. Both cited XML lines matched the input. The two turns used 668/411 and 1,718/163 reported worker input/output tokens. This illustrates a counting ambiguity on one fixture. Use the local helper for counts and define the unit when asking a worker to interpret them.
+
+### Does a repeated worker question report the same input usage?
+
+Three consecutive delegations sent the same four-line synthetic build log and question to the pinned OpenCode DeepSeek V4.1 Flash Free route through one Minions MCP process. Each started a separate worker turn, made two model requests, read the log, identified the docs failure, reported 11 observed versus 14 expected anchors, and cited the exact third line. All six steps reported cache counts. [Prompts, answers and attempt receipts](bench/receipts/opencode-cache-repeat.json)
+
+| Run | Input tokens | Cache-read tokens | Cache-write tokens | Output tokens | Worker time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 13,754 | 0 | 0 | 98 | 5.91 s |
+| 2 | 13,761 | 0 | 0 | 114 | 4.56 s |
+| 3 | 6,977 | 6,784 | 0 | 103 | 5.07 s |
+
+Run 3 reported 6,784 fewer ordinary input tokens than run 2 and exactly 6,784 cache-read tokens. Run 2 was the fastest. OpenCode reported zero cost for all three. These are worker measurements for one short task on one route. The trial had no direct-read host baseline and did not measure parent-token savings.

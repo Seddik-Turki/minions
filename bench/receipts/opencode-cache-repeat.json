@@ -1,0 +1,124 @@
+{
+  "revision": "7bfcbd7",
+  "task": "Which build step failed? Give the observed and expected counts. Cite the decisive terminal line.",
+  "terminalOutput": "[lint] passed\n[compile] passed\n[docs] failed: observed 11 anchors, expected 14\n[cleanup] complete",
+  "runs": [
+    {
+      "status": "completed",
+      "served": {
+        "provider": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free"
+      },
+      "answer": "The **docs** step failed (<terminal>:3). It observed **11 anchors** but expected **14**. The decisive terminal line is:\n\n> `[docs] failed: observed 11 anchors, expected 14` (<terminal>:3)",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "[docs] failed: observed 11 anchors, expected 14"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-oc-deepseek",
+          "model": "opencode/deepseek-v4.1-flash-free",
+          "requests": 2,
+          "inputTokens": 13754,
+          "outputTokens": 98,
+          "openCodeReportedCost": 0,
+          "openCodeCache": {
+            "read": {
+              "tokens": 0,
+              "reportedSteps": 2
+            },
+            "write": {
+              "tokens": 0,
+              "reportedSteps": 2
+            }
+          },
+          "elapsedMs": 5905,
+          "tools": [
+            "read"
+          ]
+        }
+      ]
+    },
+    {
+      "status": "completed",
+      "served": {
+        "provider": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free"
+      },
+      "answer": "**Build step that failed:** `docs`.\n\n- Observed: **11 anchors**; expected: **14 anchors** \u2014 `<terminal>:3`\n\nDecisive terminal line:\n\n> `[docs] failed: observed 11 anchors, expected 14` \u2014 `<terminal>:3`",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "[docs] failed: observed 11 anchors, expected 14"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-oc-deepseek",
+          "model": "opencode/deepseek-v4.1-flash-free",
+          "requests": 2,
+          "inputTokens": 13761,
+          "outputTokens": 114,
+          "openCodeReportedCost": 0,
+          "openCodeCache": {
+            "read": {
+              "tokens": 0,
+              "reportedSteps": 2
+            },
+            "write": {
+              "tokens": 0,
+              "reportedSteps": 2
+            }
+          },
+          "elapsedMs": 4558,
+          "tools": [
+            "read"
+          ]
+        }
+      ]
+    },
+    {
+      "status": "completed",
+      "served": {
+        "provider": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free"
+      },
+      "answer": "The **docs** build step failed \u2014 observed **11 anchors**, expected **14** (<terminal>:3). The decisive line is: `[docs] failed: observed 11 anchors, expected 14` (<terminal>:3).",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "[docs] failed: observed 11 anchors, expected 14"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-oc-deepseek",
+          "model": "opencode/deepseek-v4.1-flash-free",
+          "requests": 2,
+          "inputTokens": 6977,
+          "outputTokens": 103,
+          "openCodeReportedCost": 0,
+          "openCodeCache": {
+            "read": {
+              "tokens": 6784,
+              "reportedSteps": 2
+            },
+            "write": {
+              "tokens": 0,
+              "reportedSteps": 2
+            }
+          },
+          "elapsedMs": 5066,
+          "tools": [
+            "read"
+          ]
+        }
+      ]
+    }
+  ]
+}
