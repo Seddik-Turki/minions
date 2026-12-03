@@ -3333,6 +3333,8 @@ Cerebras Qwen 3.8 27B read the two rows and transcribed both correctly. Its firs
 
 Both turns used `read_file` on the same capture and made two model requests each. The first reported 789 input and 1,019 output tokens. The follow-up reported 1,349 input and 2,000 output tokens. This is one two-turn trial. No Gemma endpoint or account was tested. A parent with these two rows can read them directly.
 
+On December 3, 2026, a separate public OpenRouter metadata check for the exact `google/gemma-4-31b-it:free` ID returned a Google AI Studio endpoint. Both the response ID and its endpoint-level model ID matched. The endpoint listed `tools` and `tool_choice`, zero prompt and completion prices, 262,144 context tokens and a 32,768-token maximum completion. This supplies endpoint-specific evidence of advertised tool support. A real tool-backed delegation and account eligibility still require separate checks. [OpenRouter endpoint catalog](https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints)
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.

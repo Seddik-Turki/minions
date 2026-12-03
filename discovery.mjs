@@ -46,8 +46,10 @@ export async function discoverOpenRouter(onlyModel,signal) {
       const url=catalogUrl+'/'+model.id+'/endpoints';
       const detail=await metadata(url,signal);
       if(!Array.isArray(detail?.endpoints)) throw Error('Expected endpoint list');
+      if(Object.hasOwn(detail,'id') && detail.id!==model.id) throw Error('Endpoint catalog returned a different model ID');
       // Malformed endpoint rows are skipped without failing the model's healthy endpoints.
-      const endpoints=detail.endpoints.filter(e=>plainObject(e) && supportsTools(e) && freeInference(e.pricing));
+      const endpoints=detail.endpoints.filter(e=>plainObject(e) && (!Object.hasOwn(e,'model_id') || e.model_id===model.id) &&
+        supportsTools(e) && freeInference(e.pricing));
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
         inputModalities:modalityList(model.architecture?.input_modalities),contextLength:contextLimit(model.context_length),

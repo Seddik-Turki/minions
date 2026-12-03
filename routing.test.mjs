@@ -242,6 +242,23 @@ test('a nonzero JSON price rounded to zero never qualifies a catalog route as fr
   assert.deepEqual((await discoverOpenRouter()).models.map(m=>m.model),['lab/zero:free']);
   assert.deepEqual((await advertisedFreeModels()).models.map(m=>m.model),['zero']);
 });
+test('OpenRouter free endpoint evidence stays with the requested model',async t=>{
+  const id='fixture/model:free';
+  const base={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  const good={...base,provider_name:'first',model_id:id};
+  const other={...base,provider_name:'other',model_id:'fixture/model'};
+  let detail={id,endpoints:[other,good]};
+  t.mock.method(globalThis,'fetch',async url=>Response.json({data:url.endsWith('/endpoints')?detail:[{...base,id}]}));
+  assert.deepEqual((await discoverOpenRouter(id)).models[0].providers,['first']);
+  detail={id,endpoints:[other]};
+  assert.equal((await discoverOpenRouter(id)).models.length,0);
+  detail={id:'fixture/model',endpoints:[good]};
+  const wrong=await discoverOpenRouter(id);
+  assert.equal(wrong.models.length,0);
+  assert.match(wrong.exclusionReason,/different model ID/);
+  assert.equal(wrong.lookupErrors[0].model,id);
+});
+
 test('exact model discovery explains catalog exclusions and endpoint uncertainty',async t=>{
   const id='fixture/example:free';
   const base={id,supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
