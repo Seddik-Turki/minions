@@ -123,6 +123,8 @@ For a missing runtime asset, compare tracked paths with the packed inventory. In
 
 For a missing package export, compare the exact archive with the same standalone release. Ask the worker which consumer would exercise the missing file. Verify JavaScript execution and strict type checking separately, including a deliberately wrong type as a control.
 
+When triaging a CI matrix, filter to the requested run and attempt locally. Keep failed job IDs, names and failed step numbers. Check whether a failed job summarizes prerequisites before handing its log to a worker. If the job failed with no step marked failed, inspect its job-level diagnostics. A cancellation timestamp alone cannot establish the trigger.
+
 For a strict pytest XPASS, search the test ID locally. Before proposing to remove its expected-failure marker, check the condition, exception filter and strictness setting against the actual CI environment. Give a worker the marker and relevant matrix rows if their interaction needs investigation. Ask for the predicted exit code by job ID after the proposed change. Replay those jobs and compare each prediction, including jobs that were green before the change.
 
 For a snapshot migration, group identical before/after outputs locally and keep the IDs in each group. Give the worker one example per distinct change plus separate counts of entities and test cases. Preserve whitespace and Unicode escapes when the rendered difference matters.

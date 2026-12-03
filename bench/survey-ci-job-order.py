@@ -33,6 +33,11 @@ def report(runs):
         rows = jobs(run)
         counts = Counter(row["conclusion"] for row in rows)
         totals.update(counts)
+        for row in rows:
+            if row["conclusion"] == "failure":
+                steps = [(step["number"], step["name"]) for step in row["steps"]
+                         if step["conclusion"] == "failure"]
+                print("failedJob", run, row["id"], row["name"], "failedSteps", steps)
         failure = first_completion(rows, "failure")
         cancelled = first_completion(rows, "cancelled")
         delta = (cancelled - failure).total_seconds() if failure and cancelled else None
