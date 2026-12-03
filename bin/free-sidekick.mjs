@@ -661,10 +661,11 @@ async function install(options) {
       upsertManagedBlock(path.join(userCodexHome, 'AGENTS.md'), instruction); written.push(path.join(userCodexHome, 'AGENTS.md'));
     }
     if (hosts.includes('claude')) {
-      console.log('For all projects, run these commands inside Claude Code:');
-      console.log('  /plugin marketplace add seddik-degla-ai/minions');
+      console.log('For all projects, open Claude Code in this Minions installation folder:');
+      console.log('  ' + packageRoot);
+      console.log('Run these commands there to load the plugin from this build:');
+      console.log('  /plugin marketplace add .');
       console.log('  /plugin install free-sidekick@free-sidekick');
-      console.log('If GitHub authentication is unavailable, open Claude Code in a clean Minions checkout and use /plugin marketplace add . for the first command.');
     }
   }
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
