@@ -66,6 +66,7 @@ export async function findModelLeads(model) {
     const saved=await savedProviderLeads(source.id);
     const claims=saved.rows.filter(row=>row.models.includes(model)).map(row=>({
       provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
+      ...(row.catalogId ? {dossierUri:'sidekick://providers/research/'+row.catalogId} : {}),
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),

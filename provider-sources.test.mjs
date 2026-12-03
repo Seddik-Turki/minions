@@ -442,11 +442,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(groqClaim.rateLimit,null);
   assert.equal(groqClaim.listedLimitsUrl,'https://console.groq.com/docs/rate-limits');
   assert.equal(groqClaim.cardRequired,null);
+  assert.equal(groqClaim.dossierUri,'sidekick://providers/research/groq');
   for(const [provider,expected] of [['cerebras',true],['google-ai-studio',false]]) {
     const model=doc.providers.find(row=>row.id===provider).models[0].id;
     const lookup=await findModelLeads(model);
     const source=lookup.sources.find(item=>item.source==='free-llm-api-hub');
     assert.equal(source.claims.find(claim=>claim.provider===provider).cardRequired,expected);
+    if (provider==='google-ai-studio') assert.equal(source.claims.find(claim=>claim.provider===provider).dossierUri,'sidekick://providers/research/gemini');
   }
   assert.equal(hubSource.sourceUpdatedAt,null);
   assert.equal(modelReport.sources.find(s=>s.source==='mnfst').sourceUpdatedAt,data('mnfst').lastUpdated);
