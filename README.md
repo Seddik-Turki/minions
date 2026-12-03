@@ -119,9 +119,9 @@ For a provider such as Groq, put your free-tier key in the checkout's `.env`. Ru
 
 After setup, paste this into the connected project chat:
 
-> Use a Minions free worker to investigate the sample build failure. Find `demo/asset-build.log` in the Minions installation. If the project is elsewhere, copy the sample into a new temporary folder inside this project so the worker can read it. Give the worker the project-relative path, disable native fallback, and ask which stage failed, which input it needed, and what happened to packaging. Show me the serving provider, model, and cited log lines.
+> Use a Minions free worker to investigate the sample build failure. Find `demo/asset-build.log` in the Minions installation. If the project is elsewhere, copy the sample into a new temporary folder inside this project so the worker can read it. Give the worker the project-relative path, disable native fallback, and ask which stage failed, which input it needed, and what happened to packaging. Show me the completed delegation receipt, including its serving provider, model, and quoted log lines. If the worker is unavailable, show the reason.
 
-Compare the answer and its quoted lines with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
+A successful receipt has `status: completed`. The `served` field identifies the provider and model that answered. Compare the receipt’s `sourceLines` with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
 ## Check your Minions usage
 
