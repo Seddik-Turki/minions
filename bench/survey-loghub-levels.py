@@ -15,6 +15,7 @@ root = args.checkout
 
 def measure_batches(rows, expected):
     captured = labeled = visible = 0
+    original_bytes = replacement_bytes = 0
     with TemporaryDirectory() as workspace:
         for start in range(0, len(rows), 250):
             batch = rows[start:start + 250]
@@ -29,11 +30,21 @@ def measure_batches(rows, expected):
                     raise ValueError("Expected capture at or above the 16 KiB threshold")
                 continue
             result = json.loads(output)["hookSpecificOutput"]["updatedToolOutput"]
+            original_bytes += len(stderr.encode())
+            replacement_bytes += sum(len(result[key].encode()) for key in ("stdout", "stderr"))
             captured += 1
             errors = {row for row, severe in zip(batch, expected[start:start + 250]) if severe}
             labeled += bool(errors)
             visible += bool(errors.intersection(result["stderr"].split("\n")))
-    return captured, labeled, visible
+        report = json.loads(subprocess.check_output(
+            ["node", "bin/free-sidekick.mjs", "usage", "--workspace", workspace, "--since", "all", "--json-period"],
+            env={**os.environ, "SIDEKICK_MEMORY": str(Path(workspace) / "empty-history.ndjson")}))
+        measured = report["periods"]["all"]["measured"]
+        observed = (captured, original_bytes, replacement_bytes, original_bytes - replacement_bytes)
+        keys = ("captures", "captureOriginalBytes", "captureReplacementBytes", "captureBytesRemoved")
+        if observed != tuple(measured[key] for key in keys):
+            raise ValueError(f"Dashboard disagrees with hook output: expected {dict(zip(keys, observed))}")
+    return captured, labeled, visible, original_bytes, replacement_bytes
 
 detector = """
 import {firstSevereLine} from './bin/capture-output.mjs';
@@ -42,7 +53,7 @@ const rows=JSON.parse(readFileSync(0,'utf8'));
 console.log(JSON.stringify(rows.map(line=>Boolean(firstSevereLine(line+'\\n')))));
 """
 samples = ['Apache', 'BGL', 'Hadoop', 'Zookeeper']
-print('sample batches captured captured_with_error visible_error' if args.batches else 'sample rows labeled matched other_matches')
+print('sample batches captured captured_with_error visible_error original_bytes replacement_bytes' if args.batches else 'sample rows labeled matched other_matches')
 for sample in samples:
     source = root / sample / f'{sample}_2k.log_structured.csv'
     with source.open(encoding='utf-8-sig', newline='') as stream:
