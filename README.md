@@ -98,6 +98,8 @@ npm pack --ignore-scripts --pack-destination "/path/to/plugin-directory"
 
 Extract the tarball named by npm into that empty directory, then open Claude Code in the extracted `package` folder. Run `/plugin marketplace add ./` followed by `/plugin install free-sidekick@free-sidekick`. This uses the local build and needs no GitHub sign-in in Claude Code.
 
+From a terminal in the project where you will use the plugin, run `claude mcp get plugin:free-sidekick:free-sidekick`. A connected status confirms that Claude can start its MCP server. To verify the worker and its provider, ask for the synthetic file-read check in the quickstart and verify the returned line in a fresh Claude session.
+
 For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path in the environment that launches Claude Code. The manual lists the supported key names and the keyless OpenCode option. [Provider setup](docs/MANUAL.md#keys)
 
 ### Project install for Codex or Claude Code
