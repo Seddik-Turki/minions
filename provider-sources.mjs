@@ -68,6 +68,7 @@ function repositoryQueries(now) {
   return [
     ['gateway',`gateway models in:description stars:>=1000 created:>=${since}`],
     ['router',`router models in:description stars:>=100 created:>=${since}`],
+    ['active-gateways',`LLM gateway in:description stars:>=100 pushed:>=${since}`],
     ['directories','free LLM API in:name,description topic:awesome-list'],
   ];
 }

@@ -409,6 +409,11 @@ test('scouting reuses recent observations and retains independent search evidenc
           ? [{full_name:'second-page/late-hit'},{full_name:'fixture/brand-new'}] : [];
         return Response.json({total_count:items.length,items});
       }
+      if(!routerOnly && params.get('q').startsWith('LLM gateway')) {
+        assert.match(params.get('q'),/pushed:>=\d{4}-\d{2}-\d{2}$/);
+        assert.ok(!params.get('q').includes('created:'));
+        return Response.json({total_count:1,items:[{full_name:'fixture/established-gateway'}]});
+      }
       if(routerOnly && !params.get('q').startsWith('router models')) return new Response(null,{status:503});
       if(params.get('q').startsWith('router models')) {
         if(largeInventory) {
@@ -436,13 +441,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.repositorySearch.observedAt,null);
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
+  assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
   const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
   assert.equal(lateHit.queries.length,1);
   assert.equal(lateHit.pushedAt,'2024-08-21T07:00:59Z');
   assert.equal(lateHit.description,'😀'.repeat(512));
   assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
-  assert.equal(requests,10);
+  assert.equal(requests,11);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
@@ -486,7 +492,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(cached.changelog.recentIds.length>0);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,10);
+  assert.equal(requests,11);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
