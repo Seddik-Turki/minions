@@ -1,0 +1,73 @@
+{
+  "fixture": "Synthetic Linux launcher lookup",
+  "input": "Synthetic packaging incident, Linux, one shell.\nwheel audit: Unix executable file members = 0\nentry_points.txt [console_scripts]: atlas-view = atlas.cli:main\ninstaller wrote /tmp/atlas-venv/bin/atlas-view mode 0755\nPATH=/usr/local/bin:/usr/bin:/bin\ncommand -v atlas-view returned exit 1\nNo invocation by absolute path was recorded.",
+  "task": "Why did command lookup fail? Distinguish lookup, launcher creation and actual runtime success. Cite terminal lines and give the smallest verification step.",
+  "receipt": {
+    "delegationId": "f19865aa-b7e0-4285-ac1c-4fffa265a9d2",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "Based on the provided terminal log, here is the analysis distinguishing lookup, launcher creation, and actual runtime success:\n\n* **Command Lookup:** Failed because `/tmp/atlas-venv/bin` was not included in the `PATH` variable (`PATH=/usr/local/bin:/usr/bin:/bin`, line 5), causing `command -v atlas-view` to return exit code 1 (line 6).\n* **Launcher Creation:** Succeeded. The wheel audit found 0 executable file members (line 2), but the installer successfully wrote the script to `/tmp/atlas-venv/bin/atlas-view` with mode `0755` (line 4) based on the console script entry point `atlas-view = atlas.cli:main` (line 3).\n* **Actual Runtime Success:** Unknown/Not reached. No invocation by absolute path was recorded in the terminal log (line 7).\n\n### Smallest Verification Step\nRun the command using its absolute path to bypass the `PATH` lookup issue:\n```bash\n/tmp/atlas-venv/bin/atlas-view --help\n```",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 5,
+        "text": "PATH=/usr/local/bin:/usr/bin:/bin"
+      },
+      {
+        "file": "<terminal>",
+        "line": 6,
+        "text": "command -v atlas-view returned exit 1"
+      },
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "wheel audit: Unix executable file members = 0"
+      },
+      {
+        "file": "<terminal>",
+        "line": 4,
+        "text": "installer wrote /tmp/atlas-venv/bin/atlas-view mode 0755"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "entry_points.txt [console_scripts]: atlas-view = atlas.cli:main"
+      },
+      {
+        "file": "<terminal>",
+        "line": 7,
+        "text": "No invocation by absolute path was recorded."
+      }
+    ],
+    "attempts": [
+      {
+        "delegationId": "f19865aa-b7e0-4285-ac1c-4fffa265a9d2",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 641,
+        "outputTokens": 256,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 14730
+      }
+    ],
+    "turn": 1
+  },
+  "review": "accepted"
+}

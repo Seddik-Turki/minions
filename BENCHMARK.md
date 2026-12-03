@@ -3155,6 +3155,8 @@ Across the same 27 pinned pip wheels, 23 had zero Unix executable file members. 
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-executable-members` for the file counts, Unix-origin member coverage, executable paths and declared commands for each wheel. The replay reads ZIP metadata in place.
 
+In a seven-line synthetic incident, a Gemini Flash-Lite worker correctly traced a failed command lookup to PATH omitting the directory where the installer wrote the launcher. It left runtime success unknown and proposed invoking the launcher by absolute path. All six cited lines matched the fixture. The worker used two requests and 641 input / 256 output tokens. This short trace is also suitable for direct inspection. [Input, answer and worker usage](bench/receipts/wheel-launcher-path.json)
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
