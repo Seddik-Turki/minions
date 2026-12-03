@@ -107,7 +107,10 @@ function antigravityPreference(workspace) {
 }
 function workspaceFrom(options, missingMessage) {
   const dir = options.workspace || process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  if (!existsSync(dir)) fail(missingMessage ?? `Workspace not found: ${dir}`);
+  if (typeof dir !== 'string') fail('--workspace requires a directory path.');
+  const info = statSync(dir, {throwIfNoEntry: false});
+  if (!info) fail(missingMessage ?? `Workspace not found: ${dir}`);
+  if (!info.isDirectory()) fail(`Workspace must be a directory: ${dir}`);
   return path.resolve(dir);
 }
 

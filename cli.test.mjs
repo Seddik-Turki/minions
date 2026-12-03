@@ -714,6 +714,8 @@ test('subcommand help flags print help before any command runs',async()=>{
     }
     for (const [args,diagnostic] of [
       [['install','--workspace='],/--workspace requires a value/],
+      [['install','--workspace',guard],/Workspace must be a directory/],
+      [['connect','openrouter','--workspace',guard],/Workspace must be a directory/],
       [['connect','openrouter','--model'],/--model requires a value/],
       [['install',workspace],/Use --workspace DIR/],
       [['connect','openrouter',workspace],/Use --workspace DIR/]
