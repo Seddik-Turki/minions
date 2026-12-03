@@ -900,7 +900,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
-  runtime [--compare HOST_JSON|-]                Print local hashes or compare a host report from a file or stdin
+  runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
@@ -965,10 +965,12 @@ else switch (command) {
     break;
   }
   case 'runtime': {
-    if (rest.length && !(rest.length===2 && rest[0]==='--compare')) fail('Usage: free-sidekick runtime [--compare HOST_JSON|-]');
-    const {readRuntimeIdentity,compareRuntimeIdentity} = await import('../runtime-identity.mjs');
+    const brief=rest.length===1 && rest[0]==='--fingerprint';
+    if (rest.length && !brief && !(rest.length===2 && rest[0]==='--compare')) fail('Usage: free-sidekick runtime [--fingerprint | --compare HOST_JSON|-]');
+    const {readRuntimeIdentity,compareRuntimeIdentity,runtimeFingerprint} = await import('../runtime-identity.mjs');
     const checkout=await readRuntimeIdentity();
-    if(!rest.length) console.log(JSON.stringify(checkout,null,2));
+    if(brief) console.log(JSON.stringify(runtimeFingerprint(checkout)));
+    else if(!rest.length) console.log(JSON.stringify(checkout,null,2));
     else {
       let text;
       try { text=readFileSync(rest[1]==='-' ? 0 : rest[1],'utf8'); }

@@ -3,7 +3,7 @@ import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,providerModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
-import {readRuntimeIdentity} from './runtime-identity.mjs';
+import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
@@ -41,6 +41,7 @@ const resources=[
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
+  {uri:'sidekick://session/runtime/fingerprint',name:'Compact startup fingerprint for benchmark receipts',mimeType:'application/json'},
   {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of shipped root and bin modules and routing catalogs',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
   {uri:'sidekick://usage/summary',name:'Local worker usage and estimated capture token equivalents',mimeType:'application/json'},
@@ -446,6 +447,7 @@ async function respond(msg){
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary())
+        : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(runtimeFingerprint(runtimeIdentity))
         : resource.uri==='sidekick://session/runtime' ? JSON.stringify(runtimeIdentity)
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))

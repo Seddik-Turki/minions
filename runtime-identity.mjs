@@ -12,6 +12,12 @@ export async function readRuntimeIdentity() {
   return {version, sha256: Object.fromEntries(entries)};
 }
 
+export function runtimeFingerprint({version,sha256}) {
+  const entries=Object.keys(sha256).sort().map(file=>[file,sha256[file]]);
+  const runtimeSha256=createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+  return {version,runtimeSha256};
+}
+
 export function compareRuntimeIdentity(host, checkout) {
   const hashes=host?.sha256;
   if(typeof host?.version!=='string' || !host.version.trim() || !hashes || typeof hashes!=='object' ||

@@ -266,6 +266,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const bytes = await readFile(path.join(installed,file));
       assert.equal(runtime.sha256[file],createHash('sha256').update(bytes).digest('hex'));
     }
+    const pairs=fingerprinted.slice().sort().map(file=>[file,runtime.sha256[file]]);
+    const expectedFingerprint={version:manifest.version,runtimeSha256:createHash('sha256').update(JSON.stringify(pairs)).digest('hex')};
+    assert.deepEqual(JSON.parse(readBenchmark('sidekick://session/runtime/fingerprint').result.contents[0].text),expectedFingerprint);
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'runtime','--fingerprint'],{env:isolated,cwd:dir})),expectedFingerprint);
     const compareHost=host=>JSON.parse(execFileSync(process.execPath,[cli,'runtime','--compare','-'],
       {env:isolated,cwd:dir,input:JSON.stringify(host)}));
     assert.equal(compareHost(runtime).match,true);
