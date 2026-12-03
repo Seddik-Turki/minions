@@ -38,6 +38,7 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
         vocabulary = [Counter(tokens(p)) for p in paragraphs]
         lengths = [sum(counts.values()) for counts in vocabulary]
         frequency = Counter(word for terms in vocabulary for word in terms)
+        paragraph_bytes = [len(p.encode("utf-8")) for p in paragraphs] if neighbors else []
         body = set(paragraphs)
         for question in paper["qas"]:
             counts["questions"] += 1
@@ -69,6 +70,37 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
                                (False, True): "ranked_only", (False, False): "neither"}[nearby_hit, ranked_hit]
                     counts["window_" + outcome] += 1
                     counts["window_paragraph_positions"] += len(window)
+                    # Compare a rank-ordered prefix against the same UTF-8 budget, including LF separators.
+                    budget = sum(paragraph_bytes[i] for i in window) + max(0, len(window) - 1)
+                    used = 0
+                    prefix = []
+                    for i in ranked:
+                        cost = paragraph_bytes[i] + int(bool(prefix))
+                        if used + cost > budget:
+                            break
+                        prefix.append(paragraphs[i])
+                        used += cost
+                    prefix_set = set(prefix)
+                    prefix_hit = any(ref <= prefix_set for ref in references)
+                    counts["byte_cap_nearby_hits"] += nearby_hit
+                    counts["byte_cap_ranked_hits"] += prefix_hit
+                    counts["byte_cap_nearby_only"] += nearby_hit and not prefix_hit
+                    counts["byte_cap_ranked_only"] += prefix_hit and not nearby_hit
+                    counts["byte_cap_available"] += budget
+                    counts["byte_cap_ranked_used"] += used
+                    # A second policy spends leftover space on lower-ranked paragraphs that fit.
+                    packed = list(prefix)
+                    for i in ranked[len(prefix):]:
+                        cost = paragraph_bytes[i] + int(bool(packed))
+                        if used + cost <= budget:
+                            packed.append(paragraphs[i])
+                            used += cost
+                    packed_set = set(packed)
+                    packed_hit = any(ref <= packed_set for ref in references)
+                    counts["byte_cap_packed_hits"] += packed_hit
+                    counts["byte_cap_packed_only"] += packed_hit and not nearby_hit
+                    counts["byte_cap_nearby_only_vs_packed"] += nearby_hit and not packed_hit
+                    counts["byte_cap_packed_used"] += used
                 for limit in (8, 16, 32):
                     candidates = {paragraphs[i] for i in ranked[:limit]}
                     if any(len(ref) <= 3 and ref <= candidates for ref in references):
