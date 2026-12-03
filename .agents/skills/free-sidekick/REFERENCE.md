@@ -514,6 +514,8 @@ For a response decoder mismatch, trace the parsed media type through the dispatc
 
 To find an earlier study from a question, use `free-sidekick benchmarks suggest "why did the Python wheel download grow"` or read `sidekick://benchmarks/suggest/{question}` with the question percent-encoded. Check whether the title addresses the operation the user asked about. For example, a scheduling guide about clock changes may miss evidence needed to order two logged events during a repeated hour. If a full index is already in context from an earlier lookup, reuse its titles and URIs for subsequent questions.
 
+For the same content-only question across many releases, hash the relevant files locally. Send one representative per distinct payload and keep a map back to every release and path for citations. Reuse an answer only when the question and relevant context also match. Imports, callers, and installed behavior can change around identical source files.
+
 For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
 
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)

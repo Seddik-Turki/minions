@@ -135,6 +135,7 @@ def compare_review_reuse(wheels):
     seen_paths = set()
     seen_payloads = set()
     counts = Counter()
+    source_bytes = Counter()
     for wheel in wheels:
         current = python_payloads(wheel)
         # Sort paths to give same-wheel duplicates a reproducible first occurrence.
@@ -148,10 +149,12 @@ def compare_review_reuse(wheels):
             else:
                 outcome = "firstSeenPayload"
             counts[outcome] += 1
+            source_bytes[outcome] += payload[1]
             seen_paths.add((path, payload))
             seen_payloads.add(payload)
         previous = current
-    return {"fileOccurrences": sum(counts.values()), "outcomes": dict(counts)}
+    return {"fileOccurrences": sum(counts.values()), "outcomes": dict(counts),
+            "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
 def compare_syntax(wheels):
