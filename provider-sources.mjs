@@ -135,10 +135,14 @@ function inventoryNextLinks(header) {
     if(!entry) throw Error('Invalid inventory Link header');
     offset=link.lastIndex;
     parameter.lastIndex=offset;
-    let field;
+    let field, sawRelation=false;
     while((field=parameter.exec(header))) {
-      const value=field[2] ?? field[3] ?? '';
-      if(field[1].toLowerCase()==='rel' && value.toLowerCase().split(/\s+/).includes('next')) targets.push(entry[1]);
+      if(field[1].toLowerCase()==='rel' && !sawRelation) {
+        sawRelation=true;
+        const value=field[2] ?? field[3] ?? '';
+        if(!value.trim() || value.startsWith("'") || value.endsWith("'")) throw Error('Invalid inventory link relation');
+        if(value.toLowerCase().split(/\s+/).includes('next')) targets.push(entry[1]);
+      }
       offset=parameter.lastIndex;
     }
     while(offset<header.length && /\s/.test(header[offset])) offset++;
