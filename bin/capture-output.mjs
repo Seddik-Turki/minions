@@ -47,6 +47,9 @@ const SEVERE_LINE_MAX = 512; // bytes; a longer severe line is skipped, never tr
 // compiler/tool style "error:" / "fatal:" / "error[E0308]:". Prose such as "no error was found" does not match.
 const SEVERE = /^(?:(?:\[[^\]\s]{1,40}\]|[\d][\d:.\-T+Z/,]{0,39})\s+){0,2}[[(<]?(?:ERROR|FATAL)(?:[\])>:]|\s|$)|^(?:error|Error|fatal|FATAL|ERROR)(?:\[[A-Za-z0-9]{1,16}\])?:\s/;
 
+// Apache error logs put the timestamp, including spaces, in a separate bracketed field.
+const APACHE_ERROR = /^\[[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d(?:\.\d+)? \d{4}\] \[(?:[\w-]+:)?(?:error|crit|alert|emerg)\](?:\s|$)/;
+
 // The first complete severe line that ends before `before` (a string index), with its 1-based line number, or null.
 // Scans line by line without splitting the whole text, so extra memory stays bounded by SEVERE_LINE_MAX.
 export function firstSevereLine(text, before = text.length) {
@@ -60,7 +63,7 @@ export function firstSevereLine(text, before = text.length) {
       const line = text.slice(start, boundary.index);
       // Match the visible severity label but keep its original text for exact source comparison.
       const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '').replace(/^(?:\x1b\[[012]?K)+/, '') : line;
-      if (SEVERE.test(visible) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
+      if ((SEVERE.test(visible) || APACHE_ERROR.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
     }
     start = breaks.lastIndex;
     number++;

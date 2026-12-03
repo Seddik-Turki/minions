@@ -73,6 +73,7 @@
     "bench/mime-attachment-triage.py",
     "bench/survey-cpython-email.py",
     "bench/survey-junit-duplicates.py",
+    "bench/survey-loghub-levels.py",
     "bench/survey-junit-timings.py",
     "bench/check-junit-counters.py",
     "bench/receipts/junit-counter-audit.json",

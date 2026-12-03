@@ -331,11 +331,19 @@ Gemini 3.5 Flash Lite returned the exact code and NONE, respectively. Both contr
 
 From the checkout, run `node bench/vision-controls.mjs gemini-lite` with that free route configured. To list accepted vision routes without sending an image, run the command without arguments. Each benchmark invocation makes two pinned delegations under the configured account’s limits. The runner draws a fresh six-digit code in a bitmap font and generates a blank PNG of the same dimensions. Both use the same neutral filename and identical question. It prints one JSON verdict per fixture and exits unsuccessfully if either answer, serving route, or MCP process fails its check. A live check of this portable runner returned exact answers on both fixtures through Gemini Lite.
 
-In a separate synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.
+### Which build error survived a retry?
+
+In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.
 
 A live Minions worker received the full stream and answered two of three questions correctly. OpenCode Nemotron identified the recovery and skipped stage but cited the final exit status as the failing input. The missing input was `icon-917.svg`. The receipt reported 4,542 input and 164 output tokens on the initial Gemini attempt and 29,516 input and 108 output tokens on the serving OpenCode attempt. This single trial measured worker usage only.
 
 A follow-up compared two fresh Claude Code sessions on that same log and question. Both used Sonnet 5.5 with only Grep and Read available. Each received the full delegation skill as an appended system prompt. The previous skill ran first, followed by the retry guidance from commit c2b1061. Both answers correctly cited the cache recovery (2–3), missing icon and stage exit (305–306), and skipped packaging (307). The previous session used two searches and two reads. The updated session used one search and two reads. Each arm ran once in fixed order. This pair shows the existing skill already solved the fixture and does not establish an accuracy or cost improvement.
+
+### Which application log severity labels does the capture hook recognize?
+
+We tested the earlier-error matcher on the four Loghub 2k samples whose structured Level column contained a literal ERROR or FATAL (case-insensitive). We aligned each CSV LineId to its raw record and tested that record individually. Across 8,000 records, 1,148 had either label. At commit 4317f1f the hook matched 152, all from Hadoop. Recognizing Apache's bracketed timestamp and severity adds all 595 Apache errors, bringing the total to 747 with zero matches on other labels in these four samples. BGL (388) and ZooKeeper (13) account for the remaining misses. These figures measure recognition of individual records. A real receipt exposes at most one early diagnostic, and a severity label alone does not establish the cause of a failed job.
+
+Replay from the Minions root with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT`. Use Loghub revision `dd61d0952749ee7963bde24220d1be5ede023033`. The replay reads local files and emits aggregate counts. [Loghub data and research citations](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033)
 
 ### Comparing capture on and off for the request-trace task
 
