@@ -492,11 +492,22 @@ def compare_command_options(wheels):
 def compare_python_targets(wheels):
     """Compare explicit minor-version classifiers with an offline resolver selection."""
     releases = {}
+    python_tags = {}
     for wheel in wheels:
         with ZipFile(wheel) as archive:
             metadata, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
             headers = BytesParser().parsebytes(archive.read(metadata), headersonly=True)
-            releases[headers["Version"]] = headers
+            version = headers["Version"]
+            releases[version] = headers
+            # These pinned pure-Python wheels use only major-version interpreter tags.
+            interpreter, abi, platform = wheel.stem.rsplit("-", 3)[1:]
+            tags = interpreter.split(".")
+            if (abi, platform) != ("none", "any") or set(tags) - {"py2", "py3"}:
+                raise ValueError(f"Unexpected tags for the filename comparison: {wheel.name}")
+            internal = BytesParser().parsebytes(archive.read(metadata.removesuffix("METADATA") + "WHEEL"))
+            if set(internal.get_all("Tag", [])) != {f"{tag}-none-any" for tag in tags}:
+                raise ValueError(f"Filename and WHEEL tags disagree: {wheel.name}")
+            python_tags[version] = tags
     resolver, = [wheel for wheel in wheels if wheel.name.split("-")[1] == "26.2"]
     env = {**os.environ, "PYTHONPATH": str(resolver.resolve()), "PIP_CONFIG_FILE": os.devnull}
     cases = [("pip", target) for target in ["2.7", *(f"3.{minor}" for minor in range(4, 17))]]
@@ -506,6 +517,9 @@ def compare_python_targets(wheels):
         classifier = f"Programming Language :: Python :: {target}"
         advertised = [version for version, headers in releases.items()
                       if requirement in ("pip", f"pip=={version}") and classifier in headers.get_all("Classifier", [])]
+        major_tag = "py" + target.split(".")[0]
+        tagged = [version for version, tags in python_tags.items()
+                  if requirement in ("pip", f"pip=={version}") and major_tag in tags]
         with TemporaryDirectory() as scratch:
             run = subprocess.run(
                 [sys.executable, "-S", "-m", "pip", "--isolated", "--disable-pip-version-check", "download",
@@ -525,6 +539,7 @@ def compare_python_targets(wheels):
                 selected = fetched.name.split("-")[1]
             rows.append({"targetPython": target, "requirement": requirement,
                          "latestWithClassifier": advertised[-1] if advertised else None,
+                         "latestWithFilenameTag": tagged[-1] if tagged else None,
                          "resolverSelection": selected,
                          "requiresPython": releases[selected]["Requires-Python"] if selected else None})
     return rows
