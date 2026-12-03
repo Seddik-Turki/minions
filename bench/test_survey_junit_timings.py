@@ -42,6 +42,17 @@ class TimingCoverageTest(unittest.TestCase):
                 self.assertEqual(result["invalid"], 1)
                 self.assertEqual([row["time"] for row in result["slowest"]], ["5"])
 
+    def test_excluding_direct_skips_preserves_case_indexes_and_unknown_coverage(self):
+        root = ElementTree.fromstring('<testsuite><testcase time="9"><skipped/></testcase>'
+                                      '<testcase time="3"><system-out><skipped/></system-out></testcase></testsuite>')
+        result = slowest(root, exclude_skipped=True)
+        self.assertEqual((result["excludedSkipped"], result["overallRanking"]), (1, "unique"))
+        self.assertEqual(result["slowest"][0]["caseIndex"], 2)
+        root.remove(root[1])
+        self.assertEqual(slowest(root, True)["overallRanking"], "no_cases")
+        ElementTree.SubElement(ElementTree.SubElement(root, "wrapper"), "testcase")
+        self.assertEqual(slowest(root, True)["overallRanking"], "unknown")
+
     def test_ascii_decimal_forms_compare_exactly(self):
         root = ElementTree.fromstring('<testsuite><testcase time=" +1e1 "/><testcase time="10."/><testcase time="-0"/></testsuite>')
         result = slowest(root)

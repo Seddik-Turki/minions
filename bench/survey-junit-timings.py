@@ -27,11 +27,11 @@ def seconds(value):
     return None
 
 
-def slowest(root):
+def slowest(root, exclude_skipped=False):
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
     suites = [root] if root.tag == "testsuite" else list(reversed(root.findall("testsuite")))
-    timed = missing = invalid = 0
+    timed = missing = invalid = excluded = 0
     maximum = None
     winners = []
     suite_index = 0
@@ -40,6 +40,9 @@ def slowest(root):
         suite_index += 1
         suites.extend(reversed(suite.findall("testsuite")))
         for case_index, case in enumerate(suite.findall("testcase"), 1):
+            if exclude_skipped and case.find("skipped") is not None:
+                excluded += 1
+                continue
             value = case.get("time")
             if value is None:
                 missing += 1
@@ -57,6 +60,7 @@ def slowest(root):
                                 "suite": suite.get("name"), "classname": case.get("classname"),
                                 "name": case.get("name"), "time": value})
     total = sum(element.tag.rpartition("}")[2] == "testcase" for element in root.iter())
+    total -= excluded
     if total == 0:
         ranking = "no_cases"
     elif timed < total:
@@ -65,8 +69,11 @@ def slowest(root):
         ranking = "unique"
     else:
         ranking = "tied"
-    return {"overallRanking": ranking, "outsideSuiteLayout": total - timed - missing - invalid,
+    result = {"overallRanking": ranking, "outsideSuiteLayout": total - timed - missing - invalid,
             "timed": timed, "missing": missing, "invalid": invalid, "slowest": winners}
+    if exclude_skipped:
+        result["excludedSkipped"] = excluded
+    return result
 
 
 def encoded(result):
@@ -142,10 +149,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path, nargs="*", metavar="ZIP")
     parser.add_argument("--report", type=Path, help="rank direct testcase children of unqualified JUnit suites")
+    parser.add_argument("--exclude-skipped", action="store_true", help="omit cases with a direct skipped element from the report ranking")
     args = parser.parse_args()
+    if args.exclude_skipped and args.report is None:
+        parser.error("--exclude-skipped requires --report")
     if args.report is not None and not args.archives:
         try:
-            result = slowest(ET.parse(args.report).getroot())
+            result = slowest(ET.parse(args.report).getroot(), args.exclude_skipped)
         except (OSError, ValueError, ET.ParseError) as error:
             parser.exit(2, f"{parser.prog}: {error}\n")
         sys.stdout.buffer.write(encoded(result))
