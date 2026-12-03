@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -87,8 +87,18 @@ function fail(message) { console.error('free-sidekick: ' + message); process.exi
 function atomicWrite(file, text, mode) {
   mkdirSync(path.dirname(file), {recursive: true});
   const temp = `${file}.${randomUUID()}.tmp`;
-  writeFileSync(temp, text, mode ? {mode} : undefined);
-  renameSync(temp, file);
+  const fd = openSync(temp, 'wx', mode);
+  try {
+    try {
+      writeFileSync(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temp, file);
+  } catch (error) {
+    unlinkSync(temp);
+    throw error;
+  }
 }
 function antigravityPreference(workspace) {
   const identity = isWindows ? workspace.toLowerCase() : workspace;

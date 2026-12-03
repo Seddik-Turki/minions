@@ -2174,8 +2174,8 @@ test('POSIX private key setup preserves an unreadable store and unrelated creden
   t.after(()=>rm(home,{recursive:true,force:true}));
   const dir=path.join(home,'free-sidekick'), file=path.join(dir,'keys.json');
   await mkdir(dir);
-  const save=()=>spawnSync(process.execPath,[bin,'keys','set','groq'],{
-    env:{...env,HOME:home,XDG_CONFIG_HOME:home},input:'synthetic-new',encoding:'utf8'
+  const save=(extra={})=>spawnSync(process.execPath,[bin,'keys','set','groq'],{
+    env:{...env,HOME:home,XDG_CONFIG_HOME:home,...extra},input:'synthetic-new',encoding:'utf8'
   });
   for(const original of ['{"nvidia":"synthetic-existing"', '["synthetic-existing"]', 'null']) {
     await writeFile(file,original);
@@ -2199,6 +2199,24 @@ test('POSIX private key setup preserves an unreadable store and unrelated creden
       await chmod(dir,0o700);
     }
   }
+  const interrupt=path.join(home,'interrupt.mjs');
+  await writeFile(interrupt, `
+    import fs from 'node:fs';
+    import {syncBuiltinESMExports} from 'node:module';
+    const rename=fs.renameSync;
+    fs.renameSync=(from,to)=>{
+      if(to===process.env.KEY_STORE_FIXTURE) throw new Error('simulated rename failure');
+      return rename(from,to);
+    };
+    syncBuiltinESMExports();
+  `);
+  const original=await readFile(file);
+  const interrupted=save({NODE_OPTIONS:'--import='+pathToFileURL(interrupt).href,KEY_STORE_FIXTURE:file});
+  assert.equal(interrupted.status,1);
+  assert.match(interrupted.stderr,/Cannot save the provider key/);
+  assert.doesNotMatch(interrupted.stdout+interrupted.stderr,/synthetic-existing|synthetic-new/);
+  assert.deepEqual(await readFile(file),original);
+  assert.deepEqual(await readdir(dir),['keys.json']);
   assert.equal(save().status,0);
   assert.deepEqual(JSON.parse(await readFile(file,'utf8')),{groq:'synthetic-new',nvidia:'synthetic-existing'});
 });
