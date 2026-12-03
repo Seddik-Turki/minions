@@ -30,7 +30,7 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
     return sorted(range(n), key=lambda i: -scores[i])
 
 
-def measure(papers, pilot=False, evidence_present=False, method="overlap"):
+def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False):
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
@@ -57,6 +57,18 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap"):
                 counts["complete_top_three"] += 1
             if all(len(ref) > 1 for ref in references):
                 counts["requires_multiple"] += 1
+                if neighbors:
+                    # Three search hits plus their immediately adjacent body paragraphs.
+                    window = {i for center in top for i in (center - 1, center, center + 1)
+                              if 0 <= i < len(paragraphs)}
+                    nearby = {paragraphs[i] for i in window}
+                    same_budget = {paragraphs[i] for i in ranked[:len(window)]}
+                    nearby_hit = any(ref <= nearby for ref in references)
+                    ranked_hit = any(ref <= same_budget for ref in references)
+                    outcome = {(True, True): "both", (True, False): "neighbors_only",
+                               (False, True): "ranked_only", (False, False): "neither"}[nearby_hit, ranked_hit]
+                    counts["window_" + outcome] += 1
+                    counts["window_paragraph_positions"] += len(window)
                 for limit in (8, 16, 32):
                     candidates = {paragraphs[i] for i in ranked[:limit]}
                     if any(len(ref) <= 3 and ref <= candidates for ref in references):
@@ -89,7 +101,11 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-present", action="store_true",
                         help="Emit six pilot cases with a complete reference selectable from eight passages")
     parser.add_argument("--method", choices=("overlap", "bm25"), default="overlap")
+    parser.add_argument("--neighbors", action="store_true",
+                        help="Compare adjacent context around three hits with equally many ranked paragraphs")
     args = parser.parse_args()
+    if args.neighbors and (args.pilot or args.evidence_present):
+        parser.error("--neighbors measures the full eligible multi-paragraph set")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
-            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present, args.method), indent=2))
+            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present, args.method, args.neighbors), indent=2))

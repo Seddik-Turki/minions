@@ -2682,6 +2682,17 @@ At the three-passage limit, both methods succeeded on 363 questions. BM25 alone 
 
 Run the [replay](bench/survey-qasper.py) with the same test archive and `--method bm25`. The default reproduces the overlap results and original pilot cases.
 
+#### Should a paper-research worker read the paragraphs beside a search hit?
+
+On the Qasper v0.3 test split, 191 questions required multiple body paragraphs under every eligible human annotation. For each question, take the top three search hits and add the preceding and following nonempty body paragraphs in document order, including across section boundaries. Merge overlapping positions. Compare this with taking the same number of positions from the ranking. Each question gets at most nine paragraphs per strategy. A hit means that the selection contains every paragraph of at least one eligible annotation.
+
+| Search method | Both selections complete | Adjacent context only | Ranked paragraphs only | Neither complete |
+|---|---:|---:|---:|---:|
+| Word overlap | 20 | 20 | 10 | 141 |
+| BM25 | 28 | 17 | 7 | 139 |
+
+With BM25, adjacent context contained a complete evidence set for 45 of 191 questions, compared with 35 for the equally sized ranked selection. Seven questions lost complete coverage when switching to adjacent context. For a bounded research read, nearby paragraphs are worth checking when a matching passage mentions a method or exclusion without explaining it. Preserve the option to search elsewhere in the paper. This comparison matched paragraph counts; lengths and token totals can differ. It measures retrieval coverage only. Reproduce with `python bench/survey-qasper.py PATH_TO_TGZ --method bm25 --neighbors`, or use `--method overlap`.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.
