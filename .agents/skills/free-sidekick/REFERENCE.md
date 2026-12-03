@@ -322,7 +322,7 @@ For Maven Surefire XML, count testcase elements, final outcomes and retry elemen
 
 ### Finding slow tests in JUnit reports
 
-Rank testcase occurrences locally by numeric duration. Return all occurrences tied at the cutoff and count missing or invalid durations separately. If timing coverage is partial, describe the result as the slowest *timed* case. For a root-cause question, send the worker only the selected cases and relevant diagnostics.
+From the Minions checkout, run `python bench/survey-junit-timings.py --report results.xml` for unqualified JUnit XML. The command returns the slowest timed cases with one-based suite and case indexes. Check `outsideSuiteLayout` for testcase elements the parser could not rank. Return all occurrences tied at the cutoff and count missing or invalid durations separately. If timing coverage is partial, describe the result as the slowest *timed* case. For a root-cause question, send the worker only the selected cases and relevant diagnostics.
 
 ### Missing failures in JUnit dashboards
 
