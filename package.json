@@ -330,6 +330,7 @@
     "bench/receipts/source-wheel-files.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/openrouter-endpoint-limits.json",
+    "bench/receipts/openrouter-tool-choice.json",
     "bench/receipts/repeated-local-timestamps.json",
     "bench/receipts/usgs-event-extrema.json",
     "bench/receipts/paws-meaning.json",

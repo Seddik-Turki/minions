@@ -1,0 +1,281 @@
+{
+  "checkedDateUTC": "2026-12-03",
+  "source": "https://openrouter.ai/api/v1/models/{id}/endpoints",
+  "rows": [
+    {
+      "id": "baidu/ernie-5.5-flash-preview:free",
+      "endpointModel": "baidu/ernie-5.5-flash-preview:free",
+      "provider": "Baidu",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "top_p",
+        "max_tokens",
+        "response_format",
+        "structured_outputs",
+        "tools",
+        "tool_choice",
+        "reasoning_effort"
+      ],
+      "modes": {
+        "none": false,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "google/gemma-4-26b-a4b-it:free",
+      "endpointModel": "google/gemma-4-26b-a4b-it:free",
+      "provider": "Google AI Studio",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "seed",
+        "response_format",
+        "tools",
+        "tool_choice"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "google/gemma-4-31b-it:free",
+      "endpointModel": "google/gemma-4-31b-it:free",
+      "provider": "Google AI Studio",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "seed",
+        "response_format",
+        "tools",
+        "tool_choice"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "liquid/lfm-3-1.7b:free",
+      "endpointModel": "liquid/lfm-3-1.7b:free",
+      "provider": "Liquid",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "stop",
+        "frequency_penalty",
+        "presence_penalty",
+        "seed",
+        "top_k",
+        "min_p",
+        "repetition_penalty",
+        "tools",
+        "tool_choice",
+        "response_format",
+        "structured_outputs",
+        "logprobs",
+        "top_logprobs",
+        "max_completion_tokens"
+      ],
+      "modes": {
+        "none": false,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "endpointModel": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "provider": "Nvidia",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tool_choice",
+        "tools"
+      ],
+      "modes": {
+        "none": false,
+        "auto": false,
+        "required": false,
+        "function": false
+      }
+    },
+    {
+      "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "endpointModel": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "provider": "Nvidia",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tools",
+        "tool_choice",
+        "reasoning_effort"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "nvidia/nemotron-3.5-lightning:free",
+      "endpointModel": "nvidia/nemotron-3.5-lightning:free",
+      "provider": "Nvidia",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tools",
+        "tool_choice"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "nvidia/nemotron-3.5-super-vl:free",
+      "endpointModel": "nvidia/nemotron-3.5-super-vl:free",
+      "provider": "Nvidia",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tools",
+        "tool_choice",
+        "response_format",
+        "structured_outputs"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "recursive/flint-v1.1:free",
+      "endpointModel": "recursive/flint-v1.1:free",
+      "provider": "Recursive",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "reasoning",
+        "include_reasoning",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "stop",
+        "seed",
+        "tools",
+        "response_format",
+        "logprobs",
+        "top_logprobs"
+      ],
+      "modes": {
+        "none": true,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    },
+    {
+      "id": "scaledown/toolcall:free",
+      "endpointModel": "scaledown/toolcall:free",
+      "provider": "ScaleDown",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "parameters": [
+        "tools",
+        "tool_choice"
+      ],
+      "modes": {
+        "none": false,
+        "auto": true,
+        "required": true,
+        "function": true
+      }
+    }
+  ]
+}

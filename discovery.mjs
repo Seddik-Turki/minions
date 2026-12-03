@@ -11,6 +11,12 @@ const plainObject=value=>value!==null && typeof value==='object' && !Array.isArr
 // Tool support is proven only by an actual array that contains the exact string 'tools'. A string such as
 // "no_tools" would match String.prototype.includes, so it is not accepted.
 const supportsTools=row=>Array.isArray(row.supported_parameters) && row.supported_parameters.includes('tools');
+function toolChoiceMetadata(endpoint) {
+  const modes=endpoint.supports_tool_choice;
+  return {parameterListed:endpoint.supported_parameters.includes('tool_choice'),
+    modes:Object.fromEntries(['auto','none','required','function'].map(mode=>
+      [mode,plainObject(modes) && typeof modes[mode]==='boolean' ? modes[mode] : null]))};
+}
 function freeInference(pricing) {
   const zero=value=>value===0 || (typeof value==='string' && /^0(?:\.0+)?$/.test(value));
   return plainObject(pricing) && zero(pricing.prompt) && zero(pricing.completion) &&
@@ -54,6 +60,7 @@ export async function discoverOpenRouter(onlyModel,signal) {
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
         inputModalities:modalityList(model.architecture?.input_modalities),contextLength:contextLimit(model.context_length),
         endpointLimits:endpoints.map(e=>({provider:typeof e.provider_name==='string' ? e.provider_name : null,
+          toolChoice:toolChoiceMetadata(e),
           contextLength:contextLimit(e.context_length),maxPromptTokens:contextLimit(e.max_prompt_tokens),
           maxCompletionTokens:contextLimit(e.max_completion_tokens)})),
         providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});

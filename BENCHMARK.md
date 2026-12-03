@@ -3341,6 +3341,12 @@ A December 3, 2026 keyless catalog scan found ten explicit OpenRouter free model
 
 Consider 900,000 input tokens and 4,096 output tokens, including all input overhead in the prompt count. Five advertised windows could contain the sum. One of those five, Nemotron 3.5 Super VL, published a maximum prompt of 868,928 tokens, below the proposed input. The other four omitted a separate prompt cap. For a different request with 4,096 input and 65,536 output tokens, every window could contain the sum, but three endpoints advertised a smaller completion cap. These are metadata checks on hypothetical requests. No large prompt was sent and no successful completion is implied. [Nemotron endpoint catalog](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints)
 
+### Does a tool-capable endpoint advertise a required tool call?
+
+A second metadata read on December 3, 2026 inspected the same ten free model IDs. Nine endpoints included `tool_choice` in their parameter list and nine marked the `required` mode true. Eight endpoints did both. Nemotron 3 Nano Omni listed the parameter but explicitly marked all four modes false. Flint’s endpoint omitted the parameter from its list while marking all four modes true. Six of the ten marked `none` true. These are advertised settings, and this check exercised no inference calls. [Saved endpoint fields](bench/receipts/openrouter-tool-choice.json) [Nemotron endpoint](https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints) · [Flint endpoint](https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints)
+
+The discovery report preserves both observations in each endpoint’s `toolChoice` field. For a worker that requires a specific choice mode, inspect the parameter listing and the individual mode. Missing or nonboolean mode values appear as null. Verifying the behavior of an account and endpoint requires a tool-backed trial.
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.

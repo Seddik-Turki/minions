@@ -334,8 +334,8 @@ test('free discovery keeps each eligible endpoint token budget distinct',async t
   t.mock.method(globalThis,'fetch',async url=>url.endsWith('/models')
     ? Response.json({data:[{id,...base,context_length:1000000}]})
     : Response.json({data:{endpoints:[
-      {...base,provider_name:'small',context_length:64000,max_prompt_tokens:60000,max_completion_tokens:4000},
-      {...base,provider_name:'unknown',context_length:'64000',max_prompt_tokens:-1},
+      {...base,provider_name:'small',supports_tool_choice:{auto:true,required:false,function:'yes'},context_length:64000,max_prompt_tokens:60000,max_completion_tokens:4000},
+      {...base,provider_name:'unknown',supported_parameters:['tools','tool_choice'],context_length:'64000',max_prompt_tokens:-1},
       {...base,provider_name:'paid',pricing:{...pricing,prompt:'1'},context_length:2000000}
     ]}}));
   const [model]=(await discoverOpenRouter(id)).models;
@@ -350,8 +350,8 @@ test('free discovery keeps each eligible endpoint token budget distinct',async t
   await assert.rejects(openRouterDiscoveryReport({promptTokens:10}),/both promptTokens and outputTokens/);
   assert.equal(model.contextLength,1000000);
   assert.deepEqual(model.endpointLimits,[
-    {provider:'small',contextLength:64000,maxPromptTokens:60000,maxCompletionTokens:4000},
-    {provider:'unknown',contextLength:null,maxPromptTokens:null,maxCompletionTokens:null},
+    {provider:'small',toolChoice:{parameterListed:false,modes:{auto:true,none:null,required:false,function:null}},contextLength:64000,maxPromptTokens:60000,maxCompletionTokens:4000},
+    {provider:'unknown',toolChoice:{parameterListed:true,modes:{auto:null,none:null,required:null,function:null}},contextLength:null,maxPromptTokens:null,maxCompletionTokens:null},
   ]);
 });
 test('OpenRouter requires exact tools support and zero ancillary prices at both discovery stages',async t=>{
