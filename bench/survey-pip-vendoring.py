@@ -130,6 +130,39 @@ def python_payloads(path):
         return result
 
 
+def compare_syntax(wheels):
+    fingerprints = {}
+    prior = {}
+    counts = Counter()
+    examples = []
+    for wheel in wheels:
+        payloads = python_payloads(wheel)
+        with ZipFile(wheel) as archive:
+            for name, signature in payloads.items():
+                if signature not in fingerprints:
+                    try:
+                        tree = ast.parse(archive.read(name), filename=name, type_comments=True)
+                        structure = ast.dump(tree, include_attributes=False).encode()
+                        fingerprints[signature] = hashlib.sha256(structure).digest()
+                    except SyntaxError:
+                        fingerprints[signature] = None
+                if name not in prior or prior[name] == signature:
+                    continue
+                old, new = fingerprints[prior[name]], fingerprints[signature]
+                if old is None or new is None:
+                    counts["unparsed"] += 1
+                elif old == new:
+                    counts["sameTree"] += 1
+                    if len(examples) < 5:
+                        examples.append({"wheel": wheel.name, "path": name})
+                else:
+                    counts["differentTree"] += 1
+        prior = payloads
+    return {"python": sys.version.split()[0], "changedSharedPaths": sum(counts.values()),
+            "sameTree": counts["sameTree"], "differentTree": counts["differentTree"],
+            "unparsed": counts["unparsed"], "sameTreeExamples": examples}
+
+
 def compare_timestamps(wheels):
     prior = {}
     counts = Counter()
@@ -598,6 +631,7 @@ if __name__ == "__main__":
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
+        ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
