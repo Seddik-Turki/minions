@@ -78,14 +78,49 @@ def survey(repo, revision, job_selector=None):
     return dict(commit=commit, counts=counts, joins=largest, localWorkflowCalls=local_calls, uploadSteps=uploads, matrices=matrices)
 
 
+def compare_job_reads(repo, revision):
+    """Compare one independent whole-file read per job with the selected fields."""
+    git = ["git", "-C", repo]
+    commit = subprocess.check_output(
+        git + ["rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], text=True
+    ).strip()
+    paths = subprocess.check_output(git + ["ls-tree", "--name-only", "-z", commit + ":.github/workflows"])
+    stats = dict(commit=commit, workflows=0, jobs=0, wholeFileBytes=0, projectionBytes=0, smaller=0)
+    for entry in paths.decode("utf-8").split("\0"):
+        if not entry.endswith((".yml", ".yaml")):
+            continue
+        path = ".github/workflows/" + entry
+        raw = subprocess.check_output(git + ["show", commit + ":" + path])
+        jobs = yaml.load(raw, Loader=yaml.BaseLoader)["jobs"]
+        stats["workflows"] += 1
+        for job, definition in jobs.items():
+            row = survey(repo, commit, (path, job))
+            needs = definition.get("needs", [])
+            expected = dict(commit=commit, workflow=path, job=job,
+                            needs=[needs] if isinstance(needs, str) else needs,
+                            condition=definition.get("if"), strategy=definition.get("strategy"),
+                            uses=definition.get("uses"))
+            if row != expected:
+                raise ValueError(f"Projection differs from Git blob for {path} job {job}")
+            size = len((json.dumps(row, indent=2) + "\n").encode("utf-8"))
+            stats["jobs"] += 1
+            stats["wholeFileBytes"] += len(raw)
+            stats["projectionBytes"] += size
+            stats["smaller"] += size < len(raw)
+    return stats
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo")
     parser.add_argument("revision")
-    parser.add_argument("--job", nargs=2, metavar=("WORKFLOW_PATH", "JOB_ID"),
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compare-job-reads", action="store_true", help="verify and size every job lookup against its Git blob")
+    modes.add_argument("--job", nargs=2, metavar=("WORKFLOW_PATH", "JOB_ID"),
                         help="show the configured strategy, condition, dependencies and reusable workflow for one job")
     args = parser.parse_args()
     try:
-        print(json.dumps(survey(args.repo, args.revision, args.job), indent=2))
+        result = compare_job_reads(args.repo, args.revision) if args.compare_job_reads else survey(args.repo, args.revision, args.job)
+        print(json.dumps(result, indent=2))
     except ValueError as error:
         parser.exit(2, f"{parser.prog}: {error}\n")
