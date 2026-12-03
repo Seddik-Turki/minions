@@ -231,7 +231,7 @@ When reviewing a worker shortlist, check the evidence behind each claim. A catal
 
 ### Looking up saved provider claims
 
-For long requests, compare the complete prompt plus reserved output with the endpoint context window. Check input and output separately against any published prompt and completion caps. Include tool definitions and prior turns in the input count. A missing cap is unknown. [Free endpoint limits example](sidekick://benchmarks/topics/will-a-long-worker-request-fit-the-advertised-free-endpoint)
+For long requests, compare the complete prompt plus reserved output with the endpoint context window. Check input and output separately against any published prompt and completion caps. Include tool definitions and prior turns in the input count. A missing cap is unknown. For OpenRouter, supply both `promptTokens` and `outputTokens` to `discover_openrouter` to check every listed endpoint. [Free endpoint limits example](sidekick://benchmarks/topics/will-a-long-worker-request-fit-the-advertised-free-endpoint)
 
 When researching tool support, ask for one verdict per exact provider and model: supported, unsupported, or unknown. Ask separately how to verify it. A catalog row listing media types and quotas alone leaves tool support unknown. Keep the capability note unset until documentation or an authorized tool-backed probe supplies evidence.
 

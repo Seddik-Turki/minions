@@ -846,7 +846,7 @@ Commands:
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--model ID] [--compare]   List free tool-capable endpoints and optionally compare models.dev
+  discover openrouter [--model ID] [--compare] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1307,7 +1307,13 @@ else switch (command) {
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {openRouterDiscoveryReport} = await import('../discovery.mjs');
-    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), model: options.model});
+    const budgets={};
+    for(const [flag,key] of [['prompt-tokens','promptTokens'],['output-tokens','outputTokens']]) {
+      if(options[flag]===undefined) continue;
+      if(typeof options[flag]!=='string' || !/^[1-9]\d*$/.test(options[flag])) fail('Expected a positive integer for --'+flag);
+      budgets[key]=Number(options[flag]);
+    }
+    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), model: options.model,...budgets});
     if (inventory.comparisonError) process.exitCode = 1;
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;

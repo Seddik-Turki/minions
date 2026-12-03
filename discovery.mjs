@@ -89,13 +89,40 @@ export function compareOpenRouterCatalogs(inventory, directory) {
   };
 }
 
-export async function openRouterDiscoveryReport({compare = false, model} = {}, signal) {
+function checkEndpointBudget(model, endpoint, prompt, output) {
+  const exceeded=[], unknown=[];
+  for(const [field,limit,tooLarge] of [
+    ['modelContext',model.contextLength,n=>prompt>n-output],
+    ['endpointContext',endpoint.contextLength,n=>prompt>n-output],
+    ['prompt',endpoint.maxPromptTokens,n=>prompt>n],
+    ['completion',endpoint.maxCompletionTokens,n=>output>n],
+  ]) {
+    if(limit==null) unknown.push(field);
+    else if(tooLarge(limit)) exceeded.push(field);
+  }
+  return {status:exceeded.length?'exceeds':unknown.length?'unknown':'withinPublishedLimits',exceeded,unknown};
+}
+
+export async function openRouterDiscoveryReport({compare = false, model, promptTokens, outputTokens} = {}, signal) {
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
   if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
     throw Error('model must be an exact OpenRouter publisher/model:free ID');
   }
-  if (!compare) return discoverOpenRouter(model, signal);
-  const [primary, directory] = await Promise.allSettled([discoverOpenRouter(model, signal), advertisedFreeModels()]);
+  const checkBudget=promptTokens!==undefined || outputTokens!==undefined;
+  if(checkBudget && ![promptTokens,outputTokens].every(n=>Number.isSafeInteger(n) && n>0)) {
+    throw Error('Supply both promptTokens and outputTokens as positive safe integers');
+  }
+  const discovery=discoverOpenRouter(model,signal).then(inventory=>{
+    if(checkBudget) {
+      inventory.requestBudget={promptTokens,outputTokens};
+      for(const row of inventory.models) for(const endpoint of row.endpointLimits) {
+        endpoint.budgetCheck=checkEndpointBudget(row,endpoint,promptTokens,outputTokens);
+      }
+    }
+    return inventory;
+  });
+  if (!compare) return discovery;
+  const [primary, directory] = await Promise.allSettled([discovery, advertisedFreeModels()]);
   if (primary.status === 'rejected') throw primary.reason;
   const inventory = primary.value;
   if (directory.status === 'rejected') {

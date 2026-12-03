@@ -339,6 +339,15 @@ test('free discovery keeps each eligible endpoint token budget distinct',async t
       {...base,provider_name:'paid',pricing:{...pricing,prompt:'1'},context_length:2000000}
     ]}}));
   const [model]=(await discoverOpenRouter(id)).models;
+  for(const [promptTokens,outputTokens,exceeded] of [[60000,4000,[]],[60001,4000,['endpointContext','prompt']],
+    [1,4001,['completion']],[Number.MAX_SAFE_INTEGER,1,['modelContext','endpointContext','prompt']]]) {
+    const report=await openRouterDiscoveryReport({model:id,promptTokens,outputTokens});
+    const [known,unknown]=report.models[0].endpointLimits;
+    assert.deepEqual(known.budgetCheck,{status:exceeded.length?'exceeds':'withinPublishedLimits',exceeded,unknown:[]});
+    assert.deepEqual(unknown.budgetCheck.unknown,['endpointContext','prompt','completion']);
+    assert.equal(unknown.budgetCheck.status,promptTokens>1000000-outputTokens?'exceeds':'unknown');
+  }
+  await assert.rejects(openRouterDiscoveryReport({promptTokens:10}),/both promptTokens and outputTokens/);
   assert.equal(model.contextLength,1000000);
   assert.deepEqual(model.endpointLimits,[
     {provider:'small',contextLength:64000,maxPromptTokens:60000,maxCompletionTokens:4000},
