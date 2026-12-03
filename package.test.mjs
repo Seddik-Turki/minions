@@ -425,7 +425,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(readBenchmark(guide).result.contents[0].text.includes(']('+child+')'));
     assert.ok(benchmarkCli('read',guide).includes(']('+child+')'));
     assert.match(readBenchmark(child).result.contents[0].text,/Africa\/Casablanca/);
-    const question='why did the package download get bigger';
+    const question='why did the Python wheel download grow';
     const suggestions=JSON.parse(benchmarkCli('suggest',question));
     const suggested=readBenchmark('sidekick://benchmarks/suggest/'+encodeURIComponent(question));
     assert.deepEqual(JSON.parse(suggested.result.contents[0].text),suggestions);
