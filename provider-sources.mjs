@@ -61,6 +61,7 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+const electronInventoryUrl='https://api.electronhub.ai/v1/models';
 const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
 const feedUrl='https://free-llm.com/changelog-feed';
 const omniGuideUrl='https://api.github.com/repos/cheaper-inference/OmniRoute/contents/docs/reference/FREE_TIERS.md';
@@ -128,6 +129,23 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       if(!response.ok) throw Error('HTTP '+response.status);
       let entries,firstPageTotal,coverage;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else if(id==='electronhub-tools') {
+        const inventory=await response.json();
+        if(!Array.isArray(inventory?.data) || !inventory.data.length || inventory.next || inventory.has_more)
+          throw Error('Incomplete Electron Hub inventory');
+        entries=[];
+        coverage={models:inventory.data.length,freeIds:0};
+        const seen=new Set();
+        for(const row of inventory.data) {
+          if(!validListedModel(row?.id) || seen.has(row.id)) throw Error('Invalid or duplicate Electron Hub model');
+          seen.add(row.id);
+          if(!row.id.endsWith(':free')) continue;
+          coverage.freeIds++;
+          if(!Array.isArray(row.endpoints)) throw Error('Missing Electron Hub endpoints');
+          if(row.metadata?.function_call===true && row.endpoints.includes('/v1/chat/completions'))
+            entries.push({id:row.id,model:row.id,provider:'electronhub'});
+        }
+      }
       else if(id==='huggingface-promotions') {
         const inventory=await response.json();
         if(!Array.isArray(inventory?.data) || !inventory.data.length || inventory.next) throw Error('Incomplete Hugging Face inventory');
@@ -179,7 +197,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
   let promotionComparison;
-  if(id==='huggingface-promotions') {
+  if(id==='huggingface-promotions' || id==='electronhub-tools') {
     const currentIds=new Set(entries.map(entry=>entry.id));
     promotionComparison={coverage:latest?.coverage ?? null,previousObservedAt:previous?.observedAt ?? null,
       noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
@@ -201,10 +219,11 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   })) : [];
   const leads=await uncataloguedProviderLeads();
   const month=now.toISOString().slice(0,7);
-  const [changelog,omniRouteGuide,huggingFacePromotions,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
     scoutEvidence('huggingface-promotions',huggingFaceInventoryUrl,refresh,due,now),
+    scoutEvidence('electronhub-tools',electronInventoryUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -226,7 +245,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
-  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
@@ -318,13 +337,20 @@ export async function findModelLeads(model) {
     accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
-  const {snapshots,lastFailure}=await latestObservations('huggingface-promotions');
+  const [huggingFacePromotions,electronHubTools]=await Promise.all([
+    savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
+    savedModelOffers('electronhub-tools',electronInventoryUrl,model)
+  ]);
+  return {model,sources,huggingFacePromotions,electronHubTools,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
+}
+
+async function savedModelOffers(id,source,model) {
+  const {snapshots,lastFailure}=await latestObservations(id);
   const snapshot=snapshots.at(-1);
   const offers=(snapshot?.entries ?? []).filter(entry=>entry.model===model || entry.id===model);
-  const huggingFacePromotions={source:huggingFaceInventoryUrl,observedAt:snapshot?.observedAt ?? null,
+  return {source,observedAt:snapshot?.observedAt ?? null,
     stale:Boolean(lastFailure),listing:!snapshot ? 'no_snapshot' : offers.length ? 'listed' : 'no_matching_promotion',
     offers,...((!snapshot || lastFailure) && {refreshCommand:'free-sidekick providers scout --refresh'})};
-  return {model,sources,huggingFacePromotions,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 export async function compareProviderLeads(id) {

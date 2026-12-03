@@ -402,6 +402,11 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
+    if(url==='https://api.electronhub.ai/v1/models') {
+      const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions']};
+      return Response.json({data:[{...chat,id:promoted+':free'}, {...chat,id:'paid'},
+        {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']}]});
+    }
     if(url==='https://router.huggingface.co/v1/models') {
       const live={status:'live',is_free:true,supports_tools:true};
       return Response.json({data:[{id:'sample/model',providers:[
@@ -460,7 +465,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(lateHit.description,'😀'.repeat(512));
   assert.equal(lateHit.descriptionTruncated,true);
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
-  assert.equal(requests,12);
+  assert.equal(requests,13);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
@@ -519,7 +524,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(cached.changelog.recentIds.length>0);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,12);
+  assert.equal(requests,13);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -576,6 +581,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   moved=true;
   promoted='successor';
   const transitioned=await providerScout({refresh:true});
+  assert.deepEqual(transitioned.electronHubTools.coverage,{models:4,freeIds:3});
+  assert.deepEqual(transitioned.electronHubTools.newIds,['successor:free']);
+  assert.deepEqual(transitioned.electronHubTools.noLongerListedIds,['worker:free']);
+  assert.equal((await findModelLeads('successor:free')).electronHubTools.listing,'listed');
+  assert.equal((await findModelLeads('text:free')).electronHubTools.listing,'no_matching_promotion');
   const promotion=transitioned.huggingFacePromotions;
   assert.deepEqual(promotion.newIds,['sample/model:successor']);
   assert.deepEqual(promotion.noLongerListedIds,['sample/model:worker']);
