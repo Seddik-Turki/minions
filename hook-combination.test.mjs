@@ -418,7 +418,7 @@ test('progress redraws expose the original diagnostic after a leading erase-line
 
 test('leading redraw and title controls preserve the original diagnostic', async () => {
   const {firstSevereLine}=await import('./bin/capture-output.mjs');
-  for(const prefix of ['\x1b[2K\x1b[G','\x1b[1G\x1b[0K','\x1b[1A\x1b[K','\x1b]0;build\x07','\x1b]2;build\x1b\\']) {
+  for(const prefix of ['\x1b[2K\x1b[G','\x1b[1G\x1b[0K','\x1b[1A\x1b[K','\x1b[?25l\x1b[2K','\x1b[2K\x1b[?25h','\x1b]0;build\x07','\x1b]2;build\x1b\\']) {
     const line=prefix+'ERROR: failed';
     assert.deepEqual(firstSevereLine(line+'\n'),{number:1,line});
     assert.equal(firstSevereLine('ER'+prefix+'ROR: joined\n'),null);
