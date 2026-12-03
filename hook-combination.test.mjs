@@ -402,6 +402,20 @@ test('colored severity labels match the visible level while retaining the exact 
   assert.ok(stderrExcerpt(log,'build.stderr').includes('--- earlier stderr line 3 ---\n'+actual+'\n'));
 });
 
+test('progress redraws expose the original diagnostic after a leading erase-line', async t => {
+  const workspace=await tempDir(t,'minions-erase-line-');
+  const error='\x1b[31m\x1b[2KERROR cache digest mismatch\x1b[0m';
+  const stderr='working\rER\x1b[2KROR: joined fragments\rER\x1b[3DROR: moved cursor\r'+error+'\r'+'\x1b[2Kworking\r'.repeat(3000);
+  const {output}=await runHook(bashEvent('erase',workspace,'',stderr),{
+    MINIONS_CAPTURE_ROOT:workspace,FREE_SIDEKICK_REMINDER_STATE_DIR:workspace
+  });
+  const visible=specific(output).updatedToolOutput.stderr;
+  assert.ok(visible.includes('--- earlier stderr line 4 ---\n'+error+'\n'));
+  const dir=path.join(workspace,'minions-captures');
+  const file=(await readdir(dir)).find(name=>name.endsWith('.stderr'));
+  assert.equal(await readFile(path.join(dir,file),'utf8'),stderr);
+});
+
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
   const {firstSevereLine} = await import('./bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
