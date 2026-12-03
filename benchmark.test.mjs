@@ -476,3 +476,25 @@ test('release audit scores unique answers independently of missing, repeated and
   assert.equal(scoreReleaseAudit(extra).fullStrictFormat,false);
   assert.equal(scoreReleaseAudit(extra).strictCorrectPairs,cases.length);
 });
+
+test('Playwright report projection retains nested project evidence and flags incomplete counts',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-playwright-report-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'report.json');
+  const reader=fileURLToPath(new URL('./bench/read-playwright-report.mjs',import.meta.url));
+  const testCase=(projectId,status,attempt)=>({projectId,status,expectedStatus:'passed',results:[{retry:0,status:attempt}]});
+  const spec={id:'abc',title:'export',file:'export.spec.js',line:9,
+    tests:[testCase('mobile','unexpected','failed'),testCase('desktop','expected','passed')]};
+  const doc={suites:[{title:'file',suites:[{title:'group',specs:[spec]}]}],
+    stats:{expected:1,unexpected:1,skipped:0,flaky:0},errors:[{message:'runner diagnostic'}]};
+  await writeFile(file,JSON.stringify(doc));
+  const read=()=>execFileSync(process.execPath,[reader,file],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const projection=JSON.parse(read());
+  assert.deepEqual(projection.counts,doc.stats);
+  assert.equal(projection.runnerErrorCount,1);
+  assert.deepEqual(projection.cases,[{file:spec.file,line:9,titlePath:['file','group','export'],specId:'abc',
+    projectId:'mobile',expectedStatus:'passed',outcome:'unexpected',attempts:[{retry:0,status:'failed'}]}]);
+  doc.stats.expected++;
+  await writeFile(file,JSON.stringify(doc));
+  assert.throws(read,/Incomplete case inventory/);
+});
