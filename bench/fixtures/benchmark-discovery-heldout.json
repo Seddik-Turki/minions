@@ -1,0 +1,74 @@
+[
+  {
+    "area": "CI",
+    "question": "Our pytest job went red even though the test marked xfail actually passed. Why would a passing test fail the build?",
+    "expectedUri": "sidekick://benchmarks/topics/triage-a-strict-pytest-xpass-in-ci",
+    "reason": "Strict xfail turns an unexpected pass into a failure; uses precise pytest terms."
+  },
+  {
+    "area": "CI",
+    "question": "The harness printed not ok for one test but the pipeline stayed green. Should that have failed?",
+    "expectedUri": "sidekick://benchmarks/topics/does-a-tap-not-ok-result-fail-the-job",
+    "reason": "Vague wording for a TAP not-ok without naming TAP."
+  },
+  {
+    "area": "npm",
+    "question": "npm bin got removed in the new npm. Does the replacement still find local executables when I run it from a subfolder?",
+    "expectedUri": "sidekick://benchmarks/topics/will-the-same-npm-command-spelling-still-dispatch-after-an-upgrade/does-a-replacement-for-local-npm-bin-work-from-a-nested-directory",
+    "reason": "Precise npm term plus nested-directory scenario."
+  },
+  {
+    "area": "time",
+    "question": "We upgraded tzdata and a recurring job for one city now fires at a different hour. How do I check which runs moved?",
+    "expectedUri": "sidekick://benchmarks/topics/check-a-scheduler-after-a-time-zone-database-upgrade",
+    "reason": "Developer symptom after a time-zone database update."
+  },
+  {
+    "area": "git",
+    "question": "Git reports dozens of renamed files between two tags, but several look like edited files to me. How much should I trust those counts?",
+    "expectedUri": "sidekick://benchmarks/topics/interpret-git-rename-counts-in-a-release-review",
+    "reason": "Rename detection counts in a release diff, without the word review."
+  },
+  {
+    "area": "sql",
+    "question": "Two date filters return the same February rows, but EXPLAIN QUERY PLAN shows a covering index SCAN for one and SEARCH for the other. Which one is actually a range lookup?",
+    "expectedUri": "sidekick://benchmarks/topics/distinguishing-covering-index-scans-from-range-searches",
+    "reason": "Precise SQLite plan terms."
+  },
+  {
+    "area": "l10n",
+    "question": "The French build shows exactly the same text as English for one string. How can I tell whether it was translated or silently fell back?",
+    "expectedUri": "sidekick://benchmarks/topics/detect-a-translation-fallback-hidden-by-identical-text",
+    "reason": "Identical source and target text hiding a fallback."
+  },
+  {
+    "area": "python",
+    "question": "I have two copies of a package on the path. How do I confirm which file my program really loaded at runtime?",
+    "expectedUri": "sidekick://benchmarks/topics/which-installed-distribution-records-a-python-import/which-file-did-the-python-application-actually-import",
+    "reason": "Import shadowing worded without the word import."
+  },
+  {
+    "area": "dates",
+    "question": "Our weekly sales report put December 30 into week 1 of the following year. Is that a bug in our grouping?",
+    "expectedUri": "sidekick://benchmarks/topics/screening-identical-titles-in-literature-imports/weekly-reporting-across-new-year",
+    "reason": "ISO week-year boundary described as a reporting symptom."
+  },
+  {
+    "area": "docs",
+    "question": "We removed some heading anchors while restructuring the docs. Did any links inside our own pages stop resolving?",
+    "expectedUri": "sidekick://benchmarks/topics/does-a-generated-npm-asset-prove-that-a-consumer-install-hook-ran/did-removed-html-targets-break-the-links-the-documentation-itself-emits",
+    "reason": "Removed fragment targets versus internal links."
+  },
+  {
+    "area": "a11y",
+    "question": "Is an enabled button with role=none and no label still an accessibility failure?",
+    "expectedUri": "sidekick://benchmarks/topics/button-names-from-blinded-html",
+    "reason": "Precise ARIA term; the topic discusses exactly this case."
+  },
+  {
+    "area": "security",
+    "question": "Between two releases, did the trusted root CAs bundled with the package change, even if the count stayed the same?",
+    "expectedUri": "sidekick://benchmarks/topics/did-a-bundled-certificate-set-change-across-a-release",
+    "reason": "Certificate bundle membership versus counts."
+  }
+]

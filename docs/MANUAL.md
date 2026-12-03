@@ -264,6 +264,13 @@ Read `sidekick://benchmarks/suggest/{question}` with a percent-encoded question.
 
 On a hand-written set of 12 questions across 316 topics, the intended topic appeared first seven times and in the first five nine times. The three misses concerned pagination while records change, event order during a repeated local hour, and a quota change with an unchanged model list. Each question had one expected topic selected before scoring. Other relevant suggestions received no credit. Replay the questions and inspect the individual ranks with `node bench/score-benchmark-discovery.mjs`. This is a development sample, with no production query traffic in the evaluation.
 
-The offline stemming trial uses the 316-topic catalog at commit `ac7b50a`. Run `node bench/compare-benchmark-discovery.mjs PATH_TO_BASELINE_CHECKOUT` from the research checkout to compare the production and candidate rankings. On the 12 development questions the candidate placed eight first and eleven in the top five. Both rankers placed all 316 exact titles first. The exact-title check covers known-item lookup. Generalization to independently written questions requires a separate evaluation.
+The offline stemming trial uses the 316-topic catalog at commit `ac7b50a`. Run `node bench/compare-benchmark-discovery.mjs PATH_TO_BASELINE_CHECKOUT` from the research checkout to compare the production and candidate rankings. On the 12 development questions the candidate placed eight first and eleven in the top five. Both rankers placed all 316 exact titles first. The exact-title check covers known-item lookup. A second author then froze 12 new questions with expected topic URIs before running either ranker. The author had seen the topic titles. This tests fresh wording for known topics and leaves performance on real user queries open.
+
+| Question set | Baseline first | Candidate first | Baseline top five | Candidate top five |
+| --- | ---: | ---: | ---: | ---: |
+| Development (12) | 7 | 8 | 9 | 11 |
+| Held out (12) | 7 | 7 | 11 | 9 |
+
+Minions retains the baseline ranking. On the held-out questions, stemming improved the certificate-bundle lookup, worsened four ranks, and pushed the Git rename-count and Python import-path topics out of the top five. Both rankers missed the French translation fallback topic. Replay the held-out set from the research checkout with `node bench/compare-benchmark-discovery.mjs PATH_TO_BASELINE_CHECKOUT bench/fixtures/benchmark-discovery-heldout.json`. The fixture SHA-256 is `53dc83de3c08e149f3331ce7138407d00356653ef0b5726e0d91fbfe5bac181d`.
 
 For a new evaluation, pass a JSON file as the second argument. Supply an array of objects with `question` and `expectedUri`. The replay prints both ranked URI lists and each expected topic’s position, with null for a top-five miss. Freeze the questions and expected URIs before running the comparison.
