@@ -123,6 +123,18 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual(summary["diagnosticFields"], {"bothDiffer": 2})
         self.assertEqual(summary["diagnosticTypesByKind"], {"failure": {"t": 1}, "error": {"": 1}})
 
+    def test_skip_projection_keeps_source_fields_and_case_positions(self):
+        self.report.write_text('<testsuite xmlns="urn:j"><testcase><error/></testcase>'
+                               '<testcase><skipped/></testcase><testcase><skipped type="dependency" '
+                               'message="offline">service unavailable</skipped></testcase></testsuite>')
+        rows = [json.loads(line) for line in run("--skipped-only", report=self.report).splitlines()]
+        self.assertEqual([row["caseIndex"] for row in rows], [2, 3])
+        self.assertEqual(rows[0]["attributes"], {})
+        self.assertEqual(rows[0]["text"], "")
+        self.assertEqual(rows[1]["attributes"], {"type": "dependency", "message": "offline"})
+        self.assertEqual(rows[1]["text"], "service unavailable")
+        self.assertEqual(json.loads(run("--skipped-only", "--case", "1", "3", report=self.report)), rows[1])
+
     def test_check_xml_requires_conversion(self):
         root = ElementTree.fromstring('<testsuites xmlns="http://check.sourceforge.net/ns"><suite/></testsuites>')
         with self.assertRaisesRegex(ValueError, "Check XML"):

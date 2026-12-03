@@ -15,14 +15,14 @@ from zipfile import ZipFile
 CHECK_ROOT = "{http://check.sourceforge.net/ns}testsuites"
 
 
-def failure_rows(root, include_retries=False, *, warn_unvisited=False):
+def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisited=False):
     if root.tag == CHECK_ROOT:
         raise ValueError("Check XML input requires conversion to JUnit before diagnostic projection")
     namespace, _, local_name = root.tag.rpartition("}")
     if local_name not in {"testsuite", "testsuites"}:
         raise ValueError("expected a JUnit testsuite or testsuites root")
     prefix = namespace + "}" if namespace else ""
-    kinds = {"failure", "error"}
+    kinds = {"skipped"} if skipped_only else {"failure", "error"}
     if include_retries:
         kinds.update({"flakyFailure", "flakyError", "rerunFailure", "rerunError"})
     tags = {prefix + kind for kind in kinds}
@@ -104,6 +104,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     conflicts = []
     failure_bytes = Counter()
     diagnostic_fields = Counter()
+    skip_fields = Counter()
     types_by_kind = defaultdict(Counter)
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
@@ -130,6 +131,16 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
             tag_prefix = namespace + "}" if namespace else ""
             counts["report_roots"] += 1
             if compare_counters is not None:
+                for row in failure_rows(root, skipped_only=True):
+                    fields = []
+                    if row["attributes"].get("message", "").strip():
+                        fields.append("message")
+                    if row["text"].strip() or any(part["text"].strip() or part.get("tail", "").strip()
+                                                   for part in row.get("parts", [])):
+                        fields.append("body")
+                    if row["attributes"].get("type", "").strip():
+                        fields.append("type")
+                    skip_fields["+".join(fields) or "none"] += 1
                 skipped = compare_counters(root, skips=True)
                 for field in ("comparedFields", "withoutNumericCounter"):
                     skip_counters[field] += skipped[field]
@@ -207,7 +218,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
         return selected_report
     return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
             "suiteCounters": suite_counters, "skipCounters": skip_counters, "diagnosticFields": diagnostic_fields,
-            "diagnosticTypesByKind": types_by_kind}
+            "diagnosticTypesByKind": types_by_kind, "skipFields": skip_fields}
 
 
 if __name__ == "__main__":
@@ -216,7 +227,9 @@ if __name__ == "__main__":
     parser.add_argument("xunit_plugin_zip", type=Path, nargs="?")
     parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
-    parser.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
+    selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
     view = parser.add_mutually_exclusive_group()
     view.add_argument("--index", action="store_true", help="list case identities and diagnostic counts")
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
@@ -225,13 +238,15 @@ if __name__ == "__main__":
         parser.error("--index and --case need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
+    if args.skipped_only and args.report is None:
+        parser.error("--skipped-only requires --report")
     if args.include_retries and args.report is None and args.failure_rows is None:
         parser.error("--include-retries requires --report or --failure-rows")
     if args.report is not None:
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries, warn_unvisited=True), args.index, args.case)
+            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries, skipped_only=args.skipped_only, warn_unvisited=True), args.index, args.case)
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)
