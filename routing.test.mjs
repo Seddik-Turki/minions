@@ -367,9 +367,9 @@ test('free discovery keeps each eligible endpoint token budget distinct',async t
     });
   }
   const compact=await openRouterDiscoveryReport({model:id,promptTokens:60000,outputTokens:4000,summary:true});
-  assert.deepEqual(compact.models,[{model:id,route:model.route,withinPublishedLimits:['small'],exceeds:0,unknown:1}]);
+  assert.deepEqual(compact.models,[{model:id,route:model.route,withinPublishedLimits:['small'],exceeds:0,unknown:1,missingLimits:['completion','endpointContext','prompt']}]);
   const mixed=await openRouterDiscoveryReport({model:id,promptTokens:60001,outputTokens:4000,summary:true});
-  assert.deepEqual(mixed.models,[{model:id,route:model.route,withinPublishedLimits:[],exceeds:1,unknown:1}]);
+  assert.deepEqual(mixed.models,[{model:id,route:model.route,withinPublishedLimits:[],exceeds:1,unknown:1,missingLimits:['completion','endpointContext','prompt']}]);
   assert.deepEqual(compact.endpointBudgetCounts,{withinPublishedLimits:1,exceeds:0,unknown:1});
   const plain=await openRouterDiscoveryReport({model:id,summary:true});
   assert.deepEqual(plain.models,[{model:id,route:model.route,providers:['small','unknown']}]);

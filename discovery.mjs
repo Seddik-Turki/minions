@@ -134,13 +134,20 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
       }
     }
     if (summary) {
-      inventory.models=inventory.models.map(({model,route,providers,endpointLimits})=>({
-        model,route,...(checkBudget
-          ? {withinPublishedLimits:endpointLimits.filter(e=>e.budgetCheck.status==='withinPublishedLimits').map(e=>e.provider),
-             exceeds:endpointLimits.filter(e=>e.budgetCheck.status==='exceeds').length,
-             unknown:endpointLimits.filter(e=>e.budgetCheck.status==='unknown').length}
-          : {providers})
-      }));
+      inventory.models=inventory.models.map(({model,route,providers,endpointLimits})=>{
+        if (!checkBudget) return {model,route,providers};
+        const withinPublishedLimits=[], missing=new Set();
+        let exceeds=0, unknown=0;
+        for (const {provider,budgetCheck} of endpointLimits) {
+          if (budgetCheck.status==='withinPublishedLimits') withinPublishedLimits.push(provider);
+          else if (budgetCheck.status==='exceeds') exceeds++;
+          else {
+            unknown++;
+            for (const field of budgetCheck.unknown) missing.add(field);
+          }
+        }
+        return {model,route,withinPublishedLimits,exceeds,unknown,missingLimits:[...missing].sort()};
+      });
     }
     return inventory;
   });
