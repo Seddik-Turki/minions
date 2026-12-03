@@ -167,7 +167,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
 }
 
 // The host supplies its own web search. Offline callers only read saved observations.
-export async function providerScout({refresh=false,due=false,now=new Date(),models=[]}={}) {
+export async function providerScout({refresh=false,due=false,now=new Date(),models=[],summary=false}={}) {
   if(!Array.isArray(models) || models.length>12 || models.some(name=>typeof name!=='string' || !name.trim() || name.length>128 || /[\x00-\x1f\x7f]/.test(name))) throw Error('Expected up to 12 model names');
   const refreshResults=refresh || due ? await Promise.all(communitySources.map(async source=>{
     try {
@@ -202,12 +202,22 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
-  return {refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,...Array.from(new Set(models.map(m=>m.trim())),m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
       'Check gateway capture and upstream training separately. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
+  if(!summary) return report;
+  const {entries:feedEntries,...feedStatus}=changelog;
+  const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
+  return {...report,fullReportUri:'sidekick://providers/scout',
+    candidates:leads.candidates.map(row=>row.provider),
+    recordedLeads:recordedLeads.map(({provider,dossierUri})=>({provider,dossierUri})),
+    changelog:{...feedStatus,count:feedEntries.length},
+    repositorySearch:{...repositoryStatus,count:repositories.length,
+      searches:queryReports.map(({newIds,...status})=>({...status,newCount:newIds?.length ?? null}))}};
+
 }
 
 export function validListedModel(model) {

@@ -504,6 +504,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   const coverage=capped.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
   assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
   const saved=await providerScout();
+  const summary=await providerScout({summary:true});
+  assert.deepEqual(summary.candidates,saved.candidates.map(row=>row.provider));
+  assert.deepEqual(summary.repositorySearch.newIds,saved.repositorySearch.newIds);
+  assert.deepEqual(summary.searchBrief,saved.searchBrief);
+  assert.equal(summary.repositorySearch.count,saved.repositorySearch.entries.length);
+  assert.equal(summary.repositorySearch.entries,undefined);
+  assert.equal(summary.changelog.entries,undefined);
+  assert.ok(JSON.stringify(summary).length<JSON.stringify(saved).length);
   assert.deepEqual(saved.repositorySearch.searches,capped.repositorySearch.searches);
   // Re-establish the first inventory, then move the router-only hit to the gateway search.
   largeInventory=false;

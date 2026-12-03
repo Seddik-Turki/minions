@@ -867,7 +867,7 @@ Commands:
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
-  providers scout [--refresh | --due] [--models names]                  Find unknown providers and prepare a dated web-search brief
+  providers scout [--refresh | --due] [--models names] [--summary]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
@@ -1108,10 +1108,10 @@ else switch (command) {
       break;
     }
     if(options._[0]==='scout') {
-      if(options._.length!==1 || Object.keys(options).some(k=>!['_','refresh','due','models'].includes(k)) ||
-        (options.models!==undefined && (typeof options.models!=='string' || options.models.split(',').length>12 || options.models.split(',').some(m=>!m.trim() || m.length>128 || /[\x00-\x1f\x7f]/.test(m)))) || [options.refresh,options.due].some(v=>v!==undefined && v!==true) || (options.refresh && options.due)) fail('Usage: free-sidekick providers scout [--refresh | --due] [--models names]');
+      if(options._.length!==1 || Object.keys(options).some(k=>!['_','refresh','due','models','summary'].includes(k)) ||
+        (options.models!==undefined && (typeof options.models!=='string' || options.models.split(',').length>12 || options.models.split(',').some(m=>!m.trim() || m.length>128 || /[\x00-\x1f\x7f]/.test(m)))) || [options.refresh,options.due,options.summary].some(v=>v!==undefined && v!==true) || (options.refresh && options.due)) fail('Usage: free-sidekick providers scout [--refresh | --due] [--models names] [--summary]');
       const {providerScout}=await import('../provider-sources.mjs');
-      console.log(JSON.stringify(await providerScout({refresh:options.refresh===true,due:options.due===true,models:options.models?.split(',') ?? []}),null,2));
+      console.log(JSON.stringify(await providerScout({summary:options.summary===true,refresh:options.refresh===true,due:options.due===true,models:options.models?.split(',') ?? []}),null,2));
       break;
     }
     if(['sources','leads'].includes(options._[0])) {

@@ -31,6 +31,7 @@ const resources=[
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/research',name:'Bundled public research on provider eligibility, with dates and dossier links',mimeType:'application/json'},
+  {uri:'sidekick://providers/scout/summary',name:'Compact provider discovery report',mimeType:'application/json'},
   {uri:'sidekick://providers/scout',name:'New provider leads and host web-search brief',mimeType:'application/json'},
   {uri:'sidekick://providers/leads/uncatalogued',name:'Providers outside the Minions catalog found in saved community sources',mimeType:'application/json'},
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id+'/quotas',name:'Changed quota claims for retained models from '+id,mimeType:'application/json'})),
@@ -447,6 +448,7 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/research' ? JSON.stringify(providerResearchIndex())
+        : resource.uri==='sidekick://providers/scout/summary' ? JSON.stringify(await providerScout({summary:true}))
         : resource.uri==='sidekick://providers/scout' ? JSON.stringify(await providerScout())
         : resource.uri==='sidekick://providers/leads/uncatalogued' ? JSON.stringify(await uncataloguedProviderLeads())
         : resource.uri.startsWith('sidekick://providers/leads/') && resource.uri.endsWith('/quotas') ? JSON.stringify(await savedQuotaChanges(resource.uri.split('/').at(-2)))
