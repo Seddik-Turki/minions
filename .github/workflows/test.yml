@@ -38,3 +38,6 @@ jobs:
       - name: Verify JUnit diagnostic projection and timing rankings offline
         if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 -m unittest discover -s bench -p 'test_survey_junit*.py'
+      - name: Verify redacted log event lookup offline
+        if: runner.os == 'Linux' && matrix.node == '22'
+        run: python3 bench/test_loghub_lookup.py

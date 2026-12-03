@@ -47,10 +47,11 @@ if local_lookup:
         with root.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream, strict=True)
             fields = reader.fieldnames or []
-            if any(fields.count(key) != 1 for key in ("EventId", "Content", "LineId")):
-                parser.error("expected one EventId, Content and LineId column")
+            required = ("EventId",) if args.top_events is not None else ("EventId", "Content", "LineId")
+            if any(fields.count(key) != 1 for key in required):
+                parser.error("expected exactly one of each required column: " + ", ".join(required))
             for row in reader:
-                if None in row or None in row.values() or not row["EventId"] or not row["LineId"]:
+                if None in row or None in row.values() or not row["EventId"] or (args.event_id is not None and not row["LineId"]):
                     parser.error(f"incomplete or malformed record ending at CSV line {reader.line_num}")
                 if args.top_events is not None:
                     event_counts[row["EventId"]] += 1
