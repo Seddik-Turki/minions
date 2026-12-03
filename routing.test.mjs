@@ -343,6 +343,22 @@ test('public discovery requires explicit free variants and a tool-capable zero-p
   assert.equal(visited.length,5);
   assert.deepEqual(report.lookupErrors,[{model:'example/error:free',error:'Catalog HTTP 503'}]);
 });
+test('unpublished and malformed endpoint caps cannot confirm a budget fit',async t=>{
+  const id='fixture/limits:free';
+  const base={pricing:{prompt:0,completion:0},supported_parameters:['tools'],context_length:100};
+  const caps=[undefined,null,0,-1,'90',1.5,Number.MAX_SAFE_INTEGER+1,90];
+  t.mock.method(globalThis,'fetch',async url=>url.endsWith('/models')
+    ? Response.json({data:[{...base,id}]})
+    : Response.json({data:{endpoints:caps.map((cap,index)=>({...base,provider_name:'p'+index,
+        max_prompt_tokens:cap,max_completion_tokens:10}))}}));
+  const atLimit=await openRouterDiscoveryReport({model:id,promptTokens:90,outputTokens:10,summary:true});
+  assert.deepEqual(atLimit.models[0],{model:id,route:null,withinPublishedLimits:['p7'],
+    exceeds:0,unknown:7,missingLimits:['prompt']});
+  const overLimit=await openRouterDiscoveryReport({model:id,promptTokens:91,outputTokens:10,summary:true});
+  assert.deepEqual(overLimit.models[0],{model:id,route:null,withinPublishedLimits:[],
+    exceeds:8,unknown:0,missingLimits:[]});
+});
+
 test('free discovery keeps each eligible endpoint token budget distinct',async t=>{
   const id='example/context:free', pricing={prompt:'0',completion:'0'};
   const base={supported_parameters:['tools'],pricing};
