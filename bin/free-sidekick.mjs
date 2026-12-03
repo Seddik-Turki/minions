@@ -940,7 +940,7 @@ Commands:
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--model ID] [--compare] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
+  discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1446,9 +1446,11 @@ else switch (command) {
   }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
-    const unknown = Object.keys(options).find(key=>!['_','model','compare','prompt-tokens','output-tokens'].includes(key));
+    const unknown = Object.keys(options).find(key=>!['_','model','compare','summary','prompt-tokens','output-tokens'].includes(key));
     if (unknown !== undefined) fail('Unknown discovery option --'+unknown);
-    if (options.compare !== undefined && options.compare !== true) fail('--compare does not take a value');
+    for (const flag of ['compare','summary']) {
+      if (options[flag] !== undefined && options[flag] !== true) fail('--'+flag+' does not take a value');
+    }
     const {openRouterDiscoveryReport,openRouterFreeModelId} = await import('../discovery.mjs');
     if (options.model !== undefined && (typeof options.model !== 'string' || !openRouterFreeModelId.test(options.model)))
       fail('--model requires an exact OpenRouter publisher/model:free ID');
@@ -1462,7 +1464,7 @@ else switch (command) {
       if (!Number.isSafeInteger(value)) fail('--'+flag+' must be at most '+Number.MAX_SAFE_INTEGER);
       budgets[key]=value;
     }
-    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), model: options.model,...budgets});
+    const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), summary: Boolean(options.summary), model: options.model,...budgets});
     if (inventory.comparisonError) process.exitCode = 1;
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;

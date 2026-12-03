@@ -112,9 +112,10 @@ function checkEndpointBudget(model, endpoint, prompt, output) {
 
 export async function openRouterDiscoveryReport(options = {}, signal) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw Error('Discovery arguments must be an object');
-  const unknown = Object.keys(options).find(key=>!['compare','model','promptTokens','outputTokens'].includes(key));
+  const unknown = Object.keys(options).find(key=>!['compare','model','promptTokens','outputTokens','summary'].includes(key));
   if (unknown !== undefined) throw Error('Unknown OpenRouter discovery field: '+unknown);
-  const {compare = false, model, promptTokens, outputTokens} = options;
+  const {compare = false, summary = false, model, promptTokens, outputTokens} = options;
+  if (typeof summary !== 'boolean') throw Error('summary must be a boolean');
   if (typeof compare !== 'boolean') throw Error('compare must be a boolean');
   if (model !== undefined && (typeof model !== 'string' || !openRouterFreeModelId.test(model))) {
     throw Error('model must be an exact OpenRouter publisher/model:free ID');
@@ -131,6 +132,13 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
         endpoint.budgetCheck=checkEndpointBudget(row,endpoint,promptTokens,outputTokens);
         inventory.endpointBudgetCounts[endpoint.budgetCheck.status]++;
       }
+    }
+    if (summary) {
+      inventory.models=inventory.models.map(({model,route,providers,endpointLimits})=>({
+        model,route,...(checkBudget
+          ? {withinPublishedLimits:endpointLimits.filter(e=>e.budgetCheck.status==='withinPublishedLimits').map(e=>e.provider)}
+          : {providers})
+      }));
     }
     return inventory;
   });

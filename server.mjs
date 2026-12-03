@@ -150,6 +150,7 @@ tools.push(
   {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{
     type:'object',additionalProperties:false,
     properties:{
+      summary:{type:'boolean',description:'Return compact model and provider rows. With a budget, list the providers within published limits for each model.'},
       model:{type:'string',pattern:openRouterFreeModelId.source,description:'Limit both catalogs to one publisher/model:free ID.'},
       promptTokens:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Complete prompt size for a metadata-only budget check. Supply with outputTokens.'},
       outputTokens:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Reserved output size for the budget check. Supply with promptTokens.'},
