@@ -30,17 +30,35 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
     return sorted(range(n), key=lambda i: -scores[i])
 
 
-def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False):
+def neighboring_positions(top, length):
+    return {i for center in top for i in (center - 1, center, center + 1) if 0 <= i < length}
+
+
+def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None):
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
-        paragraphs = [p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()]
+        questions = paper["qas"]
+        if question_id is not None:
+            questions = [q for q in questions if q["question_id"] == question_id]
+            if not questions:
+                continue
+        rows = [(section_no, paragraph_no, text)
+                for section_no, section in enumerate(paper["full_text"], 1)
+                for paragraph_no, text in enumerate(section["paragraphs"], 1) if text.strip()]
+        paragraphs = [text for _, _, text in rows]
         vocabulary = [Counter(tokens(p)) for p in paragraphs]
         lengths = [sum(counts.values()) for counts in vocabulary]
         frequency = Counter(word for terms in vocabulary for word in terms)
         paragraph_bytes = [len(p.encode("utf-8")) for p in paragraphs] if neighbors else []
         body = set(paragraphs)
-        for question in paper["qas"]:
+        for question in questions:
+            if question_id is not None:
+                ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
+                selected = sorted(neighboring_positions(ranked[:3], len(rows)))
+                return {"paper": paper_id, "questionId": question_id, "question": question["question"],
+                        "passages": [{"section": rows[i][0], "paragraph": rows[i][1], "text": rows[i][2]}
+                                     for i in selected]}
             counts["questions"] += 1
             references = []
             for annotation in question["answers"]:
@@ -60,8 +78,7 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
                 counts["requires_multiple"] += 1
                 if neighbors:
                     # Three search hits plus their immediately adjacent body paragraphs.
-                    window = {i for center in top for i in (center - 1, center, center + 1)
-                              if 0 <= i < len(paragraphs)}
+                    window = neighboring_positions(top, len(paragraphs))
                     nearby = {paragraphs[i] for i in window}
                     same_budget = {paragraphs[i] for i in ranked[:len(window)]}
                     nearby_hit = any(ref <= nearby for ref in references)
@@ -121,6 +138,8 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
                             "references": [sorted(passages.index(p) + 1 for p in ref)
                                            for ref in references if ref <= set(passages)],
                         })
+    if question_id is not None:
+        return None
     if pilot:
         return cases
     return dict(counts)
@@ -135,9 +154,17 @@ if __name__ == "__main__":
     parser.add_argument("--method", choices=("overlap", "bm25"), default="overlap")
     parser.add_argument("--neighbors", action="store_true",
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
+    parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     args = parser.parse_args()
+    if args.question_id is not None and (args.neighbors or args.pilot or args.evidence_present):
+        parser.error("--question-id selects a single handoff")
     if args.neighbors and (args.pilot or args.evidence_present):
         parser.error("--neighbors measures the full eligible multi-paragraph set")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
-            print(json.dumps(measure(json.load(source), args.pilot or args.evidence_present, args.evidence_present, args.method, args.neighbors), indent=2))
+            papers = json.load(source)
+    result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
+                     args.method, args.neighbors, args.question_id)
+    if result is None:
+        parser.error("unknown Qasper question ID")
+    print(json.dumps(result, indent=2))
