@@ -141,6 +141,8 @@ Read the MCP resource `sidekick://session/capabilities` to compare enabled worke
 
 For live process usage, read `sidekick://session/usage`. Alongside token subtotals, each model and the total report how many responses supplied each field (`inputReportedResponses` and `outputReportedResponses`). Compare those counts with `responses` before interpreting a zero or partial subtotal.
 
+For an OpenCode delegation, request a full receipt (`compact: false`) to see any cache counts the CLI reported. Within each attempt, `openCodeCache.read` and `openCodeCache.write` each carry a token subtotal and a count of reporting steps. A missing direction means no step supplied a valid count for it. A reported zero is retained. These cache figures are separate from the input and output totals. They do not establish parent-token or billing savings.
+
 `SIDEKICK_TOOLS=full` adds `capabilities`, `session_usage`, `cancel`, `list_workspace`, `discover_docs`, `discover_openrouter`, `remember_capability`, `spawn`, `wait`.
 
 The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs, test output, big files, screenshots), when not to (short text, anything needing shell or edits), to send one combined task per file, and to verify cited lines instead of re-reading. `MODELS.md` lists every model's strengths and limits.

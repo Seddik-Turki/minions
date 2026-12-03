@@ -174,8 +174,16 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   }
   // Sum of positive step costs, kept apart from the running total, which any step without a cost turns into null.
   let reportedCharge=0;
-  function recordUsage(input,output,cost) {
+  function recordUsage(input,output,cost,cache) {
     if(runner===runCliWorker) {
+      for(const field of ['read','write']) {
+        const count=tokenCount(cache?.[field]);
+        if(count===null) continue;
+        receipt.openCodeCache ??= {};
+        const subtotal=receipt.openCodeCache[field] ??= {tokens:0,reportedSteps:0};
+        subtotal.tokens+=count;
+        subtotal.reportedSteps++;
+      }
       if(cost>0) reportedCharge+=cost;
       if(receipt.requests===0) receipt.openCodeReportedCost=cost;
       else if(cost===null || receipt.openCodeReportedCost===null) receipt.openCodeReportedCost=null;
