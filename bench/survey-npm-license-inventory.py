@@ -64,7 +64,14 @@ def audit_exports(bundle):
         print(f"{key}: {count}")
 
 
-def audit(bundle, lock):
+def audit(bundle, lock, spdx_licenses=None):
+    catalog = None
+    classification = Counter()
+    if spdx_licenses is not None:
+        raw = spdx_licenses.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != "22cfe1da6dc1c2751373651f8d2ebfdd97ea5e1039730733cdfb9d168734a898":
+            raise ValueError("Expected licenses.json from SPDX 3.25.0")
+        catalog = {row["licenseId"]: row for row in json.loads(raw)["licenses"]}
     if hashlib.sha512(bundle.read_bytes()).digest() != base64.b64decode(TARBALL_SHA512):
         raise ValueError("Expected npm 10.9.2 tarball")
     if hashlib.sha256(lock.read_bytes()).hexdigest() != LOCK_SHA256:
@@ -83,6 +90,15 @@ def audit(bundle, lock):
             seen.add(path)
             manifest = json.load(archive.extractfile(member))
             declared = manifest.get("license")
+            if catalog is not None:
+                if not isinstance(declared, str):
+                    state = "no string declaration"
+                elif declared not in catalog:
+                    state = "no exact identifier match"
+                else:
+                    row = catalog[declared]
+                    state = json.dumps(row["isFsfLibre"]) if "isFsfLibre" in row else "absent"
+                classification[state] += 1
             counts["string declarations"] += isinstance(declared, str) and bool(declared.strip())
             entry = packages.get(path)
             if entry and entry.get("link") is True:
@@ -102,6 +118,8 @@ def audit(bundle, lock):
             if reason != "exact version and declaration":
                 print(path, reason, repr(manifest.get("licenses") if declared is None else declared), repr(entry.get("license") if entry else None))
     print("Bundled dependency locations:", len(seen))
+    if catalog is not None:
+        print("SPDX isFsfLibre by bundled location:", json.dumps(classification, sort_keys=True))
     for name, count in sorted(counts.items()):
         print(f"{name}: {count}")
 
@@ -111,10 +129,13 @@ if __name__ == "__main__":
     parser.add_argument("bundle", type=Path)
     parser.add_argument("lock", type=Path, nargs="?")
     parser.add_argument("--exports", action="store_true", help="Inspect package export targets in the archive")
+    parser.add_argument("--spdx-licenses", type=Path, help="Join manifest license strings to the pinned SPDX 3.25.0 licenses.json")
     args = parser.parse_args()
+    if args.exports and args.spdx_licenses:
+        parser.error("--spdx-licenses applies to the license inventory")
     if args.exports:
         audit_exports(args.bundle)
     elif args.lock is None:
         parser.error("supply a lockfile for the license inventory or select --exports")
     else:
-        audit(args.bundle, args.lock)
+        audit(args.bundle, args.lock, args.spdx_licenses)
