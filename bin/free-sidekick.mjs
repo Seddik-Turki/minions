@@ -664,7 +664,7 @@ async function install(options) {
       console.log('For all projects, open Claude Code in this Minions installation folder:');
       console.log('  ' + packageRoot);
       console.log('Run these commands there to load the plugin from this build:');
-      console.log('  /plugin marketplace add .');
+      console.log('  /plugin marketplace add ./');
       console.log('  /plugin install free-sidekick@free-sidekick');
     }
   }
