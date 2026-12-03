@@ -1369,7 +1369,9 @@ A Gemini 3.5 Flash Lite worker correctly identified all three cases from the pro
 
 A paired run excluded the unexpected-pass case and kept one retry. Playwright 1.56.1 exited 0 by default and 1 with `--fail-on-flaky-tests`. All 130 tuples of case title, expected status, outcome and ordered attempt statuses matched across the two JSON reports. Both counted 129 expected, one flaky and zero unexpected. Neither report contained the setting name `failOnFlakyTests`. The runner invocation established why the second CI job failed.
 
-To reproduce all three runs, install `@playwright/test@1.56.1` in a scratch npm project. From the Minions checkout, run `node bench/replay-playwright-outcomes.mjs <scratch-project>/node_modules/@playwright/test`. The replay checks exit codes, aggregate counts and per-case attempt sequences. It uses synthetic test functions and requires no browser binaries. Report byte sizes vary with the temporary path and run metadata.
+In a separate two-project check, the same test named `export` passed in the desktop project and failed both attempts in the mobile project. Reversing project order preserved both per-project outcomes and exit code 1. A map retaining only the last outcome for each title reported `expected` in one order and `unexpected` in the other. A worker comparing CI matrices needs each occurrence's project ID alongside its test identity and attempts.
+
+To reproduce the retry and project-order runs, install `@playwright/test@1.56.1` in a scratch npm project. From the Minions checkout, run `node bench/replay-playwright-outcomes.mjs <scratch-project>/node_modules/@playwright/test`. The replay checks exit codes, aggregate counts and per-case attempt sequences. It uses synthetic test functions and requires no browser binaries. Report byte sizes vary with the temporary path and run metadata.
 
 ### Conditional expected failures in NumPy and pandas
 

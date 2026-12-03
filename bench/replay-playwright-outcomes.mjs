@@ -26,7 +26,7 @@ function run(label, flags, exitCode, counts) {
   assert.deepEqual(errors, []);
   assert.deepEqual([stats.expected, stats.unexpected, stats.flaky, stats.skipped], counts);
   const rows = suites.flatMap(suite => suite.specs.flatMap(spec => spec.tests.map(test =>
-    [spec.title, test.expectedStatus, test.status, test.results.map(attempt => attempt.status)]
+    [test.projectId, spec.title, test.expectedStatus, test.status, test.results.map(attempt => attempt.status)]
   )));
   assert.equal(rows.length, counts.reduce((sum, n) => sum + n, 0));
   console.log(JSON.stringify({label, exitCode: result.status, cases: rows.length, reportBytes: raw.length}));
@@ -47,12 +47,30 @@ try {
   const defaults = run('without-marker', ordinary, 0, [129, 0, 1, 0]);
   const strict = run('fail-on-flaky', [...ordinary, '--fail-on-flaky-tests'], 1, [129, 0, 1, 0]);
   assert.deepEqual(all.slice(-3), [
-    ['legacy', 'failed', 'expected', ['failed']],
-    ['retry', 'passed', 'flaky', ['failed', 'passed']],
-    ['marker', 'failed', 'unexpected', ['passed', 'passed']],
+    ['', 'legacy', 'failed', 'expected', ['failed']],
+    ['', 'retry', 'passed', 'flaky', ['failed', 'passed']],
+    ['', 'marker', 'failed', 'unexpected', ['passed', 'passed']],
   ]);
   assert.deepEqual(defaults, all.slice(0, -1));
   assert.deepEqual(strict, defaults);
+
+  // Both projects run the same source test. Only the project setting changes its outcome.
+  writeFileSync(join(dir, 'matrix.spec.cjs'), [
+    fixture[0],
+    "test('export', ({}, info) => expect(info.project.name).toBe('desktop'));",
+  ].join('\n'));
+  for (const projects of [['mobile', 'desktop'], ['desktop', 'mobile']]) {
+    const config = {projects: projects.map(name => ({name}))};
+    writeFileSync(join(dir, 'playwright.config.cjs'), 'module.exports = ' + JSON.stringify(config));
+    const rows = run('matrix-' + projects[0], ['matrix.spec.cjs'], 1, [1, 1, 0, 0]);
+    const byProject = Object.fromEntries(rows.map(([project, ...fields]) => [project, fields]));
+    assert.deepEqual(byProject, {
+      mobile: ['export', 'passed', 'unexpected', ['failed', 'failed']],
+      desktop: ['export', 'passed', 'expected', ['passed']],
+    });
+    const byTitle = Object.fromEntries(rows.map(([project, title, expected, outcome]) => [title, outcome]));
+    console.log(JSON.stringify({projectOrder: projects, titleOnly: byTitle}));
+  }
 } finally {
   rmSync(dir, {recursive: true, force: true});
 }
