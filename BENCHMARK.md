@@ -3347,6 +3347,8 @@ A second metadata read on December 3, 2026 inspected the same ten free model IDs
 
 The discovery report preserves both observations in each endpoint’s `toolChoice` field. For a worker that requires a specific choice mode, inspect the parameter listing and the individual mode. Missing or nonboolean mode values appear as null. Verifying the behavior of an account and endpoint requires a tool-backed trial.
 
+A pinned Flint trial then checked whether the connected host could complete an ordinary tool-backed read. A standalone checkout probe lacked the direct OpenRouter key and stopped before any route attempt. Through the configured host MCP, the same exact free model ID called `read_file` on a synthetic three-line capture and returned marker `P4L8` with the correct line 2. The parent verified the quoted text and accepted the answer. The single route attempt used two HTTP requests, 354 input tokens and 302 output tokens in 10.8 seconds. The receipt omitted a cost field. This verifies a read on that host. The trial did not force a particular tool-choice mode. [Input and receipt measurements](bench/receipts/flint-terminal-probe.json)
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.

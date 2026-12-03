@@ -1,0 +1,46 @@
+{
+  "dateUTC": "2026-12-03",
+  "input": [
+    "record 4: queued sample",
+    "record 8: converted sample, marker P4L8",
+    "record 9: indexing sample"
+  ],
+  "question": "Read the terminal fixture with read_file. Which record marks the completed conversion? Return its exact marker and cite (terminal:N).",
+  "onlyRoute": "recursive/flint-v1.1:free",
+  "nativeFallback": false,
+  "freshCheckoutProbe": {
+    "status": "unavailable",
+    "verified": false,
+    "attempts": 0,
+    "reason": "No direct OpenRouter key available to this invocation"
+  },
+  "connectedHost": {
+    "status": "completed",
+    "served": {
+      "provider": "openrouter",
+      "model": "recursive/flint-v1.1:free"
+    },
+    "switched": false,
+    "answer": "The record that marks the completed conversion is line 2: `record 8: converted sample, marker P4L8`. Exact marker: **P4L8**. Cite: (terminal:2)",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "record 8: converted sample, marker P4L8"
+      }
+    ],
+    "attempt": {
+      "route": "recursive/flint-v1.1:free",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 354,
+      "outputTokens": 302,
+      "usageComplete": true,
+      "elapsedMs": 10828
+    },
+    "review": "accepted"
+  }
+}
