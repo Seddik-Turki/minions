@@ -105,7 +105,20 @@ export async function findModelLeads(model) {
   const documentedLeads=catalog.filter(provider=>provider.researchOnly && provider.documentedModels?.includes(model))
     .map(provider=>({provider:provider.id,status:'research_only',source:provider.termsSource,
       checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id}));
-  return {model,sources,...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
+  const accountObservations=[];
+  for(const provider of catalog) {
+    const probe=provider.accountProbe;
+    if(!probe) continue;
+    let outcome;
+    if(probe.toolRoundTrip?.models.includes(model)) outcome='tool_round_trip';
+    else if(probe.arithmeticOnly?.includes(model)) outcome='arithmetic_only';
+    else if(probe.accessDenied?.ids.includes(model)) outcome='access_denied';
+    else if(probe.advertisedFreeIds?.includes(model)) outcome='listed_only';
+    else continue;
+    accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
+      dossierUri:'sidekick://providers/research/'+provider.id});
+  }
+  return {model,sources,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 export async function compareProviderLeads(id) {

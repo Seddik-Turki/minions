@@ -313,6 +313,24 @@ test('the diff separates additions, removals from a source and changed limits', 
   assert.equal(JSON.stringify(rows), snapshot, 'the diff does not mutate its inputs');
 });
 
+test('exact model lookup distinguishes outcomes from a single historical provider account', async () => {
+  const {findModelLeads}=await adapter();
+  for(const [model,outcome] of [
+    ['gpt-6-luna:free','tool_round_trip'],['deepseek-v4.1-flash:free','tool_round_trip'],
+    ['ergo-1.0:free','arithmetic_only'],['gpt-6-luna-decisions:free','listed_only'],
+    ['clef','access_denied'],['clef:free','access_denied'],
+  ]) {
+    const {accountObservations}=await findModelLeads(model);
+    const observation=accountObservations.find(row=>row.provider==='experiential');
+    assert.equal(observation.outcome,outcome);
+    assert.match(observation.scope,/One card-verified Free organization/);
+    assert.equal(observation.dossierUri,'sidekick://providers/research/experiential');
+  }
+  for(const other of ['gpt-6-luna','GPT-6-LUNA:free','clef-flash']) {
+    assert.equal((await findModelLeads(other)).accountObservations,undefined);
+  }
+});
+
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {
   const {refreshProviderLeads, savedProviderLeads} = await adapter();
   const dir = await mkdtemp(join(tmpdir(),'minions-lead-history-'));
