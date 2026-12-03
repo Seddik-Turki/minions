@@ -2969,6 +2969,10 @@ In a dependency inventory, a field disappearing between releases can trigger a f
 
 The replay above exports the three original fields separately for each release. A literal comparison of the MIT values settles this particular project-level question. Preserve the original values for unfamiliar text or compound expressions. For a bundled component, inspect its own notice: the pinned 26.2 wheel contains a file headed “Apache License” and “Version 2.0, January 2004” at `pip-26.2.dist-info/licenses/src/pip/_vendor/requests/LICENSE`. This audit compares declarations and file contents. It does not assess license obligations.
 
+The homepage moved fields too. All 16 sampled releases through 23.3 set `Home-page` to `https://pip.pypa.io/`. All 11 from 24.0 onward carry that URL under the `Homepage` label in a repeated `Project-URL` header. Picking the first such header works from 24.0 through 25.2. From 25.3 through 26.2 it returns the changelog. An inventory can preserve the legacy header and select the newer value by label. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-project-urls`.
+
+In one live trial, Gemini 3.5 Flash Lite read a 4,256-byte projection of versions and URL headers from 108,999 bytes of uncompressed METADATA. It found both release boundaries in two requests (2,408 input and 266 output tokens). Its answer associated the changelog label with the homepage URL. The 25.3 row gives the actual changelog URL as `https://pip.pypa.io/en/stable/news/`. This trial measured input size only.
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.

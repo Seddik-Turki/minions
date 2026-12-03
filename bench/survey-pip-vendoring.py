@@ -362,6 +362,20 @@ def compare_certificate_subjects(wheels):
             "collisions": collisions, "transitions": transitions}
 
 
+def compare_project_urls(wheels):
+    metadata_bytes = 0
+    rows = []
+    for path in wheels:
+        with ZipFile(path) as wheel:
+            member, = [name for name in wheel.namelist() if name.endswith(".dist-info/METADATA")]
+            raw = wheel.read(member)
+        metadata_bytes += len(raw)
+        headers = BytesParser().parsebytes(raw, headersonly=True)
+        rows.append({"version": headers["Version"], "homePage": headers["Home-page"],
+                     "projectUrls": headers.get_all("Project-URL", [])})
+    return {"metadataBytes": metadata_bytes, "releases": rows}
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -566,6 +580,7 @@ if __name__ == "__main__":
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
         ("--compare-certificate-subjects", compare_certificate_subjects, "find shared subjects across bundled CA certificates"),
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
+        ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
