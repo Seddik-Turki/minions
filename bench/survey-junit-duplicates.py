@@ -105,6 +105,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     failure_bytes = Counter()
     diagnostic_fields = Counter()
     skip_fields = Counter()
+    skip_projection = Counter()
     types_by_kind = defaultdict(Counter)
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
@@ -131,7 +132,9 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
             tag_prefix = namespace + "}" if namespace else ""
             counts["report_roots"] += 1
             if compare_counters is not None:
+                projected_size = 0
                 for row in failure_rows(root, skipped_only=True):
+                    projected_size += len(json_line(row))
                     fields = []
                     if row["attributes"].get("message", "").strip():
                         fields.append("message")
@@ -141,6 +144,12 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                     if row["attributes"].get("type", "").strip():
                         fields.append("type")
                     skip_fields["+".join(fields) or "none"] += 1
+                if projected_size:
+                    skip_projection["reports"] += 1
+                    skip_projection["xmlBytes"] += len(raw)
+                    skip_projection["projectedBytes"] += projected_size
+                    skip_projection["smallerReports"] += projected_size < len(raw)
+                    skip_projection["equalSizeReports"] += projected_size == len(raw)
                 skipped = compare_counters(root, skips=True)
                 for field in ("comparedFields", "withoutNumericCounter"):
                     skip_counters[field] += skipped[field]
@@ -218,7 +227,7 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
         return selected_report
     return {"counts": counts, "mixed_reports": conflicts, "failureProjection": failure_bytes,
             "suiteCounters": suite_counters, "skipCounters": skip_counters, "diagnosticFields": diagnostic_fields,
-            "diagnosticTypesByKind": types_by_kind, "skipFields": skip_fields}
+            "diagnosticTypesByKind": types_by_kind, "skipFields": skip_fields, "skipProjection": skip_projection}
 
 
 if __name__ == "__main__":
