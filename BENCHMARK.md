@@ -3325,6 +3325,14 @@ Keeping the publisher prefix still allows two other collisions. Lowercasing the 
 
 In the bundled mnfst snapshot, seven distinct IDs ended in `:free`. Six had no exact unsuffixed listing in that source. For example, looking up `google/gemma-4-31b-it` can return zero exact claims alongside the listed spelling `google/gemma-4-31b-it:free`. The host can query that spelling next and verify its terms. The provider-source regression checks both the hint and the exact claim count for all seven IDs.
 
+### Can a community listing establish tool support?
+
+A live worker reviewed two rows from the [pinned mnfst catalog](https://github.com/mnfst/awesome-free-llm-apis/blob/00db3fa67863529601034c5ba046e4ed4e513938/data.json). Google Gemini listed `gemma-4-31b-it` with text and image input and a dash for the quota. OpenRouter listed `google/gemma-4-31b-it:free` with text, image and video and “20 RPM, 50 RPD.” Neither row included a tool-calling field or account-specific eligibility evidence.
+
+Cerebras Qwen 3.8 27B read the two rows and transcribed both correctly. Its first answer acknowledged the missing evidence, then recommended treating tool support as unsupported. That would record a negative capability without supporting evidence. The parent marked the answer incorrect for that decision. A follow-up requested one verdict per provider from supported, unsupported and unknown, plus a separate verification step. The worker returned unknown for both, cited the corresponding rows and proposed endpoint-specific checks. The parent verified and accepted the correction.
+
+Both turns used `read_file` on the same capture and made two model requests each. The first reported 789 input and 1,019 output tokens. The follow-up reported 1,349 input and 2,000 output tokens. This is one two-turn trial. No Gemma endpoint or account was tested. A parent with these two rows can read them directly.
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.
