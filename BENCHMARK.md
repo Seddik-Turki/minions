@@ -2758,7 +2758,7 @@ Reproduce with `python bench/survey-qasper.py PATH_TO_TGZ --visual-evidence`. Th
 
 For those 253 questions, we searched the captions with BM25 using only the question words, breaking ties in source order. A shortlist scored a hit when it contained all selected visuals from at least one answerable annotation that cited a visual. At one image, BM25 found a complete visual set for 73 questions and paper order found one for 36. At three images, the counts were 157 and 119. The BM25 shortlist still missed every complete visual set for 96 questions. Text evidence that an annotation might also require is outside this score.
 
-Use `--caption-retrieval` to replay the comparison or `--caption-search QUESTION_ID` to return up to three candidate captions with their image filenames. If the candidates omit the relevant measure or entity, check references in the body before selecting a page for a vision worker.
+Use `--caption-retrieval` to replay the comparison or `--caption-search QUESTION_ID` to return up to three candidate captions with their image filenames. Each candidate reports its matched question words. A candidate with an empty list has basis `paperOrder` because BM25 gave it zero. Keeping only positive matches reduced top-three coverage from 157 to 129 questions and top-one coverage from 73 to 71. Paper-order candidates can therefore be worth inspecting, but their rank alone supplies no lexical evidence. If the candidates omit the relevant measure or entity, check references in the body before selecting a page for a vision worker.
 
 ## Distinguishing covering index scans from range searches
 

@@ -107,9 +107,14 @@ def caption_search(papers, question_id=None):
         lengths = [sum(terms.values()) for terms in vocabulary]
         for question in questions:
             ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
+            words = set(tokens(question["question"]))
+            matches = [sorted(words.intersection(terms)) for terms in vocabulary]
+            matched = [i for i in ranked if matches[i]]
             if question_id is not None:
                 return {"paper": paper_id, "question": question["question"],
-                        "candidates": [figures[i] for i in ranked[:3]]}
+                        "candidates": [{**figures[i], "matchedWords": matches[i],
+                                        "basis": "wordMatch" if matches[i] else "paperOrder"}
+                                       for i in ranked[:3]]}
             references = []
             for annotation in question["answers"]:
                 answer = annotation["answer"]
@@ -119,7 +124,7 @@ def caption_search(papers, question_id=None):
             if not references:
                 continue
             counts["questions"] += 1
-            for name, order in (("sourceOrder", range(len(figures))), ("bm25", ranked)):
+            for name, order in (("sourceOrder", range(len(figures))), ("bm25", ranked), ("matched", matched)):
                 for k in (1, 3):
                     shortlist = {figures[i]["caption"] for i in order[:k]}
                     counts[f"{name}Top{k}"] += any(group <= shortlist for group in references)
