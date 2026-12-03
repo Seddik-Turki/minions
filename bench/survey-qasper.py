@@ -11,7 +11,7 @@ def tokens(text):
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def rank_paragraphs(question, vocabulary, frequency, lengths, method):
+def paragraph_scores(question, vocabulary, frequency, lengths, method):
     query = set(tokens(question["question"]))
     n = len(vocabulary)
     average_length = sum(lengths) / n if n else 0
@@ -27,7 +27,12 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
             else:
                 score += math.log((n + 1) / (df + 1))
         scores.append(score)
-    return sorted(range(n), key=lambda i: -scores[i])
+    return scores
+
+
+def rank_paragraphs(question, vocabulary, frequency, lengths, method):
+    scores = paragraph_scores(question, vocabulary, frequency, lengths, method)
+    return sorted(range(len(scores)), key=lambda i: -scores[i])
 
 
 def preview_coverage(papers):
@@ -92,7 +97,7 @@ def neighboring_positions(top, length):
     return {i for center in top for i in (center - 1, center, center + 1) if 0 <= i < length}
 
 
-def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None):
+def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None, answerability=False):
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
@@ -109,6 +114,26 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
         lengths = [sum(counts.values()) for counts in vocabulary]
         frequency = Counter(word for terms in vocabulary for word in terms)
         paragraph_bytes = [len(p.encode("utf-8")) for p in paragraphs] if neighbors else []
+        if answerability:
+            by_label = {True: [], False: []}
+            for question in questions:
+                flags = {a["answer"]["unanswerable"] for a in question["answers"]}
+                if len(flags) != 1 or not paragraphs:
+                    counts["excludedQuestions"] += 1
+                    continue
+                unanswerable = flags.pop()
+                best = max(paragraph_scores(question, vocabulary, frequency, lengths, method))
+                by_label[unanswerable].append(best)
+                label = "unanswerable" if unanswerable else "answerable"
+                counts[label] += 1
+                counts[label + "WithPositiveScore"] += best > 0
+            if by_label[False] and by_label[True]:
+                counts["papersWithBothLabels"] += 1
+                for positive in by_label[False]:
+                    for negative in by_label[True]:
+                        outcome = "answerableHigher" if positive > negative else "unanswerableHigher" if positive < negative else "tie"
+                        counts[outcome] += 1
+            continue
         body = set(paragraphs)
         for question in questions:
             if question_id is not None:
@@ -215,7 +240,10 @@ if __name__ == "__main__":
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
+    parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
     args = parser.parse_args()
+    if args.answerability and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage or args.evidence_agreement):
+        parser.error("--answerability is a separate corpus measurement")
     if args.evidence_agreement and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage):
         parser.error("--evidence-agreement is a separate corpus measurement")
     if args.preview_coverage and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors):
@@ -233,7 +261,7 @@ if __name__ == "__main__":
         result = preview_coverage(papers)
     else:
         result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
-                         args.method, args.neighbors, args.question_id)
+                         args.method, args.neighbors, args.question_id, args.answerability)
     if result is None:
         parser.error("unknown Qasper question ID")
     print(json.dumps(result, indent=2))
