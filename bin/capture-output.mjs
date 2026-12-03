@@ -53,6 +53,9 @@ const APACHE_ERROR = /^\[[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d(?:\
 // Java service logs can delimit the timestamp and level with a spaced hyphen.
 const DATED_LEVEL = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:[,.]\d+)? - (?:ERROR|FATAL)(?:\s|$)/;
 
+// npm writes its log level before the diagnostic; empty separator records carry no detail.
+const NPM_ERROR = /^npm (?:error|ERR!)\s+\S/;
+
 // The first complete severe line that ends before `before` (a string index), with its 1-based line number, or null.
 // Scans line by line without splitting the whole text, so extra memory stays bounded by SEVERE_LINE_MAX.
 export function firstSevereLine(text, before = text.length) {
@@ -66,7 +69,7 @@ export function firstSevereLine(text, before = text.length) {
       const line = text.slice(start, boundary.index);
       // Match the visible severity label but keep its original text for exact source comparison.
       const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '').replace(/^(?:\x1b\[[0-9;]*[A-HJK]|\x1b\[\?25[hl]|\x1b\][012];[^\x07\x1b]*(?:\x07|\x1b\\))+/, '') : line;
-      if ((SEVERE.test(visible) || APACHE_ERROR.test(visible) || DATED_LEVEL.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
+      if ((SEVERE.test(visible) || APACHE_ERROR.test(visible) || DATED_LEVEL.test(visible) || NPM_ERROR.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
     }
     start = breaks.lastIndex;
     number++;

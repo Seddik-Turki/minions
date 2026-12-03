@@ -434,6 +434,15 @@ test('timestamp-delimited severity uses the level field in a Java service log', 
   assert.deepEqual(firstSevereLine(lines.join('\n')+'\n'),{number:3,line:error});
 });
 
+test('npm stderr keeps the first error with a message outside the progress tail', async () => {
+  const {stderrExcerpt}=await import('./bin/capture-output.mjs');
+  for (const level of ['error','ERR!']) {
+    const message='npm '+level+' Missing script: "missing-task"';
+    const stream=['npm warn example mentions npm error','npm '+level,message,'working\r'.repeat(3000)].join('\n');
+    assert.ok(stderrExcerpt(stream,'stderr.log').includes('--- earlier stderr line 3 ---\n'+message+'\n'));
+  }
+});
+
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
   const {firstSevereLine} = await import('./bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
