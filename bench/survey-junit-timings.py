@@ -4,9 +4,14 @@ from collections import Counter
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
+import re
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
+
+
+# Accept ordinary ASCII decimal seconds, including scientific notation and signed zero.
+SECONDS = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 def slowest(root):
@@ -27,7 +32,8 @@ def slowest(root):
                 missing += 1
                 continue
             try:
-                duration = Decimal(value)
+                token = value.strip(" \t\r\n")
+                duration = Decimal(token) if SECONDS.fullmatch(token) else None
             except InvalidOperation:
                 duration = None
             if duration is None or not duration.is_finite() or duration < 0:
@@ -100,7 +106,11 @@ if __name__ == "__main__":
     parser.add_argument("--report", type=Path, help="rank direct testcase children of unqualified JUnit suites")
     args = parser.parse_args()
     if args.report is not None and not args.archives:
-        sys.stdout.buffer.write(encoded(slowest(ET.parse(args.report).getroot())))
+        try:
+            result = slowest(ET.parse(args.report).getroot())
+        except (OSError, ValueError, ET.ParseError) as error:
+            parser.exit(2, f"{parser.prog}: {error}\n")
+        sys.stdout.buffer.write(encoded(result))
     elif args.report is None and len(args.archives) == 2:
         print("junitparser", survey(args.archives[0], "/tests/data/",
               "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"))

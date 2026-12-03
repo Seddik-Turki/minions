@@ -21,3 +21,19 @@ class TimingCoverageTest(unittest.TestCase):
                 result = slowest(ElementTree.fromstring("<testsuite>" + rows + "</testsuite>"))
                 self.assertEqual(result["overallRanking"], ranking)
                 self.assertEqual(len(result["slowest"]), winner_count)
+
+    def test_python_numeric_extensions_cannot_win(self):
+        for value in ("1_000", "\uff19\uff19", "\u0669\u0669"):
+            with self.subTest(value=value):
+                root = ElementTree.fromstring('<testsuite><testcase time="5"/><testcase/></testsuite>')
+                root[1].set("time", value)
+                result = slowest(root)
+                self.assertEqual(result["overallRanking"], "unknown")
+                self.assertEqual(result["invalid"], 1)
+                self.assertEqual([row["time"] for row in result["slowest"]], ["5"])
+
+    def test_ascii_decimal_forms_compare_exactly(self):
+        root = ElementTree.fromstring('<testsuite><testcase time=" +1e1 "/><testcase time="10."/><testcase time="-0"/></testsuite>')
+        result = slowest(root)
+        self.assertEqual(result["overallRanking"], "tied")
+        self.assertEqual(result["timed"], 3)
