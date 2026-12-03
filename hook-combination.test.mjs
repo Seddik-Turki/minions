@@ -416,6 +416,14 @@ test('progress redraws expose the original diagnostic after a leading erase-line
   assert.equal(await readFile(path.join(dir,file),'utf8'),stderr);
 });
 
+test('timestamp-delimited severity uses the level field in a Java service log', async () => {
+  const {firstSevereLine}=await import('./bin/capture-output.mjs');
+  const prefix='2026-12-03 19:13:24,282 - ';
+  const error=prefix+'ERROR [job] - failed';
+  const lines=[prefix+'INFO [job] - got ERROR in sample',prefix+'WARN [job] - FATAL: retrying',error];
+  assert.deepEqual(firstSevereLine(lines.join('\n')+'\n'),{number:3,line:error});
+});
+
 test('earlier stderr diagnostics respect the UTF-8 byte limit with CRLF', async () => {
   const {firstSevereLine} = await import('./bin/capture-output.mjs');
   const limit = 'ERROR ' + 'é'.repeat(253);
