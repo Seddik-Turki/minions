@@ -122,6 +122,32 @@ async function needsScoutRefresh(id,now) {
   return now.getTime()-Date.parse(last.observedAt)>=86400000;
 }
 
+async function inventoryRows(response,url) {
+  const endpoint=new URL(url);
+  const seen=new Set([endpoint.href]);
+  const rows=[];
+  while(true) {
+    const page=await response.json();
+    if(!Array.isArray(page?.data)) throw Error('Invalid model inventory');
+    for(const row of page.data) rows.push(row);
+    const links=response.headers.get('link') ?? '';
+    const nextLink=/<([^<>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*[,;]|\s*$)/i.exec(links);
+    const next=page.next || nextLink?.[1];
+    if(!next) {
+      if(page.has_more || /\bnext\b/i.test(links) || !rows.length) throw Error('Incomplete model inventory');
+      return rows;
+    }
+    if(typeof next!=='string') throw Error('Invalid inventory continuation');
+    const target=new URL(next,endpoint);
+    if(target.origin!==endpoint.origin || target.pathname!==endpoint.pathname || target.username ||
+       target.password || target.hash || seen.has(target.href) || seen.size>=100)
+      throw Error('Invalid inventory continuation');
+    seen.add(target.href);
+    response=await fetch(target.href,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(!response.ok) throw Error('HTTP '+response.status);
+  }
+}
+
 async function scoutEvidence(id,url,refresh,due,now,query) {
   if(refresh || (due && await needsScoutRefresh(id,now))) {
     try {
@@ -130,13 +156,11 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       let entries,firstPageTotal,coverage;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
       else if(id==='electronhub-tools') {
-        const inventory=await response.json();
-        if(!Array.isArray(inventory?.data) || !inventory.data.length || inventory.next || inventory.has_more)
-          throw Error('Incomplete Electron Hub inventory');
+        const inventory=await inventoryRows(response,url);
         entries=[];
-        coverage={models:inventory.data.length,freeIds:0};
+        coverage={models:inventory.length,freeIds:0};
         const seen=new Set();
-        for(const row of inventory.data) {
+        for(const row of inventory) {
           if(!validListedModel(row?.id) || seen.has(row.id)) throw Error('Invalid or duplicate Electron Hub model');
           seen.add(row.id);
           if(!row.id.endsWith(':free')) continue;
@@ -151,11 +175,10 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
         }
       }
       else if(id==='huggingface-promotions') {
-        const inventory=await response.json();
-        if(!Array.isArray(inventory?.data) || !inventory.data.length || inventory.next) throw Error('Incomplete Hugging Face inventory');
+        const inventory=await inventoryRows(response,url);
         entries=[];
-        coverage={models:inventory.data.length,providerRows:0};
-        for(const model of inventory.data) {
+        coverage={models:inventory.length,providerRows:0};
+        for(const model of inventory) {
           if(!validListedModel(model?.id) || !Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
           for(const row of model.providers) {
             if(!validProviderId(row?.provider)) throw Error('Invalid Hugging Face provider');

@@ -395,6 +395,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
+  let pageMode=null;
   let promoted='worker', successorPricing={type:'per_token',coefficient:8};
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
@@ -407,6 +408,16 @@ test('scouting reuses recent observations and retains independent search evidenc
         pricing:promoted==='worker' ? {type:'per_request',coefficient:2} : successorPricing};
       return Response.json({data:[{...chat,id:promoted+':free'}, {...chat,id:'paid'},
         {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']}]});
+    }
+    if(pageMode && url==='https://router.huggingface.co/v1/models') {
+      const data=[{id:'first',providers:[]}];
+      if(pageMode==='foreign') return Response.json({data,next:'https://elsewhere.example/v1/models'});
+      if(pageMode==='loop') return Response.json({data,next:url});
+      if(pageMode==='truncated') return Response.json({data,has_more:true});
+      return Response.json({data},{headers:{link:'<?page=2>; rel="next"'}});
+    }
+    if(url==='https://router.huggingface.co/v1/models?page=2') {
+      return Response.json({data:[{id:'second',providers:[{provider:'fixture',status:'live',is_free:true,supports_tools:true}]}]});
     }
     if(url==='https://router.huggingface.co/v1/models') {
       const live={status:'live',is_free:true,supports_tools:true};
@@ -624,6 +635,18 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.deepEqual(data.newIds,[]);
     assert.deepEqual(data.noLongerListedIds,[]);
     assert.deepEqual(data.requestCoefficientChanges,[{id:'successor:free',before,after}]);
+  }
+  pageMode='complete';
+  const paged=(await providerScout({refresh:true})).huggingFacePromotions;
+  assert.equal(paged.stale,false);
+  assert.deepEqual(paged.coverage,{models:2,providerRows:1});
+  assert.deepEqual(paged.newIds,['second:fixture']);
+  for(const mode of ['truncated','foreign','loop']) {
+    pageMode=mode;
+    const incomplete=(await providerScout({refresh:true})).huggingFacePromotions;
+    assert.equal(incomplete.stale,true);
+    assert.deepEqual(incomplete.entries,paged.entries);
+    assert.deepEqual(incomplete.noLongerListedIds,paged.noLongerListedIds);
   }
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
