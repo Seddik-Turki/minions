@@ -326,7 +326,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
       'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
-      'Check gateway capture and upstream training separately. Record dated evidence using providers note.',
+      'Check gateway capture and upstream training separately. For ad-supported models, verify the exact model price and whether an advertising partner receives prompts, tool calls or responses even with zero data retention enabled. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
   const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
