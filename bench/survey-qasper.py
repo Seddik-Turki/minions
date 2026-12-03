@@ -228,6 +228,33 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
+def paired_index(papers):
+    pairs = []
+    for paper_id, paper in papers.items():
+        candidates = {True: [], False: []}
+        for question in paper["qas"]:
+            flags = {a["answer"]["unanswerable"] for a in question["answers"]}
+            if len(flags) == 1:
+                candidates[flags.pop()].append(question)
+        if not all(candidates.values()):
+            continue
+        selected = {}
+        for unanswerable, questions in candidates.items():
+            for question in questions:
+                handoff = measure({paper_id: paper}, method="bm25", question_id=question["question_id"])
+                texts = [p["text"] for p in handoff["passages"]]
+                if sum(len(p.encode("utf-8")) for p in texts) > 6500:
+                    continue
+                if not unanswerable and not any(a["answer"]["evidence"] and set(a["answer"]["evidence"]) <= set(texts)
+                                               for a in question["answers"]):
+                    continue
+                selected["unanswerable" if unanswerable else "answerable"] = question["question_id"]
+                break
+        if len(selected) == 2:
+            pairs.append({"paper": paper_id, **selected})
+    return pairs
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", help="Path to qasper-test-and-evaluator-v0.3.tgz")
@@ -241,7 +268,10 @@ if __name__ == "__main__":
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
+    parser.add_argument("--paired-index", action="store_true", help="List evaluator-only question IDs for the matched BM25 paper trial")
     args = parser.parse_args()
+    if args.paired_index and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage or args.evidence_agreement or args.answerability):
+        parser.error("--paired-index is a separate BM25 corpus measurement")
     if args.answerability and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage or args.evidence_agreement):
         parser.error("--answerability is a separate corpus measurement")
     if args.evidence_agreement and (args.question_id is not None or args.pilot or args.evidence_present or args.neighbors or args.preview_coverage):
@@ -255,7 +285,9 @@ if __name__ == "__main__":
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.evidence_agreement:
+    if args.paired_index:
+        result = paired_index(papers)
+    elif args.evidence_agreement:
         result = evidence_agreement(papers)
     elif args.preview_coverage:
         result = preview_coverage(papers)
