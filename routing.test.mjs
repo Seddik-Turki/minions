@@ -2103,6 +2103,20 @@ test('session usage retains observed Groq quota on 429 without inventing missing
   assert.deepEqual(snapshot.tokensPerMinute,{remaining:123,resetAt:new Date(observed+7660).toISOString()});
   assert.ok(Number.isFinite(Date.parse(snapshot.observedAt)));
 });
+test('live session usage distinguishes reported zero from missing usage per model',async()=>{
+  const jobs=createJobs(async(_args,{onUsage})=>{
+    onUsage('fixture','zero',0,null);
+    onUsage('fixture','unknown',null,0);
+    return {status:'completed',answer:'done',attempts:[]};
+  });
+  await jobs.delegate({task:'Exercise counter coverage'});
+  const {total,models}=jobs.session_usage();
+  assert.deepEqual(models.map(row=>[row.inputTokens,row.outputTokens,row.inputReportedResponses,row.outputReportedResponses]),
+    [[0,0,1,0],[0,0,0,1]]);
+  assert.equal(total.incompleteResponses,2);
+  assert.equal(total.inputReportedResponses,1);
+  assert.equal(total.outputReportedResponses,1);
+});
 test('session usage includes failed answers, preserves partial counts and ignores replay',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'usage-memory');
@@ -2121,7 +2135,7 @@ test('session usage includes failed answers, preserves partial counts and ignore
   assert.equal(result.attempts[0].usageComplete,false);
   await jobs.delegate(args);
   const {total,models}=jobs.session_usage();
-  assert.deepEqual(total,{responses:2,inputTokens:10,outputTokens:2,incompleteResponses:1});
+  assert.deepEqual(total,{responses:2,inputTokens:10,outputTokens:2,inputReportedResponses:2,outputReportedResponses:1,incompleteResponses:1});
   assert.equal(models.length,2);
   assert.equal(models[0].inputTokens,7);
   assert.equal(models[1].outputTokens,2);
@@ -2260,7 +2274,7 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   assert.equal(attempt.inputTokens,12);
   assert.equal(attempt.outputTokens,4);
   assert.equal(attempt.usageComplete,false);
-  assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,incompleteResponses:0});
+  assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,inputReportedResponses:1,outputReportedResponses:1,incompleteResponses:0});
 });
 test('parallel duplicate reads retain full evidence once and reply to each tool call',async t=>{
   const worker=await import('./worker.mjs?fixture=repeat-read');

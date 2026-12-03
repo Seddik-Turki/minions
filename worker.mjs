@@ -151,6 +151,7 @@ function cliAvailable(platform) {
   if(platform==='antigravity') return process.env.SIDEKICK_ANTIGRAVITY_FREE==='1' && Boolean(antigravityBinary());
   return Boolean(endpoints[platform]?.cli) && agentCliState(platform)==='found';
 }
+const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
 function addWorkerTokens(receipt,input,output) {
   if(input!=null) {
     receipt.inputTokens+=input;
@@ -205,7 +206,7 @@ async function workCli(route,task,input,receipt,signal,context,onUsage) {
   }
   if(failure) throw failure;
   if(runner!==runCliWorker) {
-    recordUsage(result.inputTokens,result.outputTokens);
+    recordUsage(tokenCount(result.inputTokens),tokenCount(result.outputTokens));
     receipt.tools.push(...result.tools);
   }
   if(result.unexpectedTools) receipt.unexpectedTools=true;
@@ -1299,7 +1300,6 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const body=await r.json(), m=body.choices?.[0]?.message;
     // Some providers prefix the served model ID (e.g. models/...). Anything else is a substitution.
     const modelMatches=!direct || servedModelMatches(direct,route,body.model);
-    const tokenCount=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
     if(modelMatches) {
       receipt.requests++;
       const inputTokens=tokenCount(body.usage?.prompt_tokens);

@@ -13,13 +13,20 @@ export function createJobs(run=delegate) {
     const last=rateLimits.get(key);
     if(!last || quota.observedAt>=last.observedAt) rateLimits.set(key,{provider,model,...quota});
   }
+  const emptyUsage={responses:0,inputTokens:0,outputTokens:0,inputReportedResponses:0,outputReportedResponses:0,incompleteResponses:0};
   function onUsage(provider,model,inputTokens,outputTokens) {
     const key=provider+'/'+model;
-    const row=usageByModel.get(key) ?? {provider,model,responses:0,inputTokens:0,outputTokens:0,incompleteResponses:0};
+    const row=usageByModel.get(key) ?? {provider,model,...emptyUsage};
     row.responses++;
-    row.inputTokens+=inputTokens ?? 0;
-    row.outputTokens+=outputTokens ?? 0;
-    if(inputTokens===null || outputTokens===null) row.incompleteResponses++;
+    if(inputTokens!=null) {
+      row.inputTokens+=inputTokens;
+      row.inputReportedResponses++;
+    }
+    if(outputTokens!=null) {
+      row.outputTokens+=outputTokens;
+      row.outputReportedResponses++;
+    }
+    if(inputTokens==null || outputTokens==null) row.incompleteResponses++;
     usageByModel.set(key,row);
   }
   function lookup(id) {
@@ -146,7 +153,7 @@ export function createJobs(run=delegate) {
   return {
     session_usage() {
       const models=Array.from(usageByModel.values(),row=>({...row}));
-      const total={responses:0,inputTokens:0,outputTokens:0,incompleteResponses:0};
+      const total={...emptyUsage};
       for(const row of models) for(const field of Object.keys(total)) total[field]+=row[field];
       const activeWorkers=[...jobs.values()].filter(job=>!job.result).map(job=>({
         delegationId:job.id,turn:job.turn,name:job.name,activeRoute:job.activeRoute

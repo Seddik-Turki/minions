@@ -440,12 +440,12 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   const partial=await jobs.delegate(args);
   assert.equal(partial.attempts[0].usageComplete,false);
   assert.equal(partial.attempts[0].openCodeReportedCost,null);
-  assert.deepEqual(jobs.session_usage().total,{responses:2,inputTokens:15,outputTokens:3,incompleteResponses:1});
+  assert.deepEqual(jobs.session_usage().total,{responses:2,inputTokens:15,outputTokens:3,inputReportedResponses:2,outputReportedResponses:1,incompleteResponses:1});
   const failed=await jobs.delegate({...args,task:'partial usage; fail after step'});
   assert.equal(failed.status,'unavailable');
   assert.equal(failed.attempts[0].inputTokens,10);
   assert.deepEqual(failed.attempts[0].tools,['read']);
-  assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,incompleteResponses:2});
+  assert.deepEqual(jobs.session_usage().total,{responses:3,inputTokens:25,outputTokens:3,inputReportedResponses:3,outputReportedResponses:1,incompleteResponses:2});
 });
 test('OpenCode restores JSON citations without changing numeric literals', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');
