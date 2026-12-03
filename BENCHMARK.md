@@ -2736,6 +2736,18 @@ The combined turns used 16.4% fewer reported worker tokens overall and produced 
 
 Use two same-paper question IDs from the evaluation index in `python bench/survey-qasper.py PATH_TO_TGZ --combine QUESTION_A QUESTION_B`. This prints each passage once per location and preserves the supplied question order. Ask for a separate cited answer or abstention for each question.
 
+## Sizing research batches when several questions use one paper
+
+Across all 1,451 questions on 416 Qasper papers, how much text must a worker read at once? For each question, select its top three BM25 body passages and their immediate neighbors as above. Within a batch, send each selected location once. Pair adjacent questions in dataset order, leaving the final question alone when the count is odd. The whole-paper batch includes the passages selected by all questions on that paper. Selection and grouping use no answer annotations.
+
+| Questions per batch | Batches | Total UTF-8 passage bytes | 95th percentile bytes per batch | Largest batch in bytes |
+|---|---:|---:|---:|---:|
+| One | 1,451 | 6,819,487 | 7,632 | 22,274 |
+| Up to two | 828 | 5,759,790 | 11,628 | 26,405 |
+| All questions on each paper | 416 | 4,210,686 | 18,496 | 27,612 |
+
+Pairing reduced total passage bytes by 15.5%, while the 95th-percentile batch grew by 52.4%. Grouping all questions on each paper removed 38.3% of source bytes and more than doubled the 95th-percentile batch. Before delegating, size the actual passage union for the intended worker and allow room for questions, labels, instructions and answers. Reproduce the table with `python bench/survey-qasper.py PATH_TO_TGZ --batch-sizes`. Percentiles use nearest rank across batches. These are offline payload measurements. Answer quality, provider tokenization and parent usage across this split remain unmeasured.
+
 ## Distinguishing covering index scans from range searches
 
 Run `python bench/replay-sqlite-range.py` to populate 36,600 rows with fixed-width ISO dates, build a date index and query February in a leap year. One predicate takes a seven-character prefix. The other uses an inclusive February 1 lower bound and an exclusive March 1 upper bound. Both returned the same 2,900 ordered date and ID pairs and matched the independently constructed expected sequence.

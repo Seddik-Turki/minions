@@ -228,6 +228,36 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
+def batch_sizes(papers):
+    """Compare adjacent question batches in dataset order, without using answer labels."""
+    rules = {"single": 1, "pairs": 2, "wholePaper": None}
+    sizes_by_rule = {name: [] for name in rules}
+    passages_by_rule = Counter()
+    for paper_id, paper in papers.items():
+        selections = []
+        for question in paper["qas"]:
+            handoff = measure({paper_id: paper}, method="bm25", question_id=question["question_id"])
+            selections.append({(row["section"], row["paragraph"]): len(row["text"].encode("utf-8"))
+                               for row in handoff["passages"]})
+        for name, width in rules.items():
+            step = width or max(len(selections), 1)
+            for start in range(0, len(selections), step):
+                unique = {}
+                for selection in selections[start:start + step]:
+                    unique.update(selection)
+                sizes_by_rule[name].append(sum(unique.values()))
+                passages_by_rule[name] += len(unique)
+    results = {}
+    for name, sizes in sizes_by_rule.items():
+        stats = {"sourceBytes": sum(sizes), "passages": passages_by_rule[name]}
+        sizes.sort()
+        stats["batches"] = len(sizes)
+        stats["p95Bytes"] = sizes[math.ceil(len(sizes) * 0.95) - 1] if sizes else 0
+        stats["maxBytes"] = max(sizes, default=0)
+        results[name] = dict(stats)
+    return results
+
+
 def combined_handoff(papers, question_ids):
     if len(set(question_ids)) != 2:
         raise ValueError("select two distinct question IDs")
@@ -311,15 +341,18 @@ if __name__ == "__main__":
     parser.add_argument("--paired-overlap", action="store_true", help="Measure shared paragraph text in matched BM25 handoffs")
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
+    parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     args = parser.parse_args()
-    modes = [args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+    modes = [args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
-    if args.combine:
+    if args.batch_sizes:
+        result = batch_sizes(papers)
+    elif args.combine:
         try:
             result = combined_handoff(papers, args.combine)
         except ValueError as error:
