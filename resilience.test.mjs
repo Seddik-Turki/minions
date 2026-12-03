@@ -1558,6 +1558,15 @@ test('a Windows npm global install is found through its package executable, neve
   process.env.SIDEKICK_OPENCODE_BIN = path.join(prefix, 'opencode.cmd');
   await rm(exe);
   assert.equal(findOpenCode(), null, 'shims alone are not an OpenCode CLI');
+  const scopedBin = path.join(prefix, 'node_modules', '@opencode', 'cli', 'bin');
+  await mkdir(scopedBin, {recursive: true});
+  const scopedExe = path.join(scopedBin, 'opencode.exe');
+  await writeFile(scopedExe, 'stand-in for the v2 executable');
+  assert.equal(findOpenCode(), realpathSync(scopedExe), 'the official v2 package resolves from an off-PATH shim');
+  delete process.env.SIDEKICK_OPENCODE_BIN;
+  process.env.PATH = prefix;
+  assert.equal(findOpenCode(), realpathSync(scopedExe), 'the official v2 package resolves from PATH');
+  await rm(scopedExe);
   // A folder where the executable should be is not accepted either.
   await mkdir(exe);
   assert.equal(findOpenCode(), null);

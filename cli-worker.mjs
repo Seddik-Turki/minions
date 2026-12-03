@@ -38,11 +38,14 @@ function regularFile(file, mode) {
 // own executable. Only a regular file that really lies inside that package folder is accepted.
 function npmGlobalOpenCode(dir) {
   if (!regularFile(path.join(dir, 'opencode.cmd'))) return null;
-  try {
-    const packageDir = realpathSync(path.join(dir, 'node_modules', 'opencode-ai'));
-    const exe = realpathSync(path.join(packageDir, 'bin', 'opencode.exe'));
-    return exe.toLowerCase().startsWith(packageDir.toLowerCase() + path.sep) && statSync(exe).isFile() ? exe : null;
-  } catch { return null; }
+  for (const name of ['@opencode/cli', 'opencode-ai']) {
+    try {
+      const packageDir = realpathSync(path.join(dir, 'node_modules', name));
+      const exe = realpathSync(path.join(packageDir, 'bin', 'opencode.exe'));
+      if (exe.toLowerCase().startsWith(packageDir.toLowerCase() + path.sep) && statSync(exe).isFile()) return exe;
+    } catch { /* The package or its executable may be absent. */ }
+  }
+  return null;
 }
 export function discoverOpenCode() {
   const windows = process.platform === 'win32';
