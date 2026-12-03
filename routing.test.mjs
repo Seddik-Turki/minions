@@ -1839,6 +1839,11 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='Check XML (term:3), JUnit XML (term:2-3). Ignore /tmp/term:1 and (term:1.5).';
+  assert.deepEqual((await delegate(args)).sourceLines,[
+    {file:'<terminal>',line:3,text:'selected'}, {file:'<terminal>',line:2,text:'candidates'},
+  ]);
+  assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
   const replacement=JSON.parse(await readFile(new URL('./bench/receipts/replacement-model-review.json',import.meta.url),'utf8'));
   const reviewArgs={...args,terminalOutput:replacement.input.join('\n')};
   answer=replacement.turns[1].answer;
