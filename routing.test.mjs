@@ -2740,6 +2740,27 @@ test('checked answers influence task-specific selection and revisions count once
   await assert.rejects(worker.reviewAnswer({...review,turn:2}),/No completed/);
 });
 
+test('a reason-only failure is excluded from completed timing and answer review',async t=>{
+  const originalMemory=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'reason-only-failure');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=originalMemory;});
+  const worker=await import('./worker.mjs?fixture=reason-only-failure');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const event={delegationId:'unfinished',turn:1,time:new Date().toISOString(),taskKind:'terminal',
+    platform:route.platform,route:route.profile,model:route.model,reason:'tool_calls_failed',elapsedMs:28};
+  for(const requests of [0,1]) {
+    await writeFile(process.env.SIDEKICK_MEMORY,JSON.stringify({...event,requests})+'\n');
+    const report=await worker.capabilityReport({view:'summary'});
+    const model=report.providers.find(p=>p.provider==='groq').models.find(m=>m.id===route.id);
+    assert.equal(model.lastResult.status,'failed');
+    assert.equal(model.lastResult.reason,event.reason);
+    assert.equal(model.performance.terminal.attempts,1);
+    assert.equal(model.performance.terminal.completed,0);
+    assert.equal(model.performance.terminal.timedCompletions,0);
+    await assert.rejects(worker.reviewAnswer({delegationId:event.delegationId,turn:1,verdict:'accepted'}),/No completed/);
+  }
+});
+
 test('shared model IDs retain provider attribution for reviews and older route history',async()=>{
   const model='gpt-oss-120b';
   const profile='sidekick-ovh-gptoss';
