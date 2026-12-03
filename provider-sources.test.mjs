@@ -339,7 +339,7 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   const {parseProviderSource}=await adapter();
   const rows=parseProviderSource('free-llm-com',doc);
   assert.equal(rows.length,85);
-  for(const id of ['zro','freeinference','orcarouter']) assert.equal(rows.find(row=>row.provider===id).catalogId,null);
+  for(const id of ['zro','orcarouter']) assert.equal(rows.find(row=>row.provider===id).catalogId,null);
   assert.deepEqual(rows.find(row=>row.provider==='amd-token-lab').models,[]);
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
@@ -464,7 +464,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   const kimi=await findModelLeads('moonshotai/Kimi-K3.1-Pro');
   assert.ok(kimi.documentedLeads.some(lead=>lead.provider==='sail-research' && lead.status==='research_only'));
   assert.match(offer('cerebrium')[0].creditTerms,/No sign-up credit.*compute billed per second/);
-  assert.equal(offer('freeinference')[0].signup,'registration');
+  const freeInference=await compareProviderLeads('freeinference');
+  assert.equal(freeInference.catalogId,'freeinference');
+  assert.match(freeInference.curatedTerms,/confidential inputs/);
+  const deepseek=await findModelLeads('deepseek-v4-flash');
+  assert.ok(deepseek.documentedLeads.some(lead=>lead.provider==='freeinference' && lead.status==='research_only'));
+  assert.ok(!(await findModelLeads('bge-m3')).documentedLeads?.some(lead=>lead.provider==='freeinference'));
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);
   const cached=await providerScout({now:new Date('2026-12-03T23:59:59Z')});

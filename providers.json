@@ -189,6 +189,17 @@
     "trainsOnData": null
   },
   {
+    "id": "freeinference",
+    "label": "FreeInference",
+    "researchOnly": true,
+    "termsSource": "https://freeinference.org/terms",
+    "additionalSources": ["https://freeinference.org/", "https://freeinference.org/v1/models", "https://doc.freeinference.org/"],
+    "termsCheckedAt": "2026-12-03",
+    "documentedModels": ["deepseek-v4-flash", "qwen3.6-35b"],
+    "freeTier": "Free research and prototyping service with email registration and no card. Quotas vary with demand. The public inventory advertises tool calling for deepseek-v4-flash and qwen3.6-35b and includes nonzero token pricing metadata; actual account metering and a two-turn tool call remain unverified. bge-m3 produces embeddings. The service logs prompts and responses and may publish anonymized derivatives or forward requests to third parties. Its terms exclude confidential inputs. Use only public or synthetic material for any consented trial.",
+    "trainsOnData": null
+  },
+  {
     "id": "sail-research",
     "label": "Sail Research",
     "researchOnly": true,
