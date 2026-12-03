@@ -2083,6 +2083,9 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
   assert.equal(out.split(/\r?\n/, 1)[0], `free-sidekick doctor · workspace ${project}`);
+  const packageDir=path.dirname(path.dirname(bin));
+  const {version}=JSON.parse(await readFile(path.join(packageDir,'package.json'),'utf8'));
+  assert.ok(out.includes(`Minions running doctor: v${version} at ${packageDir}`),out);
   assert.ok(out.includes(staleLine(claude, gone)), out);
   assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexProject, gone)));

@@ -758,6 +758,16 @@ async function doctor(options) {
   const major = Number(process.versions.node.split('.')[0]);
   const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
   console.log(`free-sidekick doctor · workspace ${workspace}\n`);
+  const {version} = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
+  const gitDir = path.join(packageRoot, '.git');
+  let revision = '';
+  if (existsSync(gitDir)) {
+    const git = spawnSync('git', ['--git-dir', gitDir, 'rev-parse', '--verify', 'HEAD'], {
+      cwd:packageRoot, encoding:'utf8', timeout:2000, windowsHide:true
+    });
+    if (git.status === 0 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(git.stdout.trim())) revision = git.stdout.trim();
+  }
+  line(null, `Minions running doctor: v${version} at ${packageRoot}${revision ? ' (checkout HEAD ' + revision + ')' : ''}`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
   const retiredSources = [];
   const savedFile = isWindows ? path.join(windowsKeyDir(), 'Mistral.dpapi') : posixKeyFile();
