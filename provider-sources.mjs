@@ -3,7 +3,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-import {realDate,researchSource,validProviderId} from './discovery.mjs';
+import {realDate,researchSource,validProviderId,recordedProviderLeads} from './discovery.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 const defaultSource='free-llm-api-hub';
@@ -121,7 +121,8 @@ export async function providerScout({refresh=false,due=false,now=new Date()}={})
   const month=now.toISOString().slice(0,7);
   const [changelog,repositorySearch]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),scoutEvidence('repository-search',repoSearchUrl,refresh,due,now)]);
-  return {refreshResults,...leads,changelog,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
+  const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
+  return {refreshResults,...leads,recordedLeads,changelog,repositorySearch,searchBrief:{month,feed:'https://free-llm.com/changelog-feed',
     queries:['new free inference API gateway '+month,'new free tier tool calling API '+month,'LLM gateway model promotion zero markup free tokens','LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',

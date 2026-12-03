@@ -470,8 +470,8 @@ export async function saveProviderFinding(id,{source,checkedAt,claim}={}) {
 }
 
 // Newest first by checkedAt. Unreadable, partial, foreign or tampered files are skipped.
-async function localResearch(id) {
-  const dir=researchDir(id);
+async function localResearch(dir,expectedId) {
+  let provider=expectedId;
   let names;
   try { names=await readdir(dir); } catch { return null; }
   const findings=[];
@@ -480,20 +480,37 @@ async function localResearch(id) {
     try {
       const row=JSON.parse(await readFile(join(dir,name),'utf8'));
       const finding={source:row?.source,checkedAt:row?.checkedAt,claim:row?.claim};
-      if(row?.provider!==id || researchSource(finding.source)!==finding.source || !realDate(finding.checkedAt) || !validClaim(finding.claim)) continue;
-      if(findingHash(id,finding)+'.json'!==name) continue;
+      if(!validProviderId(row?.provider) || (provider && row.provider!==provider) || researchDir(row.provider)!==dir || researchSource(finding.source)!==finding.source || !realDate(finding.checkedAt) || !validClaim(finding.claim)) continue;
+      if(findingHash(row.provider,finding)+'.json'!==name) continue;
+      provider=row.provider;
       findings.push(finding);
     } catch { /* skip */ }
   }
   if(!findings.length) return null;
   findings.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt) || a.source.localeCompare(b.source) || a.claim.localeCompare(b.claim));
-  return {total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+  return {provider,total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
+}
+
+export async function recordedProviderLeads() {
+  const root=researchRoot();
+  let directories;
+  try { directories=await readdir(root,{withFileTypes:true}); }
+  catch(error) { if(error.code==='ENOENT') return []; throw error; }
+  const leads=[];
+  for(const entry of directories) {
+    if(!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name)) continue;
+    const research=await localResearch(join(root,entry.name));
+    if(!research) continue;
+    leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
+      dossierUri:'sidekick://providers/research/'+research.provider});
+  }
+  return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));
 }
 
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
-  const notes=await localResearch(id);
+  const notes=await localResearch(researchDir(id),id);
   const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;

@@ -376,7 +376,13 @@ test('scouting reuses recent observations and retains independent search evidenc
     const source=communitySources.find(item=>item.url===url);
     return Response.json(source.id==='free-llm-com'?catalog:data(source.id));
   });
+  const {saveProviderFinding}=await import('./discovery.mjs');
+  const finding={source:'https://new-gateway.example/pricing',checkedAt:'2026-12-03',claim:'Synthetic public pricing claim'};
+  await saveProviderFinding('only-in-web-search',finding);
+  await saveProviderFinding('groq',finding);
   const cold=await providerScout();
+  assert.deepEqual(cold.recordedLeads,[{provider:'only-in-web-search',latestFinding:finding,findingCount:1,
+    dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
   assert.equal(cold.repositorySearch.observedAt,null);
   const fresh=await providerScout({due:true});
