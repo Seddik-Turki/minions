@@ -395,6 +395,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
+  let promoted='worker';
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
@@ -404,7 +405,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url==='https://router.huggingface.co/v1/models') {
       const live={status:'live',is_free:true,supports_tools:true};
       return Response.json({data:[{id:'sample/model',providers:[
-        {...live,provider:'worker'}, {...live,provider:'paid',is_free:false},
+        {...live,provider:promoted}, {...live,provider:'paid',is_free:false},
         {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
         {...live,provider:'unverified',is_free:'true'}
       ]}]});
@@ -452,6 +453,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
   assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:5});
   assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker'}]);
+  assert.equal(fresh.huggingFacePromotions.noLongerListedIds,null);
   const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
   assert.equal(lateHit.queries.length,1);
   assert.equal(lateHit.pushedAt,'2024-08-21T07:00:59Z');
@@ -561,7 +563,22 @@ test('scouting reuses recent observations and retains independent search evidenc
   routerOnly=false;
   await providerScout({refresh:true});
   moved=true;
-  const transfer=(await providerScout({refresh:true})).repositorySearch;
+  promoted='successor';
+  const transitioned=await providerScout({refresh:true});
+  const promotion=transitioned.huggingFacePromotions;
+  assert.deepEqual(promotion.newIds,['sample/model:successor']);
+  assert.deepEqual(promotion.noLongerListedIds,['sample/model:worker']);
+  assert.ok(promotion.previousObservedAt);
+  offline=true;
+  const stalePromotion=(await providerScout({refresh:true,summary:true})).huggingFacePromotions;
+  assert.equal(stalePromotion.stale,true);
+  assert.equal(stalePromotion.observedAt,promotion.observedAt);
+  assert.deepEqual(stalePromotion.noLongerListedIds,promotion.noLongerListedIds);
+  offline=false;
+  const unchanged=(await providerScout({refresh:true})).huggingFacePromotions;
+  assert.deepEqual(unchanged.noLongerListedIds,[]);
+  assert.deepEqual(unchanged.newIds,[]);
+  const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
   assert.deepEqual(transfer.searches.find(s=>s.query.startsWith('gateway models')).newIds,
     ['second-page/late-hit','fixture/brand-new']);

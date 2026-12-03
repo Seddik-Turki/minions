@@ -177,7 +177,13 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const description=Array.from(entry.description).slice(0,512).join('');
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
-  return {url:latest?.url ?? url,...(id==='huggingface-promotions' && {coverage:latest?.coverage ?? null}),...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+  let promotionComparison;
+  if(id==='huggingface-promotions') {
+    const currentIds=new Set(entries.map(entry=>entry.id));
+    promotionComparison={coverage:latest?.coverage ?? null,previousObservedAt:previous?.observedAt ?? null,
+      noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
+  }
+  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
     entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
