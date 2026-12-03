@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// free-sidekick: zero-cost subagents for Claude Code and Codex.
+// free-sidekick: free-tier workers for Claude Code and Codex.
 // One Node entry point replaces the PowerShell launcher, so a host only needs `node` on PATH.
 //
 //   free-sidekick serve   [--workspace DIR]            MCP server on stdio (what hosts launch)
@@ -863,18 +863,19 @@ async function doctor(options) {
 }
 
 // ---------- Entry ----------
-const helpText = `free-sidekick: zero-cost subagents for Claude Code and Codex.
+const helpText = `free-sidekick: free-tier workers for Claude Code and Codex.
 
 First run:
-  free-sidekick connect --workspace DIR              Auto-detect a worker, including keyless OpenCode
+  free-sidekick connect --workspace DIR --host both --fallback FreeOnly
+                                                    Verify an available worker and register both hosts
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
-  free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
+  free-sidekick connect openrouter --workspace DIR   Use a configured key or open browser consent to obtain one
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude|codex|both] [--fallback FreeOnly|AllowNative]
-  connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
+  connect [local|openrouter|opencode] [--workspace DIR] [--host claude|codex|both] [--fallback FreeOnly|AllowNative]
   keys set-account <provider> --account ID     Save a missing provider account ID
   keys set <provider> [--account ID]           Save a key, or use keys login openrouter for browser consent
   account status groq [--workspace DIR]        Show last observed rate limits
@@ -1228,6 +1229,7 @@ else switch (command) {
     installOptions(options);
     const mode=options._[0]??'auto';
     if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
+    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp [--model ID] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
     loadEnvFile();loadSettings();
@@ -1265,7 +1267,6 @@ else switch (command) {
       process.env.SIDEKICK_OPENROUTER_FREE_KEY=await loginOpenRouter(options);
     }
     const usesLocal=mode==='auto' || mode==='local';
-    if(options.runtime!==undefined && (mode!=='local' || !isLocalRuntime(options.runtime))) fail('Usage: free-sidekick connect local --runtime ollama|lmstudio|llamacpp [--model ID] [--workspace DIR]');
     // The local runtime to verify and its model. Auto mode only looks for an installed Ollama model unless a runtime
     // already has a saved selection; connect local checks the runtimes in order, or just the one named by --runtime.
     let local;

@@ -698,11 +698,18 @@ test('subcommand help flags print help before any command runs',async()=>{
       NODE_OPTIONS:'--import='+pathToFileURL(guard).href};
     for(const args of [['connect','openrouter','--help','--workspace',workspace],['install','--workspace',workspace,'-h']]) {
       const output=execFileSync(process.execPath,[bin,...args],{env:childEnv,cwd:root,encoding:'utf8',stdio:'pipe',timeout:10000});
-      assert.match(output,/^free-sidekick: zero-cost subagents/);
+      assert.match(output,/^free-sidekick: free-tier workers/);
+      assert.match(output,/connect --workspace DIR --host both --fallback FreeOnly/);
       assert.match(output,/connect openrouter --workspace DIR/);
       assert.deepEqual(await readdir(workspace),[],args.join(' ')+' wrote project files');
       assert.deepEqual(await readdir(home),[],args.join(' ')+' wrote user files');
     }
+    const invalid=spawnSync(process.execPath,[bin,'connect','openrouter','--runtime','ollama','--workspace',workspace],
+      {env:childEnv,cwd:root,encoding:'utf8',timeout:10000});
+    assert.equal(invalid.status,1);
+    assert.match(invalid.stderr,/connect local --runtime/);
+    assert.deepEqual(await readdir(workspace),[]);
+    assert.deepEqual(await readdir(home),[]);
     // A value that merely contains --help is not a help request.
     assert.throws(()=>execFileSync(process.execPath,[bin,'install','--workspace',workspace,'--fallback=--help'],
       {env:childEnv,cwd:root,stdio:'pipe',timeout:10000}),error=>error.status===1 && String(error.stderr).includes('--fallback'));
