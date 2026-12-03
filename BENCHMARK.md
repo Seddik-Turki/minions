@@ -3323,6 +3323,8 @@ Run `node bench/survey-provider-history.mjs PATH_TO_MNFST_CLONE` and inspect `mo
 
 Keeping the publisher prefix still allows two other collisions. Lowercasing the full ID merged distinct listings in 29 of 40 accepted revisions (33 groups across those revisions). Removing only the final literal `:free` suffix merged IDs in all 40 revisions (92 groups). At the pinned tip, the first rule merged `Qwen3.8-27B` with `qwen3.8-27b`. The second merged `nvidia/nemotron-3-ultra-550b-a55b` with its `:free` variant. The same group can recur across revisions. Inspect `modelIdNormalization` in the replay for the two rules measured separately. Keep the exact provider and model ID when verifying a free route. Catalog spelling alone cannot establish the price or backend.
 
+In the bundled mnfst snapshot, seven distinct IDs ended in `:free`. Six had no exact unsuffixed listing in that source. For example, looking up `google/gemma-4-31b-it` can return zero exact claims alongside the listed spelling `google/gemma-4-31b-it:free`. The host can query that spelling next and verify its terms. The provider-source regression checks both the hint and the exact claim count for all seven IDs.
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.

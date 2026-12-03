@@ -59,6 +59,7 @@ export async function findModelLeads(model) {
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const foldAscii=value=>value.replace(/[A-Z]/g,letter=>letter.toLowerCase());
   const folded=foldAscii(model);
+  const freeVariant=model.endsWith(':free') ? null : model+':free';
   const qualifiedSuffix=model.includes('/') ? null : '/'+model;
   const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
   const sources=await Promise.all(communitySources.map(async source=>{
@@ -83,7 +84,9 @@ export async function findModelLeads(model) {
         if(qualifiedSuffix && listed.endsWith(qualifiedSuffix)) qualified.add(listed);
       }
     }
+    const listedFreeVariant=freeVariant && saved.rows.some(row=>row.models.includes(freeVariant));
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,
+      ...(listedFreeVariant ? {listedFreeVariant:freeVariant} : {}),
       ...(qualified.size ? {qualifiedIds:[...qualified].sort()} : {}),
       ...(variants.size ? {caseVariants:[...variants].sort()} : {}),
       sourceUpdatedAt:saved.rows[0]?.sourceUpdatedAt ?? null,

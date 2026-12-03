@@ -447,6 +447,23 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(modelReport.sources.find(s=>s.source==='mnfst').sourceUpdatedAt,data('mnfst').lastUpdated);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').sourceUpdatedAt,null);
   assert.equal(modelReport.sources.find(s=>s.source==='open-free-llm-api').modelInventory,false);
+  const baseId='nvidia/nemotron-3-ultra-550b-a55b';
+  const baseLookup=(await findModelLeads(baseId)).sources.find(s=>s.source==='mnfst');
+  assert.equal(baseLookup.listedFreeVariant,baseId+':free');
+  const expectedProviders=id=>data('mnfst').providers.filter(p=>p.models.some(m=>m.id===id)).length;
+  assert.equal(baseLookup.claims.length,expectedProviders(baseId));
+  const freeLookup=(await findModelLeads(baseId+':free')).sources.find(s=>s.source==='mnfst');
+  assert.equal(freeLookup.listedFreeVariant,undefined);
+  assert.equal(freeLookup.claims.length,expectedProviders(baseId+':free'));
+  const inventory=new Set(data('mnfst').providers.flatMap(p=>p.models.map(m=>m.id)).filter(Boolean));
+  for(const id of [...inventory].filter(id=>id.endsWith(':free'))) {
+    const base=id.slice(0,-5);
+    const snapshot=(await findModelLeads(base)).sources.find(s=>s.source==='mnfst');
+    assert.equal(snapshot.listedFreeVariant,id);
+    assert.equal(snapshot.claims.length,expectedProviders(base));
+  }
+  const missing=await findModelLeads('unpublished/fixture');
+  assert.ok(missing.sources.every(s=>!s.listedFreeVariant && !s.claims.length));
   const typo=await findModelLeads('OPENAI/GPT-OSS-120B');
   assert.ok(typo.sources.every(s=>s.claims.length===0));
   assert.deepEqual(typo.sources.find(s=>s.source==='free-llm-api-hub').caseVariants,['openai/gpt-oss-120b']);
