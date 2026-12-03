@@ -868,9 +868,13 @@ test('skill upgrades update managed files and preserve local or legacy edits',as
     const dir=path.join(workspace,'.agents','skills','free-sidekick');
     const skill=path.join(dir,'SKILL.md'), ref=path.join(dir,'REFERENCE.md');
     const install=()=>execFileSync(process.execPath,[bin,'install','--host','codex','--workspace',workspace],{env,stdio:'pipe'});
+    const status=()=>JSON.parse(execFileSync(process.execPath,[bin,'skills','status','--workspace',workspace],{env})).hosts;
+    assert.ok(status().every(host=>host.files.length===4 && host.files.every(f=>f.status==='missing')));
+    await assert.rejects(readFile(skill),{code:'ENOENT'});
     await mkdir(dir,{recursive:true});
     const foreign='---\nname: free-sidekick-custom\n---\nPersonal guide\n';
     await writeFile(skill,foreign);
+    assert.equal(status().find(host=>host.host==='codex').foreignSkill,true);
     install();
     assert.equal(await readFile(skill,'utf8'),foreign);
     await assert.rejects(readFile(ref),{code:'ENOENT'});
@@ -888,6 +892,10 @@ test('skill upgrades update managed files and preserve local or legacy edits',as
     hashes['MODELS.md']=createHash('sha256').update(old).digest('hex');
     await writeFile(manifest,JSON.stringify(hashes));
     await writeFile(path.join(dir,'MODELS.md'),old);
+    const preview=status().find(host=>host.host==='codex');
+    assert.deepEqual(Object.fromEntries(preview.files.map(f=>[f.file,f.status])),{
+      'SKILL.md':'preserve','REFERENCE.md':'preserve','MODELS.md':'updateAvailable','validate-batch.mjs':'matches'});
+    assert.equal(await readFile(path.join(dir,'MODELS.md'),'utf8'),old);
     install();
     assert.equal(await readFile(skill,'utf8'),local);
     assert.equal(await readFile(ref,'utf8'),'Custom legacy reference');

@@ -506,11 +506,10 @@ function writeCodexConfig(file, text) {
   return file;
 }
 
-function installSkill(dir) {
+function inspectSkill(dir) {
   const target = path.join(dir, 'free-sidekick', 'SKILL.md');
   if (existsSync(target) && !/^---\s*\r?\nname:[ \t]*free-sidekick[ \t]*\r?\n/.test(readFileSync(target, 'utf8'))) {
-    console.warn(`Skipped ${target}: it contains a different skill.`);
-    return null;
+    return {target,foreign:true,files:[]};
   }
   const folder=path.dirname(target);
   const manifest=path.join(folder,'.minions-installed.json');
@@ -520,16 +519,31 @@ function installSkill(dir) {
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
   const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md','validate-batch.mjs']) {
+  const files=['SKILL.md','MODELS.md','REFERENCE.md','validate-batch.mjs'].map(file=>{
     const destination=path.join(folder,file);
     const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
     const nextHash=digest(next);
     const current=existsSync(destination)?digest(readFileSync(destination,'utf8')):null;
-    if(current && current!==nextHash && current!==hashes[file]) {
+    let status='matches';
+    if(current===null) status='missing';
+    else if(current!==nextHash) status=current===hashes[file]?'updateAvailable':'preserve';
+    return {file,destination,next,nextHash,status};
+  });
+  return {target,foreign:false,files,manifest,hashes};
+}
+
+function installSkill(dir) {
+  const {target,foreign,files,manifest,hashes}=inspectSkill(dir);
+  if(foreign) {
+    console.warn(`Skipped ${target}: it contains a different skill.`);
+    return null;
+  }
+  for(const {file,destination,next,nextHash,status} of files) {
+    if(status==='preserve') {
       console.warn('Preserved locally changed or untracked skill file: '+destination);
       continue;
     }
-    if(current!==nextHash) atomicWrite(destination,next);
+    if(status!=='matches') atomicWrite(destination,next);
     hashes[file]=nextHash;
   }
   atomicWrite(manifest,JSON.stringify(hashes,null,2)+'\n');
@@ -833,6 +847,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
   runtime [--compare HOST_JSON|-]                Print local hashes or compare a host report from a file or stdin
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
@@ -882,6 +897,19 @@ else switch (command) {
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  case 'skills': {
+    if(options._.length!==1 || options._[0]!=='status' || options.workspace===true ||
+        Object.keys(options).some(key=>!['_','workspace','host'].includes(key))) fail('Usage: free-sidekick skills status [--workspace DIR] [--host codex|claude]');
+    const workspace=workspaceFrom(options);
+    const {hosts}=installOptions(options);
+    const results=hosts.map(host=>{
+      const root=host==='claude'?'.claude':'.agents';
+      const {target,foreign,files}=inspectSkill(path.join(workspace,root,'skills'));
+      return {host,folder:path.dirname(target),foreignSkill:foreign,files:files.map(({file,status})=>({file,status}))};
+    });
+    console.log(JSON.stringify({workspace,hosts:results},null,2));
+    break;
+  }
   case 'runtime': {
     if (rest.length && !(rest.length===2 && rest[0]==='--compare')) fail('Usage: free-sidekick runtime [--compare HOST_JSON|-]');
     const {readRuntimeIdentity,compareRuntimeIdentity} = await import('../runtime-identity.mjs');
