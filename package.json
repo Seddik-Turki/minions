@@ -366,6 +366,7 @@
     "bench/receipts/cross-stream-sequence.json",
     "bench/receipts/peak-playbook-blind-scores.json",
     "bench/receipts/peak-playbook-trial.json",
+    "bench/receipts/weekly-streak-views.json",
     "bench/receipts/alert-overlap-playbook.json",
     "bench/receipts/junit-timing-first-turn.json",
     "bench/receipts/paws-meaning.json",
