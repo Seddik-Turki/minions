@@ -1,6 +1,6 @@
 from collections import Counter
 from itertools import groupby, islice
-from datetime import date
+from datetime import date, datetime
 import argparse
 import hashlib
 from zipfile import ZipFile
@@ -463,6 +463,9 @@ if args.bgl_full:
         examples = {}
         previous = None
         previous_line = None
+        offset_changes = []
+        last_displayed_second = last_offset = None
+        epoch_origin = datetime(1970, 1, 1)
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for number, line in enumerate(stream, 1):
                 fields = line.split(None, 5)
@@ -472,6 +475,16 @@ if args.bgl_full:
                     previous = None
                     continue
                 current = (int(fields[1]), fields[4])
+                displayed_second = current[1][:19]
+                if displayed_second != last_displayed_second or previous is None or current[0] != previous[0]:
+                    wall = datetime.strptime(displayed_second.decode("ascii"), "%Y-%m-%d-%H.%M.%S")
+                    offset = int((wall - epoch_origin).total_seconds()) - current[0]
+                    if previous is not None and offset != last_offset:
+                        elapsed = current[0] - previous[0]
+                        offset_changes.append({"lines": [number - 1, number], "fromUtcOffsetSeconds": last_offset,
+                                               "toUtcOffsetSeconds": offset, "epochDeltaSeconds": elapsed,
+                                               "displayedDeltaWholeSeconds": elapsed + offset - last_offset})
+                    last_displayed_second, last_offset = displayed_second, offset
                 if previous is not None:
                     counts["pairs"] += 1
                     for label, before, after in zip(("seconds", "displayed"), previous, current):
@@ -488,7 +501,7 @@ if args.bgl_full:
                         counts["tiedSecondsDifferentDisplayedTime"] += 1
                 previous = current
                 previous_line = line
-        print(json.dumps({"counts": counts, "firstBackwardPair": examples}))
+        print(json.dumps({"counts": counts, "firstBackwardPair": examples, "offsetChanges": offset_changes}))
         raise SystemExit(0)
     levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
     counts = Counter()
