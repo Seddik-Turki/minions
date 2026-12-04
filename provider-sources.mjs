@@ -393,6 +393,7 @@ export async function findModelLeads(model) {
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
+      ...(row.listedQuotaFields && {listedQuotaFields:row.listedQuotaFields}),
       ...(row.groupLimits?.length ? {unassignedGroupLimits:row.groupLimits} : {}),
       ...(source.id==='free-llm-com' && {providerOffer:listedOffer(row)}),
       listedLimitsUrl:row.listedLimitsUrl ?? null,
@@ -573,8 +574,9 @@ export function parseProviderSource(sourceId, document) {
       const models=item.models.map(model=>model.id).filter(id=>id!==null);
       if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
       const listedLoopbackEndpoint=listsLoopbackEndpoint(item.base_url);
+      const listedQuotaFields={rateLimit:normalizedLimitText(item.rate_limit),dailyLimit:normalizedLimitText(item.daily_limit)};
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
-        sourceUpdatedAt:date,sourceCheckedAt:null,quota:[item.rate_limit,item.daily_limit].map(normalizedLimitText).filter(Boolean).join('; ') || null,
+        sourceUpdatedAt:date,sourceCheckedAt:null,listedQuotaFields,quota:Object.values(listedQuotaFields).filter(Boolean).join('; ') || null,
         reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
         listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
         listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedLoopbackEndpoint,
@@ -672,7 +674,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedSignupRequirement','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls','listedLoopbackEndpoint'].includes(key) && !Object.hasOwn(old,key))
+      && !(['listedQuotaFields','groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedSignupRequirement','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls','listedLoopbackEndpoint'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key] ?? null)!==JSON.stringify(row[key] ?? null));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k] ?? null])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
@@ -798,6 +800,7 @@ export async function savedQuotaChanges(id) {
   const report={...status,quotaChanges};
   for(const {provider,details} of changes?.changed ?? []) {
     if(details.quota) (report.providerQuotaChanges ??= []).push({provider,...details.quota});
+    if(details.listedQuotaFields) (report.providerQuotaFieldChanges ??= []).push({provider,...details.listedQuotaFields});
     if(details.groupLimits) (report.groupQuotaChanges ??= []).push({provider,...details.groupLimits});
   }
   return report;

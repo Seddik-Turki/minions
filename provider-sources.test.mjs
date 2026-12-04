@@ -388,6 +388,22 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
 
+test('free-llm.com keeps a quota moving between source fields visible across refreshes', async () => {
+  const {parseProviderSource,diffProviderSources}=await adapter();
+  const row=(rate,daily)=>parseProviderSource('free-llm-com',{
+    schema_version:2,updated_at:'2026-12-03',provider_count:1,model_count:0,
+    providers:[{slug:'example',models:[],rate_limit:rate,daily_limit:daily}],
+  })[0];
+  const before=row('See provider','Not published');
+  const after=row('Not published','See provider');
+  assert.equal(before.quota,after.quota);
+  const [delta]=diffProviderSources([before],[after]).changed;
+  assert.deepEqual(delta.fields,['listedQuotaFields']);
+  assert.deepEqual(delta.after.listedQuotaFields,{rateLimit:null,dailyLimit:'See provider'});
+  const {listedQuotaFields,...legacy}=before;
+  assert.deepEqual(diffProviderSources([legacy],[before]).changed,[]);
+});
+
 test('first signup observation after upgrade preserves genuine card and signup changes', async () => {
   const {diffProviderSources}=await adapter();
   const row={provider:'example',cardRequired:null,listedSignupRequirement:'registration'};
