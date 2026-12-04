@@ -1011,10 +1011,15 @@ test('Groq rejection receipts retain the round and recognized code without provi
   assert.equal(first.requests,1);
   assert.equal(first.failedRound,2);
   assert.equal(first.providerCode,code);
+  const {attemptFailureReason}=await import('./bin/history.mjs');
+  assert.equal(attemptFailureReason(first),'tool_use_failed');
+  assert.equal(attemptFailureReason({...first,platform:'other'}),'request_rejected');
+  assert.equal(attemptFailureReason({...first,reason:'rate_limited'}),'rate_limited');
   code='unlisted_fixture_code';
   const unknown=(await worker.delegate(args)).attempts[0];
   assert.equal(unknown.providerCode,undefined);
   assert.equal(unknown.reason,'request_rejected');
+  assert.equal(attemptFailureReason(unknown),'request_rejected');
   assert.equal(unknown.error,'Provider HTTP 400');
   assert.doesNotMatch(JSON.stringify([first,unknown]),/private fixture text|unlisted_fixture_code/);
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/private fixture text/);

@@ -40,6 +40,8 @@ export function attemptedTurnFailure(event) {
 
 export function attemptFailureReason(event) {
   if (event.kind === 'route_cancelled') return 'route_cancelled';
+  if (event.platform === 'groq' && event.reason === 'request_rejected' && event.providerCode === 'tool_use_failed')
+    return 'tool_use_failed';
   if (event.reason === 'worker_error' && event.error === 'fetch failed') return 'fetch_failed';
   return failureCodes.has(event.reason) ? event.reason : 'unclassified';
 }
