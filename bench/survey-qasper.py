@@ -131,6 +131,35 @@ def caption_search(papers, question_id=None):
     return dict(counts) if question_id is None else None
 
 
+def abstract_coverage(papers):
+    counts = Counter()
+    for paper in papers.values():
+        abstract = " ".join(paper["abstract"].split())
+        for question in paper["qas"]:
+            annotations = [row["answer"] for row in question["answers"] if not row["answer"]["unanswerable"]]
+            has_evidence = has_extract = partial = complete = extract_visible = False
+            for annotation in annotations:
+                evidence = [" ".join(s.split()) for s in annotation["evidence"] if s.strip()]
+                if not evidence:
+                    continue
+                has_evidence = True
+                matches = [s in abstract for s in evidence]
+                partial |= any(matches)
+                complete |= all(matches)
+                spans = [" ".join(s.split()) for s in annotation["extractive_spans"] if s.strip()]
+                if spans:
+                    has_extract = True
+                    extract_visible |= all(s in abstract for s in spans)
+            counts["questions"] += 1
+            counts["withAnnotatedEvidence"] += has_evidence
+            counts["withAnyEvidenceStringInAbstract"] += partial
+            counts["withCompleteEvidenceSetInAbstract"] += complete
+            counts["withEvidenceAndExtractiveAnswer"] += has_extract
+            counts["withCompleteSpanSetInAbstract"] += extract_visible
+            counts["withSpanSetButNoCompleteEvidenceSetInAbstract"] += extract_visible and not complete
+    return {"papers": len(papers), **counts}
+
+
 def polarity_agreement(papers):
     counts = Counter()
     relationships = Counter()
@@ -464,6 +493,7 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
@@ -477,7 +507,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -497,6 +527,8 @@ if __name__ == "__main__":
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
+    elif args.abstract_coverage:
+        result = abstract_coverage(papers)
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
     elif args.abstention_votes:

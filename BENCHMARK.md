@@ -2961,6 +2961,14 @@ On the pinned Qasper split, 353 questions had at least two answerable extractive
 
 The replay collapses whitespace and ignores span order and duplicates. Punctuation, wording and scope can all produce a difference. The counts alone cannot identify contradictory answers. In the ANTISCAM example above, the same paragraph supports a total corpus size and a separate annotated subset size. For worker evaluation, check which population and unit the question asks about before treating a mismatch with one reference as a wrong answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --evidence-agreement` to reproduce the counts.
 
+#### Does a matching answer phrase in an abstract establish the paper's answer?
+
+Across 416 Qasper test papers and 1,451 questions, 1,352 questions had at least one answerable annotation with nonempty selected evidence. For one question, its abstract contained at least one selected evidence string. For zero questions did it contain every evidence string from any single eligible annotation. Among 960 questions with an eligible extractive answer, 24 abstracts contained every answer span from at least one annotation. All 24 still lacked a complete selected evidence set.
+
+The replay checks case-sensitive substring matches after collapsing whitespace. It keeps each annotator's spans and evidence together and counts each question once. Selected evidence strings can be much longer than answer phrases. An abstract may independently support a claim in different words, so these numbers cannot establish an abstract-only worker's accuracy.
+
+For a paper review, a matching phrase helps locate a candidate answer. Check whether its surrounding sentence identifies the requested subject, conditions and result. If the abstract leaves any of those open, include the relevant body passage in the worker handoff. Replay with `python bench/survey-qasper.py PATH_TO_TGZ --abstract-coverage`.
+
 #### Can two annotators cite the same evidence and give opposite yes/no answers?
 
 On the Qasper test split, 239 questions had at least one explicit, answerable yes/no annotation. Of the 182 with two or more such votes, 46 received both yes and no. The comparison uses only explicit boolean answers. Seventy-four of the 239 questions also had another annotation outside that group.
