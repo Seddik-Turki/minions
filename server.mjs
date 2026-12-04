@@ -10,7 +10,7 @@ import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,route
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerScout,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {providerScout,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -34,6 +34,7 @@ const resources=[
   {uri:'sidekick://providers/scout/summary',name:'Compact provider discovery report',mimeType:'application/json'},
   {uri:'sidekick://providers/scout',name:'New provider leads and host web-search brief',mimeType:'application/json'},
   {uri:'sidekick://providers/leads/uncatalogued',name:'Providers outside the Minions catalog found in saved community sources',mimeType:'application/json'},
+  {uri:'sidekick://providers/leads/free-llm-com/credits',name:'Saved publisher credit wording from free-llm.com',mimeType:'application/json'},
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id+'/quotas',name:'Changed quota claims for retained models from '+id,mimeType:'application/json'})),
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id+'/replacements',name:'Possible model ID replacements from '+id,mimeType:'application/json'})),
   ...communitySources.map(({id})=>({uri:'sidekick://providers/leads/'+id+'/changes',name:'Compact saved listing changes from '+id,mimeType:'application/json'})),
@@ -466,6 +467,7 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/scout/summary' ? JSON.stringify(await providerScout({summary:true}))
         : resource.uri==='sidekick://providers/scout' ? JSON.stringify(await providerScout())
         : resource.uri==='sidekick://providers/leads/uncatalogued' ? JSON.stringify(await uncataloguedProviderLeads())
+        : resource.uri==='sidekick://providers/leads/free-llm-com/credits' ? JSON.stringify(await savedCreditTerms())
         : resource.uri.startsWith('sidekick://providers/leads/') && resource.uri.endsWith('/quotas') ? JSON.stringify(await savedQuotaChanges(resource.uri.split('/').at(-2)))
         : resource.uri.startsWith('sidekick://providers/leads/') && resource.uri.endsWith('/replacements') ? JSON.stringify(await savedReplacementCandidates(resource.uri.split('/').at(-2)))
         : resource.uri.startsWith('sidekick://providers/leads/') && resource.uri.endsWith('/changes') ? JSON.stringify(await savedLeadChanges(resource.uri.split('/').at(-2)))

@@ -952,6 +952,7 @@ Commands:
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
   providers leads --model ID                    Find exact model IDs across saved community catalogs
   providers leads --provider ID                 Compare one provider across saved community catalogs
+  providers leads credits                        Read saved free-llm.com credit wording across providers
   providers leads quotas [--source ID]          Read changed quota claims for retained models
   providers leads replacements [--source ID]   Read possible same-name ID replacements
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
@@ -1201,13 +1202,13 @@ else switch (command) {
     }
     if(['sources','leads'].includes(options._[0])) {
       const command=options._.join(' ');
-      if(!['sources','sources refresh','leads','leads changes','leads quotas','leads replacements'].includes(command) || Object.keys(options).some(k=>!['_','source'].includes(k)) ||
-         (options.source!==undefined && (command==='sources' || typeof options.source!=='string'))) {
-        fail('Usage: free-sidekick providers sources [refresh --source ID] | providers leads [changes|quotas|replacements] [--source ID]');
+      if(!['sources','sources refresh','leads','leads changes','leads credits','leads quotas','leads replacements'].includes(command) || Object.keys(options).some(k=>!['_','source'].includes(k)) ||
+         (options.source!==undefined && (['sources','leads credits'].includes(command) || typeof options.source!=='string'))) {
+        fail('Usage: free-sidekick providers sources [refresh --source ID] | providers leads credits | providers leads [changes|quotas|replacements] [--source ID]');
       }
-      const {providerSources,refreshProviderLeads,savedProviderLeads,savedLeadChanges,savedQuotaChanges,savedReplacementCandidates}=await import('../provider-sources.mjs');
+      const {providerSources,refreshProviderLeads,savedProviderLeads,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates}=await import('../provider-sources.mjs');
       if(command==='sources') { console.log(JSON.stringify(providerSources,null,2)); break; }
-      const operation={'leads':savedProviderLeads,'leads changes':savedLeadChanges,'leads quotas':savedQuotaChanges,'leads replacements':savedReplacementCandidates,'sources refresh':refreshProviderLeads}[command];
+      const operation={'leads':savedProviderLeads,'leads changes':savedLeadChanges,'leads credits':savedCreditTerms,'leads quotas':savedQuotaChanges,'leads replacements':savedReplacementCandidates,'sources refresh':refreshProviderLeads}[command];
       try { console.log(JSON.stringify(await operation(options.source),null,2)); }
       catch(error) { fail('providers '+command+': '+error.message); }
       break;

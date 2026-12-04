@@ -765,6 +765,14 @@ export async function providerLeadChanges(id,sourceId) {
   return {provider:id,sources};
 }
 
+export async function savedCreditTerms() {
+  const {rows,observedAt,stale,lastFailure}=await savedProviderLeads('free-llm-com');
+  const claims=rows.filter(row=>typeof row.listedCredits==='string' && row.listedCredits.trim())
+    .map(row=>({provider:row.provider,creditTerms:row.listedCredits}));
+  return {source:'free-llm-com',observedAt:observedAt ?? null,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,
+    stale,lastFailure,providerCount:observedAt ? rows.length : null,claims:observedAt ? claims : null};
+}
+
 export async function savedQuotaChanges(id) {
   const {changes,...status}=await savedLeadChanges(id);
   const quotaChanges=changes ? changes.changed.flatMap(({provider,details})=>

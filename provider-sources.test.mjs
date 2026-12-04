@@ -533,6 +533,12 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal((await findModelLeads(id)).huggingFacePromotions.listing,'no_matching_promotion');
   const lookup=await findModelLeads('qwen3.8-27b');
   const claims=lookup.sources.find(s=>s.source==='free-llm-com').claims;
+  const {savedCreditTerms}=await adapter();
+  const credits=await savedCreditTerms();
+  assert.equal(credits.providerCount,catalog.provider_count);
+  assert.equal(credits.sourceUpdatedAt,catalog.updated_at.slice(0,10));
+  assert.deepEqual(Object.fromEntries(credits.claims.map(c=>[c.provider,c.creditTerms])),
+    Object.fromEntries(catalog.providers.filter(p=>p.credits).map(p=>[p.slug,p.credits])));
   const expected=catalog.providers.filter(p=>p.models.some(m=>m.id==='qwen3.8-27b'));
   assert.equal(expected.length,5);
   assert.deepEqual(claims.map(c=>c.provider).sort(),expected.map(p=>p.slug).sort());
