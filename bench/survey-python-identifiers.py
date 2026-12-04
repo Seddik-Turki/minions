@@ -99,7 +99,22 @@ def repeated_methods(tree):
             accessors = all(any(isinstance(d, ast.Attribute) and d.attr in {"getter", "setter", "deleter"}
                                 and isinstance(d.value, ast.Name) and d.value.id == name
                                 for d in method.decorator_list) for method in later)
-            yield cls.name, name, definitions, getter and accessors
+            yield cls, name, definitions, getter and accessors
+
+
+def method_index(path):
+    with tokenize.open(path) as handle:
+        tree = ast.parse(handle.read(), filename=str(path))
+    groups = []
+    for cls, name, definitions, pattern in repeated_methods(tree):
+        groups.append({
+            "class": cls.name, "classLine": cls.lineno, "method": name,
+            "propertySyntax": pattern,
+            "definitions": [{"line": method.lineno, "endLine": method.end_lineno,
+                             "decorators": [ast.unparse(d) for d in method.decorator_list]}
+                            for method in definitions],
+        })
+    return {"groups": groups}
 
 
 def survey_stdlib(root):
@@ -153,7 +168,16 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--stdlib", action="store_true", help="scan ast.Name occurrences in this installation")
     modes.add_argument("--replay-renames", action="store_true", help="score the bundled six-run receipt (Python 3.11+)")
+    modes.add_argument("--repeated-methods", type=Path, metavar="FILE",
+                       help="index repeated direct class methods and their decorator expressions")
     args = parser.parse_args()
+    if args.repeated_methods is not None:
+        try:
+            index = method_index(args.repeated_methods)
+        except (OSError, SyntaxError, UnicodeError) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(index, indent=2))
+        return
     if args.stdlib:
         print(json.dumps(survey_stdlib(Path(sysconfig.get_path("stdlib"))), indent=2))
         return
