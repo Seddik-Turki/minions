@@ -16,7 +16,7 @@ import re
 import subprocess
 import ssl
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile
@@ -833,6 +833,20 @@ def compare_certificate_subjects(wheels):
             "collisions": collisions, "transitions": transitions}
 
 
+def compare_directories(wheels):
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            explicit = {entry.filename.rstrip("/") for entry in archive.infolist() if entry.is_dir()}
+            directories = set(explicit)
+            for entry in archive.infolist():
+                directories.update(str(parent) for parent in PurePosixPath(entry.filename).parents
+                                   if parent != PurePosixPath("."))
+            rows.append({"release": wheel.name.split("-")[1], "directoryEntries": len(explicit),
+                         "logicalDirectories": len(directories), "implicitDirectories": len(directories - explicit)})
+    return rows
+
+
 def compare_typing_markers(wheels):
     rows = []
     for wheel in wheels:
@@ -1001,7 +1015,7 @@ def compare_launcher_epochs(wheels):
 from hashlib import sha256
 from io import BytesIO
 import json, os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 from pip._vendor.distlib.scripts import ScriptMaker
 out = Path("generated")
@@ -1319,6 +1333,7 @@ if __name__ == "__main__":
         ("--compare-metadata-paths", compare_metadata_paths, "compare paths and bytes relative to versioned metadata directories"),
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
+        ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
