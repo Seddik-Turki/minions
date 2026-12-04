@@ -833,7 +833,7 @@ test('usage separates recorded inference HTTP requests, zero requests and unknow
 });
 
 test('provider usage attributes only sanitized unsuccessful reasons to each model',async t=>{
-  const {usageSummary,providerModelUsage}=await import('./usage.mjs');
+  const {usageSummary,providerModelUsage,readProviderModelUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-provider-reasons-');
   const memory=path.join(workspace,'history.ndjson');
   const time=new Date().toISOString();
@@ -850,6 +850,9 @@ test('provider usage attributes only sanitized unsuccessful reasons to each mode
     .map(row=>[row.model,row.unsuccessfulReasons]));
   assert.deepEqual(reasons('a'),{shared:{rate_limited:2},other:{route_cancelled:1},served:{}});
   assert.deepEqual(reasons('b'),{shared:{unclassified:1}});
+  for(const provider of ['a','b','unknown']) {
+    assert.deepEqual(await readProviderModelUsage(provider,{workspace,memory,since:'all'}),providerModelUsage(report,provider));
+  }
   assert.doesNotMatch(JSON.stringify(report),/private-marker/);
 });
 

@@ -1,7 +1,7 @@
 import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
-import {formatUsage,providerModelUsage,usageSummary} from './usage.mjs';
+import {formatUsage,readProviderModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
@@ -379,8 +379,8 @@ async function respond(msg){
         const match=/^(session|today|7d|30d|all)\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(uri.slice(providerUsagePrefix.length));
         if(!match) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a usage period and provider ID'}};
         const [,period,provider]=match;
-        const report=await usageSummary({memory:workerHistoryPath,since:period,selectedOnly:true});
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(providerModelUsage(report,provider))}]};
+        const report=await readProviderModelUsage(provider,{memory:workerHistoryPath,since:period});
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report)}]};
         break;
       }
       const usagePrefix = [usagePeriodPrefix,usagePanelPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));

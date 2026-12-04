@@ -1060,11 +1060,15 @@ else switch (command) {
     if (options.json && jsonPeriod) fail('Choose either --json or --json-period');
     const workspace = workspaceFrom(options);
     if (options.provider !== undefined && options.json) fail('--provider selects one period. Use --since to choose it.');
-    const {usageSummary,formatUsage,providerModelUsage} = await import('../usage.mjs');
+    const {usageSummary,formatUsage,readProviderModelUsage} = await import('../usage.mjs');
     try {
-      const report = await usageSummary({workspace,since:options.since ?? '7d',selectedOnly:!options.json});
-      if (options.provider !== undefined) console.log(JSON.stringify(providerModelUsage(report,options.provider)));
-      else console.log(options.json || jsonPeriod ? JSON.stringify(report) : formatUsage(report));
+      const since=options.since ?? '7d';
+      if (options.provider !== undefined) {
+        console.log(JSON.stringify(await readProviderModelUsage(options.provider,{workspace,since})));
+      } else {
+        const report=await usageSummary({workspace,since,selectedOnly:!options.json});
+        console.log(options.json || jsonPeriod ? JSON.stringify(report) : formatUsage(report));
+      }
     } catch (error) { fail(error.message); }
     break;
   }

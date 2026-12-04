@@ -190,13 +190,22 @@ function summarize(events, captures, price) {
     parentInputCostEquivalentUsd:price === null ? null : tokens * price / 1e6}};
 }
 
-export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || process.cwd(),memory=historyPath(workspace),
-  sessionId=currentSession(),since='7d',now=Date.now(),selectedOnly=false}={}) {
+export function usageSummary(options) {
+  return readSummary(options,true);
+}
+
+export async function readProviderModelUsage(provider,options) {
+  const report=await readSummary({...options,selectedOnly:true},false);
+  return providerModelUsage(report,provider);
+}
+
+async function readSummary({workspace=process.env.SIDEKICK_ROOT || process.cwd(),memory=historyPath(workspace),
+  sessionId=currentSession(),since='7d',now=Date.now(),selectedOnly=false}={},includeCaptures) {
   const midnight = new Date(now);
   midnight.setHours(0,0,0,0);
   const starts = {session:0,today:+midnight,'7d':now-7*86400000,'30d':now-30*86400000,all:0};
   if (!Object.hasOwn(starts,since)) throw Error('Expected session, today, 7d, 30d, or all');
-  const [events,captures] = await Promise.all([observations(memory,{strict:true}),captureUsage(workspace)]);
+  const [events,captures] = await Promise.all([observations(memory,{strict:true}),includeCaptures ? captureUsage(workspace) : []]);
   const rate = process.env.MINIONS_PARENT_INPUT_USD_PER_MILLION?.trim();
   const price = rate && Number.isFinite(Number(rate)) && Number(rate)>=0 ? Number(rate) : null;
   const periods = {};
