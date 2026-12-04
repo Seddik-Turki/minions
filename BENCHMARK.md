@@ -2991,6 +2991,10 @@ What did trimming cost? We kept the longest ranked prefix of up to three passage
 
 We also tried skipping an oversized passage and testing the next BM25 result within the same top three. At a 512-token cap this changed 40 of 1,451 selections. Two gained a complete annotated set and none lost one, raising the count from 408 to 410. At 1,024 and 2,048 tokens the two policies selected identical passages for every question. Both policies used exact counts for the rendered payload and made selections without consulting the annotations.
 
+We tested one of the two gains live, choosing the case where the prefix still had a passage. For Qasper question `c47312f2ca834ee75fa9bfbf912ea04239064117` in paper `1907.00937`, the prefix supplied S9P1 (training settings). Packing also supplied S6P1, which describes 11 months of search logs sampled into query-product training pairs. Both human answers identify those logs as the training dataset.
+
+Two fresh Gemini 3.5 Flash Lite workers on `gemini-lite` received the same instruction to answer from the passages and cite the passage ID or abstain. Each used `read_file` and two requests. The prefix worker correctly abstained (706 input, 30 output tokens). The packed worker cited S6P1 and repeated the correct duration and 54 billion training pairs, but opened with “The supplied passages do not establish the dataset used for training”. We scored that conclusion incorrect against the passage and both annotations. Recovering the evidence improved the facts in the reply while the worker still abstained (840 input, 71 output tokens). This is one matched pair with one run per input.
+
 Run `python bench/survey-qasper.py PATH_TO_TGZ --shortlist-budgets` with Node able to resolve `js-tiktoken@1.0.21` (for a separate installation, point `NODE_PATH` at its `node_modules` directory).
 
 #### Can a paragraph preview identify the original evidence location?
