@@ -331,6 +331,18 @@ Gemini 3.5 Flash Lite returned the exact code and NONE, respectively. Both contr
 
 From the checkout, run `node bench/vision-controls.mjs gemini-lite` with that free route configured. To list accepted vision routes without sending an image, run the command without arguments. Each benchmark invocation makes two pinned delegations under the configured account’s limits. The runner draws a fresh six-digit code in a bitmap font and generates a blank PNG of the same dimensions. Both use the same neutral filename and identical question. It prints one JSON verdict per fixture and exits unsuccessfully if either answer, serving route, or MCP process fails its check. A live check of this portable runner returned exact answers on both fixtures through Gemini Lite.
 
+### Did lint fail in a green GitHub Actions job?
+
+A synthetic export held the job conclusion, step conclusion and step policy constant across three runs. Every job and lint step concluded successfully, and every lint step allowed errors. Only the pre-policy outcome varied. GitHub records that value in `steps.<id>.outcome`. [GitHub Actions steps context](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context)
+
+| Run | Lint outcome in export | Did lint fail? | Worker citation |
+| --- | --- | --- | --- |
+| A | failure | Yes | Row 3 |
+| B | omitted | Unknown | Row 6 |
+| C | success | No | Row 9 |
+
+In one delegation, Gemini 3.5 Flash Lite returned all three answers, cited the corresponding source row for each, and identified the missing outcome needed for B. The parent checked all three quotes against the nine input rows. The Gemini Lite route used `read_file`, two requests, 1,087 input tokens and 242 output tokens. The question explicitly asked for the result before the policy applied, and the export explicitly labelled the omitted field. This trial tests interpretation once the relevant rows are available. It provides no measurement of search accuracy or token savings on full job logs.
+
 ### Which build error survived a retry?
 
 In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.
