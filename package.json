@@ -361,6 +361,7 @@
     "bench/receipts/ci-job-triage.json",
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/loghub-recovery-prompt.json",
+    "bench/receipts/cross-stream-sequence.json",
     "bench/receipts/junit-timing-first-turn.json",
     "bench/receipts/paws-meaning.json",
     "bench/receipts/paws-meaning-replication.json",

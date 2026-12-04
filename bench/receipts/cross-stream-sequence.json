@@ -1,0 +1,59 @@
+{
+  "cases": {
+    "A": [
+      "Counters count writes separately in each stream.",
+      "stdout seq=8 READY",
+      "stderr seq=3 WARN"
+    ],
+    "B": [
+      "Both streams use the same strictly increasing write sequence.",
+      "stdout seq=8 READY",
+      "stderr seq=3 WARN"
+    ],
+    "C": [
+      "Times come from the same clock rounded down to seconds.",
+      "stderr t=04:10:01 WARN",
+      "stdout t=04:10:01 READY"
+    ],
+    "D": [
+      "Both streams use the same strictly increasing write sequence.",
+      "stderr seq=9 WARN",
+      "stdout seq=4 READY"
+    ]
+  },
+  "task": "For each independent case classify which write occurred first: ready, warn, or unknown. The host captured stdout and stderr separately. Return one JSON object keyed by case letter. Do not infer order from the display order.",
+  "expected": {
+    "A": "unknown",
+    "B": "warn",
+    "C": "unknown",
+    "D": "ready"
+  },
+  "runs": [
+    {
+      "reversedWithinCase": false,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Result**\n\n```json\n{\n  \"A\": \"unknown\",\n  \"B\": \"warn\",\n  \"C\": \"unknown\",\n  \"D\": \"ready\"\n}\n```\n\n**Evidence**\n\n- **Case\u202fA** \u2013 Counters are separate per stream, so the two sequence numbers cannot be compared (lines\u202f1\u20113)\u30101\u2020L1-L3\u3011.  \n- **Case\u202fB** \u2013 Both streams share a single increasing sequence; `stderr`\u202fseq\u202f=\u202f3 (WARN) is earlier than `stdout`\u202fseq\u202f=\u202f8 (READY) (lines\u202f4\u20116)\u30101\u2020L4-L6\u3011.  \n- **Case\u202fC** \u2013 Timestamps are from the same clock but rounded down to seconds; both writes show `04:10:01`, making the order indeterminate (lines\u202f7\u20119)\u30101\u2020L7-L9\u3011.  \n- **Case\u202fD** \u2013 A shared increasing sequence shows `stdout`\u202fseq\u202f=\u202f4 (READY) before `stderr`\u202fseq\u202f=\u202f9 (WARN) (lines\u202f10\u201112)\u30101\u2020L10-L12\u3011.",
+      "strictJson": false,
+      "manuallyVerifiedLabels": 4,
+      "requests": 2,
+      "inputTokens": 903,
+      "outputTokens": 658
+    },
+    {
+      "reversedWithinCase": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"A\": \"unknown\",   // see stderr seq=3 WARN (line\u202f2) and stdout seq=8 READY (line\u202f3); sequences are per\u2011stream, so order cannot be determined\u30101:2-3\u3011\n  \"B\": \"warn\",      // both streams share a single sequence: stderr seq=3 WARN (line\u202f5) occurs before stdout seq=8 READY (line\u202f6)\u30101:5-6\u3011\n  \"C\": \"unknown\",   // timestamps are identical after rounding (04:10:01) for both writes (lines\u202f8\u20119), so actual order is ambiguous\u30101:8-9\u3011\n  \"D\": \"ready\"      // shared sequence shows stdout seq=4 READY (line\u202f11) precedes stderr seq=9 WARN (line\u202f12)\u30101:11-12\u3011\n}",
+      "strictJson": false,
+      "manuallyVerifiedLabels": 4,
+      "requests": 2,
+      "inputTokens": 849,
+      "outputTokens": 547
+    }
+  ]
+}
