@@ -825,6 +825,17 @@ test('GitHub line links preserve source coordinates and limit all document tools
   commonIndent='';
   citationAnswer='Title lines 3–4:\n  `class Example`\n  `different text`';
   assert.equal((await worker.delegate({...args,publicDocs:[file]})).sourceLines,undefined);
+  overrideCalls=[
+    ['search_text',{text:'outside',countOnly:true}],
+    ['search_text',{text:'--brief',line:4,countOccurrences:true}],
+    ['search_text',{text:'outside',line:3,reverse:true,countOnly:true}],
+  ];
+  const counted=await worker.delegate({...args,publicDocs:[file]});
+  assert.deepEqual(counted.countEvidence,[
+    {file,text:'outside',reverse:false,matchingLines:0,scannedLines:2,scannedRange:{firstLine:3,lastLine:4}},
+    {file,text:'--brief',line:4,reverse:false,matchingLines:1,scannedLines:1,occurrences:1,scannedRange:{firstLine:4,lastLine:4}},
+    {file,text:'outside',line:3,reverse:true,matchingLines:0,scannedLines:1,scannedRange:{firstLine:3,lastLine:3}},
+  ]);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });

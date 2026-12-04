@@ -1023,6 +1023,7 @@ async function tool(name,args,items,lineStarts) {
     if(args.countOccurrences!==undefined && typeof args.countOccurrences!=='boolean') throw Error('countOccurrences must be a boolean');
     const counting=args.countOnly || args.countOccurrences;
     let scannedLines=0, matchingLines=0, occurrences=0;
+    let scannedRange;
     const hits=[];
     const limit=args.limit===undefined?30:args.limit;
     if(!Number.isInteger(limit) || limit<1 || limit>30) throw Error('Search limit must be an integer from 1 to 30');
@@ -1032,6 +1033,10 @@ async function tool(name,args,items,lineStarts) {
       const lines=sourceRecords(content,lineStarts.has(file));
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
       if(args.line!==undefined && start>=lines.length) throw Error('Line outside supplied range');
+      if(counting && scope!==undefined && lineStarts.has(file)) {
+        scannedRange={firstLine:args.reverse ? first : first+start,
+          lastLine:args.reverse ? first+start : first+lines.length-1};
+      }
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
         const index=line.indexOf(args.text);
@@ -1050,7 +1055,7 @@ async function tool(name,args,items,lineStarts) {
         hits.push(file+':'+(first+i)+':'+(index+1)+' '+excerpt(line,index,300));
       }
     }
-    if(counting) return JSON.stringify({matchingLines,scannedLines,...(args.countOccurrences ? {occurrences} : {})});
+    if(counting) return JSON.stringify({matchingLines,scannedLines,...(scannedRange ? {scannedRange} : {}),...(args.countOccurrences ? {occurrences} : {})});
     return hits.join('\n') || 'No matches';
   }
   if (!items.has(args.file)) throw Error('File was not supplied by the parent');
