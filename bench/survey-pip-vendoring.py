@@ -242,6 +242,8 @@ def compare_module_imports(wheels, module='subprocess'):
 def compare_syntax(wheels):
     fingerprints = {}
     plain_fingerprints = {}
+    location_neutral = {}
+    typing_examples = {}
     prior = {}
     counts = Counter()
     examples = []
@@ -255,6 +257,12 @@ def compare_syntax(wheels):
                         tree = ast.parse(source, filename=name, type_comments=True)
                         structure = ast.dump(tree, include_attributes=False).encode()
                         fingerprints[signature] = hashlib.sha256(structure).digest()
+                        if tree.type_ignores:
+                            for directive in tree.type_ignores:
+                                directive.lineno = 0
+                            location_neutral[signature] = hashlib.sha256(ast.dump(tree).encode()).digest()
+                        else:
+                            location_neutral[signature] = fingerprints[signature]
                         plain_tree = ast.parse(source, filename=name)
                         plain_fingerprints[signature] = hashlib.sha256(ast.dump(plain_tree).encode()).digest()
                     except SyntaxError:
@@ -272,10 +280,16 @@ def compare_syntax(wheels):
                     counts["differentTree"] += 1
                     if plain_fingerprints[prior[name]] == plain_fingerprints[signature]:
                         counts["equalWhenIgnoringTypeComments"] += 1
+                        only_location = location_neutral[prior[name]] == location_neutral[signature]
+                        category = "ignoreLineOnly" if only_location else "otherTypingDifference"
+                        counts[category] += 1
+                        typing_examples.setdefault(category, {"wheel": wheel.name, "path": name})
         prior = payloads
     return {"python": sys.version.split()[0], "changedSharedPaths": counts["sameTree"] + counts["differentTree"] + counts["unparsed"],
             "sameTree": counts["sameTree"], "differentTree": counts["differentTree"],
             "equalWhenIgnoringTypeComments": counts["equalWhenIgnoringTypeComments"],
+            "ignoreLineOnly": counts["ignoreLineOnly"], "otherTypingDifference": counts["otherTypingDifference"],
+            "typingExamples": typing_examples,
             "unparsed": counts["unparsed"], "sameTreeExamples": examples}
 
 
