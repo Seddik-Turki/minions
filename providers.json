@@ -317,6 +317,20 @@
     "trainsOnData": null
   },
   {
+    "id": "amd-radeon-cloud-china",
+    "label": "AMD Radeon Cloud China Token Factory",
+    "researchOnly": true,
+    "freeTier": "The China site's Token Factory is free for trial and development use. AMD's Developer Program registration page offers verification by phone or email. Whether every account can complete enrollment using email alone remains untested. The daily points allowance resets at midnight Beijing time (UTC+8). Rate or quota exhaustion returns HTTP 429 with Retry-After. Production use and resale are outside the documented offer. Minions has not verified account eligibility, training policy or a tool-backed request.",
+    "termsSource": "https://amd-aim.github.io/radeon-cloud-docs/guides/token-factory/",
+    "additionalSources": [
+      "https://developer.amd.com.cn/register",
+      "https://developer.amd.com.cn/developer-program-intro",
+      "https://amd-aim.github.io/radeon-cloud-docs/zh-cn/walkthroughs/sign-in/"
+    ],
+    "termsCheckedAt": "2026-12-04",
+    "trainsOnData": null
+  },
+  {
     "id": "kado",
     "label": "Kado",
     "researchOnly": true,
