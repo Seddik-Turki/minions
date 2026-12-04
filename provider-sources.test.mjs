@@ -500,6 +500,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
   const {findModelLeads}=await adapter();
+  for(const [slug,id] of [['groq-cloud','groq'],['ovh-ai','ovh'],['z-ai','zai']]) {
+    assert.ok(!fresh.candidates.some(row=>row.provider===slug));
+    const listed=catalog.providers.find(row=>row.slug===slug);
+    const result=await findModelLeads(listed.models[0].id);
+    const claim=result.sources.find(row=>row.source==='free-llm-com').claims.find(row=>row.provider===slug);
+    assert.equal(claim.dossierUri,'sidekick://providers/research/'+id);
+  }
   for(const id of ['sample/model','sample/model:worker']) {
     const report=(await findModelLeads(id)).huggingFacePromotions;
     assert.equal(report.listing,'listed');
