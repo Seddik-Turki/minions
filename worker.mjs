@@ -1218,7 +1218,8 @@ function groqRateLimits(headers) {
   }
   if(Object.keys(windows).length) return {observedAt:new Date(now).toISOString(),...windows};
 }
-async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits,jsonEvidence) {
+async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits,evidence) {
+  const {jsonEvidence,countEvidence}=evidence;
   receipt.httpAttempts=0;
   const {items,pictures}=input;
   const visionOnly=pictures.length>0 && !items.size;
@@ -1458,6 +1459,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(supplied) args.file=supplied;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
+        if(call.function.name==='search_text' && args.countOnly===true) {
+          const entry={text:args.text,file:args.file ?? (items.size===1 ? items.keys().next().value : null),
+            ...(args.line!==undefined ? {line:args.line} : {}),reverse:args.reverse===true,...JSON.parse(result)};
+          if(countEvidence.length<6 && JSON.stringify(entry).length<=512) countEvidence.push(entry);
+          else evidence.countEvidenceTruncated=true;
+        }
         // Structured/container summaries start with '{'. Only quote actual scalar reads.
         if(call.function.name==='read_json_value' && jsonEvidence.length<6 && !result.startsWith('{')) {
           const entry={file:args.file,pointer:args.pointer,scalarJson:result};
@@ -1823,7 +1830,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
       continue;
     }
     signal?.throwIfAborted();
-    const jsonEvidence=[]; // Per attempt, kept outside the persisted routing observation.
+    const evidence={jsonEvidence:[],countEvidence:[]}; // Per attempt, outside the persisted routing observation.
     const receipt={delegationId,turn,name,taskKind,platform:r.platform,route:r.profile,model:r.model,requests:0,inputTokens:0,outputTokens:0,inputTokensReported:false,outputTokensReported:false,usageComplete:true,tools:[]};
     const start=Date.now();
     let answer;
@@ -1847,7 +1854,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
       await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
       answer=currentRoute.transport==='cli'
         ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
-        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits,jsonEvidence);
+        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits,evidence);
     }
     catch(e){
       if(receipt.httpAttempts > receipt.requests) receipt.usageComplete=false;
@@ -1906,7 +1913,9 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
         if(taskKind==='terminal' || taskKind==='source') citationEvidence=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(proposedEdit?{proposedEdit}:{}),...citationEvidence,...(jsonEvidence.length?{jsonEvidence}:{}),attempts};
+        answer,...(proposedEdit?{proposedEdit}:{}),...citationEvidence,...(evidence.jsonEvidence.length?{jsonEvidence:evidence.jsonEvidence}:{}),
+        ...(evidence.countEvidence.length?{countEvidence:evidence.countEvidence}:{}),
+        ...(evidence.countEvidenceTruncated?{countEvidenceTruncated:true}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

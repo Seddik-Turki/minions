@@ -2685,7 +2685,7 @@ test('literal line counts cover all supplied files or the selected inclusive ran
   await writeFile(path.join(root,'counts.log'), 'no\rhit hit\rhit\r');
   const queries=[
     {text:'hit',limit:1}, {text:'hit',file:'counts.log',line:2,reverse:true},
-    {text:'hit',file:'counts.log',line:2}, {text:'missing'},
+    {text:'hit',file:'counts.log',line:2}, {text:'missing'}, {text:'long-count-query'.repeat(40)},
   ];
   const replies=[];
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
@@ -2700,8 +2700,16 @@ test('literal line counts cover all supplied files or the selected inclusive ran
     terminalOutput:Array(100).fill('hit').join('\n'),onlyRoute:'groq'});
   assert.equal(result.answer,'done');
   assert.deepEqual(replies,[{matchingLines:102,scannedLines:103},{matchingLines:1,scannedLines:2},
-    {matchingLines:2,scannedLines:2},{matchingLines:0,scannedLines:103}]);
+    {matchingLines:2,scannedLines:2},{matchingLines:0,scannedLines:103},{matchingLines:0,scannedLines:103}]);
+  assert.deepEqual(result.countEvidence,[
+    {text:'hit',file:null,reverse:false,...replies[0]},
+    {text:'hit',file:'counts.log',line:2,reverse:true,...replies[1]},
+    {text:'hit',file:'counts.log',line:2,reverse:false,...replies[2]},
+    {text:'missing',file:null,reverse:false,...replies[3]},
+  ]);
+  assert.equal(result.countEvidenceTruncated,true);
   assert.equal(result.attempts[0].partialSearches,0);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/countEvidence|scannedLines|long-count-query/);
 });
 
 test('a cross-line query prompts a single-line search and a confirming read',async t=>{

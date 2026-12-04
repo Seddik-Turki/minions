@@ -428,7 +428,7 @@ Match the run or attempt ID and stage on the diagnostic to the failed exit. Buff
 
 ## Counting matching log lines
 
-When a worker already has the logs, ask it to call `search_text` with the literal and `countOnly: true`. It returns `matchingLines` and `scannedLines` for the supplied inputs. Repeated occurrences on one line count once. For a per-file breakdown, name the file on each call. A starting line is inclusive, and `reverse: true` scans toward the beginning. For an explanation of a match, run an ordinary search for its citation.
+When a worker already has the logs, ask it to call `search_text` with the literal and `countOnly: true`. It returns `matchingLines` and `scannedLines` for the supplied inputs. Verify the worker's answer against the receipt's `countEvidence`. Each entry records the literal, file scope, range arguments and tool totals. A null file means all supplied inputs. If `countEvidenceTruncated` is true, the receipt omitted one or more entries. Repeated occurrences on one line count once. For a per-file breakdown, name the file on each call. A starting line is inclusive, and `reverse: true` scans toward the beginning. For an explanation of a match, run an ordinary search for its citation.
 
 ## Ranking alert reach across workers
 
