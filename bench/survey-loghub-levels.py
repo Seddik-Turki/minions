@@ -4,6 +4,7 @@ from datetime import date, datetime
 import argparse
 import hashlib
 from zipfile import ZipFile
+from zlib import crc32
 import csv
 import json
 import os
@@ -360,6 +361,9 @@ if args.bgl_full:
         raise SystemExit(0)
     if args.node_alert_gaps:
         last_by_node = {}
+        node_frequency = Counter()
+        bucket_alerts = [0] * 19
+        bucket_long_gaps = [0] * len(bucket_alerts)
         untagged_since_alert = Counter()
         long_gaps_with_untagged = 0
         partition_rows = 250_000
@@ -381,6 +385,9 @@ if args.bgl_full:
                     continue
                 second = int(stamp)
                 alerts += 1
+                bucket = crc32(node) % len(bucket_alerts)
+                bucket_alerts[bucket] += 1
+                node_frequency[node] += 1
                 if previous is not None:
                     gap = second - previous
                     if gap < 0:
@@ -393,6 +400,7 @@ if args.bgl_full:
                     gap = second - earlier
                     if gap > 7 * 86400:
                         long_gaps += 1
+                        bucket_long_gaps[bucket] += 1
                         if (row - 1) // partition_rows != (earlier_row - 1) // partition_rows:
                             cross_partition_long_gaps += 1
                         if intervening:
@@ -404,6 +412,8 @@ if args.bgl_full:
                                    "interveningUntaggedNodeRecords": intervening}
                 last_by_node[node] = (second, row)
         print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
+                          "crc32NodeBuckets": {"alerts": bucket_alerts, "longGaps": bucket_long_gaps},
+                          "largestSingleNodeAlertCount": max(node_frequency.values(), default=0),
                           "nodePairs": alerts - len(last_by_node), "globalMaxSeconds": maximum_global,
                           "nodeMaxSeconds": maximum_node, "firstMaxWitness": witness,
                           "partitionRows": partition_rows, "longGapsAcrossPartitions": cross_partition_long_gaps,
