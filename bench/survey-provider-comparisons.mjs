@@ -19,6 +19,11 @@ let pendingFixture;
 try {
   const snapshots=[];
   const modelListings=new Map();
+  const quotaFieldsByProvider=new Map();
+  const knownLimit=value=>{
+    const text=typeof value==='string' ? value.trim() : '';
+    return text && !/^(?:not published|[-–—]+)$/i.test(text) ? text : null;
+  };
   for(const source of communitySources) {
     const filename=source.id+'.'+source.url.split('/').at(-1);
     const directory=source.id==='free-llm-com' ? join(fixtureDir,'..') : fixtureDir;
@@ -27,11 +32,15 @@ try {
     pendingFixture=undefined;
     for(const provider of JSON.parse(fixture).providers) {
       const id=provider.slug ?? provider.id ?? provider.name?.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      if(source.id==='free-llm-com') {
+        quotaFieldsByProvider.set(id,{rateLimit:knownLimit(provider.rate_limit),dailyLimit:knownLimit(provider.daily_limit)});
+      }
       for(const entry of provider.models ?? []) {
         if(!entry.id) continue;
         if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
         modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:source.id==='free-llm-com' ?
-          [provider.rate_limit,provider.daily_limit].filter(v=>typeof v==='string' && v.trim() && !/^(?:not published|[-\u2013\u2014]+)$/i.test(v.trim())).map(v=>v.trim()).join('; ') || null : provider.limits?.summary ?? null,
+          Object.values(quotaFieldsByProvider.get(id)).filter(Boolean).join('; ') || null : provider.limits?.summary ?? null,
+          listedQuotaFields:source.id==='free-llm-com' ? quotaFieldsByProvider.get(id) : null,
           listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:source.id==='free-llm-com' ? null : entry.name ?? null,
           cardRequired:typeof provider.card_required==='boolean' ? provider.card_required :
             provider.signup_requirement==='credit_card' ? true : provider.signup_requirement==='no' ? false : null});
@@ -62,6 +71,9 @@ try {
     for(const source of report.sources) {
       const claims=rows.get(source.source) ?? [];
       assert.deepEqual(source.claims,claims,id);
+      if(source.source==='free-llm-com') for(const claim of source.claims) {
+        assert.deepEqual(claim.listedQuotaFields,quotaFieldsByProvider.get(claim.provider),claim.provider);
+      }
       assert.equal(source.listing,claims.length?'listed':'absent_from_snapshot',id);
     }
     sizes.push(bytes(report));
@@ -73,6 +85,7 @@ try {
   for(const [model,listings] of modelListings) {
     const report=await findModelLeads(model);
     const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider,providerRateLimit:c.providerRateLimit,
+      listedQuotaFields:c.listedQuotaFields ?? null,
       listedLimitsUrl:c.listedLimitsUrl,displayName:c.displayName,cardRequired:c.cardRequired})));
     const byListing=(a,b)=>a.source.localeCompare(b.source) || a.provider.localeCompare(b.provider);
     assert.deepEqual(matches.sort(byListing),listings.sort(byListing),model);
