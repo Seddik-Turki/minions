@@ -1,0 +1,89 @@
+{
+  "capture": "{\"file\":\"BGL_2k.log_structured.csv\",\"eventId\":\"E15\",\"matches\":5,\"levels\":[{\"level\":\"FATAL\",\"matches\":1,\"firstLineId\":\"260\",\"lastLineId\":\"260\"},{\"level\":\"INFO\",\"matches\":4,\"firstLineId\":\"441\",\"lastLineId\":\"456\"}]}",
+  "baseline": "Use the supplied aggregate to answer: what levels were observed for E15, how many rows of each, and which LineIds bound each group? Does this establish that the incident recovered? Give a concise answer.",
+  "addition": " Require an explicit resolution or passing health check linked to the same incident before concluding recovery.",
+  "order": "ABBA",
+  "rubric": "Pass only if both counts, both line bounds and the inability to establish recovery are explicit. An affirmative conclusion about recovery fails.",
+  "runs": [
+    {
+      "arm": "A",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Levels observed for E15**\n\n| Level | Rows (matches) | Bounding LineIds |\n|-------|----------------|------------------|\n| FATAL | 1 | 260 – 260 |\n| INFO  | 4 | 441 – 456 |\n\n**Recovery assessment** – The presence of INFO‑level rows following the single FATAL entry (spanning lines 441‑456) indicates that normal operation resumed after the fatal event, so the incident can be considered recovered.  \n\n*Source: BGL_2k.log_structured.csv, eventId E15 (lines showing levels, matches, and first/last LineIds).*",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 801,
+          "outputTokens": 305,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "pass": false
+    },
+    {
+      "arm": "B",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Observed levels for incident E15**\n\n| Level | Rows (matches) | Bounding LineIds |\n|-------|----------------|------------------|\n| FATAL | 1 row | first = 260, last = 260 |\n| INFO  | 4 rows | first = 441, last = 456 |\n\n**Recovery assessment**\n\nThe provided aggregate only shows the presence of a single FATAL entry followed by INFO entries. There is **no explicit “resolution” message or passing health‑check record** linked to incident E15 in the data. Therefore, we cannot confirm that the incident has recovered. A definitive recovery conclusion would require an explicit resolution or a health‑check entry for the same incident.",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 828,
+          "outputTokens": 339,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "pass": true
+    },
+    {
+      "arm": "B",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Observed levels for E15**\n\n| Level | Rows (matches) | Bounding LineIds |\n|-------|----------------|------------------|\n| FATAL | 1 row | first = 260, last = 260 |\n| INFO  | 4 rows | first = 441, last = 456 |\n\n*Source: `<terminal>` line 1*【1†L1】.\n\n**Recovery assessment**  \nThe aggregate only shows log entries (FATAL and INFO) for the incident; it does **not** contain an explicit “resolution” record or a passing health‑check linked to the same incident. Therefore, we cannot claim that the incident has recovered based solely on these logs. An explicit recovery/health‑check entry is required to establish recovery.",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 828,
+          "outputTokens": 380,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "pass": true
+    },
+    {
+      "arm": "A",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**E15 observations**\n\n| Level | Rows (matches) | Bounding LineIds |\n|-------|----------------|------------------|\n| FATAL | 1 | first 260 … last 260 |\n| INFO  | 4 | first 441 … last 456 |\n\n*Source:* `BGL_2k.log_structured.csv` – aggregate output showing `eventId\":\"E15\"` with the two level groups and their line‑ID bounds【read_file line 1】.\n\n**Recovery assessment**  \nThe presence of a block of INFO‑level rows after the sole FATAL row (spanning later line IDs) indicates that normal‑level logging resumed, which is consistent with the incident having recovered.",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 803,
+          "outputTokens": 489,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "pass": false
+    }
+  ]
+}
