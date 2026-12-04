@@ -997,10 +997,13 @@ test('Groq rejection receipts retain the round and recognized code without provi
   process.env.SIDEKICK_MEMORY=path.join(root,'rejection-memory');
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
   const worker=await import('./worker.mjs?fixture=rejection');
-  let code='tool_use_failed';
+  let code='tool_use_failed', rejectedRequest;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
-    if(messages.at(-1).role==='tool') return Response.json({error:{code,message:'private fixture text'}},{status:400});
+    if(messages.at(-1).role==='tool') {
+      rejectedRequest=JSON.parse(opts.body);
+      return Response.json({error:{code,message:'private fixture text'}},{status:400});
+    }
     const message={role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
     return Response.json({model,choices:[{message}],usage:{prompt_tokens:13,completion_tokens:5}});
   });
@@ -1011,6 +1014,9 @@ test('Groq rejection receipts retain the round and recognized code without provi
   assert.equal(first.requests,1);
   assert.equal(first.failedRound,2);
   assert.equal(first.providerCode,code);
+  assert.deepEqual(first.failedRequestTools,{definitions:rejectedRequest.tools?.length ?? 0,choice:rejectedRequest.tool_choice ?? 'omitted'});
+  assert.ok(first.failedRequestTools.definitions>0);
+  assert.equal(first.failedRequestTools.choice,'omitted');
   const {attemptFailureReason}=await import('./bin/history.mjs');
   assert.equal(attemptFailureReason(first),'tool_use_failed');
   assert.equal(attemptFailureReason({...first,platform:'other'}),'request_rejected');
@@ -1018,6 +1024,7 @@ test('Groq rejection receipts retain the round and recognized code without provi
   code='unlisted_fixture_code';
   const unknown=(await worker.delegate(args)).attempts[0];
   assert.equal(unknown.providerCode,undefined);
+  assert.equal(unknown.failedRequestTools,undefined);
   assert.equal(unknown.reason,'request_rejected');
   assert.equal(attemptFailureReason(unknown),'request_rejected');
   assert.equal(unknown.error,'Provider HTTP 400');

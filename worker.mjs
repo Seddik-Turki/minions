@@ -1385,12 +1385,18 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       messages[1]={role:'user',content:prompt.join('\n')};
     }
     const maxTokens=Math.min(finalRound?2500:1000,route.maxCompletionTokens??Infinity);
+    const tools=visionOnly || selfContained || answerOnly ? undefined : roundTools;
+    let toolChoice;
+    if(!answerOnly && direct?.toolChoice!==false) {
+      if(readyForEdit) toolChoice='required';
+      else if(finalRound && !allowGroqRead) toolChoice='none';
+    }
     receipt.httpAttempts=round+1;
     const r=await fetch(direct ? directUrl(direct) : new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
       // On the answer round keep the tool definitions (the history contains tool calls) but forbid new calls;
       // without them many models write tool-call markup as plain text.
-      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...providerRouting,...(isLocalRuntime(route.platform)?{temperature:0}:{}),...(visionOnly || selfContained || answerOnly ? {} : {tools:roundTools}),...(answerOnly || direct?.toolChoice===false?{}:readyForEdit?{tool_choice:'required'}:finalRound && !allowGroqRead?{tool_choice:'none'}:{}),max_tokens:maxTokens,stream:false})});
+      body:JSON.stringify({model:direct?route.model:'auto:'+route.profile,messages,...providerRouting,...(isLocalRuntime(route.platform)?{temperature:0}:{}),tools,tool_choice:toolChoice,max_tokens:maxTokens,stream:false})});
     if(direct?.quotaHeaders) {
       const quota=groqRateLimits(r.headers);
       if(quota) {
@@ -1410,6 +1416,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           ? ['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)
           : typeof code==='string' && /^[a-z_]{3,40}$/.test(code);
         if(recognized) receipt.providerCode=code;
+        if(route.platform==='groq' && r.status===400 && code==='tool_use_failed') {
+          receipt.failedRequestTools={definitions:tools?.length ?? 0,choice:toolChoice ?? 'omitted'};
+        }
       }
       error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
       if(receipt.providerCode==='context_length_exceeded') error.reason='context_too_large';
