@@ -129,7 +129,7 @@ def compact_peak(seconds, chunk_rows):
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
-parser.add_argument("--tokens", action="store_true", help="also count batch, weekly or node-gap payloads with js-tiktoken o200k_base")
+parser.add_argument("--tokens", action="store_true", help="also count batch, hourly, weekly or node-gap payloads with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
@@ -186,8 +186,8 @@ if args.bgl_full and (args.bgl_alerts or args.batches):
     parser.error("--bgl-full is a separate replay")
 if args.bgl_alerts and args.batches:
     parser.error("--bgl-alerts and --batches select different comparisons")
-if args.tokens and not (args.batches or args.daily_alert_nodes or args.node_alert_gaps):
-    parser.error("--tokens requires --batches, --daily-alert-nodes or --node-alert-gaps")
+if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
+    parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
 
 
@@ -307,8 +307,10 @@ if args.bgl_full:
         bytes_with_ids = 0
         bytes_with_counts = 0
 
-        def row_bytes(row):
-            return len(json.dumps(row, separators=(",", ":")).encode("utf-8")) + 1
+        token_inputs = []
+
+        def serialize(row):
+            return json.dumps(row, separators=(",", ":")) + "\n"
 
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             records = (line.split(None, 4) for line in stream)
@@ -325,15 +327,25 @@ if args.bgl_full:
                 row = {"hourStartEpoch": hour * 3600, "distinctIds": len(nodes),
                        "peakIdsInOneSecond": peak, "firstPeakSecond": first_peak}
                 hours.append(row)
-                bytes_with_counts += row_bytes(row)
-                bytes_with_ids += row_bytes({**row, "distinctIds": sorted(n.decode("ascii") for n in nodes)})
+                counts = serialize(row)
+                ids = serialize({**row, "distinctIds": sorted(n.decode("ascii") for n in nodes)})
+                bytes_with_counts += len(counts.encode())
+                bytes_with_ids += len(ids.encode())
+                if args.tokens:
+                    token_inputs.append((ids, counts))
 
         def leaders(field):
             highest = max(row[field] for row in hours)
             return [row for row in hours if row[field] == highest]
-        print(json.dumps({"occupiedHours": len(hours), "byHourlyReach": leaders("distinctIds"),
-                          "bySecondPeak": leaders("peakIdsInOneSecond"),
-                          "handoffBytes": {"idLists": bytes_with_ids, "counts": bytes_with_counts}}))
+        report = {"occupiedHours": len(hours), "byHourlyReach": leaders("distinctIds"),
+                  "bySecondPeak": leaders("peakIdsInOneSecond"),
+                  "handoffBytes": {"idLists": bytes_with_ids, "counts": bytes_with_counts}}
+        if args.tokens:
+            lengths = encoded_lengths(token_inputs)
+            report["handoffTokens"] = {"encoding": "o200k_base", "idLists": sum(x for x, _ in lengths),
+                                       "counts": sum(y for _, y in lengths),
+                                       "hoursWithSmallerCountPayload": sum(y < x for x, y in lengths)}
+        print(json.dumps(report))
         raise SystemExit
     if args.daily_alert_nodes:
         nodes_by_day = {}
