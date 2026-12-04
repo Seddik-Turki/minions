@@ -161,4 +161,26 @@ for code, members in sorted(groups.items()):
                     for label, records in [("winners", winners), ("flagged", capitals)]}
         print("AUS evidence", json.dumps(evidence, ensure_ascii=True))
 print("Capital check by ADM0_A3", dict(sorted(outcomes.items())))
+# Audit exact place-name lookups over the whole fixture, including unranked places.
+db.execute("CREATE TABLE gazetteer (id INTEGER PRIMARY KEY, name TEXT, country TEXT, region TEXT)")
+db.executemany("INSERT INTO gazetteer VALUES (?,?,?,?)",
+               [(p["NE_ID"], p["NAME"], p["ADM0_A3"], p["ADM1NAME"]) for p in places])
+for fields in [("NAME",), ("NAME", "ADM0_A3"), ("NAME", "ADM0_A3", "ADM1NAME")]:
+    counts = Counter(tuple(p[field] for field in fields) for p in places)
+    ambiguous = [n for n in counts.values() if n > 1]
+    sql_fields = ", ".join(("name", "country", "region")[:len(fields)])
+    sql_counts = db.execute(f"""
+        SELECT COUNT(*), COALESCE(SUM(n), 0) FROM
+        (SELECT COUNT(*) AS n FROM gazetteer GROUP BY {sql_fields} HAVING COUNT(*) > 1)
+    """).fetchone()
+    assert sql_counts == (len(ambiguous), sum(ambiguous))
+    print("Ambiguous exact keys", fields, "groups", len(ambiguous), "records", sum(ambiguous))
+    if len(fields) == 3:
+        for key, count in counts.items():
+            if count > 1:
+                ids = sorted(p["NE_ID"] for p in places if tuple(p[field] for field in fields) == key)
+                print("Unresolved regional key", key, "candidate IDs", ids)
+print("Springfield candidates", db.execute(
+    "SELECT id, country, region FROM gazetteer WHERE name = ? ORDER BY id",
+    ("Springfield",)).fetchall())
 db.close()

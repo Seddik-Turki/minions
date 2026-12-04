@@ -3418,6 +3418,12 @@ For Australia, Sydney led the table at 4,630,000 (record 1159151623), while Canb
 
 A Groq GPT-OSS 120B worker correctly judged that equal totals and deduplication did not prove completeness. It identified the repeated ID, the missing ID, and the run that reproduced the original sequence. It did not spell out how each score change crossed the cursor. The trial used 833 input and 325 output tokens. For a changing research API, record whether its pagination contract provides a fixed snapshot and check ordered stable IDs against that snapshot when available. This experiment used a controlled update, not a live upstream change.
 
+### Resolving ambiguous place names in a gazetteer
+
+A country code helps with place-name lookup, but it can still leave several candidate records. Across all 7,342 places in the pinned Natural Earth v5.1.2 table, 188 exact names each matched multiple records (430 records total). Grouping by name and country code left 63 ambiguous keys covering 135 records. Adding the first-level region reduced that to one key covering two records. These counts use the stored strings, with case and accents preserved, and include places without positive population values.
+
+For example, Springfield, USA resolves to five records, one each in Oregon, Massachusetts, Ohio, Illinois and Missouri. Even the full key Bandar Lampung / IDN / Lampung returns two record IDs, 1159139819 and 1159149817. A researcher joining observations by place name should carry both candidates forward until another source field identifies the intended record. Two IDs alone do not establish whether the rows describe different physical places. The replay cross-checks collision counts with SQLite and Python, then emits the candidate IDs for inspection. [Population replay](bench/survey-population-ranks.py)
+
 ## Auditing totals after joining multilingual labels
 
 The question was to sum POP_MAX once per place with any language label starting with the exact prefix `San `. The positive-population sample contained 7,332 places and 190,632 language labels. Filtering the joined table yielded 1,133 labels on 109 places. Summing across those rows counted some places several times and returned 370,687,971. Using SUM(DISTINCT pop) returned 55,416,631 because the 109 places had only 108 distinct population values. The place-level sum was **55,422,984**. These are sums of a published field over a prefix-selected sample. [Pinned source](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_populated_places.geojson)
