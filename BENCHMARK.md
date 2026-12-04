@@ -4167,4 +4167,6 @@ We ran three new synthetic cases on the same Groq model. Each case had one sourc
 | Cyrillic A alongside Latin A | `2 3` | 1 | `2 3`; line 1 |
 | Ligature in a function-local assignment | `5 9` | 1, 5 | `5 5`; lines 1, 4, 5 |
 
+Run `python bench/survey-python-identifiers.py --replay-renames` with CPython 3.12 to score the bundled replies offline. The replay executes three fixed fixtures and uses bytecode source positions to check which lines access the module binding.
+
 Both arms passed **1 of 3**. The source-only arm used 2,427 input and 1,251 output tokens. The parser-evidence arm used 2,791 and 2,066. Each arm made six worker requests. The appended list still left scope resolution to the worker. For a rename, compute binding membership locally and give the worker the resolved occurrences if an explanation is needed. One run per condition per case cannot establish a general effect.
