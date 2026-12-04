@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 
-def probe(tarball):
+def probe(tarball, evidence=False):
     if sha256(tarball.read_bytes()).hexdigest() != "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289":
         raise ValueError("Expected the npm 11.0.0 registry archive")
     pattern = re.compile(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json")
@@ -66,9 +66,18 @@ for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
     rows = [json.loads(line) for line in output.split("\n") if line]
     if [path for path, *_ in rows] != manifests:
         raise ValueError("Expected one probe result for each manifest")
+    blocked = [row for row in rows if row[3] == "ERR_PACKAGE_PATH_NOT_EXPORTED"]
+    if evidence:
+        with tarfile.open(tarball) as archive:
+            for expected, _, _, _, _, actual in blocked:
+                expected_version = json.load(archive.extractfile(expected)).get("version")
+                record = {"expected": expected, "expectedVersion": expected_version, "nearest": actual}
+                if actual.startswith("package/"):
+                    record["nearestVersion"] = json.load(archive.extractfile(actual)).get("version")
+                print(json.dumps(record))
+        return
     for label, column in [("installed", 3), ("declared", 4)]:
         print(label, json.dumps(dict(Counter(row[column] for row in rows)), sort_keys=True))
-    blocked = [row for row in rows if row[3] == "ERR_PACKAGE_PATH_NOT_EXPORTED"]
     outcomes = Counter()
     for expected, _, _, _, _, actual in blocked:
         if actual == expected:
@@ -88,4 +97,6 @@ for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tarball", type=Path)
-    probe(parser.parse_args().tarball)
+    parser.add_argument("--evidence", action="store_true", help="emit one JSON record per blocked installed-name lookup")
+    args = parser.parse_args()
+    probe(args.tarball, args.evidence)
