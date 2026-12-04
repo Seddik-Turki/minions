@@ -56,6 +56,7 @@
     "retry-edit-pilot.json",
     "pilot.json",
     "bench/score-benchmark-discovery.mjs",
+    "bench/fixtures/benchmark-discovery-heldout.json",
     "bench/compare-benchmark-discovery.mjs",
     "bench/check-wheel-records.py",
     "bench/compare-django-distributions.py",

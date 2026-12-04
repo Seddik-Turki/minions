@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {benchmarkSections,suggestBenchmarks} from '../benchmark-catalog.mjs';
 
 // One intended evidence topic per question. Preserve misses when reporting the baseline.
@@ -18,11 +19,20 @@ const cases=[
 ];
 
 const sections=await benchmarkSections();
-const results=cases.map(([question,expected])=>{
-  assert.equal(sections.filter(section=>section.title===expected).length,1,expected);
+const args=process.argv.slice(2);
+if(args.length>1 || (args.length===1 && args[0]!=='--heldout')) {
+  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout]');
+}
+const questions=args.length
+  ? JSON.parse(await readFile(new URL('./fixtures/benchmark-discovery-heldout.json',import.meta.url),'utf8'))
+  : cases.map(([question,title])=>({question,title}));
+const results=questions.map(({question,title,expectedUri})=>{
+  const matches=sections.filter(section=>expectedUri ? section.uri===expectedUri : section.title===title);
+  assert.equal(matches.length,1,expectedUri ?? title);
+  const expected=matches[0];
   const suggestions=suggestBenchmarks(sections,question);
-  const index=suggestions.findIndex(section=>section.title===expected);
-  return {question,expected,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  const index=suggestions.findIndex(section=>section.uri===expected.uri);
+  return {question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
 });
 console.log(JSON.stringify({topics:sections.length,first:results.filter(row=>row.rank===1).length,
   topFive:results.filter(row=>row.rank!==null).length,results},null,2));
