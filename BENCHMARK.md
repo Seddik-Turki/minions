@@ -395,6 +395,8 @@ Across the checksum-pinned BGL archive, all 4,747,963 records supplied both a se
 
 For a log timeline, preserve original record positions when filtering or merging excerpts. Within this single archive, sorting by seconds and original position reproduces file order, and the displayed time resolves most within-second ties. Even the finer precision leaves eight adjacent pairs whose order needs another field. Archive order establishes where the records were written. Inferring which event caused another requires separate evidence. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --timestamp-order` using the archive linked above.
 
+The same replay compares complete archive bytes for adjacent records with identical displayed timestamps. Four of the eight tied pairs are byte-identical. The other four contain distinct records. In rows 4,364,806 and 4,364,807 even the message body matches, but the node fields differ. Keeping one row per displayed timestamp would silently discard four distinct records. For a review of repeated messages, keep node identity, original row positions and occurrence counts available. Two identical archived rows establish repetition in the file; they leave the number of underlying incidents unknown.
+
 #### How many times did this log event recur?
 
 For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.

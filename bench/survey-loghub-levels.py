@@ -164,6 +164,7 @@ if args.bgl_full:
         counts = Counter()
         examples = {}
         previous = None
+        previous_line = None
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for number, line in enumerate(stream, 1):
                 fields = line.split(None, 5)
@@ -180,9 +181,15 @@ if args.bgl_full:
                         counts[label + "_" + direction] += 1
                         if direction == "backward":
                             examples.setdefault(label, [number - 1, number])
+                    if current[1] == previous[1]:
+                        if line == previous_line:
+                            counts["tiedDisplayedIdenticalRecord"] += 1
+                        else:
+                            counts["tiedDisplayedDifferentRecord"] += 1
                     if current[0] == previous[0] and current[1] != previous[1]:
                         counts["tiedSecondsDifferentDisplayedTime"] += 1
                 previous = current
+                previous_line = line
         print(json.dumps({"counts": counts, "firstBackwardPair": examples}))
         raise SystemExit(0)
     levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
