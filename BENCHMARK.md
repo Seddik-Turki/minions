@@ -953,9 +953,11 @@ A [follow-up with verbatim inputs, prompts and answers](bench/receipts/ci-retry-
 
 | Capture | Baseline | Guided |
 | --- | --- | --- |
-| Complete ledger, no matching ERROR | Mistook the scope header for an event. | Correctly answered no and left the cause unknown. Cited the INFO and exit rows but omitted the completeness statement. |
-| Twelve missing records, no visible matching ERROR | Answered no to emission. | Identified the missing records and limited its answer to what was logged. Left emission during the gap implicit. |
-| Twelve missing records, matching ERROR immediately before exit | Found the event and attributed the exit to it. | Quoted the event and correctly left causation open. |
+| Complete ledger, no matching ERROR | Mistook the scope header for an event. Correctly left the exit cause unknown. | Correctly answered no and left the cause unknown. Cited the INFO and exit rows but omitted the line establishing complete coverage. |
+| Twelve missing records, no visible matching ERROR | Incorrectly answered no. Emission during the gap is unknown. Left the exit cause unknown. | Reported no visible ERROR and mentioned the gap without citing the coverage line. Also wrote “no matching ERROR record exists,” leaving its finding only partially supported. Correctly left the cause unknown. |
+| Twelve missing records, matching ERROR immediately before exit | Found the event on line 5 and attributed the exit to it without evidence linking the two. | Quoted the event and correctly left causation open. |
+
+Scoring the two questions separately, the baseline correctly identified emission in one of three cases and left the exit cause unknown in two. The guided answers gave two correct emission findings and one partial finding, and left the cause unknown in all three. For the partial finding, the required conclusion was that emission during the gap is unknown.
 
 The baseline used 2339 input and 855 output tokens across three calls. The guided arm used 2662 and 853. With one call per condition, these results identify specific reasoning and citation errors. To verify an absence claim, ask for the coverage line as well as the event rows.
 
