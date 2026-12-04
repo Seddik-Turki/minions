@@ -12,6 +12,24 @@ import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+def streaks_from_week_masks(masks_by_week):
+    """Bit zero represents Monday. Missing weeks or unset days break a streak."""
+    longest = Counter()
+    carry = {}
+    prior_monday = None
+    for monday, masks in sorted(masks_by_week.items()):
+        next_carry = {}
+        for node, mask in masks.items():
+            run = carry.get(node, 0) if prior_monday == monday - 7 else 0
+            for weekday in range(7):
+                run = run + 1 if mask & (1 << weekday) else 0
+                longest[node] = max(longest[node], run)
+            if run:
+                next_carry[node] = run
+        prior_monday, carry = monday, next_carry
+    return longest
+
+
 def compact_peak(seconds, chunk_rows):
     """Combine summaries in chunk order so only adjacent boundary counts need merging."""
     seconds = iter(seconds)
@@ -232,13 +250,17 @@ if args.bgl_full:
         longest_observed = Counter()
         longest_calendar = Counter()
         longest_weekly = Counter()
+        masks_by_week = {}
         for day, nodes in sorted(nodes_by_day.items()):
             recorded_date = date(*map(int, day.split(b".")))
             calendar_day = recorded_date.toordinal()
             consecutive = prior_day is not None and calendar_day == prior_day + 1
             same_week = consecutive and recorded_date.weekday() != 0
+            weekday = recorded_date.weekday()
+            masks = masks_by_week.setdefault(calendar_day - weekday, {})
             runs = {}
             for node in nodes:
+                masks[node] = masks.get(node, 0) | (1 << weekday)
                 observed, calendar, weekly = prior_runs.get(node, (0, 0, 0))
                 observed += 1
                 calendar = calendar + 1 if consecutive else 1
@@ -254,11 +276,16 @@ if args.bgl_full:
             seen.update(nodes)
             daily.append({"day": day.decode("ascii"), "active": len(nodes),
                           "firstSeen": len(nodes) - len(previous), "returning": len(previous)})
+        reconstructed = streaks_from_week_masks(masks_by_week)
+        if dict(reconstructed) != dict(longest_calendar):
+            raise ValueError("Weekly masks disagree with daily streaks")
         max_active = max((row["active"] for row in daily), default=0)
         max_first = max((row["firstSeen"] for row in daily), default=0)
         print(json.dumps({"daysWithRecordedAlertNodes": len(daily), "distinctNodes": len(seen),
                           "nodeDays": sum(row["active"] for row in daily),
                           "streaks": {
+                              "nonemptyNodeWeekMasks": sum(map(len, masks_by_week.values())),
+                              "idsReconstructedFromMasks": len(reconstructed),
                               "longestObservedDates": max(longest_observed.values(), default=0),
                               "longestCalendarDays": max(longest_calendar.values(), default=0),
                               "longestWithinMondaySundayWeek": max(longest_weekly.values(), default=0),
