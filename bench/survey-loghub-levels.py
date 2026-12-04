@@ -362,6 +362,8 @@ if args.bgl_full:
         last_by_node = {}
         untagged_since_alert = Counter()
         long_gaps_with_untagged = 0
+        partition_rows = 250_000
+        cross_partition_long_gaps = 0
         long_gap_nodes = set()
         previous = None
         maximum_global = None
@@ -391,6 +393,8 @@ if args.bgl_full:
                     gap = second - earlier
                     if gap > 7 * 86400:
                         long_gaps += 1
+                        if (row - 1) // partition_rows != (earlier_row - 1) // partition_rows:
+                            cross_partition_long_gaps += 1
                         if intervening:
                             long_gaps_with_untagged += 1
                         long_gap_nodes.add(node)
@@ -402,6 +406,7 @@ if args.bgl_full:
         print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
                           "nodePairs": alerts - len(last_by_node), "globalMaxSeconds": maximum_global,
                           "nodeMaxSeconds": maximum_node, "firstMaxWitness": witness,
+                          "partitionRows": partition_rows, "longGapsAcrossPartitions": cross_partition_long_gaps,
                           "longGapsWithUntaggedNodeRecords": long_gaps_with_untagged,
                           "nodeGapsOverSevenDays": long_gaps, "nodesWithSuchGaps": len(long_gap_nodes)}))
         raise SystemExit(0)
