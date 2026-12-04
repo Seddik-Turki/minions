@@ -540,7 +540,11 @@ test('usage summary contract: measured figures from history and capture metadata
   const visible = specific(output).updatedToolOutput;
   assert.ok(visible, 'captured');
 
-  const now = Date.now(), at = ago => new Date(now - ago).toISOString();
+  // Anchor the report to its capture. Parent and hook process clocks can differ by milliseconds.
+  const {captureUsage} = await import('./bin/capture-output.mjs');
+  const captures = await captureUsage(workspace);
+  assert.equal(captures.length, 1);
+  const now = Date.parse(captures[0].time), at = ago => new Date(now - ago).toISOString();
   const rec = (sessionId, ago, delegationId, extra) => ({time: at(ago), sessionId, route: 'r', delegationId, turn: 1, ...extra});
   const memory = path.join(workspace, 'observations.ndjson');
   const history = [
