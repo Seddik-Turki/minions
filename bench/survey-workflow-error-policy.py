@@ -9,7 +9,7 @@ import tarfile
 import yaml
 
 
-def policy_counts(archive, action_refs=False):
+def policy_counts(archive, action_refs=False, selected_action=None):
     totals = Counter(workflows=0, jobs=0, steps=0)
     policies = {"jobs": Counter(), "steps": Counter()}
     examples = []
@@ -34,9 +34,9 @@ def policy_counts(archive, action_refs=False):
                 totals["steps"] += len(steps)
                 positions = {}
                 for position, step in enumerate(steps, 1):
-                    if action_refs:
+                    if action_refs or selected_action is not None:
                         action, separator, ref = step.get("uses", "").rpartition("@")
-                        if separator and not action.startswith(("./", "docker://")):
+                        if separator and not action.startswith(("./", "docker://")) and selected_action in (None, action):
                             locations = references.setdefault(action, {}).setdefault(ref, [])
                             locations.append({"file": path.name, "job": job_id, "step": position})
                     name = step.get("name")
@@ -55,6 +55,9 @@ def policy_counts(archive, action_refs=False):
                         policies[scope][kind] += 1
                         examples.append({"file": path.name, "job": job_id, "scope": scope,
                                          "id": item.get("id"), "name": item.get("name"), "value": value})
+    if selected_action is not None:
+        refs = references.get(selected_action, {})
+        return {"action": selected_action, "stepUses": sum(map(len, refs.values())), "refs": refs}
     if action_refs:
         file_actions = {}
         for action, refs in references.items():
@@ -93,10 +96,11 @@ if __name__ == "__main__":
     parser.add_argument("archive", help="GitHub release source .tar.gz")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--action-refs", action="store_true", help="Compare remote step action refs across workflow files.")
+    mode.add_argument("--action", metavar="OWNER/REPO[/PATH]", help="List exact declared step uses grouped by literal ref.")
     mode.add_argument("--caller", nargs=2, metavar=("WORKFLOW_FILE", "JOB_ID"),
                         help="Return the matching reusable-workflow call and its direct target policies.")
     args = parser.parse_args()
-    report = policy_counts(args.archive, args.action_refs)
+    report = policy_counts(args.archive, args.action_refs, args.action)
     if args.caller:
         workflow, job = args.caller
         matches = [call for call in report["workflowCalls"] if call["file"] == workflow and call["job"] == job]

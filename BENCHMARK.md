@@ -383,6 +383,8 @@ Across the NumPy workflows, four actions had multiple literal references. Checko
 
 Use `--action-refs` with the [archive replay](bench/survey-workflow-error-policy.py) for file, job ID and one-based step position for each mixed reference. The survey counts explicit external step-level `uses` declarations, excluding local actions, Docker container references and job-level workflow calls from the action counts.
 
+When the action is known, `--action actions/checkout` returns all matching YAML positions grouped by the exact reference. CPython had 21 checkout declarations and VS Code had nine, all using `v4`. NumPy had 39 at `b4ffde65f46336ab88eb53be808477a3936bae11` and one at `v4` (step 2 of `linux.yml` job `array_api_tests`). An independent traversal of the three archives matched all 70 locations. The shorter query `actions/check` returned zero in each. Local actions, container references and job-level workflow calls remain outside the lookup.
+
 We tested the distinction on six synthetic rows for the same action repository. Each pair described an older and newer run. The question asked separately about the declared reference and the commit used in the run.
 
 | Pair | Declared reference | Recorded commit | Verified worker verdict |
