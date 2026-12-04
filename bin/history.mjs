@@ -1,5 +1,15 @@
 import {readFile} from 'node:fs/promises';
 
+import {existsSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export function historyPath(workspace) {
+  if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
+  const local=path.join(workspace,'.sidekick','observations.ndjson');
+  return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
+}
+
 // Older successful attempts may lack a request count. An explicit zero cannot establish delivery.
 export function servedAttempt(event) {
   return !event.kind && !event.error && !event.reason &&

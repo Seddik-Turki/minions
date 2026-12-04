@@ -3345,6 +3345,31 @@ test('batch labels retain their decimal value through JSON parsing and output', 
   assert.match(run.stderr, /loses precision/);
 });
 
+test('CLI and standalone MCP usage select the same history without merging sources',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-history-selection-');
+  const workspace=path.join(home,'project');
+  await mkdir(workspace);
+  const local=path.join(workspace,'.sidekick','observations.ndjson');
+  const globalFile=path.join(home,'.free-sidekick','observations.ndjson');
+  const override=path.join(home,'override.ndjson');
+  const childEnv={...env,HOME:home,USERPROFILE:home,SIDEKICK_ROOT:workspace};
+  delete childEnv.SIDEKICK_MEMORY;
+  const server=fileURLToPath(new URL('./server.mjs',import.meta.url));
+  const uri='sidekick://usage/summary/all';
+  const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri}})+'\n';
+  for(const [file,model] of [[globalFile,'home'],[local,'workspace'],[override,'explicit']]){
+    await mkdir(path.dirname(file),{recursive:true});
+    await writeFile(file,JSON.stringify({time:new Date().toISOString(),delegationId:model,model,requests:1})+'\n');
+    if(file===override) childEnv.SIDEKICK_MEMORY=file;
+    const options={env:childEnv,encoding:'utf8',timeout:15000};
+    const cli=JSON.parse(execFileSync(process.execPath,[bin,'usage','--workspace',workspace,'--since','all','--json-period'],options));
+    const reply=JSON.parse(execFileSync(process.execPath,[server],{...options,input}));
+    const mcp=JSON.parse(reply.result.contents[0].text);
+    assert.deepEqual(mcp.periods.all.measured.models.map(item=>item.model),[model]);
+    assert.deepEqual(mcp,cli);
+  }
+});
+
 test('CLI and MCP usage panels reconcile the same history for the selected period',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-usage-hosts-');
   const memory=path.join(home,'history.ndjson');

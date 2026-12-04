@@ -1,7 +1,5 @@
 import {readFile} from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import {currentSession, observations, servedAttempt, attemptFailureReason, preflightFailureReason, attemptedTurnFailure} from './bin/history.mjs';
+import {historyPath, currentSession, observations, servedAttempt, attemptFailureReason, preflightFailureReason, attemptedTurnFailure} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
 const ESTIMATED_BYTES_PER_TOKEN = 4;
@@ -173,7 +171,7 @@ function summarize(events, captures, price) {
     parentInputCostEquivalentUsd:price === null ? null : tokens * price / 1e6}};
 }
 
-export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || process.cwd(),memory=process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson'),
+export async function usageSummary({workspace=process.env.SIDEKICK_ROOT || process.cwd(),memory=historyPath(workspace),
   sessionId=currentSession(),since='7d',now=Date.now(),selectedOnly=false}={}) {
   const midnight = new Date(now);
   midnight.setHours(0,0,0,0);

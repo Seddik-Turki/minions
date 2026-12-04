@@ -18,6 +18,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {historyPath} from './history.mjs';
 import {parseEnv} from 'node:util';
 import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';
 
@@ -319,12 +320,6 @@ async function verifyGatewayRoutes() {
     console.error(`free-sidekick: FreeLLMAPI gateway unavailable (${error.message}); direct providers remain available.`);
   }
   delete process.env.FREELLMAPI_ADMIN_TOKEN;
-}
-
-function historyPath(workspace) {
-  if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
-  const local=path.join(workspace,'.sidekick','observations.ndjson');
-  return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 }
 
 // True when ROUTE is a catalog OpenCode CLI route (e.g. oc-deepseek).
@@ -1067,7 +1062,7 @@ else switch (command) {
     if (options.provider !== undefined && options.json) fail('--provider selects one period. Use --since to choose it.');
     const {usageSummary,formatUsage,providerModelUsage} = await import('../usage.mjs');
     try {
-      const report = await usageSummary({workspace,memory:historyPath(workspace),since:options.since ?? '7d',selectedOnly:!options.json});
+      const report = await usageSummary({workspace,since:options.since ?? '7d',selectedOnly:!options.json});
       if (options.provider !== undefined) console.log(JSON.stringify(providerModelUsage(report,options.provider)));
       else console.log(options.json || jsonPeriod ? JSON.stringify(report) : formatUsage(report));
     } catch (error) { fail(error.message); }
