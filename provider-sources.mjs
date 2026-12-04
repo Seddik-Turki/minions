@@ -428,9 +428,13 @@ export async function findModelLeads(model) {
   }));
   const needsBaseline=sources.every(source=>!source.modelInventory || source.listing==='no_snapshot');
   const documentedLeads=catalog.filter(provider=>provider.researchOnly && provider.documentedModels?.includes(model))
-    .map(provider=>({provider:provider.id,status:'research_only',source:provider.documentedModelsSource ?? provider.termsSource,
-      ...(provider.documentedModelsSource && {termsSource:provider.termsSource}),
-      checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id}));
+    .map(provider=>{
+      const details=provider.documentedModelDetails?.[model];
+      const modelSource=details?.source ?? provider.documentedModelsSource;
+      return {provider:provider.id,status:'research_only',source:modelSource ?? provider.termsSource,
+        ...(modelSource && {termsSource:provider.termsSource}),...(details?.purpose && {purpose:details.purpose}),
+        checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id};
+    });
   const harnessObservations=catalog.filter(provider=>provider.minionsHarnessProbe?.model===model)
     .map(provider=>({provider:provider.id,...provider.minionsHarnessProbe,
       dossierUri:'sidekick://providers/research/'+provider.id}));

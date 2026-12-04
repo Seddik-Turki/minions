@@ -331,6 +331,21 @@ test('exact model lookup distinguishes outcomes from a single historical provide
   }
 });
 
+test('Agnes trial listings keep image generation separate from chat tool evidence', async () => {
+  const {findModelLeads}=await adapter();
+  for(const version of ['2.0','2.1','2.5']) {
+    const result=await findModelLeads('agnes-image-'+version+'-flash');
+    const lead=result.documentedLeads.find(row=>row.provider==='agnes-ai');
+    assert.equal(lead.purpose,'image_generation');
+    assert.equal(lead.status,'research_only');
+    assert.equal(lead.source,'https://wiki.agnes-ai.com/en/docs/pricing.md');
+    assert.equal(result.harnessObservations,undefined);
+  }
+  const {documentedLeads:[chat]}=await findModelLeads('agnes-3.0-flash');
+  assert.equal(chat.purpose,'chat');
+  assert.match(chat.source,/agnes-30-flash/);
+});
+
 test('anonymous trial outcome and reason belong to the exact tested model', async () => {
   const {findModelLeads}=await adapter();
   const observations=async model=>(await findModelLeads(model)).accountObservations ?? [];
