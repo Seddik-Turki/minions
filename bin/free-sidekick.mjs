@@ -702,15 +702,17 @@ async function install(options) {
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
   // From a checkout there is no `free-sidekick` command on PATH. No quoting suits every shell, so show the
   // paths on their own lines and a short command to run from the checkout, instead of one pasted command line.
+  const registeredHosts = hosts.filter(host => scope === 'project' || host === 'codex');
   if(written.length) {
-    const lines = ['', 'Restart Claude Code / Codex. To check providers, open a terminal in the Minions checkout and run doctor:',
+    const names = [...new Set(registeredHosts)].map(host => host === 'claude' ? 'Claude Code' : 'Codex');
+    const lines = ['', `Restart ${names.join(' and ')}. To check providers, open a terminal in the Minions checkout and run doctor:`,
       '  checkout: ' + packageRoot];
     if(scope === 'project') lines.push('  project:  ' + workspaceFrom(options),
       '  command:  node bin/free-sidekick.mjs doctor --workspace <project>', '(Quote the project path as your shell requires.)');
     else lines.push('  command:  node bin/free-sidekick.mjs doctor');
     console.log(lines.join('\n'));
   }
-  return hosts.filter(host=>scope==='project' || host==='codex');
+  return registeredHosts;
 }
 
 // ---------- Model reference for the skill ----------

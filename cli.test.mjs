@@ -719,6 +719,18 @@ test('Codex install refuses a dotted or inline free-sidekick definition and writ
     for (const file of ['.mcp.json', 'CLAUDE.md', 'AGENTS.md']) assert.equal(existsSync(path.join(workspace, file)), false, `${name}: no ${file}`);
   }
 });
+test('install restart hint names the hosts registered in this scope', async t => {
+  const {dir} = await ownedTempDir(t, 'sidekick-restart-');
+  const isolated = {...env, HOME:dir, USERPROFILE:dir, CODEX_HOME:path.join(dir,'.codex')};
+  for (const [scope, host, expected] of [
+    ['project','claude','Claude Code'], ['project','codex','Codex'], ['user','both','Codex'],
+  ]) {
+    const flags = scope === 'user' ? ['--scope','user'] : ['--workspace',dir];
+    const output = execFileSync(process.execPath,[bin,'install',...flags,'--host',host],{env:isolated,encoding:'utf8'});
+    assert.equal(output.match(/^Restart (.+?)\. To check providers/m)?.[1], expected);
+  }
+});
+
 test('Codex install keeps dotted unrelated servers, nested array values and Windows line endings', async t => {
   const {dir: workspace} = await ownedTempDir(t, 'sidekick-codex-layouts-');
   await mkdir(path.join(workspace, '.codex'));
@@ -750,7 +762,7 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   }
   // From a checkout there is no `free-sidekick` command: the hint names the checkout, the project and a short
   // command to run from the checkout, without shell-specific quoting.
-  const hint = printed.slice(printed.indexOf('Restart Claude Code / Codex.'));
+  const hint = printed.slice(printed.indexOf('Restart Claude Code and Codex.'));
   assert.ok(hint.includes(`  checkout: ${path.dirname(path.dirname(bin))}\n`), hint);
   assert.ok(hint.includes(`  project:  ${workspace}\n`), hint);
   assert.ok(hint.includes('  command:  node bin/free-sidekick.mjs doctor --workspace <project>'), hint);
