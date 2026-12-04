@@ -499,6 +499,8 @@ When each worker owns complete UTC hours, ask it to deduplicate IDs locally and 
 
 If several workers split an hour, an ID can appear in multiple partitions. To recover hourly reach in that case, merge ID sets or regroup by whole hour before counting. If a second is split, its peak likewise requires merging the IDs for that second. Both rankings quantify recorded alert arrivals. Estimating simultaneous outages also requires evidence of how long each outage lasted.
 
+Two synthetic one-line handoffs tested the split-hour case on Groq `openai/gpt-oss-120b`. Both gave disjoint, exhaustive time slices with six and four distinct IDs. With membership unknown, the worker correctly returned the tight bounds of six through ten (754 input and 414 output tokens). With exactly two IDs shared, it returned eight (764 input and 392 output tokens). Each used two requests and read the input. Both cited the only line, although the second used the ambiguous marker `【1:1】`. These small trials check the arithmetic and its interpretation.
+
 Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --hourly-alert-nodes`. The report lists all hours tied on either metric and the earliest peak second within each returned hour.
 
 ### Comparing capture on and off for the request-trace task
