@@ -20,19 +20,40 @@ const cases=[
 
 const sections=await benchmarkSections();
 const args=process.argv.slice(2);
-if(args.some(arg=>!['--heldout','--candidates','--compare-keywords'].includes(arg)) || new Set(args).size!==args.length) {
-  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords]');
+if(args.some(arg=>!['--heldout','--candidates','--compare-keywords','--worker-rewrites'].includes(arg)) || new Set(args).size!==args.length) {
+  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords] [--worker-rewrites]');
 }
 const questions=args.includes('--heldout')
   ? JSON.parse(await readFile(new URL('./fixtures/benchmark-discovery-heldout.json',import.meta.url),'utf8'))
   : cases.map(([question,title])=>({question,title}));
-const results=questions.map(({question,title,expectedUri})=>{
+let rewrites;
+if(args.includes('--worker-rewrites')) {
+  if(!args.includes('--heldout')) throw Error('--worker-rewrites requires --heldout');
+  const trial=JSON.parse(await readFile(new URL('./receipts/benchmark-query-rewrites.json',import.meta.url),'utf8'));
+  const rows=JSON.parse(trial.answer);
+  assert.ok(Array.isArray(rows));
+  assert.equal(rows.length,questions.length);
+  rewrites=new Map();
+  for(const row of rows) {
+    assert.ok(Array.isArray(row) && row.length===2);
+    const [id,query]=row;
+    assert.ok(Number.isInteger(id) && id>=1 && id<=questions.length && !rewrites.has(id));
+    assert.ok(typeof query==='string' && query.trim());
+    rewrites.set(id,query);
+  }
+}
+const results=questions.map(({question,title,expectedUri},i)=>{
   const matches=sections.filter(section=>expectedUri ? section.uri===expectedUri : section.title===title);
   assert.equal(matches.length,1,expectedUri ?? title);
   const expected=matches[0];
   const suggestions=suggestBenchmarks(sections,question);
   const index=suggestions.findIndex(section=>section.uri===expected.uri);
   const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  if(rewrites) {
+    const query=rewrites.get(i+1);
+    const rank=suggestBenchmarks(sections,query).findIndex(hit=>hit.uri===expected.uri);
+    result.rewrite={query,rank:rank<0 ? null : rank+1};
+  }
   if(args.includes('--compare-keywords')) {
     const hits=matchingBenchmarks(sections,question,true);
     const position=hits.findIndex(hit=>hit.uri===expected.uri);

@@ -1,0 +1,21 @@
+{
+  "catalogRevision": "5577b8f",
+  "questions": "bench/fixtures/benchmark-discovery-heldout.json",
+  "task": "Read the numbered synthetic questions. Rewrite each as one search query of 3 to 8 technical words to find a relevant engineering case study. Preserve the user's specific operation and distinguishing conditions. Return only a JSON array of [integer question ID, query string] pairs. Cover every ID exactly once.",
+  "answer": "[\n  [1, \"pytest xfail passing test build failure\"],\n  [2, \"harness not ok pipeline green failure condition\"],\n  [3, \"npm bin removed subfolder local executables\"],\n  [4, \"tzdata upgrade recurring job hour shift check runs moved\"],\n  [5, \"git renamed files tags count reliability edited\"],\n  [6, \"date filters covering index scan range lookup\"],\n  [7, \"French build same text English translation fallback detection\"],\n  [8, \"multiple package copies PATH confirm loaded runtime\"],\n  [9, \"weekly sales report December 30 week 1 grouping bug\"],\n  [10, \"removed heading anchors docs internal links broken detection\"],\n  [11, \"enabled button role=none no label accessibility failure\"],\n  [12, \"trusted root CAs package change releases count same\"]\n]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 1131,
+      "outputTokens": 889,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "status": "completed"
+}
