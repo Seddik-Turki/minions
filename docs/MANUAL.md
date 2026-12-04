@@ -298,6 +298,18 @@ OpenRouter’s OpenAPI specification gives a null prompt cap an explicit meaning
 
 For example, on 2026-12-02 the SiliconFlow China model cards listed free input and output for both GLM-4-9B-0414 and DeepSeek-R1-0528-Qwen3-8B. Only GLM listed tool calling. Its documented endpoint is `https://api.siliconflow.cn/v1` and its model ID is `THUDM/GLM-4-9B-0414`. A host evaluating this lead should confirm the user's intended regional service before requesting a key, then verify a synthetic tool call before recording a working route. The international pricing page describes a separate signup credit. [GLM model card](https://www.siliconflow.cn/models/THUDM%2FGLM-4-9B-0414) · [DeepSeek model card](https://www.siliconflow.cn/models/deepseek-ai%2FDeepSeek-R1-0528-Qwen3-8B) · [International pricing](https://www.siliconflow.com/pricing)
 
+## Compare checker logs in a project
+
+With Minions installed as a local npm dependency, run this from the project root with Python 3.9 or later. Replace the two filenames with logs captured using the same checker settings.
+
+```sh
+python node_modules/free-sidekick/bench/compare-diagnostic-lines.py before.log after.log --fail-on-added --limit 5
+```
+
+For a cloned checkout, use the script in its `bench` directory. For a global npm installation, locate the package directory with `npm root -g` and use the script under `free-sidekick/bench` there. Relative log paths resolve from your current working directory.
+
+The JSON reports added and removed lines with occurrence counts. Even if both checker runs print the same number of lines, one diagnostic can replace another. Exit 3 means a line gained occurrences. Exit 0 means the comparison succeeded with no additions. A read error exits 1 and invalid arguments exit 2. Omit `--fail-on-added` for a report without the CI gate. For a worker investigation, send the relevant changed lines and check their source locations locally.
+
 ## Finding a benchmark from a question
 
 Read `sidekick://benchmarks/suggest/{question}` with a percent-encoded question. The response gives up to five topics and their matching words. Open a topic to check that its evidence answers your question. When the suggestions miss, search for a specific term with `sidekick://benchmarks/find/{literal}`.
