@@ -4284,6 +4284,17 @@ We tested this distinction on eight synthetic JSON lines on 2026-12-04. Each pai
 
 For structured receipts, a local comparison gives the same eight answers without a worker call. Preserve the distinction between a recorded zero and unknown cost when aggregating by model. This single worker trial measured classification accuracy on those rows only. There was no matched host-token or billing comparison.
 
+## Counting matching log lines without paging through hits
+
+Two fresh Gemini 3.5 Flash Lite workers received the same synthetic capture through MCP. To reproduce it, number 240 rows from 1 to 240. Write each as `event=NNN` (three decimal digits), one space, then `RETRY RETRY` for multiples of six, `RETRY` for the remaining multiples of four, and `OK` otherwise. Exactly 80 rows contain the marker, with 120 literal occurrences.
+
+| Requested method | Reported matching / scanned lines | Worker requests | Input tokens | Output tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Exact count with `search_text` and `countOnly: true` | 80 / 240 | 2 | 1,224 | 59 |
+| Ordinary search with 30 hits per page, follow all continuations, check total lines with overview | 60 / 240 | 4 | 6,430 | 146 |
+
+Both ran on `gemini-lite`. The first receipt recorded one search and zero partial searches. The second recorded one overview, three searches and two partial searches. It undercounted by 20. The receipt does not record its continuation arguments, so the cause of that error is unknown. These are worker tokens from one trial per method. Parent tokens, billing and performance across other models were unmeasured.
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.
