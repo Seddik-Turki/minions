@@ -448,7 +448,9 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
 
 def shortlist_budgets(papers):
     payloads = []
-    evidence_ranks = []
+    # Each tuple indexes the BM25 top three, preserving their order in the payload.
+    choices = [(0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)]
+    complete_sets = []
     for paper_id, paper in papers.items():
         rows = [(s, p, text) for s, section in enumerate(paper["full_text"], 1)
                 for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
@@ -460,49 +462,63 @@ def shortlist_budgets(papers):
             ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
             if len(ranked) < 3:
                 continue
-            parts = [question["question"]]
             references = [set(answer["evidence"]) for row in question["answers"]
                           if not (answer := row["answer"])["unanswerable"] and answer["evidence"]]
             references = [ref for ref in references if ref <= body]
-            evidence_rank = None
-            retrieved = set()
-            for index in ranked[:3]:
-                section, paragraph, text = rows[index]
-                parts.append(f"{paper_id}/S{section}P{paragraph} | {text}")
-                payloads.append("\n".join(parts))
-                retrieved.add(text)
-                if evidence_rank is None and any(ref <= retrieved for ref in references):
-                    evidence_rank = len(parts) - 1
-            evidence_ranks.append(evidence_rank)
+            top = [rows[index] for index in ranked[:3]]
+            passages = [f"{paper_id}/S{section}P{paragraph} | {text}" for section, paragraph, text in top]
+            complete = set()
+            for choice in choices:
+                payloads.append("\n".join([question["question"], *(passages[i] for i in choice)]))
+                selected = {top[i][2] for i in choice}
+                if any(ref <= selected for ref in references):
+                    complete.add(choice)
+            complete_sets.append(complete)
     script = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
 """
     sizes = json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
-    full_sizes = sizes[2::3]
+    full_payloads = slice(len(choices) - 1, None, len(choices))
+    full_sizes = sizes[full_payloads]
     byte_sizes = [len(text.encode("utf8")) for text in payloads]
     ordered = sorted(full_sizes)
     budgets = []
     for limit in (512, 1024, 2048):
         fit = [size <= limit for size in full_sizes]
-        estimated_fit = [size <= 4 * limit for size in byte_sizes[2::3]]
+        estimated_fit = [size <= 4 * limit for size in byte_sizes[full_payloads]]
         exact_hits = estimated_hits = both = 0
-        for i, rank in enumerate(evidence_ranks):
-            if rank is None:
-                continue
-            start, end = 3 * i + rank - 1, 3 * i + 3
-            exact = min(sizes[start:end]) <= limit
-            estimated = min(byte_sizes[start:end]) <= 4 * limit
+        packed_hits = packed_only = prefix_only = changed = 0
+        for i, complete in enumerate(complete_sets):
+            start = i * len(choices)
+            token_cost = dict(zip(choices, sizes[start:start + len(choices)]))
+            byte_cost = dict(zip(choices, byte_sizes[start:start + len(choices)]))
+            prefixes = [(0,), (0, 1), (0, 1, 2)]
+            prefix = next((c for c in reversed(prefixes) if token_cost[c] <= limit), ())
+            estimated_prefix = next((c for c in reversed(prefixes) if byte_cost[c] <= 4 * limit), ())
+            packed = ()
+            for position in range(3):
+                candidate = (*packed, position)
+                if token_cost[candidate] <= limit:
+                    packed = candidate
+            exact = prefix in complete
+            estimated = estimated_prefix in complete
+            packed_hits += packed in complete
+            packed_only += packed in complete and not exact
+            prefix_only += exact and packed not in complete
+            changed += packed != prefix
             exact_hits += exact
             estimated_hits += estimated
             both += exact and estimated
         budgets.append({"limit": limit, "fits": sum(fit), "completeEvidenceExact": exact_hits,
+                        "completeEvidencePacked": packed_hits, "packedOnly": packed_only,
+                        "prefixOnly": prefix_only, "differentSelections": changed,
                         "completeEvidenceEstimated": estimated_hits, "completeEvidenceBoth": both,
                         "estimatedFitButOver": sum(e and not f for e, f in zip(estimated_fit, fit)),
                         "estimatedOverButFits": sum(f and not e for e, f in zip(estimated_fit, fit))})
     return {"encoding": "o200k_base", "questionsWithThreePassages": len(full_sizes),
-            "completeEvidenceWithoutCap": sum(rank is not None for rank in evidence_ranks),
+            "completeEvidenceWithoutCap": sum(bool(complete) for complete in complete_sets),
             "tokens": {str(p): ordered[math.ceil(p * len(ordered) / 100) - 1] if ordered else None
                        for p in (50, 95, 99, 100)}, "budgets": budgets}
 

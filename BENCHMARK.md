@@ -2989,6 +2989,8 @@ At 512 tokens, the four-bytes-per-token estimate would have rejected 262 payload
 
 What did trimming cost? We kept the longest ranked prefix of up to three passages that fit each budget. Across the 1,451 questions, the untrimmed shortlist contained every evidence paragraph from at least one answerable annotation with nonempty evidence for 444 questions. At 512 tokens, tokenizer-based trimming retained a complete set for 408 of those 444 questions, compared with 377 using the byte estimate. All 377 were among the 408. At 1,024 tokens the counts were 444 and 443, and at 2,048 both retained all 444. The 31 additional complete sets at 512 measure evidence available to a worker. Answer accuracy and worker usage were unmeasured.
 
+We also tried skipping an oversized passage and testing the next BM25 result within the same top three. At a 512-token cap this changed 40 of 1,451 selections. Two gained a complete annotated set and none lost one, raising the count from 408 to 410. At 1,024 and 2,048 tokens the two policies selected identical passages for every question. Both policies used exact counts for the rendered payload and made selections without consulting the annotations.
+
 Run `python bench/survey-qasper.py PATH_TO_TGZ --shortlist-budgets` with Node able to resolve `js-tiktoken@1.0.21` (for a separate installation, point `NODE_PATH` at its `node_modules` directory).
 
 #### Can a paragraph preview identify the original evidence location?
