@@ -464,6 +464,7 @@ if args.bgl_full:
         previous = None
         previous_line = None
         offset_changes = []
+        minute_boundary = dict.fromkeys(("below", "equal", "above"), 0)
         last_displayed_second = last_offset = None
         epoch_origin = datetime(1970, 1, 1)
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
@@ -487,6 +488,10 @@ if args.bgl_full:
                     last_displayed_second, last_offset = displayed_second, offset
                 if previous is not None:
                     counts["pairs"] += 1
+                    if current[0] - previous[0] == 60:
+                        before, after = previous[1][-6:], current[1][-6:]
+                        relation = "below" if after < before else "above" if after > before else "equal"
+                        minute_boundary[relation] += 1
                     for label, before, after in zip(("seconds", "displayed"), previous, current):
                         direction = "backward" if after < before else "tied" if after == before else "forward"
                         counts[label + "_" + direction] += 1
@@ -501,7 +506,8 @@ if args.bgl_full:
                         counts["tiedSecondsDifferentDisplayedTime"] += 1
                 previous = current
                 previous_line = line
-        print(json.dumps({"counts": counts, "firstBackwardPair": examples, "offsetChanges": offset_changes}))
+        print(json.dumps({"counts": counts, "firstBackwardPair": examples, "offsetChanges": offset_changes,
+                          "epochDelta60ByPreciseGap": minute_boundary}))
         raise SystemExit(0)
     levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
     counts = Counter()
