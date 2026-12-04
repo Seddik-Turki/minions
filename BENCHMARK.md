@@ -2592,6 +2592,8 @@ A build-support question gives a different answer depending on which NumPy 2.1.3
 
 Given the seven replay rows and their column header, a Groq GPT-OSS 120B worker correctly cited row 5 for the Meson counts, counted 0 versus 7 paths containing files, and left the exact submodule revision unknown. The parent checked all seven rows and accepted the answer. This single tool-backed interpretation used 918 input and 880 output tokens across two requests. Parent token savings were unmeasured. [Question, inventory and worker answer](bench/receipts/numpy-submodule-inventory.json)
 
+Append `--compare-files` to check what else changed in the distribution. All 2,202 regular paths in the repository archive appeared in the PyPI tarball with identical payload SHA-256 and permission bits. Twenty-one carried an execute bit in both. Of 5,533 additional regular paths in the PyPI tarball, 5,531 fell under the seven submodule directories. The remaining two were `PKG-INFO` and `numpy/version.py`. This compares tar headers and archived payloads. Permissions after installation depend on the installation environment.
+
 #### Which rule caused a release file to ship or disappear?
 
 We selected four tracked paths from the same pinned repositories and asked for the source line whose removal would reverse each path’s archive membership. The worker received the two numbered root attribute files and the candidate paths. For ground truth, we removed each noncomment rule individually in a scratch clone and built a new ZIP after every change.
