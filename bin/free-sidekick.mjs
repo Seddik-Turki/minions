@@ -1203,7 +1203,8 @@ else switch (command) {
       if(e.kind==='route_cancelled') return {...evidence,outcome:'cancelled'};
       const failed=Boolean(e.error || e.reason);
       const outcome=failed?'failed':servedAttempt(e)?'completed':'unknown';
-      return {...evidence,outcome,...(failed?{reason:attemptFailureReason(e)}:{})};
+      return {...evidence,outcome,...(failed && {reason:attemptFailureReason(e)}),
+        ...(failed && Number.isSafeInteger(e.failedRound) && e.failedRound>0 && {failedRound:e.failedRound})};
     });
     const preflight=new Map();
     const turnFailures=new Map();
