@@ -2061,12 +2061,17 @@ test('receipts flag additional matched citation rows excluded by the excerpt bud
   });
   const task={task:'Review the two reordered statements',terminalOutput:fixture.evidence,onlyRoute:'groq'};
   const truncated=await delegate(task);
-  assert.deepEqual(truncated.sourceLines.map(row=>row.line),[3,4,5,6,8,9]);
+  assert.deepEqual(truncated.sourceLines.map(row=>row.line),[3,4,5,8,13,18]);
   assert.equal(truncated.sourceLinesTruncated,true);
   answer='<terminal>:3-6 <terminal>:8-9 <terminal>:3 <terminal>:99';
   const full=await delegate(task);
-  assert.deepEqual(full.sourceLines,truncated.sourceLines);
+  assert.deepEqual(full.sourceLines.map(row=>row.line),[3,4,5,6,8,9]);
   assert.equal(full.sourceLinesTruncated,undefined);
+  answer='<terminal>:7-9 <terminal>:16-18 <terminal>:28-30';
+  const rows=Array.from({length:30},(_,i)=>'record '+(i+1));
+  const replay=await delegate({...task,terminalOutput:rows.join('\n')});
+  assert.deepEqual(replay.sourceLines.map(row=>row.line),[7,8,9,16,17,28]);
+  assert.equal(replay.sourceLinesTruncated,true);
 });
 
 test('a collected follow-up quotes Unicode-escaped terminal citations in answer order',async t=>{

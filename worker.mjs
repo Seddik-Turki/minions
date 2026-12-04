@@ -808,7 +808,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       addStart(file,first,last,m.index,column,ambiguousExcerpt);
       // Broad citations keep their first line. Short ranges fit the six-entry receipt.
       if(!Number.isSafeInteger(last) || last<=first || last-first>=6) continue;
-      for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index});
+      for(let line=first+1;line<=last;line++) references.push({file,line,offset:m.index,expanded:true});
     }
   }
   if(files.length===1 && files[0].startsWith('https://')) {
@@ -820,7 +820,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
         if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
         addStart(file,first,last,match.index);
         if(last-first<6) {
-          for(let line=first+1;line<=last;line++) references.push({file,line,offset:match.index});
+          for(let line=first+1;line<=last;line++) references.push({file,line,offset:match.index,expanded:true});
         }
       }
     }
@@ -903,7 +903,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
         if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
         addStart('<terminal>',first,last,match.index);
         if(last-first<6) {
-          for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index});
+          for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index,expanded:true});
         }
       }
     }
@@ -931,10 +931,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
       if(matches.length===1) references.push({file:matches[0],line,offset:match.index});
     }
   }
+  const expandedExcerpts=new Set();
   let sourceLinesTruncated=false;
   const maxExcerpts=multipleLogs?12:6;
   let extraSpace=1800; // JSON characters, including filenames and escaping.
-  for(const {file,line,column} of references.sort((a,b)=>a.offset-b.offset)) {
+  for(const {file,line,column,expanded} of references.sort((a,b)=>a.offset-b.offset)) {
     const lines=linesFor(file);
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length) continue;
@@ -944,7 +945,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
       continue;
     }
     const entry={file,line,...citationPreview(record,column)};
-    if(excerpts.some(e=>e.file===file && e.line===line && e.column===entry.column)) continue;
+    const existing=excerpts.find(e=>e.file===file && e.line===line && e.column===entry.column);
+    if(existing) {
+      if(!expanded) expandedExcerpts.delete(existing);
+      continue;
+    }
     const citedEndLine=rangeEnds.get(JSON.stringify([file,line]));
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
@@ -959,13 +964,19 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
       sourceLinesTruncated=true;
-      break;
+      // Keep explicit starts ahead of optional range context in a six-row receipt.
+      if(multipleLogs || !expandedExcerpts.size) break;
+      if(expanded) continue;
+      const displaced=excerpts.findLastIndex(e=>expandedExcerpts.has(e));
+      expandedExcerpts.delete(excerpts[displaced]);
+      excerpts.splice(displaced,1);
     }
     if(excerpts.length>=6 && size>extraSpace) {
       sourceLinesTruncated=true;
       continue;
     }
     excerpts.push(entry);
+    if(expanded) expandedExcerpts.add(entry);
     extraSpace-=size;
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
