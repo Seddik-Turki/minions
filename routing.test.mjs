@@ -2763,6 +2763,23 @@ test('plain-language occurrence questions return non-overlapping counts on a sma
   assert.deepEqual(result.countEvidence,[{text:'aa',file:'<terminal>',reverse:false,matchingLines:2,scannedLines:4,occurrences:3}]);
 });
 
+test('field counts distinguish severity, message text and missing columns',async t=>{
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    let message;
+    if(messages.at(-1).role==='tool') message={role:'assistant',content:messages.at(-1).content};
+    else {
+      const search=tools.find(tool=>tool.function.name==='search_text');
+      assert.equal(search.function.parameters.properties.fieldNumber.type,'integer');
+      message={role:'assistant',tool_calls:[{id:'count',type:'function',function:{
+        name:'search_text',arguments:JSON.stringify({text:'ERROR',fieldNumber:2})}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'How many rows have severity ERROR in column 2?',terminalOutput:'  ts\tERROR again ERROR\nts INFO ERROR\nts ERRORISH\nshort\n\nts error',onlyRoute:'groq'});
+  assert.deepEqual(result.countEvidence,[{text:'ERROR',file:'<terminal>',reverse:false,matchingLines:1,scannedLines:6,fieldNumber:2,missingFieldLines:2}]);
+});
+
 test('a missing or empty literal can be corrected to a whitespace search',async t=>{
   let firstArgs;
   let replies;
