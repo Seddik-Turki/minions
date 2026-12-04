@@ -3759,6 +3759,12 @@ Both copies of `pip/_internal/__init__.py` recorded Unix mode `100644` in the ZI
 
 We ran that check independently on Windows using Python 3.11.18. For each release, create a fresh environment with `python -m venv --without-pip ENV`, install its pinned wheel with `uv pip install --offline --no-deps --python ENV/Scripts/python.exe WHEEL`, then run `ENV/Scripts/pip.exe --version`. Each installed launcher exited 0 and reported its matching version (20.0 or 20.1). This exercises the Windows launcher and version command only.
 
+### Will a wheel fit the path budget of a staging directory?
+
+An artifact review can miss the longest paths if it considers only Python source. Across 27 digest-pinned pip wheels, a staging process with room for 66 UTF-16 units after the root and its trailing separator would accommodate every file through pip 25.1. The next five sampled releases exceeded that budget on 4, 4, 4, 3 and 3 file paths respectively. In 25.2 the longest member used 73 units: `pip-25.2.dist-info/licenses/src/pip/_vendor/dependency_groups/LICENSE.txt`. Shortening the staging root by seven units would bring every member of that wheel within the same total budget.
+
+Run `python bench/survey-pip-vendoring.py WHEELS --member-path-budget 66` with the [pinned pip wheel corpus](bench/survey-pip-vendoring.py). Substitute the space left under the actual staging tool's limit. The replay checks raw archive extraction paths, including metadata, and counts ties at the limit as fitting. Installer path remapping, generated files and the host's effective filesystem limits need separate verification. For a specific failing build, give a worker the failing path and the longest members only if their relationship still needs investigation.
+
 ## Which Windows architectures are bundled in a platform-independent wheel?
 
 A migration team can check for a bundled Windows launcher before reserving a target machine. Across 27 digest-pinned pip wheels with the `any` platform tag, we read the COFF machine field of all 148 members ending in `.exe`. Each of the seven wheels from 20.0 through 21.2 contained two x86 and two x64 executables. Each of the next 20 wheels, from 21.3 through 26.2, also contained two Arm64 executables. **21.3 was the first sampled wheel carrying an Arm64 executable.** Verifying which launcher an installer selects and whether it runs requires a separate target-machine test.

@@ -148,6 +148,20 @@ def changed_python_paths(directory, versions):
             "changed": changed, "added": sorted(new.keys() - old.keys()), "removed": sorted(old.keys() - new.keys())}
 
 
+def compare_member_paths(wheels, budget):
+    """Measure file paths relative to an archive staging root, in UTF-16 units."""
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            lengths = [(len(item.filename.encode("utf-16-le")) // 2, item.filename)
+                       for item in archive.infolist() if not item.is_dir()]
+        longest = max(length for length, _ in lengths)
+        rows.append({"wheel": wheel.name, "files": len(lengths), "longestUnits": longest,
+                     "longestPaths": sorted(name for length, name in lengths if length == longest),
+                     "overBudget": sum(length > budget for length, _ in lengths)})
+    return {"relativePathBudget": budget, "releases": rows}
+
+
 def compare_review_reuse(wheels):
     previous = {}
     seen_paths = set()
@@ -844,10 +858,17 @@ if __name__ == "__main__":
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
+                             help="count file paths exceeding the supplied relative UTF-16 path budget")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
     args = parser.parse_args()
+    if args.member_path_budget is not None:
+        if args.member_path_budget < 0:
+            parser.error("relative path budget must be nonnegative")
+        from functools import partial
+        args.compare = partial(compare_member_paths, budget=args.member_path_budget)
     if args.compare_module_imports is not None:
         module = args.compare_module_imports
         if not module.isascii() or not all(part.isidentifier() for part in module.split(".")):
