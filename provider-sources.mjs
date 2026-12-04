@@ -45,10 +45,10 @@ function listedOffer(row) {
     ...(row.listedCredits && {creditTerms:row.listedCredits})};
 }
 
-function signupChanges(changes) {
+function changedSourceFields(changes,trackedFields) {
   if (!changes) return null;
   return changes.changed.flatMap(({provider,fields,before,after})=>
-    fields.filter(field=>field==='listedSignupRequirement' || field==='cardRequired')
+    fields.filter(field=>trackedFields.includes(field))
       .map(field=>({provider,field,before:before[field],after:after[field]})));
 }
 
@@ -69,7 +69,9 @@ export async function uncataloguedProviderLeads() {
   return {
     sources:snapshots.map(({source,rows,observedAt,previousObservedAt,stale,lastFailure,changes})=>({
       source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
-      previousObservedAt:previousObservedAt ?? null,signupChanges:signupChanges(changes),
+      previousObservedAt:previousObservedAt ?? null,
+      signupChanges:changedSourceFields(changes,['listedSignupRequirement','cardRequired']),
+      offerChanges:changedSourceFields(changes,['listedFreeTier','listedCategory','listedCredits']),
     })),
     candidates:[...candidates.keys()].sort().map(provider=>{
       const {sources,offerClaims}=candidates.get(provider);

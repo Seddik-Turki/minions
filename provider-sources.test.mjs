@@ -603,6 +603,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(failed.sources.every(row=>row.stale));
   const sourceStatus=report=>report.sources.find(row=>row.source===sourceId);
   assert.equal(sourceStatus(fresh).signupChanges,null);
+  assert.equal(sourceStatus(fresh).offerChanges,null);
+  assert.deepEqual(sourceStatus(failed).offerChanges,[]);
   const changes=sourceStatus(failed).signupChanges;
   assert.deepEqual(changes,[
     {provider:provider.slug,field:'cardRequired',before:null,after:true},
@@ -611,7 +613,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(sourceStatus(await providerScout({summary:true})).signupChanges,changes);
   offline=false;
   routerOnly=true;
+  const gateway=catalog.providers.find(p=>p.slug==='vercel-ai-gateway');
+  assert.equal(gateway.credits,'$5/month');
+  gateway.credits='One-time signup credit';
   const mixed=await providerScout({refresh:true});
+  const offerEdit=[{provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'}];
+  assert.deepEqual(sourceStatus(mixed).offerChanges,offerEdit);
+  assert.deepEqual(sourceStatus(await providerScout({summary:true})).offerChanges,offerEdit);
+  assert.deepEqual(sourceStatus(mixed).signupChanges,[]);
   const hit=mixed.repositorySearch.entries.find(row=>row.id==='new-org/new-gateway');
   const supplyingSearch=mixed.repositorySearch.searches.find(s=>s.query===hit.metadataQuery);
   assert.match(hit.metadataQuery,/^router models/);
@@ -622,6 +631,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(mixed.repositorySearch.stale,true);
   largeInventory=true;
   const capped=await providerScout({refresh:true});
+  assert.deepEqual(sourceStatus(capped).offerChanges,[]);
   const coverage=capped.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
   assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
   const saved=await providerScout();
