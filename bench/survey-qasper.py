@@ -131,6 +131,30 @@ def caption_search(papers, question_id=None):
     return dict(counts) if question_id is None else None
 
 
+def abstention_votes(papers):
+    groups = Counter()
+    for paper in papers.values():
+        for question in paper["qas"]:
+            votes = [annotation["answer"]["unanswerable"] for annotation in question["answers"]]
+            if any(type(vote) is not bool for vote in votes):
+                raise ValueError("expected boolean unanswerable labels")
+            abstain = sum(votes)
+            groups[(len(votes) - abstain, abstain)] += 1
+    return {
+        "questions": sum(groups.values()),
+        "noVotes": groups[0, 0],
+        "unanimouslyAnswerable": sum(n for (a, u), n in groups.items() if a and not u),
+        "unanimouslyUnanswerable": sum(n for (a, u), n in groups.items() if u and not a),
+        "mixed": {
+            "answerableMajority": sum(n for (a, u), n in groups.items() if a > u > 0),
+            "tie": sum(n for (a, u), n in groups.items() if a == u and a > 0),
+            "unanswerableMajority": sum(n for (a, u), n in groups.items() if u > a > 0),
+        },
+        "votes": [{"answerable": a, "unanswerable": u, "questions": n}
+                  for (a, u), n in sorted(groups.items())],
+    }
+
+
 def evidence_agreement(papers):
     counts = Counter()
     for paper in papers.values():
@@ -400,6 +424,7 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
     parser.add_argument("--paired-index", action="store_true", help="List evaluator-only question IDs for the matched BM25 paper trial")
@@ -411,7 +436,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -431,6 +456,8 @@ if __name__ == "__main__":
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
+    elif args.abstention_votes:
+        result = abstention_votes(papers)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)
     elif args.preview_coverage:

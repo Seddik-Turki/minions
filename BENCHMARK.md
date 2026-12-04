@@ -2961,6 +2961,14 @@ On the pinned Qasper split, 353 questions had at least two answerable extractive
 
 The replay collapses whitespace and ignores span order and duplicates. Punctuation, wording and scope can all produce a difference. The counts alone cannot identify contradictory answers. In the ANTISCAM example above, the same paragraph supports a total corpus size and a separate annotated subset size. For worker evaluation, check which population and unit the question asks about before treating a mismatch with one reference as a wrong answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --evidence-agreement` to reproduce the counts.
 
+#### How should a paper-review benchmark score an abstention when its annotators disagree?
+
+Across all 1,451 questions in the Qasper test archive, 79 had only unanswerable votes, 1,208 had only answerable votes, and 164 had both. Of those 164 mixed questions, 56 had an answerable majority, 19 had an unanswerable majority, and 89 tied. Of the ties, 88 were one vote each and one was two votes each. Every question had at least one annotation.
+
+The scoring rule changes how often a worker's abstention agrees with a reference. Requiring every annotation to mark the question unanswerable gives 79 eligible questions. Requiring a strict majority gives 98. Accepting any unanswerable vote gives 243. These are counts of eligible questions, with each question counted once. They measure label sensitivity; scoring a worker still requires its actual answers. In a passage-limited delegation, check whether the supplied excerpts support the requested fact separately from how annotators judged the whole paper.
+
+Run `python bench/survey-qasper.py PATH_TO_TGZ --abstention-votes` for the full distribution. A separate SQL aggregation grouped the raw annotations by question ID and reproduced the five agreement and disagreement counts.
+
 #### Can a high paragraph search score establish that a paper answers the question?
 
 On the pinned Qasper split, every available annotation marked 1,208 questions answerable and 79 unanswerable. The replay excluded 164 questions without a single agreed label or a searchable body. BM25 returned a positive top paragraph score for all 1,287 included questions. In the 60 papers containing both labels, pairing each answerable question with each unanswerable question in the same paper gave 180 comparisons. The answerable question scored higher in 106 and the unanswerable question scored higher in 74, with no ties. Word overlap gave 107 and 73 respectively. Papers with more eligible pairs contribute more comparisons.
