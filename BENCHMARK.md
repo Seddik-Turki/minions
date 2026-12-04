@@ -4321,6 +4321,12 @@ On the same excerpt we asked “How many lines contain 'core.22' and how many li
 
 On the synthetic 240-row fixture we also asked for both the number of matching lines and the total occurrences of RETRY. Before occurrence counting, Gemini correctly answered 80 and 120 using seven requests, 12,712 input tokens and 233 output tokens. Its receipt measured lines containing RETRY and lines containing the doubled marker. With `countOccurrences: true` available, the identical question returned the same correct answer using three requests, 2,029 input tokens and 94 output tokens. The new receipt measured all 120 non-overlapping occurrences directly. This is a single pair of worker runs at equal answer quality.
 
+#### Does counting ERROR anywhere count error-severity records?
+
+Across the full pinned Blue Gene/L archive, 112,355 of 4,747,963 records had ERROR in the ninth whitespace-delimited field (severity). A case-sensitive literal search found 113,122 rows, adding 767. The first extra, row 851,103, has severity SEVERE and includes `COMMUNICATION_ERROR` in its message. An ASCII case-insensitive search found 687,101 rows, adding 574,746. Row 1 alone illustrates the difference: its severity is INFO and its message says a cache parity error was corrected. Neither search missed an ERROR-severity row.
+
+Searching for uppercase ERROR surrounded by literal spaces happened to match the severity predicate on every row in this archive. For another log format, verify the field before presenting a text count as a severity count. Replay with `python bench/survey-loghub-levels.py PATH_TO_BGL_ZIP --bgl-full --error-literal`. All counts represent rows.
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.

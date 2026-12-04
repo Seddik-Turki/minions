@@ -153,6 +153,7 @@ full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
 if args.node_alert_gaps and not args.bgl_full:
@@ -171,6 +172,8 @@ if args.compact_peak is not None and (not args.bgl_full or args.compact_peak < 1
     parser.error("--compact-peak requires --bgl-full and a positive chunk size")
 if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
     parser.error("--chunk-rows requires --bgl-full and a positive row count")
+if args.error_literal and not args.bgl_full:
+    parser.error("--error-literal requires --bgl-full")
 if args.timestamp_order and not args.bgl_full:
     parser.error("--timestamp-order requires --bgl-full")
 if args.by_level and args.event_id is None:
@@ -306,6 +309,26 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.error_literal:
+        report = {name: {"matched": 0, "extra": 0, "missed": 0, "firstExtraLine": None}
+                  for name in ("literal", "spaceDelimited", "caseInsensitive")}
+        recorded = total = 0
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for total, line in enumerate(stream, 1):
+                severity = line.split(None, 9)[8]
+                actual = severity == b"ERROR"
+                recorded += actual
+                checks = (b"ERROR" in line, b" ERROR " in line, b"error" in line.lower())
+                for result, matched in zip(report.values(), checks):
+                    result["matched"] += matched
+                    result["missed"] += actual and not matched
+                    if matched and not actual:
+                        result["extra"] += 1
+                        if result["firstExtraLine"] is None:
+                            result["firstExtraLine"] = total
+        print(json.dumps({"rows": total, "recordedError": recorded, "searches": report}))
+        raise SystemExit(0)
+
     def identifiable_alerts(stream):
         for line in stream:
             tag, epoch, _, node, _ = line.split(None, 4)
