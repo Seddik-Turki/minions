@@ -3118,6 +3118,10 @@ test('classification batch validator preserves IDs and rejects unmappable answer
   const valid = await run('```json\r\n[["Q-02",1],["Q-07",0]]\r\n```');
   assert.equal(valid.status, 0, valid.stderr);
   assert.deepEqual(JSON.parse(valid.stdout), [['Q-07', 0], ['Q-02', 1]]);
+  const strict = input => spawnSync(process.execPath, [script, '--strict-json', 'spec.json', '-'],
+    {cwd, input, encoding: 'utf8'});
+  assert.equal(strict('```json\n[["Q-02",1],["Q-07",0]]\n```').status, 1);
+  assert.deepEqual(JSON.parse(strict('[["Q-02",1],["Q-07",0]]').stdout), JSON.parse(valid.stdout));
   for (const answer of ['[["1",0],["2",1]]', '[["Q-07",0],["Q-07",1]]',
     '[["Q-07",0]]', '[["Q-07","0"],["Q-02",1]]', 'Here: [["Q-07",0],["Q-02",1]]']) {
     const rejected = await run(answer);
