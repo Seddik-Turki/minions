@@ -420,6 +420,10 @@ Decide what should be unseen at evaluation time. If the same fixture is labeled 
 
 Count held-out examples by rule and expected outcome, including zero counts. Before claiming a worker detects failures for a rule, check that the evaluation includes failures for that rule. If the interpretation is disputed, give the worker the counts and the proposed claim. Verify its numerator, denominator and cited rows locally before publishing.
 
+## Checking a gap between log records
+
+Preserve both original rows. Calculate the elapsed seconds from epoch fields or timestamps with explicit UTC offsets. Equal local times can be half an hour apart across an offset change. Apply the exact threshold operator to the result: a gap of 1,800 seconds clears a “greater than 1,800” check, while 1,801 triggers it. Cite the policy as well as both timestamps. If the log supplies only local times in a repeated hour, report the ambiguity.
+
 ## Investigating a recurring job at a clock change
 
 Collect the local schedule, IANA timezone, scheduler version and gap/overlap settings. Enumerate the matching UTC instants locally, then query the configured scheduler for its next two times. If the second timestamp repeats the first, query again at the first instant and one second later to locate the boundary.
