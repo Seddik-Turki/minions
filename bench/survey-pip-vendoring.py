@@ -757,6 +757,51 @@ def compare_license_files(wheels):
     return rows
 
 
+def compare_installed_record(wheels):
+    """Install the pinned 26.1 wheel with its own installer into two empty prefixes."""
+    wheel, = (w.resolve() for w in wheels if w.name.split("-")[1] == "26.1")
+    results = []
+    with ZipFile(wheel) as archive:
+        original = {entry.filename for entry in archive.infolist() if not entry.is_dir()}
+    for compile_bytecode in (True, False):
+        with TemporaryDirectory() as scratch:
+            prefix = Path(scratch) / "prefix"
+            env = {**os.environ, "PYTHONPATH": str(wheel), "PIP_CONFIG_FILE": os.devnull}
+            subprocess.run([sys.executable, "-B", "-S", "-m", "pip", "--isolated", "--disable-pip-version-check",
+                            "install", "--ignore-installed", "--no-index", "--no-deps", "--prefix", str(prefix),
+                            "--compile" if compile_bytecode else "--no-compile", str(wheel)],
+                           cwd=scratch, env=env, check=True, capture_output=True, text=True, timeout=90)
+            record, = prefix.rglob("*.dist-info/RECORD")
+            site = record.parent.parent
+            with record.open(encoding="utf8", newline="") as stream:
+                rows = list(csv.reader(stream))
+            names = {name for name, _, _ in rows}
+            if len(names) != len(rows):
+                raise ValueError("Repeated installed RECORD path")
+            listed = {(site / name).resolve() for name in names}
+            installed = {path.resolve() for path in prefix.rglob("*") if path.is_file()}
+            if listed != installed or len(listed) != len(rows):
+                raise ValueError("Installed files and RECORD paths disagree")
+            unhashed = []
+            for name, digest, size in rows:
+                member = (site / name).resolve()
+                member.relative_to(prefix.resolve())
+                data = member.read_bytes()
+                if not digest and not size:
+                    unhashed.append(name)
+                    continue
+                expected = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+                if digest != "sha256=" + expected or size != str(len(data)):
+                    raise ValueError(f"Installed RECORD mismatch: {name}")
+            results.append({"compile": compile_bytecode, "archiveFiles": len(original), "installedRows": len(rows),
+                            "missingArchivePaths": sorted(original - names),
+                            "addedBytecode": sum(name.endswith(".pyc") for name in names - original),
+                            "otherAddedPaths": sorted(name for name in names - original if not name.endswith(".pyc")),
+                            "unhashedBytecode": sum(name.endswith(".pyc") for name in unhashed),
+                            "otherUnhashedPaths": sorted(name for name in unhashed if not name.endswith(".pyc"))})
+    return {"python": sys.version.split()[0], "platform": sys.platform, "runs": results}
+
+
 def compare_startup(wheels, self_download=False):
     """Run the unpacked, digest-verified distribution with the invoking interpreter."""
     rows = []
@@ -969,6 +1014,7 @@ if __name__ == "__main__":
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-self-download", lambda wheels: compare_startup(wheels, self_download=True),
          "check startup, then use that pip to download its own exact wheel offline"),
+        ("--compare-installed-record", compare_installed_record, "compare installed RECORD with and without bytecode compilation"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),

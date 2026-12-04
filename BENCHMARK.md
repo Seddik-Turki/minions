@@ -1083,6 +1083,10 @@ Run `python bench/check-wheel-records.py DJANGO_WHEEL CLICK_WHEEL` with the whee
 
 The same verifier also covered the 27 pinned pip wheels (20.0 through 26.2). All 12,252 non-manifest files matched their declared sizes and SHA-256 hashes. Each wheel listed its own RECORD exactly once with empty size and hash fields. Every archive member was accounted for. A one-byte in-memory change to `pip/__init__.py` kept its length and failed its digest check in all 27 releases. Run `python bench/check-wheel-records.py --pip-directory DIRECTORY` with the pinned wheel corpus. Pip 20.0 passed this integrity audit despite its independently observed download-command failure. Verifying release bytes and exercising a required operation answer different upgrade questions.
 
+### Why are there extra unhashed files after installing a wheel?
+
+On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
+
 ## Reviewing SQLite query plans
 
 A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)
