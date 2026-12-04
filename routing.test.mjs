@@ -2152,15 +2152,23 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
 test('local citation ranges include short spans once and bound broad spans',async t=>{
   const file='range.log';
   await writeFile(path.join(root,file),Array.from({length:12},(_,i)=>'record '+(i+1)).join('\n'));
+  let answer='See range.log:2-3, range.log:3–4, range.log:6-9999999999 and range.log:8:3.';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'See range.log:2-3, range.log:3–4, range.log:6-9999999999 and range.log:8:3.'}
+      ? {role:'assistant',content:answer}
       : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"record"}'}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await createJobs(delegate).delegate({task:'Find cited records',files:[file],onlyRoute:'groq',compact:true});
   assert.deepEqual(result.sourceLines,[2,3,4,6,8].map(line=>({file,line,text:'record '+line,...(line===6?{partialRange:{citedEndLine:9999999999,suppliedEndLine:12}}:{})})));
+  const args={task:'Check the full cited range',files:[file],onlyRoute:'groq'};
+  answer='See range.log:6-12.';
+  const broad=await createJobs(delegate).delegate({...args,compact:true});
+  assert.deepEqual(broad.sourceLines,[{file,line:6,text:'record 6',citedEndLine:12}]);
+  answer='See range.log:7-12.';
+  const short=await delegate(args);
+  assert.deepEqual(short.sourceLines,[7,8,9,10,11,12].map(line=>({file,line,text:'record '+line})));
 });
 test('a live Groq terminal column citation exposes the value in a one-line JSON report',async t=>{
   const capture=JSON.stringify({padding:'x'.repeat(900),buildStatus:'deferred'});

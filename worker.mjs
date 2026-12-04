@@ -929,6 +929,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const citedEndLine=rangeEnds.get(JSON.stringify([file,line]));
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
+    else if(citedEndLine-line>=6) entry.citedEndLine=citedEndLine;
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
       sourceLinesTruncated=true;
