@@ -239,6 +239,31 @@ def compare_review_reuse(wheels):
             "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
+def compare_review_cache(wheels):
+    from collections import OrderedDict
+
+    stream = []
+    for wheel in wheels:
+        stream.extend(payload for _, payload in sorted(python_payloads(wheel).items()))
+    rows = []
+    for capacity in (64, 256, 512, 1024, len(set(stream))):
+        cache = OrderedDict()
+        hits = 0
+        hit_bytes = 0
+        for payload in stream:
+            if payload in cache:
+                cache.move_to_end(payload)
+                hits += 1
+                hit_bytes += payload[1]
+            else:
+                cache[payload] = None
+                if len(cache) > capacity:
+                    cache.popitem(last=False)
+        rows.append({"capacity": capacity, "hits": hits, "misses": len(stream) - hits,
+                     "sourceBytesOnHits": hit_bytes})
+    return {"fileOccurrences": len(stream), "distinctPayloads": len(set(stream)), "runs": rows}
+
+
 def type_guard_counts(source, filename):
     try:
         tree = ast.parse(source, filename=filename)
@@ -1184,6 +1209,7 @@ if __name__ == "__main__":
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
+        ("--compare-review-cache", compare_review_cache, "replay bounded LRU caches for content-only review results"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),

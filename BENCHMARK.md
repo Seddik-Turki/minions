@@ -3327,6 +3327,22 @@ For a repeated extraction question, group files by payload and attach each resul
 
 A six-line synthetic check tested the boundary between file contents and runtime context. All three builds had identical code returning an imported setting. Rows 4 and 5 identified the settings loaded at execution (15 and 70). Row 6 showed a shipped value of 95 and left the loaded setting unknown. A Groq GPT-OSS 120B worker correctly described the shared code, then answered unknown for all three builds and cited a nonexistent row 7. The parent rejected that turn (844 input and 714 output tokens). A follow-up asking for each build's verbatim row and distinguishing execution from shipment returned 15, 70 and unknown, quoting rows 4 through 6 correctly (1,839 input and 560 output tokens). Both turns used two requests each. The parent checked the quotes against the six supplied lines. This single corrective exchange tests attribution and gives no estimate of how often the error occurs.
 
+#### How much source does a bounded review cache cover?
+
+For a maintainer planning repeated content-only checks, the hit count can hide what the cache actually retained. We replayed the 11,548 file occurrences above in release order and lexical path order within each wheel. Each run started with an empty cache keyed by payload digest and length. On a miss at capacity, it evicted the least recently used entry.
+
+| Capacity (results) | Cache hits | Uncompressed source bytes on hits |
+| ---: | ---: | ---: |
+| 64 | 226 | 0 |
+| 256 | 301 | 0 |
+| 512 | 7,434 | 77,723,823 |
+| 1,024 | 7,636 | 80,617,262 |
+| 3,911 (all distinct payloads) | 7,637 | 80,617,703 |
+
+At 256 entries every hit was an empty file. At 1,024 entries only 441 repeated source bytes remained outside the cache hits. For a repeated full-file extraction, measure the bytes on hits before choosing a capacity. The thresholds depend on visit order and task scope. This simulation assumes the same question and extraction rules on every visit. It measures neither provider tokens nor the cost of storing answers.
+
+Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-cache` on the pinned wheel directory.
+
 #### Which Python files directly import a module?
 
 For a dependency inventory, which files directly import Python's `subprocess` module? Across 27 digest-pinned pip releases from 20.0 through 26.2, Python 3.12.16 parsed all 3,911 distinct payloads. Of 11,548 release/path occurrences, 283 contained a direct absolute import. Searching for the literal `import subprocess` located 232 and missed 51. For example, pip 20.0's `pip/_vendor/pep517/check.py` imports `CalledProcessError` with `from subprocess import` on line 9. Searching for either literal matched the syntax-tree result **file for file across all 11,548 occurrences**. The corpus repeats files across releases. The result concerns static declarations, including conditional imports. It leaves dynamic loading and execution paths unmeasured.
