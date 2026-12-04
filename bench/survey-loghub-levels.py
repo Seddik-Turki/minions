@@ -236,6 +236,20 @@ if args.bgl_full:
                     chunk.clear()
         node_counts = Counter(tag for tags in tags_by_node.values() for tag in tags)
 
+        # Select by recorded-node coverage, breaking equal counts by tag name.
+        top_tags = sorted(node_counts, key=lambda tag: (-node_counts[tag], tag))[:3]
+        top_sets = {tag: {node for node, tags in tags_by_node.items() if tag in tags}
+                    for tag in top_tags}
+        overlap = {
+            "categories": [{"tag": tag.decode("ascii"), "distinctNodes": len(nodes)}
+                           for tag, nodes in top_sets.items()],
+            "pairs": [{"tags": [left.decode("ascii"), right.decode("ascii")],
+                       "distinctNodes": len(top_sets[left] & top_sets[right])}
+                      for i, left in enumerate(top_tags) for right in top_tags[i + 1:]],
+            "sharedByAll": len(set.intersection(*top_sets.values())) if top_sets else 0,
+            "union": len(set().union(*top_sets.values())),
+        }
+
         def leaders(metric):
             highest = max((metric[tag] for tag in tag_rows), default=0)
             return [{"tag": tag.decode("ascii"), "rows": tag_rows[tag], "distinctNodes": node_counts[tag]}
@@ -248,7 +262,7 @@ if args.bgl_full:
                                                   for tag in sorted(missing_by_tag)],
                           "chunkRows": args.alert_nodes, "sumLocalDistinct": local_total + len(chunk),
                           "distinctRecordedNodes": len(tags_by_node),
-                          "mostAlertRows": leaders(tag_rows), "mostDistinctNodes": leaders(node_counts),
+                          "topTagOverlap": overlap, "mostAlertRows": leaders(tag_rows), "mostDistinctNodes": leaders(node_counts),
                           "distinctTagNodePairs": sum(map(len, tags_by_node.values())),
                           "nodesWithMultipleTags": sum(len(tags) > 1 for tags in tags_by_node.values())}))
         raise SystemExit(0)
