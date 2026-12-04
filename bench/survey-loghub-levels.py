@@ -23,6 +23,23 @@ console.log(JSON.stringify(rows.map(row=>row.map(text=>encoding.encode(text,[],[
     return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(rows).encode()))
 
 
+def node_gap_payload_sizes(alerts_by_node):
+    payloads = []
+    for node, alerts in sorted(alerts_by_node.items()):
+        groups = []
+        for second, records in groupby(alerts, key=lambda record: record[0]):
+            first = last = next(records)[1]
+            for _, row in records:
+                last = row
+            groups.append([second, first] if first == last else [second, first, last])
+        payloads.append([json.dumps([node.decode("ascii"), rows], separators=(",", ":"))
+                         for rows in (alerts, groups)])
+    lengths = encoded_lengths(payloads)
+    return {"encoding": "o200k_base", "nodePayloads": len(payloads),
+            "perAlertTokens": sum(raw for raw, _ in lengths),
+            "perNodeSecondTokens": sum(grouped for _, grouped in lengths)}
+
+
 def weekly_payload_sizes(nodes_by_day, masks_by_week):
     daily_views = {}
     for day, nodes in nodes_by_day.items():
@@ -112,7 +129,7 @@ def compact_peak(seconds, chunk_rows):
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
-parser.add_argument("--tokens", action="store_true", help="also count batch or weekly payloads with js-tiktoken o200k_base")
+parser.add_argument("--tokens", action="store_true", help="also count batch, weekly or node-gap payloads with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
@@ -165,8 +182,8 @@ if args.bgl_full and (args.bgl_alerts or args.batches):
     parser.error("--bgl-full is a separate replay")
 if args.bgl_alerts and args.batches:
     parser.error("--bgl-alerts and --batches select different comparisons")
-if args.tokens and not (args.batches or args.daily_alert_nodes):
-    parser.error("--tokens requires --batches or --daily-alert-nodes")
+if args.tokens and not (args.batches or args.daily_alert_nodes or args.node_alert_gaps):
+    parser.error("--tokens requires --batches, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
 
 
@@ -361,6 +378,7 @@ if args.bgl_full:
         raise SystemExit(0)
     if args.node_alert_gaps:
         last_by_node = {}
+        alerts_by_node = {} if args.tokens else None
         node_frequency = Counter()
         distinct_seconds = Counter()
         gaps_after_repeated_second = 0
@@ -390,6 +408,8 @@ if args.bgl_full:
                 bucket = crc32(node) % len(bucket_alerts)
                 bucket_alerts[bucket] += 1
                 node_frequency[node] += 1
+                if alerts_by_node is not None:
+                    alerts_by_node.setdefault(node, []).append((second, row))
                 if previous is not None:
                     gap = second - previous
                     if gap < 0:
@@ -420,7 +440,8 @@ if args.bgl_full:
                 if first_in_second == row:
                     distinct_seconds[node] += 1
                 last_by_node[node] = (second, row, first_in_second)
-        print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
+        payload_sizes = {"payloadSizes": node_gap_payload_sizes(alerts_by_node)} if args.tokens else {}
+        print(json.dumps({**payload_sizes, "identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
                           "crc32NodeBuckets": {"alerts": bucket_alerts, "longGaps": bucket_long_gaps},
                           "distinctNodeSeconds": sum(distinct_seconds.values()),
                           "largestSingleNodeSecondCount": max(distinct_seconds.values(), default=0),
