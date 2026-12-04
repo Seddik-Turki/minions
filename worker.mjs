@@ -669,6 +669,7 @@ async function readPublicDocument(source,url,signal) {
 }
 async function addPublicDocuments(input,docs,signal) {
   const downloads=new Map();
+  const rangesByDownload=new Map();
   for(const [source,{url,first,last}] of docs) {
     let doc=downloads.get(url.href);
     if(!doc) {
@@ -676,6 +677,11 @@ async function addPublicDocuments(input,docs,signal) {
       downloads.set(url.href,doc);
     }
     const citation=doc.citation ?? source;
+    const ranges=rangesByDownload.get(url.href) ?? [];
+    const begin=first ?? 1, end=last ?? Infinity;
+    if(ranges.some(range=>range.citation!==citation && begin<=range.end && range.begin<=end)) input.overlappingPublicInputs=true;
+    ranges.push({citation,begin,end});
+    rangesByDownload.set(url.href,ranges);
     if(first===undefined) {
       input.items.set(citation,doc.text);
       continue;
@@ -1011,7 +1017,7 @@ function codePointBoundary(line, limit) {
 
 const multiFileSearchNotice='[More matches exist. Search each file separately to see all matches.]';
 
-async function tool(name,args,items,lineStarts) {
+async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
   if (name === 'search_text' && typeof args.text === 'string' && args.text.length) {
     if(/[\r\n]/.test(args.text)) throw Error(multilineSearchError);
     const scope=args.file===undefined && items.size===1 ? items.keys().next().value : args.file;
@@ -1055,7 +1061,8 @@ async function tool(name,args,items,lineStarts) {
         hits.push(file+':'+(first+i)+':'+(index+1)+' '+excerpt(line,index,300));
       }
     }
-    if(counting) return JSON.stringify({matchingLines,scannedLines,...(scannedRange ? {scannedRange} : {}),...(args.countOccurrences ? {occurrences} : {})});
+    if(counting) return JSON.stringify({matchingLines,scannedLines,
+      ...(overlappingPublicInputs && scope===undefined ? {overlappingInputs:true} : {}),...(scannedRange ? {scannedRange} : {}),...(args.countOccurrences ? {occurrences} : {})});
     return hits.join('\n') || 'No matches';
   }
   if (!items.has(args.file)) throw Error('File was not supplied by the parent');
@@ -1473,7 +1480,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           const supplied=publicAliases.get(args.file);
           if(supplied) args.file=supplied;
         }
-        result=await tool(call.function.name,args,items,input.lineStarts);
+        result=await tool(call.function.name,args,items,input.lineStarts,input.overlappingPublicInputs);
         if(call.function.name==='search_text' && (args.countOnly===true || args.countOccurrences===true)) {
           const entry={text:args.text,file:args.file ?? (items.size===1 ? items.keys().next().value : null),
             ...(args.line!==undefined ? {line:args.line} : {}),reverse:args.reverse===true,...JSON.parse(result)};
