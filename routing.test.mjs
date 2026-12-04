@@ -2712,6 +2712,23 @@ test('literal line counts cover all supplied files or the selected inclusive ran
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/countEvidence|scannedLines|long-count-query/);
 });
 
+test('plain-language matching-line questions can use count mode on a small capture',async t=>{
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    let message;
+    if(messages.at(-1).role==='tool') message={role:'assistant',content:messages.at(-1).content};
+    else {
+      const search=tools.find(tool=>tool.function.name==='search_text');
+      assert.equal(search.function.parameters.properties.countOnly.type,'boolean');
+      message={role:'assistant',tool_calls:[{id:'count',type:'function',function:{
+        name:'search_text',arguments:JSON.stringify({text:'pending',countOnly:true})}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'How many rows contain pending?',terminalOutput:'pending pending\ndone',onlyRoute:'groq'});
+  assert.deepEqual(result.countEvidence,[{text:'pending',file:'<terminal>',reverse:false,matchingLines:1,scannedLines:2}]);
+});
+
 test('a cross-line query prompts a single-line search and a confirming read',async t=>{
   let query;
   let replies;
