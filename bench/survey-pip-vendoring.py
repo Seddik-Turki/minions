@@ -6,7 +6,8 @@ import csv
 from collections import Counter
 from configparser import ConfigParser
 from importlib.machinery import PathFinder
-from io import TextIOWrapper
+from io import BytesIO, TextIOWrapper
+from tokenize import detect_encoding
 from email.parser import BytesParser
 import hashlib
 import json
@@ -139,6 +140,22 @@ def pinned_wheel(directory, version):
     if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[name]:
         raise ValueError(f"missing wheel or published digest mismatch: {name}")
     return wheel
+
+
+def type_ignore_rows(directory, version, member):
+    wheel = pinned_wheel(directory, version)
+    with ZipFile(wheel) as archive:
+        try:
+            source = archive.read(member)
+        except KeyError:
+            return {"version": version, "present": False, "directives": None}
+    tree = ast.parse(source, filename=member, type_comments=True)
+    encoding, _ = detect_encoding(BytesIO(source).readline)
+    with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
+        lines = stream.read().split("\n")
+    return {"version": version, "present": True,
+            "directives": [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]}
+                           for item in tree.type_ignores]}
 
 
 def changed_python_paths(directory, versions):
@@ -920,6 +937,8 @@ if __name__ == "__main__":
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
                              help="count file paths exceeding the supplied relative UTF-16 path budget")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
+    comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="quote type-ignore directive lines in one Python member of two pinned wheels")
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
     parser.add_argument("--release", metavar="VERSION",
@@ -956,6 +975,14 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.type_ignore_lines:
+        before, after, member = args.type_ignore_lines
+        if not member.endswith(".py"):
+            parser.error("expected a .py archive member")
+        try:
+            result = {"path": member, "releases": [type_ignore_rows(args.directory, v, member) for v in (before, after)]}
+        except (ValueError, SyntaxError) as error:
+            parser.error(str(error))
     elif args.changed_python:
         try:
             result = changed_python_paths(args.directory, args.changed_python)
