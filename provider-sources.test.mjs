@@ -523,7 +523,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(url==='https://router.huggingface.co/v1/models') {
       const live={status:'live',is_free:true,supports_tools:true};
       return Response.json({data:[{id:'sample/model',providers:[
-        {...live,provider:promoted,supports_structured_output:promoted==='worker'}, {...live,provider:'paid',is_free:false},
+        {...live,provider:promoted,supports_structured_output:promoted==='worker',
+          context_length:promoted==='worker'?64000:'64000',max_completion_tokens:promoted==='worker'?4096:0}, {...live,provider:'paid',is_free:false},
         {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
         {...live,provider:'unverified',is_free:'true'},
         {status:'live',is_free:true,provider:'missing-tool-flag'}, {...live,provider:'string-tool-flag',supports_tools:'true'}
@@ -580,7 +581,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
   assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:7,liveFreeStatus:{listed:4,notFree:1,unknown:1},liveFreeToolSupport:{listed:1,unsupported:1,unknown:2}});
-  assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker',supportsStructuredOutput:true}]);
+  assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker',contextLength:64000,maxCompletionTokens:4096,supportsStructuredOutput:true}]);
   assert.equal(fresh.huggingFacePromotions.noLongerListedIds,null);
   assert.equal(fresh.electronHubTools.entries[0].requestCoefficient,2);
   const lateHit=fresh.repositorySearch.entries.find(row=>row.id==='second-page/late-hit');
@@ -774,6 +775,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(promotion.previousObservedAt);
   offline=true;
   assert.equal(promotion.entries[0].supportsStructuredOutput,false);
+  assert.ok(!Object.hasOwn(promotion.entries[0],'contextLength'));
+  assert.ok(!Object.hasOwn(promotion.entries[0],'maxCompletionTokens'));
   const stalePromotion=(await providerScout({refresh:true,summary:true})).huggingFacePromotions;
   assert.equal(stalePromotion.stale,true);
   assert.equal(stalePromotion.count,1);

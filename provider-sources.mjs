@@ -258,6 +258,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
             if(row.supports_tools===true) {
               coverage.liveFreeToolSupport.listed++;
               entries.push({id:model.id+':'+row.provider,model:model.id,provider:row.provider,
+                ...(Number.isSafeInteger(row.context_length) && row.context_length>0 && {contextLength:row.context_length}),
+                ...(Number.isSafeInteger(row.max_completion_tokens) && row.max_completion_tokens>0 && {maxCompletionTokens:row.max_completion_tokens}),
                 ...(typeof row.supports_structured_output==='boolean' && {supportsStructuredOutput:row.supports_structured_output})});
             } else if(row.supports_tools===false) coverage.liveFreeToolSupport.unsupported++;
             else coverage.liveFreeToolSupport.unknown++;
