@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
+import {toolRejectionEvidence} from './bin/history.mjs';
 import {delegate,workerNamePattern} from './worker.mjs';
 
 export function servedAttemptUsage(winner) {
@@ -48,7 +49,7 @@ export function createJobs(run=delegate) {
     return job.result || {delegationId:job.id,turn:job.turn,status:'running',name:job.name,activeRoute:job.activeRoute,attempts:job.attempts};
   }
   // After a switch, compact results name the last few earlier attempts by route, model and a
-  // machine reason code only (never error text, prompts, tokens or file content).
+  // machine reason code, plus bounded tool-mode diagnostics for a Groq rejection.
   const previousLimit=3;
   const safeCode=value=>typeof value==='string' && /^[a-z_]{1,40}$/.test(value) ? value : null;
   const safeLabel=value=>typeof value==='string' ? value.slice(0,120) : null;
@@ -59,7 +60,7 @@ export function createJobs(run=delegate) {
     // so it never reads as a new charge. Every other attempt keeps its reason first.
     const reason=attempt?.error==='blocked_until_reset' ? 'blocked_until_reset'
       : safeCode(attempt?.reason) ?? (skipCodes.has(attempt?.error) ? attempt.error : 'unknown');
-    return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),reason};
+    return {route:safeLabel(attempt?.route),model:safeLabel(attempt?.model),reason,...(reason==='request_rejected' && toolRejectionEvidence(attempt))};
   }
   // Every positive cost OpenCode reported during this turn stays visible however many attempts follow it.
   // Only attempts that actually ran and reported one carry a numeric charge; skips of older blocks do not.

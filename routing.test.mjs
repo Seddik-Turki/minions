@@ -1441,10 +1441,16 @@ test('compact switched results summarize the last three earlier attempts with sa
     long:[...Array.from({length:6},(_,i)=>failed(i+1)),winner],
     // A lowercase raw error with no reason must not pass as a code.
     canary:[{route:'route-c',model:'model-c',error:'leaked_lowercase_canary'},winner],
+    groqRejection:[{...failed(1),platform:'groq',reason:'request_rejected',providerCode:'tool_use_failed',
+      failedRound:2,failedRequestTools:{definitions:4,choice:'omitted',prompt:secret}},winner],
     single:[winner]
   };
   const jobs=createJobs(async({name},{delegationId})=>({delegationId,name,status:'completed',answer:'ok',
     served:{provider:'mock',model:'winner-model'},switched:plans[name].length>1,attempts:plans[name]}));
+
+  const recovered=await jobs.delegate({task:'t',name:'groqRejection',compact:true});
+  assert.deepEqual(recovered.previousAttempts,[{route:'route-1',model:'model-1',reason:'tool_use_failed',
+    failedRound:2,failedRequestTools:{definitions:4,choice:'omitted'}}]);
 
   // Immediate compact call after a switch.
   const immediate=await jobs.delegate({task:'t',name:'switched',compact:true});

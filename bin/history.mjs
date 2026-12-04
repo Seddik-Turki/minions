@@ -46,6 +46,17 @@ export function attemptFailureReason(event) {
   return failureCodes.has(event.reason) ? event.reason : 'unclassified';
 }
 
+// Build a fresh object so extra properties from a stored receipt cannot enter feedback.
+export function toolRejectionEvidence(event) {
+  if (!event || attemptFailureReason(event)!=='tool_use_failed') return {};
+  const tools=event.failedRequestTools;
+  const valid=Number.isSafeInteger(tools?.definitions) && tools.definitions>=0 &&
+    ['omitted','none','required'].includes(tools.choice);
+  return {reason:'tool_use_failed',
+    ...(Number.isSafeInteger(event.failedRound) && event.failedRound>0 && {failedRound:event.failedRound}),
+    ...(valid && {failedRequestTools:{definitions:tools.definitions,choice:tools.choice}})};
+}
+
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt

@@ -1177,7 +1177,7 @@ else switch (command) {
     const turnFilter=Number(options.turn);
     if(options.turn!==undefined && (typeof options.turn!=='string' || !/^[1-9]\d*$/.test(options.turn) || !Number.isSafeInteger(turnFilter)))
       fail('--turn requires a positive safe integer');
-    const {observations,servedAttempt,attemptFailureReason,preflightFailureReason,attemptedTurnFailure}=await import('./history.mjs');
+    const {observations,servedAttempt,attemptFailureReason,toolRejectionEvidence,preflightFailureReason,attemptedTurnFailure}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     if(options['failed-turns']) {
       const turns=new Set();
@@ -1203,7 +1203,7 @@ else switch (command) {
       if(e.kind==='route_cancelled') return {...evidence,outcome:'cancelled'};
       const failed=Boolean(e.error || e.reason);
       const outcome=failed?'failed':servedAttempt(e)?'completed':'unknown';
-      return {...evidence,outcome,...(failed && {reason:attemptFailureReason(e)}),
+      return {...evidence,outcome,...(failed && {reason:attemptFailureReason(e),...toolRejectionEvidence(e)}),
         ...(failed && Number.isSafeInteger(e.failedRound) && e.failedRound>0 && {failedRound:e.failedRound})};
     });
     const preflight=new Map();

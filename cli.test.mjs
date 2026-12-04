@@ -70,7 +70,10 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
   const memory=path.join(dir,'history');
   const attempt={delegationId:'fixture',route:'sidekick-groq',model:'arbitrary private model',error:'private transcript',reason:'private reason',requests:1};
   const records=[attempt,{...attempt,kind:'route_start'},{...attempt,delegationId:'other'},
-    ...[{reason:'quota_exhausted',requests:2,failedRound:3},{reason:'worker_error',error:'fetch failed',failedRound:'private'},
+    ...[{platform:'groq',reason:'request_rejected',providerCode:'tool_use_failed',failedRound:2,
+      failedRequestTools:{definitions:0,choice:'omitted',prompt:'private'}},
+      {platform:'groq',reason:'request_rejected',providerCode:'tool_use_failed',failedRequestTools:{definitions:2,choice:'private'}},
+      {reason:'quota_exhausted',requests:2,failedRound:3},{reason:'worker_error',error:'fetch failed',failedRound:'private'},
       {requests:0},{requests:'2'},{requests:2,failedRound:1},{}]
       .map(fields=>({delegationId:'fixture',...fields}))];
   await writeFile(memory,records.map(e=>JSON.stringify(e)).join('\n'));
@@ -78,7 +81,9 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
   assert.equal(run.status,0,run.stderr);
   assert.doesNotMatch(run.stdout,/private|fixture|sidekick-groq/);
   assert.deepEqual(JSON.parse(run.stdout).attempts,[
-    {outcome:'failed',reason:'unclassified',requests:1},{outcome:'failed',reason:'quota_exhausted',requests:2,failedRound:3},
+    {outcome:'failed',reason:'unclassified',requests:1},
+    {outcome:'failed',reason:'tool_use_failed',failedRound:2,failedRequestTools:{definitions:0,choice:'omitted'}},
+    {outcome:'failed',reason:'tool_use_failed'},{outcome:'failed',reason:'quota_exhausted',requests:2,failedRound:3},
     {outcome:'failed',reason:'fetch_failed'},
     {outcome:'unknown',requests:0},{outcome:'unknown'},{outcome:'completed',requests:2},{outcome:'completed'}
   ].map(row=>({route:'uncatalogued',...row})));
