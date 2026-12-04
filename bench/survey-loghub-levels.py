@@ -213,6 +213,7 @@ if args.bgl_full:
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.alert_nodes is not None:
+        tag_rows = Counter()
         tags_by_node = {}
         chunk = set()
         local_total = alerts = missing = rows = 0
@@ -221,6 +222,7 @@ if args.bgl_full:
                 tag, _, _, node, _ = line.split(None, 4)
                 if tag != b"-":
                     alerts += 1
+                    tag_rows[tag] += 1
                     if node in (b"NULL", b"-"):
                         missing += 1
                     else:
@@ -231,9 +233,17 @@ if args.bgl_full:
                 if rows % args.alert_nodes == 0:
                     local_total += len(chunk)
                     chunk.clear()
+        node_counts = Counter(tag for tags in tags_by_node.values() for tag in tags)
+
+        def leaders(metric):
+            highest = max((metric[tag] for tag in tag_rows), default=0)
+            return [{"tag": tag.decode("ascii"), "rows": tag_rows[tag], "distinctNodes": node_counts[tag]}
+                    for tag in sorted(tag_rows) if metric[tag] == highest]
+
         print(json.dumps({"rows": rows, "alertRows": alerts, "missingNodeRows": missing,
                           "chunkRows": args.alert_nodes, "sumLocalDistinct": local_total + len(chunk),
                           "distinctRecordedNodes": len(tags_by_node),
+                          "mostAlertRows": leaders(tag_rows), "mostDistinctNodes": leaders(node_counts),
                           "distinctTagNodePairs": sum(map(len, tags_by_node.values())),
                           "nodesWithMultipleTags": sum(len(tags) > 1 for tags in tags_by_node.values())}))
         raise SystemExit(0)
