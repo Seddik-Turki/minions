@@ -1029,7 +1029,7 @@ else switch (command) {
       break;
     }
     if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
-      fail('Use benchmarks search <words>, benchmarks find <phrase>, or benchmarks read <topic-uri>');
+      fail('Use benchmarks suggest <question>, benchmarks search <words>, benchmarks find <phrase>, or benchmarks read <topic-uri>');
     const page = Number(options.page ?? 1);
     if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
     try {
