@@ -1,5 +1,41 @@
 [
   {
+    "id": "kilo-gateway",
+    "catalogId": "kilo-code",
+    "label": "Kilo AI Gateway",
+    "researchOnly": true,
+    "freeTier": "Kilo documents anonymous access to explicit :free models with a shared limit of 200 requests per hour per IP and HTTP 429 on exhaustion. Model availability changes. Some upstreams log inputs for improvement. Use public or synthetic evidence until the selected upstream data terms are verified.",
+    "termsSource": "https://kilo.ai/docs/gateway/usage-and-billing",
+    "termsCheckedAt": "2026-12-04",
+    "documentedModels": [
+      "recursive/flint-v1.1:free",
+      "scaledown/toolcall:free"
+    ],
+    "documentedModelsSource": "https://ai-gateway.kilo.ai/api/v1/models",
+    "trainsOnData": null,
+    "accountProbe": {
+      "date": "2026-12-04",
+      "source": "Anonymous direct API probe using synthetic read_marker results.",
+      "scope": "One IP, no API key or BYOK. One two-request trial per model.",
+      "toolRoundTrip": {
+        "models": [
+          "recursive/flint-v1.1:free"
+        ],
+        "tool": "read_marker",
+        "reportedCost": 0,
+        "inputTokens": 287,
+        "outputTokens": 58
+      },
+      "incompleteToolRoundTrip": {
+        "model": "scaledown/toolcall:free",
+        "reason": "Requested the tool on turn one, returned null message content on turn two.",
+        "reportedCost": 0,
+        "inputTokens": 262,
+        "outputTokens": 256
+      }
+    }
+  },
+  {
     "id": "agnes-ai",
     "label": "Agnes AI",
     "researchOnly": true,
