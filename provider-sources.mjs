@@ -307,6 +307,18 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     promotionComparison={coverage:latest?.coverage ?? null,previousObservedAt:previous?.observedAt ?? null,
       noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
   }
+  if(id==='huggingface-promotions') {
+    const changes=[];
+    const prior=new Map(previous?.entries.map(entry=>[entry.id,entry]));
+    for(const entry of entries) {
+      const before=prior.get(entry.id);
+      for(const field of ['contextLength','maxCompletionTokens']) {
+        if(before && Object.hasOwn(before,field) && before[field]!==entry[field])
+          changes.push({id:entry.id,field,before:before[field],after:entry[field] ?? null});
+      }
+    }
+    promotionComparison.publishedLimitChanges=previous ? changes : null;
+  }
   if(id==='electronhub-tools') {
     const changes=[];
     const prior=new Map(previous?.entries.map(entry=>[entry.id,entry]));

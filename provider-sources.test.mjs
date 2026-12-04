@@ -488,7 +488,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const feed=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
-  let pageMode=null;
+  let pageMode=null, successorLimits={context_length:"64000",max_completion_tokens:0};
   let promoted='worker', successorPricing={type:'per_token',coefficient:8};
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
@@ -524,7 +524,7 @@ test('scouting reuses recent observations and retains independent search evidenc
       const live={status:'live',is_free:true,supports_tools:true};
       return Response.json({data:[{id:'sample/model',providers:[
         {...live,provider:promoted,supports_structured_output:promoted==='worker',
-          context_length:promoted==='worker'?64000:'64000',max_completion_tokens:promoted==='worker'?4096:0}, {...live,provider:'paid',is_free:false},
+          ...(promoted==='worker'?{context_length:64000,max_completion_tokens:4096}:successorLimits)}, {...live,provider:'paid',is_free:false},
         {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
         {...live,provider:'unverified',is_free:'true'},
         {status:'live',is_free:true,provider:'missing-tool-flag'}, {...live,provider:'string-tool-flag',supports_tools:'true'}
@@ -803,6 +803,24 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.deepEqual(data.noLongerListedIds,[]);
     assert.deepEqual(data.requestCoefficientChanges,[{id:'successor:free',before,after}]);
   }
+  assert.equal(fresh.huggingFacePromotions.publishedLimitChanges,null);
+  assert.deepEqual(promotion.publishedLimitChanges,[]);
+  successorLimits={context_length:32000,max_completion_tokens:8192};
+  assert.deepEqual((await providerScout({refresh:true})).huggingFacePromotions.publishedLimitChanges,[]);
+  successorLimits={context_length:16000};
+  const changedLimits=[
+    {id:'sample/model:successor',field:'contextLength',before:32000,after:16000},
+    {id:'sample/model:successor',field:'maxCompletionTokens',before:8192,after:null}
+  ];
+  const limitUpdate=(await providerScout({refresh:true,summary:true})).huggingFacePromotions;
+  assert.deepEqual(limitUpdate.newIds,[]);
+  assert.deepEqual(limitUpdate.publishedLimitChanges,changedLimits);
+  offline=true;
+  const unavailable=(await providerScout({refresh:true})).huggingFacePromotions;
+  assert.equal(unavailable.stale,true);
+  assert.deepEqual(unavailable.publishedLimitChanges,changedLimits);
+  offline=false;
+  assert.deepEqual((await providerScout({refresh:true})).huggingFacePromotions.publishedLimitChanges,[]);
   pageMode='complete';
   const paged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.equal(paged.stale,false);
