@@ -1,0 +1,134 @@
+[
+  {
+    "id": "R1",
+    "correctConclusion": true,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": true,
+    "witnesses": [
+      [
+        10,
+        10,
+        10,
+        11,
+        12,
+        12,
+        12,
+        15
+      ],
+      [
+        10,
+        10,
+        10,
+        11,
+        11,
+        12,
+        12,
+        12
+      ]
+    ],
+    "witnessPass": false
+  },
+  {
+    "id": "R2",
+    "correctConclusion": false,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": false,
+    "witnesses": [],
+    "witnessPass": false
+  },
+  {
+    "id": "R3",
+    "correctConclusion": false,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": false,
+    "witnesses": [],
+    "witnessPass": false
+  },
+  {
+    "id": "R4",
+    "correctConclusion": true,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": false,
+    "witnesses": [
+      [
+        10,
+        10,
+        10,
+        11,
+        12,
+        12,
+        12,
+        15
+      ],
+      [
+        10,
+        10,
+        10,
+        12,
+        12,
+        12,
+        12,
+        13
+      ]
+    ],
+    "witnessPass": true
+  },
+  {
+    "id": "R5",
+    "correctConclusion": true,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": false,
+    "witnesses": [
+      [
+        10,
+        10,
+        10,
+        11,
+        11,
+        12,
+        12,
+        12
+      ],
+      [
+        8,
+        10,
+        10,
+        10,
+        12,
+        12,
+        12,
+        14
+      ]
+    ],
+    "witnessPass": false
+  },
+  {
+    "id": "R6",
+    "correctConclusion": true,
+    "sourcePremisesCitedAccurately": true,
+    "truncated": false,
+    "witnesses": [
+      [
+        10,
+        10,
+        10,
+        11,
+        12,
+        12,
+        12,
+        13
+      ],
+      [
+        9,
+        10,
+        10,
+        10,
+        12,
+        12,
+        12,
+        12
+      ]
+    ],
+    "witnessPass": false
+  }
+]
