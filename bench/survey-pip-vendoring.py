@@ -927,7 +927,12 @@ def compare_python_targets(wheels):
                 if hashlib.sha256(fetched.read_bytes()).hexdigest() != PUBLISHED[fetched.name]:
                     raise ValueError(f"Unexpected download: {fetched.name}")
                 selected = fetched.name.split("-")[1]
-            rows.append({"targetPython": target, "requirement": requirement,
+            requested_version = requirement.removeprefix("pip==") if requirement.startswith("pip==") else None
+            requested_wheel = None
+            if requested_version is not None:
+                filename, = [wheel.name for wheel in wheels if wheel.name.split("-")[1] == requested_version]
+                requested_wheel = {"filename": filename, "requiresPython": releases[requested_version]["Requires-Python"]}
+            rows.append({"targetPython": target, "requirement": requirement, "requestedWheel": requested_wheel,
                          "latestWithClassifier": advertised[-1] if advertised else None,
                          "latestWithFilenameTag": tagged[-1] if tagged else None,
                          "resolverSelection": selected,
