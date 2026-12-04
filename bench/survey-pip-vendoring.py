@@ -142,6 +142,35 @@ def pinned_wheel(directory, version):
     return wheel
 
 
+def source_lines_and_ignores(source, member):
+    tree = ast.parse(source, filename=member, type_comments=True)
+    encoding, _ = detect_encoding(BytesIO(source).readline)
+    with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
+        return stream.read().split("\n"), tree.type_ignores
+
+
+def compare_type_ignore_search(wheels):
+    cache = {}
+    totals = Counter()
+    differences = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            for member, signature in python_payloads(wheel).items():
+                if signature not in cache:
+                    lines, ignores = source_lines_and_ignores(archive.read(member), member)
+                    actual = {ignore.lineno for ignore in ignores}
+                    hits = {i for i, line in enumerate(lines, 1) if "# type: ignore" in line}
+                    rows = [{"line": i, "source": lines[i - 1], "outcome": "missed" if i in actual else "extra"}
+                            for i in sorted(actual ^ hits)]
+                    cache[signature] = len(actual & hits), rows
+                matches, rows = cache[signature]
+                totals.update(files=1, matches=matches)
+                for row in rows:
+                    totals[row["outcome"]] += 1
+                    differences.append({"wheel": wheel.name, "path": member, **row})
+    return {"python": sys.version.split()[0], "totals": dict(totals), "differences": differences}
+
+
 def type_ignore_rows(directory, version, member):
     wheel = pinned_wheel(directory, version)
     with ZipFile(wheel) as archive:
@@ -149,13 +178,10 @@ def type_ignore_rows(directory, version, member):
             source = archive.read(member)
         except KeyError:
             return {"version": version, "present": False, "directives": None}
-    tree = ast.parse(source, filename=member, type_comments=True)
-    encoding, _ = detect_encoding(BytesIO(source).readline)
-    with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
-        lines = stream.read().split("\n")
+    lines, ignores = source_lines_and_ignores(source, member)
     return {"version": version, "present": True,
             "directives": [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]}
-                           for item in tree.type_ignores]}
+                           for item in ignores]}
 
 
 def changed_python_paths(directory, versions):
@@ -917,6 +943,7 @@ if __name__ == "__main__":
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
+        ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
