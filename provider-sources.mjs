@@ -30,9 +30,18 @@ function knownProvider(id) {
   return catalog.find(p=>p.id===(aliases.get(id) ?? id) || p.catalogId===id);
 }
 
+function listsLoopbackEndpoint(value) {
+  if (typeof value!=='string' || !URL.canParse(value)) return false;
+  const url=new URL(value);
+  const host=url.hostname.replace(/\.$/,'');
+  return ['http:','https:'].includes(url.protocol) &&
+    (host==='localhost' || host.endsWith('.localhost') || host==='[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host));
+}
+
 function listedOffer(row) {
-  if(!(row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits)) return null;
+  if(!(row.listedLoopbackEndpoint || row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits)) return null;
   return {tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null,
+    ...(row.listedLoopbackEndpoint && {endpointScope:'loopback'}),
     ...(row.listedCredits && {creditTerms:row.listedCredits})};
 }
 
@@ -330,7 +339,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const report={refreshResults,...leads,recordedLeads,recordedOfferCounts,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
-    actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
+    actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
       'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
@@ -343,6 +352,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
     candidates:leads.candidates.map(row=>row.provider),
+    candidatesWithLoopbackListings:leads.candidates.filter(row=>row.offerClaims?.some(claim=>claim.endpointScope==='loopback')).map(row=>row.provider),
     recordedLeads:recordedLeads.map(({provider,dossierUri,latestOfferEvidence})=>({provider,dossierUri,
       ...(latestOfferEvidence && {offerCheckedAt:latestOfferEvidence.checkedAt,
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
@@ -534,11 +544,13 @@ export function parseProviderSource(sourceId, document) {
       modelRows+=item.models.length;
       const models=item.models.map(model=>model.id).filter(id=>id!==null);
       if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
+      const listedLoopbackEndpoint=listsLoopbackEndpoint(item.base_url);
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
         sourceUpdatedAt:date,sourceCheckedAt:null,quota:[item.rate_limit,item.daily_limit].map(normalizedLimitText).filter(Boolean).join('; ') || null,
         reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
         listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
-        listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedApiBaseUrl:researchSource(item.base_url),
+        listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedLoopbackEndpoint,
+        listedApiBaseUrl:listedLoopbackEndpoint ? null : researchSource(item.base_url),
         listedEvidenceUrls:[researchSource(item.url)].filter(Boolean)};
     });
     if(document.model_count!==modelRows) throw Error('Invalid free-llm.com model count');
@@ -632,7 +644,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls','listedLoopbackEndpoint'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key] ?? null)!==JSON.stringify(row[key] ?? null));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k] ?? null])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});

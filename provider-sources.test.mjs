@@ -499,6 +499,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
+  const loopbackSlugs=catalog.providers.filter(row=>row.base_url?.startsWith('http://localhost:')).map(row=>row.slug).sort();
+  assert.equal(loopbackSlugs.length,9);
+  assert.deepEqual((await providerScout({summary:true})).candidatesWithLoopbackListings,loopbackSlugs);
+  assert.equal(offer('ollama')[0].endpointScope,'loopback');
   const {findModelLeads}=await adapter();
   for(const [slug,id] of [['groq-cloud','groq'],['ovh-ai','ovh'],['z-ai','zai']]) {
     assert.ok(!fresh.candidates.some(row=>row.provider===slug));
