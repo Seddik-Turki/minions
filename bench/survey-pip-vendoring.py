@@ -239,6 +239,42 @@ def compare_review_reuse(wheels):
             "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
+def type_guard_counts(source, filename):
+    try:
+        tree = ast.parse(source, filename=filename)
+    except SyntaxError:
+        return Counter(unparsedFiles=1)
+    counts = Counter(parsedFiles=1)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        if ast.unparse(node.test) not in {"TYPE_CHECKING", "typing.TYPE_CHECKING"}:
+            continue
+        imports = sum(isinstance(stmt, (ast.Import, ast.ImportFrom)) for stmt in node.body)
+        if imports:
+            counts["guardsWithDirectImports"] += 1
+            counts["directImportStatements"] += imports
+    if counts["directImportStatements"]:
+        counts["filesWithGuardedImports"] = 1
+    return counts
+
+
+def compare_type_guards(wheels):
+    cache = {}
+    occurrences = Counter()
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            for name, digest in python_payloads(wheel).items():
+                if digest not in cache:
+                    cache[digest] = type_guard_counts(archive.read(name), name)
+                occurrences.update(cache[digest])
+    distinct = Counter()
+    for counts in cache.values():
+        distinct.update(counts)
+    return {"python": sys.version.split()[0], "wheels": len(wheels),
+            "fileOccurrences": dict(occurrences), "distinctPayloads": dict(distinct)}
+
+
 def compare_module_imports(wheels, module='subprocess'):
     direct = ('import ' + module).encode()
     from_import = ('from ' + module + ' import').encode()
@@ -1165,6 +1201,7 @@ if __name__ == "__main__":
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
+        ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",

@@ -577,3 +577,5 @@ For release-boundary questions, report the last observed presence and first obse
 For Python rename reviews, resolve identifier spellings with the parser and binding scope with the compiler's symbol tables, preserve their original source spans, and check string-key lookups separately. [Identifier rename replay](sidekick://benchmarks/topics/reviewing-python-identifier-renames)
 
 For duplicate Python methods, run `python bench/survey-python-identifiers.py --repeated-methods FILE` from the Minions checkout to locate repeated declarations and their decorators. Answer exact method-name and line inventories directly from that index. Read the returned definition spans for body-level questions. Check for property accessors and overload signatures before proposing removal. [Repeated method survey](sidekick://benchmarks/topics/can-an-earlier-same-name-method-be-removed)
+
+For a Python runtime dependency review, include the enclosing guard and its binding with the import. Look for other imports of the same module before inferring runtime behavior. [Type-checking import survey](sidekick://benchmarks/topics/is-a-python-import-used-only-for-type-checking)
