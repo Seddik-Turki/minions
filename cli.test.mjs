@@ -1900,6 +1900,17 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     assert.ok(!cli.includes(secret));
   }
   assert.equal(readResource('sidekick://providers/setup/bad/id').error.code,-32602);
+  const saved=path.join(home,'.free-sidekick','provider-sources','huggingface-promotions');
+  await mkdir(saved,{recursive:true});
+  await writeFile(path.join(saved,'1700000000000-abc.json'),JSON.stringify({observedAt:'2023-11-14T22:13:20Z',
+    entries:[{id:'demo/model:test',model:'demo/model',provider:'test',maxCompletionTokens:3999}]}));
+  const lookup='sidekick://providers/leads/model/demo%2Fmodel/budget/';
+  const budgetView=JSON.parse(readResource(lookup+'60000/4000').result.contents[0].text);
+  const cliView=execFileSync(process.execPath,[bin,'providers','leads','--model','demo/model','--prompt-tokens','60000','--output-tokens','4000'],{env:childEnv,encoding:'utf8'});
+  assert.deepEqual(budgetView,JSON.parse(cliView));
+  assert.deepEqual(budgetView.huggingFacePromotions.offers[0].budgetCheck,{status:'exceeds',exceeded:['completion'],unknown:['endpointContext']});
+  for(const suffix of ['60000','0/1','1/1.5','1/9007199254740992','1/2/3'])
+    assert.equal(readResource(lookup+suffix).error.code,-32602);
   const research=JSON.parse(readResource('sidekick://providers/research').result.contents[0].text);
   assert.ok(research.some(row=>row.id==='vercel-ai-gateway'));
   const flint='recursive/flint-v1.1:free';
@@ -1969,6 +1980,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/outline/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
+    ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
     ['sidekick://providers/leads/model/{model}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],

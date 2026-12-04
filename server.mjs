@@ -104,6 +104,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
@@ -410,11 +411,18 @@ async function respond(msg){
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadModelPrefix)) {
-        const part=uri.slice(leadModelPrefix.length);
+        const parts=uri.slice(leadModelPrefix.length).split('/');
+        const [part,view,prompt,output]=parts;
+        let budget;
+        if(parts.length>1) {
+          if(parts.length!==4 || view!=='budget' || ![prompt,output].every(n=>/^[1-9]\d*$/.test(n) && Number.isSafeInteger(Number(n))))
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected budget/{promptTokens}/{outputTokens} with positive safe integers'}};
+          budget={promptTokens:Number(prompt),outputTokens:Number(output)};
+        }
         let model;
         try { if(!/[/?#]/.test(part)) model=decodeURIComponent(part); } catch {}
         if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await findModelLeads(model))}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await findModelLeads(model,budget))}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadProviderPrefix)) {
