@@ -856,6 +856,14 @@ function citedSourceLines(answer,{items,lineStarts}) {
         references.push({file:'<terminal>',line,offset:match.index});
       }
     }
+    // Require whitespace after commas so "(lines 1,234)" cannot be read as two references.
+    const lineList=/\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)/gi;
+    for(const match of answer.matchAll(lineList)) {
+      for(const digits of match[1].matchAll(/\d+/g)) {
+        const line=Number(digits[0]);
+        if(Number.isSafeInteger(line)) addStart('<terminal>',line,undefined,match.index);
+      }
+    }
     // Count occurrences separately from line-range errors: only source 1 maps to this capture.
     for(const match of answer.matchAll(/【([1-9]\d*)(?:†L[1-9]\d*(?:[-\u2010\u2011\u2013]L[1-9]\d*)?|:[1-9]\d*(?:[-\u2010\u2011\u2013][1-9]\d*)?)】/g)) {
       if(match[1]!=='1') unknownNumberedSourceCitations++;

@@ -1956,6 +1956,13 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='Two exceptions (lines\u202f3, 1, 3). Ignore (lines 1,000), (lines 1, 0) and (lines 1, 2x).';
+  assert.deepEqual((await delegate(args)).sourceLines,[
+    {file:'<terminal>',line:3,text:'selected'}, {file:'<terminal>',line:1,text:'removed'},
+  ]);
+  assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  answer='Ignore (lines 1,234), (lines 2, 0), (lines 1, 2x) and (other.log lines 1, 2).';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Check XML (term:3), JUnit XML (term:2-3). Ignore /tmp/term:1 and (term:1.5).';
   assert.deepEqual((await delegate(args)).sourceLines,[
     {file:'<terminal>',line:3,text:'selected'}, {file:'<terminal>',line:2,text:'candidates'},
