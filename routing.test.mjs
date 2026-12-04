@@ -2328,7 +2328,7 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
   const worker=await import('./worker.mjs?fixture=columns');
   const file='generated.txt';
-  await writeFile(path.join(root,file),'prefix\r\n'+'x'.repeat(15000)+'MARK'+'y'.repeat(1020)+'value=73');
+  await writeFile(path.join(root,file),'prefix\r\n'+'x'.repeat(14999)+'\u{1F527}e\u0301MARK'+'y'.repeat(1020)+'value=73');
   const pages=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
@@ -2347,9 +2347,10 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   });
   const result=await worker.delegate({task:'Find the value after MARK.',files:[file],nativeFallback:false});
   assert.equal(result.answer,'value=73');
-  assert.equal(pages[0].column,15001);
+  assert.equal(pages[0].column,15004);
+  assert.ok(pages[0].text.startsWith('MARK'));
   assert.equal(pages[0].text.length,1024);
-  assert.equal(pages[1].column,16025);
+  assert.equal(pages[1].column,16028);
   assert.equal(pages[1].nextColumn,null);
 });
 test('session usage retains observed Groq quota on 429 without inventing missing limits',async t=>{
