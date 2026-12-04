@@ -755,6 +755,20 @@ test('GitHub line links preserve source coordinates and limit all document tools
     assert.deepEqual(overlap.sourceLines.map(row=>row.line),end===4?[3,4]:[3]);
     assert.equal(overlap.outOfRangeCitations,undefined);
   }
+  for(const [first,second] of [[[1,3],[2,4]],[[2,4],[1,3]]]) {
+    const cite=([start,end])=>'【L'+start+'-L'+end+'】';
+    citationAnswer=[first,second,first].map(cite).join(' ');
+    const overlap=await worker.delegate({...args,publicDocs:[file]});
+    assert.deepEqual(overlap.sourceLines.map(row=>row.line),[3,4]);
+    const row=overlap.sourceLines[0];
+    assert.deepEqual(row.leadingRange,{citedStartLine:first[0],citedEndLine:first[1],suppliedStartLine:3,suppliedEndLine:4});
+    assert.deepEqual(row.additionalLeadingRanges,[{citedStartLine:second[0],citedEndLine:second[1]}]);
+    assert.equal(row.leadingRangesTruncated,undefined);
+  }
+  citationAnswer=Array.from({length:7},(_,i)=>'【L1-L'+(3+i)+'】').join(' ');
+  const manyLeading=await worker.delegate({...args,publicDocs:[file]});
+  assert.equal(manyLeading.sourceLines[0].additionalLeadingRanges.length,5);
+  assert.equal(manyLeading.sourceLines[0].leadingRangesTruncated,true);
   citationAnswer='Grouped 【L4, L3-L4】. Reversed 【L4-L3】. Outside 【L7-L9】. Malformed 【L3, nope】.';
   const grouped=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(grouped.sourceLines,[{file,line:4,text:'use --brief'},{file,line:3,text:'class Example'}]);

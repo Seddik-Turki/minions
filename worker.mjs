@@ -758,8 +758,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(endLine>=suppliedStartLine && line<=suppliedEndLine) {
       if(line<suppliedStartLine && suppliedStartLine<=suppliedEndLine) {
         references.push({file,line:suppliedStartLine,offset});
-        if(!leadingRanges.has(file))
-          leadingRanges.set(file,{citedStartLine:line,citedEndLine:endLine,suppliedStartLine,suppliedEndLine});
+        if(!leadingRanges.has(file)) leadingRanges.set(file,{ranges:[],truncated:false});
+        const group=leadingRanges.get(file);
+        if(!group.ranges.some(r=>r.citedStartLine===line && r.citedEndLine===endLine)) {
+          if(group.ranges.length<6) group.ranges.push({citedStartLine:line,citedEndLine:endLine});
+          else group.truncated=true;
+        }
       }
       return;
     }
@@ -945,8 +949,13 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
     else if(citedEndLine-line>=6) entry.citedEndLine=citedEndLine;
-    const leadingRange=leadingRanges.get(file);
-    if(line===leadingRange?.suppliedStartLine) entry.leadingRange=leadingRange;
+    const leading=leadingRanges.get(file);
+    if(index===0 && leading) {
+      const [first,...others]=leading.ranges;
+      entry.leadingRange={...first,suppliedStartLine:line,suppliedEndLine};
+      if(others.length) entry.additionalLeadingRanges=others;
+      if(leading.truncated) entry.leadingRangesTruncated=true;
+    }
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
       sourceLinesTruncated=true;
