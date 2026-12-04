@@ -367,11 +367,21 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
                 evidence = set(answer["evidence"])
                 if not answer["unanswerable"] and evidence and evidence <= body:
                     references.append(evidence)
+            if not references and not neighbors:
+                continue
+            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
+            top = ranked[:3]
+            if neighbors:
+                copies = [i for center in top for i in neighboring_positions([center], len(rows))]
+                positions = set(copies)
+                counts["overlappingWindowQuestions"] += len(copies) > len(positions)
+                counts["windowPassageCopies"] += len(copies)
+                counts["windowDistinctPositions"] += len(positions)
+                counts["windowCopiedBodyBytes"] += sum(paragraph_bytes[i] for i in copies)
+                counts["windowDistinctBodyBytes"] += sum(paragraph_bytes[i] for i in positions)
             if not references:
                 continue
             counts["eligible"] += 1
-            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
-            top = ranked[:3]
             retrieved = {paragraphs[i] for i in top}
             if any(ref <= retrieved for ref in references):
                 counts["complete_top_three"] += 1
