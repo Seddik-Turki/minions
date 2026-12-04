@@ -214,9 +214,10 @@ if args.bgl_full:
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.alert_nodes is not None:
         tag_rows = Counter()
+        missing_by_tag = Counter()
         tags_by_node = {}
         chunk = set()
-        local_total = alerts = missing = rows = 0
+        local_total = alerts = rows = 0
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for rows, line in enumerate(stream, 1):
                 tag, _, _, node, _ = line.split(None, 4)
@@ -224,7 +225,7 @@ if args.bgl_full:
                     alerts += 1
                     tag_rows[tag] += 1
                     if node in (b"NULL", b"-"):
-                        missing += 1
+                        missing_by_tag[tag] += 1
                     else:
                         chunk.add(node)
                         if node not in tags_by_node:
@@ -240,7 +241,11 @@ if args.bgl_full:
             return [{"tag": tag.decode("ascii"), "rows": tag_rows[tag], "distinctNodes": node_counts[tag]}
                     for tag in sorted(tag_rows) if metric[tag] == highest]
 
-        print(json.dumps({"rows": rows, "alertRows": alerts, "missingNodeRows": missing,
+        print(json.dumps({"rows": rows, "alertRows": alerts, "missingNodeRows": sum(missing_by_tag.values()),
+                          "alertTags": len(tag_rows), "tagsWithRecordedNodes": len(node_counts),
+                          "missingNodeCoverage": [{"tag": tag.decode("ascii"), "rows": tag_rows[tag],
+                                                   "missingNodeRows": missing_by_tag[tag], "distinctNodes": node_counts[tag]}
+                                                  for tag in sorted(missing_by_tag)],
                           "chunkRows": args.alert_nodes, "sumLocalDistinct": local_total + len(chunk),
                           "distinctRecordedNodes": len(tags_by_node),
                           "mostAlertRows": leaders(tag_rows), "mostDistinctNodes": leaders(node_counts),

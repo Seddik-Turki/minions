@@ -423,6 +423,8 @@ The same replay compares complete archive bytes for adjacent records with identi
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
 
+The tagged rows contained 41 alert tags, but only 38 had a recorded node ID. All 192 KERNPOW rows, 37 MASABNORM rows and 10 MASNORM rows lacked one. KERNSERV accounted for the other 32 missing IDs among its 94 rows. Report these coverage gaps alongside the ranking: zero recorded identifiers leaves the affected-node count unknown.
+
 Partitioning by alert tag also counts some nodes repeatedly. The archive contained 49,722 distinct (tag, recorded node) pairs. Of the 31,374 recorded nodes, 11,469 appeared under multiple tags. For a question about nodes affected by several kinds of alert, retain the tag alongside the node until all partitions have been combined.
 
 The most frequent alert tag was KERNDTLB, with 152,734 records across 541 recorded node IDs. KERNSTOR had fewer records (63,491) but the widest coverage (22,529 node IDs). Both winners were unique. To triage a noisy alert, rank by record count. To investigate how widely an alert appeared, rank by distinct recorded node IDs. Both are archive-wide measurements; neither measures severity or service impact.
