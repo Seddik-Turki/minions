@@ -278,11 +278,14 @@ if args.bgl_full:
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.daily_alert_nodes:
         nodes_by_day = {}
+        first_utc_day = {}
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for line in stream:
-                tag, _, day, node, _ = line.split(None, 4)
+                tag, epoch, day, node, _ = line.split(None, 4)
                 if tag != b"-" and node not in (b"-", b"NULL"):
                     nodes_by_day.setdefault(day, set()).add(node)
+                    utc_day = int(epoch) // 86400
+                    first_utc_day[node] = min(utc_day, first_utc_day.get(node, utc_day))
         seen = set()
         returning = set()
         daily = []
@@ -341,6 +344,12 @@ if args.bgl_full:
                   "daysWithOnlyReturningNodes": sum(row["firstSeen"] == 0 for row in daily),
                   "activeLeaders": [row for row in daily if row["active"] == max_active],
                   "firstSeenLeaders": [row for row in daily if row["firstSeen"] == max_first]}
+        utc_counts = Counter(first_utc_day.values())
+        utc_peak = max(utc_counts.values(), default=0)
+        epoch_ordinal = date(1970, 1, 1).toordinal()
+        report["utcFirstSeenLeaders"] = [
+            {"day": date.fromordinal(epoch_ordinal + day).isoformat(), "firstSeen": count}
+            for day, count in sorted(utc_counts.items()) if count == utc_peak]
         if args.tokens:
             report["weeklyPayloads"] = weekly_payload_sizes(nodes_by_day, masks_by_week)
         print(json.dumps(report))
