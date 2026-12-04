@@ -345,6 +345,19 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
 
+test('first signup observation after upgrade preserves genuine card and signup changes', async () => {
+  const {diffProviderSources}=await adapter();
+  const row={provider:'example',cardRequired:null,listedSignupRequirement:'registration'};
+  const legacy={provider:'example',cardRequired:null};
+  const changes=(before,after)=>diffProviderSources([before],[after]).changed;
+  assert.deepEqual(changes(legacy,row),[]);
+  assert.deepEqual(changes(legacy,{...row,cardRequired:true})[0].fields,['cardRequired']);
+  assert.deepEqual(changes({...row,listedSignupRequirement:null},row)[0],{
+    provider:'example',fields:['listedSignupRequirement'],
+    before:{listedSignupRequirement:null},after:{listedSignupRequirement:'registration'}
+  });
+});
+
 test('credit-only changes survive saving and reloading the catalog snapshots', async () => {
   const {parseProviderSource,diffProviderSources}=await adapter();
   const snapshot=extra=>JSON.parse(JSON.stringify(parseProviderSource('free-llm-com',{

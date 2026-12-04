@@ -653,7 +653,7 @@ export function diffProviderSources(previous,current) {
     // Source publication dates and Minions catalog mappings are independent of each provider listing.
     const fields=Object.keys(row).filter(key=>key!=='catalogId' && key!=='sourceUpdatedAt'
       // Pre-upgrade snapshots lack some source fields. The first observation is a baseline.
-      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls','listedLoopbackEndpoint'].includes(key) && !Object.hasOwn(old,key))
+      && !(['groupLimits',...modelClaimFields.keys(),'listedProviderUrl','listedApiBaseUrl','listedSignupUrl','listedSignupRequirement','listedKeyUrl','listedProtocols','listedResponsesApi','sourceClaim','listedLimitsUrl','listedEvidenceUrls','listedLoopbackEndpoint'].includes(key) && !Object.hasOwn(old,key))
       && JSON.stringify(old[key] ?? null)!==JSON.stringify(row[key] ?? null));
     if(fields.length) changed.push({provider:row.provider,fields,before:Object.fromEntries(fields.map(k=>[k,old[k] ?? null])),
       after:Object.fromEntries(fields.map(k=>[k,row[k]]))});
