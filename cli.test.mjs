@@ -3055,7 +3055,10 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   assert.equal(lead.latestOfferEvidence.checkedAt,'2026-11-28');
   assert.deepEqual(lead.latestOfferEvidence.findings.map(f=>[f.offer,f.source]),
     [['paid',otherOffer[6]],['trial',source]]);
-  const summary=run('providers','scout','--summary').recordedLeads.find(row=>row.provider==='linked-lab');
+  const compactScout=run('providers','scout','--summary');
+  assert.deepEqual(compactScout.recordedOfferCounts,{renewable:0,trial:0,paused_or_ended:0,paid:0,unknown:0,multiple:1,unclassified:1});
+  assert.equal(scout.recordedOfferCounts.trial,1);
+  const summary=compactScout.recordedLeads.find(row=>row.provider==='linked-lab');
   assert.deepEqual(summary.offers,['paid','trial']);
   assert.equal(summary.offerCheckedAt,'2026-11-28');
   assert.equal(spawnSync(process.execPath,[bin,...note,'--offer','free-ish'],opts).status,1);

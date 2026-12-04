@@ -318,15 +318,22 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:status.observedAt ? entries.length : null,
       distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
+  const recordedOfferCounts={renewable:0,trial:0,paused_or_ended:0,paid:0,unknown:0,multiple:0,unclassified:0};
+  for(const lead of recordedLeads) {
+    const offers=new Set(lead.latestOfferEvidence?.findings.map(f=>f.offer));
+    if(offers.size===0) recordedOfferCounts.unclassified++;
+    else if(offers.size>1) recordedOfferCounts.multiple++;
+    else recordedOfferCounts[offers.values().next().value]++;
+  }
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
-  const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,recordedLeads,recordedOfferCounts,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
       'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
-      'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors.',
+      'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors. Use recordedOfferCounts for saved research. Inspect the dated sources before describing an offer as confirmed.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
       'Check gateway capture and upstream training separately. For ad-supported models, verify the exact model price and whether an advertising partner receives prompts, tool calls or responses even with zero data retention enabled. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
