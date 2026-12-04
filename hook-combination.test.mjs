@@ -856,6 +856,22 @@ test('provider usage attributes only sanitized unsuccessful reasons to each mode
   assert.doesNotMatch(JSON.stringify(report),/private-marker/);
 });
 
+test('usage locates Groq tool rejections only when a valid round was recorded',async t=>{
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-tool-failure-rounds-');
+  const memory=path.join(workspace,'history.ndjson');
+  const rows=[1,2,8,undefined,0,'2'].map((failedRound,i)=>({time:new Date().toISOString(),
+    delegationId:'turn-'+i,platform:'groq',model:'sample',reason:'request_rejected',providerCode:'tool_use_failed',failedRound}));
+  rows.push({...rows[0],platform:'other'});
+  await writeFile(memory,rows.map(row=>JSON.stringify(row)).join('\n'));
+  const report=await usageSummary({workspace,memory});
+  const m=report.periods.all.measured;
+  assert.deepEqual(m.toolUseFailureRounds,{first:1,later:2,unknown:3});
+  assert.deepEqual(m.models.find(row=>row.provider==='groq').toolUseFailureRounds,m.toolUseFailureRounds);
+  assert.equal(m.models.find(row=>row.provider==='other').toolUseFailureRounds,undefined);
+  assert.match(formatUsage(report),/Groq tool-call rejections by model round: 1 first, 2 later, 3 unknown/);
+});
+
 test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
   const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-fetch-history-');

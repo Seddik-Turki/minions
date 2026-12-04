@@ -101,6 +101,12 @@ function summarize(events, captures, price) {
       unsuccessfulAttemptsPerTurn.set(key,(unsuccessfulAttemptsPerTurn.get(key) ?? 0)+1);
       const reason = attemptFailureReason(e);
       for (const row of [measured,modelRow]) {
+        if (reason === 'tool_use_failed') {
+          const rounds = row.toolUseFailureRounds ??= {first:0,later:0,unknown:0};
+          if (!Number.isSafeInteger(e.failedRound) || e.failedRound<1) rounds.unknown++;
+          else if (e.failedRound===1) rounds.first++;
+          else rounds.later++;
+        }
         row.unsuccessfulReasons[reason] = (row.unsuccessfulReasons[reason] ?? 0) + 1;
       }
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
@@ -256,6 +262,7 @@ export function formatUsage(report) {
     ...(m.attemptedTurnFailureReasons ? ['Recorded stop reasons after route attempts: '+
       Object.entries(m.attemptedTurnFailureReasons).sort(([a,x],[b,y])=>y-x || a.localeCompare(b))
         .map(([reason,total])=>reason+' '+total).join(', ')] : []),
+    ...(m.toolUseFailureRounds ? [`Groq tool-call rejections by model round: ${m.toolUseFailureRounds.first} first, ${m.toolUseFailureRounds.later} later, ${m.toolUseFailureRounds.unknown} unknown`] : []),
     ...(m.failedTurnsWithoutKnownReason ? [`Failed turns without a recognized final reason: ${m.failedTurnsWithoutKnownReason}`] : []),
     ...(m.disabledRouteTurns ? [`Turns with the selected route disabled: ${m.disabledRouteTurns}. Check that route in the roster.`] : []),
     ...(m.noConfidentialRouteTurns ? [`Turns with no eligible confidential route: ${m.noConfidentialRouteTurns}. Select a worker that meets the data policy.`] : []),
