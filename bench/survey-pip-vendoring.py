@@ -757,7 +757,7 @@ def compare_license_files(wheels):
     return rows
 
 
-def compare_startup(wheels):
+def compare_startup(wheels, self_download=False):
     """Run the unpacked, digest-verified distribution with the invoking interpreter."""
     rows = []
     for wheel in wheels:
@@ -780,7 +780,23 @@ def compare_startup(wheels):
                 if run.stdout.strip() != expected:
                     raise ValueError(f"Unexpected startup origin: {run.stdout.strip()!r}")
                 reason = None
-            rows.append({"release": version, "exitCode": run.returncode, "diagnostic": reason})
+            row = {"release": version, "exitCode": run.returncode, "diagnostic": reason}
+            if self_download and run.returncode == 0:
+                dest = Path(scratch) / "downloads"
+                operation = subprocess.run(
+                    [sys.executable, "-B", "-S", "-m", "pip", "--isolated", "--disable-pip-version-check",
+                     "--no-cache-dir", "download", "--no-index", "--no-deps", "--only-binary=:all:",
+                     "--find-links", str(wheel.resolve().parent), "--dest", str(dest), f"pip=={version}"],
+                    cwd=scratch, env=env, text=True, capture_output=True, timeout=60,
+                )
+                files = list(dest.glob("*.whl"))
+                if operation.returncode == 0:
+                    if [f.name for f in files] != [wheel.name] or hashlib.sha256(files[0].read_bytes()).hexdigest() != PUBLISHED[wheel.name]:
+                        raise ValueError(f"Incorrect self-download for {wheel.name}")
+                diagnostic = next((line for line in reversed(operation.stderr.splitlines()) if line.strip()), None)
+                row["download"] = {"exitCode": operation.returncode, "wheelsWritten": len(files),
+                                   "diagnostic": diagnostic.replace(scratch, "<unpacked>") if operation.returncode and diagnostic else None}
+            rows.append(row)
     return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
 
 
@@ -951,6 +967,8 @@ if __name__ == "__main__":
         ("--compare-import-paths", compare_import_paths, "find module files paired with a same-name package"),
         ("--compare-cache-command", compare_cache_command, "compare the advertised cache command with a real offline cache dir invocation"),
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
+        ("--compare-self-download", lambda wheels: compare_startup(wheels, self_download=True),
+         "check startup, then use that pip to download its own exact wheel offline"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
