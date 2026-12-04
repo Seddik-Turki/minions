@@ -428,6 +428,8 @@ Match the run or attempt ID and stage on the diagnostic to the failed exit. Buff
 
 Assign whole UTC hours to workers when ranking hours by distinct reporting IDs. Ask for the hour, its distinct-ID count, its peak distinct count in one second and the time of that peak. If workers split an hour, the same ID may appear in several slices. With counts alone, report bounds from the largest slice count to the sum. For two slices with a known overlap, subtract that overlap from the sum. For an exact count across arbitrary slices, merge ID sets or recompute by whole hour. [Full-archive comparison](sidekick://benchmarks/topics/which-hour-reached-the-most-nodes-and-which-had-the-sharpest-alert-burst)
 
+For a threshold over any 60 consecutive seconds, assign each window to the worker that owns its end second and include the preceding 59 seconds at the partition boundary. Ask for the distinct-ID count and both endpoints of the winning window. Check whether a clock-minute bucket would change the alert decision. [Rolling-window replay](sidekick://benchmarks/topics/would-a-clock-minute-summary-trigger-the-same-fleet-alert-as-a-rolling-minute)
+
 ## Investigating a node that stopped alerting
 
 When several alerts share a timestamp, retain their original order. For a gap between grouped seconds, ask the worker for `[elapsedSeconds, earlierGroupLastRow, laterGroupFirstRow]`. Verify both row numbers: equal timestamps can give the right duration with the wrong source record.
