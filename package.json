@@ -367,6 +367,7 @@
     "bench/receipts/ci-retry-coverage.json",
     "bench/receipts/cross-stream-sequence.json",
     "bench/receipts/python-identifier-renames.json",
+    "bench/receipts/python-method-index.json",
     "bench/receipts/peak-playbook-blind-scores.json",
     "bench/receipts/peak-playbook-trial.json",
     "bench/receipts/weekly-streak-views.json",

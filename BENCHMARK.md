@@ -4188,3 +4188,14 @@ For review, group declarations locally by class and name. Give a worker the deco
 To review one file locally, run `python bench/survey-python-identifiers.py --repeated-methods FILE`. The JSON gives each class declaration line, method name, definition spans and parsed decorator expressions. Method bodies stay in the source file. Open the listed spans when behavior matters. A parse error exits nonzero, while a successfully parsed file with no matching group returns an empty list.
 
 On the installation above, the formatted index for `asyncio/futures.py` was 451 UTF-8 bytes against 14,340 source bytes, both with LF line endings. The `importlib/metadata/_meta.py` index was 847 bytes against 1,590. Given the first index alone, Groq `openai/gpt-oss-120b` identified the getter and setter at lines 110 and 114 and correctly withheld a runtime or deletion verdict. It completed on the first route attempt. The compact receipt omitted token counts. These are input artifact sizes; parent token savings and a full-source worker baseline were unmeasured.
+
+### Does the method index preserve the answer with fewer worker tokens?
+
+We sent the same exact-line inventory question to Groq `openai/gpt-oss-120b` in four fresh Minions delegations. For each CPython 3.12.16 file, one worker could read the full source and one could read its index. We reversed the arm order on the second file. A pass required the exact class/method set and all original definition lines in JSON. [Question, input digests, indexes, answers and usage](bench/receipts/python-method-index.json)
+
+| File | Full source | Parsed index |
+|---|---|---|
+| `asyncio/futures.py` | Unavailable with `request_rejected`; 1,500 input and 177 output tokens reported before failure | Correct, one group; 913 input and 256 output |
+| `importlib/metadata/_meta.py` | Correct, two groups; 4,061 input and 475 output | Correct, same two groups; 1,057 input and 195 output |
+
+The one pair with two correct answers used **4,536 versus 1,252 worker tokens**, a 72.4% reduction for that pair. Full source took four requests and the index took two. The larger file has no equal-quality token comparison because the full-source route returned no answer. The receipt records a rejection without establishing its cause. These four runs did not measure parent tokens, cost, or savings on other files. For this exact inventory the local index already contains the answer, so a host can read it directly.

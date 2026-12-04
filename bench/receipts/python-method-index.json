@@ -1,0 +1,115 @@
+{
+  "python": "3.12.16",
+  "task": "Review the supplied Python source or its parsed method index. List every group of repeated method declarations directly in the same class body. Return only a JSON object mapping ClassName.method to the ordered list of original def line numbers. Include each group once.",
+  "onlyRoute": "groq",
+  "nativeFallback": false,
+  "inputs": [
+    {
+      "file": "asyncio/futures.py",
+      "sourceSha256Lf": "f6daaf2a051fc61ea146811d7d4b4db1cac31d7f4777aa4d10617812d78bd943",
+      "index": "{\n  \"groups\": [\n    {\n      \"class\": \"Future\",\n      \"classLine\": 30,\n      \"method\": \"_log_traceback\",\n      \"propertySyntax\": true,\n      \"definitions\": [\n        {\n          \"line\": 110,\n          \"endLine\": 111,\n          \"decorators\": [\n            \"property\"\n          ]\n        },\n        {\n          \"line\": 114,\n          \"endLine\": 117,\n          \"decorators\": [\n            \"_log_traceback.setter\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n",
+      "expected": {
+        "Future._log_traceback": [
+          110,
+          114
+        ]
+      }
+    },
+    {
+      "file": "importlib/metadata/_meta.py",
+      "sourceSha256Lf": "bd3504040497cd049e6b529bde0b461f63cd2be3070f2d0815d4dd7609b266c8",
+      "index": "{\n  \"groups\": [\n    {\n      \"class\": \"PackageMetadata\",\n      \"classLine\": 8,\n      \"method\": \"get\",\n      \"propertySyntax\": false,\n      \"definitions\": [\n        {\n          \"line\": 22,\n          \"endLine\": 23,\n          \"decorators\": [\n            \"overload\"\n          ]\n        },\n        {\n          \"line\": 26,\n          \"endLine\": 27,\n          \"decorators\": [\n            \"overload\"\n          ]\n        }\n      ]\n    },\n    {\n      \"class\": \"PackageMetadata\",\n      \"classLine\": 8,\n      \"method\": \"get_all\",\n      \"propertySyntax\": false,\n      \"definitions\": [\n        {\n          \"line\": 31,\n          \"endLine\": 32,\n          \"decorators\": [\n            \"overload\"\n          ]\n        },\n        {\n          \"line\": 35,\n          \"endLine\": 38,\n          \"decorators\": [\n            \"overload\"\n          ]\n        }\n      ]\n    }\n  ]\n}\n",
+      "expected": {
+        "PackageMetadata.get": [
+          22,
+          26
+        ],
+        "PackageMetadata.get_all": [
+          31,
+          35
+        ]
+      }
+    }
+  ],
+  "runs": [
+    {
+      "file": "asyncio/futures.py",
+      "arm": "source",
+      "status": "unavailable",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1500,
+          "outputTokens": 177,
+          "tools": [
+            "overview",
+            "read_file"
+          ],
+          "reason": "request_rejected"
+        }
+      ]
+    },
+    {
+      "file": "asyncio/futures.py",
+      "arm": "index",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"Future._log_traceback\": [110, 114]\n}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 913,
+          "outputTokens": 256,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "importlib/metadata/_meta.py",
+      "arm": "index",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"PackageMetadata.get\": [22, 26],\n  \"PackageMetadata.get_all\": [31, 35]\n}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1057,
+          "outputTokens": 195,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "importlib/metadata/_meta.py",
+      "arm": "source",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"PackageMetadata.get\": [22, 26],\n  \"PackageMetadata.get_all\": [31, 35]\n}",
+      "attempts": [
+        {
+          "requests": 4,
+          "inputTokens": 4061,
+          "outputTokens": 475,
+          "tools": [
+            "read_file",
+            "read_file",
+            "search_text"
+          ]
+        }
+      ]
+    }
+  ]
+}
