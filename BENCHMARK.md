@@ -3317,6 +3317,16 @@ A live Groq openai/gpt-oss-120b worker reviewed two short diffs selected from th
 
 To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY --compare-reports` with Python 3.11.18. Of the 27 pinned wheels, ten lacked the installation-report module and were skipped. Each of the other 17 ran an offline dry-run install against the same pip 20.0 wheel. Two producers (22.2 and 22.3) emitted format `"0"`. The other 15 (23.0 through 26.2 in the sample) emitted `"1"`. The same reader extracted the expected package name and version from all 17 reports. A consumer that accepts only format `"0"` would reject 15. This checks one consumer operation on a single-wheel install. Dependency resolution and other report fields need their own fixtures.
 
+#### Which changed file replaced the most lines of source?
+
+A reviewer with time to inspect one file may want the largest change in line content. We checked the shortcut of selecting the largest absolute change in uncompressed file size. Across 27 pinned pip wheels, 1,626 comparisons of byte-changed, same-path Python files under `pip/_internal/` qualified. In 16 of the 26 adjacent release pairs the size shortcut selected the file with the most line turnover. In the other ten it selected a different file. Both rankings had a unique leader in every pair.
+
+From pip 21.0 to 21.1, `resolution/resolvelib/factory.py` had the largest size delta, 5,631 bytes, with turnover of 380 lines. The actual turnover leader was `cli/cmdoptions.py` at 647 lines despite a size delta of only 548 bytes. The paths here are relative to `pip/_internal/`.
+
+The replay splits each payload into lines, counts duplicate lines separately and sums the absolute differences in their occurrence counts. A replacement of one unique line by another contributes two. Reordering the same lines contributes zero. This measure can select a file for a content review; assessing execution order, semantic impact or risk requires inspecting the diff. Added and removed files fall outside this same-path comparison.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-line-turnover` for each release pair's two leaders, their scores, candidate count and tie counts. A second implementation matched the winning files and scores in all 26 pairs by sorting the line sequences and counting their multiset intersection.
+
 #### Can past file changes prioritize the next release review?
 
 Suppose a maintainer has spotted one changed file and wants three other files to inspect. Across 27 pinned pip wheels, we compared two shortlists for Python files under `pip/_internal/`. The first ranked other paths by how often they changed in the same release pair as the spotted file. The baseline ranked them by how often they changed overall. Both used only the first 13 adjacent release pairs, through pip 23.1, broke ties by lexical path, and considered paths present throughout training.

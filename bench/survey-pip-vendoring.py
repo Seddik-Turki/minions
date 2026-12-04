@@ -239,6 +239,37 @@ def compare_review_reuse(wheels):
             "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
+def compare_line_turnover(wheels):
+    """Compare a byte-size shortlist with exact line occurrence changes at shared internal paths."""
+    rows = []
+    previous = {}
+    for wheel in wheels:
+        verified = python_payloads(wheel)
+        with ZipFile(wheel) as archive:
+            current = {path: (signature, Counter(archive.read(path).splitlines()))
+                       for path, signature in verified.items() if path.startswith("pip/_internal/")}
+        candidates = []
+        for path in previous.keys() & current.keys():
+            (old_signature, old_lines), (new_signature, new_lines) = previous[path], current[path]
+            if old_signature == new_signature:
+                continue
+            delta = abs(new_signature[1] - old_signature[1])
+            turnover = sum((old_lines - new_lines).values()) + sum((new_lines - old_lines).values())
+            candidates.append({"path": path, "absoluteSizeDelta": delta, "lineTurnover": turnover})
+        if previous:
+            by_size = sorted(candidates, key=lambda r: (-r["absoluteSizeDelta"], r["path"]))
+            by_lines = sorted(candidates, key=lambda r: (-r["lineTurnover"], r["path"]))
+            rows.append({"toWheel": wheel.name, "changedSharedPaths": len(candidates),
+                         "sizePick": by_size[0] if candidates else None,
+                         "linePick": by_lines[0] if candidates else None,
+                         "sizeLeaders": sum(r["absoluteSizeDelta"] == by_size[0]["absoluteSizeDelta"]
+                                            for r in candidates),
+                         "lineLeaders": sum(r["lineTurnover"] == by_lines[0]["lineTurnover"]
+                                            for r in candidates)})
+        previous = current
+    return rows
+
+
 def compare_cochanges(wheels):
     """Freeze the anchor and both review shortlists before scoring later releases."""
     snapshots = [python_payloads(wheel) for wheel in wheels]
@@ -1269,6 +1300,7 @@ if __name__ == "__main__":
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
+        ("--compare-line-turnover", compare_line_turnover, "compare file-size rankings with line occurrence turnover"),
         ("--compare-cochanges", compare_cochanges, "evaluate historical file co-changes on later release pairs"),
         ("--compare-review-cache", compare_review_cache, "replay bounded LRU caches for content-only review results"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
