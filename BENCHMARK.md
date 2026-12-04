@@ -3527,6 +3527,18 @@ Can the host infer a direction from a wording change? Of 81 retained-model obser
 
 The replay emits `retainedQuotaDirections`. Its comparison accepts explicit integer RPM, RPD, TPM, TPD and requests/hour, with decimal K and M multipliers, and requires identical dimensions. A separate tally of the nine comparable before/after text pairs reproduced the counts. The categories describe the catalog's wording and cannot predict an individual account's remaining capacity.
 
+### Which catalog offers explicitly describe recurring credits?
+
+In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
+
+In one blinded Minions trial the worker received the 25 numbered credit strings in fixture order, with provider names and tier labels omitted. Asked to list recurring credit amounts and separately identify a daily allowance inside a finite trial, Groq `openai/gpt-oss-120b` returned rows 1 and 17 and correctly separated row 15. All three cited rows supported its answer, but it missed row 23, whose entire credit text was `$5/month`. The parent checked all 25 strings and recorded the answer as incorrect for completeness. The worker used two requests, 1,348 input tokens and 783 output tokens. No parent-token or billing comparison was measured.
+
+Reproduce the four candidate rows from the repository root with the command below. The pattern was checked on this snapshot after the trial. Read each matched row for trial expiry, payment conditions and what actually renews before counting a recurring offer.
+
+```sh
+node -e "const p=require('./bench/fixtures/free-llm-com.catalog.json').providers; console.log(p.filter(x=>x.credits).map((x,i)=>[i+1,x.slug,x.credits]).filter(row=>/\bevery\b|\/(?:day|week|month|year)\b/i.test(row[2])))"
+```
+
 ### How many short research tasks fit in a minute?
 
 At mnfst revision 96fcf4a2, only three of 78 named model listings supplied both an exact requests-per-minute limit and an exact tokens-per-minute limit. All three were Groq listings with the same 30 RPM and 8,000 TPM wording. For a synthetic task requiring exactly two requests, the request limit alone allows up to 15 tasks in a fresh minute. At 250 metered tokens per request, all 15 fit both constraints. At 1,000 tokens per request the ceiling is four tasks, and at 4,000 it is one.
