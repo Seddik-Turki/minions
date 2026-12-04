@@ -61,11 +61,14 @@ lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs 
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--alert-nodes", type=int, metavar="ROWS", help="with --bgl-full, compare per-chunk distinct alert node counts to their union")
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.alert_nodes is not None and (not args.bgl_full or args.alert_nodes < 1):
+    parser.error("--alert-nodes requires --bgl-full and a positive chunk size")
 if args.compact_peak is not None and (not args.bgl_full or args.compact_peak < 1):
     parser.error("--compact-peak requires --bgl-full and a positive chunk size")
 if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
@@ -205,6 +208,28 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.alert_nodes is not None:
+        nodes = set()
+        chunk = set()
+        local_total = alerts = missing = rows = 0
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for rows, line in enumerate(stream, 1):
+                tag, _, _, node, _ = line.split(None, 4)
+                if tag != b"-":
+                    alerts += 1
+                    if node in (b"NULL", b"-"):
+                        missing += 1
+                    else:
+                        chunk.add(node)
+                if rows % args.alert_nodes == 0:
+                    nodes.update(chunk)
+                    local_total += len(chunk)
+                    chunk.clear()
+        nodes.update(chunk)
+        print(json.dumps({"rows": rows, "alertRows": alerts, "missingNodeRows": missing,
+                          "chunkRows": args.alert_nodes, "sumLocalDistinct": local_total + len(chunk),
+                          "distinctRecordedNodes": len(nodes)}))
+        raise SystemExit(0)
     if args.compact_peak is not None:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             seconds = (int(line.split(None, 2)[1]) for line in stream)

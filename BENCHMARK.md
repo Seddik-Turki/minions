@@ -419,6 +419,12 @@ For a log timeline, preserve original record positions when filtering or merging
 
 The same replay compares complete archive bytes for adjacent records with identical displayed timestamps. Four of the eight tied pairs are byte-identical. The other four contain distinct records. In rows 4,364,806 and 4,364,807 even the message body matches, but the node fields differ. Keeping one row per displayed timestamp would silently discard four distinct records. For a review of repeated messages, keep node identity, original row positions and occurrence counts available. Two identical archived rows establish repetition in the file; they leave the number of underlying incidents unknown.
 
+#### How many distinct nodes appear in tagged alerts across the archive?
+
+In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
+
+For an exact inventory, filter the alert tag, keep missing identifiers as a separate count, and union the recorded identifiers locally. A worker can help interpret unusual identifiers after the count. These figures count distinct recorded strings; linking them to physical machines or incidents requires additional evidence. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-nodes 250`.
+
 #### When does dividing a log into worker chunks split a one-second burst?
 
 The full BGL archive contains records in 299,849 distinct seconds. Cutting the file into consecutive 250-row chunks starting at row 1 split 17,731 of those seconds across workers' potential inputs. Only 418 seconds contained more than 250 rows. The other 17,313 split seconds would each fit in one chunk if its boundaries aligned with the records. The busiest second had 393 rows, distributed as 87, 250 and 56 across three chunks (archive rows 2,918,164 through 2,918,556).
