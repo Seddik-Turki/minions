@@ -275,6 +275,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const compareHost=host=>JSON.parse(execFileSync(process.execPath,[cli,'runtime','--compare','-'],
       {env:isolated,cwd:dir,input:JSON.stringify(host)}));
     assert.equal(compareHost(runtime).match,true);
+    assert.equal(compareHost(expectedFingerprint).match,true);
+    const differentFingerprint=compareHost({...expectedFingerprint,runtimeSha256:'0'.repeat(64)});
+    assert.equal(differentFingerprint.match,false);
+    assert.equal(differentFingerprint.checkoutRuntimeSha256,expectedFingerprint.runtimeSha256);
+    assert.equal(compareHost({...expectedFingerprint,version:'older'}).match,false);
     const oldHost=structuredClone(runtime);
     delete oldHost.sha256['bin/history.mjs'];
     oldHost.sha256['old-launcher.mjs']='1'.repeat(64);

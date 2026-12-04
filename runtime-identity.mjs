@@ -19,6 +19,13 @@ export function runtimeFingerprint({version,sha256}) {
 }
 
 export function compareRuntimeIdentity(host, checkout) {
+  if(host && !Object.hasOwn(host,'sha256') && Object.hasOwn(host,'runtimeSha256')) {
+    if(typeof host.version!=='string' || !host.version.trim() || typeof host.runtimeSha256!=='string' ||
+       !/^[0-9a-f]{64}$/.test(host.runtimeSha256)) throw Error('Expected a host version and a SHA-256 runtime fingerprint');
+    const local=runtimeFingerprint(checkout);
+    return {match:host.version===local.version && host.runtimeSha256===local.runtimeSha256,
+      hostVersion:host.version,checkoutVersion:local.version,hostRuntimeSha256:host.runtimeSha256,checkoutRuntimeSha256:local.runtimeSha256};
+  }
   const hashes=host?.sha256;
   if(typeof host?.version!=='string' || !host.version.trim() || !hashes || typeof hashes!=='object' ||
      Array.isArray(hashes) || !Object.keys(hashes).length ||
