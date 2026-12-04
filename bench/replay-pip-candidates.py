@@ -1,6 +1,7 @@
 """Replay pip candidate discovery against NumPy 2.1.3 release metadata offline."""
 import argparse
 import ast
+from collections import Counter
 import hashlib
 from html import escape
 import json
@@ -64,6 +65,7 @@ def verify_wheel(wheel):
 def typing_inventory(wheel):
     verify_wheel(wheel)
     groups = {}
+    tags = Counter()
     with ZipFile(wheel) as archive:
         for name in archive.namelist():
             member = PurePosixPath(name)
@@ -74,7 +76,9 @@ def typing_inventory(wheel):
             tree = ast.parse(archive.read(name), filename=name, type_comments=True)
             counts["files"] += 1
             counts["directives"] += len(tree.type_ignores)
-    return {"python": sys.version.split()[0], "wheel": wheel.name, "groups": groups}
+            tags.update(item.tag for item in tree.type_ignores)
+    return {"python": sys.version.split()[0], "wheel": wheel.name, "groups": groups,
+            "directiveTags": dict(sorted(tags.items()))}
 
 
 def check_native_wheel(wheel):
