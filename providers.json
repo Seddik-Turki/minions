@@ -1,5 +1,18 @@
 [
   {
+    "id": "agnes-ai",
+    "label": "Agnes AI",
+    "researchOnly": true,
+    "freeTier": "Default-user trial pricing currently lists zero for cached input, regular input and output on agnes-3.0-flash. Agent Plan keys use list-price credit billing. Recheck the promotion, key type and whether the account can prevent paid usage before testing. The model documentation supports tool calls; a Minions round trip and account billing remain unverified.",
+    "termsSource": "https://wiki.agnes-ai.com/en/docs/pricing.md",
+    "termsCheckedAt": "2026-12-04",
+    "documentedModels": [
+      "agnes-3.0-flash"
+    ],
+    "documentedModelsSource": "https://wiki.agnes-ai.com/en/docs/agnes-30-flash.md",
+    "trainsOnData": null
+  },
+  {
     "id": "nvidia",
     "label": "NVIDIA Build",
     "url": "https://integrate.api.nvidia.com/v1/chat/completions",
