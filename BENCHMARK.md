@@ -427,6 +427,8 @@ Partitioning by alert tag also counts some nodes repeatedly. The archive contain
 
 For an exact inventory, filter the alert tag, keep missing identifiers as a separate count, and union the recorded identifiers locally. A worker can help interpret unusual identifiers after the count. These figures count distinct recorded strings; linking them to physical machines or incidents requires additional evidence. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-nodes 250`.
 
+A synthetic privacy check supplied only a fleet size of 10 and category counts of 7 and 6. The Nemotron worker returned the tight range 7 through 10 and identified one sufficient additional aggregate, the intersection count. Enumerating all 25,200 possible ordered pairs of sets confirmed every integer in the range and the formula 13 minus the intersection. The answer cited lines 1 through 3, while the receipt reproduced only line 1; the parent checked both counts against the input. The OpenCode route reported 9,061 input tokens, 131 output tokens and cost 0 after a Gemini 503 (140 input and 18 output tokens reported, incomplete usage). A local calculation suffices for this two-category question.
+
 #### When does dividing a log into worker chunks split a one-second burst?
 
 The full BGL archive contains records in 299,849 distinct seconds. Cutting the file into consecutive 250-row chunks starting at row 1 split 17,731 of those seconds across workers' potential inputs. Only 418 seconds contained more than 250 rows. The other 17,313 split seconds would each fit in one chunk if its boundaries aligned with the records. The busiest second had 393 rows, distributed as 87, 250 and 56 across three chunks (archive rows 2,918,164 through 2,918,556).
