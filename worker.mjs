@@ -1,7 +1,7 @@
 import {isUtf8} from 'node:buffer';
 import {readableDocumentPath} from './public-docs.mjs';
 import {ambiguousJsonField,findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
-import {currentSession, observations, annotateQuotaFreshness, servedAttempt} from './bin/history.mjs';
+import {historyPath, currentSession, observations, annotateQuotaFreshness, servedAttempt} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -45,7 +45,7 @@ const localCooldowns = new Map();
 // Route ID -> ISO time of a reported OpenCode charge in this process (history keeps it across restarts).
 const localBlocks = new Map();
 export const routes = JSON.parse(await readFile(new URL('./routes.json', import.meta.url),'utf8'));
-const memory = process.env.SIDEKICK_MEMORY || path.join(os.homedir(),'.free-sidekick','observations.ndjson');
+export const workerHistoryPath = historyPath(process.env.SIDEKICK_ROOT || process.cwd());
 // Direct providers come from providers.json, so adding a free provider is a data change.
 // Anonymous providers send no key, which guarantees their zero-cost tier; they are opt-in.
 export const providers = JSON.parse(await readFile(new URL('./providers.json', import.meta.url),'utf8')).filter(p=>!p.researchOnly);
@@ -250,13 +250,13 @@ const sameProvider = (event,route) => event.platform == null || event.platform =
 // The latest saved reset for a route, written by this or another process. Without readable history this
 // is 0, so a limit held in memory (for example a sibling job's) is kept rather than guessed away.
 async function savedResetAt(route) {
-  const history=await observations(memory);
+  const history=await observations(workerHistoryPath);
   return Date.parse(history.findLast(e=>e.kind==='cooldown_reset' && sameProvider(e,route) && e.route===route.profile && e.model===route.model)?.time ?? '') || 0;
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
 export async function catalog(routeList=routes,entries) {
-  entries??=await observations(memory);
+  entries??=await observations(workerHistoryPath);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
   // An OpenCode CLI that fails the preflight is not offered: not ready, not in rosters, not selected.
   const isOpenCodeCli = route => route.transport==='cli' && route.platform==='opencode';
@@ -385,7 +385,7 @@ export async function capabilityReport({view='full'}={}) {
   if(!['summary','full'].includes(view)) throw Error('Expected summary or full capability view');
   if(view==='full') return catalog();
   // One history read serves the configured routes and the discovery-only history below.
-  const entries=await observations(memory);
+  const entries=await observations(workerHistoryPath);
   const all=await catalog(routes,entries);
   const now=Date.now();
   const enabled=all.filter(route=>route.enabled);
@@ -489,7 +489,7 @@ export async function modelRoster({compact=false}={}, snapshot) {
 }
 export async function reviewAnswer({delegationId,turn,verdict}) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
-  const history=(await observations(memory)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
+  const history=(await observations(workerHistoryPath)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
   const receipt=history.findLast(e=>servedAttempt(e) && e.taskKind);
   const route=receipt && (routes.find(r=>sameProvider(receipt,r) && r.profile===receipt.route && r.model===receipt.model) ??
     (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{platform:'openrouter',profile:receipt.route,model:receipt.model}:null));
@@ -520,8 +520,8 @@ export async function remember({model,capability,supported,source}) {
   return {recorded:true,model,capability,supported};
 }
 async function record(route, details) {
-  await mkdir(path.dirname(memory),{recursive:true});
-  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),platform:route.platform,route:route.profile,model:route.model,...details})+'\n');
+  await mkdir(path.dirname(workerHistoryPath),{recursive:true});
+  await appendFile(workerHistoryPath,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),platform:route.platform,route:route.profile,model:route.model,...details})+'\n');
 }
 // Routing history is advisory. A locked, full or read-only history file must never
 // turn a finished worker answer into a failed delegation.

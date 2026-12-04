@@ -3370,6 +3370,35 @@ test('CLI and standalone MCP usage select the same history without merging sourc
   }
 });
 
+test('standalone MCP records and displays failed turns from the same startup history',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-live-history-');
+  const workspace=path.join(home,'project');
+  const local=path.join(workspace,'.sidekick','observations.ndjson');
+  await mkdir(path.dirname(local),{recursive:true});
+  const childEnv={...env,HOME:home,USERPROFILE:home,SIDEKICK_ROOT:workspace,SIDEKICK_OPENCODE_CLI:'0'};
+  delete childEnv.SIDEKICK_MEMORY;
+  const server=fileURLToPath(new URL('./server.mjs',import.meta.url));
+  for(const localAtStartup of [false,true]){
+    const proc=spawn(process.execPath,[server],{env:childEnv,stdio:['pipe','pipe','ignore']});
+    t.after(()=>proc.kill());
+    const read=async id=>{
+      const response=await rpc(proc,{jsonrpc:'2.0',id,method:'resources/read',params:{uri:'sidekick://usage/summary/all'}});
+      return JSON.parse(response.result.contents[0].text).periods.all.measured.failed;
+    };
+    assert.equal(await read(1),0);
+    if(!localAtStartup) await writeFile(local,'');
+    const call=await rpc(proc,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',
+      arguments:{task:'Synthetic disabled worker',onlyRoute:'oc-deepseek',nativeFallback:false}}});
+    const receipt=JSON.parse(call.result.content[0].text);
+    assert.equal(receipt.reasonCode,'route_disabled');
+    assert.equal(await read(3),1);
+    const recorded=await readFile(localAtStartup?local:path.join(home,'.free-sidekick','observations.ndjson'),'utf8');
+    assert.ok(recorded.split('\n').filter(Boolean).map(line=>JSON.parse(line))
+      .some(event=>event.delegationId===receipt.delegationId && event.kind==='turn_failed'));
+    proc.stdin.end();
+  }
+});
+
 test('CLI and MCP usage panels reconcile the same history for the selected period',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-usage-hosts-');
   const memory=path.join(home,'history.ndjson');

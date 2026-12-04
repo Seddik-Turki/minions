@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
+import {workerHistoryPath,delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
@@ -379,7 +379,7 @@ async function respond(msg){
         const match=/^(session|today|7d|30d|all)\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(uri.slice(providerUsagePrefix.length));
         if(!match) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a usage period and provider ID'}};
         const [,period,provider]=match;
-        const report=await usageSummary({since:period,selectedOnly:true});
+        const report=await usageSummary({memory:workerHistoryPath,since:period,selectedOnly:true});
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(providerModelUsage(report,provider))}]};
         break;
       }
@@ -387,7 +387,7 @@ async function respond(msg){
       if (usagePrefix) {
         const since=uri.slice(usagePrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
-        const report = await usageSummary({since,selectedOnly:true});
+        const report = await usageSummary({memory:workerHistoryPath,since,selectedOnly:true});
         const panel = usagePrefix === usagePanelPrefix;
         result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
           text:panel ? formatUsage(report) : JSON.stringify(report)}]};
@@ -442,7 +442,7 @@ async function respond(msg){
       const resource=resources.find(r=>r.uri===uri);
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
-        : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary())
+        : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary({memory:workerHistoryPath}))
         : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(runtimeFingerprint(runtimeIdentity))
         : resource.uri==='sidekick://session/runtime' ? JSON.stringify(runtimeIdentity)
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
