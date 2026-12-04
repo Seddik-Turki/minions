@@ -942,7 +942,7 @@ Commands:
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
-  feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
+  feedback evidence <delegation-id> [--turn N] [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
@@ -1141,11 +1141,16 @@ else switch (command) {
     }
     const [action,id]=options._;
     if(action!=='evidence' || options._.length!==2 || typeof id!=='string' || options.workspace===true ||
-      Object.keys(options).some(k=>!['_','workspace'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--workspace DIR]');
+      Object.keys(options).some(k=>!['_','workspace','turn'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--turn N] [--workspace DIR]');
+    const turnFilter=Number(options.turn);
+    if(options.turn!==undefined && (typeof options.turn!=='string' || !/^[1-9]\d*$/.test(options.turn) || !Number.isSafeInteger(turnFilter)))
+      fail('--turn requires a positive safe integer');
     const {observations,servedAttempt,attemptFailureReason,preflightFailureReason}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
-    const attempts=history.filter(e=>e.delegationId===id && (!e.kind || e.kind==='route_cancelled')).map(e=>{
+    const events=history.filter(e=>e.delegationId===id &&
+      (options.turn===undefined || (e.turn===undefined ? 1 : e.turn)===turnFilter));
+    const attempts=events.filter(e=>!e.kind || e.kind==='route_cancelled').map(e=>{
       const route=routes.find(r=>r.profile===e.route && r.model===e.model);
       const evidence={route:route?.id ?? 'uncatalogued',
         ...(Number.isSafeInteger(e.turn) && e.turn>0?{turn:e.turn}:{}),
@@ -1156,15 +1161,16 @@ else switch (command) {
       return {...evidence,outcome,...(failed?{reason:attemptFailureReason(e)}:{})};
     });
     const preflight=new Map();
-    for(const event of history) {
-      if(event.delegationId!==id || event.kind!=='turn_failed') continue;
+    for(const event of events) {
+      if(event.kind!=='turn_failed') continue;
       const turn=event.turn ?? 1;
       if(!Number.isSafeInteger(turn) || turn<1) continue;
       const reason=preflightFailureReason(event);
       if(reason) preflight.set(turn,{turn,reason});
       else preflight.delete(turn);
     }
-    if(!attempts.length && !preflight.size) fail('No attempt evidence for that delegation in the selected history.');
+    if(!attempts.length && !preflight.size) fail(options.turn===undefined
+      ? 'No attempt evidence for that delegation in the selected history.' : 'No recorded evidence for the selected delegation turn.');
     const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
     console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts,
       ...(preflight.size?{preflightFailures:[...preflight.values()]}:{})},null,2));

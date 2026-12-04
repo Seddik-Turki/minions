@@ -78,7 +78,7 @@ If setup stops before the first worker runs, tell the host which setup step stop
 node bin/free-sidekick.mjs feedback preview --area providers --host Codex --title "First worker setup stopped" --summary "Provider consent completed but the worker check failed."
 ```
 
-Ask “investigate what went wrong with Minions and draft a GitHub issue for my review.” The agent can collect local evidence with `free-sidekick feedback evidence <delegation-id>`, reproduce the problem with synthetic input, and propose a fix or a next diagnostic step. Review the destination, title and full body before approving publication. The agent can return a link to an existing issue if the problem is already tracked.
+Ask “investigate what went wrong with Minions and draft a GitHub issue for my review.” The agent can collect local evidence with `free-sidekick feedback evidence <delegation-id>`, reproduce the problem with synthetic input, and propose a fix or a next diagnostic step. For a failed follow-up, add `--turn N` to preview just that turn. Review the destination, title and full body before approving publication. The agent can return a link to an existing issue if the problem is already tracked.
 
 ### More free workers on this laptop
 

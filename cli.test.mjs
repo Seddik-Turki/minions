@@ -116,6 +116,24 @@ test('feedback evidence keeps follow-up attempts and preflight failures attribut
   assert.deepEqual(report.preflightFailures,[{turn:2,reason:'capability_mismatch'}]);
 });
 
+test('feedback evidence can isolate one turn without mixing retries or old records',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-turn-filter-');
+  const memory=path.join(dir,'history');
+  const rows=[{requests:1},{turn:2,requests:0,reason:'quota_exhausted'},{turn:2,requests:2},
+    {turn:3,kind:'turn_failed',reasonCode:'route_disabled',attemptCount:0},{turn:null,requests:99}];
+  await writeFile(memory,rows.map(row=>JSON.stringify({...row,delegationId:'sample'})).join('\n'));
+  const run=(...args)=>spawnSync(process.execPath,[bin,'feedback','evidence','sample','--turn',...args],
+    {env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  const one=JSON.parse(run('1').stdout),two=JSON.parse(run('2').stdout),three=JSON.parse(run('3').stdout);
+  assert.deepEqual(one.attempts.map(a=>a.requests),[1]);
+  assert.deepEqual(two.attempts.map(a=>a.requests),[0,2]);
+  assert.equal(two.preflightFailures,undefined);
+  assert.deepEqual(three.attempts,[]);
+  assert.deepEqual(three.preflightFailures,[{turn:3,reason:'route_disabled'}]);
+  assert.match(run('4').stderr,/No recorded evidence/);
+  for(const args of [[],['0'],['1.5'],['9007199254740992']]) assert.match(run(...args).stderr,/positive safe integer/);
+});
+
 test('feedback evidence can report a cancellation as the only attempt',async t=>{
   const {dir}=await ownedTempDir(t,'minions-cancel-feedback-');
   const memory=path.join(dir,'history');
