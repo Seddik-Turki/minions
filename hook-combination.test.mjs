@@ -711,6 +711,7 @@ test('usage counts cross-provider recovery once, within the same turn and period
   assert.deepEqual(report.periods.all.measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
   assert.equal(report.periods['7d'].measured.completedAfterOtherProviderFailed,1);
   assert.equal(report.periods.all.measured.completedAfterOtherProviderFailed,2);
+  assert.deepEqual(models.find(row=>row.provider==='third').crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:0});
   assert.equal(models.find(row=>row.provider==='third').completedAfterOtherProviderFailed,1);
   assert.equal(models.find(row=>row.provider==='first').completedAfterOtherProviderFailed,undefined);
   assert.match(formatUsage(report),/third\/unknown .*served after another provider failed: 1/);
@@ -739,6 +740,8 @@ test('usage attributes legacy attempts by profile and ignores zero-request attem
   const {measured}= (await usageSummary({workspace,memory})).periods.all;
   const provider=id=>measured.models.find(row=>row.provider===id);
   assert.deepEqual(provider('ovh').answerReviews,{accepted:1,incorrect:1,withoutReviewInPeriod:0});
+  assert.deepEqual(provider('ovh').crossProviderRecoveryReviews,{accepted:0,incorrect:1,withoutReviewInPeriod:0});
+  assert.equal(provider('cerebras').crossProviderRecoveryReviews,undefined);
   assert.equal(provider('cerebras').attempts,3);
   assert.deepEqual(provider('cerebras').answerReviews,{accepted:0,incorrect:0,withoutReviewInPeriod:0});
   assert.equal(provider('unknown').answerReviews.withoutReviewInPeriod,1);
@@ -918,5 +921,5 @@ test('usage panel accounts for every model when more than five have activity', a
   events.find(event=>event.model==='m5').platform='fallback';
   await writeFile(memory,events.map(e=>JSON.stringify(e)).join('\n'));
   const afterRecovery=formatUsage(await usageSummary({workspace,memory,now}));
-  assert.match(afterRecovery,/Other models [^\n]+served after another provider failed: 1/);
+  assert.match(afterRecovery,/Other models [^\n]+served after another provider failed: 1 \(0 accepted, 0 incorrect, 1 unreviewed in period\)/);
 });

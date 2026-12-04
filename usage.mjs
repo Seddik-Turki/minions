@@ -173,6 +173,8 @@ function summarize(events, captures, price) {
     if (crossProviderRecoveries.has(key)) {
       const winner=servingModels.get(key);
       winner.completedAfterOtherProviderFailed=(winner.completedAfterOtherProviderFailed ?? 0)+1;
+      winner.crossProviderRecoveryReviews??=reviewCounts();
+      winner.crossProviderRecoveryReviews[verdict]++;
       measured.completedAfterOtherProviderFailed++;
       measured.crossProviderRecoveryReviews[verdict]++;
     }
@@ -293,6 +295,15 @@ export function formatUsage(report) {
       }
     }
     subtotal.completedAfterOtherProviderFailed=remaining.reduce((n,model)=>n+(model.completedAfterOtherProviderFailed ?? 0),0);
+    const recoveredModels=remaining.filter(model=>model.completedAfterOtherProviderFailed);
+    if(recoveredModels.length && recoveredModels.every(model=>model.crossProviderRecoveryReviews)) {
+      subtotal.crossProviderRecoveryReviews=reviewCounts();
+      for(const model of recoveredModels) {
+        for(const field of Object.keys(subtotal.crossProviderRecoveryReviews)) {
+          subtotal.crossProviderRecoveryReviews[field]+=model.crossProviderRecoveryReviews[field];
+        }
+      }
+    }
     displayed.push(subtotal);
   }
   for (const model of displayed) {
@@ -304,7 +315,10 @@ export function formatUsage(report) {
     const reviews = model.answerReviews;
     const outcomes = reviews && Object.values(reviews).some(Boolean)
       ? ` · served answers: ${reviews.accepted} accepted, ${reviews.incorrect} incorrect, ${reviews.withoutReviewInPeriod} unreviewed in period` : '';
-    const recovered=model.completedAfterOtherProviderFailed ? ` · served after another provider failed: ${model.completedAfterOtherProviderFailed}` : '';
+    const recoveryReviews=model.crossProviderRecoveryReviews;
+    const recoveryQuality=recoveryReviews
+      ? ` (${recoveryReviews.accepted} accepted, ${recoveryReviews.incorrect} incorrect, ${recoveryReviews.withoutReviewInPeriod} unreviewed in period)` : '';
+    const recovered=model.completedAfterOtherProviderFailed ? ` · served after another provider failed: ${model.completedAfterOtherProviderFailed}${recoveryQuality}` : '';
     lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}${recovered}`);
   }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens (capture bytes removed / ${ESTIMATED_BYTES_PER_TOKEN} bytes per token)`);
