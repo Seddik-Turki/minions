@@ -367,6 +367,10 @@ test('budget summaries distinguish endpoint matches from distinct provider names
     ? Response.json({data:[{...base,id}]})
     : Response.json({data:{endpoints:names.map(provider_name=>({...base,provider_name,max_prompt_tokens:90,max_completion_tokens:10}))}}));
   const summarize=()=>openRouterDiscoveryReport({model:id,promptTokens:90,outputTokens:10,summary:true});
+  const plain=await openRouterDiscoveryReport({model:id,summary:true});
+  assert.deepEqual(plain.models[0].providers,['P','Q']);
+  const full=await openRouterDiscoveryReport({model:id});
+  assert.deepEqual(full.models[0].endpointLimits.map(endpoint=>endpoint.provider),names);
   const result=await summarize();
   assert.deepEqual(result.models[0].withinPublishedLimits,['P','Q']);
   assert.equal(result.models[0].matchingEndpointCount,5);

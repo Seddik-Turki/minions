@@ -77,7 +77,7 @@ export async function discoverOpenRouter(onlyModel,signal) {
           toolChoice:toolChoiceMetadata(e),
           contextLength:contextLimit(e.context_length),maxPromptTokens:contextLimit(e.max_prompt_tokens),
           maxCompletionTokens:contextLimit(e.max_completion_tokens)})),
-        providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
+        providers:[...new Set(endpoints.map(e=>typeof e.provider_name==='string' ? e.provider_name.trim() : '').filter(Boolean))],source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
