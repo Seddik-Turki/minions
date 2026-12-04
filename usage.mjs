@@ -22,6 +22,10 @@ function tokenTotals() {
     attemptsWithOutputTokens:0, attemptsWithIncompleteUsage:0};
 }
 
+function httpAttemptCounts() {
+  return {reportedTotal:null, reportingAttempts:0, attemptsWithZero:0};
+}
+
 function reviewCounts() {
   return {accepted:0, incorrect:0, withoutReviewInPeriod:0};
 }
@@ -33,7 +37,7 @@ function summarize(events, captures, price) {
   const reviews = new Map(), servingModels = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, failedTurnsWithoutKnownReason:0, cancelled:0, unknownOutcome:0,
     crossProviderRecoveryReviews:reviewCounts(),
-    ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
+    ...tokenTotals(), inferenceHttpAttempts:httpAttemptCounts(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     unsuccessfulAttemptsByTurnOutcome:{completed:0,failed:0,cancelled:0,unknownOutcome:0},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
@@ -70,9 +74,17 @@ function summarize(events, captures, price) {
       }
     }
     const modelKey = JSON.stringify([provider,model]);
-    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals(),unsuccessfulReasons:{},answerReviews:reviewCounts()});
+    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),inferenceHttpAttempts:httpAttemptCounts(),unsuccessfulAttempts:tokenTotals(),unsuccessfulReasons:{},answerReviews:reviewCounts()});
     const modelRow = models.get(modelKey);
     if (served) servingModels.set(key,modelRow);
+    if (count(e.httpAttempts)) {
+      for (const row of [measured,modelRow]) {
+        const http = row.inferenceHttpAttempts;
+        http.reportedTotal = (http.reportedTotal ?? 0) + e.httpAttempts;
+        http.reportingAttempts++;
+        if (e.httpAttempts === 0) http.attemptsWithZero++;
+      }
+    }
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
     const invalidCounters = (e.requests !== undefined && !count(e.requests)) ||
       (e.httpAttempts !== undefined && !count(e.httpAttempts));
@@ -224,6 +236,9 @@ export function formatUsage(report) {
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(m.inferenceHttpAttempts?.reportingAttempts ? [
+      `Inference HTTP attempts recorded: ${m.inferenceHttpAttempts.reportedTotal} across ${m.inferenceHttpAttempts.reportingAttempts}/${m.attempts} worker attempts with counters (${m.inferenceHttpAttempts.attemptsWithZero} recorded zero)`
+    ] : []),
     ...(m.attemptedTurnFailureReasons ? ['Recorded stop reasons after route attempts: '+
       Object.entries(m.attemptedTurnFailureReasons).sort(([a,x],[b,y])=>y-x || a.localeCompare(b))
         .map(([reason,total])=>reason+' '+total).join(', ')] : []),

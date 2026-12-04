@@ -1206,6 +1206,7 @@ function groqRateLimits(headers) {
   if(Object.keys(windows).length) return {observedAt:new Date(now).toISOString(),...windows};
 }
 async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits,jsonEvidence) {
+  receipt.httpAttempts=0;
   const {items,pictures}=input;
   const visionOnly=pictures.length>0 && !items.size;
   const selfContained=!pictures.length && !items.size;

@@ -572,7 +572,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'inferenceHttpAttempts', 'models',
       'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulAttemptsByTurnOutcome', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -802,6 +802,26 @@ test('usage counts final stop reasons once per failed turn with a recorded route
   const text=formatUsage(report);
   assert.match(text,/Recorded stop reasons after route attempts: route_attempt_limit 1, routes_exhausted 1/);
   assert.doesNotMatch(text,/private-marker/);
+});
+
+test('usage separates recorded inference HTTP requests, zero requests and unknown counts',async t=>{
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-http-coverage-');
+  const memory=path.join(workspace,'history.ndjson');
+  const time=new Date().toISOString();
+  const rows=[
+    {platform:'a',httpAttempts:2,requests:1,reason:'rate_limited'},
+    {platform:'a',httpAttempts:0,requests:0,reason:'worker_error'},
+    {platform:'b',requests:3}, {platform:'b',httpAttempts:null}, {platform:'b',httpAttempts:'2'}
+  ];
+  await writeFile(memory,rows.map((r,i)=>JSON.stringify({time,delegationId:String(i),model:'fixture',...r})).join('\n'));
+  const report=await usageSummary({workspace,memory,since:'all',selectedOnly:true});
+  const measured=report.periods.all.measured;
+  assert.deepEqual(measured.inferenceHttpAttempts,{reportedTotal:2,reportingAttempts:2,attemptsWithZero:1});
+  assert.deepEqual(measured.models.find(r=>r.provider==='a').inferenceHttpAttempts,measured.inferenceHttpAttempts);
+  assert.deepEqual(measured.models.find(r=>r.provider==='b').inferenceHttpAttempts,
+    {reportedTotal:null,reportingAttempts:0,attemptsWithZero:0});
+  assert.match(formatUsage(report),/2 across 2\/5 worker attempts with counters \(1 recorded zero\)/);
 });
 
 test('provider usage attributes only sanitized unsuccessful reasons to each model',async t=>{
