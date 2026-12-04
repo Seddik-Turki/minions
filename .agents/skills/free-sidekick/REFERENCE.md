@@ -574,8 +574,14 @@ For a claim about bundled package code, inspect the actual wheel members and ver
 
 For release-boundary questions, report the last observed presence and first observed absence. If the user needs the exact release, enumerate intervening versions from the registry and check their artifacts. Distinguish when a feature stopped being the default from when its implementation stopped shipping.
 
+## Reviewing Python identifier renames
+
 For Python rename reviews, resolve identifier spellings with the parser and binding scope with the compiler's symbol tables, preserve their original source spans, and check string-key lookups separately. [Identifier rename replay](sidekick://benchmarks/topics/reviewing-python-identifier-renames)
 
+## Reviewing duplicate Python methods
+
 For duplicate Python methods, run `python bench/survey-python-identifiers.py --repeated-methods FILE` from the Minions checkout to locate repeated declarations and their decorators. Answer exact method-name and line inventories directly from that index. Read the returned definition spans for body-level questions. Check for property accessors and overload signatures before proposing removal. [Repeated method survey](sidekick://benchmarks/topics/can-an-earlier-same-name-method-be-removed)
+
+## Checking Python runtime imports
 
 For a Python runtime dependency review, include the enclosing guard and its binding with the import. Look for other imports of the same module before inferring runtime behavior. [Type-checking import survey](sidekick://benchmarks/topics/is-a-python-import-used-only-for-type-checking)

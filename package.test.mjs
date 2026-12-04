@@ -223,6 +223,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(readBenchmark(formatHit[0].uri).result.contents[0].text.includes('checker passed to the validator'));
     assert.deepEqual(findWorkflow('unknown-lookup-fixture-567'),[]);
     assert.equal(readBenchmark('sidekick://reference/find/%ZZ').error.code,-32602);
+    for(const [phrase,title,target] of [
+      ['binding scope with the compiler', 'Reviewing Python identifier renames', 'reviewing-python-identifier-renames'],
+      ['exact method-name and line inventories', 'Reviewing duplicate Python methods', 'can-an-earlier-same-name-method-be-removed'],
+      ['enclosing guard and its binding', 'Checking Python runtime imports', 'is-a-python-import-used-only-for-type-checking']
+    ]) {
+      const hits=findWorkflow(phrase);
+      assert.deepEqual(hits.map(hit=>hit.title),[title]);
+      const passage=readBenchmark(hits[0].uri).result.contents[0].text;
+      const benchmarkUri='sidekick://benchmarks/topics/'+target;
+      assert.ok(passage.includes(']('+benchmarkUri+')'));
+      assert.ok(readBenchmark(benchmarkUri).result.contents[0].text.includes('Python'));
+    }
     const lookupGuide=reference('Auditing identifier lookup migrations');
     const lookupLinks=[...lookupGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
     assert.equal(lookupLinks.length,3);
