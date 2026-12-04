@@ -13,6 +13,8 @@ def policy_counts(archive):
     totals = Counter(workflows=0, jobs=0, steps=0)
     policies = {"jobs": Counter(), "steps": Counter()}
     examples = []
+    workflow_files = set()
+    calls = []
     repeated_names = []
     with tarfile.open(archive, "r:gz") as source:
         for member in source:
@@ -21,9 +23,12 @@ def policy_counts(archive):
                     and path.suffix in {".yaml", ".yml"}):
                 continue
             workflow = yaml.load(source.extractfile(member), Loader=yaml.BaseLoader)
+            workflow_files.add(path.name)
             totals["workflows"] += 1
             for job_id, job in workflow["jobs"].items():
                 totals["jobs"] += 1
+                if "uses" in job:
+                    calls.append({"file": path.name, "job": job_id, "uses": job["uses"]})
                 steps = job.get("steps", [])
                 totals["steps"] += len(steps)
                 positions = {}
@@ -44,7 +49,15 @@ def policy_counts(archive):
                         policies[scope][kind] += 1
                         examples.append({"file": path.name, "job": job_id, "scope": scope,
                                          "id": item.get("id"), "name": item.get("name"), "value": value})
-    return {**totals, "policies": policies, "declarations": examples, "repeatedStepNames": repeated_names}
+    by_target = {}
+    for declaration in examples:
+        by_target.setdefault(declaration["file"], []).append(declaration)
+    for call in calls:
+        target = call["uses"].removeprefix("./.github/workflows/")
+        if target != call["uses"] and target in workflow_files:
+            call["directTargetPolicies"] = by_target.get(target, [])
+    return {**totals, "policies": policies, "declarations": examples,
+            "repeatedStepNames": repeated_names, "workflowCalls": calls}
 
 
 if __name__ == "__main__":
