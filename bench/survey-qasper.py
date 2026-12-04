@@ -448,36 +448,61 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
 
 def shortlist_budgets(papers):
     payloads = []
+    evidence_ranks = []
     for paper_id, paper in papers.items():
         rows = [(s, p, text) for s, section in enumerate(paper["full_text"], 1)
                 for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
         vocabulary = [Counter(tokens(text)) for _, _, text in rows]
         lengths = [sum(words.values()) for words in vocabulary]
         frequency = Counter(word for words in vocabulary for word in words)
+        body = {text for _, _, text in rows}
         for question in paper["qas"]:
             ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
             if len(ranked) < 3:
                 continue
             parts = [question["question"]]
+            references = [set(answer["evidence"]) for row in question["answers"]
+                          if not (answer := row["answer"])["unanswerable"] and answer["evidence"]]
+            references = [ref for ref in references if ref <= body]
+            evidence_rank = None
+            retrieved = set()
             for index in ranked[:3]:
                 section, paragraph, text = rows[index]
                 parts.append(f"{paper_id}/S{section}P{paragraph} | {text}")
-            payloads.append("\n".join(parts))
+                payloads.append("\n".join(parts))
+                retrieved.add(text)
+                if evidence_rank is None and any(ref <= retrieved for ref in references):
+                    evidence_rank = len(parts) - 1
+            evidence_ranks.append(evidence_rank)
     script = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
 """
     sizes = json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
-    ordered = sorted(sizes)
+    full_sizes = sizes[2::3]
+    byte_sizes = [len(text.encode("utf8")) for text in payloads]
+    ordered = sorted(full_sizes)
     budgets = []
     for limit in (512, 1024, 2048):
-        fit = [size <= limit for size in sizes]
-        estimated_fit = [len(text.encode("utf8")) <= 4 * limit for text in payloads]
-        budgets.append({"limit": limit, "fits": sum(fit),
+        fit = [size <= limit for size in full_sizes]
+        estimated_fit = [size <= 4 * limit for size in byte_sizes[2::3]]
+        exact_hits = estimated_hits = both = 0
+        for i, rank in enumerate(evidence_ranks):
+            if rank is None:
+                continue
+            start, end = 3 * i + rank - 1, 3 * i + 3
+            exact = min(sizes[start:end]) <= limit
+            estimated = min(byte_sizes[start:end]) <= 4 * limit
+            exact_hits += exact
+            estimated_hits += estimated
+            both += exact and estimated
+        budgets.append({"limit": limit, "fits": sum(fit), "completeEvidenceExact": exact_hits,
+                        "completeEvidenceEstimated": estimated_hits, "completeEvidenceBoth": both,
                         "estimatedFitButOver": sum(e and not f for e, f in zip(estimated_fit, fit)),
                         "estimatedOverButFits": sum(f and not e for e, f in zip(estimated_fit, fit))})
-    return {"encoding": "o200k_base", "questionsWithThreePassages": len(sizes),
+    return {"encoding": "o200k_base", "questionsWithThreePassages": len(full_sizes),
+            "completeEvidenceWithoutCap": sum(rank is not None for rank in evidence_ranks),
             "tokens": {str(p): ordered[math.ceil(p * len(ordered) / 100) - 1] if ordered else None
                        for p in (50, 95, 99, 100)}, "budgets": budgets}
 
