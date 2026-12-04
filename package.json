@@ -82,6 +82,7 @@
     "bench/survey-ci-job-order.py",
     "bench/survey-junit-timings.py",
     "bench/check-junit-counters.py",
+    "bench/compare-diagnostic-lines.py",
     "bench/receipts/junit-counter-audit.json",
     "bench/receipts/opencode-cache-repeat.json",
     "bench/survey-json-duplicate-keys.py",
