@@ -691,6 +691,7 @@ def compare_typing_markers(wheels):
                 "release": wheel.name.split("-")[1],
                 "packageMarker": "pip/py.typed" in markers,
                 "markerPaths": markers,
+                "emptyMarkerPaths": [name for name in markers if archive.getinfo(name).file_size == 0],
                 "stubFiles": sum(name.endswith(".pyi") for name in names),
             })
     return rows
