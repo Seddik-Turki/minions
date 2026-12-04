@@ -111,7 +111,7 @@ Pass the relevant stream paths unchanged in `files`. For example, when test name
            "minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stderr"]}
 ```
 
-Check the answer against `sourceLines`. Separate streams preserve line order within each file. To order writes across streams, check for a shared monotonic write sequence or comparable, distinct timestamps. Per-stream counters and equal rounded times leave the order unknown. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
+Check the answer against `sourceLines`. Separate streams preserve line order within each file. To order writes across streams, check for a shared monotonic write sequence or distinct timestamps taken at the writes from the same monotonic clock. A wall clock can step backward between writes. Without a bound on clock adjustments, different wall times alone cannot settle the order. Per-stream counters and equal rounded times also leave the order unknown. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
 
 For a single terminal capture, a numbered citation such as `【4†L4】` refers to source 4 and line 4. Only source 1 identifies that capture. If the receipt reports `unknownNumberedSourceCitations`, check the claimed row in the local capture. Cite the row after verifying its actual text.
 
