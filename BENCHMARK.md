@@ -349,6 +349,12 @@ To test the receipt itself, add `--batches` to the replay. It feeds each sample 
 
 For tokenizer calibration, use `--batches --tokens` with js-tiktoken 1.0.21 available to Node. In one run, o200k_base encoded the 32 original streams as 443,145 tokens and the replacement streams as 29,917 (stdout and stderr encoded separately). The difference was 413,228 tokens. The four dashboard estimates summed to 266,202, about 36% below that difference. Generated timestamps and random capture filenames can change the replacement token count slightly between runs. This comparison applies to these logs and this encoding. It excludes tool-message framing, later file reads, and host caching.
 
+#### Can an error-only search recover every occurrence of a log event?
+
+Across the four 2,000-row samples above, 83 dataset-scoped event IDs appeared at ERROR or FATAL severity. Nine of them also appeared at another level, all in BGL. Filtering to ERROR/FATAL would drop 19 rows from those nine event histories. All 19 came **after** the first selected occurrence of their event in file order. The filter therefore kept the earliest occurrence of all 83 selected IDs in these samples. For example, BGL E15 first appeared at FATAL on line 260 and had four other-level occurrences, starting at INFO on line 441.
+
+For a recurrence investigation, locate the event at error severity, then look up that exact ID across levels in the same dataset. An event ID identifies a template here. Shared templates alone cannot establish that two records belong to the same incident. Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-severity` using the pinned checkout above. The command returns the first selected and excluded line for every mixed-level ID and the number excluded before its first selected line.
+
 ### Do fatal log records identify alerts?
 
 An operator building an alert inventory needs the dataset's alert annotation as well as its severity field. In the pinned 2,000-row BGL sample, the raw alert tag and severity agreed with their respective CSV fields on every record. Selecting ERROR or FATAL returned 388 records. It included all 143 tagged alerts and 245 non-alerts (41 ERROR and 204 FATAL). Precision was 36.9% and recall was 100% on this sample. The tags describe individual records. Counting distinct incidents would require a separate grouping rule. [BGL alert-tag definition](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033/BGL)

@@ -16,6 +16,7 @@ parser.add_argument("--tokens", action="store_true", help="also count the batche
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
+parser.add_argument("--event-severity", action="store_true", help="check which ERROR/FATAL event IDs also occur at other levels")
 lookup = parser.add_mutually_exclusive_group()
 lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
@@ -25,6 +26,8 @@ if args.top_events is not None and args.top_events < 1:
 if args.event_id is not None and not args.event_id.strip():
     parser.error("--event-id needs a nonempty ID")
 local_lookup = args.event_id is not None or args.top_events is not None
+if args.event_severity and (local_lookup or args.event_recurrence or args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
+    parser.error("--event-severity is a separate replay")
 if local_lookup and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens or args.event_recurrence):
     parser.error("event lookups require a single structured CSV without other modes")
 if args.event_recurrence and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
@@ -230,6 +233,35 @@ const rows=JSON.parse(readFileSync(0,'utf8'));
 console.log(JSON.stringify(rows.map(line=>Boolean(firstSevereLine(line+'\\n')))));
 """
 samples = ['Apache', 'BGL', 'Hadoop', 'Zookeeper']
+if args.event_severity:
+    report = []
+    for sample in samples:
+        source = root / sample / f"{sample}_2k.log_structured.csv"
+        groups = {}
+        with source.open(encoding="utf-8-sig", newline="") as stream:
+            for number, row in enumerate(csv.DictReader(stream), 1):
+                if int(row["LineId"]) != number:
+                    parser.error(f"{sample}: expected ordered consecutive LineIds")
+                groups.setdefault(row["EventId"], []).append((number, row["Level"].strip().upper()))
+        if sum(map(len, groups.values())) != 2000:
+            parser.error(f"{sample}: expected 2,000 rows")
+        selected = 0
+        mixed = []
+        for event, records in groups.items():
+            severe = [line for line, level in records if level in {"ERROR", "FATAL"}]
+            if not severe:
+                continue
+            selected += 1
+            others = [(line, level) for line, level in records if level not in {"ERROR", "FATAL"}]
+            if others:
+                first_line, first_level = others[0]
+                mixed.append({"event": event, "firstSelected": severe[0], "firstOther": first_line,
+                              "firstOtherLevel": first_level, "otherRows": len(others),
+                              "beforeFirstSelected": sum(line < severe[0] for line, _ in others)})
+        report.append({"dataset": sample, "selectedEventIds": selected, "mixed": mixed})
+    print(json.dumps(report, indent=2))
+    raise SystemExit(0)
+
 if args.batches:
     header = "sample batches captured captured_with_error visible_error original_bytes replacement_bytes"
     if args.tokens:
