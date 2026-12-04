@@ -896,6 +896,10 @@ def compare_python_targets(wheels):
     env = {**os.environ, "PYTHONPATH": str(resolver.resolve()), "PIP_CONFIG_FILE": os.devnull}
     cases = [("pip", target) for target in ["2.7", *(f"3.{minor}" for minor in range(4, 17))]]
     cases.append(("pip==20.0", "3.15"))
+    # Test both exact pins across each observed within-major interpreter-floor change.
+    for major, target in [(24, "3.7"), (25, "3.8"), (26, "3.9")]:
+        cases.extend([(f"pip=={major}.0", target), (f"pip=={major}.1", target)])
+
     rows = []
     for requirement, target in cases:
         classifier = f"Programming Language :: Python :: {target}"
@@ -914,7 +918,9 @@ def compare_python_targets(wheels):
             downloads = list(Path(scratch).glob("*.whl"))
             selected = None
             if run.returncode:
-                if downloads or "Packages require a different Python" not in run.stderr:
+                wrong_python = ("Packages require a different Python" in run.stderr
+                                or "Package 'pip' requires a different Python:" in run.stderr)
+                if downloads or not wrong_python:
                     raise RuntimeError(f"Unexpected resolver failure for {requirement} on {target}: {run.stderr}")
             else:
                 fetched, = downloads
