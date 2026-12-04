@@ -2681,6 +2681,31 @@ test('overview keeps whole Unicode characters in sampled lines and the final lin
   assert.ok(overview.samples.includes('3: repeat'));
 });
 
+test('a cross-line query prompts a single-line search and a confirming read',async t=>{
+  let query;
+  let replies;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') replies.push(messages.at(-1).content);
+    const step=replies.length;
+    const name=step<2 ? 'search_text' : 'read_file';
+    const args=step<2 ? {text:step===0 ? query : 'alpha'} : {file:'<terminal>',line:1};
+    const message=step===3 ? {role:'assistant',content:'confirmed'} :
+      {role:'assistant',tool_calls:[{id:'s'+step,type:'function',function:{name,arguments:JSON.stringify(args)}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const separator of ['\n','\r','\r\n']) {
+    query='alpha'+separator+'beta';
+    replies=[];
+    const result=await delegate({task:'Check the adjoining records.',terminalOutput:query,onlyRoute:'groq'});
+    assert.equal(result.answer,'confirmed');
+    assert.match(replies[0],/Tool error: .*one line.*read_file/);
+    assert.match(replies[1],/<terminal>:1:1 alpha/);
+    assert.equal(replies[2],'1: alpha\n2: beta');
+    assert.deepEqual(result.attempts[0].toolFailureCounts,{multiline_search:1});
+  }
+});
+
 test('Unicode at search preview boundaries leaves complete text and an exact source column',async t=>{
   const emoji='\u{1f527}';
   const prefix='a'.repeat(400)+emoji+'b'.repeat(74);
