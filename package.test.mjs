@@ -118,6 +118,23 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
     // A desktop host may lack Node on PATH even when installation ran in a configured terminal.
     const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
+    // A tester can build a local report from the ID returned by the installed MCP server.
+    const offlineOptions={env:isolated,cwd:dir,encoding:'utf8',timeout:20000};
+    const noRouteWire=execFileSync(claudeRegistration.command,claudeRegistration.args,{...offlineOptions,
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',
+        arguments:{task:'Private first-run fixture',nativeFallback:false}}})+'\n'});
+    const refused=JSON.parse(JSON.parse(noRouteWire).result.content[0].text);
+    assert.equal(refused.reasonCode,'no_routes_configured');
+    const evidence=execFileSync(process.execPath,[cli,'feedback','evidence',refused.delegationId,'--workspace',dir],offlineOptions);
+    assert.deepEqual(JSON.parse(evidence).preflightFailures,[{turn:1,reason:'no_routes_configured'}]);
+    assert.deepEqual(JSON.parse(evidence).attempts,[]);
+    const reportPath=path.join(dir,'first-run-evidence.json');
+    await writeFile(reportPath,evidence);
+    const preview=execFileSync(process.execPath,[cli,'feedback','preview','--title','Setup test',
+      '--summary','First delegation could not start','--evidence-file',reportPath],offlineOptions);
+    assert.match(preview,/no_routes_configured/);
+    assert.ok(!preview.includes(refused.delegationId));
+    assert.ok(!preview.includes('Private first-run fixture'));
     const usageWorkspace=path.join(dir,'dashboard project');
     const usageMemory=path.join(usageWorkspace,'.sidekick');
     await mkdir(usageMemory,{recursive:true});
