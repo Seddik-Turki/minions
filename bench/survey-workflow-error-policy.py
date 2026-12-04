@@ -63,5 +63,14 @@ def policy_counts(archive):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", help="GitHub release source .tar.gz")
+    parser.add_argument("--caller", nargs=2, metavar=("WORKFLOW_FILE", "JOB_ID"),
+                        help="Return the matching reusable-workflow call and its direct target policies.")
     args = parser.parse_args()
-    print(json.dumps(policy_counts(args.archive), indent=2))
+    report = policy_counts(args.archive)
+    if args.caller:
+        workflow, job = args.caller
+        matches = [call for call in report["workflowCalls"] if call["file"] == workflow and call["job"] == job]
+        if len(matches) != 1:
+            parser.error(f"expected one workflow call for {workflow} / {job}, found {len(matches)}")
+        report = matches[0]
+    print(json.dumps(report, indent=2))
