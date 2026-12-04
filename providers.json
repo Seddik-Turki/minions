@@ -13,6 +13,17 @@
     ],
     "documentedModelsSource": "https://ai-gateway.kilo.ai/api/v1/models",
     "trainsOnData": null,
+    "minionsHarnessProbe": {
+      "date": "2026-12-04",
+      "model": "recursive/flint-v1.1:free",
+      "scope": "Isolated temporary installation of 6249e40 with a test-only anonymous route and native fallback disabled.",
+      "result": "MCP delegate returned the exact random marker and line 2 from a synthetic three-line file.",
+      "attemptCount": 1,
+      "inputTokens": 1947,
+      "outputTokens": 394,
+      "wallSecondsIncludingStartup": 12.1,
+      "reportedCost": null
+    },
     "accountProbe": {
       "date": "2026-12-04",
       "source": "Anonymous direct API probe using synthetic read_marker results.",
