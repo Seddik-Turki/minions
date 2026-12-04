@@ -711,6 +711,35 @@ def compare_project_urls(wheels):
     return {"metadataBytes": metadata_bytes, "releases": rows}
 
 
+def compare_metadata_paths(wheels):
+    """Compare paths relative to each wheel's own distribution metadata directory."""
+    rows = []
+    previous = None
+    for wheel in wheels:
+        distribution, version, _ = wheel.name.split("-", 2)
+        prefix = f"{distribution}-{version}.dist-info/"
+        current = {}
+        with ZipFile(wheel) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir() or not entry.filename.startswith(prefix):
+                    continue
+                path = entry.filename[len(prefix):]
+                if path in current:
+                    raise ValueError(f"duplicate metadata member in {wheel.name}: {path}")
+                current[path] = hashlib.sha256(archive.read(entry)).digest()
+        if "METADATA" not in current:
+            raise ValueError(f"missing {prefix}METADATA in {wheel.name}")
+        if previous is not None:
+            shared = previous.keys() & current.keys()
+            rows.append({"beforeWheel": previous_name, "afterWheel": wheel.name,
+                         "unchanged": sorted(path for path in shared if previous[path] == current[path]),
+                         "modified": sorted(path for path in shared if previous[path] != current[path]),
+                         "removed": sorted(previous.keys() - current.keys()),
+                         "added": sorted(current.keys() - previous.keys())})
+        previous, previous_name = current, wheel.name
+    return rows
+
+
 def compare_path_case_changes(wheels):
     """Report unambiguous spelling changes between successive file inventories."""
     previous = None
@@ -1132,6 +1161,7 @@ if __name__ == "__main__":
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
         ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
+        ("--compare-metadata-paths", compare_metadata_paths, "compare paths and bytes relative to versioned metadata directories"),
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
