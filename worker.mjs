@@ -497,7 +497,7 @@ export async function reviewAnswer({delegationId,turn,verdict}) {
   const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
   const previous=history.findLast(e=>e.kind==='answer_review' && sameProvider(e,route) && e.route===route.profile && e.model===route.model);
   if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
-  return {delegationId,turn,model:route.model,taskKind,verdict};
+  return {delegationId,turn,provider:route.platform,route:route.profile,model:route.model,taskKind,verdict};
 }
 export async function resetCooldown(routeId) {
   const route=routes.find(r=>r.id===routeId);

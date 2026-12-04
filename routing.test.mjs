@@ -3188,8 +3188,11 @@ test('checked answers influence task-specific selection and revisions count once
   const a=await worker.delegate({...task,prefer:'groq'});
   const b=await worker.delegate({...task,prefer:'groq-vision'});
   const review={delegationId:a.delegationId,turn:1,verdict:'incorrect'};
-  await worker.reviewAnswer(review);
-  await worker.reviewAnswer(review);
+  const reviewed=await worker.reviewAnswer(review);
+  assert.equal(reviewed.provider,a.served.provider);
+  assert.equal(reviewed.model,a.served.model);
+  assert.equal(reviewed.route,a.attempts.at(-1).route);
+  assert.deepEqual(await worker.reviewAnswer(review),reviewed);
   const observations=(await readFile(process.env.SIDEKICK_MEMORY,'utf8')).trim().split('\n').map(JSON.parse);
   assert.equal(observations.find(e=>e.kind==='answer_review').platform,'groq');
   const metrics=(await worker.catalog()).find(r=>r.id==='groq');
