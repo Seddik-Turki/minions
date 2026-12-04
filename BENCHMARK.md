@@ -3317,6 +3317,21 @@ A live Groq openai/gpt-oss-120b worker reviewed two short diffs selected from th
 
 To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY --compare-reports` with Python 3.11.18. Of the 27 pinned wheels, ten lacked the installation-report module and were skipped. Each of the other 17 ran an offline dry-run install against the same pip 20.0 wheel. Two producers (22.2 and 22.3) emitted format `"0"`. The other 15 (23.0 through 26.2 in the sample) emitted `"1"`. The same reader extracted the expected package name and version from all 17 reports. A consumer that accepts only format `"0"` would reject 15. This checks one consumer operation on a single-wheel install. Dependency resolution and other report fields need their own fixtures.
 
+#### Can past file changes prioritize the next release review?
+
+Suppose a maintainer has spotted one changed file and wants three other files to inspect. Across 27 pinned pip wheels, we compared two shortlists for Python files under `pip/_internal/`. The first ranked other paths by how often they changed in the same release pair as the spotted file. The baseline ranked them by how often they changed overall. Both used only the first 13 adjacent release pairs, through pip 23.1, broke ties by lexical path, and considered paths present throughout training.
+
+We scored the frozen lists on the next 13 release pairs. A query started when a path that changed in 3 through 12 training pairs changed again. This gave 415 queries from 85 of the 91 eligible paths. Each recommendation earned a hit if the path existed in both test wheels and its verified Python payload changed.
+
+| Three-file shortlist | Changed | Unchanged | Absent from one or both wheels |
+| --- | ---: | ---: | ---: |
+| Changed alongside the spotted file | 1,006 | 191 | 48 |
+| Changed most often overall | 1,064 | 133 | 48 |
+
+Historical co-change found more changed files on one query, tied on 355, and found fewer on 59. The 1,245 recommendations per method include repeated paths across queries in the same release. A hit establishes a byte change. Determining whether two changes interact still requires inspection.
+
+For a release already on disk, check the actual changed paths before sending a worker three files based on history. This exploratory comparison used one project and did not measure review quality or host tokens. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-cochanges` to see the counts for each test release.
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.

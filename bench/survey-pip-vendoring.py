@@ -239,6 +239,53 @@ def compare_review_reuse(wheels):
             "sourceBytes": sum(source_bytes.values()), "sourceBytesByOutcome": dict(source_bytes)}
 
 
+def compare_cochanges(wheels):
+    """Freeze the anchor and both review shortlists before scoring later releases."""
+    snapshots = [python_payloads(wheel) for wheel in wheels]
+    pairs = []
+    for before, after in zip(snapshots, snapshots[1:]):
+        shared = {path for path in before.keys() & after.keys() if path.startswith("pip/_internal/")}
+        changed = {path for path in shared if before[path] != after[path]}
+        pairs.append((shared, changed))
+    split = len(pairs) // 2
+    training = pairs[:split]
+    stable_paths = set.intersection(*(shared for shared, _ in training))
+    changes = Counter(path for _, changed in training for path in changed & stable_paths)
+    anchors = sorted(path for path, n in changes.items() if 3 <= n < split)
+    totals = {name: Counter(changed=0, unchanged=0, unavailable=0)
+              for name in ("cochange", "frequency")}
+    comparisons = Counter(better=0, tied=0, worse=0)
+    tested_anchors = set()
+    per_pair = [Counter(triggers=0, cochangeHits=0, frequencyHits=0) for _ in pairs[split:]]
+    for anchor in anchors:
+        candidates = stable_paths - {anchor}
+        together = Counter(path for _, changed in training if anchor in changed
+                           for path in changed & candidates)
+        shortlists = {
+            "cochange": sorted(candidates, key=lambda path: (-together[path], path))[:3],
+            "frequency": sorted(candidates, key=lambda path: (-changes[path], path))[:3],
+        }
+        for row, (shared, changed) in zip(per_pair, pairs[split:]):
+            if anchor not in changed:
+                continue
+            tested_anchors.add(anchor)
+            row["triggers"] += 1
+            hits = {}
+            for name, paths in shortlists.items():
+                hits[name] = len(set(paths) & changed)
+                totals[name]["changed"] += hits[name]
+                totals[name]["unchanged"] += len((set(paths) & shared) - changed)
+                totals[name]["unavailable"] += len(set(paths) - shared)
+                row[name + "Hits"] += hits[name]
+            difference = hits["cochange"] - hits["frequency"]
+            comparisons["better" if difference > 0 else "worse" if difference < 0 else "tied"] += 1
+    return {"trainingPairs": split, "testPairs": len(per_pair), "trainingEndWheel": wheels[split].name,
+            "eligibleAnchors": len(anchors), "triggeredAnchors": len(tested_anchors),
+            "outcomes": totals, "pairedTriggers": comparisons,
+            "testReleases": [{"toWheel": wheel.name, **row}
+                             for wheel, row in zip(wheels[split + 1:], per_pair)]}
+
+
 def compare_review_cache(wheels):
     from collections import OrderedDict
 
@@ -1222,6 +1269,7 @@ if __name__ == "__main__":
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
+        ("--compare-cochanges", compare_cochanges, "evaluate historical file co-changes on later release pairs"),
         ("--compare-review-cache", compare_review_cache, "replay bounded LRU caches for content-only review results"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
