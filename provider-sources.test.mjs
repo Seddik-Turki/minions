@@ -473,6 +473,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(cold.searchBrief.queries.some(q=>q.includes('rate limits') && q.includes('tool calling') && !q.includes(cold.searchBrief.month)));
   const coldSummary=await providerScout({summary:true});
   assert.equal(coldSummary.electronHubTools.count,null);
+  assert.equal(coldSummary.changelog.count,null);
+  assert.equal(coldSummary.repositorySearch.count,null);
+  assert.ok(coldSummary.repositorySearch.searches.every(row=>row.count===null && row.distinctCount===null));
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
@@ -594,6 +597,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(summary.searchBrief,saved.searchBrief);
   assert.equal(summary.repositorySearch.count,saved.repositorySearch.entries.length);
   assert.equal(summary.repositorySearch.entries,undefined);
+  assert.equal(summary.changelog.count,saved.changelog.entries.length);
   assert.equal(summary.changelog.entries,undefined);
   assert.ok(JSON.stringify(summary).length<JSON.stringify(saved).length);
   assert.deepEqual(saved.repositorySearch.searches,capped.repositorySearch.searches);
@@ -604,6 +608,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   moved=true;
   promoted='successor';
   const transitioned=await providerScout({refresh:true});
+  const emptySearch=transitioned.repositorySearch.searches.find(row=>row.query.startsWith('router models'));
+  assert.ok(emptySearch.observedAt);
+  assert.deepEqual([emptySearch.count,emptySearch.distinctCount],[0,0]);
   assert.deepEqual(transitioned.electronHubTools.coverage,{models:4,freeIds:3});
   assert.deepEqual(transitioned.electronHubTools.newIds,['successor:free']);
   assert.deepEqual(transitioned.electronHubTools.noLongerListedIds,['worker:free']);

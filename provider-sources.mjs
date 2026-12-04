@@ -315,7 +315,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const newIds=[...hits.keys()].filter(id=>!baselineIds.has(id));
   const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
-    searches:searches.map(({entries,baselineIds,...status})=>({...status,count:entries.length,distinctCount:new Set(entries.map(entry=>entry.id)).size,limit:1000}))};
+    searches:searches.map(({entries,baselineIds,...status})=>({...status,count:status.observedAt ? entries.length : null,
+      distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};
   const recordedLeads=(await recordedProviderLeads()).filter(row=>!knownProvider(row.provider));
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
   const report={refreshResults,...leads,recordedLeads,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
@@ -331,7 +332,6 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
   const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
-  const {entries:feedEntries,...feedStatus}=changelog;
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
     candidates:leads.candidates.map(row=>row.provider),
@@ -340,8 +340,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:summarizeInventory(huggingFacePromotions),
     electronHubTools:summarizeInventory(electronHubTools),
-    changelog:{...feedStatus,count:feedEntries.length},
-    repositorySearch:{...repositoryStatus,count:repositories.length,
+    changelog:summarizeInventory(changelog),
+    repositorySearch:{...repositoryStatus,count:repositoryStatus.observedAt ? repositories.length : null,
       searches:queryReports.map(({newIds,...status})=>({...status,newCount:newIds?.length ?? null}))}};
 
 }
