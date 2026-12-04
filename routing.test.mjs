@@ -1875,6 +1875,14 @@ test('release comparison keeps unknown numbered sources separate from corrected 
   const repeated=await run();
   assert.equal(repeated.unknownNumberedSourceCitations,2);
   assert.deepEqual(repeated.sourceLines,[{file:'<terminal>',line:1,text:terminalOutput.split('\n')[0]}]);
+  // Groq included a second numeric identifier before the line marker.
+  answer='A-B【1:1†L1】【2:1†L2】【3:1†L3】. B-C【1:1†L1】【3:1†L3】【4:1†L4】.';
+  const qualified=await run();
+  assert.equal(qualified.unknownNumberedSourceCitations,4);
+  assert.equal(qualified.sourceLines,undefined);
+  answer='Policy (terminal:1); A (terminal:2) and B (terminal:3). B (terminal:3) and C (terminal:4).';
+  const explicit=await run();
+  assert.deepEqual(explicit.sourceLines.map(row=>row.text),terminalOutput.split('\n').slice(0,4));
   answer=String.raw`A 15【\u003cterminal\u003e:4】 B 70【\u003cterminal\u003e:5】 C unknown【\u003cterminal\u003e:6】`;
   const corrected=await run();
   assert.equal(corrected.unknownNumberedSourceCitations,undefined);

@@ -865,7 +865,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       }
     }
     // Count occurrences separately from line-range errors: only source 1 maps to this capture.
-    for(const match of answer.matchAll(/【([1-9]\d*)(?:†L[1-9]\d*(?:[-\u2010\u2011\u2013]L[1-9]\d*)?|:[1-9]\d*(?:[-\u2010\u2011\u2013][1-9]\d*)?)】/g)) {
+    for(const match of answer.matchAll(/【([1-9]\d*)(?:†L[1-9]\d*(?:[-\u2010\u2011\u2013]L[1-9]\d*)?|:[1-9]\d*†L[1-9]\d*|:[1-9]\d*(?:[-\u2010\u2011\u2013][1-9]\d*)?)】/g)) {
       if(match[1]!=='1') unknownNumberedSourceCitations++;
     }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
