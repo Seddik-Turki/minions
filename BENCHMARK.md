@@ -375,6 +375,14 @@ Nine job declarations called another workflow, all in CPython. All nine targets 
 
 Download a source tarball at a linked commit and run `uv run --with PyYAML==6.0.2 python bench/survey-workflow-error-policy.py ARCHIVE.tar.gz` for the counts and individual declarations. Append `--caller build.yml check-docs` to return one caller with its target policies. On the pinned CPython archive this returned 312 bytes of JSON versus 2,236 for the full report (UTF-8, LF, including final newline). All nine caller lookups matched their individual full-report records and ranged from 130 to 312 bytes. Both modes parse the archive locally. These figures measure output size. [Workflow policy replay](bench/survey-workflow-error-policy.py)
 
+### Do CI workflows specify the same action reference?
+
+Across the three release archives above, 208 remote step-action declarations specified an explicit reference: CPython 74, VS Code 39, NumPy 95. CPython's nine local workflow calls yielded 23 comparisons where an action appeared in both the calling **file** and the target file. All 23 pairs had identical sets of declared references. This is a static file comparison; jobs in the calling file can be unrelated to the invocation.
+
+Across the NumPy workflows, four actions had multiple literal references. Checkout and cache each appeared with both a tag and a commit hash. Setup-python and upload-artifact each appeared with two distinct commit hashes. The other two archives had no action with multiple literal references. A tag and a hash can refer to the same commit. To establish which code a past job executed, obtain the resolved action SHA from that run.
+
+Use `--action-refs` with the [archive replay](bench/survey-workflow-error-policy.py) for file, job ID and one-based step position for each mixed reference. The survey counts explicit external step-level `uses` declarations, excluding local actions, Docker container references and job-level workflow calls from the action counts.
+
 ### Which build error survived a retry?
 
 In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.

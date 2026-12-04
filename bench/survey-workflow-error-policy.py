@@ -9,11 +9,12 @@ import tarfile
 import yaml
 
 
-def policy_counts(archive):
+def policy_counts(archive, action_refs=False):
     totals = Counter(workflows=0, jobs=0, steps=0)
     policies = {"jobs": Counter(), "steps": Counter()}
     examples = []
     workflow_files = set()
+    references = {}
     calls = []
     repeated_names = []
     with tarfile.open(archive, "r:gz") as source:
@@ -33,6 +34,11 @@ def policy_counts(archive):
                 totals["steps"] += len(steps)
                 positions = {}
                 for position, step in enumerate(steps, 1):
+                    if action_refs:
+                        action, separator, ref = step.get("uses", "").rpartition("@")
+                        if separator and not action.startswith(("./", "docker://")):
+                            locations = references.setdefault(action, {}).setdefault(ref, [])
+                            locations.append({"file": path.name, "job": job_id, "step": position})
                     name = step.get("name")
                     if name:
                         positions.setdefault(name, []).append(position)
@@ -49,6 +55,28 @@ def policy_counts(archive):
                         policies[scope][kind] += 1
                         examples.append({"file": path.name, "job": job_id, "scope": scope,
                                          "id": item.get("id"), "name": item.get("name"), "value": value})
+    if action_refs:
+        file_actions = {}
+        for action, refs in references.items():
+            for ref, locations in refs.items():
+                for row in locations:
+                    file_actions.setdefault(row["file"], {}).setdefault(action, set()).add(ref)
+        comparisons = 0
+        differences = []
+        for call in calls:
+            target = call["uses"].removeprefix("./.github/workflows/")
+            if target == call["uses"] or target not in workflow_files:
+                continue
+            caller = file_actions.get(call["file"], {})
+            callee = file_actions.get(target, {})
+            for action in sorted(caller.keys() & callee.keys()):
+                comparisons += 1
+                if caller[action] != callee[action]:
+                    differences.append({**call, "action": action, "callerRefs": sorted(caller[action]),
+                                        "targetRefs": sorted(callee[action])})
+        return {"stepUses": sum(len(rows) for refs in references.values() for rows in refs.values()),
+                "actions": len(references), "mixedRefs": {a: refs for a, refs in references.items() if len(refs) > 1},
+                "sharedComparisons": comparisons, "different": differences}
     by_target = {}
     for declaration in examples:
         by_target.setdefault(declaration["file"], []).append(declaration)
@@ -63,10 +91,12 @@ def policy_counts(archive):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", help="GitHub release source .tar.gz")
-    parser.add_argument("--caller", nargs=2, metavar=("WORKFLOW_FILE", "JOB_ID"),
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--action-refs", action="store_true", help="Compare remote step action refs across workflow files.")
+    mode.add_argument("--caller", nargs=2, metavar=("WORKFLOW_FILE", "JOB_ID"),
                         help="Return the matching reusable-workflow call and its direct target policies.")
     args = parser.parse_args()
-    report = policy_counts(args.archive)
+    report = policy_counts(args.archive, args.action_refs)
     if args.caller:
         workflow, job = args.caller
         matches = [call for call in report["workflowCalls"] if call["file"] == workflow and call["job"] == job]
