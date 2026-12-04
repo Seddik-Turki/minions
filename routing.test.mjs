@@ -30,6 +30,30 @@ test('a pinned worker explains a confidential policy refusal before reading evid
   assert.equal(fetch.mock.callCount(),0);
 });
 
+test('usage explains a first delegation with no configured routes',async t=>{
+  const memory=path.join(root,'first-run-no-routes');
+  for(const key of ['SIDEKICK_MEMORY','SIDEKICK_GROQ_FREE_KEY','SIDEKICK_NVIDIA_FREE_KEY']) {
+    const previous=process.env[key];
+    delete process.env[key];
+    t.after(()=>{process.env[key]=previous;});
+  }
+  process.env.SIDEKICK_MEMORY=memory;
+  const worker=await import('./worker.mjs?fixture=no-configured-route');
+  const result=await worker.delegate({task:'Synthetic first run',nativeFallback:false});
+  assert.equal(result.reasonCode,'no_routes_configured');
+  assert.deepEqual(result.attempts,[]);
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const report=await usageSummary({since:'all',selectedOnly:true,memory});
+  const m=report.periods.all.measured;
+  assert.equal(m.delegations,1);
+  assert.equal(m.failed,1);
+  assert.equal(m.noRoutesConfiguredTurns,1);
+  assert.equal(m.attempts,0);
+  assert.deepEqual(m.models,[]);
+  assert.match(formatUsage(report),/no free route configured: 1/);
+  assert.doesNotMatch(await readFile(memory,'utf8'),/Synthetic first run/);
+});
+
 test('latency orders equally scored routes around a route with incomplete timing',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');

@@ -1899,7 +1899,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (${failedAttempt.platform} reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
-  if(attempts.length) await recordQuietly({},{kind:'turn_failed',delegationId,turn});
+  if(attempts.length || reasonCode==='no_routes_configured') {
+    await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode});
+  }
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute && !capped?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
 
