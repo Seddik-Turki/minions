@@ -1207,9 +1207,9 @@ else switch (command) {
     if(!attempts.length && !preflight.size && !turnFailures.size) fail(options.turn===undefined
       ? 'No attempt evidence for that delegation in the selected history.' : 'No recorded evidence for the selected delegation turn.');
     const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
-    console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts,
+    console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,
       ...(turnFailures.size?{turnFailures:[...turnFailures.values()]}:{}),
-      ...(preflight.size?{preflightFailures:[...preflight.values()]}:{})},null,2));
+      ...(preflight.size?{preflightFailures:[...preflight.values()]}:{}),attempts},null,2));
     break;
   }
   case 'providers': {

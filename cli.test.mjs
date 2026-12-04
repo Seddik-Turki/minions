@@ -135,6 +135,24 @@ test('feedback evidence preserves the final routing reason separately from the f
   assert.deepEqual(evidence.attempts.map(a=>a.reason),['worker_error']);
 });
 
+test('a shortened feedback preview still identifies why the selected turn stopped',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-long-feedback-');
+  const history=path.join(dir,'history');
+  const attempts=Array.from({length:24},()=>({reason:'worker_error',error:'private fixture',requests:1}));
+  const rows=[...attempts,{kind:'turn_failed',reasonCode:'routes_exhausted',attemptCount:attempts.length}];
+  await writeFile(history,rows.map(row=>JSON.stringify({...row,turn:2,delegationId:'sample'})).join('\n'));
+  const options={cwd:dir,env:{...env,HOME:dir,USERPROFILE:dir,SIDEKICK_MEMORY:history},encoding:'utf8'};
+  const evidence=execFileSync(process.execPath,[bin,'feedback','evidence','sample','--turn','2'],options);
+  assert.equal(JSON.parse(evidence).attempts.length,24);
+  await writeFile(path.join(dir,'evidence.json'),evidence);
+  const preview=JSON.parse(execFileSync(process.execPath,[bin,'feedback','preview','--json','--title','Synthetic failure',
+    '--summary','The follow-up exhausted the available routes.','--evidence-file','evidence.json'],options));
+  assert.deepEqual(preview.truncated,['evidence']);
+  assert.match(preview.body,/routes_exhausted/);
+  assert.match(preview.body,/worker_error/);
+  assert.doesNotMatch(preview.body,/private fixture/);
+});
+
 test('feedback evidence can isolate one turn without mixing retries or old records',async t=>{
   const {dir}=await ownedTempDir(t,'minions-turn-filter-');
   const memory=path.join(dir,'history');
