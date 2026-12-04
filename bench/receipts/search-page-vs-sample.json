@@ -1,0 +1,258 @@
+{
+  "task": "How many rows contain RETRY and what are the first four matching line numbers? Return only a JSON object with count and lines.",
+  "instructions": {
+    "pages": "Use ordinary search_text pages with limit 30, following continuations until complete.",
+    "sample": "Use search_text with sampleLimit 4 to collect the exact count and first four matching lines together."
+  },
+  "fixture": "144 newline-separated rows, formatted as event NNN STATUS for one-based NNN 001..144; STATUS is RETRY at multiples of four and OK elsewhere.",
+  "expected": {
+    "count": 36,
+    "lines": [
+      4,
+      8,
+      12,
+      16
+    ]
+  },
+  "runs": [
+    {
+      "arm": "pages",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 3,
+          "inputTokens": 3376,
+          "outputTokens": 103,
+          "tools": [
+            "search_text",
+            "search_text"
+          ],
+          "terminalSearchPages": [
+            {
+              "query": 1,
+              "line": null,
+              "reverse": false,
+              "limit": 30,
+              "nextLine": 124
+            },
+            {
+              "query": 1,
+              "line": 124,
+              "reverse": false,
+              "limit": 30,
+              "nextLine": null
+            }
+          ],
+          "elapsedMs": 5821
+        }
+      ]
+    },
+    {
+      "arm": "sample",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [
+        {
+          "text": "RETRY",
+          "file": "<terminal>",
+          "reverse": false,
+          "matchingLines": 36,
+          "scannedLines": 144,
+          "sampleLines": [
+            4,
+            8,
+            12,
+            16
+          ]
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 1501,
+          "outputTokens": 58,
+          "tools": [
+            "search_text"
+          ],
+          "elapsedMs": 4600
+        }
+      ]
+    },
+    {
+      "arm": "sample",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [
+        {
+          "text": "RETRY",
+          "file": "<terminal>",
+          "reverse": false,
+          "matchingLines": 36,
+          "scannedLines": 144,
+          "sampleLines": [
+            4,
+            8,
+            12,
+            16
+          ]
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 1501,
+          "outputTokens": 58,
+          "tools": [
+            "search_text"
+          ],
+          "elapsedMs": 2944
+        }
+      ]
+    },
+    {
+      "arm": "pages",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [
+        {
+          "text": "RETRY",
+          "file": "<terminal>",
+          "reverse": false,
+          "matchingLines": 36,
+          "scannedLines": 144,
+          "occurrences": 36
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 3,
+          "inputTokens": 2403,
+          "outputTokens": 101,
+          "tools": [
+            "search_text",
+            "search_text"
+          ],
+          "terminalSearchPages": [
+            {
+              "query": 1,
+              "line": null,
+              "reverse": false,
+              "limit": 4,
+              "nextLine": 20
+            }
+          ],
+          "elapsedMs": 1754
+        }
+      ]
+    },
+    {
+      "arm": "pages",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 3,
+          "inputTokens": 3376,
+          "outputTokens": 102,
+          "tools": [
+            "search_text",
+            "search_text"
+          ],
+          "terminalSearchPages": [
+            {
+              "query": 1,
+              "line": null,
+              "reverse": false,
+              "limit": 30,
+              "nextLine": 124
+            },
+            {
+              "query": 1,
+              "line": 124,
+              "reverse": false,
+              "limit": 30,
+              "nextLine": null
+            }
+          ],
+          "elapsedMs": 5905
+        }
+      ]
+    },
+    {
+      "arm": "sample",
+      "status": "completed",
+      "answer": "```json\n{\n  \"count\": 36,\n  \"lines\": [4, 8, 12, 16]\n}\n```",
+      "strict": false,
+      "contentCorrect": true,
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "countEvidence": [
+        {
+          "text": "RETRY",
+          "file": "<terminal>",
+          "reverse": false,
+          "matchingLines": 36,
+          "scannedLines": 144,
+          "sampleLines": [
+            4,
+            8,
+            12,
+            16
+          ]
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 1501,
+          "outputTokens": 58,
+          "tools": [
+            "search_text"
+          ],
+          "elapsedMs": 3154
+        }
+      ]
+    }
+  ]
+}

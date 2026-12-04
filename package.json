@@ -213,6 +213,7 @@
     "bench/receipts/duration-host-pair.json",
     "bench/replay-pytest-matrix.py",
     "bench/replay-windows-wheels.py",
+    "bench/receipts/search-page-vs-sample.json",
     "bench/receipts/wheel-inventory-pair.json",
     "bench/replay-p-map-consumer.py",
     "bench/receipts/spdx-inventory.json",

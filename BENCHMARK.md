@@ -4335,6 +4335,17 @@ For a mixed-header check, we asked “How many rows in this log excerpt have FAT
 
 For a second delegation we appended a copy of the first INFO row with the synthetic message suffix ` diagnostic search term FATAL`. The question and route stayed the same. The receipt counted two literal matches across all 101 rows and quoted both candidates, lines 51 and 101. The worker correctly classified only line 51 as FATAL (4 requests, 8,599 input and 154 output tokens). The literal count establishes coverage here because a FATAL severity necessarily contains that literal. Checking the two candidate rows establishes the severity count. Each input was tried once.
 
+### Counting all matches and returning the first four
+
+A synthetic 144-row log contained 36 RETRY rows. We asked for the count and the first four line numbers in six fresh Gemini Lite delegations. Three prompts requested ordinary 30-hit pages and three requested `sampleLimit: 4`. All six returned 36 and lines 4, 8, 12 and 16. All six wrapped the JSON in Markdown fences, so none passed direct JSON parsing. The sampling receipts also contained the exact numbers as structured tool evidence.
+
+| Worker instruction | Correct content | Requests per run | Median worker input tokens | Median worker output tokens |
+|---|---:|---:|---:|---:|
+| Read search pages | 3/3 | 3 | 3,376 | 102 |
+| Count and return four matching line numbers | 3/3 | 2 | 1,501 | 58 |
+
+Two paging runs followed the continuation at line 124. The third combined an occurrence count with a four-hit page and used 2,403 input tokens. All three sampling runs used one tool call. These figures cover worker tokens on one synthetic input and one route. Parent usage and billing were unmeasured. [Prompts, answers and tool receipts](bench/receipts/search-page-vs-sample.json).
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.
