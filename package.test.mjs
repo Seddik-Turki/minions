@@ -211,7 +211,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     for (const [guide,topics,replay] of [
       ['Reviewing a data join',['auditing-totals-after-joining-multilingual-labels','testing-the-sql-repair-with-a-distinguishing-fixture'],'survey-label-join.py'],
-      ['Reviewing ranked and paginated results',['reviewing-a-top-n-report-with-tied-values','auditing-a-ranked-api-cursor-for-missing-records','auditing-a-cursor-while-the-source-changes'],'survey-population-ranks.py']
+      ['Reviewing ranked and paginated results',['reviewing-a-top-n-report-with-tied-values','auditing-a-ranked-api-cursor-for-missing-records','auditing-a-cursor-while-the-source-changes','checking-whether-the-largest-listed-city-is-the-flagged-capital'],'survey-population-ranks.py']
     ]) {
       const guideText=reference(guide);
       const replayUri='sidekick://benchmarks/replays/'+replay;
