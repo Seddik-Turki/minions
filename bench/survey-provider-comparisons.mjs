@@ -20,15 +20,18 @@ try {
   const modelListings=new Map();
   for(const source of communitySources) {
     const filename=source.id+'.'+source.url.split('/').at(-1);
-    const fixture=await readFile(join(fixtureDir,filename),'utf8');
+    const directory=source.id==='free-llm-com' ? join(fixtureDir,'..') : fixtureDir;
+    const fixture=await readFile(join(directory,filename),'utf8');
     for(const provider of JSON.parse(fixture).providers) {
-      const id=provider.id ?? provider.name?.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      const id=provider.slug ?? provider.id ?? provider.name?.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       for(const entry of provider.models ?? []) {
         if(!entry.id) continue;
         if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
-        modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:provider.limits?.summary ?? null,
-          listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:entry.name ?? null,
-          cardRequired:typeof provider.card_required==='boolean' ? provider.card_required : null});
+        modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:source.id==='free-llm-com' ?
+          [provider.rate_limit,provider.daily_limit].filter(v=>typeof v==='string' && v.trim() && !/^(?:not published|[-–—]+)$/i.test(v.trim())).map(v=>v.trim()).join('; ') || null : provider.limits?.summary ?? null,
+          listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:source.id==='free-llm-com' ? null : entry.name ?? null,
+          cardRequired:typeof provider.card_required==='boolean' ? provider.card_required :
+            provider.signup_requirement==='credit_card' ? true : provider.signup_requirement==='no' ? false : null});
       }
     }
     globalThis.fetch=async url=>{
@@ -85,8 +88,28 @@ try {
     modelBytes.push(bytes(report));
     if(encoding) modelTokens.push(encoding.encode(render(report)).length);
   }
+  const leaves=new Map();
+  for(const id of modelListings.keys()) {
+    const leaf=id.split('/').at(-1);
+    if(!leaves.has(leaf)) leaves.set(leaf,[]);
+    leaves.get(leaf).push(id);
+  }
+  const collisions=[];
+  for(const [leaf,ids] of leaves) {
+    if(ids.length<2) continue;
+    const report=await findModelLeads(leaf);
+    let withinSource=false;
+    for(const source of report.sources) {
+      const listed=ids.filter(id=>modelListings.get(id).some(row=>row.source===source.source));
+      assert.deepEqual(source.qualifiedIds ?? [],listed.filter(id=>id!==leaf).sort(),leaf);
+      assert.equal(source.claims.length,(modelListings.get(leaf) ?? []).filter(row=>row.source===source.source).length);
+      if(listed.length>1) withinSource=true;
+    }
+    collisions.push({leaf,ids:ids.sort(),crossSourceOnly:!withinSource});
+  }
   sizes.sort((a,b)=>a-b);
   console.log(JSON.stringify({sourceRows:snapshots.map(s=>s.rows.length),providers:expected.size,
+    modelNameCollisions:{distinctLeaves:leaves.size,collisions},
     exactModels:{count:modelListings.size,multipleProviders,listingsWithLimitsUrl,distinctLimitsUrls:limitsUrls.size,smallestBytes:Math.min(...modelBytes),
       largestBytes:Math.max(...modelBytes),...(encoding && {smallestTokens:Math.min(...modelTokens),largestTokens:Math.max(...modelTokens)})},
     allSourcesBytes:snapshots.reduce((sum,s)=>sum+bytes(s),0),smallest:sizes[0],
