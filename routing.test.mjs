@@ -352,11 +352,29 @@ test('unpublished and malformed endpoint caps cannot confirm a budget fit',async
     : Response.json({data:{endpoints:caps.map((cap,index)=>({...base,provider_name:'p'+index,
         max_prompt_tokens:cap,max_completion_tokens:10}))}}));
   const atLimit=await openRouterDiscoveryReport({model:id,promptTokens:90,outputTokens:10,summary:true});
-  assert.deepEqual(atLimit.models[0],{model:id,route:null,withinPublishedLimits:['p7'],
+  assert.deepEqual(atLimit.models[0],{model:id,route:null,withinPublishedLimits:['p7'],matchingEndpointCount:1,
     exceeds:0,unknown:7,exceededLimitCounts:{},missingLimits:['prompt']});
   const overLimit=await openRouterDiscoveryReport({model:id,promptTokens:91,outputTokens:10,summary:true});
-  assert.deepEqual(overLimit.models[0],{model:id,route:null,withinPublishedLimits:[],
+  assert.deepEqual(overLimit.models[0],{model:id,route:null,withinPublishedLimits:[],matchingEndpointCount:0,
     exceeds:8,unknown:0,exceededLimitCounts:{modelContext:8,endpointContext:8,prompt:1},missingLimits:[]});
+});
+
+test('budget summaries distinguish endpoint matches from distinct provider names',async t=>{
+  const id='fixture/providers:free';
+  const base={pricing:{prompt:0,completion:0},supported_parameters:['tools'],context_length:100};
+  const names=['P',' P ',null,'   ','Q'];
+  t.mock.method(globalThis,'fetch',async url=>url.endsWith('/models')
+    ? Response.json({data:[{...base,id}]})
+    : Response.json({data:{endpoints:names.map(provider_name=>({...base,provider_name,max_prompt_tokens:90,max_completion_tokens:10}))}}));
+  const summarize=()=>openRouterDiscoveryReport({model:id,promptTokens:90,outputTokens:10,summary:true});
+  const result=await summarize();
+  assert.deepEqual(result.models[0].withinPublishedLimits,['P','Q']);
+  assert.equal(result.models[0].matchingEndpointCount,5);
+  assert.equal(result.endpointBudgetCounts.withinPublishedLimits,5);
+  names.splice(0,names.length,null);
+  const anonymous=await summarize();
+  assert.deepEqual(anonymous.models[0].withinPublishedLimits,[]);
+  assert.equal(anonymous.models[0].matchingEndpointCount,1);
 });
 
 test('free discovery keeps each eligible endpoint token budget distinct',async t=>{
@@ -383,9 +401,9 @@ test('free discovery keeps each eligible endpoint token budget distinct',async t
     });
   }
   const compact=await openRouterDiscoveryReport({model:id,promptTokens:60000,outputTokens:4000,summary:true});
-  assert.deepEqual(compact.models,[{model:id,route:model.route,withinPublishedLimits:['small'],exceeds:0,unknown:1,exceededLimitCounts:{},missingLimits:['completion','endpointContext','prompt']}]);
+  assert.deepEqual(compact.models,[{model:id,route:model.route,withinPublishedLimits:['small'],matchingEndpointCount:1,exceeds:0,unknown:1,exceededLimitCounts:{},missingLimits:['completion','endpointContext','prompt']}]);
   const mixed=await openRouterDiscoveryReport({model:id,promptTokens:60001,outputTokens:4000,summary:true});
-  assert.deepEqual(mixed.models,[{model:id,route:model.route,withinPublishedLimits:[],exceeds:1,unknown:1,exceededLimitCounts:{endpointContext:1,prompt:1},missingLimits:['completion','endpointContext','prompt']}]);
+  assert.deepEqual(mixed.models,[{model:id,route:model.route,withinPublishedLimits:[],matchingEndpointCount:0,exceeds:1,unknown:1,exceededLimitCounts:{endpointContext:1,prompt:1},missingLimits:['completion','endpointContext','prompt']}]);
   assert.deepEqual(compact.endpointBudgetCounts,{withinPublishedLimits:1,exceeds:0,unknown:1});
   const plain=await openRouterDiscoveryReport({model:id,summary:true});
   assert.deepEqual(plain.models,[{model:id,route:model.route,providers:['small','unknown']}]);

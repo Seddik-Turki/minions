@@ -150,12 +150,14 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
     if (summary) {
       inventory.models=inventory.models.map(({model,route,providers,endpointLimits})=>{
         if (!checkBudget) return {model,route,providers};
-        const withinPublishedLimits=[], missing=new Set();
+        const matchingProviders=new Set(), missing=new Set();
         const exceededLimitCounts={};
-        let exceeds=0, unknown=0;
+        let matchingEndpointCount=0, exceeds=0, unknown=0;
         for (const {provider,budgetCheck} of endpointLimits) {
-          if (budgetCheck.status==='withinPublishedLimits') withinPublishedLimits.push(provider);
-          else if (budgetCheck.status==='exceeds') {
+          if (budgetCheck.status==='withinPublishedLimits') {
+            matchingEndpointCount++;
+            if (provider?.trim()) matchingProviders.add(provider.trim());
+          } else if (budgetCheck.status==='exceeds') {
             exceeds++;
             for (const field of budgetCheck.exceeded) exceededLimitCounts[field]=(exceededLimitCounts[field] ?? 0)+1;
           } else {
@@ -163,7 +165,7 @@ export async function openRouterDiscoveryReport(options = {}, signal) {
             for (const field of budgetCheck.unknown) missing.add(field);
           }
         }
-        return {model,route,withinPublishedLimits,exceeds,unknown,exceededLimitCounts,missingLimits:[...missing].sort()};
+        return {model,route,withinPublishedLimits:[...matchingProviders],matchingEndpointCount,exceeds,unknown,exceededLimitCounts,missingLimits:[...missing].sort()};
       });
     }
     return inventory;
