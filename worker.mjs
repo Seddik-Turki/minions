@@ -912,6 +912,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
       if(matches.length===1) references.push({file:matches[0],line,offset:match.index});
     }
   }
+  let sourceLinesTruncated=false;
+  const maxExcerpts=multipleLogs?12:6;
   let extraSpace=1800; // JSON characters, including filenames and escaping.
   for(const {file,line,column} of references.sort((a,b)=>a.offset-b.offset)) {
     const lines=linesFor(file);
@@ -928,12 +930,19 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
     const size=JSON.stringify(entry).length+1;
-    if(excerpts.length>=6 && size>extraSpace) continue;
+    if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
+      sourceLinesTruncated=true;
+      break;
+    }
+    if(excerpts.length>=6 && size>extraSpace) {
+      sourceLinesTruncated=true;
+      continue;
+    }
     excerpts.push(entry);
     extraSpace-=size;
-    if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
+    ...(sourceLinesTruncated?{sourceLinesTruncated:true}:{}),
     ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),

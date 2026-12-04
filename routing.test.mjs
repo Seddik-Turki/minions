@@ -2001,6 +2001,25 @@ test('angle-bracket terminal citations preserve the date-line answer ranges',asy
   assert.deepEqual(result.sourceLines.slice(0,5),[8,5,6,7,9].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
 });
 
+test('receipts flag additional matched citation rows excluded by the excerpt budget',async t=>{
+  const fixture=JSON.parse(await readFile(new URL('./bench/receipts/reordered-python-lines.json',import.meta.url),'utf8')).runs[1];
+  let answer=fixture.answer;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:answer} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const task={task:'Review the two reordered statements',terminalOutput:fixture.evidence,onlyRoute:'groq'};
+  const truncated=await delegate(task);
+  assert.deepEqual(truncated.sourceLines.map(row=>row.line),[3,4,5,6,8,9]);
+  assert.equal(truncated.sourceLinesTruncated,true);
+  answer='<terminal>:3-6 <terminal>:8-9 <terminal>:3 <terminal>:99';
+  const full=await delegate(task);
+  assert.deepEqual(full.sourceLines,truncated.sourceLines);
+  assert.equal(full.sourceLinesTruncated,undefined);
+});
+
 test('a collected follow-up quotes Unicode-escaped terminal citations in answer order',async t=>{
   let answer = 'Read <terminal>:2';
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
