@@ -1,0 +1,124 @@
+{
+  "questionIds": [
+    "4137a82d7752be7a6c142ceb48ce784fd475fb06",
+    "7fba61426737394304e307cdc7537225f6253150"
+  ],
+  "renderer": "For each question in the listed order, emit paper + ' | ' + question, then each passage id + ' | ' + text. Join all rows with LF and no trailing newline.",
+  "task": "For each paper answer its question using only that paper's passages. If those passages do not establish the answer, say insufficient evidence. Cite the paper-qualified passage IDs supporting each judgment. Return one brief entry per paper.",
+  "runs": [
+    {
+      "order": [
+        "1708.05521",
+        "1809.08935"
+      ],
+      "onlyRoute": "groq",
+      "status": "unavailable",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "httpAttempts": 1,
+          "inputTokens": 232,
+          "outputTokens": 36,
+          "reason": "cooldown",
+          "usageComplete": true
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "httpAttempts": 2,
+          "inputTokens": 232,
+          "outputTokens": 37,
+          "reason": "rate_limited",
+          "usageComplete": false
+        }
+      ]
+    },
+    {
+      "order": [
+        "1809.08935",
+        "1708.05521"
+      ],
+      "onlyRoute": "groq",
+      "status": "unavailable",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 4,
+          "httpAttempts": 5,
+          "inputTokens": 6883,
+          "outputTokens": 405,
+          "reason": "rate_limited",
+          "usageComplete": false
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 2288,
+          "outputTokens": 212,
+          "reason": "cooldown",
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "order": [
+        "1708.05521",
+        "1809.08935"
+      ],
+      "onlyRoute": "gemini-lite",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "- **1708.05521**: The baseline was the Weka baseline (1708.05521/S4P1).\n- **1809.08935**: Insufficient evidence.",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 2273,
+          "outputTokens": 74,
+          "usageComplete": true
+        }
+      ],
+      "bothJudgmentsCorrect": true,
+      "answerableCitationCorrect": true,
+      "abstentionHasPassageId": false
+    },
+    {
+      "order": [
+        "1809.08935",
+        "1708.05521"
+      ],
+      "onlyRoute": "gemini-lite",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "* **1809.08935**: Insufficient evidence (the provided passages mention the classification algorithm and hyperparameters—such as gradient boosted trees, tree depth, learning rate, and class weights—but do not state what the baseline was).\n* **1708.05521**: The baseline was Weka (1708.05521/S4P1, 1708.05521/S9P1).",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 2273,
+          "outputTokens": 123,
+          "usageComplete": true
+        }
+      ],
+      "bothJudgmentsCorrect": true,
+      "answerableCitationCorrect": true,
+      "abstentionHasPassageId": false
+    }
+  ]
+}
