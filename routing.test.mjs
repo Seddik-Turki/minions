@@ -747,6 +747,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
   citationAnswer='Verified 【L3】 and see line\u202f4. Outside see line 1 and 【L5】.';
   const single=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(single.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  for(const end of [3,4,12]){
+    citationAnswer='Review 【L1-L'+end+'】.';
+    const overlap=await worker.delegate({...args,publicDocs:[file]});
+    assert.deepEqual(overlap.sourceLines[0],{file,line:3,text:'class Example',
+      leadingRange:{citedStartLine:1,citedEndLine:end,suppliedStartLine:3,suppliedEndLine:4}});
+    assert.deepEqual(overlap.sourceLines.map(row=>row.line),end===4?[3,4]:[3]);
+    assert.equal(overlap.outOfRangeCitations,undefined);
+  }
   citationAnswer='Grouped 【L4, L3-L4】. Reversed 【L4-L3】. Outside 【L7-L9】. Malformed 【L3, nope】.';
   const grouped=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(grouped.sourceLines,[{file,line:4,text:'use --brief'},{file,line:3,text:'class Example'}]);

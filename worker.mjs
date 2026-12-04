@@ -732,6 +732,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
   const rangeEnds=new Map();
+  const leadingRanges=new Map();
   const records=new Map();
   const outOfRangeCitations=[];
   let outOfRangeCitationsTruncated=false;
@@ -747,7 +748,15 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
     const suppliedStartLine=lineStarts.get(file)??1;
     const suppliedEndLine=suppliedStartLine+linesFor(file).length-1;
-    if(ambiguousExcerpt || (endLine>=suppliedStartLine && line<=suppliedEndLine)) return;
+    if(ambiguousExcerpt) return;
+    if(endLine>=suppliedStartLine && line<=suppliedEndLine) {
+      if(line<suppliedStartLine && suppliedStartLine<=suppliedEndLine) {
+        references.push({file,line:suppliedStartLine,offset});
+        if(!leadingRanges.has(file))
+          leadingRanges.set(file,{citedStartLine:line,citedEndLine:endLine,suppliedStartLine,suppliedEndLine});
+      }
+      return;
+    }
     if(outOfRangeCitations.some(c=>c.file===file && c.line===line && c.endLine===endLine)) return;
     if(outOfRangeCitations.length===6) outOfRangeCitationsTruncated=true;
     else outOfRangeCitations.push({file,line,endLine,suppliedStartLine,suppliedEndLine});
@@ -930,6 +939,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const suppliedEndLine=(lineStarts.get(file)??1)+lines.length-1;
     if(citedEndLine>suppliedEndLine) entry.partialRange={citedEndLine,suppliedEndLine};
     else if(citedEndLine-line>=6) entry.citedEndLine=citedEndLine;
+    const leadingRange=leadingRanges.get(file);
+    if(line===leadingRange?.suppliedStartLine) entry.leadingRange=leadingRange;
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
       sourceLinesTruncated=true;
