@@ -231,15 +231,20 @@ if args.bgl_full:
         prior_runs = {}
         longest_observed = Counter()
         longest_calendar = Counter()
+        longest_weekly = Counter()
         for day, nodes in sorted(nodes_by_day.items()):
-            calendar_day = date(*map(int, day.split(b"."))).toordinal()
+            recorded_date = date(*map(int, day.split(b".")))
+            calendar_day = recorded_date.toordinal()
             consecutive = prior_day is not None and calendar_day == prior_day + 1
+            same_week = consecutive and recorded_date.weekday() != 0
             runs = {}
             for node in nodes:
-                observed, calendar = prior_runs.get(node, (0, 0))
+                observed, calendar, weekly = prior_runs.get(node, (0, 0, 0))
                 observed += 1
                 calendar = calendar + 1 if consecutive else 1
-                runs[node] = observed, calendar
+                weekly = weekly + 1 if same_week else 1
+                runs[node] = observed, calendar, weekly
+                longest_weekly[node] = max(longest_weekly[node], weekly)
                 longest_observed[node] = max(longest_observed[node], observed)
                 longest_calendar[node] = max(longest_calendar[node], calendar)
             prior_runs = runs
@@ -256,6 +261,10 @@ if args.bgl_full:
                           "streaks": {
                               "longestObservedDates": max(longest_observed.values(), default=0),
                               "longestCalendarDays": max(longest_calendar.values(), default=0),
+                              "longestWithinMondaySundayWeek": max(longest_weekly.values(), default=0),
+                              "idsUnderstatedByWeeklyMax": sum(longest_weekly[n] < longest_calendar[n] for n in seen),
+                              "idsMissingTwoDayThresholdByWeek": sum(longest_calendar[n] >= 2 and
+                                  longest_weekly[n] == 1 for n in seen),
                               "idsWithInflatedStreak": sum(longest_observed[n] > longest_calendar[n] for n in seen),
                               "idsMeetingTwoDateThresholdOnlyOnObservedAxis": sum(longest_observed[n] >= 2 and
                                   longest_calendar[n] == 1 for n in seen),
