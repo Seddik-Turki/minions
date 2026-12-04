@@ -345,6 +345,9 @@ if args.bgl_full:
         reconstructed = streaks_from_week_masks(masks_by_week)
         if dict(reconstructed) != dict(longest_calendar):
             raise ValueError("Weekly masks disagree with daily streaks")
+        calendar_peak = max(longest_calendar.values(), default=0)
+        weekly_lengths_of_leaders = Counter(longest_weekly[node] for node in seen
+                                            if longest_calendar[node] == calendar_peak)
         max_active = max((row["active"] for row in daily), default=0)
         max_first = max((row["firstSeen"] for row in daily), default=0)
         report = {"daysWithRecordedAlertNodes": len(daily), "distinctNodes": len(seen),
@@ -353,7 +356,8 @@ if args.bgl_full:
                       "nonemptyNodeWeekMasks": sum(map(len, masks_by_week.values())),
                       "idsReconstructedFromMasks": len(reconstructed),
                       "longestObservedDates": max(longest_observed.values(), default=0),
-                      "longestCalendarDays": max(longest_calendar.values(), default=0),
+                      "longestCalendarDays": calendar_peak,
+                      "weeklyLengthsOfCalendarLeaders": dict(sorted(weekly_lengths_of_leaders.items())),
                       "longestWithinMondaySundayWeek": max(longest_weekly.values(), default=0),
                       "idsUnderstatedByWeeklyMax": sum(longest_weekly[n] < longest_calendar[n] for n in seen),
                       "idsMissingTwoDayThresholdByWeek": sum(longest_calendar[n] >= 2 and
