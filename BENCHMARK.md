@@ -495,7 +495,9 @@ Can a 250-record excerpt identify the most frequent event in a 2,000-record samp
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
 
-For a partitioned log review, ask each worker for the union of IDs across its hour and the largest distinct-ID count in any one second, with its timestamp. Keep whole seconds together when assigning partitions. Rank the hourly union sizes for reach and the one-second counts for bursts. Both quantify recorded alert arrivals. Estimating simultaneous outages also requires evidence of how long each outage lasted.
+When each worker owns complete UTC hours, ask it to deduplicate IDs locally and return one row per occupied hour with the hour start, distinct-ID count, largest same-second count and earliest timestamp attaining that peak. Across 640 compact JSON rows (UTF-8 with one LF each), returning sorted ID lists took 3,444,602 bytes. Substituting their counts took 63,428 bytes, 98.2% less, and preserved both rankings. This measures serialized data volume. Worker and host token usage were unmeasured.
+
+If several workers split an hour, an ID can appear in multiple partitions. To recover hourly reach in that case, merge ID sets or regroup by whole hour before counting. If a second is split, its peak likewise requires merging the IDs for that second. Both rankings quantify recorded alert arrivals. Estimating simultaneous outages also requires evidence of how long each outage lasted.
 
 Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --hourly-alert-nodes`. The report lists all hours tied on either metric and the earliest peak second within each returned hour.
 

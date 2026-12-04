@@ -304,6 +304,12 @@ if args.bgl_full:
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.hourly_alert_nodes:
         hours = []
+        bytes_with_ids = 0
+        bytes_with_counts = 0
+
+        def row_bytes(row):
+            return len(json.dumps(row, separators=(",", ":")).encode("utf-8")) + 1
+
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             records = (line.split(None, 4) for line in stream)
             alerts = ((int(row[1]), row[3]) for row in records
@@ -316,13 +322,18 @@ if args.bgl_full:
                     nodes.update(current)
                     if len(current) > peak:
                         peak, first_peak = len(current), second
-                hours.append({"hourStartEpoch": hour * 3600, "distinctIds": len(nodes),
-                              "peakIdsInOneSecond": peak, "firstPeakSecond": first_peak})
+                row = {"hourStartEpoch": hour * 3600, "distinctIds": len(nodes),
+                       "peakIdsInOneSecond": peak, "firstPeakSecond": first_peak}
+                hours.append(row)
+                bytes_with_counts += row_bytes(row)
+                bytes_with_ids += row_bytes({**row, "distinctIds": sorted(n.decode("ascii") for n in nodes)})
+
         def leaders(field):
             highest = max(row[field] for row in hours)
             return [row for row in hours if row[field] == highest]
         print(json.dumps({"occupiedHours": len(hours), "byHourlyReach": leaders("distinctIds"),
-                          "bySecondPeak": leaders("peakIdsInOneSecond")}))
+                          "bySecondPeak": leaders("peakIdsInOneSecond"),
+                          "handoffBytes": {"idLists": bytes_with_ids, "counts": bytes_with_counts}}))
         raise SystemExit
     if args.daily_alert_nodes:
         nodes_by_day = {}
