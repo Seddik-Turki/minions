@@ -369,6 +369,7 @@
     "bench/receipts/python-identifier-renames.json",
     "bench/receipts/python-method-index.json",
     "bench/receipts/benchmark-query-rewrites.json",
+    "bench/receipts/benchmark-interleaved-selection.json",
     "bench/receipts/peak-playbook-blind-scores.json",
     "bench/receipts/peak-playbook-trial.json",
     "bench/receipts/weekly-streak-views.json",

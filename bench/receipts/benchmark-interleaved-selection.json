@@ -1,0 +1,167 @@
+{
+  "catalogRevision": "3448a24",
+  "inputFormat": "One JSON object per line with id, question, and choices in the order below.",
+  "cases": [
+    {
+      "id": 1,
+      "question": "Our pytest job went red even though the test marked xfail actually passed. Why would a passing test fail the build?",
+      "choices": [
+        "Triage a strict pytest XPASS in CI",
+        "Does a TAP “not ok” result fail the job?",
+        "Conditional expected failures in NumPy and pandas",
+        "Why Playwright CI can fail after a retry passes",
+        "Can a passing unittest summary establish platform coverage?"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 2,
+      "question": "The harness printed not ok for one test but the pipeline stayed green. Should that have failed?",
+      "choices": [
+        "Does a TAP “not ok” result fail the job?",
+        "Reading values and differences from chart images",
+        "Which CI prerequisites can hold up a release check?",
+        "Did the failing test recover on retry?",
+        "Comparing capture on and off for the request-trace task"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 3,
+      "question": "npm bin got removed in the new npm. Does the replacement still find local executables when I run it from a subfolder?",
+      "choices": [
+        "Does a replacement for local npm bin work from a nested directory?",
+        "Will the same npm command spelling still dispatch after an upgrade?",
+        "Where does a global npm executable actually launch?",
+        "Does a generated npm asset prove that a consumer install hook ran?",
+        "Did removed HTML targets break the links the documentation itself emits?"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 4,
+      "question": "We upgraded tzdata and a recurring job for one city now fires at a different hour. How do I check which runs moved?",
+      "choices": [
+        "Reviewing recurring jobs at clock changes",
+        "Checking whether the largest listed city is the flagged capital",
+        "Check a scheduler after a time-zone database upgrade",
+        "Do fatal log records identify alerts?",
+        "Which catalog offers explicitly describe recurring credits?"
+      ],
+      "expected": 3
+    },
+    {
+      "id": 5,
+      "question": "Git reports dozens of renamed files between two tags, but several look like edited files to me. How much should I trust those counts?",
+      "choices": [
+        "Checking which files ship in a Git source archive",
+        "Do fatal log records identify alerts?",
+        "Compare rename thresholds on two Git releases",
+        "Identifying bundled dependencies in a pip wheel",
+        "Which CI prerequisites can hold up a release check?"
+      ],
+      "expected": 0
+    },
+    {
+      "id": 6,
+      "question": "Two date filters return the same February rows, but EXPLAIN QUERY PLAN shows a covering index SCAN for one and SEARCH for the other. Which one is actually a range lookup?",
+      "choices": [
+        "Distinguishing covering index scans from range searches",
+        "Reviewing SQLite query plans",
+        "Checking a historical date-line change",
+        "Equal row counts can hide a changed result",
+        "Do fatal log records identify alerts?"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 7,
+      "question": "The French build shows exactly the same text as English for one string. How can I tell whether it was translated or silently fell back?",
+      "choices": [
+        "Triage of translated compiler diagnostics",
+        "Detect a translation fallback hidden by identical text",
+        "Number preservation across all 800 English-to-French pairs",
+        "Checking whether the compiler can use a translation",
+        "Blinded French translation preference pilot"
+      ],
+      "expected": 2
+    },
+    {
+      "id": 8,
+      "question": "I have two copies of a package on the path. How do I confirm which file my program really loaded at runtime?",
+      "choices": [
+        "Identifying bundled dependencies in a pip wheel",
+        "Verify a runtime asset in the installed npm package",
+        "Diagnosing Node conditional package exports",
+        "Which file did the Python application actually import?",
+        "Does a generated npm asset prove that a consumer install hook ran?"
+      ],
+      "expected": 4
+    },
+    {
+      "id": 9,
+      "question": "Our weekly sales report put December 30 into week 1 of the following year. Is that a bug in our grouping?",
+      "choices": [
+        "Weekly reporting across New Year",
+        "Screening identical titles in literature imports",
+        "Do fatal log records identify alerts?",
+        "Where does a JUnit report put the failure explanation?",
+        "Can a worker review equivalent SQL week keys?"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 10,
+      "question": "We removed some heading anchors while restructuring the docs. Did any links inside our own pages stop resolving?",
+      "choices": [
+        "Did removed HTML targets break the links the documentation itself emits?",
+        "Does a generated npm asset prove that a consumer install hook ran?",
+        "Which generated documentation pages need a closer read?",
+        "Choosing wheel files for a release review",
+        "Auditing fragment lookup scope in published documentation"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 11,
+      "question": "Is an enabled button with role=none and no label still an accessibility failure?",
+      "choices": [
+        "Button names from blinded HTML",
+        "Selecting independent accessibility audit cases",
+        "Text contrast audit triage",
+        "Auditing quality across the published receipts",
+        "Finding a hidden failure in a merged JUnit report"
+      ],
+      "expected": 1
+    },
+    {
+      "id": 12,
+      "question": "Between two releases, did the trusted root CAs bundled with the package change, even if the count stayed the same?",
+      "choices": [
+        "Does naming one bundled dependency ship just one package?",
+        "Did a bundled certificate set change across a release?",
+        "Investigating a withdrawn Python package version",
+        "Identifying bundled dependencies in a pip wheel",
+        "Triaging missing files in a Python wheel"
+      ],
+      "expected": 2
+    }
+  ],
+  "task": "Read each synthetic question and its five candidate study titles in order. Select the one title that directly addresses the requested operation and evidence. If no title fits, use 0. Return only a JSON array of twelve integers, one per question in ID order, with choices numbered 1 through 5.",
+  "answer": "[1,1,1,1,3,1,2,4,1,1,2,2]",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 1796,
+      "outputTokens": 971,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}
