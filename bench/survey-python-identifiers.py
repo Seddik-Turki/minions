@@ -3,9 +3,13 @@ import argparse
 import ast
 import dis
 import io
+import hashlib
+import os
 import json
 import platform
 import sys
+import sysconfig
+import tokenize
 import unicodedata
 from collections import Counter
 from contextlib import redirect_stdout
@@ -78,10 +82,57 @@ def replay(receipt):
     return {"expected": expected, "arms": arms}
 
 
+def survey_stdlib(root):
+    manifest = hashlib.sha256()
+    report = {"python": platform.python_version(), "files": 0, "parsed": 0, "nameNodes": 0,
+              "nonAsciiNames": 0, "changedNames": 0, "filesWithChangedNames": 0, "unparsed": []}
+    def fail_walk(error):
+        raise error
+
+    report["parsedFilesWithNonAsciiText"] = 0
+    for directory, children, files in os.walk(root, onerror=fail_walk):
+        children[:] = sorted(d for d in children if d not in {"site-packages", "dist-packages", "__pycache__"})
+        for filename in sorted(files):
+            if not filename.endswith(".py"):
+                continue
+            path = Path(directory) / filename
+            relative = path.relative_to(root).as_posix()
+            manifest.update(relative.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+            report["files"] += 1
+            try:
+                with tokenize.open(path) as handle:
+                    source = handle.read()
+                tree = ast.parse(source, filename=relative)
+            except (SyntaxError, UnicodeError) as exc:
+                report["unparsed"].append({"file": relative, "error": type(exc).__name__})
+                continue
+            report["parsed"] += 1
+            report["parsedFilesWithNonAsciiText"] += not source.isascii()
+            # AST columns count UTF-8 bytes after source decoding.
+            lines = source.encode("utf-8").split(b"\n")
+            changed = 0
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name):
+                    spelling = lines[node.lineno - 1][node.col_offset:node.end_col_offset].decode()
+                    report["nameNodes"] += 1
+                    report["nonAsciiNames"] += not spelling.isascii()
+                    changed += spelling != node.id
+            report["changedNames"] += changed
+            report["filesWithChangedNames"] += bool(changed)
+    report["manifestSha256"] = manifest.hexdigest()
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--replay-renames", action="store_true", help="score the bundled six-run receipt (Python 3.11+)")
-    if parser.parse_args().replay_renames:
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--stdlib", action="store_true", help="scan ast.Name occurrences in this installation")
+    modes.add_argument("--replay-renames", action="store_true", help="score the bundled six-run receipt (Python 3.11+)")
+    args = parser.parse_args()
+    if args.stdlib:
+        print(json.dumps(survey_stdlib(Path(sysconfig.get_path("stdlib"))), indent=2))
+        return
+    if args.replay_renames:
         path = Path(__file__).with_name("receipts") / "python-identifier-renames.json"
         print(json.dumps(replay(json.loads(path.read_text(encoding="utf-8-sig"))), indent=2))
         return

@@ -4170,3 +4170,9 @@ We ran three new synthetic cases on the same Groq model. Each case had one sourc
 Run `python bench/survey-python-identifiers.py --replay-renames` with CPython 3.12 to score the bundled replies offline. The replay executes three fixed fixtures and uses bytecode source positions to check which lines access the module binding.
 
 Both arms passed **1 of 3**. The source-only arm used 2,427 input and 1,251 output tokens. The parser-evidence arm used 2,791 and 2,066. Each arm made six worker requests. The appended list still left scope resolution to the worker. For a rename, compute binding membership locally and give the worker the resolved occurrences if an explanation is needed. One run per condition per case cannot establish a general effect.
+
+### How often did a parsed name change spelling in the installed standard library?
+
+On a Windows CPython 3.12.16 installation, all 690 standard-library Python source files in the scan parsed successfully. Twenty contained non-ASCII text. Across 240,609 `ast.Name` occurrences, **zero** original spellings contained non-ASCII characters, and zero differed from the parsed name. The synthetic rename examples exercise real Python behavior, but this installation supplies no examples among the name occurrences measured.
+
+Run `python bench/survey-python-identifiers.py --stdlib` to scan the local installation. The replay skips third-party package directories, reports parse failures, and identifies the input files by an aggregate path-and-content digest (this run: `940fccd8d02fc0c02c153fc1c6bf50c1317f033b58dfc6188932904486039750`). The count covers name expressions such as assignment targets and variable reads. Function declaration names, parameter declarations and attribute names occupy different AST fields and fall outside this count. Other distributions can ship different source inventories.
