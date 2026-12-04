@@ -306,6 +306,7 @@
     "bench/check-archive-rules.py",
     "bench/receipts/archive-rule-attribution.json",
     "bench/survey-git-archive.py",
+    "bench/survey-numpy-submodules.py",
     "bench/survey-git-executable-modes.py",
     "bench/receipts/public-git-archives.json",
     "bench/receipts/git-archive-membership.json",
