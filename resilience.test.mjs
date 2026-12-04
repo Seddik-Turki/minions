@@ -472,6 +472,32 @@ e({type:'step_start'}); e({type:'text',part:{text:'inputs/1.txt:2 ERROR E42 disk
   assert.deepEqual(saved.openCodeCache,{read:{tokens:16,reportedSteps:2},write:{tokens:0,reportedSteps:1}});
 
 });
+test('OpenCode terminal ranges quote each cited inventory row', async t => {
+  const bin = path.join(root, 'inventory-opencode.mjs');
+  const events = [
+    {type:'tool_use',part:{tool:'read'}},
+    {type:'text',part:{text:'The range is 7 to 10 (inputs/1.txt:1\u20133).'}},
+    {type:'step_finish',part:{reason:'stop',cost:0,tokens:{input:10,output:3}}}
+  ];
+  await writeFile(bin, openCodeHelp + 'for (const e of ' + JSON.stringify(events) + ') console.log(JSON.stringify(e));');
+  const before = process.env.SIDEKICK_OPENCODE_BIN;
+  const enabled = process.env.SIDEKICK_OPENCODE_CLI;
+  process.env.SIDEKICK_OPENCODE_BIN = bin;
+  process.env.SIDEKICK_OPENCODE_CLI = '1';
+  t.after(() => {
+    if (before === undefined) delete process.env.SIDEKICK_OPENCODE_BIN;
+    else process.env.SIDEKICK_OPENCODE_BIN = before;
+    if (enabled === undefined) delete process.env.SIDEKICK_OPENCODE_CLI;
+    else process.env.SIDEKICK_OPENCODE_CLI = enabled;
+  });
+  const worker = await freshWorker('opencode-terminal-range');
+  const rows = ['Fleet: 10', 'Category A: 7', 'Category B: 6', 'Identities stay local'];
+  const result = await worker.delegate({task:'Check the inventory bounds',terminalOutput:rows.join('\n'),onlyRoute:'oc-nemotron'});
+  assert.equal(result.status, 'completed', JSON.stringify(result.attempts));
+  assert.equal(result.answer, 'The range is 7 to 10 (<terminal>:1\u20133).');
+  assert.deepEqual(result.sourceLines,rows.slice(0,3).map((text,i)=>({file:'<terminal>',line:i+1,text})));
+});
+
 test('OpenCode restores JSON citations without changing numeric literals', async t => {
   const {runCliWorker} = await import('./cli-worker.mjs');
   const bin = path.join(root, 'json-citation-opencode.mjs');
