@@ -397,6 +397,12 @@ For a log timeline, preserve original record positions when filtering or merging
 
 The same replay compares complete archive bytes for adjacent records with identical displayed timestamps. Four of the eight tied pairs are byte-identical. The other four contain distinct records. In rows 4,364,806 and 4,364,807 even the message body matches, but the node fields differ. Keeping one row per displayed timestamp would silently discard four distinct records. For a review of repeated messages, keep node identity, original row positions and occurrence counts available. Two identical archived rows establish repetition in the file; they leave the number of underlying incidents unknown.
 
+#### When does dividing a log into worker chunks split a one-second burst?
+
+The full BGL archive contains records in 299,849 distinct seconds. Cutting the file into consecutive 250-row chunks starting at row 1 split 17,731 of those seconds across workers' potential inputs. Only 418 seconds contained more than 250 rows. The other 17,313 split seconds would each fit in one chunk if its boundaries aligned with the records. The busiest second had 393 rows, distributed as 87, 250 and 56 across three chunks (archive rows 2,918,164 through 2,918,556).
+
+For independent worker assignments, decide which question the parent must answer across chunk boundaries. To find a peak per second, sum partial counts by timestamp before taking the maximum. To inspect one burst, send its complete original row range when feasible. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --chunk-rows 250`. This measures input coverage. No worker concurrency, token saving or incident rate was measured.
+
 #### How many times did this log event recur?
 
 For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.

@@ -1,4 +1,5 @@
 from collections import Counter
+from itertools import groupby
 import argparse
 import hashlib
 from zipfile import ZipFile
@@ -22,8 +23,12 @@ lookup = parser.add_mutually_exclusive_group()
 lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
-parser.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
+full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
+    parser.error("--chunk-rows requires --bgl-full and a positive row count")
 if args.timestamp_order and not args.bgl_full:
     parser.error("--timestamp-order requires --bgl-full")
 if args.by_level and args.event_id is None:
@@ -159,6 +164,28 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.chunk_rows is not None:
+        rows = seconds = split = oversized = 0
+        largest = None
+        previous_second = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for second, group in groupby(stream, key=lambda line: int(line.split(None, 2)[1])):
+                if previous_second is not None and second <= previous_second:
+                    parser.error("expected seconds in nondecreasing archive order")
+                size = sum(1 for _ in group)
+                first_chunk = rows // args.chunk_rows
+                last_chunk = (rows + size - 1) // args.chunk_rows
+                split += last_chunk > first_chunk
+                oversized += size > args.chunk_rows
+                if largest is None or size > largest["rows"]:
+                    largest = {"second": second, "rows": size, "firstLine": rows + 1,
+                               "lastLine": rows + size, "chunks": last_chunk - first_chunk + 1}
+                rows += size
+                seconds += 1
+                previous_second = second
+        print(json.dumps({"chunkRows": args.chunk_rows, "rows": rows, "observedSeconds": seconds,
+                          "splitSeconds": split, "oversizedSeconds": oversized, "firstLargest": largest}))
+        raise SystemExit(0)
     if args.timestamp_order:
         layout = re.compile(rb"[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]{6}")
         counts = Counter()
