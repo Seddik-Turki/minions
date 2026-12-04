@@ -51,8 +51,19 @@ const results=questions.map(({question,title,expectedUri},i)=>{
   const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
   if(rewrites) {
     const query=rewrites.get(i+1);
-    const rank=suggestBenchmarks(sections,query).findIndex(hit=>hit.uri===expected.uri);
+    const rewritten=suggestBenchmarks(sections,query);
+    const rank=rewritten.findIndex(hit=>hit.uri===expected.uri);
     result.rewrite={query,rank:rank<0 ? null : rank+1};
+    // Keep the original first, alternate at each rank, and show each URI once.
+    const merged=new Set();
+    for(let pos=0;pos<Math.max(suggestions.length,rewritten.length);pos++) {
+      if(suggestions[pos]) merged.add(suggestions[pos].uri);
+      if(rewritten[pos]) merged.add(rewritten[pos].uri);
+    }
+    const ordered=[...merged];
+    const position=ordered.indexOf(expected.uri);
+    result.interleaved={distinct:ordered.length,rank:position<0 ? null : position+1};
+    if(args.includes('--candidates')) result.interleaved.candidates=ordered;
   }
   if(args.includes('--compare-keywords')) {
     const hits=matchingBenchmarks(sections,question,true);
