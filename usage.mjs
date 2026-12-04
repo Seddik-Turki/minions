@@ -25,7 +25,7 @@ function reviewCounts() {
 
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
-  const unsuccessfulTurns = new Set(), noRouteTurns = new Set();
+  const unsuccessfulTurns = new Set(), setupFailures = new Map();
   const failedProviders = new Map(), crossProviderRecoveries = new Set();
   const reviews = new Map(), servingModels = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, cancelled:0, unknownOutcome:0,
@@ -46,7 +46,9 @@ function summarize(events, captures, price) {
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
     if (e.kind === 'turn_failed') {
       turns.set(key,'failed');
-      if (e.reasonCode === 'no_routes_configured') noRouteTurns.add(key);
+      if (e.reasonCode === 'no_routes_configured') setupFailures.set(key,'noRoutesConfiguredTurns');
+      else if (e.reasonCode === 'capability_mismatch' && e.attemptCount === 0) setupFailures.set(key,'capabilityMismatchTurns');
+      else setupFailures.delete(key);
       continue;
     }
     if (e.kind === 'route_start') continue;
@@ -128,8 +130,9 @@ function summarize(events, captures, price) {
   }
   measured.reviewedFollowUps = pairs;
   measured.delegations = turns.size;
-  const noRouteFailures = [...noRouteTurns].filter(key => turns.get(key) === 'failed').length;
-  if (noRouteFailures) measured.noRoutesConfiguredTurns = noRouteFailures;
+  for (const [key,field] of setupFailures) {
+    if (turns.get(key) === 'failed') measured[field] = (measured[field] ?? 0) + 1;
+  }
   measured.turnsWithUnsuccessfulAttempts = unsuccessfulTurns.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
@@ -204,6 +207,7 @@ export function formatUsage(report) {
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(m.capabilityMismatchTurns ? [`Turns with no eligible worker for the required capabilities: ${m.capabilityMismatchTurns}. Check the worker roster before retrying.`] : []),
     ...(m.noRoutesConfiguredTurns ? [`Turns with no free route configured: ${m.noRoutesConfiguredTurns}. Run free-sidekick connect to set up a worker.`] : []),
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),

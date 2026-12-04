@@ -54,6 +54,26 @@ test('usage explains a first delegation with no configured routes',async t=>{
   assert.doesNotMatch(await readFile(memory,'utf8'),/Synthetic first run/);
 });
 
+test('usage distinguishes an unsupported task from missing provider setup',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'unsupported-task-history');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=unsupported-task');
+  for (const onlyRoute of ['groq',undefined]) {
+    const result=await worker.delegate({task:'Synthetic unsupported assignment',onlyRoute,requires:['web'],nativeFallback:false});
+    assert.equal(result.reasonCode,'capability_mismatch');
+    assert.deepEqual(result.attempts,[]);
+  }
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const report=await usageSummary({since:'all',selectedOnly:true});
+  const m=report.periods.all.measured;
+  assert.equal(m.capabilityMismatchTurns,2);
+  assert.equal(m.failed,2);
+  assert.equal(m.attempts,0);
+  assert.equal(m.noRoutesConfiguredTurns,undefined);
+  assert.match(formatUsage(report),/no eligible worker for the required capabilities: 2/);
+});
+
 test('latency orders equally scored routes around a route with incomplete timing',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');

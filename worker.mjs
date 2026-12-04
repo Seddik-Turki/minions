@@ -1664,6 +1664,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   }
   if(selected && !candidates.length) {
     const missingCapabilities=[...required].filter(c=>!selected.effectiveCapabilities.includes(c));
+    await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode:'capability_mismatch',attemptCount:0});
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'capability_mismatch',missingCapabilities,
       reason:`Route ${onlyRoute} lacks required capabilities: ${missingCapabilities.join(', ')}.`,attempts};
   }
@@ -1899,8 +1900,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (${failedAttempt.platform} reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
-  if(attempts.length || reasonCode==='no_routes_configured') {
-    await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode});
+  if(attempts.length || reasonCode==='no_routes_configured' || reasonCode==='capability_mismatch') {
+    await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode,attemptCount:attempts.length});
   }
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute && !capped?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
 }
