@@ -360,6 +360,8 @@ if args.bgl_full:
         raise SystemExit(0)
     if args.node_alert_gaps:
         last_by_node = {}
+        untagged_since_alert = Counter()
+        long_gaps_with_untagged = 0
         long_gap_nodes = set()
         previous = None
         maximum_global = None
@@ -369,7 +371,11 @@ if args.bgl_full:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for row, line in enumerate(stream, 1):
                 tag, stamp, _, node, _ = line.split(None, 4)
-                if tag == b"-" or node in (b"-", b"NULL"):
+                if tag == b"-":
+                    if node in last_by_node:
+                        untagged_since_alert[node] += 1
+                    continue
+                if node in (b"-", b"NULL"):
                     continue
                 second = int(stamp)
                 alerts += 1
@@ -380,18 +386,23 @@ if args.bgl_full:
                     maximum_global = gap if maximum_global is None else max(maximum_global, gap)
                 previous = second
                 if node in last_by_node:
+                    intervening = untagged_since_alert.pop(node, 0)
                     earlier, earlier_row = last_by_node[node]
                     gap = second - earlier
                     if gap > 7 * 86400:
                         long_gaps += 1
+                        if intervening:
+                            long_gaps_with_untagged += 1
                         long_gap_nodes.add(node)
                     if maximum_node is None or gap > maximum_node:
                         maximum_node = gap
-                        witness = {"node": node.decode("ascii"), "rows": [earlier_row, row]}
+                        witness = {"node": node.decode("ascii"), "rows": [earlier_row, row],
+                                   "interveningUntaggedNodeRecords": intervening}
                 last_by_node[node] = (second, row)
         print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
                           "nodePairs": alerts - len(last_by_node), "globalMaxSeconds": maximum_global,
                           "nodeMaxSeconds": maximum_node, "firstMaxWitness": witness,
+                          "longGapsWithUntaggedNodeRecords": long_gaps_with_untagged,
                           "nodeGapsOverSevenDays": long_gaps, "nodesWithSuchGaps": len(long_gap_nodes)}))
         raise SystemExit(0)
     if args.alert_nodes is not None:
