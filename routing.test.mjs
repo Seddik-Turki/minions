@@ -2681,6 +2681,29 @@ test('overview keeps whole Unicode characters in sampled lines and the final lin
   assert.ok(overview.samples.includes('3: repeat'));
 });
 
+test('literal line counts cover all supplied files or the selected inclusive range',async t=>{
+  await writeFile(path.join(root,'counts.log'), 'no\rhit hit\rhit\r');
+  const queries=[
+    {text:'hit',limit:1}, {text:'hit',file:'counts.log',line:2,reverse:true},
+    {text:'hit',file:'counts.log',line:2}, {text:'missing'},
+  ];
+  const replies=[];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') replies.push(JSON.parse(messages.at(-1).content));
+    const query=queries[replies.length];
+    const message=query ? {role:'assistant',tool_calls:[{id:'q'+replies.length,type:'function',function:{
+      name:'search_text',arguments:JSON.stringify({...query,countOnly:true})}}]} : {role:'assistant',content:'done'};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Count the matching records',files:['counts.log'],
+    terminalOutput:Array(100).fill('hit').join('\n'),onlyRoute:'groq'});
+  assert.equal(result.answer,'done');
+  assert.deepEqual(replies,[{matchingLines:102,scannedLines:103},{matchingLines:1,scannedLines:2},
+    {matchingLines:2,scannedLines:2},{matchingLines:0,scannedLines:103}]);
+  assert.equal(result.attempts[0].partialSearches,0);
+});
+
 test('a cross-line query prompts a single-line search and a confirming read',async t=>{
   let query;
   let replies;

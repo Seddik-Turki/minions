@@ -544,7 +544,7 @@ const readCaptureTool=fn('read_file','Read the complete numbered terminal captur
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Pass a one-based UTF-16 column from search_text to read up to 1024 UTF-16 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find a literal within one line. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
@@ -997,6 +997,7 @@ const toolFailureLabels=new Map([
   ['Position outside line','invalid_column'],
   ['Search limit must be an integer from 1 to 30','invalid_search_limit'],
   ['reverse must be a boolean','invalid_search_direction'],
+  ['countOnly must be a boolean','invalid_search_count_mode'],
   ['Supply a file for reverse search','missing_search_scope'],
   ['Unknown tool or unsupported file','unsupported_tool_or_file']
 ]);
@@ -1017,6 +1018,8 @@ async function tool(name,args,items,lineStarts) {
     if(args.reverse!==undefined && typeof args.reverse!=='boolean') throw Error('reverse must be a boolean');
     if(args.reverse && scope===undefined) throw Error('Supply a file for reverse search');
     if(args.line!==undefined && (scope===undefined || !Number.isSafeInteger(args.line) || args.line<(lineStarts.get(scope)??1))) throw Error('Supply a file and a valid starting source line');
+    if(args.countOnly!==undefined && typeof args.countOnly!=='boolean') throw Error('countOnly must be a boolean');
+    let scannedLines=0, matchingLines=0;
     const hits=[];
     const limit=args.limit===undefined?30:args.limit;
     if(!Number.isInteger(limit) || limit<1 || limit>30) throw Error('Search limit must be an integer from 1 to 30');
@@ -1029,12 +1032,18 @@ async function tool(name,args,items,lineStarts) {
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
         const index=line.indexOf(args.text);
+        if(args.countOnly) {
+          scannedLines++;
+          if(index>=0) matchingLines++;
+          continue;
+        }
         if(index<0) continue;
         if(hits.length===limit && scope===undefined) return hits.join('\n')+'\n'+multiFileSearchNotice;
         if(hits.length===limit) return hits.join('\n')+'\n[Continue search_text at line '+(first+i)+']';
         hits.push(file+':'+(first+i)+':'+(index+1)+' '+excerpt(line,index,300));
       }
     }
+    if(args.countOnly) return JSON.stringify({matchingLines,scannedLines});
     return hits.join('\n') || 'No matches';
   }
   if (!items.has(args.file)) throw Error('File was not supplied by the parent');

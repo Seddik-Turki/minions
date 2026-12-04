@@ -426,6 +426,10 @@ Count held-out examples by rule and expected outcome, including zero counts. Bef
 
 Match the run or attempt ID and stage on the diagnostic to the failed exit. Buffered stderr may appear after the next attempt starts. When only the exit is recorded for the requested attempt, cite it and ask for that attempt's stderr. Read collector headers as definitions of scope. For a claim that an error occurred, quote an event row with the matching attempt, stage and severity. If none matches, complete coverage supports absence within that scope. With dropped records, emission remains unknown. An exit code alone leaves the cause unknown. [Paired retry evidence](sidekick://benchmarks/topics/can-the-first-project-prompt-distinguish-a-failed-stage-from-its-cause)
 
+## Counting matching log lines
+
+When a worker already has the logs, ask it to call `search_text` with the literal and `countOnly: true`. It returns `matchingLines` and `scannedLines` for the supplied inputs. Repeated occurrences on one line count once. For a per-file breakdown, name the file on each call. A starting line is inclusive, and `reverse: true` scans toward the beginning. For an explanation of a match, run an ordinary search for its citation.
+
 ## Ranking alert reach across workers
 
 Assign whole UTC hours to workers when ranking hours by distinct reporting IDs. Ask for the hour, its distinct-ID count, its peak distinct count in one second and the time of that peak. If workers split an hour, the same ID may appear in several slices. With counts alone, report bounds from the largest slice count to the sum. For two slices with a known overlap, subtract that overlap from the sum. For an exact count across arbitrary slices, merge ID sets or recompute by whole hour. [Full-archive comparison](sidekick://benchmarks/topics/which-hour-reached-the-most-nodes-and-which-had-the-sharpest-alert-burst)
