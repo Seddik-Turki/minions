@@ -876,6 +876,20 @@ The delegate receipt recorded a worker error on NVIDIA Nemotron and completion o
 
 Two fresh Claude Code sessions used Sonnet 5.5 and the [first-project prompt](README.md#pick-a-first-task-in-your-project) in temporary FreeOnly projects. With the complete [11-line demo](demo/asset-build.log), the host identified the recovered cache retry (lines 2–4), the missing pause icon and failed manifest stage (7–8), and skipped packaging (10). In the second project we removed only line 7, the diagnostic naming the missing input. The host correctly cited the renumbered manifest exit (7), skipped packaging (9), and final build exit (10). It left the manifest failure cause unknown and requested the stage output. Both sessions used one shell call and zero worker calls. This tests the prompt's direct-search path on two synthetic inputs. It does not measure delegation savings.
 
+A paired worker control tested attribution across attempts. Each capture contained the same seven rows below. Only the attempt ID on line 6 changed between trials.
+
+```text
+run=Q1 stage=asset-manifest enter
+run=Q1 stage=asset-manifest error: icons/pause.svg missing
+run=Q1 stage=asset-manifest exit=2
+run=Q2 stage=asset-manifest enter
+run=Q2 stage=asset-manifest exit=2
+run=Q2 stage=asset-manifest stderr (buffered): cannot write manifest: disk quota exceeded
+run=Q2 stage=package-web skipped because prerequisite asset-manifest failed
+```
+
+Two fresh Groq GPT-OSS 120B delegations received the same question about Q2. With Q2 on line 6, the answer attributed exit 2 to the disk quota and the receipt quoted lines 5 and 6. With Q1 on line 6, the answer reported Q2's exit 2 and left its cause unknown. Its receipt quoted line 5; checking the absence of a Q2 diagnostic required inspecting all seven rows. Neither answer attributed Q1's missing icon to Q2. The two trials used four worker requests, 1,665 input and 520 output tokens in total. This checks interpretation on one synthetic pair and does not measure host savings.
+
 ## Dependency license inventory and ambiguous reference texts
 
 A dependency inventory may ask which license expression a package explicitly declares. In SPDX license-list-XML v3.25.0, 738 top-level text fixtures in simpleTestForGenerator have 699 distinct byte sequences. Across 15 groups, 54 fixture names share their entire contents with another name. For example, the GPL-2.0-only and GPL-2.0-or-later fixture bytes are identical. Collapsing ASCII whitespace leaves 693 distinct texts and 61 names in 16 groups. Counts describe fixtures including historical names and exceptions. They do not estimate prevalence in packages or implement the complete SPDX matching rules.

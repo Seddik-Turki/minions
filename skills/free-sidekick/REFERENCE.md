@@ -420,6 +420,10 @@ Decide what should be unseen at evaluation time. If the same fixture is labeled 
 
 Count held-out examples by rule and expected outcome, including zero counts. Before claiming a worker detects failures for a rule, check that the evaluation includes failures for that rule. If the interpretation is disputed, give the worker the counts and the proposed claim. Verify its numerator, denominator and cited rows locally before publishing.
 
+## Attributing CI errors across retries
+
+Match the run or attempt ID and stage on the diagnostic to the failed exit. Buffered stderr may appear after the next attempt starts. When only the exit is recorded for the requested attempt, cite it and ask for that attempt's stderr. To verify that a diagnostic is absent, check the complete set of matching records. [Paired retry evidence](sidekick://benchmarks/topics/can-the-first-project-prompt-distinguish-a-failed-stage-from-its-cause)
+
 ## Investigating a node that stopped alerting
 
 When several alerts share a timestamp, retain their original order. For a gap between grouped seconds, ask the worker for `[elapsedSeconds, earlierGroupLastRow, laterGroupFirstRow]`. Verify both row numbers: equal timestamps can give the right duration with the wrong source record.
