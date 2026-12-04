@@ -47,6 +47,14 @@ test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
       if(target.startsWith('sidekick://benchmarks/')) targets.set(target,uri);
     }
   }
+  for(const directory of ['skills','.agents/skills','.claude/skills']) {
+    for(const guide of ['SKILL.md','REFERENCE.md']) {
+      const file=directory+'/free-sidekick/'+guide;
+      const markdown=await readFile(new URL(file,import.meta.url),'utf8');
+      for(const [,uri] of markdown.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g))
+        targets.set(uri,file);
+    }
+  }
   const server=spawn(process.execPath,[fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url)),'serve']);
   t.after(()=>server.kill());
   const replies=createInterface({input:server.stdout})[Symbol.asyncIterator]();
