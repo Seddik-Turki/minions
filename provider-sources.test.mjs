@@ -519,7 +519,8 @@ test('scouting reuses recent observations and retains independent search evidenc
       return Response.json({data:[{id:'sample/model',providers:[
         {...live,provider:promoted}, {...live,provider:'paid',is_free:false},
         {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
-        {...live,provider:'unverified',is_free:'true'}
+        {...live,provider:'unverified',is_free:'true'},
+        {status:'live',is_free:true,provider:'missing-tool-flag'}, {...live,provider:'string-tool-flag',supports_tools:'true'}
       ]}]});
     }
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
@@ -572,7 +573,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
-  assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:5});
+  assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:7,liveFreeStatus:{listed:4,notFree:1,unknown:1},liveFreeToolSupport:{listed:1,unsupported:1,unknown:2}});
   assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker'}]);
   assert.equal(fresh.huggingFacePromotions.noLongerListedIds,null);
   assert.equal(fresh.electronHubTools.entries[0].requestCoefficient,2);
@@ -795,7 +796,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   pageMode='complete';
   const paged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.equal(paged.stale,false);
-  assert.deepEqual(paged.coverage,{models:2,providerRows:1});
+  assert.deepEqual(paged.coverage,{models:2,providerRows:1,liveFreeStatus:{listed:1,notFree:0,unknown:0},liveFreeToolSupport:{listed:1,unsupported:0,unknown:0}});
   assert.deepEqual(paged.newIds,['second:fixture']);
   for(const mode of ['truncated','foreign','loop','conflict','overlap','singleQuoted']) {
     pageMode=mode;

@@ -231,14 +231,24 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       else if(id==='huggingface-promotions') {
         const inventory=await inventoryRows(response,url);
         entries=[];
-        coverage={models:inventory.length,providerRows:0};
+        coverage={models:inventory.length,providerRows:0,liveFreeStatus:{listed:0,notFree:0,unknown:0},liveFreeToolSupport:{listed:0,unsupported:0,unknown:0}};
         for(const model of inventory) {
           if(!Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
           for(const row of model.providers) {
             if(!validProviderId(row?.provider)) throw Error('Invalid Hugging Face provider');
             coverage.providerRows++;
-            if(row.status==='live' && row.is_free===true && row.supports_tools===true)
+            if(row.status!=='live') continue;
+            if(row.is_free!==true) {
+              if(row.is_free===false) coverage.liveFreeStatus.notFree++;
+              else coverage.liveFreeStatus.unknown++;
+              continue;
+            }
+            coverage.liveFreeStatus.listed++;
+            if(row.supports_tools===true) {
+              coverage.liveFreeToolSupport.listed++;
               entries.push({id:model.id+':'+row.provider,model:model.id,provider:row.provider});
+            } else if(row.supports_tools===false) coverage.liveFreeToolSupport.unsupported++;
+            else coverage.liveFreeToolSupport.unknown++;
           }
         }
       }
