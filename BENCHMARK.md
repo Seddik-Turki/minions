@@ -379,7 +379,21 @@ ERROR incident=I-61 state=reopened
 
 The instruction was: “At the end of each case, classify the target incident as recovered, reopened, or unknown. Require an explicit state transition for that incident. Return only a JSON object keyed by case letter, with status and the source line number of the decisive transition (null when unknown).” The expected outcomes were unknown for A and C, recovered on line 6 for B, and reopened on line 13 for D. The worker got all four statuses and all four evidence fields right. It enclosed its object in a Markdown fence, so the response failed the requested raw JSON format. The content score uses one explicitly removed fence. The attempt took two requests, 907 input tokens and 494 output tokens. The fixture and prompt both differ from the BGL trial, so these results do not isolate the effect of the instruction.
 
-A matched follow-up held the E15 aggregate, question, worker route and model fixed across four fresh delegations in A–B–B–A order. B added one sentence requiring a resolution or passing health check linked to the incident. All four answers gave correct counts and line bounds. Neither A answer explicitly said that recovery could not be established: one declared recovery and the other described the rows as consistent with recovery. Both B answers explicitly withheld confirmation. On the stated rubric, A passed 0/2 and B passed 2/2. The B answers still used incident language for a template ID. The host must check identity separately. This small trial covers one negative example on one model. [Inputs, rubric, complete answers and worker usage](bench/receipts/loghub-recovery-prompt.json)
+A matched follow-up held the E15 aggregate, question, worker route and model fixed across four fresh delegations in A–B–B–A order. B added one sentence requiring a resolution or passing health check linked to the incident. All four answers gave correct counts and line bounds. Neither A answer explicitly said that recovery could not be established: one declared recovery and the other described the rows as consistent with recovery. Both B answers explicitly withheld confirmation. On the stated rubric, A passed 0/2 and B passed 2/2. The shared baseline question itself called this “the incident.” Answers in both arms adopted that framing, including a guided answer that called E15 an incident. The host must check identity separately. This small trial covers one negative example on one model. [Inputs, rubric, complete answers and worker usage](bench/receipts/loghub-recovery-prompt.json)
+
+The underlying BGL CSV adds evidence that the workers never saw. All five E15 records came from different nodes. Across all 2,000 records, 69 of the 120 event IDs occurred on multiple nodes, accounting for 1,838 records. A template-only lookup can therefore collect reports from several machines. Establishing whether they share an incident requires a correlation key or other evidence tying the events together. Node count alone gives no incident count.
+
+To reproduce the cross-node counts, import the pinned BGL structured CSV (with its header) into a table named `bgl` and run:
+
+```sql
+WITH per_event AS (
+  SELECT EventId, COUNT(*) AS records, COUNT(DISTINCT Node) AS nodes
+  FROM bgl GROUP BY EventId
+)
+SELECT COUNT(*) AS event_ids, SUM(CASE WHEN nodes > 1 THEN 1 ELSE 0 END) AS multi_node_ids,
+       SUM(CASE WHEN nodes > 1 THEN records ELSE 0 END) AS multi_node_records
+FROM per_event
+```
 
 ### Do fatal log records identify alerts?
 
