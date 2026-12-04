@@ -431,6 +431,9 @@ export async function findModelLeads(model) {
     .map(provider=>({provider:provider.id,status:'research_only',source:provider.documentedModelsSource ?? provider.termsSource,
       ...(provider.documentedModelsSource && {termsSource:provider.termsSource}),
       checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id}));
+  const harnessObservations=catalog.filter(provider=>provider.minionsHarnessProbe?.model===model)
+    .map(provider=>({provider:provider.id,...provider.minionsHarnessProbe,
+      dossierUri:'sidekick://providers/research/'+provider.id}));
   const accountObservations=[];
   for(const provider of catalog) {
     const probe=provider.accountProbe;
@@ -442,7 +445,10 @@ export async function findModelLeads(model) {
     else if(probe.accessDenied?.ids.includes(model)) outcome='access_denied';
     else if(probe.advertisedFreeIds?.includes(model)) outcome='listed_only';
     else continue;
+    const trial=outcome==='tool_round_trip' ? probe.toolRoundTrip :
+      outcome==='incomplete_tool_round_trip' ? probe.incompleteToolRoundTrip : undefined;
     accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
+      ...(trial && Object.hasOwn(trial,'reportedCost') && {reportedCost:trial.reportedCost}),
       ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
@@ -450,7 +456,8 @@ export async function findModelLeads(model) {
     savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
     savedModelOffers('electronhub-tools',electronInventoryUrl,model)
   ]);
-  return {model,sources,huggingFacePromotions,electronHubTools,...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
+  return {model,sources,huggingFacePromotions,electronHubTools,
+    ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
 async function savedModelOffers(id,source,model) {
