@@ -711,6 +711,27 @@ def compare_project_urls(wheels):
     return {"metadataBytes": metadata_bytes, "releases": rows}
 
 
+def compare_path_case(wheels):
+    """Compare complete ZIP path spellings, including implicit directories."""
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            entries = archive.infolist()
+        files = [entry.filename for entry in entries if not entry.is_dir()]
+        spellings = {}
+        basenames = Counter(name.rsplit("/", 1)[-1].casefold() for name in set(files))
+        for entry in entries:
+            parts = entry.filename.rstrip("/").split("/")
+            for depth in range(1, len(parts) + 1):
+                path = "/".join(parts[:depth])
+                spellings.setdefault(path.casefold(), set()).add(path)
+        rows.append({"wheel": wheel.name, "files": len(files),
+                     "duplicateFileEntries": len(files) - len(set(files)),
+                     "repeatedFoldedBasenames": sum(n > 1 for n in basenames.values()),
+                     "caseVariants": [sorted(paths) for _, paths in sorted(spellings.items()) if len(paths) > 1]})
+    return rows
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -1077,6 +1098,7 @@ if __name__ == "__main__":
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
         ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
+        ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)

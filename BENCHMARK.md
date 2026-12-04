@@ -3371,6 +3371,12 @@ For a large inventory, match the declared paths to archive members locally first
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
+### Can a wheel's file listing hide case-only path differences?
+
+All 27 pinned pip wheels reused basenames. Counting each repeated case-folded basename once per wheel gave 1,041 groups across 12,279 file entries. Comparing full paths and directory prefixes inside each wheel found zero distinct spellings sharing a Python Unicode case-folded key and zero duplicate exact file entries. A basename-only comparison would flag ordinary directory layouts, including modules with the same name in different packages.
+
+For a worker reviewing a package manifest on a case-insensitive laptop, read the ZIP index before extraction and return the full spellings of any colliding paths. Check directory prefixes too: `Pkg/a` and `pkg/b` have different full keys but their parent directory names differ only in case. This check compares archive names under Python case folding. Filesystem-specific normalization and extraction behavior require a separate test. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-path-case`.
+
 ### Did the project license change or did its metadata move?
 
 In a dependency inventory, a field disappearing between releases can trigger a false change alert. Across 27 pinned pip wheels, the 22 sampled releases through 25.1 declared `License: MIT` and the MIT license classifier. The five from 25.2 through 26.2 declared `License-Expression: MIT` and omitted both older fields. Comparing only the legacy header would report that the declaration disappeared at 25.2. Comparing only the expression would miss it in the first 22 wheels.
