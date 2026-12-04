@@ -456,8 +456,18 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
+def payload_token_counts(payloads):
+    script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
+"""
+    return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
+
+
 def shortlist_budgets(papers):
     payloads = []
+    window_payloads = []
     # Each tuple indexes the BM25 top three, preserving their order in the payload.
     choices = [(0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)]
     complete_sets = []
@@ -477,6 +487,13 @@ def shortlist_budgets(papers):
             references = [ref for ref in references if ref <= body]
             top = [rows[index] for index in ranked[:3]]
             passages = [f"{paper_id}/S{section}P{paragraph} | {text}" for section, paragraph, text in top]
+            windows = [i for center in ranked[:3] for i in sorted(neighboring_positions([center], len(rows)))]
+            for selection in (windows, dict.fromkeys(windows)):
+                lines = [question["question"]]
+                for i in selection:
+                    section, paragraph, text = rows[i]
+                    lines.append(f"{paper_id}/S{section}P{paragraph} | {text}")
+                window_payloads.append("\n".join(lines))
             complete = set()
             for choice in choices:
                 payloads.append("\n".join([question["question"], *(passages[i] for i in choice)]))
@@ -484,12 +501,7 @@ def shortlist_budgets(papers):
                 if any(ref <= selected for ref in references):
                     complete.add(choice)
             complete_sets.append(complete)
-    script = """
-const enc = require('js-tiktoken').getEncoding('o200k_base');
-const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
-"""
-    sizes = json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
+    sizes = payload_token_counts(payloads)
     full_payloads = slice(len(choices) - 1, None, len(choices))
     full_sizes = sizes[full_payloads]
     byte_sizes = [len(text.encode("utf8")) for text in payloads]
@@ -527,7 +539,17 @@ console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
                         "completeEvidenceEstimated": estimated_hits, "completeEvidenceBoth": both,
                         "estimatedFitButOver": sum(e and not f for e, f in zip(estimated_fit, fit)),
                         "estimatedOverButFits": sum(f and not e for e, f in zip(estimated_fit, fit))})
-    return {"encoding": "o200k_base", "questionsWithThreePassages": len(full_sizes),
+    window_sizes = payload_token_counts(window_payloads)
+    separate, merged = window_sizes[::2], window_sizes[1::2]
+    window_report = {"separateTokens": sum(separate), "mergedTokens": sum(merged), "budgets": []}
+    for limit in (512, 1024, 2048):
+        window_report["budgets"].append({
+            "limit": limit, "separateFit": sum(size <= limit for size in separate),
+            "mergedFit": sum(size <= limit for size in merged),
+            "mergedOnly": sum(b <= limit < a for a, b in zip(separate, merged)),
+            "separateOnly": sum(a <= limit < b for a, b in zip(separate, merged)),
+        })
+    return {"encoding": "o200k_base", "adjacentWindows": window_report, "questionsWithThreePassages": len(full_sizes),
             "completeEvidenceWithoutCap": sum(bool(complete) for complete in complete_sets),
             "tokens": {str(p): ordered[math.ceil(p * len(ordered) / 100) - 1] if ordered else None
                        for p in (50, 95, 99, 100)}, "budgets": budgets}
