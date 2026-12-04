@@ -1800,6 +1800,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.ok(research.some(row=>row.id==='vercel-ai-gateway'));
   const flint='recursive/flint-v1.1:free';
   assert.equal(research.find(row=>row.id==='kilo-gateway').harnessTrialModel,flint);
+  assert.equal(research.find(row=>row.catalogId==='kilo-code').id,'kilo-gateway');
   assert.equal(research.find(row=>row.id==='experiential').harnessTrialModel,undefined);
   for(const row of research) {
     const dossier=JSON.parse(readResource(row.dossierUri).result.contents[0].text);

@@ -22,6 +22,7 @@
       "inputTokens": 1947,
       "outputTokens": 394,
       "wallSecondsIncludingStartup": 12.1,
+      "costNote": "The Minions receipt omitted billing information. The cost of this harness trial is unknown.",
       "reportedCost": null
     },
     "accountProbe": {

@@ -459,6 +459,7 @@ export function providerResearchIndex() {
     const curated=curatedProvider(id);
     return {id,checkedAt:curated?.termsCheckedAt ?? savedResearch[id]?.checkedAt,
       summary:curated?.freeTier ?? savedResearch[id].findings[0].claim,
+      ...(curated?.catalogId && curated.catalogId!==id && {catalogId:curated.catalogId}),
       ...(curated?.minionsHarnessProbe && {harnessTrialModel:curated.minionsHarnessProbe.model}),
       dossierUri:'sidekick://providers/research/'+id};
   });

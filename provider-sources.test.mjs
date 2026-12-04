@@ -343,6 +343,8 @@ test('anonymous trial outcome and reason belong to the exact tested model', asyn
   assert.equal(completed.outcome,'tool_round_trip');
   assert.equal(completed.reason,undefined);
   assert.equal(completed.reportedCost,0);
+  assert.deepEqual([completed.inputTokens,completed.outputTokens],[287,58]);
+  assert.deepEqual([incomplete.inputTokens,incomplete.outputTokens],[262,256]);
   const {harnessObservations:[trial],documentedLeads:[lead]}=await findModelLeads('recursive/flint-v1.1:free');
   assert.equal(lead.status,'research_only');
   assert.equal(trial.provider,'kilo-gateway');
@@ -350,6 +352,7 @@ test('anonymous trial outcome and reason belong to the exact tested model', asyn
   assert.equal(trial.inputTokens,1947);
   assert.equal(trial.outputTokens,394);
   assert.equal(trial.reportedCost,null);
+  assert.match(trial.costNote,/unknown/);
   for(const other of ['recursive/flint-v1.1','scaledown/toolcall:free']) {
     assert.equal((await findModelLeads(other)).harnessObservations,undefined);
   }

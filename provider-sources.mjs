@@ -447,8 +447,12 @@ export async function findModelLeads(model) {
     else continue;
     const trial=outcome==='tool_round_trip' ? probe.toolRoundTrip :
       outcome==='incomplete_tool_round_trip' ? probe.incompleteToolRoundTrip : undefined;
+    // A multi-model account probe may record pooled usage.
+    const singleModel=trial?.model===model || (trial?.models?.length===1 && trial.models[0]===model);
     accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
       ...(trial && Object.hasOwn(trial,'reportedCost') && {reportedCost:trial.reportedCost}),
+      ...(singleModel && Object.hasOwn(trial,'inputTokens') && {inputTokens:trial.inputTokens}),
+      ...(singleModel && Object.hasOwn(trial,'outputTokens') && {outputTokens:trial.outputTokens}),
       ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
