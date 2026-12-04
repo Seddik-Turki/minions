@@ -31,6 +31,8 @@ function parseLabels(text) {
 
 try {
   const args = process.argv.slice(2);
+  const strictJson = args[0] === '--strict-json';
+  if (strictJson) args.shift();
   const mode = ['--check-spec', '--merge', '--score'].includes(args[0]) ? args.shift() : 'validate';
   const specFile = args.shift();
   const keyFile = mode === '--score' ? args.shift() : undefined;
@@ -38,7 +40,7 @@ try {
   if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
       (mode === '--score' && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (mode === 'validate' && replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -78,8 +80,9 @@ try {
   function validatedLabels(files) {
     const result = new Map();
     for (const replyFile of files) {
-      const text = read(replyFile).trim();
-      const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+      const raw = read(replyFile);
+      const text = strictJson ? raw : raw.trim();
+      const fence = !strictJson && /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
       const rows = parseLabels(fence ? fence[1] : text);
       if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
       for (const row of rows) {
