@@ -2997,6 +2997,8 @@ Across all 1,451 questions in the Qasper test archive, 79 had only unanswerable 
 
 The scoring rule changes how often a worker's abstention agrees with a reference. Requiring every annotation to mark the question unanswerable gives 79 eligible questions. Requiring a strict majority gives 98. Accepting any unanswerable vote gives 243. These are counts of eligible questions, with each question counted once. They measure label sensitivity; scoring a worker still requires its actual answers. In a passage-limited delegation, check whether the supplied excerpts support the requested fact separately from how annotators judged the whole paper.
 
+An exact evidence-match score also behaves differently across answer types. Of 3,188 answerable annotations, 3,110 selected at least one nonblank evidence string and 78 selected none. All 366 unanswerable annotations had empty selections, including the votes on questions with mixed labels. For these abstentions the corpus supplies no gold passage ID against which to score a worker citation. A host can still check factual details in the worker's explanation against cited passages, and check the scope of the material searched. Score compliance with a request to list inspected passages separately from the judgment that the passages are insufficient.
+
 Run `python bench/survey-qasper.py PATH_TO_TGZ --abstention-votes` for the full distribution. A separate SQL aggregation grouped the raw annotations by question ID and reproduced the five agreement and disagreement counts.
 
 #### Can a high paragraph search score establish that a paper answers the question?

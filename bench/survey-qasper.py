@@ -226,16 +226,23 @@ def polarity_agreement(papers):
 
 def abstention_votes(papers):
     groups = Counter()
+    evidence = {label: {"withSelectedEvidence": 0, "withoutSelectedEvidence": 0}
+                for label in ("answerable", "unanswerable")}
     for paper in papers.values():
         for question in paper["qas"]:
             votes = [annotation["answer"]["unanswerable"] for annotation in question["answers"]]
             if any(type(vote) is not bool for vote in votes):
                 raise ValueError("expected boolean unanswerable labels")
+            for annotation, vote in zip(question["answers"], votes):
+                selected = any(text.strip() for text in annotation["answer"]["evidence"])
+                label = "unanswerable" if vote else "answerable"
+                evidence[label]["withSelectedEvidence" if selected else "withoutSelectedEvidence"] += 1
             abstain = sum(votes)
             groups[(len(votes) - abstain, abstain)] += 1
     return {
         "questions": sum(groups.values()),
         "noVotes": groups[0, 0],
+        "evidenceByAnnotation": evidence,
         "unanimouslyAnswerable": sum(n for (a, u), n in groups.items() if a and not u),
         "unanimouslyUnanswerable": sum(n for (a, u), n in groups.items() if u and not a),
         "mixed": {
