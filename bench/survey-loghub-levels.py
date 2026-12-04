@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import csv
 import json
 import os
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -21,7 +22,10 @@ lookup = parser.add_mutually_exclusive_group()
 lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
+parser.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.timestamp_order and not args.bgl_full:
+    parser.error("--timestamp-order requires --bgl-full")
 if args.by_level and args.event_id is None:
     parser.error("--by-level requires --event-id")
 if args.top_events is not None and args.top_events < 1:
@@ -155,6 +159,32 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.timestamp_order:
+        layout = re.compile(rb"[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}\.[0-9]{2}\.[0-9]{2}\.[0-9]{6}")
+        counts = Counter()
+        examples = {}
+        previous = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for number, line in enumerate(stream, 1):
+                fields = line.split(None, 5)
+                counts["rows"] += 1
+                if len(fields) < 5 or not fields[1].isdigit() or not layout.fullmatch(fields[4]):
+                    counts["unparsed"] += 1
+                    previous = None
+                    continue
+                current = (int(fields[1]), fields[4])
+                if previous is not None:
+                    counts["pairs"] += 1
+                    for label, before, after in zip(("seconds", "displayed"), previous, current):
+                        direction = "backward" if after < before else "tied" if after == before else "forward"
+                        counts[label + "_" + direction] += 1
+                        if direction == "backward":
+                            examples.setdefault(label, [number - 1, number])
+                    if current[0] == previous[0] and current[1] != previous[1]:
+                        counts["tiedSecondsDifferentDisplayedTime"] += 1
+                previous = current
+        print(json.dumps({"counts": counts, "firstBackwardPair": examples}))
+        raise SystemExit(0)
     levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
     counts = Counter()
     with ZipFile(root) as archive, archive.open("BGL.log") as stream:

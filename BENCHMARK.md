@@ -389,6 +389,12 @@ Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --bgl-alerts`.
 
 On the full archive of 4,747,963 BGL records, ERROR or FATAL selected 967,856 rows, including 348,398 tagged alerts. Precision was 36.0%. Of 348,460 tagged alerts, 62 had severity FAILURE, reducing recall to 99.98%. The replay retains ten untagged records with unrecognized severity as unknown. It also handles the shorter RAS KERNEL header that omits the repeated node. To reproduce the counts, run `python bench/survey-loghub-levels.py BGL.zip --bgl-full`. The replay verifies the published MD5 and streams the log directly from the archive. [Zenodo BGL archive](https://zenodo.org/records/8196385/files/BGL.zip?download=1)
 
+#### Can a timestamp reproduce the order of two log records?
+
+Across the checksum-pinned BGL archive, all 4,747,963 records supplied both a seconds field and a fixed-width displayed time with six fractional digits. Neither field moved backward between adjacent records. Of 4,747,962 adjacent pairs, 4,448,114 shared the same seconds value. The displayed times distinguished 4,448,106 of those pairs. Eight adjacent pairs still tied on both fields. For example, archive rows 3,399,617 and 3,399,618 both show `2005-09-20-12.06.14.325292`.
+
+For a log timeline, preserve original record positions when filtering or merging excerpts. Within this single archive, sorting by seconds and original position reproduces file order, and the displayed time resolves most within-second ties. Even the finer precision leaves eight adjacent pairs whose order needs another field. Archive order establishes where the records were written. Inferring which event caused another requires separate evidence. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --timestamp-order` using the archive linked above.
+
 #### How many times did this log event recur?
 
 For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.
