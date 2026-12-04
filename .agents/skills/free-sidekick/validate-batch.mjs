@@ -44,7 +44,12 @@ try {
     throw Error('Standard input can supply only one reply.');
   }
   const replyInputs = replyFiles.map(file => file === '-' ? 0 : file);
-  const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  const read = file => {
+    const bytes = readFileSync(file);
+    const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
+    const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
+    return new TextDecoder(encoding, {fatal: true}).decode(bytes);
+  };
   const specText = read(specFile);
   const { ids, labels } = parseLabels(specText);
   // JSON.parse has checked syntax but retains only the last value for repeated keys.

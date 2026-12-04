@@ -3177,6 +3177,15 @@ test('batch replies stream through validation, merge and scoring', async t=>{
   assert.equal(run(['--score','spec.json','key.json','-'],key).status,0);
   assert.equal(run(['--score','spec.json','key.json','-'],'[["a",0],["b",0]]').status,2);
   assert.equal(run(['spec.json','-'],'').status,1);
+  const utf16=Buffer.from('\ufeff'+key,'utf16le');
+  await writeFile(path.join(cwd,'key.json'),utf16);
+  assert.equal(run(['--score','spec.json','key.json','-'],Buffer.from(utf16).swap16()).status,0);
+  assert.equal(run(['spec.json','-'],utf16.subarray(0,-1)).status,1);
+  // A damaged UTF-8 ID must never match a legitimate replacement character in the spec.
+  await writeFile(path.join(cwd,'unicode.json'),'{"ids":["\ufffd"],"labels":[0]}');
+  const damaged=Buffer.concat([Buffer.from('[["'),Buffer.from([0xff]),Buffer.from('",0]]')]);
+  assert.equal(run(['unicode.json','-'],damaged).status,1);
+  assert.equal(run(['unicode.json','-'],'[["\ufffd",0]]').status,0);
   const duplicate=run(['--merge','spec.json','-','-'],key);
   assert.equal(duplicate.status,1);
   assert.match(duplicate.stderr,/only one reply/);
