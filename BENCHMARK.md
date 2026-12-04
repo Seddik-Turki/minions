@@ -1129,6 +1129,12 @@ A fresh Gemini Flash Lite worker received the original schema and the three obse
 
 The locally checked repair keeps the original definitions entry and puts its reference and the minimum constraint in separate allOf branches. It matched all eleven expected outcomes under each validator, including the threshold, an integral float, a fractional number, a string, a boolean, null, an array and an object. The same replay command now prints the failing inputs for both proposals. When evaluating a worker edit, run the original failure against every supported dialect; checking that the candidate schema is itself valid missed the defect.
 
+## Which published benchmarks identify the model that served the task?
+
+Run `python bench/survey-served-models.py` to scan the packaged JSON files under `bench/receipts/`. At the time of this survey, 88 of 157 files contained an explicit `served` object with a provider and model, including objects inside a `served` list. Groq GPT-OSS 120B appeared in 48 files, NVIDIA Nemotron Ultra in 17 and Gemini Flash-Lite in 10. One file can name multiple workers. Other receipts use different formats, including top-level model names.
+
+For a specific model, append `--model opencode/deepseek-v4.1-flash-free`. The output locates three serving records in one [OpenCode cache experiment](bench/receipts/opencode-cache-repeat.json) and gives a JSON pointer for each. Inspect the question, answer and review in the relevant study before using it to choose a route. File counts measure evidence coverage. They do not measure solve rate or current availability. [Replay](bench/survey-served-models.py)
+
 ## Named parallel workers over MCP stdio
 
 Run `node bench/check-named-parallel.mjs` on a configured machine to start a fresh lean server and send two background assignments with distinct synthetic terminal records. The client checks the initial handles, requests their statuses in reverse order, and verifies that each final ID and name carries only its assigned trace identifier. Source citations and repeated mentions of the same identifier are allowed. The client reads the workers array in the wait_many result and polls only unfinished jobs.
