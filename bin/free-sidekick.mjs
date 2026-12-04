@@ -928,6 +928,7 @@ Commands:
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
+  reference search <words> | find <phrase> | read <uri>  Look up installed workflow guidance offline
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
@@ -1008,6 +1009,22 @@ else switch (command) {
       try { host=JSON.parse(decodeText(bytes)); }
       catch { fail('Host runtime report is invalid JSON'); }
       try { console.log(JSON.stringify(compareRuntimeIdentity(host,checkout),null,2)); }
+      catch(error) { fail(error.message); }
+    }
+    break;
+  }
+  case 'reference': {
+    const [action,...words]=options._;
+    if(!['find','search','read'].includes(action) || !words.length || Object.keys(options).length!==1 ||
+        (action==='read' && words.length!==1)) fail('Use reference search <words>, reference find <phrase>, or reference read <uri>');
+    const {referenceSections,searchReference}=await import('../benchmark-catalog.mjs');
+    const sections=await referenceSections();
+    if(action==='read') {
+      const section=sections.flatMap(s=>[s,...s.subsections]).find(s=>s.uri===words[0]);
+      if(!section) fail('Unknown reference section');
+      console.log(section.markdown);
+    } else {
+      try { console.log(JSON.stringify(searchReference(sections,words.join(' '),action==='search'),null,2)); }
       catch(error) { fail(error.message); }
     }
     break;

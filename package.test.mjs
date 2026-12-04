@@ -211,6 +211,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(JSON.parse(relatedWorkflow('branch/digest coverage').result.contents[0].text),coverageHits);
     assert.equal(readBenchmark('sidekick://reference/related/branch/digest').error.code,-32602);
     const coverageGuide=readBenchmark(coverageHits[0].uri).result.contents[0].text;
+    const referenceCli=(...args)=>execFileSync(process.execPath,[cli,'reference',...args],{cwd:dir,env,encoding:'utf8'});
+    assert.deepEqual(JSON.parse(referenceCli('search','digest','BRANCH','coverage')),coverageHits);
+    assert.deepEqual(JSON.parse(referenceCli('find','Can we combine these coverage reports?')),coverageHits);
+    assert.equal(referenceCli('read',coverageHits[0].uri).trimEnd(),coverageGuide.trimEnd());
+
     assert.match(coverageGuide,/source revision or file digest/);
     assert.ok(coverageGuide.includes('sidekick://benchmarks/topics/combining-line-coverage-from-overlapping-shards'));
     const reportGuide=reference('Checking report format compatibility');

@@ -1,4 +1,4 @@
-import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,markdownSections,topicId,benchmarkSections,sectionSearchFields,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,providerModelUsage,usageSummary} from './usage.mjs';
@@ -209,14 +209,7 @@ async function respond(msg){
     case 'resources/read':{
       const uri=msg.params?.uri;
       if(uri===referenceUri || (typeof uri==='string' && uri.startsWith(referenceUri+'/'))) {
-        const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
-        const sections=markdownSections(document,2).map(({title,markdown})=>{
-          const uri=referenceUri+'/'+topicId(title);
-          const subsections=markdownSections(markdown).slice(1).map(child=>({
-            title:child.title,uri:uri+'/'+topicId(child.title),markdown:child.markdown
-          }));
-          return {title,uri,markdown,subsections};
-        });
+        const sections=await referenceSections();
         if(uri===referenceUri) {
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(sections.map(({title,uri,subsections})=>({title,uri,
             ...(subsections.length ? {subsections:subsections.map(({title,uri})=>({title,uri}))} : {})})))}]};
@@ -227,17 +220,9 @@ async function respond(msg){
           try { phrase=decodeURIComponent(encoded).trim().normalize('NFC').toLowerCase(); } catch {}
           if(!phrase || phrase.length>512 || encoded.includes('/'))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded search phrase in one URI segment.'}};
-          // Match each nested workflow independently of its parent and siblings.
-          const parts=sections.flatMap(section=>[
-            {...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections
-          ]);
           let matches;
-          if(related) {
-            const indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown)}));
-            try { matches=matchingBenchmarks(indexed,phrase,true).slice(0,10); }
-            catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}}; }
-          } else matches=parts.filter(part=>part.markdown.normalize('NFC').toLowerCase().includes(phrase));
-          matches=matches.map(({title,uri})=>({title,uri}));
+          try { matches=searchReference(sections,phrase,related); }
+          catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in one URI segment.'}}; }
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(matches)}]};
         } else {
           const section=sections.flatMap(s=>[s,...s.subsections]).find(s=>s.uri===uri);
