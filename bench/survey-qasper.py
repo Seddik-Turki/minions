@@ -440,6 +440,23 @@ def batch_sizes(papers):
     return results
 
 
+def paper_comparison(papers, question_ids):
+    if len(set(question_ids)) != 2:
+        raise ValueError("select two distinct question IDs")
+    questions = []
+    for question_id in question_ids:
+        handoff = measure(papers, method="bm25", question_id=question_id)
+        if handoff is None:
+            raise ValueError("unknown Qasper question ID")
+        paper = handoff["paper"]
+        if questions and questions[0]["paper"] == paper:
+            raise ValueError("use --combine for questions from the same paper")
+        for passage in handoff["passages"]:
+            passage["id"] = f"{paper}/S{passage['section']}P{passage['paragraph']}"
+        questions.append(handoff)
+    return {"questions": questions}
+
+
 def combined_handoff(papers, question_ids):
     if len(set(question_ids)) != 2:
         raise ValueError("select two distinct question IDs")
@@ -525,6 +542,8 @@ if __name__ == "__main__":
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
     parser.add_argument("--paired-index", action="store_true", help="List evaluator-only question IDs for the matched BM25 paper trial")
     parser.add_argument("--paired-overlap", action="store_true", help="Measure shared paragraph text in matched BM25 handoffs")
+    parser.add_argument("--compare-papers", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
+                        help="Emit separate BM25 evidence for two papers with paper-qualified passage IDs")
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
@@ -532,7 +551,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -545,9 +564,10 @@ if __name__ == "__main__":
         result = visual_evidence(papers)
     elif args.batch_sizes:
         result = batch_sizes(papers)
-    elif args.combine:
+    elif args.combine or args.compare_papers:
         try:
-            result = combined_handoff(papers, args.combine)
+            result = (combined_handoff(papers, args.combine) if args.combine
+                      else paper_comparison(papers, args.compare_papers))
         except ValueError as error:
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:

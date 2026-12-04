@@ -2969,6 +2969,10 @@ Even with the labels available in advance, assigning one answerability decision 
 
 When batching literature questions or reusing a worker result, carry the paper ID and the supplied passage IDs with the question. Check the cited evidence against that paper before reusing an earlier answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --repeated-questions` for the conflicting strings and paper IDs.
 
+To prepare one comparative handoff, run `python bench/survey-qasper.py PATH_TO_TGZ --compare-papers 4137a82d7752be7a6c142ceb48ce784fd475fb06 7fba61426737394304e307cdc7537225f6253150`. Both papers ask “what was the baseline?” The output keeps each question ID, paper ID and its own BM25 passages together. Cite a location such as `1708.05521/S4P1` within its paper. The handoff omits reference answers and votes.
+
+We checked one pair for each of the 50 repeated wordings, taking the first two distinct papers in archive order. For 33 pairs, at least one selected passage had the same section and paragraph numbers in both papers. All returned texts matched the corresponding locations in the source archive when addressed by paper as well as coordinates. This checks citation identity; answer quality and host tokens were unmeasured.
+
 #### Does a matching answer phrase in an abstract establish the paper's answer?
 
 Across 416 Qasper test papers and 1,451 questions, 1,352 questions had at least one answerable annotation with nonempty selected evidence. For one question, its abstract contained at least one selected evidence string. For zero questions did it contain every evidence string from any single eligible annotation. Among 960 questions with an eligible extractive answer, 24 abstracts contained every answer span from at least one annotation. All 24 still lacked a complete selected evidence set.
