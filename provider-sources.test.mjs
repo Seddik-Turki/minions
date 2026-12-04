@@ -331,6 +331,20 @@ test('exact model lookup distinguishes outcomes from a single historical provide
   }
 });
 
+test('anonymous trial outcome and reason belong to the exact tested model', async () => {
+  const {findModelLeads}=await adapter();
+  const observations=async model=>(await findModelLeads(model)).accountObservations ?? [];
+  const [incomplete]=await observations('scaledown/toolcall:free');
+  assert.equal(incomplete.provider,'kilo-gateway');
+  assert.equal(incomplete.outcome,'incomplete_tool_round_trip');
+  assert.match(incomplete.reason,/null message content on turn two/);
+  assert.match(incomplete.scope,/no API key/);
+  const [completed]=await observations('recursive/flint-v1.1:free');
+  assert.equal(completed.outcome,'tool_round_trip');
+  assert.equal(completed.reason,undefined);
+  assert.deepEqual(await observations('scaledown/toolcall'),[]);
+});
+
 // Recorded 2026-12-03 from https://free-llm.com/catalog.json (MIT, schema v2).
 // Raw SHA-256 af628e348408866f0a2592b1d3bb0a0b0eadf50fdca16fc296aeb8bb2dc9984a.
 // The fixture keeps the inspected public fields only and omits anonymous_key and unrelated metadata.

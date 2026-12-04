@@ -437,11 +437,13 @@ export async function findModelLeads(model) {
     if(!probe) continue;
     let outcome;
     if(probe.toolRoundTrip?.models.includes(model)) outcome='tool_round_trip';
+    else if(probe.incompleteToolRoundTrip?.model===model) outcome='incomplete_tool_round_trip';
     else if(probe.arithmeticOnly?.includes(model)) outcome='arithmetic_only';
     else if(probe.accessDenied?.ids.includes(model)) outcome='access_denied';
     else if(probe.advertisedFreeIds?.includes(model)) outcome='listed_only';
     else continue;
     accountObservations.push({provider:provider.id,checkedAt:probe.date,scope:probe.scope,outcome,
+      ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
   const [huggingFacePromotions,electronHubTools]=await Promise.all([
