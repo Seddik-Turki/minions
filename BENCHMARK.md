@@ -917,6 +917,16 @@ The question was “Did B emit a scoped ERROR? What caused its exit? Cite ledger
 
 Both answers correctly cited the exit on line 5. Both misread the collector description on line 1 as an event. These two observations motivate checking the event and its attempt ID before accepting a citation. They provide no estimate of the model's general accuracy or token savings.
 
+A follow-up used three fresh six-line captures with one baseline and one guided Groq `openai/gpt-oss-120b` call per capture. Each contained an ERROR for the wrong attempt and another for the wrong stage. Both prompts asked whether try 9 emitted an ERROR in bundle and whether the cause of exit 17 was established. The guided prompt added the reference instructions from “Read collector headers” through “leaves the cause unknown.” Each call read the capture and used two requests.
+
+| Capture | Baseline | Guided |
+| --- | --- | --- |
+| Complete ledger, no matching ERROR | Mistook the scope header for an event. | Correctly answered no and left the cause unknown. Cited the INFO and exit rows but omitted the completeness statement. |
+| Twelve missing records, no visible matching ERROR | Answered no to emission. | Identified the missing records and limited its answer to what was logged. Left emission during the gap implicit. |
+| Twelve missing records, matching ERROR immediately before exit | Found the event and attributed the exit to it. | Quoted the event and correctly left causation open. |
+
+The baseline used 2339 input and 855 output tokens across three calls. The guided arm used 2662 and 853. With one call per condition, these results identify specific reasoning and citation errors. To verify an absence claim, ask for the coverage line as well as the event rows.
+
 ### Published dependency inventory
 
 For the npm CLI 10.9.2 tarball, we enumerated manifests at installed dependency paths (including nested and scoped packages) and joined them to the tagged source lockfile by path. Of 215 bundled dependency locations, 214 had an identical version and license string in both sources. Thirteen of these matches required following a workspace link to its lockfile entry. Comparing only the link object would have incorrectly flagged all thirteen.
