@@ -30,12 +30,13 @@ function reviewCounts() {
 
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
-  const unsuccessfulTurns = new Set(), turnFailureReasons = new Map();
+  const unsuccessfulAttemptsPerTurn = new Map(), turnFailureReasons = new Map();
   const failedProviders = new Map(), crossProviderRecoveries = new Set();
   const reviews = new Map(), servingModels = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, failedTurnsWithoutKnownReason:0, cancelled:0, unknownOutcome:0,
     crossProviderRecoveryReviews:reviewCounts(),
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
+    unsuccessfulAttemptsByTurnOutcome:{completed:0,failed:0,cancelled:0,unknownOutcome:0},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
     openCodeReportedCostUsd:null, openCodeAttemptsWithoutCost:0, captures:captures.length, captureOriginalBytes:0,
     captureReplacementBytes:0, captureBytesRemoved:0, models:[]};
@@ -86,7 +87,7 @@ function summarize(events, captures, price) {
       (count(e.httpAttempts) && count(e.requests) && e.httpAttempts > e.requests);
     const totals = [measured,modelRow];
     if (e.error || e.reason || e.kind === 'route_cancelled') {
-      unsuccessfulTurns.add(key);
+      unsuccessfulAttemptsPerTurn.set(key,(unsuccessfulAttemptsPerTurn.get(key) ?? 0)+1);
       const reason = attemptFailureReason(e);
       measured.unsuccessfulReasons[reason] = (measured.unsuccessfulReasons[reason] ?? 0) + 1;
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
@@ -144,16 +145,18 @@ function summarize(events, captures, price) {
       counts[reason]=(counts[reason] ?? 0)+1;
     }
   }
-  measured.turnsWithUnsuccessfulAttempts = unsuccessfulTurns.size;
+  measured.turnsWithUnsuccessfulAttempts = unsuccessfulAttemptsPerTurn.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
+    const unsuccessfulCount = unsuccessfulAttemptsPerTurn.get(key) ?? 0;
+    measured.unsuccessfulAttemptsByTurnOutcome[outcome] += unsuccessfulCount;
     if(outcome==='failed' && !turnFailureReasons.has(key))
       measured.failedTurnsWithoutKnownReason++;
     if (outcome !== 'completed') continue;
     const [id, turn] = JSON.parse(key);
     const verdict = reviews.get(id)?.get(turn) ?? 'withoutReviewInPeriod';
     servingModels.get(key).answerReviews[verdict]++;
-    if (unsuccessfulTurns.has(key)) measured.completedWithUnsuccessfulAttempts++;
+    if (unsuccessfulCount) measured.completedWithUnsuccessfulAttempts++;
     if (crossProviderRecoveries.has(key)) {
       measured.completedAfterOtherProviderFailed++;
       measured.crossProviderRecoveryReviews[verdict]++;
@@ -207,6 +210,7 @@ export function formatUsage(report) {
   const coverage = row => row.attemptsWithInputTokens < row.attempts || row.attemptsWithOutputTokens < row.attempts
     ? `input on ${row.attemptsWithInputTokens}/${row.attempts} attempts, output on ${row.attemptsWithOutputTokens}/${row.attempts} attempts` : '';
   const unsuccessful = m.unsuccessfulAttempts;
+  const byOutcome = m.unsuccessfulAttemptsByTurnOutcome;
   const reasons = Object.entries(m.unsuccessfulReasons ?? {}).sort(([a,x],[b,y])=>y-x || a.localeCompare(b));
   const namedReasons = reasons.length <= 4 ? reasons : reasons.slice(0,3);
   const reasonLabels = namedReasons.map(([reason,n])=>reason+' '+n);
@@ -236,6 +240,7 @@ export function formatUsage(report) {
     `Worker tokens reported: ${input(m)} input / ${output(m)} output (${m.attemptsWithIncompleteUsage} attempts with incomplete usage)`,
     ...(totalCoverage ? ['Token reporting coverage: '+totalCoverage] : []),
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
+    ...(unsuccessful?.attempts && byOutcome ? [`Unsuccessful attempts by turn outcome in this period: ${byOutcome.completed} on completed turns, ${byOutcome.failed} on failed turns, ${byOutcome.cancelled} on cancelled turns, ${byOutcome.unknownOutcome} without a recorded outcome`] : []),
     ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')+(m.turnsWithUnsuccessfulAttempts === undefined ? '' : ` (across ${m.turnsWithUnsuccessfulAttempts} delegation turns)`)] : []),
     ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
       ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),

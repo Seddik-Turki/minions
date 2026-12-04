@@ -573,7 +573,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'models',
-      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulAttemptsByTurnOutcome', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -582,6 +582,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual([week.delegations, week.completed, week.failed, week.cancelled, week.unknownOutcome], [5, 2, 1, 1, 1]);
   assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
   assert.deepEqual(week.unsuccessfulAttempts,{attempts:2,workerInputTokens:0,workerOutputTokens:0,attemptsWithInputTokens:0,attemptsWithOutputTokens:0,attemptsWithIncompleteUsage:2});
+  assert.deepEqual(week.unsuccessfulAttemptsByTurnOutcome,{completed:1,failed:0,cancelled:1,unknownOutcome:0});
   assert.equal(week.completedWithUnsuccessfulAttempts, 1);
   assert.equal(week.openRouterReportedCostCredits, 0);
   assert.equal(week.openRouterResponsesWithCost, 1);
@@ -660,6 +661,8 @@ test('usage shows unsuccessful route tokens within a completed turn', async t =>
   assert.deepEqual([totals.workerInputTokens,totals.workerOutputTokens],[74295,3593]);
   assert.equal(totals.turnsWithUnsuccessfulAttempts,new Set(events.filter(e=>e.error || e.reason || e.kind==='route_cancelled').map(e=>e.turn ?? 1)).size);
   assert.deepEqual(totals.unsuccessfulAttempts,{attempts:6,workerInputTokens:26822,workerOutputTokens:2129,attemptsWithInputTokens:6,attemptsWithOutputTokens:6,attemptsWithIncompleteUsage:6});
+  assert.equal(totals.unsuccessfulAttemptsByTurnOutcome.completed,6);
+  assert.match(formatUsage(report),/6 on completed turns/);
   const groq = totals.models.find(row => row.provider === 'groq').unsuccessfulAttempts;
   assert.deepEqual([groq.attempts, groq.workerInputTokens, groq.workerOutputTokens], [1, 1069, 147]);
   assert.equal(totals.models.find(row => row.provider === 'nvidia').unsuccessfulAttempts.attempts, 0);
