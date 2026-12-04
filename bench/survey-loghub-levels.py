@@ -13,6 +13,7 @@ from pathlib import Path
 
 def compact_peak(seconds, chunk_rows):
     """Combine summaries in chunk order so only adjacent boundary counts need merging."""
+    seconds = iter(seconds)
     stats = {"chunkRows": chunk_rows, "chunks": 0, "allPairs": 0, "summaryPairs": 0}
 
     def summaries():
