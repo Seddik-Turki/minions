@@ -999,11 +999,12 @@ else switch (command) {
     if(brief) console.log(JSON.stringify(runtimeFingerprint(checkout)));
     else if(!rest.length) console.log(JSON.stringify(checkout,null,2));
     else {
-      let text;
-      try { text=readFileSync(rest[1]==='-' ? 0 : rest[1],'utf8'); }
+      const {decodeText}=await import('../decode-text.mjs');
+      let bytes;
+      try { bytes=readFileSync(rest[1]==='-' ? 0 : rest[1]); }
       catch { fail('Could not read the host runtime report'); }
       let host;
-      try { host=JSON.parse(text.replace(/^\uFEFF/,'')); }
+      try { host=JSON.parse(decodeText(bytes)); }
       catch { fail('Host runtime report is invalid JSON'); }
       try { console.log(JSON.stringify(compareRuntimeIdentity(host,checkout),null,2)); }
       catch(error) { fail(error.message); }

@@ -7,6 +7,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {decodeText} from './decode-text.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -265,10 +266,7 @@ const usage = `Usage:
 
 const readLimited = (file, limit, label) => {
   if (statSync(file).size > limit) throw Error(`${label} is larger than ${limit} bytes.`);
-  const bytes = readFileSync(file);
-  const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
-  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
-  return new TextDecoder(encoding).decode(bytes);
+  return decodeText(readFileSync(file));
 };
 
 // Returns the process exit code: 0 success, 2 possible duplicate, 1 any other problem.
