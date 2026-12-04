@@ -964,6 +964,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const groqClaim=hubSource.claims.find(c=>c.provider==='groq');
   assert.equal(groqClaim.providerRateLimit,doc.providers.find(p=>p.id==='groq').limits.summary);
   assert.equal(groqClaim.rateLimit,null);
+  assert.deepEqual(groqClaim.providerApi,{protocols:['openai-chat'],responsesApi:true});
   assert.equal(groqClaim.unassignedGroupLimits,undefined);
   const scopeLookup=await findModelLeads('Qwen/Qwen3.5-27B');
   const scopeClaim=scopeLookup.sources.find(s=>s.source==='mnfst').claims.find(c=>c.provider==='modelscope');

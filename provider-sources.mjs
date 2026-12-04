@@ -393,6 +393,9 @@ export async function findModelLeads(model) {
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
+      ...(row.listedProtocols?.length || row.listedResponsesApi!=null ? {providerApi:{
+        protocols:row.listedProtocols ?? [],responsesApi:row.listedResponsesApi ?? null,
+      }} : {}),
       ...(row.listedQuotaFields && {listedQuotaFields:row.listedQuotaFields}),
       ...(row.groupLimits?.length ? {unassignedGroupLimits:row.groupLimits} : {}),
       ...(source.id==='free-llm-com' && {providerOffer:listedOffer(row)}),

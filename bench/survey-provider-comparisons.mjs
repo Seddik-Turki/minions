@@ -41,6 +41,8 @@ try {
         modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:source.id==='free-llm-com' ?
           Object.values(quotaFieldsByProvider.get(id)).filter(Boolean).join('; ') || null : provider.limits?.summary ?? null,
           listedQuotaFields:source.id==='free-llm-com' ? quotaFieldsByProvider.get(id) : null,
+          providerApi:source.id==='free-llm-api-hub' && (provider.api_format || provider.supports_responses_api!=null)
+            ? {protocols:provider.api_format ? [provider.api_format] : [],responsesApi:provider.supports_responses_api ?? null} : null,
           listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:source.id==='free-llm-com' ? null : entry.name ?? null,
           cardRequired:typeof provider.card_required==='boolean' ? provider.card_required :
             provider.signup_requirement==='credit_card' ? true : provider.signup_requirement==='no' ? false : null});
@@ -85,7 +87,7 @@ try {
   for(const [model,listings] of modelListings) {
     const report=await findModelLeads(model);
     const matches=report.sources.flatMap(s=>s.claims.map(c=>({source:s.source,provider:c.provider,providerRateLimit:c.providerRateLimit,
-      listedQuotaFields:c.listedQuotaFields ?? null,
+      listedQuotaFields:c.listedQuotaFields ?? null,providerApi:c.providerApi ?? null,
       listedLimitsUrl:c.listedLimitsUrl,displayName:c.displayName,cardRequired:c.cardRequired})));
     const byListing=(a,b)=>a.source.localeCompare(b.source) || a.provider.localeCompare(b.provider);
     assert.deepEqual(matches.sort(byListing),listings.sort(byListing),model);
