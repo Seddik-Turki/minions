@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {currentSession, observations, servedAttempt, attemptFailureReason, preflightFailureReason} from './bin/history.mjs';
+import {currentSession, observations, servedAttempt, attemptFailureReason, preflightFailureReason, attemptedTurnFailure} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
 const ESTIMATED_BYTES_PER_TOKEN = 4;
@@ -30,10 +30,10 @@ function reviewCounts() {
 
 function summarize(events, captures, price) {
   const turns = new Map(), models = new Map();
-  const unsuccessfulTurns = new Set(), setupFailures = new Map();
+  const unsuccessfulTurns = new Set(), turnFailureReasons = new Map();
   const failedProviders = new Map(), crossProviderRecoveries = new Set();
   const reviews = new Map(), servingModels = new Map();
-  const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, cancelled:0, unknownOutcome:0,
+  const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, failedTurnsWithoutKnownReason:0, cancelled:0, unknownOutcome:0,
     crossProviderRecoveryReviews:reviewCounts(),
     ...tokenTotals(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
@@ -51,9 +51,9 @@ function summarize(events, captures, price) {
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
     if (e.kind === 'turn_failed') {
       turns.set(key,'failed');
-      const reason = preflightFailureReason(e);
-      if (reason) setupFailures.set(key,preflightFields.get(reason));
-      else setupFailures.delete(key);
+      const reason = preflightFailureReason(e) ?? (attemptedTurnFailure(e) ? e.reasonCode : null);
+      if (reason) turnFailureReasons.set(key,reason);
+      else turnFailureReasons.delete(key);
       continue;
     }
     if (e.kind === 'route_start') continue;
@@ -135,12 +135,20 @@ function summarize(events, captures, price) {
   }
   measured.reviewedFollowUps = pairs;
   measured.delegations = turns.size;
-  for (const [key,field] of setupFailures) {
-    if (turns.get(key) === 'failed') measured[field] = (measured[field] ?? 0) + 1;
+  for (const [key,reason] of turnFailureReasons) {
+    if (turns.get(key) !== 'failed') continue;
+    const field=preflightFields.get(reason);
+    if (field) measured[field] = (measured[field] ?? 0) + 1;
+    else {
+      const counts=measured.attemptedTurnFailureReasons ??= {};
+      counts[reason]=(counts[reason] ?? 0)+1;
+    }
   }
   measured.turnsWithUnsuccessfulAttempts = unsuccessfulTurns.size;
   for (const [key,outcome] of turns) {
     measured[outcome]++;
+    if(outcome==='failed' && !turnFailureReasons.has(key))
+      measured.failedTurnsWithoutKnownReason++;
     if (outcome !== 'completed') continue;
     const [id, turn] = JSON.parse(key);
     const verdict = reviews.get(id)?.get(turn) ?? 'withoutReviewInPeriod';
@@ -212,6 +220,10 @@ export function formatUsage(report) {
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(m.attemptedTurnFailureReasons ? ['Recorded stop reasons after route attempts: '+
+      Object.entries(m.attemptedTurnFailureReasons).sort(([a,x],[b,y])=>y-x || a.localeCompare(b))
+        .map(([reason,total])=>reason+' '+total).join(', ')] : []),
+    ...(m.failedTurnsWithoutKnownReason ? [`Failed turns without a recognized final reason: ${m.failedTurnsWithoutKnownReason}`] : []),
     ...(m.disabledRouteTurns ? [`Turns with the selected route disabled: ${m.disabledRouteTurns}. Check that route in the roster.`] : []),
     ...(m.noConfidentialRouteTurns ? [`Turns with no eligible confidential route: ${m.noConfidentialRouteTurns}. Select a worker that meets the data policy.`] : []),
     ...(m.allModelsExcludedTurns ? [`Turns that excluded every enabled model: ${m.allModelsExcludedTurns}. Review the assignment's model exclusions.`] : []),

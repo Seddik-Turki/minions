@@ -572,7 +572,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'models',
       'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -779,6 +779,26 @@ test('usage separates OpenCode cache measurements from ordinary input and older 
   assert.deepEqual(measured.openCodeCache,{read:{tokens:11,reportedSteps:3,reportingAttempts:2},
     write:{tokens:0,reportedSteps:1,reportingAttempts:1}});
   assert.match(formatUsage(report),/read 11 .*2\/3 attempts.*write 0 .*1\/3 attempts/);
+});
+
+test('usage counts final stop reasons once per failed turn with a recorded route attempt',async t=>{
+  const {usageSummary,formatUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-turn-stops-');
+  const memory=path.join(workspace,'history.ndjson');
+  const failure={kind:'turn_failed',reasonCode:'routes_exhausted',attemptCount:2};
+  const rows=[{turn:1,...failure},{turn:1,...failure},{turn:2,...failure,reasonCode:'route_attempt_limit'},
+    {turn:3,...failure},{turn:3,requests:1},{turn:4,...failure,reasonCode:'private-marker'},
+    {turn:5,...failure,reasonCode:'route_disabled',attemptCount:0}];
+  await writeFile(memory,rows.map(row=>JSON.stringify({time:new Date().toISOString(),delegationId:'sample',...row})).join('\n'));
+  const report=await usageSummary({workspace,memory});
+  const m=report.periods.all.measured;
+  assert.deepEqual(m.attemptedTurnFailureReasons,{routes_exhausted:1,route_attempt_limit:1});
+  assert.equal(m.disabledRouteTurns,1);
+  assert.equal(m.failed,4);
+  assert.equal(m.failedTurnsWithoutKnownReason,1);
+  const text=formatUsage(report);
+  assert.match(text,/Recorded stop reasons after route attempts: route_attempt_limit 1, routes_exhausted 1/);
+  assert.doesNotMatch(text,/private-marker/);
 });
 
 test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
