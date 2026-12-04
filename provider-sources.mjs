@@ -35,13 +35,13 @@ function listsLoopbackEndpoint(value) {
   const url=new URL(value);
   const host=url.hostname.replace(/\.$/,'');
   return ['http:','https:'].includes(url.protocol) &&
-    (host==='localhost' || host.endsWith('.localhost') || host==='[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host));
+    (host==='localhost' || host.endsWith('.localhost') || host==='[::1]' || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host) || /^127(?:\.\d{1,3}){3}$/.test(host));
 }
 
 function listedOffer(row) {
-  if(!(row.listedLoopbackEndpoint || row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits)) return null;
+  if(!(Object.hasOwn(row,'listedLoopbackEndpoint') || row.listedFreeTier || row.listedCategory || row.listedSignupRequirement || row.listedCredits)) return null;
   return {tier:row.listedFreeTier ?? null,category:row.listedCategory ?? null,signup:row.listedSignupRequirement ?? null,
-    ...(row.listedLoopbackEndpoint && {endpointScope:'loopback'}),
+    ...(Object.hasOwn(row,'listedLoopbackEndpoint') && {endpointScope:row.listedLoopbackEndpoint===true ? 'loopback' : row.listedLoopbackEndpoint===false ? 'non_loopback' : 'unknown'}),
     ...(row.listedCredits && {creditTerms:row.listedCredits})};
 }
 
@@ -706,6 +706,8 @@ function normalizedLimitText(value) {
 
 function normalizeSnapshotRow(row) {
   // Older snapshots used false even when no usable endpoint evidence survived.
+  if(row.listedLoopbackEndpoint===false && listsLoopbackEndpoint(row.listedApiBaseUrl))
+    row={...row,listedLoopbackEndpoint:true,listedApiBaseUrl:null};
   if(row.listedLoopbackEndpoint===false && !row.listedApiBaseUrl) row={...row,listedLoopbackEndpoint:null};
   if(!row.modelLimits?.some(limit=>normalizedLimitText(limit.rateLimit)!==limit.rateLimit)) return row;
   return {...row,modelLimits:row.modelLimits.map(limit=>({...limit,rateLimit:normalizedLimitText(limit.rateLimit)}))};

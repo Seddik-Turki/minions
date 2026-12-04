@@ -395,7 +395,7 @@ test('missing and withheld addresses keep endpoint scope unknown across a snapsh
     providers:[{slug:'sample',models:[],base_url:url}],
   })[0];
   const unknown=row(null);
-  for(const url of [undefined,'','invalid','https://example.test/api?key=redacted']) {
+  for(const url of [undefined,'','invalid','http://example.test/api','https://example.test/api?key=redacted']) {
     assert.equal(row(url).listedLoopbackEndpoint,null);
     assert.equal(row(url).listedApiBaseUrl,null);
   }
@@ -405,6 +405,12 @@ test('missing and withheld addresses keep endpoint scope unknown across a snapsh
   assert.equal(hosted.listedLoopbackEndpoint,false);
   const changes=(before,after)=>diffProviderSources([before],[after]).changed;
   assert.deepEqual(changes({...unknown,listedLoopbackEndpoint:false},unknown),[]);
+  for(const url of ['https://[::ffff:127.0.0.1]', 'http://[::ffff:7fff:ffff]/v1']) {
+    assert.equal(row(url).listedLoopbackEndpoint,true);
+    assert.equal(row(url).listedApiBaseUrl,null);
+    assert.deepEqual(changes({...hosted,listedApiBaseUrl:new URL(url).href},row(url)),[]);
+  }
+  assert.equal(row('https://[::ffff:128.0.0.1]').listedLoopbackEndpoint,false);
   assert.equal(changes(local,unknown)[0].after.listedLoopbackEndpoint,null);
   assert.equal(changes(unknown,hosted)[0].before.listedLoopbackEndpoint,null);
 });
@@ -631,6 +637,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(expected.length,5);
   assert.deepEqual(claims.map(c=>c.provider).sort(),expected.map(p=>p.slug).sort());
   for(const p of expected) assert.deepEqual(claims.find(c=>c.provider===p.slug).providerOffer,{
+    endpointScope:p.base_url?.startsWith('https://') ? 'non_loopback' : 'unknown',
     tier:p.free_tier,category:p.category,signup:p.signup_requirement,...(p.credits && {creditTerms:p.credits})
   });
   assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
