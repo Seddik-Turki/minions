@@ -679,7 +679,7 @@ export async function providerDossier(id,{offline=false}={}) {
         id+' API data retention training evaluation terms'
       ],
       evidenceToCollect: [
-        'Account or key type eligible for free access and any restrictions on production use',
+        'Account or key type eligible for free access and any restrictions on production use, allowed inputs and competitive benchmarking',
         'Rate and period limits, reset policy, and what happens when quota is exhausted',
         'Exact model ID, tool calling support, and compatible API endpoint',
         'For prompts, tool results and responses, check capture and retention at the gateway and training and retention at each upstream provider. Record free-plan defaults and which controls the account can enforce.',

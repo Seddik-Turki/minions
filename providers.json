@@ -317,6 +317,21 @@
     "trainsOnData": null
   },
   {
+    "id": "opentyphoon",
+    "label": "OpenTyphoon",
+    "researchOnly": true,
+    "freeTier": "Typhoon advertises a free, key-based research API. Its guide lists tool use for typhoon-v2.5-30b-a3b-instruct and limits of 5 requests per second and 200 per minute. Excess requests receive HTTP 429. The API terms exclude personal data from inputs, allow the provider to train on inputs, and require prior written consent for competitive benchmarking. Account eligibility and a Minions tool round trip remain unverified.",
+    "termsSource": "https://opentyphoon.ai/tac",
+    "additionalSources": [
+      "https://docs.opentyphoon.ai/en/faq/",
+      "https://docs.opentyphoon.ai/en/",
+      "https://docs.opentyphoon.ai/en/tool/",
+      "https://docs.opentyphoon.ai/en/rate-limits/"
+    ],
+    "termsCheckedAt": "2026-12-04",
+    "trainsOnData": true
+  },
+  {
     "id": "modelscope",
     "label": "ModelScope",
     "researchOnly": true,
