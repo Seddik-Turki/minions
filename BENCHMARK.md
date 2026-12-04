@@ -407,6 +407,8 @@ For the earliest busiest second, a sorted archive admits a smaller worker result
 
 At chunk sizes 100, 250 and 1,000, this reducer reproduced the direct peak of 393 rows at second 1123030909 in every replay. With 250-row chunks, it required 55,975 timestamp/count pairs across 18,992 chunks, versus 317,622 pairs for complete per-chunk histograms. These counts describe the data passed between stages of a local replay. For an exact histogram, all tied winners, or out-of-order input, the three-pair rule gives insufficient evidence in general. Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --compact-peak 250`.
 
+When chunks arrive in file order, the parent can merge adjacent partial counts for the same second and discard each completed group after comparing it to the running peak. This lets the replay stream both stages with a fixed number of timestamp/count pairs. The full 250-row replay still returned 55,975 pairs and the same 393-row peak. An exhaustive check against complete histograms covered 4,290 combinations of short sorted sequences and chunk sizes, including empty input and tied peaks. For parallel workers that finish out of order, restore chunk order before using this streaming merge.
+
 #### How many times did this log event recur?
 
 For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.

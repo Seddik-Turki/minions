@@ -11,6 +11,42 @@ import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+def compact_peak(seconds, chunk_rows):
+    """Combine summaries in chunk order so only adjacent boundary counts need merging."""
+    stats = {"chunkRows": chunk_rows, "chunks": 0, "allPairs": 0, "summaryPairs": 0}
+
+    def summaries():
+        previous_second = None
+        while True:
+            first = interior = last = None
+            for second, group in groupby(islice(seconds, chunk_rows)):
+                if previous_second is not None and second < previous_second:
+                    raise ValueError("compact peak requires nondecreasing timestamp order")
+                pair = (second, sum(1 for _ in group))
+                if first is None:
+                    first = pair
+                else:
+                    if last is not None and (interior is None or last[1] > interior[1]):
+                        interior = last
+                    last = pair
+                previous_second = second
+                stats["allPairs"] += 1
+            if first is None:
+                return
+            stats["chunks"] += 1
+            for pair in (first, interior, last):
+                if pair is not None:
+                    stats["summaryPairs"] += 1
+                    yield pair
+
+    peak_second, peak_rows = None, 0
+    for second, group in groupby(summaries(), key=lambda pair: pair[0]):
+        rows = sum(count for _, count in group)
+        if rows > peak_rows:
+            peak_second, peak_rows = second, rows
+    return {**stats, "firstPeakSecond": peak_second, "peakRows": peak_rows}
+
+
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
@@ -169,34 +205,12 @@ if args.bgl_full:
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.compact_peak is not None:
-        candidates = Counter()
-        chunks = all_pairs = summary_pairs = 0
-        previous_second = None
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             seconds = (int(line.split(None, 2)[1]) for line in stream)
-            while True:
-                counts = []
-                for second, group in groupby(islice(seconds, args.compact_peak)):
-                    if previous_second is not None and second < previous_second:
-                        parser.error("compact peak requires nondecreasing timestamp order")
-                    counts.append((second, sum(1 for _ in group)))
-                    previous_second = second
-                if not counts:
-                    break
-                selected = [counts[0]]
-                if len(counts) > 2:
-                    # max keeps the earliest interior group on a tie.
-                    selected.append(max(counts[1:-1], key=lambda pair: pair[1]))
-                if len(counts) > 1:
-                    selected.append(counts[-1])
-                for second, count in selected:
-                    candidates[second] += count
-                chunks += 1
-                all_pairs += len(counts)
-                summary_pairs += len(selected)
-        peak = min(candidates, key=lambda second: (-candidates[second], second))
-        print(json.dumps({"chunkRows": args.compact_peak, "chunks": chunks, "allPairs": all_pairs,
-                          "summaryPairs": summary_pairs, "firstPeakSecond": peak, "peakRows": candidates[peak]}))
+            try:
+                print(json.dumps(compact_peak(seconds, args.compact_peak)))
+            except ValueError as error:
+                parser.error(str(error))
         raise SystemExit(0)
     if args.chunk_rows is not None:
         rows = seconds = split = oversized = 0
