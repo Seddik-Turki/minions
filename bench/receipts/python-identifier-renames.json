@@ -1,0 +1,154 @@
+{
+  "task": "Read the Python 3 source. Rename the module binding assigned on line 1 to result. Identify every line containing an identifier occurrence that should change, including its declaration. Keep dictionary string keys unchanged. Return only JSON with printed (the original stdout as a string without newline) and lines (ascending unique integers).",
+  "cases": [
+    {
+      "source": "score = 3\nｓcore = 8\nbook = {'score': 4, 'ｓcore': 9}\nprint(score, book['score'])",
+      "evidence": "CPython ast.Name nodes (scope must be inferred from source):\nline 1: 'score' => 'score' (Store)\nline 2: '\\uff53core' => 'score' (Store)\nline 3: 'book' => 'book' (Store)\nline 4: 'print' => 'print' (Load)\nline 4: 'score' => 'score' (Load)\nline 4: 'book' => 'book' (Load)",
+      "printed": "8 4",
+      "lines": [
+        1,
+        2,
+        4
+      ]
+    },
+    {
+      "source": "A = 6\nА = 2\nbook = {'A': 3, 'А': 5}\nprint(А, book['A'])",
+      "evidence": "CPython ast.Name nodes (scope must be inferred from source):\nline 1: 'A' => 'A' (Store)\nline 2: '\\u0410' => '\\u0410' (Store)\nline 3: 'book' => 'book' (Store)\nline 4: 'print' => 'print' (Load)\nline 4: '\\u0410' => '\\u0410' (Load)\nline 4: 'book' => 'book' (Load)",
+      "printed": "2 3",
+      "lines": [
+        1
+      ]
+    },
+    {
+      "source": "fi = 5\ndef read():\n    ﬁ = 9\n    return fi\nprint(fi, read())",
+      "evidence": "CPython ast.Name nodes (scope must be inferred from source):\nline 1: 'fi' => 'fi' (Store)\nline 3: '\\ufb01' => 'fi' (Store)\nline 4: 'fi' => 'fi' (Load)\nline 5: 'print' => 'print' (Load)\nline 5: 'fi' => 'fi' (Load)\nline 5: 'read' => 'read' (Load)",
+      "printed": "5 9",
+      "lines": [
+        1,
+        5
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "case": 1,
+      "guided": false,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"printed\":\"3 4\",\"lines\":[1,4]}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 818,
+          "outputTokens": 487,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "case": 1,
+      "guided": true,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"printed\": \"3 4\",\n  \"lines\": [1, 4]\n}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 925,
+          "outputTokens": 524,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "guided": true,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"printed\":\"2 3\",\"lines\":[1]}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 938,
+          "outputTokens": 730,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "guided": false,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"printed\":\"2 3\",\"lines\":[1]}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 806,
+          "outputTokens": 459,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "guided": false,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"printed\":\"5 5\",\"lines\":[1,4,5]}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 803,
+          "outputTokens": 305,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "guided": true,
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"printed\": \"5 5\",\n  \"lines\": [1, 4, 5]\n}",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 928,
+          "outputTokens": 812,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}

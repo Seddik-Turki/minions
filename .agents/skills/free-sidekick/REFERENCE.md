@@ -574,4 +574,4 @@ For a claim about bundled package code, inspect the actual wheel members and ver
 
 For release-boundary questions, report the last observed presence and first observed absence. If the user needs the exact release, enumerate intervening versions from the registry and check their artifacts. Distinguish when a feature stopped being the default from when its implementation stopped shipping.
 
-For Python rename reviews, use the parser to identify equivalent identifier spellings in scope, preserve their original source spans, and check string-key lookups separately. [Identifier rename replay](sidekick://benchmarks/topics/reviewing-python-identifier-renames)
+For Python rename reviews, resolve identifier spellings with the parser and binding scope with the compiler's symbol tables, preserve their original source spans, and check string-key lookups separately. [Identifier rename replay](sidekick://benchmarks/topics/reviewing-python-identifier-renames)

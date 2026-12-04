@@ -4156,3 +4156,15 @@ A textual search for ASCII `K` misses an assignment spelled with the Kelvin sign
 The [offline replay](bench/survey-python-identifiers.py) checks every Unicode code point with the running Python interpreter. On CPython 3.12.16 with Unicode 15.0.0, 136,323 single-character spellings passed `isidentifier()`. Parsing them produced 133,185 distinct names. Of the original spellings, 3,532 changed during parsing, and 1,590 parsed names each had multiple source spellings. This exhaustive single-character count gives no estimate of how often a real codebase uses aliases.
 
 In the replay's four-line example, ASCII K receives 1, the Kelvin spelling receives 2, and a dictionary stores both literal strings. The program prints `2 2 1`. In one synthetic Minions trial, Groq `openai/gpt-oss-120b` read and cited all four lines but predicted `1 2 1`, treating the assignments as separate bindings. The receipt recorded two requests, 744 input tokens and 696 output tokens. The parent executed the example and recorded the answer as incorrect. A rename review can give a worker the parser's binding evidence first. This trial did not measure whether that guidance improves accuracy.
+
+### Does a list of parsed names improve rename proposals?
+
+We ran three new synthetic cases on the same Groq model. Each case had one source-only run and one run with CPython's parsed identifier names, source lines and load/store roles appended. Both arms received the same request for the original stdout and the exact lines containing occurrences of the module binding to rename. We checked stdout by execution and the rename lines against the AST and the compiler's symbol tables. [Inputs and six worker replies](bench/receipts/python-identifier-renames.json)
+
+| Case | Verified stdout | Lines to rename | Both arms returned |
+|---|---|---|---|
+| Fullwidth s in a second module assignment | `8 4` | 1, 2, 4 | `3 4`; lines 1, 4 |
+| Cyrillic A alongside Latin A | `2 3` | 1 | `2 3`; line 1 |
+| Ligature in a function-local assignment | `5 9` | 1, 5 | `5 5`; lines 1, 4, 5 |
+
+Both arms passed **1 of 3**. The source-only arm used 2,427 input and 1,251 output tokens. The parser-evidence arm used 2,791 and 2,066. Each arm made six worker requests. The appended list still left scope resolution to the worker. For a rename, compute binding membership locally and give the worker the resolved occurrences if an explanation is needed. One run per condition per case cannot establish a general effect.
