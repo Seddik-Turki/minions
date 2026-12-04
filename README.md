@@ -72,13 +72,23 @@ After the first verified delegation, check provider coverage on this machine and
 
 ### Report a problem from your agent
 
-If setup stops before the first worker runs, tell the host which setup step stopped and what appeared on screen. From the Minions checkout, the host can draft a local report without a delegation ID. For example, replace the sample summary with the actual result and set the host to Codex or Claude Code:
+Ask your host agent: “Investigate what went wrong with Minions and draft a GitHub issue for my review.” Run the commands below from the project where the problem occurred. They use the installed `free-sidekick` command. If you run Minions from a clone, substitute `node "/path/to/minions/bin/free-sidekick.mjs"` with the actual launcher path.
+
+If setup stopped before a worker ran, give the agent the setup step and what appeared on screen. It can draft a local report without a delegation ID. Use your host name (`Codex` or `"Claude Code"`) and describe the actual result in at least 15 characters.
 
 ```sh
-node bin/free-sidekick.mjs feedback preview --area providers --host Codex --title "First worker setup stopped" --summary "Provider consent completed but the worker check failed."
+free-sidekick feedback preview --area providers --host Codex --title "First worker setup stopped" --summary "Provider consent completed but the worker check failed."
 ```
 
-Ask “investigate what went wrong with Minions and draft a GitHub issue for my review.” The agent can collect local evidence with `free-sidekick feedback evidence <delegation-id>`, reproduce the problem with synthetic input, and propose a fix or a next diagnostic step. If you need the turn number, add `--failed-turns` to list recorded turn failures. Older histories may lack those records. For a failed follow-up, add `--turn N` to preview just that turn. Review the destination, title and full body before approving publication. The agent can return a link to an existing issue if the problem is already tracked.
+For a failed delegation, the host can read `delegationId` from the Minions tool result in the conversation. Replace `DELEGATION_ID` below with that value. The first command lists recorded failed turns. If it lists turn 2, the second command writes just that turn’s evidence to a local file. Choose an unused filename and pass the same file to the preview.
+
+```sh
+free-sidekick feedback evidence DELEGATION_ID --failed-turns
+free-sidekick feedback evidence DELEGATION_ID --turn 2 > turn2-evidence.json
+free-sidekick feedback preview --area delegation --host Codex --title "Follow-up worker failed" --summary "The worker failed on the second turn of the delegation." --evidence-file turn2-evidence.json
+```
+
+Older histories may lack failure records. If you already know the turn number from the tool result, use it directly. The agent can reproduce the problem with synthetic input, propose a fix, or link to an existing issue. Review the destination, title and full body before approving publication.
 
 ### More free workers on this laptop
 
