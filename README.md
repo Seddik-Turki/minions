@@ -137,6 +137,14 @@ After setup, paste this into the connected project chat:
 
 A successful receipt has `status: completed`. The `served` field identifies the provider and model that answered. Compare the receipt’s `sourceLines` with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
+### Pick a first task in your project
+
+Choose a read-only investigation you would normally give a native subagent. A CI log with several retries is a good example when the final error leaves the cause unclear. Give the host the path to a log you are comfortable sharing with the selected provider:
+
+> Investigate the failed job in `<log path>`. Check the tail and search for the failure first. If those lines settle it, answer directly. If the cause still spans several attempts, send the log to one Minions worker with native fallback disabled. Tell me which attempt recovered, what ultimately failed, and which source lines establish that. Verify the lines before answering.
+
+This lets the host choose the cheaper first step. In the matched late-evidence benchmark, targeted search used fewer host tokens in all five equally correct comparisons with delegation. If the host delegates, its receipt identifies the serving model and worker usage. To measure savings on your own workload, compare equally correct runs of the same task against the workflow you would otherwise use. [Choosing a workflow by task](#choosing-a-workflow-by-task)
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
