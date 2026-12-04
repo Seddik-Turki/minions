@@ -41,7 +41,20 @@ try {
     throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
   }
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
-  const { ids, labels } = parseLabels(read(specFile));
+  const specText = read(specFile);
+  const { ids, labels } = parseLabels(specText);
+  // JSON.parse has checked syntax but retains only the last value for repeated keys.
+  let depth = 0;
+  const ruleNames = new Set();
+  for (const [, quoted, colon, bracket] of specText.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|([{}\[\]])/g)) {
+    if (bracket) depth += bracket === '{' || bracket === '[' ? 1 : -1;
+    else if (depth === 1 && colon) {
+      const key = JSON.parse(quoted);
+      if (key !== 'ids' && key !== 'labels') continue;
+      if (ruleNames.has(key)) throw Error('Duplicate batch specification field: ' + key);
+      ruleNames.add(key);
+    }
+  }
   if (!strings(ids)) throw Error('Expected nonempty source ID strings.');
   const expected = new Set();
   for (const id of ids) {

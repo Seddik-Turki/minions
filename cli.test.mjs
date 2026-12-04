@@ -3135,6 +3135,17 @@ test('classification batch validator preserves IDs and rejects unmappable answer
   assert.deepEqual(JSON.parse(preflight.stdout), {sourceIds: 2, allowedLabels: 2});
   assert.match(checkSpec('duplicate-spec.json').stderr, /Duplicate source ID in spec: "a"/);
   assert.equal(checkSpec('spec.json', 'reply.txt').status, 1);
+  for (const [json, field] of [
+    ['{"ids":["a"],"ids":["b"],"labels":[0]}','ids'],
+    ['{"ids":["b"],"labels":[1],"la\\u0062els":[0]}','labels'],
+  ]) {
+    await writeFile(path.join(cwd,'ambiguous.json'),json);
+    const outcome=checkSpec('ambiguous.json');
+    assert.equal(outcome.status,1);
+    assert.ok(outcome.stderr.includes('Duplicate batch specification field: '+field));
+  }
+  await writeFile(path.join(cwd,'nested.json'),'{"notes":{"ids":[],"labels":[]},"ids":["b"],"labels":[0]}');
+  assert.equal(checkSpec('nested.json').status,0);
   await writeFile(path.join(cwd, 'imprecise.json'), '{"ids":["file"],"labels":[9007199254740993]}');
   assert.equal(checkSpec('imprecise.json').status, 1);
   const partial = await run('[["Q-02",1]]');
