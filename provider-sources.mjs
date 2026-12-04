@@ -257,7 +257,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
             coverage.liveFreeStatus.listed++;
             if(row.supports_tools===true) {
               coverage.liveFreeToolSupport.listed++;
-              entries.push({id:model.id+':'+row.provider,model:model.id,provider:row.provider});
+              entries.push({id:model.id+':'+row.provider,model:model.id,provider:row.provider,
+                ...(typeof row.supports_structured_output==='boolean' && {supportsStructuredOutput:row.supports_structured_output})});
             } else if(row.supports_tools===false) coverage.liveFreeToolSupport.unsupported++;
             else coverage.liveFreeToolSupport.unknown++;
           }
