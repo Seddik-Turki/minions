@@ -84,6 +84,20 @@ function parseArgs(argv) {
   }
   return options;
 }
+function tokenBudgetOptions(options) {
+  if ((options['prompt-tokens'] === undefined) !== (options['output-tokens'] === undefined))
+    fail('Supply --prompt-tokens and --output-tokens together');
+  const budgets={};
+  for(const [flag,key] of [['prompt-tokens','promptTokens'],['output-tokens','outputTokens']]) {
+    if(options[flag]===undefined) continue;
+    if(typeof options[flag]!=='string' || !/^[1-9]\d*$/.test(options[flag])) fail('Expected a positive integer for --'+flag);
+    const value=Number(options[flag]);
+    if (!Number.isSafeInteger(value)) fail('--'+flag+' must be at most '+Number.MAX_SAFE_INTEGER);
+    budgets[key]=value;
+  }
+  return budgets;
+}
+
 function fail(message) { console.error('free-sidekick: ' + message); process.exit(1); }
 function atomicWrite(file, text, mode) {
   mkdirSync(path.dirname(file), {recursive: true});
@@ -946,7 +960,7 @@ Commands:
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
   providers leads --uncatalogued               Find providers outside the curated catalog across saved sources
-  providers leads --model ID                    Find exact model IDs across saved community catalogs
+  providers leads --model ID [--prompt-tokens N --output-tokens N]   Find exact model offers and check Hugging Face limits
   providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads credits                        Read saved free-llm.com credit wording across providers
   providers leads quotas [--source ID]          Read changed quota claims for retained models
@@ -1227,9 +1241,9 @@ else switch (command) {
       break;
     }
     if(options._[0]==='leads' && options.model!==undefined) {
-      if(options._.length!==1 || Object.keys(options).some(k=>!['_','model'].includes(k))) fail('Usage: free-sidekick providers leads --model ID');
+      if(options._.length!==1 || Object.keys(options).some(k=>!['_','model','prompt-tokens','output-tokens'].includes(k))) fail('Usage: free-sidekick providers leads --model ID [--prompt-tokens N --output-tokens N]');
       const {findModelLeads}=await import('../provider-sources.mjs');
-      try { console.log(JSON.stringify(await findModelLeads(options.model),null,2)); }
+      try { console.log(JSON.stringify(await findModelLeads(options.model,tokenBudgetOptions(options)),null,2)); }
       catch(error) { fail('providers leads: '+error.message); }
       break;
     }
@@ -1508,16 +1522,7 @@ else switch (command) {
     const {openRouterDiscoveryReport,openRouterFreeModelId} = await import('../discovery.mjs');
     if (options.model !== undefined && (typeof options.model !== 'string' || !openRouterFreeModelId.test(options.model)))
       fail('--model requires an exact OpenRouter publisher/model:free ID');
-    if ((options['prompt-tokens'] === undefined) !== (options['output-tokens'] === undefined))
-      fail('Supply --prompt-tokens and --output-tokens together');
-    const budgets={};
-    for(const [flag,key] of [['prompt-tokens','promptTokens'],['output-tokens','outputTokens']]) {
-      if(options[flag]===undefined) continue;
-      if(typeof options[flag]!=='string' || !/^[1-9]\d*$/.test(options[flag])) fail('Expected a positive integer for --'+flag);
-      const value=Number(options[flag]);
-      if (!Number.isSafeInteger(value)) fail('--'+flag+' must be at most '+Number.MAX_SAFE_INTEGER);
-      budgets[key]=value;
-    }
+    const budgets=tokenBudgetOptions(options);
     const inventory = await openRouterDiscoveryReport({compare: Boolean(options.compare), summary: Boolean(options.summary), model: options.model,...budgets});
     if (inventory.comparisonError) process.exitCode = 1;
     console.log(JSON.stringify(inventory, null, 2));

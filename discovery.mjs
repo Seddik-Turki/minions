@@ -110,12 +110,12 @@ export function compareOpenRouterCatalogs(inventory, directory) {
   };
 }
 
-function checkEndpointBudget(model, endpoint, prompt, output) {
+export function checkEndpointBudget(model, endpoint, prompt, output) {
   const exceeded=[], unknown=[];
   for(const [field,limit,tooLarge] of [
-    ['modelContext',model.contextLength,n=>prompt>n-output],
+    ...(model ? [['modelContext',model.contextLength,n=>prompt>n-output]] : []),
     ['endpointContext',endpoint.contextLength,n=>prompt>n-output],
-    ['prompt',endpoint.maxPromptTokens,n=>prompt>n],
+    ...(model ? [['prompt',endpoint.maxPromptTokens,n=>prompt>n]] : []),
     ['completion',endpoint.maxCompletionTokens,n=>output>n],
   ]) {
     if(limit==null) unknown.push(field);

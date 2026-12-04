@@ -3,7 +3,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-import {realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
+import {checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 const defaultSource='free-llm-api-hub';
@@ -414,7 +414,10 @@ export function validListedModel(model) {
   return typeof model==='string' && model.length>0 && model.length<=512 && model.isWellFormed() && !/[\s\x00-\x1f\x7f]/u.test(model);
 }
 
-export async function findModelLeads(model) {
+export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
+  const checkBudget=promptTokens!==undefined || outputTokens!==undefined;
+  if(checkBudget && ![promptTokens,outputTokens].every(n=>Number.isSafeInteger(n) && n>0))
+    throw Error('Supply positive safe integers for both token budgets');
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const foldAscii=value=>value.replace(/[A-Z]/g,letter=>letter.toLowerCase());
   const folded=foldAscii(model);
@@ -504,6 +507,11 @@ export async function findModelLeads(model) {
     savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
     savedModelOffers('electronhub-tools',electronInventoryUrl,model)
   ]);
+  if(checkBudget) {
+    huggingFacePromotions.budget={promptTokens,outputTokens};
+    huggingFacePromotions.offers=huggingFacePromotions.offers.map(offer=>({...offer,
+      budgetCheck:checkEndpointBudget(null,offer,promptTokens,outputTokens)}));
+  }
   return {model,sources,huggingFacePromotions,electronHubTools,
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }

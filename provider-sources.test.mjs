@@ -821,6 +821,16 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(unavailable.publishedLimitChanges,changedLimits);
   offline=false;
   assert.deepEqual((await providerScout({refresh:true})).huggingFacePromotions.publishedLimitChanges,[]);
+  for(const [context_length,max_completion_tokens,status,exceeded,unknown] of [
+    [64000,4000,'withinPublishedLimits',[],[]], [63999,10000,'exceeds',['endpointContext'],[]],
+    [90000,null,'unknown',[],['completion']], [null,3999,'exceeds',['completion'],['endpointContext']],
+    [64000,4001,'withinPublishedLimits',[],[]]
+  ]) {
+    successorLimits={context_length,max_completion_tokens};
+    await providerScout({refresh:true});
+    const report=await findModelLeads('sample/model:successor',{promptTokens:60000,outputTokens:4000});
+    assert.deepEqual(report.huggingFacePromotions.offers[0].budgetCheck,{status,exceeded,unknown});
+  }
   pageMode='complete';
   const paged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.equal(paged.stale,false);
