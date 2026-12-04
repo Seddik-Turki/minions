@@ -3164,6 +3164,24 @@ test('classification batch validator preserves IDs and rejects unmappable answer
   }
 });
 
+test('batch replies stream through validation, merge and scoring', async t=>{
+  const {dir:cwd}=await ownedTempDir(t,'minions-batch-stdin-');
+  const script=fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const run=(args,input)=>spawnSync(process.execPath,[script,...args],{cwd,input,encoding:'utf8'});
+  await writeFile(path.join(cwd,'spec.json'),'{"ids":["a","b"],"labels":[0,1]}');
+  const key='[["a",1],["b",0]]';
+  await writeFile(path.join(cwd,'key.json'),key);
+  await writeFile(path.join(cwd,'first.txt'),'[["b",0]]');
+  assert.equal(run(['spec.json','-'],'[["b",0],["a",1]]').stdout.trim(),key);
+  assert.equal(run(['--merge','spec.json','first.txt','-'],'[["a",1]]').stdout.trim(),key);
+  assert.equal(run(['--score','spec.json','key.json','-'],key).status,0);
+  assert.equal(run(['--score','spec.json','key.json','-'],'[["a",0],["b",0]]').status,2);
+  assert.equal(run(['spec.json','-'],'').status,1);
+  const duplicate=run(['--merge','spec.json','-','-'],key);
+  assert.equal(duplicate.status,1);
+  assert.match(duplicate.stderr,/only one reply/);
+});
+
 test('batch scoring distinguishes wrong labels from malformed replies and keys',async t=>{
   const {dir:cwd}=await ownedTempDir(t,'minions-batch-score-');
   const script=fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));

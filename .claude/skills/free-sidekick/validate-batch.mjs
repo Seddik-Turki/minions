@@ -40,6 +40,10 @@ try {
       (mode === 'validate' && replyFiles.length !== 1)) {
     throw Error('Usage: node validate-batch.mjs SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
   }
+  if (replyFiles.filter(file => file === '-').length > 1) {
+    throw Error('Standard input can supply only one reply.');
+  }
+  const replyInputs = replyFiles.map(file => file === '-' ? 0 : file);
   const read = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const specText = read(specFile);
   const { ids, labels } = parseLabels(specText);
@@ -89,14 +93,14 @@ try {
   if (mode === '--check-spec') {
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
   } else if (mode === '--score') {
-    const result = validatedLabels(replyFiles);
+    const result = validatedLabels(replyInputs);
     const key = validatedLabels([keyFile]);
     const mismatches = ids.filter(id => result.get(id) !== key.get(id))
       .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
     console.log(JSON.stringify({total: ids.length, correct: ids.length - mismatches.length, mismatches}));
     if (mismatches.length) process.exitCode = 2;
   } else {
-    const result = validatedLabels(replyFiles);
+    const result = validatedLabels(replyInputs);
     console.log(JSON.stringify(ids.map(id => [id, result.get(id)])));
   }
 } catch (error) {
