@@ -343,6 +343,8 @@ A synthetic export held the job conclusion, step conclusion and step policy cons
 
 In one delegation, Gemini 3.5 Flash Lite returned all three answers, cited the corresponding source row for each, and identified the missing outcome needed for B. The parent checked all three quotes against the nine input rows. The Gemini Lite route used `read_file`, two requests, 1,087 input tokens and 242 output tokens. The question explicitly asked for the result before the policy applied, and the export explicitly labelled the omitted field. This trial tests interpretation once the relevant rows are available. It provides no measurement of search accuracy or token savings on full job logs.
 
+Run `python bench/replay-green-ci.py` to reproduce the log size, SHA-256, exact matching row and verdict. Add `--log` to emit the original capture bytes. The capture used in the worker trial has SHA-256 `7d86d62af93a86340c47cfe09d20e8761c497f75aa5983009c3bceb373c4312a`. [Offline replay](bench/replay-green-ci.py)
+
 We then removed the explicit omission label and embedded the target in a 1,200-line synthetic export (79,183 UTF-8 bytes, LF separators, no trailing newline). Each of 400 runs contributed a successful job row, a lint row, and a similarly named `lint-docs` row. All lint steps allowed errors. The lint outcome alternated by run except for run 0317, whose row had no outcome field. The question named the exact run and step. A literal local search for `run=0317 step=lint ` (including the trailing space) returned one row:
 
 ```text

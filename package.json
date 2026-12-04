@@ -81,6 +81,7 @@
     "bench/survey-junit-duplicates.py",
     "bench/survey-loghub-levels.py",
     "bench/survey-ci-job-order.py",
+    "bench/replay-green-ci.py",
     "bench/survey-junit-timings.py",
     "bench/check-junit-counters.py",
     "bench/compare-diagnostic-lines.py",
