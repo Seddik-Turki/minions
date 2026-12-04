@@ -131,6 +131,46 @@ def caption_search(papers, question_id=None):
     return dict(counts) if question_id is None else None
 
 
+def polarity_agreement(papers):
+    counts = Counter()
+    relationships = Counter()
+    examples = []
+    for paper_id, paper in papers.items():
+        for question in paper["qas"]:
+            by_vote = {True: [], False: []}
+            for annotation in question["answers"]:
+                answer = annotation["answer"]
+                vote = answer["yes_no"]
+                if type(vote) is bool and not answer["unanswerable"]:
+                    by_vote[vote].append(frozenset(answer["evidence"]))
+            yes, no = by_vote[True], by_vote[False]
+            if not (yes or no):
+                continue
+            counts["withBooleanVote"] += 1
+            counts["withMultipleBooleanVotes"] += len(yes) + len(no) >= 2
+            counts["withOtherAnswerForms"] += len(yes) + len(no) < len(question["answers"])
+            if not (yes and no):
+                continue
+            counts["withOppositeVotes"] += 1
+            identical = 0
+            for a in yes:
+                for b in no:
+                    if not a or not b:
+                        relationships["missingEvidenceOnEitherSide"] += 1
+                    elif a == b:
+                        relationships["sameNonemptySet"] += 1
+                        identical += 1
+                    elif a & b:
+                        relationships["partialOverlap"] += 1
+                    else:
+                        relationships["disjointNonemptySets"] += 1
+            if identical:
+                examples.append({"paper": paper_id, "questionId": question["question_id"],
+                                 "oppositePairsWithSameEvidence": identical})
+    return {"questions": counts, "oppositeAnnotationPairs": relationships,
+            "sameEvidenceQuestions": examples}
+
+
 def abstention_votes(papers):
     groups = Counter()
     for paper in papers.values():
@@ -424,6 +464,7 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
@@ -436,7 +477,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -456,6 +497,8 @@ if __name__ == "__main__":
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
+    elif args.polarity_agreement:
+        result = polarity_agreement(papers)
     elif args.abstention_votes:
         result = abstention_votes(papers)
     elif args.evidence_agreement:

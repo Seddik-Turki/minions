@@ -2961,6 +2961,14 @@ On the pinned Qasper split, 353 questions had at least two answerable extractive
 
 The replay collapses whitespace and ignores span order and duplicates. Punctuation, wording and scope can all produce a difference. The counts alone cannot identify contradictory answers. In the ANTISCAM example above, the same paragraph supports a total corpus size and a separate annotated subset size. For worker evaluation, check which population and unit the question asks about before treating a mismatch with one reference as a wrong answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --evidence-agreement` to reproduce the counts.
 
+#### Can two annotators cite the same evidence and give opposite yes/no answers?
+
+On the Qasper test split, 239 questions had at least one explicit, answerable yes/no annotation. Of the 182 with two or more such votes, 46 received both yes and no. The comparison uses only explicit boolean answers. Seventy-four of the 239 questions also had another annotation outside that group.
+
+Within those 46 questions, pairing each yes annotation with each no annotation yielded 68 opposing pairs. Five pairs across four questions cited exactly the same nonempty set of evidence strings. Another 15 pairs had partial overlap, 25 cited disjoint nonempty sets, and 23 had an empty evidence set on at least one side. A question with several annotations can contribute several pairs. Evidence equality here ignores ordering and repeated selections and otherwise compares the recorded strings exactly.
+
+For a yes/no research delegation, ask the worker to identify the subject, the condition that would make the answer yes, and the passage supporting its judgment. A matching citation identifies the referenced passage; assessing whether the passage establishes the answer requires reading it. This survey records disagreement and leaves the correct polarity open. Run `python bench/survey-qasper.py PATH_TO_TGZ --polarity-agreement` for the counts and the four question IDs.
+
 #### How should a paper-review benchmark score an abstention when its annotators disagree?
 
 Across all 1,451 questions in the Qasper test archive, 79 had only unanswerable votes, 1,208 had only answerable votes, and 164 had both. Of those 164 mixed questions, 56 had an answerable majority, 19 had an unanswerable majority, and 89 tied. Of the ties, 88 were one vote each and one was two votes each. Every question had at least one annotation.
