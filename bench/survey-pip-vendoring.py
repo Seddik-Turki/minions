@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 PUBLISHED = {
@@ -1070,7 +1070,7 @@ def compare_python_targets(wheels):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
+    parser.add_argument("directory", metavar="PATH", type=Path, help="wheel directory, or one local .whl with --compare-path-case")
     parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
@@ -1129,6 +1129,15 @@ if __name__ == "__main__":
             parser.error("expected an ASCII module name")
         from functools import partial
         args.compare = partial(compare_module_imports, module=module)
+    if args.compare is compare_path_case and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+        if args.published or args.download:
+            parser.error("--published and --download require the complete corpus directory")
+        try:
+            result = compare_path_case([args.directory])
+        except (OSError, BadZipFile) as error:
+            parser.error(str(error))
+        print(json.dumps(result, indent=2))
+        raise SystemExit
     if args.download:
         download_missing(args.directory)
     wheels = sorted(args.directory.glob("pip-*.whl"))
