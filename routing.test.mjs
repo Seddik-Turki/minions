@@ -2729,6 +2729,23 @@ test('plain-language matching-line questions can use count mode on a small captu
   assert.deepEqual(result.countEvidence,[{text:'pending',file:'<terminal>',reverse:false,matchingLines:1,scannedLines:2}]);
 });
 
+test('plain-language occurrence questions return non-overlapping counts on a small capture',async t=>{
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    let message;
+    if(messages.at(-1).role==='tool') message={role:'assistant',content:messages.at(-1).content};
+    else {
+      const search=tools.find(tool=>tool.function.name==='search_text');
+      assert.equal(search.function.parameters.properties.countOccurrences.type,'boolean');
+      message={role:'assistant',tool_calls:[{id:'count',type:'function',function:{
+        name:'search_text',arguments:JSON.stringify({text:'aa',countOccurrences:true})}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'How many occurrences of aa?',terminalOutput:'aaaaa\na\na\naa',onlyRoute:'groq'});
+  assert.deepEqual(result.countEvidence,[{text:'aa',file:'<terminal>',reverse:false,matchingLines:2,scannedLines:4,occurrences:3}]);
+});
+
 test('a cross-line query prompts a single-line search and a confirming read',async t=>{
   let query;
   let replies;

@@ -544,7 +544,7 @@ const readCaptureTool=fn('read_file','Read the complete numbered terminal captur
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Pass a one-based UTF-16 column from search_text to read up to 1024 UTF-16 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set countOccurrences=true to also count non-overlapping literal occurrences (implies countOnly). Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},countOccurrences:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
@@ -998,6 +998,7 @@ const toolFailureLabels=new Map([
   ['Search limit must be an integer from 1 to 30','invalid_search_limit'],
   ['reverse must be a boolean','invalid_search_direction'],
   ['countOnly must be a boolean','invalid_search_count_mode'],
+  ['countOccurrences must be a boolean','invalid_search_count_mode'],
   ['Supply a file for reverse search','missing_search_scope'],
   ['Unknown tool or unsupported file','unsupported_tool_or_file']
 ]);
@@ -1019,7 +1020,9 @@ async function tool(name,args,items,lineStarts) {
     if(args.reverse && scope===undefined) throw Error('Supply a file for reverse search');
     if(args.line!==undefined && (scope===undefined || !Number.isSafeInteger(args.line) || args.line<(lineStarts.get(scope)??1))) throw Error('Supply a file and a valid starting source line');
     if(args.countOnly!==undefined && typeof args.countOnly!=='boolean') throw Error('countOnly must be a boolean');
-    let scannedLines=0, matchingLines=0;
+    if(args.countOccurrences!==undefined && typeof args.countOccurrences!=='boolean') throw Error('countOccurrences must be a boolean');
+    const counting=args.countOnly || args.countOccurrences;
+    let scannedLines=0, matchingLines=0, occurrences=0;
     const hits=[];
     const limit=args.limit===undefined?30:args.limit;
     if(!Number.isInteger(limit) || limit<1 || limit>30) throw Error('Search limit must be an integer from 1 to 30');
@@ -1032,9 +1035,13 @@ async function tool(name,args,items,lineStarts) {
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
         const index=line.indexOf(args.text);
-        if(args.countOnly) {
+        if(counting) {
           scannedLines++;
-          if(index>=0) matchingLines++;
+          if(index<0) continue;
+          matchingLines++;
+          if(args.countOccurrences) {
+            for(let pos=index;pos>=0;pos=line.indexOf(args.text,pos+args.text.length)) occurrences++;
+          }
           continue;
         }
         if(index<0) continue;
@@ -1043,7 +1050,7 @@ async function tool(name,args,items,lineStarts) {
         hits.push(file+':'+(first+i)+':'+(index+1)+' '+excerpt(line,index,300));
       }
     }
-    if(args.countOnly) return JSON.stringify({matchingLines,scannedLines});
+    if(counting) return JSON.stringify({matchingLines,scannedLines,...(args.countOccurrences ? {occurrences} : {})});
     return hits.join('\n') || 'No matches';
   }
   if (!items.has(args.file)) throw Error('File was not supplied by the parent');
@@ -1240,8 +1247,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const capture=items.get('<terminal>');
   const captureRows=capture===undefined ? 0 : sourceRecords(capture).length;
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && captureRows<=80;
-  const asksForLineCount=/\b(?:how many|count(?: the)?|number of) (?:log )?(?:lines|rows|records)\b/i.test(task);
-  const captureSearch=smallCapture && (asksForLineCount || /\b(?:search_text|countOnly)\b/i.test(task));
+  const asksForLineCount=/\b(?:how many|count(?: the)?|number of) (?:log )?(?:lines|rows|records|occurrences)\b/i.test(task);
+  const captureSearch=smallCapture && (asksForLineCount || /\b(?:search_text|countOnly|countOccurrences)\b/i.test(task));
   let allowFollowUpTools=captureSearch || large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
     ? new Set() : null;
@@ -1251,7 +1258,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
     filenames.length && filenames.every(file=>jsonDocument.test(file))?'Start with the JSON tool appropriate for a structured lookup or syntax check. Batch independent field reads across files. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
-    captureSearch?'Use search_text for literal searches and countOnly=true for matching line counts. Read the source if the requested condition needs interpretation.':
+    captureSearch?'Use search_text for literal searches and countOnly=true for matching line counts or countOccurrences=true for repeated literal occurrences. Read the source if the requested condition needs interpretation.':
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
     items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. In prose, cite filenames and line numbers.':
     'For a single small file, call read_file first. Batch independent tool calls.';
@@ -1462,7 +1469,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(supplied) args.file=supplied;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
-        if(call.function.name==='search_text' && args.countOnly===true) {
+        if(call.function.name==='search_text' && (args.countOnly===true || args.countOccurrences===true)) {
           const entry={text:args.text,file:args.file ?? (items.size===1 ? items.keys().next().value : null),
             ...(args.line!==undefined ? {line:args.line} : {}),reverse:args.reverse===true,...JSON.parse(result)};
           if(countEvidence.length<6 && JSON.stringify(entry).length<=512) countEvidence.push(entry);
