@@ -1,0 +1,33 @@
+{
+  "terminalOutput": "The fleet has exactly four node IDs: a, b, c, d. All categories cover the same time window.\nEach of alert categories A, B and C contains exactly two distinct nodes.\nEach pair of categories shares exactly one node. Pair counts include nodes present in all three categories.",
+  "task": "Can the parent determine the exact number of distinct affected nodes? Give every possible total. For each total give one concrete assignment of node IDs to A, B and C. Cite the report lines. Keep the final answer under 160 words.",
+  "append": {
+    "baseline": "",
+    "replay": "Before submitting, replay each proposed example against every stated constraint. Recompute the requested result independently for each example. Replace any example that fails a check.",
+    "bounded": "Before submitting, replay each proposed example against every stated constraint. Recompute the requested result independently for each example. Replace any example that fails a check. Make at most two replacement attempts, then report any remaining failed check."
+  },
+  "order": [
+    [
+      "baseline",
+      "replay",
+      "bounded"
+    ],
+    [
+      "replay",
+      "bounded",
+      "baseline"
+    ],
+    [
+      "bounded",
+      "baseline",
+      "replay"
+    ]
+  ],
+  "scoring": "Score the final submitted assignments only. Require the exact set of possible totals and one valid assignment for each. Verify membership in the four-node fleet, all category sizes, all pairwise inclusive intersection sizes and each claimed union. Separately record conclusion, citation accuracy, truncation, word-limit compliance and usage. A reported failed check is an abstention, not a valid assignment.",
+  "oracle": {
+    "validLabeledAssignmentsByUnionSize": {
+      "3": 24,
+      "4": 24
+    }
+  }
+}
