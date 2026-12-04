@@ -143,8 +143,14 @@ export function searchReference(sections,query,related) {
   const parts=sections.flatMap(section=>[
     {...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections
   ]);
-  const matches=related
-    ? matchingBenchmarks(parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown)})),phrase,true).slice(0,10)
-    : parts.filter(part=>part.markdown.normalize('NFC').toLowerCase().includes(phrase));
+  let matches;
+  if(related) {
+    const indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown)}));
+    const ranked=matchingBenchmarks(indexed,phrase,true);
+    const exact=part=>part.title.trim().normalize('NFC').toLowerCase()===phrase;
+    matches=[...ranked.filter(exact),...ranked.filter(part=>!exact(part))].slice(0,10);
+  } else {
+    matches=parts.filter(part=>part.markdown.normalize('NFC').toLowerCase().includes(phrase));
+  }
   return matches.map(({title,uri})=>({title,uri}));
 }

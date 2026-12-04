@@ -18,6 +18,19 @@ test('each published benchmark is uniquely addressable and discoverable by its t
   }
 });
 
+test('reference search finds every published guide title and keeps exact matches above the cutoff',async()=>{
+  const {referenceSections,searchReference}=await import('./benchmark-catalog.mjs');
+  const sections=await referenceSections();
+  for(const entry of sections.flatMap(s=>[s,...s.subsections])) {
+    assert.equal(searchReference(sections,entry.title,true)[0]?.uri,entry.uri,entry.title);
+  }
+  const titles=[...Array.from({length:11},(_,i)=>'Review imports '+i),'Review imports'];
+  const crowded=titles.map((title,i)=>({title,uri:'section-'+i,markdown:'## '+title,subsections:[]}));
+  const hits=searchReference(crowded,'  REVIEW IMPORTS  ',true);
+  assert.deepEqual(hits.map(hit=>hit.title),[titles.at(-1),...titles.slice(0,9)]);
+  assert.deepEqual(searchReference(crowded,'imports',true).map(hit=>hit.title),titles.slice(0,10));
+});
+
 test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();
