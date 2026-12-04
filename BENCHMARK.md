@@ -4327,6 +4327,8 @@ Across the full pinned Blue Gene/L archive, 112,355 of 4,747,963 records had ERR
 
 Searching for uppercase ERROR surrounded by literal spaces happened to match the severity predicate on every row in this archive. For another log format, verify the field before presenting a text count as a severity count. Replay with `python bench/survey-loghub-levels.py PATH_TO_BGL_ZIP --bgl-full --error-literal`. All counts represent rows.
 
+In a live Minions delegation on archive rows 851,053 through 851,152, selected around the first extra match, the worker called `search_text` twice on the same 100 rows. Its receipt recorded 35 rows containing `ERROR` and 32 with `ERROR` in field 9, with all 100 rows supplying that field. A separate Python count reproduced both totals. The `sidekick-gemini-lite` route served Gemini 3.5 Flash Lite in three requests using 2,287 input tokens and 108 output tokens. This targeted example checks count accuracy. The full-archive replay above gives the population totals.
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.
