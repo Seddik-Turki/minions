@@ -576,6 +576,10 @@ For a claim about bundled package code, inspect the actual wheel members and ver
 
 For release-boundary questions, report the last observed presence and first observed absence. If the user needs the exact release, enumerate intervening versions from the registry and check their artifacts. Distinguish when a feature stopped being the default from when its implementation stopped shipping.
 
+## Reviewing numeric ID filters across runtimes
+
+For a log importer migration, give the worker the original field strings, the exact patterns and flags, and the source and target runtime versions. Ask which row IDs each filter accepts. Include an ASCII digit, a non-ASCII decimal digit, a superscript digit and a mixed alphanumeric ID. Replay the actual validation and conversion separately in each runtime. Preserve the original spellings when the field is an identifier, since converting to integers can merge distinct IDs such as `042` and `42`. For Python, check whether the caller uses `isdecimal()`, `isdigit()` or `isnumeric()` before `int()`. [Cross-runtime digit filter replay](sidekick://benchmarks/topics/will-a-numeric-id-filter-keep-the-same-logs-after-a-runtime-migration)
+
 ## Reviewing Python identifier renames
 
 For Python rename reviews, resolve identifier spellings with the parser and binding scope with the compiler's symbol tables, preserve their original source spans, and check string-key lookups separately. [Identifier rename replay](sidekick://benchmarks/topics/reviewing-python-identifier-renames)
