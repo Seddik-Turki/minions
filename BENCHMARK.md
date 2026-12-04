@@ -4323,7 +4323,9 @@ On the synthetic 240-row fixture we also asked for both the number of matching l
 
 #### Does counting ERROR anywhere count error-severity records?
 
-Across the full pinned Blue Gene/L archive, 112,355 of 4,747,963 records had ERROR in the ninth whitespace-delimited field (severity). A case-sensitive literal search found 113,122 rows, adding 767. The first extra, row 851,103, has severity SEVERE and includes `COMMUNICATION_ERROR` in its message. An ASCII case-insensitive search found 687,101 rows, adding 574,746. Row 1 alone illustrates the difference: its severity is INFO and its message says a cache parity error was corrected. Neither search missed an ERROR-severity row.
+Across the full pinned Blue Gene/L archive, 112,355 of 4,747,963 records had severity ERROR. All ERROR rows used the standard header with severity in field 9. A case-sensitive literal search found 113,122 rows, adding 767. The first extra, row 851,103, has severity SEVERE and includes `COMMUNICATION_ERROR` in its message. An ASCII case-insensitive search found 687,101 rows, adding 574,746. Row 1 alone illustrates the difference: its severity is INFO and its message says a cache parity error was corrected. Neither search missed an ERROR-severity row.
+
+The archive also has 306 short RAS KERNEL headers, all with severity FATAL in field 8. A field-9 count misses all 306. On the first such row (885,024), field 9 is the message word `Kill`. Checking only whether field 9 exists would miss the layout change.
 
 Searching for uppercase ERROR surrounded by literal spaces happened to match the severity predicate on every row in this archive. For another log format, verify the field before presenting a text count as a severity count. Replay with `python bench/survey-loghub-levels.py PATH_TO_BGL_ZIP --bgl-full --error-literal`. All counts represent rows.
 

@@ -303,6 +303,10 @@ if args.event_recurrence:
 
 
 if args.bgl_full:
+    def severity_index(fields):
+        # Short RAS KERNEL headers omit the repeated node after the timestamp.
+        return 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
+
     checksum = hashlib.md5()
     with root.open("rb") as stream:
         for block in iter(lambda: stream.read(1 << 20), b""):
@@ -313,9 +317,16 @@ if args.bgl_full:
         report = {name: {"matched": 0, "extra": 0, "missed": 0, "firstExtraLine": None}
                   for name in ("literal", "spaceDelimited", "caseInsensitive")}
         recorded = total = 0
+        short_levels = Counter()
+        missed_fatal = 0
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for total, line in enumerate(stream, 1):
-                severity = line.split(None, 9)[8]
+                fields = line.split(None, 9)
+                index = severity_index(fields)
+                severity = fields[index]
+                if index == 7:
+                    short_levels[severity.decode("ascii")] += 1
+                    missed_fatal += severity == b"FATAL" and fields[8] != b"FATAL"
                 actual = severity == b"ERROR"
                 recorded += actual
                 checks = (b"ERROR" in line, b" ERROR " in line, b"error" in line.lower())
@@ -326,7 +337,8 @@ if args.bgl_full:
                         result["extra"] += 1
                         if result["firstExtraLine"] is None:
                             result["firstExtraLine"] = total
-        print(json.dumps({"rows": total, "recordedError": recorded, "searches": report}))
+        print(json.dumps({"rows": total, "recordedError": recorded, "shortHeaderLevels": short_levels,
+                          "fatalRowsMissedByFieldNine": missed_fatal, "searches": report}))
         raise SystemExit(0)
 
     def identifiable_alerts(stream):
@@ -726,8 +738,7 @@ if args.bgl_full:
     with ZipFile(root) as archive, archive.open("BGL.log") as stream:
         for line in stream:
             fields = line.split(None, 9)
-            # Some RAS KERNEL records omit the repeated node after the timestamp.
-            level = fields[7] if fields[5:7] == [b"RAS", b"KERNEL"] else fields[8]
+            level = fields[severity_index(fields)]
             counts[level if level in levels else b"unknown", fields[0] != b"-"] += 1
     print("level non_alert alert")
     for level in sorted({level for level, alert in counts}):
