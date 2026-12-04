@@ -387,7 +387,14 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
                     adjacent_hit = any(ref <= adjacent for ref in references)
                     refilled_hit = any(ref <= refilled for ref in references)
                     ranked_only = {paragraphs[i] for i in ranked[:len(positions)]}
-                    counts["sameSizeRankedComplete"] += any(ref <= ranked_only for ref in references)
+                    ranked_hit = any(ref <= ranked_only for ref in references)
+                    expand = bool({"and", "compare"}.intersection(tokens(question["question"])))
+                    counts["wordingExpansions"] += expand
+                    counts["wordingExpansionsRequiringMultiple"] += expand and all(len(ref) > 1 for ref in references)
+                    counts["wordingPolicyComplete"] += adjacent_hit if expand else ranked_hit
+                    counts["wordingGainsVsRanking"] += expand and adjacent_hit and not ranked_hit
+                    counts["wordingLossesVsRanking"] += expand and ranked_hit and not adjacent_hit
+                    counts["sameSizeRankedComplete"] += ranked_hit
                     counts["sectionWindowComplete"] += scoped_hit
                     counts["crossSectionWindowComplete"] += adjacent_hit
                     counts["refilledSectionWindowComplete"] += refilled_hit
