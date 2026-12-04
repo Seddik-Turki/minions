@@ -317,6 +317,21 @@
     "trainsOnData": null
   },
   {
+    "id": "kado",
+    "label": "Kado",
+    "researchOnly": true,
+    "freeTier": "Ad-funded inference for consumer apps requires a per-user safety_identifier. Each real end user gets 60 requests/minute and five concurrent requests. The standard tier switches to kado-overflow at 200 requests or 400,000 effective tokens per UTC day. At 1,000 requests or two million effective tokens the gateway returns HTTP 429 until UTC midnight. Kado discourages heavy coding agents and offline batch jobs. The gateway says it can retain content for ad relevance and abuse prevention. Its public inventory listed kado and kado-overflow. Minions has not tested a tool round trip or verified upstream retention.",
+    "termsSource": "https://kado.so/docs/products/llm",
+    "additionalSources": [
+      "https://kado.so/docs/what-not-to-use-it-for",
+      "https://kado.so/docs/data-retention-and-privacy",
+      "https://kado.so/llms.txt",
+      "https://api.kado.so/v1/models"
+    ],
+    "termsCheckedAt": "2026-12-04",
+    "trainsOnData": null
+  },
+  {
     "id": "opentyphoon",
     "label": "OpenTyphoon",
     "researchOnly": true,
