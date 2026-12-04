@@ -45,6 +45,13 @@ function listedOffer(row) {
     ...(row.listedCredits && {creditTerms:row.listedCredits})};
 }
 
+function signupChanges(changes) {
+  if (!changes) return null;
+  return changes.changed.flatMap(({provider,fields,before,after})=>
+    fields.filter(field=>field==='listedSignupRequirement' || field==='cardRequired')
+      .map(field=>({provider,field,before:before[field],after:after[field]})));
+}
+
 export async function uncataloguedProviderLeads() {
   const snapshots=await Promise.all(communitySources.map(source=>savedProviderLeads(source.id)));
   const staleIds=new Set(snapshots.filter(snapshot=>snapshot.stale).map(snapshot=>snapshot.source.id));
@@ -60,8 +67,9 @@ export async function uncataloguedProviderLeads() {
     }
   }
   return {
-    sources:snapshots.map(({source,rows,observedAt,stale,lastFailure})=>({
+    sources:snapshots.map(({source,rows,observedAt,previousObservedAt,stale,lastFailure,changes})=>({
       source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
+      previousObservedAt:previousObservedAt ?? null,signupChanges:signupChanges(changes),
     })),
     candidates:[...candidates.keys()].sort().map(provider=>{
       const {sources,offerClaims}=candidates.get(provider);

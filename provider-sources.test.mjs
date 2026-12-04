@@ -573,6 +573,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(partial.stale,true);
   assert.deepEqual(partial.rows,before.rows);
   catalog.model_count--;
+  assert.equal(provider.signup_requirement,'registration');
+  provider.signup_requirement='credit_card';
   const recovered=await refreshProviderLeads(sourceId);
   assert.equal(recovered.stale,false);
   assert.deepEqual(recovered.changes.changed.map(r=>r.provider),[provider.slug]);
@@ -586,6 +588,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
   assert.deepEqual(failed.changelog.entries,fresh.changelog.entries);
   assert.ok(failed.sources.every(row=>row.stale));
+  const sourceStatus=report=>report.sources.find(row=>row.source===sourceId);
+  assert.equal(sourceStatus(fresh).signupChanges,null);
+  const changes=sourceStatus(failed).signupChanges;
+  assert.deepEqual(changes,[
+    {provider:provider.slug,field:'cardRequired',before:null,after:true},
+    {provider:provider.slug,field:'listedSignupRequirement',before:'registration',after:'credit_card'},
+  ]);
+  assert.deepEqual(sourceStatus(await providerScout({summary:true})).signupChanges,changes);
   offline=false;
   routerOnly=true;
   const mixed=await providerScout({refresh:true});
