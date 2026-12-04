@@ -271,7 +271,8 @@ export function receipt({out, err, stdoutPath, stderrPath}) {
   const lines = ['[minions capture] ' + out + ' bytes of stdout and ' + err + ' bytes of stderr in local capture.'];
   if (stdoutPath) lines.push('stdout: ' + stdoutPath);
   if (stderrPath) lines.push('stderr: ' + stderrPath);
-  lines.push('These files are copies of command output. Known job ID or error? Search the relevant stream locally. For broader questions, pass the relevant paths in ' +
+  const order = stdoutPath && stderrPath ? 'Stream interleaving was not recorded. ' : '';
+  lines.push(order + 'These files are copies of command output. Known job ID or error? Search the relevant stream locally. For broader questions, pass the relevant paths in ' +
     'mcp__free-sidekick__delegate files and ask for file and line citations.');
 
   return lines.join('\n');

@@ -68,6 +68,7 @@ test('five large captured results are replaced and do not trigger a reminder', a
     assert.equal(hook.hookEventName, 'PostToolUse');
     assert.ok(hook.updatedToolOutput, 'call ' + i + ' should replace the output');
     assert.match(hook.updatedToolOutput.stdout, /minions-captures\//);
+    assert.doesNotMatch(hook.updatedToolOutput.stdout, /Stream interleaving/);
     assert.ok(hook.updatedToolOutput.stdout.length < 2048, 'receipt stays bounded');
     assert.equal(hook.updatedToolOutput.interrupted, false, 'result status metadata is preserved');
     assert.equal(hook.additionalContext, undefined, 'call ' + i + ' must not remind: the model only saw receipts');
@@ -136,6 +137,7 @@ test('a native PowerShell result is captured with exact Unicode multiline stdout
   assert.equal(hook.hookEventName, 'PostToolUse');
   assert.ok(hook.updatedToolOutput, 'PowerShell output is replaced');
   const receipt = hook.updatedToolOutput.stdout;
+  assert.match(receipt, /Stream interleaving was not recorded/);
   assert.match(receipt, /minions-captures\/\S+\.stdout/);
   assert.ok(receipt.length < 2048, 'receipt stays compact');
   assert.ok(!receipt.includes('Ligne 300'), 'raw output is not echoed into the receipt');
