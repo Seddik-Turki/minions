@@ -1,4 +1,5 @@
 """Audit top-N population reports against the versioned Natural Earth place table."""
+import argparse
 import hashlib
 import json
 import sqlite3
@@ -8,10 +9,31 @@ from itertools import accumulate
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-raw = Path(sys.argv[1]).read_bytes()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("fixture", type=Path)
+parser.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
+parser.add_argument("--country", help="Restrict the lookup by ADM0_A3")
+parser.add_argument("--region", help="Restrict the lookup by ADM1NAME")
+args = parser.parse_args()
+if args.place is None and (args.country is not None or args.region is not None):
+    parser.error("--country and --region require --place")
+
+raw = args.fixture.read_bytes()
 if hashlib.sha256(raw).hexdigest() != "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b":
     sys.exit("Expected Natural Earth v5.1.2 ne_10m_populated_places.geojson")
 places = [f["properties"] for f in json.loads(raw)["features"]]
+if args.place is not None:
+    filters = {"NAME": args.place}
+    if args.country is not None:
+        filters["ADM0_A3"] = args.country
+    if args.region is not None:
+        filters["ADM1NAME"] = args.region
+    matches = [{field: place[field] for field in ("NE_ID", "NAME", "ADM0_A3", "ADM1NAME")}
+               for place in places if all(place[field] == value for field, value in filters.items())]
+    matches.sort(key=lambda place: place["NE_ID"])
+    print(json.dumps({"filters": filters, "count": len(matches), "matches": matches}))
+    sys.exit(0)
+
 rows = [(p["NE_ID"], p["POP_MAX"]) for p in places if p["POP_MAX"] > 0]
 assert len({ident for ident, _ in rows}) == len(rows)
 counts = Counter(pop for _, pop in rows)
