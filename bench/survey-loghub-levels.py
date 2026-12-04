@@ -362,6 +362,8 @@ if args.bgl_full:
     if args.node_alert_gaps:
         last_by_node = {}
         node_frequency = Counter()
+        distinct_seconds = Counter()
+        gaps_after_repeated_second = 0
         bucket_alerts = [0] * 19
         bucket_long_gaps = [0] * len(bucket_alerts)
         untagged_since_alert = Counter()
@@ -394,12 +396,15 @@ if args.bgl_full:
                         raise ValueError(f"out-of-order epoch at archive row {row}")
                     maximum_global = gap if maximum_global is None else max(maximum_global, gap)
                 previous = second
+                first_in_second = row
                 if node in last_by_node:
                     intervening = untagged_since_alert.pop(node, 0)
-                    earlier, earlier_row = last_by_node[node]
+                    earlier, earlier_row, earlier_first = last_by_node[node]
                     gap = second - earlier
                     if gap > 7 * 86400:
                         long_gaps += 1
+                        if earlier_row != earlier_first:
+                            gaps_after_repeated_second += 1
                         bucket_long_gaps[bucket] += 1
                         if (row - 1) // partition_rows != (earlier_row - 1) // partition_rows:
                             cross_partition_long_gaps += 1
@@ -410,9 +415,16 @@ if args.bgl_full:
                         maximum_node = gap
                         witness = {"node": node.decode("ascii"), "rows": [earlier_row, row],
                                    "interveningUntaggedNodeRecords": intervening}
-                last_by_node[node] = (second, row)
+                    if second == earlier:
+                        first_in_second = earlier_first
+                if first_in_second == row:
+                    distinct_seconds[node] += 1
+                last_by_node[node] = (second, row, first_in_second)
         print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
                           "crc32NodeBuckets": {"alerts": bucket_alerts, "longGaps": bucket_long_gaps},
+                          "distinctNodeSeconds": sum(distinct_seconds.values()),
+                          "largestSingleNodeSecondCount": max(distinct_seconds.values(), default=0),
+                          "longGapsStartingInRepeatedSecond": gaps_after_repeated_second,
                           "largestSingleNodeAlertCount": max(node_frequency.values(), default=0),
                           "nodePairs": alerts - len(last_by_node), "globalMaxSeconds": maximum_global,
                           "nodeMaxSeconds": maximum_node, "firstMaxWitness": witness,
