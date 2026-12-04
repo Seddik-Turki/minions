@@ -3,7 +3,7 @@ import hashlib
 import json
 import sqlite3
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import accumulate
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -120,4 +120,45 @@ with TemporaryDirectory() as folder:
         finally:
             reader.close()
             writer.close()
+
+
+# Compare the largest listed place with the capital flag in each ADM0_A3 group.
+# Keep every tied winner and distinguish missing flags from observed disagreement.
+
+
+groups = defaultdict(list)
+group_rows = []
+for place in places:
+    if place["POP_MAX"] <= 0:
+        continue
+    code, ident = place["ADM0_A3"], place["NE_ID"]
+    groups[code].append(place)
+    group_rows.append((code, ident, place["POP_MAX"], place["ADM0CAP"]))
+
+db.execute("CREATE TABLE capital_check (code TEXT, id INTEGER, pop INTEGER, capital INTEGER)")
+db.executemany("INSERT INTO capital_check VALUES (?,?,?,?)", group_rows)
+ranked_ids = defaultdict(set)
+for code, ident in db.execute("""
+    SELECT code, id FROM (
+        SELECT code, id, RANK() OVER (PARTITION BY code ORDER BY pop DESC) AS position
+        FROM capital_check
+    ) WHERE position = 1
+"""):
+    ranked_ids[code].add(ident)
+
+outcomes = Counter()
+for code, members in sorted(groups.items()):
+    maximum = max(p["POP_MAX"] for p in members)
+    winners = [p for p in members if p["POP_MAX"] == maximum]
+    assert ranked_ids[code] == {p["NE_ID"] for p in winners}
+    capitals = [p for p in members if p["ADM0CAP"] == 1]
+    outcome = ("no flagged capital" if not capitals else
+               "winner includes flagged capital" if any(p["ADM0CAP"] == 1 for p in winners)
+               else "winner excludes flagged capital")
+    outcomes[outcome] += 1
+    if code == "AUS":
+        evidence = {label: [(p["NE_ID"], p["NAME"], p["POP_MAX"]) for p in records]
+                    for label, records in [("winners", winners), ("flagged", capitals)]}
+        print("AUS evidence", json.dumps(evidence, ensure_ascii=True))
+print("Capital check by ADM0_A3", dict(sorted(outcomes.items())))
 db.close()
