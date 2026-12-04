@@ -829,12 +829,14 @@ test('GitHub line links preserve source coordinates and limit all document tools
     ['search_text',{text:'outside',countOnly:true}],
     ['search_text',{text:'--brief',line:4,countOccurrences:true}],
     ['search_text',{text:'outside',line:3,reverse:true,countOnly:true}],
+    ['search_text',{text:'e',reverse:true,sampleLimit:1}],
   ];
   const counted=await worker.delegate({...args,publicDocs:[file]});
   assert.deepEqual(counted.countEvidence,[
     {file,text:'outside',reverse:false,matchingLines:0,scannedLines:2,scannedRange:{firstLine:3,lastLine:4}},
     {file,text:'--brief',line:4,reverse:false,matchingLines:1,scannedLines:1,occurrences:1,scannedRange:{firstLine:4,lastLine:4}},
     {file,text:'outside',line:3,reverse:true,matchingLines:0,scannedLines:1,scannedRange:{firstLine:3,lastLine:3}},
+    {file,text:'e',reverse:true,matchingLines:2,scannedLines:2,sampleLines:[4],scannedRange:{firstLine:3,lastLine:4}},
   ]);
   overrideCalls=[['search_text',{text:'--brief',countOnly:true}]];
   const both=await worker.delegate({...args,publicDocs:[file,raw+'#L4-L5']});
@@ -2772,12 +2774,12 @@ test('field counts distinguish severity, message text and missing columns',async
       const search=tools.find(tool=>tool.function.name==='search_text');
       assert.equal(search.function.parameters.properties.fieldNumber.type,'integer');
       message={role:'assistant',tool_calls:[{id:'count',type:'function',function:{
-        name:'search_text',arguments:JSON.stringify({text:'ERROR',fieldNumber:2})}}]};
+        name:'search_text',arguments:JSON.stringify({text:'ERROR',fieldNumber:2,sampleLimit:3})}}]};
     }
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'How many rows have severity ERROR in column 2?',terminalOutput:'  ts\tERROR again ERROR\nts INFO ERROR\nts ERRORISH\nshort\n\nts error',onlyRoute:'groq'});
-  assert.deepEqual(result.countEvidence,[{text:'ERROR',file:'<terminal>',reverse:false,matchingLines:1,scannedLines:6,fieldNumber:2,missingFieldLines:2}]);
+  assert.deepEqual(result.countEvidence,[{text:'ERROR',file:'<terminal>',reverse:false,matchingLines:1,scannedLines:6,fieldNumber:2,missingFieldLines:2,sampleLines:[1]}]);
 });
 
 test('a missing or empty literal can be corrected to a whitespace search',async t=>{
