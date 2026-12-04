@@ -139,6 +139,8 @@ lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs 
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--hourly-alert-nodes", action="store_true",
+                       help="compare distinct alert IDs per UTC hour and per recorded second")
 full_mode.add_argument("--daily-alert-nodes", action="store_true",
                        help="with --bgl-full, compare daily active and first-seen alert identifiers")
 full_mode.add_argument("--node-alert-gaps", action="store_true",
@@ -153,6 +155,8 @@ full_mode.add_argument("--timestamp-order", action="store_true", help="with --bg
 args = parser.parse_args()
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
+if args.hourly_alert_nodes and not args.bgl_full:
+    parser.error("--hourly-alert-nodes requires --bgl-full")
 if args.daily_alert_nodes and not args.bgl_full:
     parser.error("--daily-alert-nodes requires --bgl-full")
 if args.alert_nodes is not None and (not args.bgl_full or args.alert_nodes < 1):
@@ -298,6 +302,28 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.hourly_alert_nodes:
+        hours = []
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            records = (line.split(None, 4) for line in stream)
+            alerts = ((int(row[1]), row[3]) for row in records
+                      if row[0] != b"-" and row[3] not in (b"-", b"NULL"))
+            for hour, hourly in groupby(alerts, key=lambda row: row[0] // 3600):
+                nodes = set()
+                peak = 0
+                for second, events in groupby(hourly, key=lambda row: row[0]):
+                    current = {node for _, node in events}
+                    nodes.update(current)
+                    if len(current) > peak:
+                        peak, first_peak = len(current), second
+                hours.append({"hourStartEpoch": hour * 3600, "distinctIds": len(nodes),
+                              "peakIdsInOneSecond": peak, "firstPeakSecond": first_peak})
+        def leaders(field):
+            highest = max(row[field] for row in hours)
+            return [row for row in hours if row[field] == highest]
+        print(json.dumps({"occupiedHours": len(hours), "byHourlyReach": leaders("distinctIds"),
+                          "bySecondPeak": leaders("peakIdsInOneSecond")}))
+        raise SystemExit
     if args.daily_alert_nodes:
         nodes_by_day = {}
         first_utc_day = {}

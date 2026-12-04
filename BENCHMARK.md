@@ -491,6 +491,14 @@ When the event ID is unknown, run the same script on one CSV with `--top-events 
 
 Can a 250-record excerpt identify the most frequent event in a 2,000-record sample? For each file the recurrence replay compares the complete set of tied leaders with the leaders of each of eight consecutive excerpts. The first excerpt agreed in nine files and had no leader in common in seven. Across all 128 excerpts the sets matched in 73, overlapped partially in three and were disjoint in 52. The first excerpts also omitted 866 of the 1,363 dataset-scoped event IDs. Preserve the scope of a frequency claim when giving a worker examples. For a file-wide claim, supply full-file counts. The samples retain their published order and establish no guarantee for another sampling scheme.
 
+### Which hour reached the most nodes, and which had the sharpest alert burst?
+
+Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
+
+For a partitioned log review, ask each worker for the union of IDs across its hour and the largest distinct-ID count in any one second, with its timestamp. Keep whole seconds together when assigning partitions. Rank the hourly union sizes for reach and the one-second counts for bursts. Both quantify recorded alert arrivals. Estimating simultaneous outages also requires evidence of how long each outage lasted.
+
+Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --hourly-alert-nodes`. The report lists all hours tied on either metric and the earliest peak second within each returned hour.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
