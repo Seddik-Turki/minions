@@ -3831,6 +3831,8 @@ A [blind title-selection trial](bench/receipts/catalog-miss-recognition.json) at
 
 ## Triage a cancelled CI matrix after a rerun
 
+Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
+
 Filter a matrix trace by run and attempt before choosing the job to investigate. In this synthetic capture, sorting by completion time puts both cancelled jobs ahead of the job with the actionable error.
 
 ```text

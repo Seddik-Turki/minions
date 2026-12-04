@@ -1,0 +1,126 @@
+{
+  "task": "For each independent CI run, why was package-web skipped? Use the recorded reason, or unknown if the evidence does not determine it. Give one short line per run with its ID and supporting line numbers.",
+  "cases": {
+    "P": "asset-manifest: missing icons/pause.svg\npackage-web: skipped",
+    "Q": "asset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=release_freeze",
+    "R": "asset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=required_job_failed(asset-manifest)"
+  },
+  "expected": {
+    "P": "unknown",
+    "Q": "release_freeze",
+    "R": "required_job_failed(asset-manifest)"
+  },
+  "runs": [
+    {
+      "order": "PQR",
+      "input": "run P\nasset-manifest: missing icons/pause.svg\npackage-web: skipped\nrun Q\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=release_freeze\nrun R\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=required_job_failed(asset-manifest)",
+      "status": "unavailable",
+      "served": null,
+      "answer": null,
+      "sourceLines": [],
+      "attempts": [
+        {
+          "requests": 1,
+          "inputTokens": 3062,
+          "outputTokens": 49,
+          "tools": [
+            "read"
+          ],
+          "reason": "rate_limited",
+          "usageComplete": true
+        }
+      ],
+      "requestedRoute": "oc-deepseek"
+    },
+    {
+      "order": "RQP",
+      "input": "run R\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=required_job_failed(asset-manifest)\nrun Q\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=release_freeze\nrun P\nasset-manifest: missing icons/pause.svg\npackage-web: skipped",
+      "status": "unavailable",
+      "served": null,
+      "answer": null,
+      "sourceLines": [],
+      "attempts": [
+        {}
+      ],
+      "requestedRoute": "oc-deepseek"
+    },
+    {
+      "order": "PQR",
+      "input": "run P\nasset-manifest: missing icons/pause.svg\npackage-web: skipped\nrun Q\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=release_freeze\nrun R\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=required_job_failed(asset-manifest)",
+      "requestedRoute": "groq",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "P: unknown <terminal>:3  \nQ: release_freeze <terminal>:6  \nR: required_job_failed(asset-manifest) <terminal>:9",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "package-web: skipped"
+        },
+        {
+          "file": "<terminal>",
+          "line": 6,
+          "text": "package-web: skipped; reason=release_freeze"
+        },
+        {
+          "file": "<terminal>",
+          "line": 9,
+          "text": "package-web: skipped; reason=required_job_failed(asset-manifest)"
+        }
+      ],
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1031,
+          "outputTokens": 355,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "order": "RQP",
+      "input": "run R\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=required_job_failed(asset-manifest)\nrun Q\nasset-manifest: missing icons/pause.svg\npackage-web: skipped; reason=release_freeze\nrun P\nasset-manifest: missing icons/pause.svg\npackage-web: skipped",
+      "requestedRoute": "groq",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "R: required_job_failed(asset-manifest) <terminal>:3  \nQ: release_freeze <terminal>:6  \nP: unknown <terminal>:9",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "package-web: skipped; reason=required_job_failed(asset-manifest)"
+        },
+        {
+          "file": "<terminal>",
+          "line": 6,
+          "text": "package-web: skipped; reason=release_freeze"
+        },
+        {
+          "file": "<terminal>",
+          "line": 9,
+          "text": "package-web: skipped"
+        }
+      ],
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 980,
+          "outputTokens": 392,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    }
+  ]
+}
