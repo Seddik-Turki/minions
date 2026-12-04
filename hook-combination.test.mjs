@@ -711,6 +711,11 @@ test('usage counts cross-provider recovery once, within the same turn and period
   assert.deepEqual(report.periods.all.measured.crossProviderRecoveryReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
   assert.equal(report.periods['7d'].measured.completedAfterOtherProviderFailed,1);
   assert.equal(report.periods.all.measured.completedAfterOtherProviderFailed,2);
+  assert.equal(models.find(row=>row.provider==='third').completedAfterOtherProviderFailed,1);
+  assert.equal(models.find(row=>row.provider==='first').completedAfterOtherProviderFailed,undefined);
+  assert.match(formatUsage(report),/third\/unknown .*served after another provider failed: 1/);
+  const total=report.periods.all.measured.models.reduce((n,m)=>n+(m.completedAfterOtherProviderFailed ?? 0),0);
+  assert.equal(total,2);
   assert.match(formatUsage(report),/different provider after a recorded failure: 1/);
 });
 
@@ -908,4 +913,10 @@ test('usage panel accounts for every model when more than five have activity', a
   assert.match(panel, /provider\/m0 · 2 attempts · 2 in \/ unknown out · usage incomplete on 2\/2/);
   assert.equal(report.periods['7d'].measured.attemptsWithIncompleteUsage, 3);
   assert.doesNotMatch(panel, /provider\/m[56]/);
+  events[0].delegationId='5-0';
+  events[0].reason='rate_limited';
+  events.find(event=>event.model==='m5').platform='fallback';
+  await writeFile(memory,events.map(e=>JSON.stringify(e)).join('\n'));
+  const afterRecovery=formatUsage(await usageSummary({workspace,memory,now}));
+  assert.match(afterRecovery,/Other models [^\n]+served after another provider failed: 1/);
 });

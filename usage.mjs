@@ -65,6 +65,7 @@ function summarize(events, captures, price) {
     else if (served) turns.set(key,'completed');
     const provider = e.platform ?? profileProviders.get(JSON.stringify([e.route,e.model])) ?? 'unknown';
     const model = e.model ?? 'unknown';
+    if (served) crossProviderRecoveries.delete(key);
     if (!e.kind && typeof provider==='string' && provider && provider!=='unknown') {
       if (e.error || e.reason) {
         if (!failedProviders.has(key)) failedProviders.set(key,new Set());
@@ -170,6 +171,8 @@ function summarize(events, captures, price) {
     servingModels.get(key).answerReviews[verdict]++;
     if (unsuccessfulCount) measured.completedWithUnsuccessfulAttempts++;
     if (crossProviderRecoveries.has(key)) {
+      const winner=servingModels.get(key);
+      winner.completedAfterOtherProviderFailed=(winner.completedAfterOtherProviderFailed ?? 0)+1;
       measured.completedAfterOtherProviderFailed++;
       measured.crossProviderRecoveryReviews[verdict]++;
     }
@@ -289,6 +292,7 @@ export function formatUsage(report) {
         for (const model of remaining) subtotal.answerReviews[field] += model.answerReviews[field];
       }
     }
+    subtotal.completedAfterOtherProviderFailed=remaining.reduce((n,model)=>n+(model.completedAfterOtherProviderFailed ?? 0),0);
     displayed.push(subtotal);
   }
   for (const model of displayed) {
@@ -300,7 +304,8 @@ export function formatUsage(report) {
     const reviews = model.answerReviews;
     const outcomes = reviews && Object.values(reviews).some(Boolean)
       ? ` · served answers: ${reviews.accepted} accepted, ${reviews.incorrect} incorrect, ${reviews.withoutReviewInPeriod} unreviewed in period` : '';
-    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}`);
+    const recovered=model.completedAfterOtherProviderFailed ? ` · served after another provider failed: ${model.completedAfterOtherProviderFailed}` : '';
+    lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}${recovered}`);
   }
   lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens (capture bytes removed / ${ESTIMATED_BYTES_PER_TOKEN} bytes per token)`);
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
