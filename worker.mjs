@@ -871,6 +871,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
       /(?:^|[\s(;`,\[])(\*\*|["'])?terminal:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\1(?=$|[\s;!?)`\]]|,(?!\d)|\.(?=\s|$))/gi,
+      /\(terminal(?::[^\S\r\n]+lines?)?[^\S\r\n]+([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /\(term:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /【1†L([1-9]\d*)(?:[-\u2010\u2011\u2013]L([1-9]\d*))?】/g,
       /【(?:1|terminal):([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/gi,

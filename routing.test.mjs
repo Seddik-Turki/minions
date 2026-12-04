@@ -1935,6 +1935,10 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const args={task:'Review the rename',terminalOutput:'removed\ncandidates\nselected',onlyRoute:'groq'};
   const result=await delegate(args);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
+  answer='Ledger (terminal\u202f1), exit (terminal\u202f3).';
+  assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[1,3]);
+  answer='See (terminal: lines 2\u20113). Ignore (terminal: lines 3-1), (terminal 1,000) and (terminal 1.txt).';
+  assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
   answer='Boundary cited as terminal:2 and terminal:3. Ignore /tmp/terminal:1, terminal:1.5 and terminal:1-extra. Also ignore terminal:1,000 rows.';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
   answer='(**Terminal:3**;terminal:2,terminal:1) and "terminal:2".';
