@@ -12,6 +12,36 @@ import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+def encoded_lengths(rows):
+    script = """
+const {getEncoding}=require('js-tiktoken');
+const encoding=getEncoding('o200k_base');
+const rows=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(row=>row.map(text=>encoding.encode(text,[],[]).length))));
+"""
+    return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(rows).encode()))
+
+
+def weekly_payload_sizes(nodes_by_day, masks_by_week):
+    daily_views = {}
+    for day, nodes in nodes_by_day.items():
+        recorded = date(*map(int, day.split(b".")))
+        monday = recorded.toordinal() - recorded.weekday()
+        daily_views.setdefault(monday, {})[recorded.isoformat()] = sorted(node.decode("ascii") for node in nodes)
+    pairs = []
+    for monday, masks in sorted(masks_by_week.items()):
+        week = date.fromordinal(monday).isoformat()
+        views = ({"week": week, "days": daily_views[monday]},
+                 {"week": week, "masks": {node.decode("ascii"): mask for node, mask in masks.items()}})
+        pairs.append([json.dumps(view, sort_keys=True, separators=(",", ":")) for view in views])
+    tokens = encoded_lengths(pairs)
+    return {"weeks": len(pairs), "dailyBytes": sum(len(daily.encode()) for daily, _ in pairs),
+            "maskBytes": sum(len(mask.encode()) for _, mask in pairs),
+            "dailyTokens": sum(daily for daily, _ in tokens), "maskTokens": sum(mask for _, mask in tokens),
+            "smallerPerWeekTokens": sum(min(row) for row in tokens),
+            "weeksWithFewerMaskTokens": sum(mask < daily for daily, mask in tokens)}
+
+
 def streaks_from_week_masks(masks_by_week):
     """Bit zero represents Monday. Missing weeks or unset days break a streak."""
     longest = Counter()
@@ -70,7 +100,7 @@ def compact_peak(seconds, chunk_rows):
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
-parser.add_argument("--tokens", action="store_true", help="also count the batches with js-tiktoken o200k_base")
+parser.add_argument("--tokens", action="store_true", help="also count batch or weekly payloads with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
@@ -115,12 +145,12 @@ if local_lookup and (args.bgl_full or args.bgl_alerts or args.batches or args.to
     parser.error("event lookups require a single structured CSV without other modes")
 if args.event_recurrence and (args.bgl_full or args.bgl_alerts or args.batches or args.tokens):
     parser.error("--event-recurrence is a separate replay")
-if args.bgl_full and (args.bgl_alerts or args.batches or args.tokens):
+if args.bgl_full and (args.bgl_alerts or args.batches):
     parser.error("--bgl-full is a separate replay")
 if args.bgl_alerts and args.batches:
     parser.error("--bgl-alerts and --batches select different comparisons")
-if args.tokens and not args.batches:
-    parser.error("--tokens requires --batches")
+if args.tokens and not (args.batches or args.daily_alert_nodes):
+    parser.error("--tokens requires --batches or --daily-alert-nodes")
 root = args.checkout
 
 
@@ -281,25 +311,28 @@ if args.bgl_full:
             raise ValueError("Weekly masks disagree with daily streaks")
         max_active = max((row["active"] for row in daily), default=0)
         max_first = max((row["firstSeen"] for row in daily), default=0)
-        print(json.dumps({"daysWithRecordedAlertNodes": len(daily), "distinctNodes": len(seen),
-                          "nodeDays": sum(row["active"] for row in daily),
-                          "streaks": {
-                              "nonemptyNodeWeekMasks": sum(map(len, masks_by_week.values())),
-                              "idsReconstructedFromMasks": len(reconstructed),
-                              "longestObservedDates": max(longest_observed.values(), default=0),
-                              "longestCalendarDays": max(longest_calendar.values(), default=0),
-                              "longestWithinMondaySundayWeek": max(longest_weekly.values(), default=0),
-                              "idsUnderstatedByWeeklyMax": sum(longest_weekly[n] < longest_calendar[n] for n in seen),
-                              "idsMissingTwoDayThresholdByWeek": sum(longest_calendar[n] >= 2 and
-                                  longest_weekly[n] == 1 for n in seen),
-                              "idsWithInflatedStreak": sum(longest_observed[n] > longest_calendar[n] for n in seen),
-                              "idsMeetingTwoDateThresholdOnlyOnObservedAxis": sum(longest_observed[n] >= 2 and
-                                  longest_calendar[n] == 1 for n in seen),
-                          },
-                          "nodesOnMultipleDays": len(returning),
-                          "daysWithOnlyReturningNodes": sum(row["firstSeen"] == 0 for row in daily),
-                          "activeLeaders": [row for row in daily if row["active"] == max_active],
-                          "firstSeenLeaders": [row for row in daily if row["firstSeen"] == max_first]}))
+        report = {"daysWithRecordedAlertNodes": len(daily), "distinctNodes": len(seen),
+                  "nodeDays": sum(row["active"] for row in daily),
+                  "streaks": {
+                      "nonemptyNodeWeekMasks": sum(map(len, masks_by_week.values())),
+                      "idsReconstructedFromMasks": len(reconstructed),
+                      "longestObservedDates": max(longest_observed.values(), default=0),
+                      "longestCalendarDays": max(longest_calendar.values(), default=0),
+                      "longestWithinMondaySundayWeek": max(longest_weekly.values(), default=0),
+                      "idsUnderstatedByWeeklyMax": sum(longest_weekly[n] < longest_calendar[n] for n in seen),
+                      "idsMissingTwoDayThresholdByWeek": sum(longest_calendar[n] >= 2 and
+                          longest_weekly[n] == 1 for n in seen),
+                      "idsWithInflatedStreak": sum(longest_observed[n] > longest_calendar[n] for n in seen),
+                      "idsMeetingTwoDateThresholdOnlyOnObservedAxis": sum(longest_observed[n] >= 2 and
+                          longest_calendar[n] == 1 for n in seen),
+                  },
+                  "nodesOnMultipleDays": len(returning),
+                  "daysWithOnlyReturningNodes": sum(row["firstSeen"] == 0 for row in daily),
+                  "activeLeaders": [row for row in daily if row["active"] == max_active],
+                  "firstSeenLeaders": [row for row in daily if row["firstSeen"] == max_first]}
+        if args.tokens:
+            report["weeklyPayloads"] = weekly_payload_sizes(nodes_by_day, masks_by_week)
+        print(json.dumps(report))
         raise SystemExit(0)
     if args.alert_nodes is not None:
         tag_rows = Counter()
@@ -471,18 +504,8 @@ if args.bgl_alerts:
 
 
 def token_counts(streams):
-    script = """
-const {getEncoding}=require('js-tiktoken');
-const {readFileSync}=require('node:fs');
-const encoding=getEncoding('o200k_base');
-const totals=[0,0];
-for (const [original,stdout,stderr] of JSON.parse(readFileSync(0,'utf8'))) {
-  totals[0]+=encoding.encode(original,[],[]).length;
-  totals[1]+=encoding.encode(stdout,[],[]).length+encoding.encode(stderr,[],[]).length;
-}
-console.log(JSON.stringify(totals));
-"""
-    return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(streams).encode()))
+    rows = encoded_lengths(streams)
+    return [sum(original for original, _, _ in rows), sum(out + err for _, out, err in rows)]
 
 
 def measure_batches(rows, expected):
