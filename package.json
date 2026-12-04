@@ -359,6 +359,7 @@
     "bench/receipts/junit-skip-pair.json",
     "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
+    "bench/receipts/numpy-submodule-inventory.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/openrouter-endpoint-limits.json",
     "bench/receipts/openrouter-tool-choice.json",
