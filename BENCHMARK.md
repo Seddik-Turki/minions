@@ -4290,6 +4290,10 @@ We tested every one of the 1,112,064 Unicode scalar values as a one-character st
 
 A Gemini 3.5 Flash Lite worker on `gemini-lite` read a three-row fixture containing `42`, `٤٢` and `4x`. It identified rows one and two as passing the Python digit filter and only row one as passing in Node. We verified both row sets in the runtimes. Its parenthetical description called the second ID Eastern Arabic-Indic. Its code points are U+0664 and U+0662, Arabic-Indic digits. The worker used two requests, 631 input tokens and 103 output tokens. One correct row classification does not establish savings. Replay the exhaustive comparison with `python bench/survey-regex-digits.py` and Node on PATH.
 
+#### Can a validated digit still break integer conversion?
+
+For each single scalar we also ran Python's `int(character, 10)` and compared the result with three string predicates. All 680 convertible characters passed all three predicates. Among the characters that raised `ValueError`, zero passed `isdecimal()`, 128 passed `isdigit()` and 1,232 passed `isnumeric()`. For example, superscript two (U+00B2) passes the latter two guards and still fails conversion. A log importer using `isdigit()` before conversion can therefore fail on a row its validation accepted. This comparison covers one-character fields. Whole-field policies also need examples for signs, whitespace, separators and length.
+
 ## Reviewing Python identifier renames
 
 A textual search for ASCII `K` misses an assignment spelled with the Kelvin sign (U+212A). Python parses both spellings as the same identifier. A dictionary can still hold both strings as separate keys. For a rename review, compare parsed names within the relevant scope and retain the original source spans for edits. Inspect string-based lookups separately. [Python lexical reference](https://docs.python.org/3/reference/lexical_analysis.html#non-ascii-characters-in-names)

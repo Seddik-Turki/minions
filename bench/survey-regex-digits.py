@@ -21,6 +21,27 @@ def compare(left, right):
     return {"both": len(left & right), "pythonOnly": len(left - right), "nodeOnly": len(right - left)}
 
 
+def integer_guards():
+    counts = {name: {"acceptedAndParsed": 0, "acceptedButFailed": 0, "rejectedButParsed": 0}
+              for name in ("isdecimal", "isdigit", "isnumeric")}
+    for cp in range(0x110000):
+        if 0xd800 <= cp <= 0xdfff:
+            continue
+        char = chr(cp)
+        try:
+            int(char, 10)
+            parsed = True
+        except ValueError:
+            parsed = False
+        for name, accepted in (("isdecimal", char.isdecimal()), ("isdigit", char.isdigit()),
+                               ("isnumeric", char.isnumeric())):
+            if accepted:
+                counts[name]["acceptedAndParsed" if parsed else "acceptedButFailed"] += 1
+            elif parsed:
+                counts[name]["rejectedButParsed"] += 1
+    return counts
+
+
 def main():
     node = json.loads(subprocess.check_output(["node", "-e", NODE_SCAN]))
     pattern = re.compile(r"\d")
@@ -30,6 +51,7 @@ def main():
     decimal = set(node["decimal"])
     print(json.dumps({
         "unicodeScalars": 0x110000 - 0x800,
+        "pythonIntegerGuards": integer_guards(),
         "pythonUnicode": unicodedata.unidata_version,
         "node": node["node"], "nodeUnicode": node["unicode"],
         "shorthandComparison": compare(python_digits, shorthand),
