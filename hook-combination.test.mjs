@@ -804,6 +804,27 @@ test('usage counts final stop reasons once per failed turn with a recorded route
   assert.doesNotMatch(text,/private-marker/);
 });
 
+test('provider usage attributes only sanitized unsuccessful reasons to each model',async t=>{
+  const {usageSummary,providerModelUsage}=await import('./usage.mjs');
+  const workspace=await tempDir(t,'minions-provider-reasons-');
+  const memory=path.join(workspace,'history.ndjson');
+  const time=new Date().toISOString();
+  const events=[
+    {platform:'a',model:'shared',reason:'rate_limited'},
+    {platform:'a',model:'shared',reason:'rate_limited'},
+    {platform:'b',model:'shared',reason:'private-marker',error:'private-marker'},
+    {platform:'a',model:'other',kind:'route_cancelled'},
+    {platform:'a',model:'served',requests:1}
+  ];
+  await writeFile(memory,events.map((event,i)=>JSON.stringify({time,delegationId:String(i),...event})).join('\n'));
+  const report=await usageSummary({workspace,memory,since:'all',selectedOnly:true});
+  const reasons=provider=>Object.fromEntries(providerModelUsage(report,provider).models
+    .map(row=>[row.model,row.unsuccessfulReasons]));
+  assert.deepEqual(reasons('a'),{shared:{rate_limited:2},other:{route_cancelled:1},served:{}});
+  assert.deepEqual(reasons('b'),{shared:{unclassified:1}});
+  assert.doesNotMatch(JSON.stringify(report),/private-marker/);
+});
+
 test('usage distinguishes a generic fetch failure without inferring a timeout or a quota', async t => {
   const {usageSummary,formatUsage}=await import('./usage.mjs');
   const workspace=await tempDir(t,'minions-fetch-history-');

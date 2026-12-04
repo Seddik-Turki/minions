@@ -70,7 +70,7 @@ function summarize(events, captures, price) {
       }
     }
     const modelKey = JSON.stringify([provider,model]);
-    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals(),answerReviews:reviewCounts()});
+    if (!models.has(modelKey)) models.set(modelKey,{provider,model,...tokenTotals(),unsuccessfulAttempts:tokenTotals(),unsuccessfulReasons:{},answerReviews:reviewCounts()});
     const modelRow = models.get(modelKey);
     if (served) servingModels.set(key,modelRow);
     // Older receipts could mark a failed HTTP round complete after recording only earlier responses.
@@ -87,7 +87,9 @@ function summarize(events, captures, price) {
     if (e.error || e.reason || e.kind === 'route_cancelled') {
       unsuccessfulAttemptsPerTurn.set(key,(unsuccessfulAttemptsPerTurn.get(key) ?? 0)+1);
       const reason = attemptFailureReason(e);
-      measured.unsuccessfulReasons[reason] = (measured.unsuccessfulReasons[reason] ?? 0) + 1;
+      for (const row of [measured,modelRow]) {
+        row.unsuccessfulReasons[reason] = (row.unsuccessfulReasons[reason] ?? 0) + 1;
+      }
       totals.push(measured.unsuccessfulAttempts, modelRow.unsuccessfulAttempts);
     }
     for (const row of totals) {
