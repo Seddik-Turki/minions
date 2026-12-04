@@ -833,6 +833,36 @@ def compare_certificate_subjects(wheels):
             "collisions": collisions, "transitions": transitions}
 
 
+def compare_duplicate_content(wheels):
+    rows = []
+    for wheel in wheels:
+        seen = {}
+        duplicates = empty = raw_bytes = compressed_bytes = 0
+        largest = None
+        with ZipFile(wheel) as archive:
+            for member in sorted(archive.infolist(), key=lambda item: item.filename):
+                if member.is_dir():
+                    continue
+                data = archive.read(member)
+                if not data:
+                    empty += 1
+                    continue
+                if data not in seen:
+                    seen[data] = member.filename
+                    continue
+                duplicates += 1
+                raw_bytes += len(data)
+                compressed_bytes += member.compress_size
+                if largest is None or member.compress_size > largest["compressedBytes"]:
+                    largest = {"first": seen[data], "repeat": member.filename,
+                               "compressedBytes": member.compress_size, "bytes": len(data)}
+        rows.append({"release": wheel.name.split("-")[1], "wheelBytes": wheel.stat().st_size,
+                     "emptyFiles": empty, "repeatedNonemptyFiles": duplicates,
+                     "repeatedBytes": raw_bytes, "repeatedCompressedBytes": compressed_bytes,
+                     "largestRepeatedCompressedMember": largest})
+    return rows
+
+
 def compare_directories(wheels):
     rows = []
     for wheel in wheels:
@@ -1333,6 +1363,7 @@ if __name__ == "__main__":
         ("--compare-metadata-paths", compare_metadata_paths, "compare paths and bytes relative to versioned metadata directories"),
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
+        ("--compare-duplicate-content", compare_duplicate_content, "measure repeated nonempty wheel payloads"),
         ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
