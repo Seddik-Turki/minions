@@ -23,3 +23,5 @@ When rendering a JSON summary, check input and output separately for each total,
 5. If the period has no activity, say so in one line and offer the `all` period.
 
 Do not call `delegate` or any other worker tool for this prompt.
+
+When comparing quality after failover, use each model’s `crossProviderRecoveryReviews` for the selected period. Count unreviewed recovered turns in the denominator. Assuming recorded verdicts are correct, the possible fraction correct ranges from accepted / total to (accepted + unreviewed) / total. Report overlapping ranges as inconclusive for a strict ranking. With zero recovered turns, the fraction is undefined.
