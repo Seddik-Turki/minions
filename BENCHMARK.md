@@ -3635,17 +3635,21 @@ For an alias discrepancy, compare the wheel declarations with a fresh install us
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-launchers` on the verified corpus with Python 3.11.18. Each install uses a temporary target, dependencies disabled and no package index. [Replay script](bench/survey-pip-vendoring.py)
 
-### Can executable permissions identify wheel commands?
-
-Across the same 27 pinned pip wheels, 23 had zero Unix executable file members. The other four (25.3 through 26.2 in this corpus) marked only `pip/_internal/__init__.py` executable. All 27 declared both `pip` and `pip3` as console scripts. For a packaging investigation, read the console-script declarations to identify advertised commands. To answer which launchers a particular installer creates, use the installation replay above.
+### Why can a wheel contain directories with zero ZIP directory entries?
 
 For a directory inventory, counting ZIP entries whose names end in a slash returned zero for all 27 wheels. Reconstructing the distinct parent paths of the members yielded 49 to 77 directories per wheel, excluding the archive root. Pip 26.2 contained 75. Summed across releases the count was 1,604, independently reproduced by recursively walking each archive with Python’s `zipfile.Path.iterdir()`. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-directories` to verify the pinned wheels and print the per-release counts.
 
 A separate synthetic ZIP listing contained `repo/empty/`, `repo/module/lib.py`, `repo/module/data/item.txt`, `repo/module/data/extra.txt` and `LICENSE`. A Gemini Lite worker correctly identified one explicit directory entry but reported only three logical directories. It cited the empty directory’s entry as evidence for its parent and omitted the empty directory itself. The correct set contains four paths: `repo`, `repo/empty`, `repo/module`, and `repo/module/data`. Two requests used 1,012 input and 141 output tokens. For an exact inventory, take the union of explicit directories and all member ancestors. A local pass suffices.
 
-Did repeated file contents contribute to download growth? Across the 27 pinned wheels, 21 contained no repeated nonempty file payloads. Between 25.2 and 25.3 the wheel grew by 26,065 bytes. Compressed bytes for repeated payloads grew by 25,155, from 659 to 25,814. The remaining net change was 910 bytes across other payloads and archive overhead. This accounting keeps the lexicographically first path for each distinct payload, measures later copies at their actual compressed sizes, and excludes empty files. An independent grouping by the wheel RECORD digests reproduced all 27 repeat counts and byte totals.
+### Measuring duplicate file contents in wheel download growth
+
+Across the 27 pinned wheels, 21 contained no repeated nonempty file payloads. Between 25.2 and 25.3 the wheel grew by 26,065 bytes. Compressed bytes for repeated payloads grew by 25,155, from 659 to 25,814. The remaining net change was 910 bytes across other payloads and archive overhead. This accounting keeps the lexicographically first path for each distinct payload, measures later copies at their actual compressed sizes, and excludes empty files. An independent grouping by the wheel RECORD digests reproduced all 27 repeat counts and byte totals.
 
 For pip 26.2, 22 repeated nonempty members occupied 63,167 bytes uncompressed and 25,159 bytes of compressed member data. One pair was the distlib license under the distribution metadata and the vendored library. Identical content can serve different path-based consumers. Establish which paths are required before proposing removal. Reproduce with `python bench/survey-pip-vendoring.py DIRECTORY --compare-duplicate-content`. A Gemini Lite worker given the 25.2 and 25.3 totals correctly calculated both deltas, cited both releases and left safe removal undetermined. Two requests used 1,021 input and 245 output tokens. Local arithmetic also answers this comparison.
+
+### Can executable permissions identify wheel commands?
+
+Across the same 27 pinned pip wheels, 23 had zero Unix executable file members. The other four (25.3 through 26.2 in this corpus) marked only `pip/_internal/__init__.py` executable. All 27 declared both `pip` and `pip3` as console scripts. For a packaging investigation, read the console-script declarations to identify advertised commands. To answer which launchers a particular installer creates, use the installation replay above.
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-executable-members` for the file counts, Unix-origin member coverage, executable paths and declared commands for each wheel. Across 26 adjacent wheel pairs, exactly one shared Unix member changed execute bits. From 25.2 to 25.3, `pip/_internal/__init__.py` went from 100644 to 100755 with identical payload SHA-256. The replay lists both modes and digests under `sharedExecuteBitChanges`. For a release review, this lets the agent identify a permissions change without reading the module body. Installed permissions depend on the extractor.
 
