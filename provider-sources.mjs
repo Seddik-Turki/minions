@@ -242,8 +242,11 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
         coverage={models:inventory.length,providerRows:0,liveFreeStatus:{listed:0,notFree:0,unknown:0},liveFreeToolSupport:{listed:0,unsupported:0,unknown:0}};
         for(const model of inventory) {
           if(!Array.isArray(model.providers)) throw Error('Invalid Hugging Face model');
+          const seenProviders=new Set();
           for(const row of model.providers) {
             if(!validProviderId(row?.provider)) throw Error('Invalid Hugging Face provider');
+            if(seenProviders.has(row.provider)) throw Error('Duplicate Hugging Face provider for model '+model.id);
+            seenProviders.add(row.provider);
             coverage.providerRows++;
             if(row.status!=='live') continue;
             if(row.is_free!==true) {

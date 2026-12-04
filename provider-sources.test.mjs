@@ -504,7 +504,12 @@ test('scouting reuses recent observations and retains independent search evidenc
         {...chat,id:'missing:free',metadata:{}}, {...chat,id:'unknown:free',metadata:{function_call:'true'}}]});
     }
     if(pageMode && url==='https://router.huggingface.co/v1/models') {
-      const data=[{id:'first',providers:[]}];
+      const row={provider:'fixture',status:'live',is_free:true,supports_tools:true};
+      const data=[{id:'first',providers:[row]}];
+      if(pageMode==='duplicate' || pageMode==='contradictory') {
+        data[0].providers.push({...row,supports_tools:pageMode==='duplicate'});
+        return Response.json({data});
+      }
       if(pageMode==='foreign') return Response.json({data,next:'https://elsewhere.example/v1/models'});
       if(pageMode==='loop') return Response.json({data,next:url});
       if(pageMode==='truncated') return Response.json({data,has_more:true});
@@ -797,9 +802,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   pageMode='complete';
   const paged=(await providerScout({refresh:true})).huggingFacePromotions;
   assert.equal(paged.stale,false);
-  assert.deepEqual(paged.coverage,{models:2,providerRows:1,liveFreeStatus:{listed:1,notFree:0,unknown:0},liveFreeToolSupport:{listed:1,unsupported:0,unknown:0}});
-  assert.deepEqual(paged.newIds,['second:fixture']);
-  for(const mode of ['truncated','foreign','loop','conflict','overlap','singleQuoted']) {
+  assert.deepEqual(paged.coverage,{models:2,providerRows:2,liveFreeStatus:{listed:2,notFree:0,unknown:0},liveFreeToolSupport:{listed:2,unsupported:0,unknown:0}});
+  assert.deepEqual(paged.newIds,['first:fixture','second:fixture']);
+  for(const mode of ['truncated','foreign','loop','conflict','overlap','singleQuoted','duplicate','contradictory']) {
     pageMode=mode;
     const incomplete=(await providerScout({refresh:true})).huggingFacePromotions;
     assert.equal(incomplete.stale,true);
