@@ -130,25 +130,26 @@ def python_payloads(path):
         return result
 
 
-def changed_python_paths(directory, versions):
+def pinned_wheel(directory, version):
     releases = {name.split("-")[1]: name for name in PUBLISHED}
-    inventories = []
-    for version in versions:
-        if version not in releases:
-            raise ValueError(f"unknown pinned pip version: {version}")
-        name = releases[version]
-        wheel = directory / name
-        if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[name]:
-            raise ValueError(f"missing wheel or published digest mismatch: {name}")
-        inventories.append(python_payloads(wheel))
-    old, new = inventories
+    if version not in releases:
+        raise ValueError(f"unknown pinned pip version: {version}")
+    name = releases[version]
+    wheel = directory / name
+    if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[name]:
+        raise ValueError(f"missing wheel or published digest mismatch: {name}")
+    return wheel
+
+
+def changed_python_paths(directory, versions):
+    old, new = (python_payloads(pinned_wheel(directory, version)) for version in versions)
     shared = old.keys() & new.keys()
     changed = sorted(path for path in shared if old[path] != new[path])
     return {"before": versions[0], "after": versions[1], "unchanged": len(shared) - len(changed),
             "changed": changed, "added": sorted(new.keys() - old.keys()), "removed": sorted(old.keys() - new.keys())}
 
 
-def compare_member_paths(wheels, budget):
+def compare_member_paths(wheels, budget, include_paths=False):
     """Measure file paths relative to an archive staging root, in UTF-16 units."""
     rows = []
     for wheel in wheels:
@@ -159,6 +160,12 @@ def compare_member_paths(wheels, budget):
         rows.append({"wheel": wheel.name, "files": len(lengths), "longestUnits": longest,
                      "longestPaths": sorted(name for length, name in lengths if length == longest),
                      "overBudget": sum(length > budget for length, _ in lengths)})
+        if include_paths:
+            rows[-1]["overBudgetPaths"] = [
+                {"path": name, "units": length, "excessUnits": length - budget}
+                for length, name in sorted(lengths, key=lambda entry: (-entry[0], entry[1]))
+                if length > budget
+            ]
     return {"relativePathBudget": budget, "releases": rows}
 
 
@@ -863,7 +870,11 @@ if __name__ == "__main__":
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
+    parser.add_argument("--release", metavar="VERSION",
+                        help="with --member-path-budget, list each over-budget path for one pinned wheel")
     args = parser.parse_args()
+    if args.release is not None and args.member_path_budget is None:
+        parser.error("--release requires --member-path-budget")
     if args.member_path_budget is not None:
         if args.member_path_budget < 0:
             parser.error("relative path budget must be nonnegative")
@@ -878,7 +889,7 @@ if __name__ == "__main__":
     if args.download:
         download_missing(args.directory)
     wheels = sorted(args.directory.glob("pip-*.whl"))
-    if args.published or args.download or args.compare:
+    if args.published or args.download or (args.compare and args.release is None):
         names = {wheel.name for wheel in wheels}
         if names != PUBLISHED.keys():
             parser.error(f"published corpus mismatch: missing={sorted(PUBLISHED.keys() - names)}, extra={sorted(names - PUBLISHED.keys())}")
@@ -887,7 +898,13 @@ if __name__ == "__main__":
                 parser.error(f"published digest mismatch: {wheel.name}")
     if not wheels:
         parser.error("no pip wheels in directory")
-    if args.changed_python:
+    if args.release is not None:
+        try:
+            wheel = pinned_wheel(args.directory, args.release)
+        except ValueError as error:
+            parser.error(str(error))
+        result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.changed_python:
         try:
             result = changed_python_paths(args.directory, args.changed_python)
         except ValueError as error:
