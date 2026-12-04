@@ -1,4 +1,4 @@
-"""Replay RECORD checks on two pinned public wheels and a same-size mutation."""
+"""Replay RECORD checks and same-size mutation controls on pinned public wheels."""
 import argparse
 import base64
 from collections import Counter
@@ -6,6 +6,7 @@ import csv
 import hashlib
 import io
 from pathlib import Path
+import runpy
 from zipfile import ZipFile
 
 # Archive digests published on PyPI. The mutation is applied only in memory.
@@ -15,9 +16,14 @@ FIXTURES = {
 }
 
 
-def audit(path):
+def audit(path, pin=None):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    target = FIXTURES[digest]
+    if pin is None:
+        target = FIXTURES[digest]
+    else:
+        expected_digest, target = pin
+        if digest != expected_digest:
+            raise ValueError(f"Published digest mismatch: {path.name}")
     with ZipFile(path) as archive:
         files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
         record, = (name for name in files if name.endswith(".dist-info/RECORD"))
@@ -50,11 +56,23 @@ def audit(path):
                 mutations.append(name)
         if mutations != [target]:
             raise AssertionError("Mutation control did not run")
-        print(f"{target}: {len(rows)-1} size/hash matches, one unhashed RECORD, same-size mutation detected")
+        label = f"{path.name} {target}" if pin else target
+        print(f"{label}: {len(rows)-1} size/hash matches, one unhashed RECORD, same-size mutation detected")
+        return len(rows) - 1
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wheels", type=Path, nargs="+")
-    for wheel in parser.parse_args().wheels:
-        audit(wheel)
+    parser.add_argument("wheels", type=Path, nargs="*")
+    parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels")
+    args = parser.parse_args()
+    if bool(args.wheels) == bool(args.pip_directory):
+        parser.error("supply wheel paths or --pip-directory DIRECTORY")
+    if args.pip_directory:
+        pins = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["PUBLISHED"]
+        total = sum(audit(args.pip_directory / name, (digest, "pip/__init__.py"))
+                    for name, digest in pins.items())
+        print(f"{len(pins)} pinned wheels, {total} verified payloads")
+    else:
+        for wheel in args.wheels:
+            audit(wheel)

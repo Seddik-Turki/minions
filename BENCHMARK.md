@@ -1081,6 +1081,8 @@ A local audit checked every file in the pinned Django 5.1.4 and Click 8.2.0 whee
 
 Run `python bench/check-wheel-records.py DJANGO_WHEEL CLICK_WHEEL` with the wheels linked in the localization and dependency-upgrade sections. The replay first checks each whole archive against its pinned PyPI digest. This distinction matters because a modified payload and a regenerated RECORD can agree internally. Local verification handled both inventories without a worker. When investigating a discrepancy, give the worker the affected path and verified differences if the change itself needs interpretation. The experiment did not measure host-token savings or assess package safety.
 
+The same verifier also covered the 27 pinned pip wheels (20.0 through 26.2). All 12,252 non-manifest files matched their declared sizes and SHA-256 hashes. Each wheel listed its own RECORD exactly once with empty size and hash fields. Every archive member was accounted for. A one-byte in-memory change to `pip/__init__.py` kept its length and failed its digest check in all 27 releases. Run `python bench/check-wheel-records.py --pip-directory DIRECTORY` with the pinned wheel corpus. Pip 20.0 passed this integrity audit despite its independently observed download-command failure. Verifying release bytes and exercising a required operation answer different upgrade questions.
+
 ## Reviewing SQLite query plans
 
 A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)
