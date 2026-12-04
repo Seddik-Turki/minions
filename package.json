@@ -138,6 +138,7 @@
     "bench/receipts/cronos-policy-review.json",
     "bench/survey-symbol-keys.mjs",
     "bench/survey-python-identifiers.py",
+    "bench/survey-regex-digits.py",
     "bench/receipts/symbol-key-overwrites.json",
     "bench/survey-zone-offsets.mjs",
     "bench/receipts/zone-offset-identification.json",

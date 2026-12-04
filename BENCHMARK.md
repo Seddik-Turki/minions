@@ -4284,6 +4284,12 @@ We tested this distinction on eight synthetic JSON lines on 2026-12-04. Each pai
 
 For structured receipts, a local comparison gives the same eight answers without a worker call. Preserve the distinction between a recorded zero and unknown cost when aggregating by model. This single worker trial measured classification accuracy on those rows only. There was no matched host-token or billing comparison.
 
+## Will a numeric ID filter keep the same logs after a runtime migration?
+
+We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.
+
+A Gemini 3.5 Flash Lite worker on `gemini-lite` read a three-row fixture containing `42`, `٤٢` and `4x`. It identified rows one and two as passing the Python digit filter and only row one as passing in Node. We verified both row sets in the runtimes. Its parenthetical description called the second ID Eastern Arabic-Indic. Its code points are U+0664 and U+0662, Arabic-Indic digits. The worker used two requests, 631 input tokens and 103 output tokens. One correct row classification does not establish savings. Replay the exhaustive comparison with `python bench/survey-regex-digits.py` and Node on PATH.
+
 ## Reviewing Python identifier renames
 
 A textual search for ASCII `K` misses an assignment spelled with the Kelvin sign (U+212A). Python parses both spellings as the same identifier. A dictionary can still hold both strings as separate keys. For a rename review, compare parsed names within the relevant scope and retain the original source spans for edits. Inspect string-based lookups separately. [Python lexical reference](https://docs.python.org/3/reference/lexical_analysis.html#non-ascii-characters-in-names)
