@@ -21,6 +21,13 @@ export function preflightFailureReason(event) {
     ? event.reasonCode : null;
 }
 
+const terminalCodes = new Set(['routes_exhausted','route_attempt_limit','time_budget','context_too_large','retry_after_reset']);
+
+export function attemptedTurnFailure(event) {
+  return event.kind === 'turn_failed' && Number.isSafeInteger(event.attemptCount) && event.attemptCount > 0 &&
+    terminalCodes.has(event.reasonCode);
+}
+
 export function attemptFailureReason(event) {
   if (event.kind === 'route_cancelled') return 'route_cancelled';
   if (event.reason === 'worker_error' && event.error === 'fetch failed') return 'fetch_failed';

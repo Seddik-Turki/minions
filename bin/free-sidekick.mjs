@@ -1164,7 +1164,7 @@ else switch (command) {
     const turnFilter=Number(options.turn);
     if(options.turn!==undefined && (typeof options.turn!=='string' || !/^[1-9]\d*$/.test(options.turn) || !Number.isSafeInteger(turnFilter)))
       fail('--turn requires a positive safe integer');
-    const {observations,servedAttempt,attemptFailureReason,preflightFailureReason}=await import('./history.mjs');
+    const {observations,servedAttempt,attemptFailureReason,preflightFailureReason,attemptedTurnFailure}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     if(options['failed-turns']) {
       const turns=new Set();
@@ -1193,18 +1193,22 @@ else switch (command) {
       return {...evidence,outcome,...(failed?{reason:attemptFailureReason(e)}:{})};
     });
     const preflight=new Map();
+    const turnFailures=new Map();
     for(const event of events) {
       if(event.kind!=='turn_failed') continue;
-      const turn=event.turn ?? 1;
+      const turn=event.turn===undefined ? 1 : event.turn;
       if(!Number.isSafeInteger(turn) || turn<1) continue;
       const reason=preflightFailureReason(event);
       if(reason) preflight.set(turn,{turn,reason});
       else preflight.delete(turn);
+      if(attemptedTurnFailure(event)) turnFailures.set(turn,{turn,reason:event.reasonCode,attemptCount:event.attemptCount});
+      else turnFailures.delete(turn);
     }
-    if(!attempts.length && !preflight.size) fail(options.turn===undefined
+    if(!attempts.length && !preflight.size && !turnFailures.size) fail(options.turn===undefined
       ? 'No attempt evidence for that delegation in the selected history.' : 'No recorded evidence for the selected delegation turn.');
     const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
     console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts,
+      ...(turnFailures.size?{turnFailures:[...turnFailures.values()]}:{}),
       ...(preflight.size?{preflightFailures:[...preflight.values()]}:{})},null,2));
     break;
   }
