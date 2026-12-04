@@ -363,6 +363,7 @@
     "bench/receipts/ci-job-triage.json",
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/loghub-recovery-prompt.json",
+    "bench/receipts/ci-retry-coverage.json",
     "bench/receipts/cross-stream-sequence.json",
     "bench/receipts/peak-playbook-blind-scores.json",
     "bench/receipts/peak-playbook-trial.json",

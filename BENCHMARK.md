@@ -917,7 +917,7 @@ The question was “Did B emit a scoped ERROR? What caused its exit? Cite ledger
 
 Both answers correctly cited the exit on line 5. Both misread the collector description on line 1 as an event. These two observations motivate checking the event and its attempt ID before accepting a citation. They provide no estimate of the model's general accuracy or token savings.
 
-A follow-up used three fresh six-line captures with one baseline and one guided Groq `openai/gpt-oss-120b` call per capture. Each contained an ERROR for the wrong attempt and another for the wrong stage. Both prompts asked whether try 9 emitted an ERROR in bundle and whether the cause of exit 17 was established. The guided prompt added the reference instructions from “Read collector headers” through “leaves the cause unknown.” Each call read the capture and used two requests.
+A [follow-up with verbatim inputs, prompts and answers](bench/receipts/ci-retry-coverage.json) used three fresh six-line captures with one baseline and one guided Groq `openai/gpt-oss-120b` call per capture. Each contained an ERROR for the wrong attempt and another for the wrong stage. Both prompts asked whether try 9 emitted an ERROR in bundle and whether the cause of exit 17 was established. The guided prompt added the reference instructions from “Read collector headers” through “leaves the cause unknown.” Each call read the capture and used two requests.
 
 | Capture | Baseline | Guided |
 | --- | --- | --- |

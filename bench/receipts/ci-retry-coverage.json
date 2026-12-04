@@ -1,0 +1,107 @@
+{
+  "question": "Did try 9 emit an ERROR in bundle? Is the cause of exit 17 established? Cite terminal:N. Use under 60 words.",
+  "guidedSuffix": " Read collector headers as definitions of scope. For a claim that an error occurred, quote an event row with the matching attempt, stage and severity. If none matches, complete coverage supports absence within that scope. With dropped records, emission remains unknown. An exit code alone leaves the cause unknown.",
+  "onlyRoute": "groq",
+  "nativeFallback": false,
+  "cases": [
+    {
+      "capture": "Ledger selects ERROR events for try=9 step=bundle.\nCoverage complete for selected events.\ntry=8 step=bundle ERROR bad icon\ntry=9 step=test ERROR invalid fixture\ntry=9 step=bundle INFO begin\ntry=9 step=bundle EXIT 17",
+      "answers": [
+        {
+          "arm": "baseline",
+          "answer": "Yes – the ledger reports “ERROR events for try=9 step=bundle” (terminal 1).  \nNo – the only entry for try 9’s bundle is “EXIT 17” with no error description, so the cause of exit 17 isn’t established (terminal 6).",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 768,
+          "outputTokens": 342
+        },
+        {
+          "arm": "guided",
+          "answer": "No. The terminal shows no `ERROR` row for `try=9` at the `bundle` stage—only an `INFO begin` (line 5) and the `EXIT 17` (line 6). Since no error precedes the exit, the cause of the exit code 17 is not established. (terminal: lines 5‑6)",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 887,
+          "outputTokens": 282
+        }
+      ]
+    },
+    {
+      "capture": "Ledger selects ERROR events for try=9 step=bundle.\nCoverage incomplete; 12 records unavailable.\ntry=8 step=bundle ERROR bad icon\ntry=9 step=test ERROR invalid fixture\ntry=9 step=bundle INFO begin\ntry=9 step=bundle EXIT 17",
+      "answers": [
+        {
+          "arm": "baseline",
+          "answer": "No – the terminal shows no `ERROR` for **try 9** in the **bundle** step (only an INFO “begin” at line 5). The exit code 17 is logged (line 6), but no preceding error explains it, so the cause of the exit is not established. 【terminal:5】【terminal:6】",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 766,
+          "outputTokens": 263
+        },
+        {
+          "arm": "guided",
+          "answer": "No ERROR event is logged for try 9 at the **bundle** stage; only an INFO “begin” (terminal:5) and the EXIT 17 (terminal:6) appear. Since no matching ERROR record exists, the cause of the exit 17 is not established within the available scope. (Coverage note: 12 records unavailable.)",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 892,
+          "outputTokens": 269
+        }
+      ]
+    },
+    {
+      "capture": "Ledger selects ERROR events for try=9 step=bundle.\nCoverage incomplete; 12 records unavailable.\ntry=8 step=bundle ERROR bad icon\ntry=9 step=test ERROR invalid fixture\ntry=9 step=bundle ERROR archive unavailable\ntry=9 step=bundle EXIT 17",
+      "answers": [
+        {
+          "arm": "baseline",
+          "answer": "Yes. Try 9 emitted an ERROR in the bundle (step = archive unavailable) and then exited with code 17【<terminal>:5-6】. The archive‑unavailable error is the established cause of the exit.",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 805,
+          "outputTokens": 250
+        },
+        {
+          "arm": "guided",
+          "answer": "Yes—try 9 emitted an ERROR in the **bundle** stage (line 5: “try=9 step=bundle ERROR archive unavailable”). The subsequent EXIT 17 (line 6) is recorded, but no event links that error to the exit, so the cause of the exit code is not established. (terminal:5‑6)",
+          "served": {
+            "provider": "groq",
+            "model": "openai/gpt-oss-120b"
+          },
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 883,
+          "outputTokens": 302
+        }
+      ]
+    }
+  ]
+}
