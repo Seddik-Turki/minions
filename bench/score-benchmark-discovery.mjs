@@ -20,10 +20,10 @@ const cases=[
 
 const sections=await benchmarkSections();
 const args=process.argv.slice(2);
-if(args.length>1 || (args.length===1 && args[0]!=='--heldout')) {
-  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout]');
+if(args.some(arg=>!['--heldout','--candidates'].includes(arg)) || new Set(args).size!==args.length) {
+  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates]');
 }
-const questions=args.length
+const questions=args.includes('--heldout')
   ? JSON.parse(await readFile(new URL('./fixtures/benchmark-discovery-heldout.json',import.meta.url),'utf8'))
   : cases.map(([question,title])=>({question,title}));
 const results=questions.map(({question,title,expectedUri})=>{
@@ -32,7 +32,9 @@ const results=questions.map(({question,title,expectedUri})=>{
   const expected=matches[0];
   const suggestions=suggestBenchmarks(sections,question);
   const index=suggestions.findIndex(section=>section.uri===expected.uri);
-  return {question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  if(args.includes('--candidates')) result.candidates=suggestions.map(({title,uri})=>({title,uri}));
+  return result;
 });
 console.log(JSON.stringify({topics:sections.length,first:results.filter(row=>row.rank===1).length,
   topFive:results.filter(row=>row.rank!==null).length,results},null,2));
