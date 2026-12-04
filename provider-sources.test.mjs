@@ -827,6 +827,13 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const groqClaim=hubSource.claims.find(c=>c.provider==='groq');
   assert.equal(groqClaim.providerRateLimit,doc.providers.find(p=>p.id==='groq').limits.summary);
   assert.equal(groqClaim.rateLimit,null);
+  assert.equal(groqClaim.unassignedGroupLimits,undefined);
+  const scopeLookup=await findModelLeads('Qwen/Qwen3.5-27B');
+  const scopeClaim=scopeLookup.sources.find(s=>s.source==='mnfst').claims.find(c=>c.provider==='modelscope');
+  assert.equal(scopeClaim.rateLimit,'2,000 RPD total; <=500 RPD/model (dynamic)');
+  assert.deepEqual(scopeClaim.unassignedGroupLimits,[
+    {label:'+ API-Inference-enabled models',rateLimit:'Dynamic quotas + dynamic concurrency'}
+  ]);
   assert.equal(groqClaim.listedLimitsUrl,'https://console.groq.com/docs/rate-limits');
   assert.equal(groqClaim.cardRequired,null);
   assert.equal(groqClaim.dossierUri,'sidekick://providers/research/groq');

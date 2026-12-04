@@ -391,6 +391,7 @@ export async function findModelLeads(model) {
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
+      ...(row.groupLimits?.length ? {unassignedGroupLimits:row.groupLimits} : {}),
       ...(source.id==='free-llm-com' && {providerOffer:listedOffer(row)}),
       listedLimitsUrl:row.listedLimitsUrl ?? null,
       cardRequired:typeof row.cardRequired==='boolean' ? row.cardRequired : null,
