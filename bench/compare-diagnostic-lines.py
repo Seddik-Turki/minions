@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import json
 from io import TextIOWrapper
+from itertools import islice
 from pathlib import Path
 
 
@@ -14,20 +15,26 @@ def line_counts(path):
             return Counter(line.removesuffix("\n") for line in text)
 
 
-def difference(old, new):
-    return [{"text": text, "count": count} for text, count in (old - new).items()]
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--limit", type=int, help="show up to this many distinct lines per side, in first-seen order")
     args = parser.parse_args()
+    if args.limit is not None and args.limit < 0:
+        parser.error("--limit must be nonnegative")
     try:
         before = line_counts(args.before)
         after = line_counts(args.after)
     except (OSError, UnicodeError) as error:
         parser.exit(1, f"Cannot read diagnostic capture: {error}\n")
-    print(json.dumps({"beforeLines": sum(before.values()), "afterLines": sum(after.values()),
-                      "removed": difference(before, after), "added": difference(after, before)},
-                     ensure_ascii=True, indent=2))
+    report = {"beforeLines": sum(before.values()), "afterLines": sum(after.values())}
+    for side, delta in (("removed", before - after), ("added", after - before)):
+        entries = delta.items()
+        if args.limit is not None:
+            report[side + "Summary"] = {"occurrences": sum(delta.values()), "distinct": len(delta),
+                                        "omittedDistinct": max(0, len(delta) - args.limit)}
+            entries = islice(entries, min(args.limit, len(delta)))
+        report[side] = [{"text": text, "count": count} for text, count in entries]
+    print(json.dumps(report, ensure_ascii=True, indent=2))
