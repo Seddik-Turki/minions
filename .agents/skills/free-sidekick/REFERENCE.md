@@ -568,6 +568,8 @@ To find an earlier study from a question, use `free-sidekick benchmarks suggest 
 
 For the same content-only question across many releases, hash the relevant files locally. Send one representative per distinct payload and keep a map back to every release and path for citations. Reuse an answer only when the question and relevant context also match. Imports, callers, and installed behavior can change around identical source files.
 
+When sizing a cache for repeated full-file reviews, use source bytes on hits and state the denominator. If a worker selects the smallest qualifying capacity from a table, report it as the smallest tested value. An exact minimum needs a replay at the boundary and the preceding capacity. [Review cache replay](sidekick://benchmarks/topics/how-much-source-does-a-bounded-review-cache-cover)
+
 For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
 
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)

@@ -245,8 +245,7 @@ def compare_review_cache(wheels):
     stream = []
     for wheel in wheels:
         stream.extend(payload for _, payload in sorted(python_payloads(wheel).items()))
-    rows = []
-    for capacity in (64, 256, 512, 1024, len(set(stream))):
+    def replay(capacity):
         cache = OrderedDict()
         hits = 0
         hit_bytes = 0
@@ -259,9 +258,23 @@ def compare_review_cache(wheels):
                 cache[payload] = None
                 if len(cache) > capacity:
                     cache.popitem(last=False)
-        rows.append({"capacity": capacity, "hits": hits, "misses": len(stream) - hits,
-                     "sourceBytesOnHits": hit_bytes})
-    return {"fileOccurrences": len(stream), "distinctPayloads": len(set(stream)), "runs": rows}
+        return {"capacity": capacity, "hits": hits, "misses": len(stream) - hits,
+                "sourceBytesOnHits": hit_bytes}
+
+    distinct = len(set(stream))
+    rows = [replay(capacity) for capacity in (64, 256, 512, 1024, distinct)]
+    unlimited_bytes = rows[-1]["sourceBytesOnHits"]
+    # In an LRU cache, increasing capacity preserves every earlier hit.
+    low, high = 0, distinct
+    while low < high:
+        middle = (low + high) // 2
+        if replay(middle)["sourceBytesOnHits"] * 100 >= unlimited_bytes * 95:
+            high = middle
+        else:
+            low = middle + 1
+    return {"fileOccurrences": len(stream), "distinctPayloads": distinct, "runs": rows,
+            "minimumFor95PercentOfReusableBytes": replay(low),
+            "precedingCapacity": replay(low - 1) if low else None}
 
 
 def type_guard_counts(source, filename):

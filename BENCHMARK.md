@@ -3341,6 +3341,10 @@ For a maintainer planning repeated content-only checks, the hit count can hide w
 
 At 256 entries every hit was an empty file. At 1,024 entries only 441 repeated source bytes remained outside the cache hits. For a repeated full-file extraction, measure the bytes on hits before choosing a capacity. The thresholds depend on visit order and task scope. This simulation assumes the same question and extraction rules on every visit. It measures neither provider tokens nor the cost of storing answers.
 
+Suppose the reviewer wants to cover at least 95% of the 80,617,703 reusable source bytes. Given just the five table rows, a Groq GPT-OSS 120B worker correctly picked 512 as the smallest tested capacity (96.4%), cited the 256-entry zero-byte row, and kept host-token savings unknown. The worker used two requests, 842 input tokens and 1,257 output tokens. Its suggestion that some hits could be metadata goes beyond this replay, which only includes Python source files.
+
+The actual minimum for this visit order is **510 entries**. A 509-entry replay covers 76,276,867 bytes, below the 76,586,818-byte requirement. Adding one entry raises coverage to 77,359,729 bytes. The replay finds the boundary by binary search because every LRU hit at one capacity is also a hit at every larger capacity for the same stream. When a decision needs the exact minimum, verify both sides of the threshold locally before reporting it.
+
 Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-cache` on the pinned wheel directory.
 
 #### Which Python files directly import a module?
