@@ -82,6 +82,21 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
     {outcome:'unknown',requests:0},{outcome:'unknown'},{outcome:'completed',requests:2},{outcome:'completed'}
   ].map(row=>({route:'uncatalogued',...row})));
 });
+test('feedback evidence reports a zero-attempt failure without copying prompt or route details',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-setup-feedback-');
+  const memory=path.join(dir,'history');
+  const base={kind:'turn_failed',delegationId:'private-id',name:'private task',reason:'private details'};
+  const rows=[{...base,reasonCode:'no_routes_configured'},{...base,reasonCode:'no_routes_configured'},
+    {...base,turn:2,reasonCode:'private code',attemptCount:0},{...base,turn:3,reasonCode:'route_disabled',attemptCount:1},
+    {...base,turn:4,reasonCode:'capability_mismatch',attemptCount:0}];
+  await writeFile(memory,rows.map(row=>JSON.stringify(row)).join('\n'));
+  const run=spawnSync(process.execPath,[bin,'feedback','evidence','private-id'],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  assert.doesNotMatch(run.stdout,/private/);
+  const report=JSON.parse(run.stdout);
+  assert.deepEqual(report.attempts,[]);
+  assert.deepEqual(report.preflightFailures,[{turn:1,reason:'no_routes_configured'},{turn:4,reason:'capability_mismatch'}]);
+});
 test('feedback evidence can report a cancellation as the only attempt',async t=>{
   const {dir}=await ownedTempDir(t,'minions-cancel-feedback-');
   const memory=path.join(dir,'history');

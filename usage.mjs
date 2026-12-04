@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {currentSession, observations, servedAttempt, attemptFailureReason} from './bin/history.mjs';
+import {currentSession, observations, servedAttempt, attemptFailureReason, preflightFailureReason} from './bin/history.mjs';
 import {captureUsage} from './bin/capture-output.mjs';
 
 const ESTIMATED_BYTES_PER_TOKEN = 4;
@@ -13,6 +13,7 @@ for(const route of JSON.parse(await readFile(new URL('./routes.json',import.meta
 }
 
 const preflightFields = new Map([
+  ['no_routes_configured','noRoutesConfiguredTurns'],
   ['capability_mismatch','capabilityMismatchTurns'], ['route_disabled','disabledRouteTurns'],
   ['no_confidential_route','noConfidentialRouteTurns'], ['all_models_excluded','allModelsExcludedTurns']
 ]);
@@ -50,8 +51,8 @@ function summarize(events, captures, price) {
     if (!turns.has(key)) turns.set(key,'unknownOutcome');
     if (e.kind === 'turn_failed') {
       turns.set(key,'failed');
-      if (e.reasonCode === 'no_routes_configured') setupFailures.set(key,'noRoutesConfiguredTurns');
-      else if (e.attemptCount === 0 && preflightFields.has(e.reasonCode)) setupFailures.set(key,preflightFields.get(e.reasonCode));
+      const reason = preflightFailureReason(e);
+      if (reason) setupFailures.set(key,preflightFields.get(reason));
       else setupFailures.delete(key);
       continue;
     }

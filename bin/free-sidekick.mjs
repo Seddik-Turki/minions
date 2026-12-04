@@ -1142,7 +1142,7 @@ else switch (command) {
     const [action,id]=options._;
     if(action!=='evidence' || options._.length!==2 || typeof id!=='string' || options.workspace===true ||
       Object.keys(options).some(k=>!['_','workspace'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--workspace DIR]');
-    const {observations,servedAttempt,attemptFailureReason}=await import('./history.mjs');
+    const {observations,servedAttempt,attemptFailureReason,preflightFailureReason}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
     const attempts=history.filter(e=>e.delegationId===id && (!e.kind || e.kind==='route_cancelled')).map(e=>{
@@ -1154,9 +1154,19 @@ else switch (command) {
       const outcome=failed?'failed':servedAttempt(e)?'completed':'unknown';
       return {...evidence,outcome,...(failed?{reason:attemptFailureReason(e)}:{})};
     });
-    if(!attempts.length) fail('No attempt evidence for that delegation in the selected history.');
+    const preflight=new Map();
+    for(const event of history) {
+      if(event.delegationId!==id || event.kind!=='turn_failed') continue;
+      const turn=event.turn ?? 1;
+      if(!Number.isSafeInteger(turn) || turn<1) continue;
+      const reason=preflightFailureReason(event);
+      if(reason) preflight.set(turn,{turn,reason});
+      else preflight.delete(turn);
+    }
+    if(!attempts.length && !preflight.size) fail('No attempt evidence for that delegation in the selected history.');
     const {version}=JSON.parse(readFileSync(path.join(packageRoot,'package.json'),'utf8'));
-    console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts},null,2));
+    console.log(JSON.stringify({minionsVersion:version,nodeVersion:process.version,platform:process.platform,attempts,
+      ...(preflight.size?{preflightFailures:[...preflight.values()]}:{})},null,2));
     break;
   }
   case 'providers': {

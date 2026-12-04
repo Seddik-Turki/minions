@@ -11,6 +11,16 @@ const failureCodes = new Set(['worker_error','rate_limited','timeout','request_r
   'upstream_error','model_unavailable','route_cancelled','transient_network','paid_usage_reported',
   'context_too_large','consent_required','quota_exhausted','credentials_rejected','access_denied','text_tool_call']);
 
+const preflightCodes = new Set(['no_routes_configured','capability_mismatch','route_disabled',
+  'no_confidential_route','all_models_excluded']);
+
+export function preflightFailureReason(event) {
+  if (event.kind !== 'turn_failed' || !preflightCodes.has(event.reasonCode)) return null;
+  // The first no-route records predate the explicit zero-attempt counter.
+  return event.attemptCount === 0 || (event.attemptCount === undefined && event.reasonCode === 'no_routes_configured')
+    ? event.reasonCode : null;
+}
+
 export function attemptFailureReason(event) {
   if (event.kind === 'route_cancelled') return 'route_cancelled';
   if (event.reason === 'worker_error' && event.error === 'fetch failed') return 'fetch_failed';
