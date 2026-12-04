@@ -423,6 +423,8 @@ The same replay compares complete archive bytes for adjacent records with identi
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
 
+Partitioning by alert tag also counts some nodes repeatedly. The archive contained 49,722 distinct (tag, recorded node) pairs. Of the 31,374 recorded nodes, 11,469 appeared under multiple tags. For a question about nodes affected by several kinds of alert, retain the tag alongside the node until all partitions have been combined.
+
 For an exact inventory, filter the alert tag, keep missing identifiers as a separate count, and union the recorded identifiers locally. A worker can help interpret unusual identifiers after the count. These figures count distinct recorded strings; linking them to physical machines or incidents requires additional evidence. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-nodes 250`.
 
 #### When does dividing a log into worker chunks split a one-second burst?

@@ -209,7 +209,7 @@ if args.bgl_full:
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
     if args.alert_nodes is not None:
-        nodes = set()
+        tags_by_node = {}
         chunk = set()
         local_total = alerts = missing = rows = 0
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
@@ -221,14 +221,17 @@ if args.bgl_full:
                         missing += 1
                     else:
                         chunk.add(node)
+                        if node not in tags_by_node:
+                            tags_by_node[node] = set()
+                        tags_by_node[node].add(tag)
                 if rows % args.alert_nodes == 0:
-                    nodes.update(chunk)
                     local_total += len(chunk)
                     chunk.clear()
-        nodes.update(chunk)
         print(json.dumps({"rows": rows, "alertRows": alerts, "missingNodeRows": missing,
                           "chunkRows": args.alert_nodes, "sumLocalDistinct": local_total + len(chunk),
-                          "distinctRecordedNodes": len(nodes)}))
+                          "distinctRecordedNodes": len(tags_by_node),
+                          "distinctTagNodePairs": sum(map(len, tags_by_node.values())),
+                          "nodesWithMultipleTags": sum(len(tags) > 1 for tags in tags_by_node.values())}))
         raise SystemExit(0)
     if args.compact_peak is not None:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
