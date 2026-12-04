@@ -1148,6 +1148,7 @@ else switch (command) {
     const attempts=history.filter(e=>e.delegationId===id && (!e.kind || e.kind==='route_cancelled')).map(e=>{
       const route=routes.find(r=>r.profile===e.route && r.model===e.model);
       const evidence={route:route?.id ?? 'uncatalogued',
+        ...(Number.isSafeInteger(e.turn) && e.turn>0?{turn:e.turn}:{}),
         ...(Number.isSafeInteger(e.requests) && e.requests>=0?{requests:e.requests}:{})};
       if(e.kind==='route_cancelled') return {...evidence,outcome:'cancelled'};
       const failed=Boolean(e.error || e.reason);

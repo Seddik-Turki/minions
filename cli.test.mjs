@@ -97,6 +97,25 @@ test('feedback evidence reports a zero-attempt failure without copying prompt or
   assert.deepEqual(report.attempts,[]);
   assert.deepEqual(report.preflightFailures,[{turn:1,reason:'no_routes_configured'},{turn:4,reason:'capability_mismatch'}]);
 });
+test('feedback evidence keeps follow-up attempts and preflight failures attributable to their turns',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-follow-up-feedback-');
+  const memory=path.join(dir,'history');
+  const id='private-delegation';
+  const rows=[
+    {turn:1,requests:1,reason:'rate_limited'}, {turn:1,requests:2},
+    {turn:2,kind:'turn_failed',reasonCode:'capability_mismatch',attemptCount:0},
+    {turn:3,kind:'route_cancelled',requests:0}, {turn:'private-invalid-turn',requests:1}
+  ];
+  await writeFile(memory,rows.map(row=>JSON.stringify({...row,delegationId:id})).join('\n'));
+  const result=spawnSync(process.execPath,[bin,'feedback','evidence',id],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.doesNotMatch(result.stdout,/private/);
+  const report=JSON.parse(result.stdout);
+  assert.deepEqual(report.attempts.map(({turn,outcome})=>[turn,outcome]),
+    [[1,'failed'],[1,'completed'],[3,'cancelled'],[undefined,'completed']]);
+  assert.deepEqual(report.preflightFailures,[{turn:2,reason:'capability_mismatch'}]);
+});
+
 test('feedback evidence can report a cancellation as the only attempt',async t=>{
   const {dir}=await ownedTempDir(t,'minions-cancel-feedback-');
   const memory=path.join(dir,'history');
