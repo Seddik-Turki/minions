@@ -2322,6 +2322,29 @@ test('long-line continuations keep surrogate pairs intact across both page sizes
   assert.deepEqual(pages,['a'.repeat(9896),'🔧'+'b'.repeat(1021),'🌍end']);
 });
 
+test('an explicit column inside an emoji returns the complete character and actual starting column',async t=>{
+  const file='unicode-column.txt';
+  const source='a🔧'+'x'.repeat(1022)+'end';
+  await writeFile(path.join(root,file),source);
+  const pages=[];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    if(last.role==='tool') pages.push(JSON.parse(last.content));
+    const column=pages.length ? pages.at(-1).nextColumn : 3;
+    const message=column===null ? {role:'assistant',content:'done'} :
+      {role:'assistant',tool_calls:[{id:'p'+pages.length,type:'function',function:{
+        name:'read_file',arguments:JSON.stringify({file,line:1,column})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Read the requested window.',files:[file],onlyRoute:'groq'});
+  assert.equal(result.answer,'done');
+  assert.deepEqual(pages,[
+    {line:1,column:2,text:'🔧'+'x'.repeat(1022),nextColumn:1026},
+    {line:1,column:1026,text:'end',nextColumn:null},
+  ]);
+});
+
 test('a search position leads to consecutive reads deep inside a long line',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'column-memory');

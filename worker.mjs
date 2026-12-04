@@ -999,8 +999,8 @@ const toolFailureLabels=new Map([
   ['Unknown tool or unsupported file','unsupported_tool_or_file']
 ]);
 
-// Columns count UTF-16 units. Keep the next complete code point on the next page.
-function readPageEnd(line, limit) {
+// Clamp a UTF-16 slice boundary and move it before a surrogate pair if it splits one.
+function codePointBoundary(line, limit) {
   if(limit>=line.length) return line.length;
   return line.codePointAt(limit-1)>0xffff ? limit-1 : limit;
 }
@@ -1065,9 +1065,10 @@ async function tool(name,args,items,lineStarts) {
       if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
       const line=lines[start-first];
       if(line===undefined || column>Math.max(1,line.length)) throw Error('Position outside line');
-      const text=line.slice(column-1,readPageEnd(line,column-1+1024));
-      const next=column+text.length;
-      return JSON.stringify({line:start,column,text,nextColumn:next<=line.length?next:null});
+      const offset=codePointBoundary(line,column-1);
+      const text=line.slice(offset,codePointBoundary(line,offset+1024));
+      const next=offset+text.length+1;
+      return JSON.stringify({line:start,column:offset+1,text,nextColumn:next<=line.length?next:null});
     }
     let page='';
     for(let i=start-first;i<lines.length;i++) {
@@ -1075,7 +1076,7 @@ async function tool(name,args,items,lineStarts) {
       const prefix=(page?'\n':'')+number+': ';
       const room=9900-page.length-prefix.length;
       if(i===start-first+80 || room<=0) return page+'\n[Continue read_file at line '+number+']';
-      const end=readPageEnd(lines[i],room);
+      const end=codePointBoundary(lines[i],room);
       page+=prefix+lines[i].slice(0,end);
       if(end<lines[i].length) return page+'\n[Continue read_file at line '+number+', column '+(end+1)+']';
     }
