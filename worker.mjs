@@ -1556,7 +1556,17 @@ function automaticOpenRouterRoutes() {
 
 export const workerNamePattern=/^[a-zA-Z0-9_-]{1,48}$/;
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,maxRouteAttempts,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate(args, context) {
+  const result=await runDelegation(args,context);
+  if(result.attempts?.length===0 && ['no_routes_configured','capability_mismatch','route_disabled',
+      'no_confidential_route','all_models_excluded'].includes(result.reasonCode)) {
+    await recordQuietly({},{kind:'turn_failed',delegationId:result.delegationId,turn:context?.turn ?? 1,
+      reasonCode:result.reasonCode,attemptCount:0});
+  }
+  return result;
+}
+
+async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,maxRouteAttempts,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   if(maxRouteAttempts!==undefined && (!Number.isSafeInteger(maxRouteAttempts) || maxRouteAttempts<1)) throw Error('maxRouteAttempts must be a positive safe integer');
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
@@ -1664,7 +1674,6 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   }
   if(selected && !candidates.length) {
     const missingCapabilities=[...required].filter(c=>!selected.effectiveCapabilities.includes(c));
-    await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode:'capability_mismatch',attemptCount:0});
     return {delegationId,name,onlyRoute,status:'unavailable',reasonCode:'capability_mismatch',missingCapabilities,
       reason:`Route ${onlyRoute} lacks required capabilities: ${missingCapabilities.join(', ')}.`,attempts};
   }
@@ -1900,7 +1909,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (${failedAttempt.platform} reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
-  if(attempts.length || reasonCode==='no_routes_configured' || reasonCode==='capability_mismatch') {
+  if(attempts.length) {
     await recordQuietly({},{kind:'turn_failed',delegationId,turn,reasonCode,attemptCount:attempts.length});
   }
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute && !capped?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});

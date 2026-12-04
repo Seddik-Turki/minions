@@ -74,6 +74,30 @@ test('usage distinguishes an unsupported task from missing provider setup',async
   assert.match(formatUsage(report),/no eligible worker for the required capabilities: 2/);
 });
 
+test('usage separates policy, disabled-route and exclusion preflight failures',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'preflight-reasons');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{throw Error('unexpected provider call');});
+  const worker=await import('./worker.mjs?fixture=preflight-reasons');
+  const models=worker.routes.map(r=>r.model);
+  for(const [selection,reason] of [
+    [{onlyRoute:'nemotron',confidential:true},'no_confidential_route'],
+    [{onlyRoute:'oc-deepseek'},'route_disabled'],
+    [{excludeModels:models},'all_models_excluded']
+  ]) {
+    const result=await worker.delegate({task:'Private prompt fixture',nativeFallback:false,...selection});
+    assert.equal(result.reasonCode,reason);
+    assert.deepEqual(result.attempts,[]);
+  }
+  const {usageSummary}=await import('./usage.mjs');
+  const {measured:m}=(await usageSummary({since:'all',selectedOnly:true})).periods.all;
+  assert.deepEqual([m.delegations,m.failed,m.attempts,m.noConfidentialRouteTurns,m.disabledRouteTurns,m.allModelsExcludedTurns],[3,3,0,1,1,1]);
+  assert.deepEqual(m.models,[]);
+  assert.equal(fetch.mock.callCount(),0);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/Private prompt fixture/);
+});
+
 test('latency orders equally scored routes around a route with incomplete timing',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');

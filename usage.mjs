@@ -12,6 +12,10 @@ for(const route of JSON.parse(await readFile(new URL('./routes.json',import.meta
   profileProviders.set(key,prior===undefined || prior===route.platform ? route.platform : 'unknown');
 }
 
+const preflightFields = new Map([
+  ['capability_mismatch','capabilityMismatchTurns'], ['route_disabled','disabledRouteTurns'],
+  ['no_confidential_route','noConfidentialRouteTurns'], ['all_models_excluded','allModelsExcludedTurns']
+]);
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
 function tokenTotals() {
@@ -47,7 +51,7 @@ function summarize(events, captures, price) {
     if (e.kind === 'turn_failed') {
       turns.set(key,'failed');
       if (e.reasonCode === 'no_routes_configured') setupFailures.set(key,'noRoutesConfiguredTurns');
-      else if (e.reasonCode === 'capability_mismatch' && e.attemptCount === 0) setupFailures.set(key,'capabilityMismatchTurns');
+      else if (e.attemptCount === 0 && preflightFields.has(e.reasonCode)) setupFailures.set(key,preflightFields.get(e.reasonCode));
       else setupFailures.delete(key);
       continue;
     }
@@ -207,6 +211,9 @@ export function formatUsage(report) {
     : 'OpenCode reported cost: no OpenCode attempts in this period';
   const lines = [`Minions usage · ${report.defaultPeriod}`,
     `${m.delegations} delegation turns in configured worker history · ${m.attempts} attempts · ${m.completed} completed · ${m.failed} failed · ${m.cancelled} cancelled · ${m.unknownOutcome} without a recorded outcome`,
+    ...(m.disabledRouteTurns ? [`Turns with the selected route disabled: ${m.disabledRouteTurns}. Check that route in the roster.`] : []),
+    ...(m.noConfidentialRouteTurns ? [`Turns with no eligible confidential route: ${m.noConfidentialRouteTurns}. Select a worker that meets the data policy.`] : []),
+    ...(m.allModelsExcludedTurns ? [`Turns that excluded every enabled model: ${m.allModelsExcludedTurns}. Review the assignment's model exclusions.`] : []),
     ...(m.capabilityMismatchTurns ? [`Turns with no eligible worker for the required capabilities: ${m.capabilityMismatchTurns}. Check the worker roster before retrying.`] : []),
     ...(m.noRoutesConfiguredTurns ? [`Turns with no free route configured: ${m.noRoutesConfiguredTurns}. Run free-sidekick connect to set up a worker.`] : []),
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
