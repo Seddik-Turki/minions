@@ -383,6 +383,16 @@ Across the NumPy workflows, four actions had multiple literal references. Checko
 
 Use `--action-refs` with the [archive replay](bench/survey-workflow-error-policy.py) for file, job ID and one-based step position for each mixed reference. The survey counts explicit external step-level `uses` declarations, excluding local actions, Docker container references and job-level workflow calls from the action counts.
 
+We tested the distinction on six synthetic rows for the same action repository. Each pair described an older and newer run. The question asked separately about the declared reference and the commit used in the run.
+
+| Pair | Declared reference | Recorded commit | Verified worker verdict |
+| --- | --- | --- | --- |
+| A | Tag to hash | Same hash both runs | Declaration changed, commit unchanged |
+| B | Same tag both runs | Different hashes | Declaration unchanged, commit changed |
+| C | Tag to hash | Earlier resolution missing | Declaration changed, commit change unknown |
+
+On a completed retry, Groq GPT-OSS-120B correctly answered both questions for all three pairs and cited the six matching rows. Minions returned all six verbatim, which the parent checked before recording an accepted review. The worker used `read_file`, two requests, 1,203 input and 771 output tokens. The initial delegation ended without an answer on HTTP 400 (`tool_use_failed`) and reported partial usage of 309 input and 35 output tokens. This is one scored synthetic example. No historical tag resolution or parent-token saving was measured.
+
 ### Which build error survived a retry?
 
 In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.
