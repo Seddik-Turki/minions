@@ -346,7 +346,7 @@ For dependency license inventories, look up individual identifiers locally in th
 
 For release contributor counts, pin the commit range and mailmap, verify history coverage and count author pairs locally. When delegating release-note wording, share aggregate figures and specify which roles the count includes. Commit counts, distinct identities and unique people measure different things.
 
-For a successful GitHub Actions job with an optional failing check, look up the step ID in the exported steps context. Cite its `outcome` for the result before step-level `continue-on-error` and its `conclusion` for the result after the policy. If the export contains only a successful conclusion and permits failures, the underlying result remains unknown. [Green job example](sidekick://benchmarks/topics/did-lint-fail-in-a-green-github-actions-job)
+For a successful GitHub Actions job with an optional failing check, look up the step ID in the exported steps context. When several runs reuse a step name, match both the run ID and the complete step ID. Check the actual fields on that row before accepting a worker verdict. Cite its `outcome` for the result before step-level `continue-on-error` and its `conclusion` for the result after the policy. If the export contains only a successful conclusion and permits failures, the underlying result remains unknown. [Green job example](sidekick://benchmarks/topics/did-lint-fail-in-a-green-github-actions-job)
 
 ## CI test retries
 

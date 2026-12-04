@@ -343,6 +343,14 @@ A synthetic export held the job conclusion, step conclusion and step policy cons
 
 In one delegation, Gemini 3.5 Flash Lite returned all three answers, cited the corresponding source row for each, and identified the missing outcome needed for B. The parent checked all three quotes against the nine input rows. The Gemini Lite route used `read_file`, two requests, 1,087 input tokens and 242 output tokens. The question explicitly asked for the result before the policy applied, and the export explicitly labelled the omitted field. This trial tests interpretation once the relevant rows are available. It provides no measurement of search accuracy or token savings on full job logs.
 
+We then removed the explicit omission label and embedded the target in a 1,200-line synthetic export (79,183 UTF-8 bytes, LF separators, no trailing newline). Each of 400 runs contributed a successful job row, a lint row, and a similarly named `lint-docs` row. All lint steps allowed errors. The lint outcome alternated by run except for run 0317, whose row had no outcome field. The question named the exact run and step. A literal local search for `run=0317 step=lint ` (including the trailing space) returned one row:
+
+```text
+950  run=0317 step=lint continue-on-error=true conclusion=success
+```
+
+Two fresh Gemini Lite delegations both retrieved and quoted row 950. Both answered **no** where the evidence supports **unknown**. The first named the deciding field but used the wrong verdict (3 requests, 4,544 input and 90 output tokens). The second received the same prompt with an explicit missing-outcome rule. It recognized the missing field and still substituted the successful conclusion (6 requests, 13,859 input and 213 output tokens). Both used search and read tools. With one observation per prompt, these figures describe the two runs. For a known run and step, search the exact pair locally and check whether the cited row actually contains the field needed for the verdict.
+
 ### Which build error survived a retry?
 
 In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.
