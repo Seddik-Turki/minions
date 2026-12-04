@@ -147,6 +147,19 @@ After setup, paste this into the connected project chat:
 
 A successful receipt has `status: completed`. The `served` field identifies the provider and model that answered. Compare the receipt’s `sourceLines` with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. The cache timeout earlier in the log recovered. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
+**Try a count you can verify.** Paste this into Codex or Claude Code after setup:
+
+> Delegate the following four lines as `terminalOutput` to a free Minions API worker with native fallback disabled. Ask how many lines contain RETRY and how many times RETRY occurs, using `countOccurrences`. Show me the serving model and the tool's `countEvidence` entry.
+>
+> ```text
+> build start
+> RETRY cache RETRY assets
+> RETRY cache
+> build complete
+> ```
+
+Look for `matchingLines: 2`, `occurrences: 3` and `scannedLines: 4` in the same receipt entry. The second line contributes two occurrences. If the receipt lacks `countEvidence`, the worker's answer alone leaves the tool check unverified. [Larger log trial](BENCHMARK.md#counting-matching-log-lines-without-paging-through-hits)
+
 ### Pick a first task in your project
 
 Choose a read-only investigation you would normally give a native subagent. A CI log with several retries is a good example when the final error leaves the cause unclear. Give the host the path to a log you are comfortable sharing with the selected provider:
