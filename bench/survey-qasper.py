@@ -35,6 +35,34 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
     return sorted(range(len(scores)), key=lambda i: -scores[i])
 
 
+def evidence_locations(papers):
+    widths = (8, 16, 32, 64, 128)
+    ambiguous = Counter({width: 0 for width in widths})
+    duplicate_locations = []
+    row_count = evidence_count = 0
+    for paper_id, paper in papers.items():
+        positions = {}
+        for section, block in enumerate(paper["full_text"], 1):
+            for paragraph, text in enumerate(block["paragraphs"], 1):
+                if text.strip():
+                    positions.setdefault(text, []).append([section, paragraph])
+        evidence = {text for q in paper["qas"] for a in q["answers"]
+                    for text in a["answer"]["evidence"] if text in positions}
+        row_count += sum(map(len, positions.values()))
+        evidence_count += len(evidence)
+        for width in widths:
+            counts = Counter()
+            for text, locations in positions.items():
+                counts[text[:width]] += len(locations)
+            ambiguous[width] += sum(counts[text[:width]] > 1 for text in evidence)
+        for text in sorted(evidence):
+            if len(positions[text]) > 1:
+                duplicate_locations.append({"paper": paper_id, "positions": positions[text]})
+    return {"nonblankBodyRows": row_count, "distinctEvidenceTextsWithinPaper": evidence_count,
+            "ambiguousAtPrefixWidth": ambiguous, "ambiguousAtFullText": len(duplicate_locations),
+            "duplicateLocations": duplicate_locations}
+
+
 def preview_coverage(papers):
     counts = Counter()
     for paper in papers.values():
@@ -540,6 +568,7 @@ if __name__ == "__main__":
     parser.add_argument("--neighbors", action="store_true",
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
+    parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
     parser.add_argument("--repeated-questions", action="store_true", help="Compare answerability for identical question wording across papers")
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
@@ -559,7 +588,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
     modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
-             args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
+             args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
@@ -589,6 +618,8 @@ if __name__ == "__main__":
         result = abstention_votes(papers)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)
+    elif args.evidence_locations:
+        result = evidence_locations(papers)
     elif args.preview_coverage:
         result = preview_coverage(papers)
     else:
