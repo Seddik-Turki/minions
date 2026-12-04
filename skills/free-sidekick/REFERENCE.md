@@ -422,6 +422,8 @@ Count held-out examples by rule and expected outcome, including zero counts. Bef
 
 ## Investigating a node that stopped alerting
 
+When several alerts share a timestamp, retain their original order. For a gap between grouped seconds, ask the worker for `[elapsedSeconds, earlierGroupLastRow, laterGroupFirstRow]`. Verify both row numbers: equal timestamps can give the right duration with the wrong source record.
+
 Check the archive coverage, the node ID at both endpoints, and which event types the query included. Search for other records from that ID inside the interval. A single same-node record disproves silence across the whole interval. To establish downtime, request independent evidence such as a power monitor and report only the interval it covers. Activity on a neighboring node cannot establish the target's status.
 
 ## Checking a gap between log records
