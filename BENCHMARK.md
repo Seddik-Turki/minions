@@ -4295,6 +4295,14 @@ Two fresh Gemini 3.5 Flash Lite workers received the same synthetic capture thro
 
 Both ran on `gemini-lite`. The first receipt recorded one search and zero partial searches. The second recorded one overview, three searches and two partial searches. It undercounted by 20. The receipt does not record its continuation arguments, so the cause of that error is unknown. These are worker tokens from one trial per method. Parent tokens, billing and performance across other models were unmeasured.
 
+In a separate live check, we started the exact-count worker in the background and collected it with `wait_many`. The default compact response and a subsequent full read of the same turn returned identical tool evidence:
+
+```json
+{"text":"RETRY","file":"<terminal>","reverse":false,"matchingLines":80,"scannedLines":240}
+```
+
+The parent could verify the literal, scope and counts directly from this entry in `countEvidence`. The Gemini run used two requests, 1,224 input tokens and 59 output tokens.
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.
