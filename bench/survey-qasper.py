@@ -131,6 +131,30 @@ def caption_search(papers, question_id=None):
     return dict(counts) if question_id is None else None
 
 
+def repeated_questions(papers):
+    groups = {}
+    for paper_id, paper in papers.items():
+        for question in paper["qas"]:
+            votes = {row["answer"]["unanswerable"] for row in question["answers"]}
+            label = next(iter(votes)) if len(votes) == 1 else None
+            groups.setdefault(question["question"], []).append((paper_id, label))
+    totals = Counter(crossPaperWordings=0, crossPaperInstances=0, unanimousInstances=0, minimumFixedLabelErrors=0)
+    conflicts = []
+    for wording, entries in groups.items():
+        if len({p for p, _ in entries}) < 2:
+            continue
+        totals["crossPaperWordings"] += 1
+        totals["crossPaperInstances"] += len(entries)
+        answerable = sorted(p for p, label in entries if label is False)
+        unanswerable = sorted(p for p, label in entries if label is True)
+        totals["unanimousInstances"] += len(answerable) + len(unanswerable)
+        totals["minimumFixedLabelErrors"] += min(len(answerable), len(unanswerable))
+        if any(a != u for a in answerable for u in unanswerable):
+            conflicts.append({"question": wording, "answerablePapers": answerable,
+                              "unanswerablePapers": unanswerable})
+    return {"uniqueWordings": len(groups), **totals, "conflicts": conflicts}
+
+
 def abstract_coverage(papers):
     counts = Counter()
     for paper in papers.values():
@@ -493,6 +517,7 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--repeated-questions", action="store_true", help="Compare answerability for identical question wording across papers")
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
@@ -507,7 +532,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -527,6 +552,8 @@ if __name__ == "__main__":
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
+    elif args.repeated_questions:
+        result = repeated_questions(papers)
     elif args.abstract_coverage:
         result = abstract_coverage(papers)
     elif args.polarity_agreement:

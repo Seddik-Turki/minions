@@ -2961,6 +2961,14 @@ On the pinned Qasper split, 353 questions had at least two answerable extractive
 
 The replay collapses whitespace and ignores span order and duplicates. Punctuation, wording and scope can all produce a difference. The counts alone cannot identify contradictory answers. In the ANTISCAM example above, the same paragraph supports a total corpus size and a separate annotated subset size. For worker evaluation, check which population and unit the question asks about before treating a mismatch with one reference as a wrong answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --evidence-agreement` to reproduce the counts.
 
+#### Can a worker reuse an answer when two papers ask the identical question?
+
+Among 1,451 Qasper test questions, 50 exact question strings occurred across multiple papers, covering 145 question instances. For 135 instances every available annotation agreed on answerability. Nine of the repeated strings had unanimous answerable labels in one paper and unanimous unanswerable labels in another. For example, “what was the baseline?” had five unanimously answerable instances and two unanimously unanswerable ones. Matching preserves case, punctuation and whitespace.
+
+Even with the labels available in advance, assigning one answerability decision to each repeated string gives at least 11 disagreements across the 135 unanimously labeled instances. The replay computes this lower bound by summing the smaller label count for each wording. It does not score the substantive answers, which can also differ across papers that both answer the question.
+
+When batching literature questions or reusing a worker result, carry the paper ID and the supplied passage IDs with the question. Check the cited evidence against that paper before reusing an earlier answer. Run `python bench/survey-qasper.py PATH_TO_TGZ --repeated-questions` for the conflicting strings and paper IDs.
+
 #### Does a matching answer phrase in an abstract establish the paper's answer?
 
 Across 416 Qasper test papers and 1,451 questions, 1,352 questions had at least one answerable annotation with nonempty selected evidence. For one question, its abstract contained at least one selected evidence string. For zero questions did it contain every evidence string from any single eligible annotation. Among 960 questions with an eligible extractive answer, 24 abstracts contained every answer span from at least one annotation. All 24 still lacked a complete selected evidence set.
