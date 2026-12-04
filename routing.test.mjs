@@ -2763,6 +2763,28 @@ test('plain-language occurrence questions return non-overlapping counts on a sma
   assert.deepEqual(result.countEvidence,[{text:'aa',file:'<terminal>',reverse:false,matchingLines:2,scannedLines:4,occurrences:3}]);
 });
 
+test('a missing or empty literal can be corrected to a whitespace search',async t=>{
+  let firstArgs;
+  let replies;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    if(messages.at(-1).role==='tool') replies.push(messages.at(-1).content);
+    const args=replies.length ? {text:'  ',countOccurrences:true} : firstArgs;
+    const message=replies.length===2 ? {role:'assistant',content:'checked'} :
+      {role:'assistant',tool_calls:[{id:'q'+replies.length,type:'function',function:{
+        name:'search_text',arguments:JSON.stringify(args)}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(firstArgs of [{},{text:''},{text:null,file:'<terminal>'},{text:42}]) {
+    replies=[];
+    const result=await delegate({task:'Use search_text to count double spaces.',terminalOutput:'a    b\na b',onlyRoute:'groq'});
+    assert.match(replies[0],/Tool error: Supply a nonempty string/);
+    assert.deepEqual(JSON.parse(replies[1]),{matchingLines:1,scannedLines:2,occurrences:2});
+    assert.equal(result.status,'completed');
+    assert.deepEqual(result.attempts[0].toolFailureCounts,{invalid_search_text:1});
+  }
+});
+
 test('a cross-line query prompts a single-line search and a confirming read',async t=>{
   let query;
   let replies;

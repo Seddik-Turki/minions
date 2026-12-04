@@ -544,7 +544,7 @@ const readCaptureTool=fn('read_file','Read the complete numbered terminal captur
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Pass a one-based UTF-16 column from search_text to read up to 1024 UTF-16 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set countOccurrences=true to also count non-overlapping literal occurrences (implies countOnly). Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},countOccurrences:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set countOccurrences=true to also count non-overlapping literal occurrences (implies countOnly). Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:{type:'string',minLength:1},file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},countOccurrences:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
@@ -984,9 +984,11 @@ function excerpt(line,index,width) {
   return (start?'…':'')+line.slice(start,end)+(end<line.length?'…':'');
 }
 // Receipts retain only fixed diagnostic labels. Tool errors can quote private input.
+const invalidSearchText='Supply a nonempty string in the text argument';
 const multilineSearchError='Search for text on one line, then use read_file to check adjacent lines';
 const toolFailureLabels=new Map([
   [multilineSearchError,'multiline_search'],
+  [invalidSearchText,'invalid_search_text'],
   ['File was not supplied by the parent','file_not_supplied'],
   ['Invalid starting line','invalid_line'],
   ['Line outside supplied range','invalid_line'],
@@ -1018,7 +1020,8 @@ function codePointBoundary(line, limit) {
 const multiFileSearchNotice='[More matches exist. Search each file separately to see all matches.]';
 
 async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
-  if (name === 'search_text' && typeof args.text === 'string' && args.text.length) {
+  if (name === 'search_text') {
+    if(typeof args.text!=='string' || args.text.length===0) throw Error(invalidSearchText);
     if(/[\r\n]/.test(args.text)) throw Error(multilineSearchError);
     const scope=args.file===undefined && items.size===1 ? items.keys().next().value : args.file;
     if(scope!==undefined && !items.has(scope)) throw Error('File was not supplied by the parent');
