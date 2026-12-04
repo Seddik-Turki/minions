@@ -1179,16 +1179,21 @@ test('a newer, shorter limit seen after an external reset replaces the stale sib
   const fs = await import('node:fs');
   const worker = await freshWorker('external-reset-shorter');
   t.after(() => fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o644));
-  let resetDone = 0;
+  let savedResetTime;
   const {jobA} = await inFlightRun(t, worker, events => {
     cliReset(events);
-    resetDone = Date.now();
+    const records = fs.readFileSync(process.env.SIDEKICK_MEMORY,'utf8').trim().split('\n').map(JSON.parse);
+    savedResetTime = Date.parse(records.findLast(row => row.kind === 'cooldown_reset').time);
+    // The CLI and test process can disagree by several milliseconds on Windows.
+    // Place the synthetic response strictly after both the reset and the earlier rate limit.
+    const firstLimit = records.findLast(row => row.reason === 'rate_limited').cooldownObservedAt;
+    t.mock.timers.enable({apis:['Date'], now: Math.max(savedResetTime,firstLimit) + 1});
     // Saving fails from here on, so only the in-memory entry can hold job A's new limit.
     fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o444);
   }, () => new Response('{}', {status: 429, headers: {'retry-after': '120'}}));
   const limited = jobA.attempts[0];
   assert.equal(limited.reason, 'rate_limited');
-  assert.ok(limited.cooldownObservedAt >= resetDone - 1000, 'observed after the reset');
+  assert.ok(limited.cooldownObservedAt > savedResetTime, 'observed after the reset');
   const groq = (await worker.catalog()).find(r => r.id === 'groq');
   assert.equal(groq.cooldownUntil, limited.cooldown, 'the newer 120 s limit is kept, not lost behind the stale hour');
   assert.ok(groq.cooldownUntil < Date.now() + 200000);
