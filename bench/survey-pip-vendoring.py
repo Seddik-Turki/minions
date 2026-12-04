@@ -241,6 +241,7 @@ def compare_module_imports(wheels, module='subprocess'):
 
 def compare_syntax(wheels):
     fingerprints = {}
+    plain_fingerprints = {}
     prior = {}
     counts = Counter()
     examples = []
@@ -250,9 +251,12 @@ def compare_syntax(wheels):
             for name, signature in payloads.items():
                 if signature not in fingerprints:
                     try:
-                        tree = ast.parse(archive.read(name), filename=name, type_comments=True)
+                        source = archive.read(name)
+                        tree = ast.parse(source, filename=name, type_comments=True)
                         structure = ast.dump(tree, include_attributes=False).encode()
                         fingerprints[signature] = hashlib.sha256(structure).digest()
+                        plain_tree = ast.parse(source, filename=name)
+                        plain_fingerprints[signature] = hashlib.sha256(ast.dump(plain_tree).encode()).digest()
                     except SyntaxError:
                         fingerprints[signature] = None
                 if name not in prior or prior[name] == signature:
@@ -266,9 +270,12 @@ def compare_syntax(wheels):
                         examples.append({"wheel": wheel.name, "path": name})
                 else:
                     counts["differentTree"] += 1
+                    if plain_fingerprints[prior[name]] == plain_fingerprints[signature]:
+                        counts["equalWhenIgnoringTypeComments"] += 1
         prior = payloads
-    return {"python": sys.version.split()[0], "changedSharedPaths": sum(counts.values()),
+    return {"python": sys.version.split()[0], "changedSharedPaths": counts["sameTree"] + counts["differentTree"] + counts["unparsed"],
             "sameTree": counts["sameTree"], "differentTree": counts["differentTree"],
+            "equalWhenIgnoringTypeComments": counts["equalWhenIgnoringTypeComments"],
             "unparsed": counts["unparsed"], "sameTreeExamples": examples}
 
 
