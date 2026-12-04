@@ -45,6 +45,8 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("--limit", type=int, help="show up to this many distinct lines per side, in first-seen order")
     parser.add_argument("--max-chars", type=int, help="limit the displayed prefix of each changed line in Unicode code points")
+    parser.add_argument("--fail-on-added", action="store_true",
+                        help="exit 3 after reporting if any complete line gained occurrences")
     for side in ("before", "after"):
         parser.add_argument(f"--{side}-encoding", default="auto",
                             choices=("auto", "utf-8", "utf-8-sig", "utf-16-le", "utf-16-be",
@@ -61,7 +63,8 @@ if __name__ == "__main__":
     except (OSError, UnicodeError) as error:
         parser.exit(1, f"Cannot read diagnostic capture: {error}\n")
     report = {"beforeLines": sum(before.values()), "afterLines": sum(after.values())}
-    for side, delta in (("removed", before - after), ("added", after - before)):
+    added = after - before
+    for side, delta in (("removed", before - after), ("added", added)):
         entries = delta.items()
         if args.limit is not None:
             report[side + "Summary"] = {"occurrences": sum(delta.values()), "distinct": len(delta),
@@ -69,3 +72,5 @@ if __name__ == "__main__":
             entries = islice(entries, min(args.limit, len(delta)))
         report[side] = [sample(text, count, args.max_chars) for text, count in entries]
     print(json.dumps(report, ensure_ascii=True, indent=2))
+    if args.fail_on_added and added:
+        raise SystemExit(3)
