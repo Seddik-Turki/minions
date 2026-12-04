@@ -4,6 +4,7 @@ from collections import Counter
 import json
 import math
 import re
+import subprocess
 import tarfile
 
 
@@ -445,6 +446,42 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
     return dict(counts)
 
 
+def shortlist_budgets(papers):
+    payloads = []
+    for paper_id, paper in papers.items():
+        rows = [(s, p, text) for s, section in enumerate(paper["full_text"], 1)
+                for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
+        vocabulary = [Counter(tokens(text)) for _, _, text in rows]
+        lengths = [sum(words.values()) for words in vocabulary]
+        frequency = Counter(word for words in vocabulary for word in words)
+        for question in paper["qas"]:
+            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
+            if len(ranked) < 3:
+                continue
+            parts = [question["question"]]
+            for index in ranked[:3]:
+                section, paragraph, text = rows[index]
+                parts.append(f"{paper_id}/S{section}P{paragraph} | {text}")
+            payloads.append("\n".join(parts))
+    script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
+"""
+    sizes = json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
+    ordered = sorted(sizes)
+    budgets = []
+    for limit in (512, 1024, 2048):
+        fit = [size <= limit for size in sizes]
+        estimated_fit = [len(text.encode("utf8")) <= 4 * limit for text in payloads]
+        budgets.append({"limit": limit, "fits": sum(fit),
+                        "estimatedFitButOver": sum(e and not f for e, f in zip(estimated_fit, fit)),
+                        "estimatedOverButFits": sum(f and not e for e, f in zip(estimated_fit, fit))})
+    return {"encoding": "o200k_base", "questionsWithThreePassages": len(sizes),
+            "tokens": {str(p): ordered[math.ceil(p * len(ordered) / 100) - 1] if ordered else None
+                       for p in (50, 95, 99, 100)}, "budgets": budgets}
+
+
 def batch_sizes(papers):
     """Compare adjacent question batches in dataset order, without using answer labels."""
     rules = {"single": 1, "pairs": 2, "wholePaper": None}
@@ -582,12 +619,13 @@ if __name__ == "__main__":
                         help="Emit separate BM25 evidence for two papers with paper-qualified passage IDs")
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
+    parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -598,6 +636,8 @@ if __name__ == "__main__":
         result = caption_search(papers, args.caption_search)
     elif args.visual_evidence:
         result = visual_evidence(papers)
+    elif args.shortlist_budgets:
+        result = shortlist_budgets(papers)
     elif args.batch_sizes:
         result = batch_sizes(papers)
     elif args.combine or args.compare_papers:

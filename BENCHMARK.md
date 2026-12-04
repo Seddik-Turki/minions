@@ -2975,6 +2975,20 @@ We checked one pair for each of the 50 repeated wordings, taking the first two d
 
 We sent the two baseline questions and all 13 selected passages to fresh workers in both paper orders. The Groq route returned unavailable for both, with rate-limited attempts. Two Gemini 3.5 Flash Lite delegations completed. Both named Weka for paper 1708.05521, cited its supporting S4P1, and abstained for paper 1809.08935. We checked all five supplied passages for the latter: they describe the trained classifier, validation and results without identifying a baseline. Neither answer gave a passage ID for the abstention, although the prompt requested citations for each judgment. Reversing the order preserved the substantive answers in this one pair. Each Gemini run used two requests and 2,273 input tokens; outputs were 74 and 123 tokens. [Prompt, reconstruction instructions, answers and attempt usage](bench/receipts/qasper-cross-paper-order.json)
 
+#### Will three research passages fit the worker's input budget?
+
+We rendered 1,451 Qasper questions with their three highest-ranked BM25 body paragraphs, in rank order. Each payload contains the question, paper-qualified passage IDs and paragraph text separated by newlines. With the o200k_base encoding, the median was 401 tokens, the 95th percentile 721, the 99th percentile 943 and the maximum 1,690 (nearest rank).
+
+| Payload budget | Fit by tokenizer | Fit by tokenizer but rejected by bytes ÷ 4 | Over budget but accepted by bytes ÷ 4 |
+| ---: | ---: | ---: | ---: |
+| 512 tokens | 1,091 | 262 | 0 |
+| 1,024 tokens | 1,446 | 32 | 0 |
+| 2,048 tokens | 1,451 | 1 | 0 |
+
+At 512 tokens, the four-bytes-per-token estimate would have rejected 262 payloads that fit and trimmed evidence unnecessarily if used as a hard gate. All payloads had the same passage count. Tokenize the rendered evidence using the target model's tokenizer when available, then allow room for system instructions, tool schemas, conversation history and output. This replay measures the evidence payload alone. Other models and languages can produce different counts and estimation errors.
+
+Run `python bench/survey-qasper.py PATH_TO_TGZ --shortlist-budgets` with Node able to resolve `js-tiktoken@1.0.21` (for a separate installation, point `NODE_PATH` at its `node_modules` directory).
+
 #### Can a paragraph preview identify the original evidence location?
 
 We compared 2,638 distinct paper-and-evidence-text pairs against all 19,817 nonblank body rows in the Qasper test archive. Every evidence string in this comparison exactly matched a full body paragraph in its own paper. We then shortened both the evidence and candidate paragraphs to their first 8, 16, 32, 64 or 128 Unicode code points, preserving case and whitespace. The number of evidence strings matching multiple locations in their paper fell from 562 to 183, 40, 11 and 5, respectively. Even full text left five ambiguous.
