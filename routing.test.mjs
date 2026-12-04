@@ -1677,6 +1677,35 @@ test('Groq gets an answer-only request after rereading a complete short capture'
   assert.deepEqual(result.attempts[0].terminalReads,[{line:1},{line:1}]);
   assert.equal(result.sourceLines[0].line,2);
 });
+test('terminal capture offers paging only beyond the short-capture row boundary',async t=>{
+  let expectedRows=80;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    const results=messages.filter(m=>m.role==='tool');
+    let message;
+    if(!results.length) {
+      const read=tools.find(tool=>tool.function.name==='read_file');
+      assert.deepEqual(Object.keys(read.function.parameters.properties),expectedRows===80?['file']:['file','line','column']);
+      message={role:'assistant',tool_calls:[{id:'first',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    } else if(expectedRows===81 && results.length===1) {
+      assert.match(results[0].content,/Continue read_file at line 81/);
+      message={role:'assistant',tool_calls:[{id:'next',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>","line":81}'}}]};
+    } else {
+      assert.ok(results.at(-1).content.endsWith(expectedRows+': row'));
+      message={role:'assistant',content:'Found last row.'};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const rows of [80,81]) {
+    expectedRows=rows;
+    for(const newline of ['\n','\r\n','\r']) {
+      const result=await delegate({task:'Read to the end',terminalOutput:('row'+newline).repeat(rows),onlyRoute:'groq'});
+      assert.equal(result.status,'completed');
+      assert.deepEqual(result.attempts[0].terminalReads,rows===80?[{line:1}]:[{line:1},{line:81}]);
+    }
+  }
+});
+
 test('terminal read coordinates survive a later provider failure',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);

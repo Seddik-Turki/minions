@@ -1202,7 +1202,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if(hasJson) availableTools.push(checkJsonTool);
   if(filenames.some(file=>jsonDocument.test(file))) availableTools.push(readJsonTool,findJsonTool);
   const capture=items.get('<terminal>');
-  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
+  const captureRows=capture===undefined ? 0 : sourceRecords(capture).length;
+  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && captureRows<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
     ? new Set() : null;
@@ -1226,7 +1227,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     (hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
-  const captureCitation=capture===undefined ? '' : ` For prose claims from the capture, cite <terminal>:N using the line prefix printed by the tool. This capture has ${sourceRecords(capture).length} rows. For example, if the tool prints "2: 799 text", cite <terminal>:2. The 799 belongs to the captured text.`;
+  const captureCitation=capture===undefined ? '' : ` For prose claims from the capture, cite <terminal>:N using the line prefix printed by the tool. This capture has ${captureRows} rows. For example, if the tool prints "2: 799 text", cite <terminal>:2. The 799 belongs to the captured text.`;
   const citationHint=!input.lineStarts.size ? '' : items.size===1
     ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
     : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
