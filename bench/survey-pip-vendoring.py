@@ -295,6 +295,28 @@ def compare_timestamps(wheels):
                          for content in ("changed", "unchanged")}}
 
 
+def compare_newlines(wheels):
+    previous = {}
+    totals = Counter()
+    transitions = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            current = {name: archive.read(name) for name in archive.namelist() if name.endswith(".py")}
+        if previous:
+            counts = Counter(changed=0, crlfOnly=0, finalLfOnly=0)
+            for name in previous.keys() & current.keys():
+                before, after = previous[name], current[name]
+                if before == after:
+                    continue
+                counts["changed"] += 1
+                counts["crlfOnly"] += before.replace(b"\r\n", b"\n") == after.replace(b"\r\n", b"\n")
+                counts["finalLfOnly"] += before.removesuffix(b"\n") == after.removesuffix(b"\n")
+            transitions.append({"to": wheel.name.split("-")[1], **counts})
+            totals.update(counts)
+        previous = current
+    return {"totals": dict(totals), "transitions": transitions}
+
+
 def compare_records(wheels):
     totals = Counter(uniqueAcrossBothInventories=0, oneToOneWithOtherCopies=0)
     previous = None
@@ -857,6 +879,7 @@ if __name__ == "__main__":
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
+        ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
