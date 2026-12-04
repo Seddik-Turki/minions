@@ -720,15 +720,19 @@ def compare_path_case(wheels):
         files = [entry.filename for entry in entries if not entry.is_dir()]
         spellings = {}
         basenames = Counter(name.rsplit("/", 1)[-1].casefold() for name in set(files))
-        for entry in entries:
+        for position, entry in enumerate(entries, start=1):
             parts = entry.filename.rstrip("/").split("/")
             for depth in range(1, len(parts) + 1):
                 path = "/".join(parts[:depth])
-                spellings.setdefault(path.casefold(), set()).add(path)
+                spellings.setdefault(path.casefold(), {}).setdefault(path, (position, entry.filename))
+        variants = [paths for _, paths in sorted(spellings.items()) if len(paths) > 1]
+        witnesses = [{"spelling": spelling, "memberIndex": position, "memberPath": member}
+                     for paths in variants for spelling, (position, member) in paths.items()]
         rows.append({"wheel": wheel.name, "files": len(files),
                      "duplicateFileEntries": len(files) - len(set(files)),
                      "repeatedFoldedBasenames": sum(n > 1 for n in basenames.values()),
-                     "caseVariants": [sorted(paths) for _, paths in sorted(spellings.items()) if len(paths) > 1]})
+                     "caseVariants": [sorted(paths) for paths in variants],
+                     "firstCaseWitnesses": witnesses})
     return rows
 
 
