@@ -4072,6 +4072,18 @@ Consider 900,000 input tokens and 4,096 output tokens, including all input overh
 
 Two synthetic summaries used the same request (32,000 input and 4,000 output tokens) and the same three totals (one fit, one overrun, one unknown). Alpha had a confirmed provider in both. Only the per-model overrun and unknown counts for beta and gamma were swapped. On the same question in fresh delegations, Gemini 3.5 Flash Lite cited the beta row and correctly identified beta's budget status and alpha's provider in both completed answers. When beta exceeded a published limit, the worker correctly said the metadata answered the question. When beta's fit was unknown, it suggested checking account access. The next metadata check is the full report for beta at the same budget, which identifies the missing limit; an account check addresses a separate question. We accepted the first answer and marked the latter incorrect. Each completed answer took two requests and 689 input tokens, with 228 output tokens for the overrun and 205 for the unknown. The initial overrun attempt encountered HTTP 503 on its second request and reported partial usage of 156 input and 18 output tokens. These are worker observations from one pair of constructed reports.
 
+In a separate synthetic trial, a parent supplied 60,000 input tokens, reserved 4,000 output tokens, and asked a worker to classify five endpoint rows. The task specified two checks: total tokens against context and reserved output against the completion cap. The worker cited all five rows accurately. It classified three correctly and identified the limiting cap for neither overrun.
+
+| Endpoint | Context | Max output | Computed result | Worker answer |
+| --- | ---: | ---: | --- | --- |
+| A | 64,000 | 4,000 | Fits | Fits |
+| B | 63,999 | 10,000 | Exceeds context by 1 | Exceeds, attributed to reserved output |
+| C | 90,000 | Unknown | Unknown | Unknown |
+| D | Unknown | 3,999 | Exceeds output by 1 | Unknown |
+| E | 64,000 | 4,001 | Fits | Exceeds, attributed to reserved output |
+
+Gemini 3.5 Flash Lite served this single completed delegation on the Gemini Lite route. It used `read_file`, two requests, 1,087 input tokens and 253 output tokens. For endpoint selection, the parent can reproduce the two inequalities directly from the cited values. This trial measured classification on synthetic metadata.
+
 ### Does a tool-capable endpoint advertise a required tool call?
 
 A second metadata read on December 3, 2026 inspected the same ten free model IDs. Nine endpoints included `tool_choice` in their parameter list and nine marked the `required` mode true. Eight endpoints did both. Nemotron 3 Nano Omni listed the parameter but explicitly marked all four modes false. Flint’s endpoint omitted the parameter from its list while marking all four modes true. Six of the ten marked `none` true. These are advertised settings, and this check exercised no inference calls. [Saved endpoint fields](bench/receipts/openrouter-tool-choice.json) [Nemotron endpoint](https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints) · [Flint endpoint](https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints)
