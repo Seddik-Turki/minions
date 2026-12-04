@@ -62,6 +62,8 @@ lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId 
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--alert-nodes", type=int, metavar="ROWS", help="with --bgl-full, compare per-chunk distinct alert node counts to their union")
+full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
+                       help="with --bgl-full, compare one winner per chunk against complete timestamp counts")
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
@@ -69,6 +71,8 @@ full_mode.add_argument("--timestamp-order", action="store_true", help="with --bg
 args = parser.parse_args()
 if args.alert_nodes is not None and (not args.bgl_full or args.alert_nodes < 1):
     parser.error("--alert-nodes requires --bgl-full and a positive chunk size")
+if args.local_winners is not None and (not args.bgl_full or args.local_winners < 1):
+    parser.error("--local-winners requires --bgl-full and a positive chunk size")
 if args.compact_peak is not None and (not args.bgl_full or args.compact_peak < 1):
     parser.error("--compact-peak requires --bgl-full and a positive chunk size")
 if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
@@ -232,6 +236,25 @@ if args.bgl_full:
                           "distinctRecordedNodes": len(tags_by_node),
                           "distinctTagNodePairs": sum(map(len, tags_by_node.values())),
                           "nodesWithMultipleTags": sum(len(tags) > 1 for tags in tags_by_node.values())}))
+        raise SystemExit(0)
+    if args.local_winners is not None:
+        def earliest_winner(counts):
+            return min(counts, key=lambda second: (-counts[second], second))
+
+        complete = Counter()
+        retained = Counter()
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            timestamps = (int(line.split(None, 2)[1]) for line in stream)
+            while counts := Counter(islice(timestamps, args.local_winners)):
+                second = earliest_winner(counts)
+                retained[second] += counts[second]
+                complete.update(counts)
+        selected = earliest_winner(retained)
+        actual = earliest_winner(complete)
+        print(json.dumps({"chunkRows": args.local_winners,
+                          "selectedSecond": selected, "selectedRetained": retained[selected],
+                          "selectedActual": complete[selected], "peakSecond": actual,
+                          "peakActual": complete[actual], "peakRetained": retained[actual]}))
         raise SystemExit(0)
     if args.compact_peak is not None:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
