@@ -1,0 +1,70 @@
+{
+  "task": "For each script pair A and B, determine whether stdout changed: changed, unchanged, or unknown. Give exact before and after stdout when established; otherwise say unknown. Cite the supplied terminal rows. Keep it under 100 words.",
+  "expectedStdout": {
+    "A": [
+      "20\n",
+      "11\n"
+    ],
+    "B": [
+      "9\n",
+      "9\n"
+    ]
+  },
+  "runs": [
+    {
+      "evidence": "Python scripts A and B were each edited. For each pair the byte length is unchanged, the counts of every distinct line are unchanged, and the line sequences differ.",
+      "answer": "All script pairs A vs B have an **unknown** effect on stdout – the terminal only states that the files’ byte length and line‑frequency counts are unchanged while their line order differs, which does not let us infer whether the programs’ output changed. (see terminal line 1)",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "Python scripts A and B were each edited. For each pair the byte length is unchanged, the counts of every distinct line are unchanged, and the line sequences differ."
+        }
+      ],
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 768,
+        "outputTokens": 285
+      }
+    },
+    {
+      "evidence": "Python scripts A and B were each edited. For each pair the byte length is unchanged, the counts of every distinct line are unchanged, and the line sequences differ.\nA BEFORE\nx = 2\nx += 3\nx *= 4\nprint(x)\nA AFTER\nx = 2\nx *= 4\nx += 3\nprint(x)\nB BEFORE\nx = 2\nx += 3\nx += 4\nprint(x)\nB AFTER\nx = 2\nx += 4\nx += 3\nprint(x)",
+      "answer": "**A:** changed – stdout 20 → 11【<terminal>:3‑6】【<terminal>:8‑11】  \n**B:** unchanged – stdout 9 → 9【<terminal>:13‑16】【<terminal>:18‑21】",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "x = 2"
+        },
+        {
+          "file": "<terminal>",
+          "line": 8,
+          "text": "x = 2"
+        },
+        {
+          "file": "<terminal>",
+          "line": 13,
+          "text": "x = 2"
+        },
+        {
+          "file": "<terminal>",
+          "line": 18,
+          "text": "x = 2"
+        }
+      ],
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 918,
+        "outputTokens": 390
+      }
+    }
+  ]
+}
