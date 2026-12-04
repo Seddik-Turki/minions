@@ -365,6 +365,8 @@ The synthetic fixture gives lint an explicit step ID. How often was that assumpt
 
 All six explicit policies were literal true. None of the three step-level declarations had an explicit step ID. For example, CPython's `build_doc` job labels the step `Build HTML documentation`. The label alone cannot supply a `steps.<id>.outcome` lookup. Ask for the matching job log or for instrumentation of a future run when the exported evidence is insufficient. These counts cover source declarations, before matrix expansion or reusable-workflow execution. They measure neither how often a step ran nor how often it failed.
 
+A display name can also repeat inside the same job. Grouping explicit, nonempty step names by workflow file and job ID found three repeated names across the 91 declared jobs: one in CPython and two in NumPy. None was one of the three step-level error policies above. In NumPy's `mkl` job, positions 6, 8 and 10 all say `Test` and all run `spin test -- numpy/linalg`. The preceding build steps distinguish the configurations. A report containing just the job, step label and command still leaves three possible occurrences. The replay's `repeatedStepNames` lists the one-based YAML positions. To identify a runtime occurrence, check the run attempt and nearby build evidence as well. [Pinned NumPy workflow](https://github.com/numpy/numpy/blob/98464cc0cbc1f211482a0756ded305bed1599f18/.github/workflows/linux_blas.yml#L319-L341)
+
 Download a source tarball at a linked commit and run `uv run --with PyYAML==6.0.2 python bench/survey-workflow-error-policy.py ARCHIVE.tar.gz` for the counts and individual declarations. [Workflow policy replay](bench/survey-workflow-error-policy.py)
 
 ### Which build error survived a retry?

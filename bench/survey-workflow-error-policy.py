@@ -13,6 +13,7 @@ def policy_counts(archive):
     totals = Counter(workflows=0, jobs=0, steps=0)
     policies = {"jobs": Counter(), "steps": Counter()}
     examples = []
+    repeated_names = []
     with tarfile.open(archive, "r:gz") as source:
         for member in source:
             path = PurePosixPath(member.name)
@@ -25,6 +26,15 @@ def policy_counts(archive):
                 totals["jobs"] += 1
                 steps = job.get("steps", [])
                 totals["steps"] += len(steps)
+                positions = {}
+                for position, step in enumerate(steps, 1):
+                    name = step.get("name")
+                    if name:
+                        positions.setdefault(name, []).append(position)
+                for name, indices in positions.items():
+                    if len(indices) > 1:
+                        repeated_names.append({"file": path.name, "job": job_id, "name": name,
+                                               "positions": indices})
                 for scope, items in (("jobs", [job]), ("steps", steps)):
                     for item in items:
                         if "continue-on-error" not in item:
@@ -34,7 +44,7 @@ def policy_counts(archive):
                         policies[scope][kind] += 1
                         examples.append({"file": path.name, "job": job_id, "scope": scope,
                                          "id": item.get("id"), "name": item.get("name"), "value": value})
-    return {**totals, "policies": policies, "declarations": examples}
+    return {**totals, "policies": policies, "declarations": examples, "repeatedStepNames": repeated_names}
 
 
 if __name__ == "__main__":
