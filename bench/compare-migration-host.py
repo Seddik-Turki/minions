@@ -153,7 +153,7 @@ def run_host(workspace, arm, prompt, builtins="", allowed=(TOOL,)):
     stdout, returncode, timed_out = run_bounded(args, workspace, HOST_TIMEOUT_SECONDS)
     events = []
     skipped = 0
-    for line in stdout.splitlines():
+    for line in stdout.split("\n"):
         if not line.strip():
             continue
         try:

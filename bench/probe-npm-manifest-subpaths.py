@@ -42,8 +42,8 @@ for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
 }
 """
         output = subprocess.check_output(["node", "-e", script], cwd=directory,
-                                         input=json.dumps(manifests), text=True)
-    rows = [json.loads(line) for line in output.splitlines()]
+                                         input=json.dumps(manifests), encoding="utf-8")
+    rows = [json.loads(line) for line in output.split("\n") if line]
     if [path for path, *_ in rows] != manifests:
         raise ValueError("Expected one probe result for each manifest")
     for label, column in [("installed", 3), ("declared", 4)]:

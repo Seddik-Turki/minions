@@ -23,7 +23,7 @@ def review(old, new, route):
         output = subprocess.check_output(["node", str(ROOT / "bin/free-sidekick.mjs"), "serve",
                                           "--workspace", workspace], input=json.dumps(request) + "\n",
                                          text=True, encoding="utf8", timeout=180)
-    reply = next(event for event in map(json.loads, output.splitlines()) if event.get("id") == 1)
+    reply = next(event for event in map(json.loads, output.rstrip("\n").split("\n")) if event.get("id") == 1)
     result = json.loads(reply["result"]["content"][0]["text"])
     row = {key: result.get(key) for key in ("status", "reason", "served", "answer", "jsonEvidence")}
     row["usage"] = [{key: a.get(key) for key in ("tools","reason","inputTokens","outputTokens","requests")}

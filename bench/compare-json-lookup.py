@@ -17,9 +17,9 @@ def assignment(workspace, task):
         "name": "delegate", "arguments": {"onlyRoute": "groq", "compact": False,
         "task": task, "files": ["build-report.json"]}}}
     output = subprocess.check_output(["node", str(ROOT / "bin/free-sidekick.mjs"), "serve",
-                                      "--workspace", str(workspace)], text=True,
+                                      "--workspace", str(workspace)], encoding="utf-8",
                                      input=json.dumps(message) + "\n", timeout=120)
-    for line in output.splitlines():
+    for line in output.rstrip("\n").split("\n"):
         reply = json.loads(line)
         if reply.get("id") == 1:
             if "error" in reply:

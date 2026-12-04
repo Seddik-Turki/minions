@@ -98,6 +98,16 @@ class WorkerMeasurementsTest(unittest.TestCase):
                 self.assertIsNone(run["permissionDenials"])
                 self.assertEqual(run["answer"], "answer")
 
+    def test_unicode_separators_inside_result_are_evidence(self):
+        answer = "caf\u00e9 \u3010file:2\u3011\u2028next\u0085line\u2029end"
+        event = {"type": "result", "is_error": False, "result": answer}
+        stream = json.dumps(event, ensure_ascii=False) + "\r\n"
+        with patch.dict(host, {"run_bounded": lambda *args: (stream, 0, False)}):
+            run = host["run_host"](Path("."), "direct", "offline fixture")
+        self.assertTrue(run["completed"])
+        self.assertEqual(run["answer"], answer)
+        self.assertEqual(run["skippedStreamLines"], 0)
+
     def test_host_timeout_keeps_worker_receipt_and_unknown_host_usage(self):
         receipt = {"delegationId": "d1", "status": "completed", "served": {"provider": "fixture", "model": "test"},
                    "servedAttemptUsage": {"inputTokens": 40, "outputTokens": 7, "complete": True}, "attemptCount": 1}
