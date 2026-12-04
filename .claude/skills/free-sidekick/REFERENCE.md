@@ -420,6 +420,10 @@ Decide what should be unseen at evaluation time. If the same fixture is labeled 
 
 Count held-out examples by rule and expected outcome, including zero counts. Before claiming a worker detects failures for a rule, check that the evaluation includes failures for that rule. If the interpretation is disputed, give the worker the counts and the proposed claim. Verify its numerator, denominator and cited rows locally before publishing.
 
+## Investigating a node that stopped alerting
+
+Check the archive coverage, the node ID at both endpoints, and which event types the query included. Search for other records from that ID inside the interval. A single same-node record disproves silence across the whole interval. To establish downtime, request independent evidence such as a power monitor and report only the interval it covers. Activity on a neighboring node cannot establish the target's status.
+
 ## Checking a gap between log records
 
 Preserve both original rows. Calculate the elapsed seconds from epoch fields or timestamps with explicit UTC offsets. Equal local times can be half an hour apart across an offset change. Apply the exact threshold operator to the result: a gap of 1,800 seconds clears a “greater than 1,800” check, while 1,801 triggers it. Cite the policy as well as both timestamps. For terminal captures, request the literal form `<terminal>:N` so older installations can attach the original rows too. If the log supplies only local times in a repeated hour, report the ambiguity.
