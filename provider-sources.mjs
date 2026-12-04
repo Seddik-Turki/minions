@@ -71,7 +71,7 @@ export async function uncataloguedProviderLeads() {
       source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
       previousObservedAt:previousObservedAt ?? null,
       signupChanges:changedSourceFields(changes,['listedSignupRequirement','cardRequired']),
-      offerChanges:changedSourceFields(changes,['listedFreeTier','listedCategory','listedCredits']),
+      offerChanges:changedSourceFields(changes,['listedFreeTier','listedCategory','listedCredits','listedLoopbackEndpoint']),
     })),
     candidates:[...candidates.keys()].sort().map(provider=>{
       const {sources,offerClaims}=candidates.get(provider);

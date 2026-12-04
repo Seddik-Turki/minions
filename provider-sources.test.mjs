@@ -681,8 +681,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   const gateway=catalog.providers.find(p=>p.slug==='vercel-ai-gateway');
   assert.equal(gateway.credits,'$5/month');
   gateway.credits='One-time signup credit';
+  const runtime=catalog.providers.find(p=>p.slug==='ollama');
+  assert.equal(runtime.daily_limit,'Unlimited');
+  runtime.base_url='https://example.test/api';
   const mixed=await providerScout({refresh:true});
-  const offerEdit=[{provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'}];
+  const offerEdit=[
+    {provider:runtime.slug,field:'listedLoopbackEndpoint',before:true,after:false},
+    {provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'},
+  ];
   assert.deepEqual(sourceStatus(mixed).offerChanges,offerEdit);
   assert.deepEqual(sourceStatus(await providerScout({summary:true})).offerChanges,offerEdit);
   assert.deepEqual(sourceStatus(mixed).signupChanges,[]);
@@ -697,6 +703,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   largeInventory=true;
   const capped=await providerScout({refresh:true});
   assert.deepEqual(sourceStatus(capped).offerChanges,[]);
+  runtime.base_url='http://127.0.0.1:11434';
+  await refreshProviderLeads(sourceId);
+  assert.deepEqual(sourceStatus(await providerScout({summary:true})).offerChanges,[
+    {provider:runtime.slug,field:'listedLoopbackEndpoint',before:false,after:true},
+  ]);
   const coverage=capped.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
   assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
   const saved=await providerScout();
