@@ -374,6 +374,25 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
             if neighbors:
                 copies = [i for center in top for i in neighboring_positions([center], len(rows))]
                 positions = set(copies)
+                section_window = {i for center in top for i in neighboring_positions([center], len(rows))
+                                  if rows[i][0] == rows[center][0]}
+                counts["sectionWindowPositions"] += len(section_window)
+                counts["sectionWindowChangedQuestions"] += section_window != positions
+                if references:
+                    scoped = {paragraphs[i] for i in section_window}
+                    adjacent = {paragraphs[i] for i in positions}
+                    extra = [i for i in ranked if i not in section_window][:len(positions) - len(section_window)]
+                    refilled = scoped | {paragraphs[i] for i in extra}
+                    scoped_hit = any(ref <= scoped for ref in references)
+                    adjacent_hit = any(ref <= adjacent for ref in references)
+                    refilled_hit = any(ref <= refilled for ref in references)
+                    ranked_only = {paragraphs[i] for i in ranked[:len(positions)]}
+                    counts["sameSizeRankedComplete"] += any(ref <= ranked_only for ref in references)
+                    counts["sectionWindowComplete"] += scoped_hit
+                    counts["crossSectionWindowComplete"] += adjacent_hit
+                    counts["refilledSectionWindowComplete"] += refilled_hit
+                    counts["refilledOnlyVsAdjacent"] += refilled_hit and not adjacent_hit
+                    counts["adjacentOnlyVsRefilled"] += adjacent_hit and not refilled_hit
                 counts["overlappingWindowQuestions"] += len(copies) > len(positions)
                 counts["windowPassageCopies"] += len(copies)
                 counts["windowDistinctPositions"] += len(positions)
