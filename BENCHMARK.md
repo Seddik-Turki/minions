@@ -3349,6 +3349,55 @@ For a named package and target, run the resolver locally first. If a worker inte
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
 
+### Can one Python patch version block a wheel upgrade?
+
+None of the 27 pinned pip wheels declared an exclusion for an individual Python patch release. A synthetic control held the filename tags and Python 3.11 classifier constant. Package version 1.0 declared `>=3.11`, while 1.1 declared `>=3.11,!=3.11.1`. Pip 26.2 resolved six requests offline with exactly these two wheels available.
+
+| Target interpreter | Unpinned download | Download pinned to 1.1 |
+| --- | --- | --- |
+| 3.11.0 | 1.1 | 1.1 |
+| 3.11.1 | 1.0 | Rejected by the Python requirement |
+| 3.11.2 | 1.1 | 1.1 |
+
+For an upgrade investigation, include the target's patch version in the worker handoff and pin the proposed package version in the local check. Both classifiers cover the same minor version. The unpinned command succeeded on every target, concealing the failed upgrade on 3.11.1. This control exercised package selection only.
+
+<details>
+<summary>Replay with Python and the pinned pip 26.2 wheel as the first argument</summary>
+
+```python
+import os, subprocess, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+resolver = Path(sys.argv[1]).resolve()
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    for version, constraint in [('1.0', '>=3.11'), ('1.1', '>=3.11,!=3.11.1')]:
+        info = f'patchdemo-{version}.dist-info'
+        with ZipFile(root / f'patchdemo-{version}-py3-none-any.whl', 'w') as wheel:
+            wheel.writestr(info + '/METADATA', f'Metadata-Version: 2.1\nName: patchdemo\nVersion: {version}\nRequires-Python: {constraint}\nClassifier: Programming Language :: Python :: 3.11\n\n')
+            wheel.writestr(info + '/WHEEL', 'Wheel-Version: 1.0\nGenerator: fixture\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
+            wheel.writestr(info + '/RECORD', '')
+    for target in ('3.11.0', '3.11.1', '3.11.2'):
+        for requirement in ('patchdemo', 'patchdemo==1.1'):
+            out = root / (target + '-' + requirement)
+            run = subprocess.run([sys.executable, '-m', 'pip', '--isolated', '--disable-pip-version-check', 'download',
+                                  '--no-index', '--find-links', str(root), '--only-binary=:all:', '--no-deps',
+                                  '--no-cache-dir', '--dest', str(out), '--python-version', target, requirement],
+                                 cwd=temp, env={**os.environ,'PYTHONPATH':str(resolver),'PIP_CONFIG_FILE':os.devnull},
+                                 capture_output=True, text=True)
+            chosen = [p.name for p in out.glob('*.whl')]
+            expected = [] if target=='3.11.1' and requirement.endswith('1.1') else [
+                'patchdemo-' + ('1.0' if target=='3.11.1' else '1.1') + '-py3-none-any.whl']
+            assert chosen == expected and bool(run.returncode) == (not expected), (run.stderr, chosen)
+            if not expected:
+                assert 'requires a different Python' in run.stderr, run.stderr
+            print(target, requirement, chosen)
+```
+
+</details>
+
 ### Why can pip print its version while the download command fails?
 
 A live Groq GPT-OSS 120B worker interpreted a five-line summary of four offline downloads. On Python 3.9 the resolver rejected pip==26.1 and chose 26.0 unpinned. On 3.10 it downloaded the exact pin and chose 26.2 unpinned. The worker correctly reported both exact-pin verdicts and both unpinned versions, then incorrectly said the successful downloads verified startup, even though the first input line explicitly said no startup test was run. Three receipt excerpts matched the input. The failed-pin citation had whitespace inside the source name and did not resolve. This single trial used two requests, 873 input and 704 output tokens. For a compact report like this, the parent can check the four exit statuses directly. A startup claim needs the outcome of executing the selected release on the specified interpreter.
