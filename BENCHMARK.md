@@ -3377,6 +3377,40 @@ All 27 pinned pip wheels reused basenames. Counting each repeated case-folded ba
 
 For a worker reviewing a package manifest on a case-insensitive laptop, read the ZIP index before extraction and return the full spellings of any colliding paths. Check directory prefixes too: `Pkg/a` and `pkg/b` have different full keys but their parent directory names differ only in case. This check compares archive names under Python case folding. Filesystem-specific normalization and extraction behavior require a separate test. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-path-case`.
 
+A four-member control checked what survives extraction. Python's `ZipFile.extractall` on this Windows temporary volume (Python 3.12.16) merged the two directory spellings and retained three files. The filename kept the first entry's spelling while its contents came from the last entry. Reversing ZIP order changed both the visible spelling and the surviving contents. On Ubuntu 24.04 under WSL, extracting into native `/tmp` (Python 3.12.3) retained four files in either order.
+
+| Archive order | Windows directory listing and surviving file | Linux directory listing and surviving files |
+| --- | --- | --- |
+| `Pkg/a`, `pkg/b`, `src/INFO`, `src/info` | `Pkg/{a,b}`, `src/INFO` contains `lower` | `Pkg/a`, `pkg/b`, `src/INFO` contains `upper`, `src/info` contains `lower` |
+| Reversed | `pkg/{a,b}`, `src/info` contains `upper` | Same four paths and contents |
+
+The same archive members can therefore produce different evidence for workers inspecting extracted trees. For a release audit, retain the archive member order and read each candidate's payload directly from the ZIP. These observations cover the two tested volumes and ASCII names.
+
+<details>
+<summary>Reproduce on the target temporary volume with Python</summary>
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+import json
+
+members = [("Pkg/a", "a"), ("pkg/b", "b"), ("src/INFO", "upper"), ("src/info", "lower")]
+for order in (members, members[::-1]):
+    with TemporaryDirectory() as temp:
+        root = Path(temp)
+        with ZipFile(root / "sample.zip", "w") as archive:
+            for name, body in order:
+                archive.writestr(name, body)
+        dest = root / "out"
+        with ZipFile(root / "sample.zip") as archive:
+            archive.extractall(dest)
+        files = {p.relative_to(dest).as_posix(): p.read_text() for p in sorted(dest.rglob("*")) if p.is_file()}
+        print(json.dumps(files, sort_keys=True))
+```
+
+</details>
+
 ### Did the project license change or did its metadata move?
 
 In a dependency inventory, a field disappearing between releases can trigger a false change alert. Across 27 pinned pip wheels, the 22 sampled releases through 25.1 declared `License: MIT` and the MIT license classifier. The five from 25.2 through 26.2 declared `License-Expression: MIT` and omitted both older fields. Comparing only the legacy header would report that the declaration disappeared at 25.2. Comparing only the expression would miss it in the first 22 wheels.
