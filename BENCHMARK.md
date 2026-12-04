@@ -3252,15 +3252,17 @@ Filename tags gave a different result. Four wheels carried `py2.py3-none-any` an
 
 Three within-major pip upgrades in the pinned corpus raised the minimum interpreter despite identical `py3-none-any` tags. The offline resolver selected 24.0 on Python 3.7, 25.0 on 3.8 and 26.0 on 3.9. On those same targets, exact pins to 24.1, 25.1 and 26.1 respectively failed the Python requirement. Their wheel metadata raised the minimum to 3.8, 3.9 and 3.10. For a proposed upgrade, give the worker the installed and proposed exact versions plus the deployment interpreter. An unpinned resolution can silently select the older compatible release and leave the upgrade question unanswered. These checks exercise resolution only.
 
+For a named package and target, run the resolver locally first. If a worker interprets a discrepancy, give it the exact requirement, available releases, target, classifier and selected file. A successful download establishes eligibility under those inputs. Verifying that the installed application runs requires a test on the target interpreter.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
+
+### Why can pip print its version while the download command fails?
+
 A live Groq GPT-OSS 120B worker interpreted a five-line summary of four offline downloads. On Python 3.9 the resolver rejected pip==26.1 and chose 26.0 unpinned. On 3.10 it downloaded the exact pin and chose 26.2 unpinned. The worker correctly reported both exact-pin verdicts and both unpinned versions, then incorrectly said the successful downloads verified startup, even though the first input line explicitly said no startup test was run. Three receipt excerpts matched the input. The failed-pin citation had whitespace inside the source name and did not resolve. This single trial used two requests, 873 input and 704 output tokens. For a compact report like this, the parent can check the four exit statuses directly. A startup claim needs the outcome of executing the selected release on the specified interpreter.
 
 A subsequent Windows x64 check supplied the missing execution evidence. CPython 3.10.22 started all 27 digest-verified, unpacked releases through the existing `--compare-startup` replay, which checks the reported version and import path. For the proposed 26.1 upgrade specifically, a fresh 3.10.22 virtual environment installed the pinned wheel offline. Its installed pip reported version 26.1 from that environment, then downloaded pip==26.1 from the local corpus with the expected SHA-256. This establishes startup and that download operation on this target. The earlier worker had only the resolver summary when it answered.
 
 To check a command beyond startup across all 27 wheels, run `python bench/survey-pip-vendoring.py DIRECTORY --published --compare-self-download` on the target interpreter. On Windows x64 CPython 3.10.22 all 27 unpacked releases reported their own version and import path. Each then attempted to download its own exact wheel from the local corpus with indexes, dependencies and caching disabled. Twenty-six wrote a wheel matching the pinned SHA-256. Pip 20.0 alone failed before writing a wheel: the download command could not import `SourceDistribution` from `pip._internal.distributions.source`. A repeat of 20.0 and the 26.1 control reproduced both outcomes. A green version probe therefore establishes less than a successful download on this sample.
-
-For a named package and target, run the resolver locally first. If a worker interprets a discrepancy, give it the exact requirement, available releases, target, classifier and selected file. A successful download establishes eligibility under those inputs. Verifying that the installed application runs requires a test on the target interpreter.
-
-Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
 
 ### Does an eligible wheel actually start on the target interpreter?
 
