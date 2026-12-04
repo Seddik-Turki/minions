@@ -1,9 +1,11 @@
 """Replay pip candidate discovery against NumPy 2.1.3 release metadata offline."""
 import argparse
+import ast
 import hashlib
 from html import escape
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
 import subprocess
 import sys
 import sysconfig
@@ -52,11 +54,31 @@ def survey(metadata, arm_log=None):
                 print(f"CPython {version} {abi} {platform} | {policy} | {outcome}")
 
 
-def check_native_wheel(wheel):
+def verify_wheel(wheel):
     expected_name = "numpy-2.1.3-cp312-cp312-win_amd64.whl"
     expected_digest = "0d30c543f02e84e92c4b1f415b7c6b5326cbe45ee7882b6b77db7195fb971e3a"
     if wheel.name != expected_name or hashlib.sha256(wheel.read_bytes()).hexdigest() != expected_digest:
         raise ValueError("Native wheel filename or SHA-256 differs from the published artifact")
+
+
+def typing_inventory(wheel):
+    verify_wheel(wheel)
+    groups = {}
+    with ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            member = PurePosixPath(name)
+            if member.suffix not in {".py", ".pyi"}:
+                continue
+            scope = "testDirectory" if "tests" in member.parts[:-1] else "otherDirectory"
+            counts = groups.setdefault(scope, {}).setdefault(member.suffix, {"files": 0, "directives": 0})
+            tree = ast.parse(archive.read(name), filename=name, type_comments=True)
+            counts["files"] += 1
+            counts["directives"] += len(tree.type_ignores)
+    return {"python": sys.version.split()[0], "wheel": wheel.name, "groups": groups}
+
+
+def check_native_wheel(wheel):
+    verify_wheel(wheel)
     if (sys.implementation.name, sys.version_info[:2], sysconfig.get_platform()) != ("cpython", (3, 12), "win-amd64"):
         raise SystemExit("The native smoke test requires CPython 3.12 for Windows x64")
 
@@ -67,7 +89,8 @@ def check_native_wheel(wheel):
                         "--python", str(python), "install", "--no-index", "--no-deps",
                         str(wheel.resolve())], check=True)
         smoke = """
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
 import sys
 import numpy as np
 assert Path(np.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
@@ -81,10 +104,18 @@ print(f"Isolated import: NumPy {np.__version__}; dot product: {result}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("metadata", type=Path, help="JSON from https://pypi.org/pypi/numpy/2.1.3/json")
+    parser.add_argument("metadata", nargs="?", type=Path, help="JSON from https://pypi.org/pypi/numpy/2.1.3/json")
     parser.add_argument("--native-wheel", type=Path, help="Verify, install and smoke-test the pinned Windows x64 wheel")
     parser.add_argument("--arm-log", type=Path, help="Write verbose link decisions for the ARM64 binary-only query")
+    parser.add_argument("--typing-inventory", type=Path, metavar="WHEEL", help="Count suppression directives by file suffix and tests directory")
     args = parser.parse_args()
+    if args.typing_inventory:
+        if args.metadata or args.arm_log or args.native_wheel:
+            parser.error("--typing-inventory is a standalone archive inspection")
+        print(json.dumps(typing_inventory(args.typing_inventory), indent=2))
+        raise SystemExit(0)
+    if args.metadata is None:
+        parser.error("release metadata is required for candidate discovery")
     survey(args.metadata, args.arm_log)
     if args.native_wheel:
         check_native_wheel(args.native_wheel)
