@@ -711,6 +711,36 @@ def compare_project_urls(wheels):
     return {"metadataBytes": metadata_bytes, "releases": rows}
 
 
+def compare_path_case_changes(wheels):
+    """Report unambiguous spelling changes between successive file inventories."""
+    previous = None
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            current = {}
+            for entry in archive.infolist():
+                if not entry.is_dir():
+                    current.setdefault(entry.filename.casefold(), []).append(entry.filename)
+        if previous is not None:
+            changes = []
+            ambiguous = []
+            for key in sorted(previous.keys() & current.keys()):
+                before, after = sorted(previous[key]), sorted(current[key])
+                if before == after:
+                    continue
+                if len(before) == len(after) == 1:
+                    changes.append({"before": before[0], "after": after[0]})
+                else:
+                    ambiguous.append({"before": before, "after": after})
+            old_paths = {name for names in previous.values() for name in names}
+            new_paths = {name for names in current.values() for name in names}
+            rows.append({"beforeWheel": previous_wheel, "afterWheel": wheel.name,
+                         "removedPaths": len(old_paths - new_paths), "addedPaths": len(new_paths - old_paths),
+                         "caseOnlyCandidates": changes, "ambiguousGroups": ambiguous})
+        previous, previous_wheel = current, wheel.name
+    return rows
+
+
 def compare_path_case(wheels):
     """Compare complete ZIP path spellings, including implicit directories."""
     rows = []
@@ -1102,6 +1132,7 @@ if __name__ == "__main__":
         ("--compare-certificates", compare_certificates, "compare bundled certificate fingerprints between releases"),
         ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
+        ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
     ]:
