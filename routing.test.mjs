@@ -2716,7 +2716,8 @@ test('a cross-line query prompts a single-line search and a confirming read',asy
   let query;
   let replies;
   t.mock.method(globalThis,'fetch',async (_url,opts)=>{
-    const {messages,model}=JSON.parse(opts.body);
+    const {messages,model,tools}=JSON.parse(opts.body);
+    if(!replies.length) assert.ok(tools.some(tool=>tool.function.name==='search_text'));
     if(messages.at(-1).role==='tool') replies.push(messages.at(-1).content);
     const step=replies.length;
     const name=step<2 ? 'search_text' : 'read_file';
@@ -2728,7 +2729,7 @@ test('a cross-line query prompts a single-line search and a confirming read',asy
   for(const separator of ['\n','\r','\r\n']) {
     query='alpha'+separator+'beta';
     replies=[];
-    const result=await delegate({task:'Check the adjoining records.',terminalOutput:query,onlyRoute:'groq'});
+    const result=await delegate({task:'Use search_text to check the adjoining records.',terminalOutput:query,onlyRoute:'groq'});
     assert.equal(result.answer,'confirmed');
     assert.match(replies[0],/Tool error: .*one line.*read_file/);
     assert.match(replies[1],/<terminal>:1:1 alpha/);

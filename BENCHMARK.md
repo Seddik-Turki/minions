@@ -4303,6 +4303,8 @@ In a separate live check, we started the exact-count worker in the background an
 
 The parent could verify the literal, scope and counts directly from this entry in `countEvidence`. The Gemini run used two requests, 1,224 input tokens and 59 output tokens.
 
+A public-data trial exposed an exception for small captures. We took one-based rows 1,000,001 through 1,000,060 of the pinned Blue Gene/L log, joining them with LF. Local literal checks found the space-delimited INFO marker on all 60 rows and `core.22` on 11. The initial Gemini worker was offered only `read_file` on its first round. It reported 60 and 18 with no measured count receipt (7,154 input and 142 output tokens). After exposing search on the first round when the task explicitly requests `search_text` or `countOnly`, the same prompt and input produced 60 and 11. Both exact literals and totals appeared in the receipt (1,317 input and 151 output tokens). Both runs used two provider requests. This is one before-and-after pair on one excerpt.
+
 ## Will a numeric ID filter keep the same logs after a runtime migration?
 
 We tested every one of the 1,112,064 Unicode scalar values as a one-character string using Python 3.12.16 and Node 24.19.0. Python's default `re.fullmatch(r"\d", value)` and JavaScript's `/^\d$/u` agreed on the ten ASCII digits. Python accepted another 670 characters. Changing the JavaScript expression to `/^\p{Decimal_Number}$/u` recovered all 670, and accepted 90 further characters on this machine. Python reported Unicode 15.0.0 and Node reported 17.0. Record both runtime versions when comparing Unicode properties. If IDs are specified as ASCII, spell the range `[0-9]` in both filters.

@@ -1240,7 +1240,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const capture=items.get('<terminal>');
   const captureRows=capture===undefined ? 0 : sourceRecords(capture).length;
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && captureRows<=80;
-  let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
+  const explicitCaptureSearch=smallCapture && /\b(?:search_text|countOnly)\b/i.test(task);
+  let allowFollowUpTools=explicitCaptureSearch || large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
     ? new Set() : null;
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
@@ -1249,6 +1250,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
     filenames.length && filenames.every(file=>jsonDocument.test(file))?'Start with the JSON tool appropriate for a structured lookup or syntax check. Batch independent field reads across files. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
+    explicitCaptureSearch?'Use search_text for the requested literal search. Batch independent counts when possible.':
     smallCapture?'Call read_file with file "<terminal>" to inspect the parent-supplied capture.':
     items.size>1?'Inspect the supplied files needed to answer. Follow references with another tool call when needed. In prose, cite filenames and line numbers.':
     'For a single small file, call read_file first. Batch independent tool calls.';
@@ -1301,7 +1303,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const allowGroqRead=!answerOnly && finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && !receipt.tools.length ? [readCaptureTool] : availableTools;
+    const roundTools=readyForEdit?[editTool]:smallCapture && !explicitCaptureSearch && !receipt.tools.length ? [readCaptureTool] : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+captureCitation+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {
