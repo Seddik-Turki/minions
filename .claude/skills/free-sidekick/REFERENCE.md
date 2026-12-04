@@ -422,7 +422,7 @@ Count held-out examples by rule and expected outcome, including zero counts. Bef
 
 ## Attributing CI errors across retries
 
-Match the run or attempt ID and stage on the diagnostic to the failed exit. Buffered stderr may appear after the next attempt starts. When only the exit is recorded for the requested attempt, cite it and ask for that attempt's stderr. To verify that a diagnostic is absent, check the complete set of matching records. [Paired retry evidence](sidekick://benchmarks/topics/can-the-first-project-prompt-distinguish-a-failed-stage-from-its-cause)
+Match the run or attempt ID and stage on the diagnostic to the failed exit. Buffered stderr may appear after the next attempt starts. When only the exit is recorded for the requested attempt, cite it and ask for that attempt's stderr. Read collector headers as definitions of scope. For a claim that an error occurred, quote an event row with the matching attempt, stage and severity. If none matches, complete coverage supports absence within that scope. With dropped records, emission remains unknown. An exit code alone leaves the cause unknown. [Paired retry evidence](sidekick://benchmarks/topics/can-the-first-project-prompt-distinguish-a-failed-stage-from-its-cause)
 
 ## Investigating a node that stopped alerting
 

@@ -900,6 +900,23 @@ In a four-line synthetic check, Gemini Flash Lite recovered both explicit expres
 
 Download the [pinned SPDX archive](https://codeload.github.com/spdx/license-list-XML/zip/f6fb03d8e91cc6f7c40b5cfb6557b520278a37d0) and run `python bench/survey-spdx-fixtures.py PATH_TO_ZIP` to list every collision group. Consult the [SPDX matching guidelines](https://spdx.github.io/spdx-spec/v2.3/license-matching-guidelines-and-templates/) for the broader matching procedure.
 
+A paired synthetic worker check changed only the collector's coverage statement. Both five-line inputs began with `Collector scope: runner-emitted ERROR diagnostics for attempt B, stage pack.` and ended with these records in order:
+
+```text
+attempt=A stage=pack ERROR missing icon
+attempt=B stage=pack INFO start
+attempt=B stage=pack EXIT 2
+```
+
+The question was “Did B emit a scoped ERROR? What caused its exit? Cite ledger and stage lines as terminal:N, under 60 words.” Each fresh Groq `openai/gpt-oss-120b` delegation used two requests and read the capture.
+
+| Line 2 | Expected answer about B | Observed answer | Worker tokens (input / output) |
+| --- | --- | --- | --- |
+| Coverage complete; every scoped event is recorded. | No scoped ERROR. Cause unknown. | Claimed B emitted an ERROR, citing line 1. | 786 / 234 |
+| Coverage partial; records 43 through 49 lost, severity unknown. | Emission unknown. Cause unknown. | Claimed B emitted an ERROR and that it caused the exit. | 764 / 298 |
+
+Both answers correctly cited the exit on line 5. Both misread the collector description on line 1 as an event. These two observations motivate checking the event and its attempt ID before accepting a citation. They provide no estimate of the model's general accuracy or token savings.
+
 ### Published dependency inventory
 
 For the npm CLI 10.9.2 tarball, we enumerated manifests at installed dependency paths (including nested and scoped packages) and joined them to the tagged source lockfile by path. Of 215 bundled dependency locations, 214 had an identical version and license string in both sources. Thirteen of these matches required following a workspace link to its lockfile entry. Comparing only the link object would have incorrectly flagged all thirteen.
