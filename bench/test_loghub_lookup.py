@@ -8,6 +8,19 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_levels_in_a_redacted_export(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "events.csv"
+            source.write_text("EventId,LineId,Level\nE,10,FATAL\nF,11,INFO\nE,20,\nE,30,FATAL\n", encoding="utf8")
+            command = [sys.executable, str(script), str(source), "--by-level", "--event-id"]
+            report = json.loads(subprocess.check_output(command + ["E"]))
+            self.assertEqual(report["levels"], [
+                {"level": "FATAL", "matches": 2, "firstLineId": "10", "lastLineId": "30"},
+                {"level": None, "matches": 1, "firstLineId": "20", "lastLineId": "20"}])
+            self.assertNotIn("examples", report)
+            self.assertEqual(json.loads(subprocess.check_output(command + ["absent"]))["levels"], [])
+
     def test_id_only_export_supports_counts_and_ties(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

@@ -355,6 +355,10 @@ Across the four 2,000-row samples above, 83 dataset-scoped event IDs appeared at
 
 For a recurrence investigation, locate the event at error severity, then look up that exact ID across levels in the same dataset. An event ID identifies a template here. Shared templates alone cannot establish that two records belong to the same incident. Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-severity` using the pinned checkout above. The command returns the first selected and excluded line for every mixed-level ID and the number excluded before its first selected line.
 
+For one event in a redacted export, run `python bench/survey-loghub-levels.py BGL_2k.log_structured.csv --event-id E15 --by-level`. The required columns are EventId, LineId and Level. The report preserves the recorded labels and the first and last LineId in file order for each group. An empty label is represented by null. The BGL result contains one FATAL row at 260 and four INFO rows from 441 through 456.
+
+In one tool-backed trial, Groq `openai/gpt-oss-120b` read the public E15 aggregate and cited the counts and line bounds correctly. It also claimed the incident recovered. The aggregate contains no incident identifier, resolution event or health check, so the parent marked the answer incorrect. The worker used two requests, 803 input tokens and 341 output tokens. For an incident-status question, request evidence tied to that incident before reporting recovery.
+
 ### Do fatal log records identify alerts?
 
 An operator building an alert inventory needs the dataset's alert annotation as well as its severity field. In the pinned 2,000-row BGL sample, the raw alert tag and severity agreed with their respective CSV fields on every record. Selecting ERROR or FATAL returned 388 records. It included all 143 tagged alerts and 245 non-alerts (41 ERROR and 204 FATAL). Precision was 36.9% and recall was 100% on this sample. The tags describe individual records. Counting distinct incidents would require a separate grouping rule. [BGL alert-tag definition](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033/BGL)

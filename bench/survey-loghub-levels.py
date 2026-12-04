@@ -20,7 +20,10 @@ parser.add_argument("--event-severity", action="store_true", help="check which E
 lookup = parser.add_mutually_exclusive_group()
 lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
+parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 args = parser.parse_args()
+if args.by_level and args.event_id is None:
+    parser.error("--by-level requires --event-id")
 if args.top_events is not None and args.top_events < 1:
     parser.error("--top-events requires a positive integer")
 if args.event_id is not None and not args.event_id.strip():
@@ -46,11 +49,14 @@ if local_lookup:
     matches = 0
     first_line = last_line = None
     examples = {}
+    levels = {}
     try:
         with root.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream, strict=True)
             fields = reader.fieldnames or []
             required = ("EventId",) if args.top_events is not None else ("EventId", "Content", "LineId")
+            if args.by_level:
+                required = ("EventId", "Level", "LineId")
             if any(fields.count(key) != 1 for key in required):
                 parser.error("expected exactly one of each required column: " + ", ".join(required))
             for row in reader:
@@ -65,6 +71,13 @@ if local_lookup:
                 last_line = row["LineId"]
                 if matches == 1:
                     first_line = last_line
+                if args.by_level:
+                    label = row["Level"] or None
+                    if label not in levels:
+                        levels[label] = {"level": label, "matches": 0, "firstLineId": last_line}
+                    levels[label]["matches"] += 1
+                    levels[label]["lastLineId"] = last_line
+                    continue
                 content = row["Content"]
                 if len(examples) < 3 and content not in examples:
                     examples[content] = {"lineId": last_line, "preview": content[:240], "truncated": len(content) > 240}
@@ -79,7 +92,11 @@ if local_lookup:
                   "omittedAtCutoff": sum(event_counts[event] == cutoff for event in ranked[len(selected):])}
     else:
         report = {"file": root.name, "eventId": args.event_id, "matches": matches, "firstLineId": first_line,
-                  "lastLineId": last_line, "examples": list(examples.values())}
+                  "lastLineId": last_line}
+        if args.by_level:
+            report["levels"] = list(levels.values())
+        else:
+            report["examples"] = list(examples.values())
     print(json.dumps(report, ensure_ascii=True))
     raise SystemExit(0)
 
