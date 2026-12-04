@@ -1648,6 +1648,11 @@ test('wheel inventory searches distinguish a partial page from complete narrow r
   const [broad,windows,archives]=JSON.parse(result.answer);
   const wheelLines=rows.flatMap((text,i)=>text.includes('.whl')?[i+1]:[]);
   assert.equal(wheelLines.length,95);
+  assert.deepEqual(result.attempts.at(-1).terminalSearchPages,[
+    {query:1,line:null,reverse:false,limit:30,nextLine:wheelLines[30]},
+    {query:2,line:null,reverse:false,limit:30,nextLine:null},
+    {query:3,line:null,reverse:false,limit:2,nextLine:null},
+  ]);
   assert.equal(broad.split('\n').length,31);
   assert.ok(broad.endsWith('[Continue search_text at line '+wheelLines[30]+']'));
   assert.equal(windows.split('\n').length,11);
@@ -1657,6 +1662,9 @@ test('wheel inventory searches distinguish a partial page from complete narrow r
   queries=['.tar.gz','absent-archive'];
   const narrow=await delegate({task:'Find source archives',terminalOutput:capture,onlyRoute:'groq'});
   assert.equal(narrow.attempts.at(-1).partialSearches,0);
+  queries=['.whl','.whl'];
+  const repeat=await delegate({task:'Find wheel inventory records',terminalOutput:capture,onlyRoute:'groq'});
+  assert.deepEqual(repeat.attempts.at(-1).terminalSearchPages.map(page=>page.query),[1,1]);
 });
 
 test('syntax checks honor the .js module mode and use the inspected snapshot',async t=>{

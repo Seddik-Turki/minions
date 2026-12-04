@@ -1331,6 +1331,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   // Large or multi-file inputs often need several reads before the answer round.
   const rounds=Math.min(12,envMs('SIDEKICK_WORKER_ROUNDS',8));
   let forceFinal=false;
+  const terminalQueries=new Map();
   let fullCaptureReads=0;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
@@ -1534,7 +1535,17 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(!receipt.targetedFiles.includes(args.file)) receipt.targetedFiles.push(args.file);
         }
         if(call.function.name==='search_text') {
-          const partial=result.endsWith('\n'+multiFileSearchNotice) || /\n\[Continue search_text at line \d+\]$/.test(result);
+          const next=/\n\[Continue search_text at line (\d+)\]$/.exec(result);
+          const partial=Boolean(next) || result.endsWith('\n'+multiFileSearchNotice);
+          const terminal=args.file==='<terminal>' || (args.file===undefined && items.size===1 && items.has('<terminal>'));
+          if(terminal && !args.countOnly && !args.countOccurrences && args.fieldNumber===undefined && args.sampleLimit===undefined) {
+            receipt.terminalSearchPages??=[];
+            if(receipt.terminalSearchPages.length<12) {
+              if(!terminalQueries.has(args.text)) terminalQueries.set(args.text,terminalQueries.size+1);
+              receipt.terminalSearchPages.push({query:terminalQueries.get(args.text),line:args.line??null,
+                reverse:args.reverse===true,limit:args.limit??30,nextLine:next ? Number(next[1]) : null});
+            } else receipt.terminalSearchPagesTruncated=true;
+          }
           receipt.partialSearches=(receipt.partialSearches??0)+Number(partial);
           if(partial) allowFollowUpTools=true;
         } else if(/\n\[Continue read_file at line \d+(?:, column \d+)?\]$/.test(result)) {
@@ -1956,7 +1967,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
     }
     receipt.elapsedMs=Date.now()-start;
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
-    const {targetedFiles,terminalReads,proposedEdit,...observation}=receipt;
+    const {targetedFiles,terminalReads,terminalSearchPages,terminalSearchPagesTruncated,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
       let citationEvidence={};
