@@ -757,6 +757,48 @@ def compare_license_files(wheels):
     return rows
 
 
+def compare_launcher_epochs(wheels):
+    """Exercise each wheel's bundled Windows script generator at two UTC epochs."""
+    if sys.platform != "win32":
+        raise SystemExit("Windows is required to generate these launchers")
+    probe = """
+from hashlib import sha256
+from io import BytesIO
+import json, os
+from pathlib import Path
+from zipfile import ZipFile
+from pip._vendor.distlib.scripts import ScriptMaker
+out = Path("generated")
+out.mkdir()
+maker = ScriptMaker(None, str(out))
+maker.variants = {""}
+maker.clobber = True
+samples = []
+for epoch in (946684800, 978307200):
+    os.environ["SOURCE_DATE_EPOCH"] = str(epoch)
+    launcher, = maker.make("sample = pip:main")
+    data = Path(launcher).read_bytes()
+    with ZipFile(BytesIO(data)) as archive:
+        entry, = archive.infolist()
+        assert entry.filename == "__main__.py"
+        samples.append((entry.date_time, sha256(archive.read(entry)).digest(),
+                        sha256(data[:entry.header_offset]).digest()))
+print(json.dumps({"timestamps": [s[0] for s in samples],
+                  "scriptEqual": samples[0][1] == samples[1][1],
+                  "prefixEqual": samples[0][2] == samples[1][2]}))
+"""
+    results = []
+    for wheel in wheels:
+        with TemporaryDirectory() as scratch:
+            with ZipFile(wheel) as archive:
+                archive.extractall(scratch)
+            env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
+            output = subprocess.check_output([sys.executable, "-B", "-S", "-c", probe],
+                                             cwd=scratch, env=env, text=True, timeout=60)
+            results.append({"release": wheel.name.split("-")[1], **json.loads(output)})
+    return {"python": sys.version.split()[0], "platform": sys.platform, "runs": results}
+
+
 def compare_installed_record(wheels):
     """Install the pinned 26.1 wheel with its own installer into two empty prefixes."""
     wheel, = (w.resolve() for w in wheels if w.name.split("-")[1] == "26.1")
@@ -1014,6 +1056,7 @@ if __name__ == "__main__":
         ("--compare-command-options", compare_command_options, "compare install and download help across releases"),
         ("--compare-self-download", lambda wheels: compare_startup(wheels, self_download=True),
          "check startup, then use that pip to download its own exact wheel offline"),
+        ("--compare-launcher-epochs", compare_launcher_epochs, "check Windows launcher timestamps across the pinned wheels"),
         ("--compare-installed-record", compare_installed_record, "compare installed RECORD with and without bytecode compilation"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
