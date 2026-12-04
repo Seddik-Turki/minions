@@ -517,6 +517,12 @@ Two synthetic one-line handoffs tested the split-hour case on Groq `openai/gpt-o
 
 Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --hourly-alert-nodes`. The report lists all hours tied on either metric and the earliest peak second within each returned hour.
 
+### Would a clock-minute summary trigger the same fleet alert as a rolling minute?
+
+On June 14, 2005, the busiest UTC clock minute in the full BGL archive began at 16:52:00 and contained alerts from 4,105 distinct recorded node IDs. Across rolling windows of 60 integer seconds, the earliest peak ran from 16:51:26 through 16:52:25 inclusive and reached 4,145 IDs. A hypothetical threshold of at least 4,120 distinct reporting IDs in 60 seconds therefore fires only under the rolling rule.
+
+For workers assigned adjacent time partitions, assign each window to the worker owning its end second. Supply up to 59 preceding seconds of context across each partition boundary. Deduplicate IDs inside each window, then return the largest count and earliest end second attaining it. A per-minute count alone loses both membership and within-minute timing. Replay both definitions with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --minute-alert-nodes`.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

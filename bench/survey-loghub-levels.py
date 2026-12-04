@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, deque
 from itertools import groupby, islice
 from datetime import date, datetime
 import argparse
@@ -139,6 +139,8 @@ lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs 
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--minute-alert-nodes", action="store_true",
+                       help="compare distinct IDs in UTC clock minutes and rolling 60-second windows")
 full_mode.add_argument("--hourly-alert-nodes", action="store_true",
                        help="compare distinct alert IDs per UTC hour and per recorded second")
 full_mode.add_argument("--daily-alert-nodes", action="store_true",
@@ -155,6 +157,8 @@ full_mode.add_argument("--timestamp-order", action="store_true", help="with --bg
 args = parser.parse_args()
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
+if args.minute_alert_nodes and not args.bgl_full:
+    parser.error("--minute-alert-nodes requires --bgl-full")
 if args.hourly_alert_nodes and not args.bgl_full:
     parser.error("--hourly-alert-nodes requires --bgl-full")
 if args.daily_alert_nodes and not args.bgl_full:
@@ -302,6 +306,41 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    def identifiable_alerts(stream):
+        for line in stream:
+            tag, epoch, _, node, _ = line.split(None, 4)
+            if tag != b"-" and node not in (b"-", b"NULL"):
+                yield int(epoch), node
+
+    if args.minute_alert_nodes:
+        window = deque()
+        active = Counter()
+        minute_start = None
+        minute_ids = set()
+        fixed_peak = rolling_peak = 0
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for second, events in groupby(identifiable_alerts(stream), key=lambda row: row[0]):
+                ids = {node for _, node in events}
+                start = second - second % 60
+                if start != minute_start:
+                    minute_ids.clear()
+                    minute_start = start
+                minute_ids.update(ids)
+                if len(minute_ids) > fixed_peak:
+                    fixed_peak, fixed_start = len(minute_ids), start
+                while window and window[0][0] <= second - 60:
+                    _, expired = window.popleft()
+                    for node in expired:
+                        active[node] -= 1
+                        if active[node] == 0:
+                            del active[node]
+                window.append((second, ids))
+                active.update(ids)
+                if len(active) > rolling_peak:
+                    rolling_peak, rolling_end = len(active), second
+        print(json.dumps({"fixed": {"start": fixed_start, "end": fixed_start + 59, "ids": fixed_peak},
+                          "rolling": {"start": rolling_end - 59, "end": rolling_end, "ids": rolling_peak}}))
+        raise SystemExit
     if args.hourly_alert_nodes:
         hours = []
         bytes_with_ids = 0
@@ -313,9 +352,7 @@ if args.bgl_full:
             return json.dumps(row, separators=(",", ":")) + "\n"
 
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-            records = (line.split(None, 4) for line in stream)
-            alerts = ((int(row[1]), row[3]) for row in records
-                      if row[0] != b"-" and row[3] not in (b"-", b"NULL"))
+            alerts = identifiable_alerts(stream)
             for hour, hourly in groupby(alerts, key=lambda row: row[0] // 3600):
                 nodes = set()
                 peak = 0
