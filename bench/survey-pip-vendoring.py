@@ -320,8 +320,16 @@ def compare_records(wheels):
                     totals["unchangedPayloadDifferentCompressedSize"] += 1
             old_copies = Counter(previous.values())
             new_copies = Counter(current.values())
+            new_paths = current.keys() - previous.keys()
+            totals["addedPythonPaths"] += len(new_paths)
+            totals["addedPathsWithPriorPayload"] += sum(current[name] in old_copies for name in new_paths)
+            totals["addedPathsWithPriorEmptyPayload"] += sum(
+                current[name][1] == 0 and current[name] in old_copies for name in new_paths)
+            totals["changedPathsWithPriorNonemptyPayload"] += sum(
+                current[name] != previous[name] and current[name][1] > 0 and current[name] in old_copies
+                for name in previous.keys() & current.keys())
             removed = Counter(previous[name] for name in previous.keys() - current.keys())
-            added = Counter(current[name] for name in current.keys() - previous.keys())
+            added = Counter(current[name] for name in new_paths)
             for signature in removed.keys() & added.keys():
                 if removed[signature] == added[signature] == 1:
                     totals["oneToOneDigestGroups"] += 1
