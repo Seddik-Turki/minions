@@ -768,7 +768,12 @@ export async function savedQuotaChanges(id) {
   const quotaChanges=changes ? changes.changed.flatMap(({provider,details})=>
     (details.modelLimits ?? []).filter(({before,after})=>before && after)
       .map(({model,before,after})=>({provider,model,before:before.rateLimit,after:after.rateLimit}))) : null;
-  return {...status,quotaChanges};
+  const report={...status,quotaChanges};
+  for(const {provider,details} of changes?.changed ?? []) {
+    if(details.quota) (report.providerQuotaChanges ??= []).push({provider,...details.quota});
+    if(details.groupLimits) (report.groupQuotaChanges ??= []).push({provider,...details.groupLimits});
+  }
+  return report;
 }
 
 export async function savedReplacementCandidates(id) {

@@ -273,6 +273,11 @@ try {
         }
       }
       const quotaReport=await savedQuotaChanges('mnfst');
+      const sharedCounts=result.sharedQuotaComparisons ??= {provider:0,group:0,onlyShared:0};
+      if(quotaReport.providerQuotaChanges?.length) sharedCounts.provider++;
+      if(quotaReport.groupQuotaChanges?.length) sharedCounts.group++;
+      if(!quotaReport.quotaChanges.length && (quotaReport.providerQuotaChanges?.length || quotaReport.groupQuotaChanges?.length))
+        sharedCounts.onlyShared++;
       const key=row=>JSON.stringify([row.provider,row.model]);
       const sortClaims=(a,b)=>key(a).localeCompare(key(b));
       const expectedQuota=result.retainedModelQuotaChanges.filter(row=>row.revision===revision)

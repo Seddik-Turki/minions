@@ -798,6 +798,14 @@ test('failure and recovery are scoped to a source and preserve its last good com
       {model:'new',before:null,after:{rateLimit:null}}
     ]
   });
+  fixture.models.push({id:null,name:'Shared pool',rateLimit:'100 RPD'});
+  await refreshProviderLeads('mnfst');
+  fixture.models.at(-1).rateLimit='50 RPD';
+  await refreshProviderLeads('mnfst');
+  const sharedQuota=await savedQuotaChanges('mnfst');
+  assert.deepEqual(sharedQuota.quotaChanges,[]);
+  assert.deepEqual(sharedQuota.groupQuotaChanges,[{provider:compact.changes.changed[0].provider,
+    before:[{label:'Shared pool',rateLimit:'100 RPD'}],after:[{label:'Shared pool',rateLimit:'50 RPD'}]}]);
   fixture.models=[{id:'a',name:'Solo'},{id:'b',name:'Shared'},{id:'c',name:'Shared'},
     {id:'still-listed',name:'Old ID stays'},{id:'retiring',name:'New ID existed'},{id:'already-listed',name:'Original label'}];
   await refreshProviderLeads('mnfst');
@@ -809,6 +817,15 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual((await savedReplacementCandidates('mnfst')).candidates,
     [{provider:(await savedLeadChanges('mnfst')).changes.changed[0].provider,name:'Solo',removed:'a',added:'x'}]);
   doc=data('free-llm-api-hub');
+  await refreshProviderLeads('free-llm-api-hub');
+  const hubGroq=doc.providers.find(p=>p.id==='groq');
+  const originalQuota=hubGroq.limits.summary;
+  hubGroq.limits.summary='Shared limit under review';
+  await refreshProviderLeads('free-llm-api-hub');
+  const providerQuota=await savedQuotaChanges('free-llm-api-hub');
+  assert.deepEqual(providerQuota.quotaChanges,[]);
+  assert.deepEqual(providerQuota.providerQuotaChanges,[{provider:'groq',before:originalQuota,after:hubGroq.limits.summary}]);
+  hubGroq.limits.summary=originalQuota;
   await refreshProviderLeads('free-llm-api-hub');
   t.mock.method(globalThis,'fetch',()=>{throw Error('comparison must use saved data');});
   const {compareProviderLeads,uncataloguedProviderLeads}=await adapter();
