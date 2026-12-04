@@ -18,10 +18,13 @@ test('each published benchmark is uniquely addressable and discoverable by its t
   }
 });
 
-test('benchmark evidence links resolve in the MCP catalog',async t=>{
+test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();
-  for(const {uri,text,markdown} of await benchmarkSections()) {
+  const topics=new Map();
+  for(const {uri,title,text,markdown} of await benchmarkSections()) {
+    topics.set(uri,title);
+    targets.set(uri,'benchmark index');
     for(const [file] of markdown.matchAll(/\bbench\/[\w.-]+\.(?:py|mjs|ps1|sql)\b/g)) {
       const replayUri='sidekick://benchmarks/replays/'+file.slice('bench/'.length);
       assert.ok(text.includes(']('+replayUri+')'),uri+' is missing the replay for '+file);
@@ -40,6 +43,10 @@ test('benchmark evidence links resolve in the MCP catalog',async t=>{
     const reply=JSON.parse((await replies.next()).value);
     assert.equal(reply.id,id);
     assert.equal(reply.result?.contents[0]?.uri,uri,source+' links to '+uri);
+    if(topics.has(uri)) {
+      const heading=reply.result.contents[0].text.split('\n',1)[0].trim().replace(/^#{2,4}\s+/, '');
+      assert.equal(heading,topics.get(uri),uri);
+    }
   }
   server.stdin.end();
 });
