@@ -500,7 +500,8 @@ test('scouting reuses recent observations and retains independent search evidenc
       const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions'],
         pricing:promoted==='worker' ? {type:'per_request',coefficient:2} : successorPricing};
       return Response.json({data:[{...chat,id:promoted+':free'}, {...chat,id:'paid'},
-        {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']}]});
+        {...chat,id:'text:free',metadata:{function_call:false}}, {...chat,id:'image:free',endpoints:['/v1/images']},
+        {...chat,id:'missing:free',metadata:{}}, {...chat,id:'unknown:free',metadata:{function_call:'true'}}]});
     }
     if(pageMode && url==='https://router.huggingface.co/v1/models') {
       const data=[{id:'first',providers:[]}];
@@ -753,7 +754,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   const emptySearch=transitioned.repositorySearch.searches.find(row=>row.query.startsWith('router models'));
   assert.ok(emptySearch.observedAt);
   assert.deepEqual([emptySearch.count,emptySearch.distinctCount],[0,0]);
-  assert.deepEqual(transitioned.electronHubTools.coverage,{models:4,freeIds:3});
+  assert.deepEqual(transitioned.electronHubTools.coverage,{models:6,freeIds:5,freeIdEligibility:{listed:1,noChatEndpoint:1,unsupported:1,unknown:2}});
   assert.deepEqual(transitioned.electronHubTools.newIds,['successor:free']);
   assert.deepEqual(transitioned.electronHubTools.noLongerListedIds,['worker:free']);
   const successor=(await findModelLeads('successor:free')).electronHubTools;

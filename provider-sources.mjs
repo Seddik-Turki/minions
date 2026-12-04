@@ -215,17 +215,25 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       else if(id==='electronhub-tools') {
         const inventory=await inventoryRows(response,url);
         entries=[];
-        coverage={models:inventory.length,freeIds:0};
+        coverage={models:inventory.length,freeIds:0,freeIdEligibility:{listed:0,noChatEndpoint:0,unsupported:0,unknown:0}};
         for(const row of inventory) {
           if(!row.id.endsWith(':free')) continue;
           coverage.freeIds++;
           if(!Array.isArray(row.endpoints)) throw Error('Missing Electron Hub endpoints');
-          if(row.metadata?.function_call===true && row.endpoints.includes('/v1/chat/completions')) {
-            const pricing=row.pricing;
-            const coefficient=pricing?.type==='per_request' && Number.isFinite(pricing.coefficient) && pricing.coefficient>=0
-              ? pricing.coefficient : null;
-            entries.push({id:row.id,model:row.id,provider:'electronhub',requestCoefficient:coefficient});
+          if(!row.endpoints.includes('/v1/chat/completions')) {
+            coverage.freeIdEligibility.noChatEndpoint++;
+            continue;
           }
+          if(row.metadata?.function_call!==true) {
+            if(row.metadata?.function_call===false) coverage.freeIdEligibility.unsupported++;
+            else coverage.freeIdEligibility.unknown++;
+            continue;
+          }
+          coverage.freeIdEligibility.listed++;
+          const pricing=row.pricing;
+          const coefficient=pricing?.type==='per_request' && Number.isFinite(pricing.coefficient) && pricing.coefficient>=0
+            ? pricing.coefficient : null;
+          entries.push({id:row.id,model:row.id,provider:'electronhub',requestCoefficient:coefficient});
         }
       }
       else if(id==='huggingface-promotions') {
