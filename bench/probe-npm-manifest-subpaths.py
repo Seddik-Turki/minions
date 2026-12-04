@@ -38,7 +38,27 @@ for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
       return error.code;
     }
   }
-  console.log(JSON.stringify([manifest, installed, declared, lookup(installed), lookup(declared)]));
+  // Start at the CommonJS entry without importing it, then try the nearest manifest.
+  function nearestManifest() {
+    let entry;
+    try {
+      entry = caller.resolve(installed);
+    } catch (error) {
+      return error.code;
+    }
+    if (!path.isAbsolute(entry)) return 'builtin';
+    let directory = path.dirname(entry);
+    while (true) {
+      const candidate = path.join(directory, 'package.json');
+      if (fs.existsSync(candidate)) return path.relative(process.cwd(), candidate).split(path.sep).join('/');
+      const parent = path.dirname(directory);
+      if (parent === directory) return 'absent';
+      directory = parent;
+    }
+  }
+  const byPath = lookup(installed);
+  const nearest = byPath === 'ERR_PACKAGE_PATH_NOT_EXPORTED' ? nearestManifest() : null;
+  console.log(JSON.stringify([manifest, installed, declared, byPath, lookup(declared), nearest]));
 }
 """
         output = subprocess.check_output(["node", "-e", script], cwd=directory,
@@ -48,7 +68,18 @@ for (const manifest of JSON.parse(fs.readFileSync(0, 'utf8'))) {
         raise ValueError("Expected one probe result for each manifest")
     for label, column in [("installed", 3), ("declared", 4)]:
         print(label, json.dumps(dict(Counter(row[column] for row in rows)), sort_keys=True))
-    for path, installed, declared, by_path, by_name in rows:
+    blocked = [row for row in rows if row[3] == "ERR_PACKAGE_PATH_NOT_EXPORTED"]
+    outcomes = Counter()
+    for expected, _, _, _, _, actual in blocked:
+        if actual == expected:
+            outcomes["exact"] += 1
+        elif actual.endswith("/package.json"):
+            outcomes["other target"] += 1
+            print("nearest mismatch", expected, actual)
+        else:
+            outcomes[actual] += 1
+    print("nearest manifest after blocked lookup", json.dumps(dict(outcomes), sort_keys=True))
+    for path, installed, declared, by_path, by_name, nearest in rows:
         if installed != declared:
             print(path, declared, by_path, by_name)
 

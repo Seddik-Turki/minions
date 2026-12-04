@@ -394,7 +394,7 @@ Count lockfile locations, distinct package names and name/version pairs locally 
 
 ### Verifying npm package versions
 
-For a release inventory, read the version at the exact manifest path in the tarball. For a CommonJS runtime question, resolve the installed specifier from the actual caller and check the returned path. A declared name can resolve to a different installed copy, and package exports can block a manifest lookup even when the file shipped. If a worker reviews an ambiguous case, include the caller, installed name, expected path and observed resolution or error. [Archive-wide lookup results](sidekick://benchmarks/search/commonjs%20lookup)
+For a release inventory, read the version at the exact manifest path in the tarball. For a CommonJS runtime question, resolve the installed specifier from the actual caller and check the returned path. If a manifest subpath is blocked, walking up from the entry point can stop at a nested build manifest. Compare its path with the package root before using its version. A declared name can resolve to a different installed copy, and package exports can block a manifest lookup even when the file shipped. If a worker reviews an ambiguous case, include the caller, installed name, expected path and observed resolution or error. [Archive-wide lookup results](sidekick://benchmarks/search/commonjs%20lookup)
 
 ## Combining CI line coverage
 
