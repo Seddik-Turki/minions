@@ -477,6 +477,20 @@ Six fresh Gemini Flash Lite delegations repeated the same witness question, alte
 
 On a held-out fleet alert, workers had to list every possible number of affected nodes and give an assignment for each. Exhaustive enumeration found 24 assignments using three nodes and 24 using four. Both blind reviewers agreed on all nine mathematical scores. The original prompt passed 1/3, replay passed 0/3, and replay with at most two replacements passed 0/3. The sole correct answer exceeded the 159-word maximum. Five additional replay attempts returned no tool-backed answer and used 3,520 input and 91 output tokens before retries. Across these two small trials, the replay instruction did not show a consistent advantage. For small finite fleets, the parent can enumerate assignments locally to check both validity and completeness. [Frozen prompt, answers, scores and attempt usage](bench/receipts/alert-overlap-playbook.json).
 
+The missing fact is how many nodes appear in all three categories. For a union of three, one witness is A={a,b}, B={b,c}, C={a,c}. For a union of four, use A={a,b}, B={a,c}, C={a,d}. Both have one node in each pairwise intersection. The following Python replay counts every ordered assignment to the three named categories and prints `{3: 24, 4: 24}`.
+
+```python
+from collections import Counter
+from itertools import combinations, product
+
+pairs = list(map(frozenset, combinations("abcd", 2)))
+totals = Counter()
+for a, b, c in product(pairs, repeat=3):
+    if len(a & b) == len(a & c) == len(b & c) == 1:
+        totals[len(a | b | c)] += 1
+print(dict(sorted(totals.items())))
+```
+
 When chunks arrive in file order, the parent can merge adjacent partial counts for the same second and discard each completed group after comparing it to the running peak. This lets the replay stream both stages with a fixed number of timestamp/count pairs. The full 250-row replay still returned 55,975 pairs and the same 393-row peak. An exhaustive check against complete histograms covered 4,290 combinations of short sorted sequences and chunk sizes, including empty input and tied peaks. For parallel workers that finish out of order, restore chunk order before using this streaming merge.
 
 #### How many times did this log event recur?
