@@ -9,8 +9,14 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
+  const nodeDir=path.dirname(process.execPath);
+  const npmCli=process.env.npm_execpath || (process.platform==='win32'
+    ? path.join(nodeDir,'node_modules','npm','bin','npm-cli.js')
+    : path.resolve(nodeDir,'../lib/node_modules/npm/bin/npm-cli.js'));
+  try { await access(npmCli); }
+  catch { throw new Error('Cannot locate npm CLI. Run npm run test:package to use the npm installation on PATH.'); }
   const dir=await mkdtemp(path.join(tmpdir(),'minions packed [café]-'));
-  const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
+  const npm=(args,cwd)=>execFileSync(process.execPath,[npmCli,...args],{cwd,encoding:'utf8',timeout:90000});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
     // A directory or glob in the manifest can silently include checkout-local files.
@@ -653,7 +659,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(cliPanel.indexOf('opencode/fixture') < cliPanel.indexOf('Estimated parent input equivalent'));
       assert.equal(cliPanel.includes('Estimated input cost equivalent'),Boolean(price));
     }
-    const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
+    const reply=JSON.parse(execFileSync(process.execPath,[npmCli,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
     assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});
   } finally {await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
