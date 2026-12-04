@@ -422,7 +422,7 @@ def declared_console_scripts(archive):
     return sorted(config["console_scripts"])
 
 
-def compare_pe_machines(wheels):
+def compare_pe_machines(wheels, include_subsystem=False):
     machines = {0x014c: "x86", 0x8664: "x64", 0xaa64: "arm64"}
     rows = []
     for wheel in wheels:
@@ -438,6 +438,15 @@ def compare_pe_machines(wheels):
                     raise ValueError(f"Invalid PE header: {wheel.name}/{name}")
                 machine = int.from_bytes(data[offset + 4:offset + 6], "little")
                 members[name] = machines.get(machine, f"0x{machine:04x}")
+                if include_subsystem:
+                    start = offset + 24
+                    size = int.from_bytes(data[offset + 20:offset + 22], "little")
+                    magic = int.from_bytes(data[start:start + 2], "little")
+                    if size < 70 or start + size > len(data) or magic not in (0x10b, 0x20b):
+                        raise ValueError(f"Invalid PE optional header: {wheel.name}/{name}")
+                    subsystem = int.from_bytes(data[start + 68:start + 70], "little")
+                    members[name] = {"machine": members[name],
+                                     "subsystem": {2: "gui", 3: "console"}.get(subsystem, f"0x{subsystem:04x}")}
         rows.append({"wheel": wheel.name, "members": members})
     return rows
 
@@ -823,6 +832,8 @@ if __name__ == "__main__":
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
+        ("--compare-pe-subsystems", lambda wheels: compare_pe_machines(wheels, include_subsystem=True),
+         "identify bundled Windows executables by architecture and subsystem"),
         ("--compare-pe-machines", compare_pe_machines, "read the COFF machine type of each bundled .exe"),
         ("--compare-executable-members", compare_executable_members, "compare ZIP execute bits with declared console scripts"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),
