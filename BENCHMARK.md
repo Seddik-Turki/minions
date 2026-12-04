@@ -2987,6 +2987,8 @@ We rendered 1,451 Qasper questions with their three highest-ranked BM25 body par
 
 At 512 tokens, the four-bytes-per-token estimate would have rejected 262 payloads that fit and trimmed evidence unnecessarily if used as a hard gate. All payloads had the same passage count. Tokenize the rendered evidence using the target model's tokenizer when available, then allow room for system instructions, tool schemas, conversation history and output. This replay measures the evidence payload alone. Other models and languages can produce different counts and estimation errors.
 
+What did trimming cost? We kept the longest ranked prefix of up to three passages that fit each budget. Across the 1,451 questions, the untrimmed shortlist contained every evidence paragraph from at least one answerable annotation with nonempty evidence for 444 questions. At 512 tokens, tokenizer-based trimming retained a complete set for 408 of those 444 questions, compared with 377 using the byte estimate. All 377 were among the 408. At 1,024 tokens the counts were 444 and 443, and at 2,048 both retained all 444. The 31 additional complete sets at 512 measure evidence available to a worker. Answer accuracy and worker usage were unmeasured.
+
 Run `python bench/survey-qasper.py PATH_TO_TGZ --shortlist-budgets` with Node able to resolve `js-tiktoken@1.0.21` (for a separate installation, point `NODE_PATH` at its `node_modules` directory).
 
 #### Can a paragraph preview identify the original evidence location?
