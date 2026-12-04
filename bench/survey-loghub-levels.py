@@ -123,6 +123,8 @@ parser.add_argument("--by-level", action="store_true", help="with --event-id, re
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--daily-alert-nodes", action="store_true",
                        help="with --bgl-full, compare daily active and first-seen alert identifiers")
+full_mode.add_argument("--node-alert-gaps", action="store_true",
+                       help="compare gaps between identifiable alerts globally and within each recorded node ID")
 full_mode.add_argument("--alert-nodes", type=int, metavar="ROWS", help="with --bgl-full, compare per-chunk distinct alert node counts to their union")
 full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
                        help="with --bgl-full, compare one winner per chunk against complete timestamp counts")
@@ -131,6 +133,8 @@ full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.node_alert_gaps and not args.bgl_full:
+    parser.error("--node-alert-gaps requires --bgl-full")
 if args.daily_alert_nodes and not args.bgl_full:
     parser.error("--daily-alert-nodes requires --bgl-full")
 if args.alert_nodes is not None and (not args.bgl_full or args.alert_nodes < 1):
@@ -353,6 +357,42 @@ if args.bgl_full:
         if args.tokens:
             report["weeklyPayloads"] = weekly_payload_sizes(nodes_by_day, masks_by_week)
         print(json.dumps(report))
+        raise SystemExit(0)
+    if args.node_alert_gaps:
+        last_by_node = {}
+        long_gap_nodes = set()
+        previous = None
+        maximum_global = None
+        maximum_node = None
+        witness = None
+        alerts = long_gaps = 0
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for row, line in enumerate(stream, 1):
+                tag, stamp, _, node, _ = line.split(None, 4)
+                if tag == b"-" or node in (b"-", b"NULL"):
+                    continue
+                second = int(stamp)
+                alerts += 1
+                if previous is not None:
+                    gap = second - previous
+                    if gap < 0:
+                        raise ValueError(f"out-of-order epoch at archive row {row}")
+                    maximum_global = gap if maximum_global is None else max(maximum_global, gap)
+                previous = second
+                if node in last_by_node:
+                    earlier, earlier_row = last_by_node[node]
+                    gap = second - earlier
+                    if gap > 7 * 86400:
+                        long_gaps += 1
+                        long_gap_nodes.add(node)
+                    if maximum_node is None or gap > maximum_node:
+                        maximum_node = gap
+                        witness = {"node": node.decode("ascii"), "rows": [earlier_row, row]}
+                last_by_node[node] = (second, row)
+        print(json.dumps({"identifiableAlerts": alerts, "globalPairs": max(0, alerts - 1),
+                          "nodePairs": alerts - len(last_by_node), "globalMaxSeconds": maximum_global,
+                          "nodeMaxSeconds": maximum_node, "firstMaxWitness": witness,
+                          "nodeGapsOverSevenDays": long_gaps, "nodesWithSuchGaps": len(long_gap_nodes)}))
         raise SystemExit(0)
     if args.alert_nodes is not None:
         tag_rows = Counter()
