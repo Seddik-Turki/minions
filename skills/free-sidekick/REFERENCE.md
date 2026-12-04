@@ -109,6 +109,8 @@ Pass the relevant stream paths unchanged in `files`. For example, when test name
 
 Check the answer against `sourceLines`. Separate streams preserve line order within each file. Cross-stream ordering needs timestamps or another explicit link. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
 
+For a single terminal capture, a numbered citation such as `【4†L4】` refers to source 4 and line 4. Only source 1 identifies that capture. If the receipt reports `unknownNumberedSourceCitations`, check the claimed row in the local capture. Cite the row after verifying its actual text.
+
 Claude Code may instead keep a short preview and write the full result to its own file, named in `persistedOutputPath`. That file is outside the workspace, so `delegate.files` cannot read it, and the hook leaves it untouched. Read a narrow range with the host's file tool, or ask the user before copying it into the workspace.
 
 For fixed-format logs, search the record heading with enough trailing context to include the entire record. Check the format before assuming a fixed number of lines. For a regression claimed to pass under a unittest filter, verify the executed test IDs. A bare method name can match several cases, and a wildcard can match none. When reviewing snapshot or CLI test failures, send the outer runner verdict and the labeled expected/actual diff. A diagnostic copied from the expected section can describe a passing comparison.

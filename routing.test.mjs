@@ -1848,6 +1848,11 @@ test('release comparison keeps unknown numbered sources separate from corrected 
   assert.equal(first.unknownNumberedSourceCitations,3);
   assert.deepEqual(first.sourceLines.map(row=>row.line),[1]);
   assert.equal(first.outOfRangeCitations,undefined);
+  // A model may repeat the terminal row number in the source-ID slot.
+  answer='Denominator 【4†L4】; absent 【5†L5】; legacy 【1†L1】.';
+  const repeated=await run();
+  assert.equal(repeated.unknownNumberedSourceCitations,2);
+  assert.deepEqual(repeated.sourceLines,[{file:'<terminal>',line:1,text:terminalOutput.split('\n')[0]}]);
   answer=String.raw`A 15【\u003cterminal\u003e:4】 B 70【\u003cterminal\u003e:5】 C unknown【\u003cterminal\u003e:6】`;
   const corrected=await run();
   assert.equal(corrected.unknownNumberedSourceCitations,undefined);
