@@ -930,7 +930,7 @@ Commands:
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
   reference search <words> | find <phrase> | read <uri>  Look up installed workflow guidance offline
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
-  benchmarks search <words> [--page N]          Find related studies in the installed benchmark catalog
+  benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period]  Full or selected-period JSON usage
