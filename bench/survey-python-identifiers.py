@@ -82,6 +82,26 @@ def replay(receipt):
     return {"expected": expected, "arms": arms}
 
 
+def repeated_methods(tree):
+    """Group immediate method declarations in each individual class body."""
+    for cls in ast.walk(tree):
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        methods = {}
+        for stmt in cls.body:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                methods.setdefault(stmt.name, []).append(stmt)
+        for name, definitions in methods.items():
+            if len(definitions) < 2:
+                continue
+            first, *later = definitions
+            getter = any(isinstance(d, ast.Name) and d.id == "property" for d in first.decorator_list)
+            accessors = all(any(isinstance(d, ast.Attribute) and d.attr in {"getter", "setter", "deleter"}
+                                and isinstance(d.value, ast.Name) and d.value.id == name
+                                for d in method.decorator_list) for method in later)
+            yield cls.name, name, definitions, getter and accessors
+
+
 def survey_stdlib(root):
     manifest = hashlib.sha256()
     report = {"python": platform.python_version(), "files": 0, "parsed": 0, "nameNodes": 0,
@@ -89,6 +109,8 @@ def survey_stdlib(root):
     def fail_walk(error):
         raise error
 
+    report["repeatedMethodGroups"] = 0
+    report["propertyPatternGroups"] = 0
     report["parsedFilesWithNonAsciiText"] = 0
     for directory, children, files in os.walk(root, onerror=fail_walk):
         children[:] = sorted(d for d in children if d not in {"site-packages", "dist-packages", "__pycache__"})
@@ -108,6 +130,9 @@ def survey_stdlib(root):
                 continue
             report["parsed"] += 1
             report["parsedFilesWithNonAsciiText"] += not source.isascii()
+            for _, _, _, property_pattern in repeated_methods(tree):
+                report["repeatedMethodGroups"] += 1
+                report["propertyPatternGroups"] += property_pattern
             # AST columns count UTF-8 bytes after source decoding.
             lines = source.encode("utf-8").split(b"\n")
             changed = 0
