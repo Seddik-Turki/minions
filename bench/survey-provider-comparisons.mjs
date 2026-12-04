@@ -15,20 +15,23 @@ process.env.USERPROFILE=process.env.HOME=home;
 // Hold the refresh clock constant when measuring tokens; the ISO string keeps its original byte length.
 const render=value=>JSON.stringify(value,(key,v)=>key==='observedAt' && v ? '2026-12-02T00:00:00.000Z' : v,2)+'\n';
 const bytes=value=>Buffer.byteLength(render(value));
+let pendingFixture;
 try {
   const snapshots=[];
   const modelListings=new Map();
   for(const source of communitySources) {
     const filename=source.id+'.'+source.url.split('/').at(-1);
     const directory=source.id==='free-llm-com' ? join(fixtureDir,'..') : fixtureDir;
-    const fixture=await readFile(join(directory,filename),'utf8');
+    pendingFixture=join(directory,filename);
+    const fixture=await readFile(pendingFixture,'utf8');
+    pendingFixture=undefined;
     for(const provider of JSON.parse(fixture).providers) {
       const id=provider.slug ?? provider.id ?? provider.name?.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       for(const entry of provider.models ?? []) {
         if(!entry.id) continue;
         if(!modelListings.has(entry.id)) modelListings.set(entry.id,[]);
         modelListings.get(entry.id).push({source:source.id,provider:id,providerRateLimit:source.id==='free-llm-com' ?
-          [provider.rate_limit,provider.daily_limit].filter(v=>typeof v==='string' && v.trim() && !/^(?:not published|[-–—]+)$/i.test(v.trim())).map(v=>v.trim()).join('; ') || null : provider.limits?.summary ?? null,
+          [provider.rate_limit,provider.daily_limit].filter(v=>typeof v==='string' && v.trim() && !/^(?:not published|[-\u2013\u2014]+)$/i.test(v.trim())).map(v=>v.trim()).join('; ') || null : provider.limits?.summary ?? null,
           listedLimitsUrl:provider.limits?.detail_url ?? null,displayName:source.id==='free-llm-com' ? null : entry.name ?? null,
           cardRequired:typeof provider.card_required==='boolean' ? provider.card_required :
             provider.signup_requirement==='credit_card' ? true : provider.signup_requirement==='no' ? false : null});
@@ -117,6 +120,10 @@ try {
     ...(encoding && {o200kBase:{allSources:snapshots.reduce((sum,s)=>sum+encoding.encode(render(s)).length,0),
       smallest:Math.min(...targetedTokens),largest:Math.max(...targetedTokens),
       allTargeted:targetedTokens.reduce((sum,n)=>sum+n,0)}})},null,2));
+} catch(error) {
+  if(error.code!=='ENOENT' || !pendingFixture) throw error;
+  console.error('Missing catalog fixture '+error.path+'. Pass the bench/fixtures/provider-sources directory from a Minions checkout, keeping its sibling free-llm-com.catalog.json.');
+  process.exitCode=1;
 } finally {
   await rm(home,{recursive:true,force:true});
 }
