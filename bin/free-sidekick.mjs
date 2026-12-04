@@ -942,7 +942,7 @@ Commands:
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
-  feedback evidence <delegation-id> [--turn N] [--workspace DIR]  Preview shareable attempt metadata locally
+  feedback evidence <delegation-id> [--turn N | --failed-turns] [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
@@ -1141,12 +1141,27 @@ else switch (command) {
     }
     const [action,id]=options._;
     if(action!=='evidence' || options._.length!==2 || typeof id!=='string' || options.workspace===true ||
-      Object.keys(options).some(k=>!['_','workspace','turn'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--turn N] [--workspace DIR]');
+      Object.keys(options).some(k=>!['_','workspace','turn','failed-turns'].includes(k))) fail('Usage: free-sidekick feedback evidence <delegation-id> [--turn N | --failed-turns] [--workspace DIR]');
+    if(options['failed-turns']!==undefined && (options['failed-turns']!==true || options.turn!==undefined))
+      fail('Use --failed-turns alone or select one turn with --turn N');
     const turnFilter=Number(options.turn);
     if(options.turn!==undefined && (typeof options.turn!=='string' || !/^[1-9]\d*$/.test(options.turn) || !Number.isSafeInteger(turnFilter)))
       fail('--turn requires a positive safe integer');
     const {observations,servedAttempt,attemptFailureReason,preflightFailureReason}=await import('./history.mjs');
     const history=await observations(historyPath(workspaceFrom(options)),{strict:true});
+    if(options['failed-turns']) {
+      const turns=new Set();
+      let found=false;
+      for(const event of history) {
+        if(event.delegationId!==id) continue;
+        found=true;
+        const turn=event.turn===undefined ? 1 : event.turn;
+        if(event.kind==='turn_failed' && Number.isSafeInteger(turn) && turn>0) turns.add(turn);
+      }
+      if(!found) fail('No recorded history for that delegation.');
+      console.log(JSON.stringify({recordedFailedTurns:[...turns].sort((a,b)=>a-b)}));
+      break;
+    }
     const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
     const events=history.filter(e=>e.delegationId===id &&
       (options.turn===undefined || (e.turn===undefined ? 1 : e.turn)===turnFilter));

@@ -134,6 +134,21 @@ test('feedback evidence can isolate one turn without mixing retries or old recor
   for(const args of [[],['0'],['1.5'],['9007199254740992']]) assert.match(run(...args).stderr,/positive safe integer/);
 });
 
+test('feedback evidence indexes recorded failures without counting recovered retries',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-failed-turns-');
+  const memory=path.join(dir,'history');
+  const rows=[{turn:2,reason:'quota_exhausted'},{turn:2,requests:1},
+    ...[10,undefined,3,10,null,'private'].map(turn=>({kind:'turn_failed',turn,error:'private'})),
+    {delegationId:'another',turn:7,kind:'turn_failed'},{delegationId:'success',requests:1}];
+  await writeFile(memory,rows.map(row=>JSON.stringify({delegationId:'sample',...row})).join('\n'));
+  const run=(id,...extra)=>spawnSync(process.execPath,[bin,'feedback','evidence',id,'--failed-turns',...extra],
+    {env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.deepEqual(JSON.parse(run('sample').stdout),{recordedFailedTurns:[1,3,10]});
+  assert.deepEqual(JSON.parse(run('success').stdout),{recordedFailedTurns:[]});
+  assert.equal(run('absent').status,1);
+  assert.equal(run('sample','--turn','2').status,1);
+});
+
 test('feedback evidence can report a cancellation as the only attempt',async t=>{
   const {dir}=await ownedTempDir(t,'minions-cancel-feedback-');
   const memory=path.join(dir,'history');
