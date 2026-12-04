@@ -459,6 +459,7 @@ export function providerResearchIndex() {
     const curated=curatedProvider(id);
     return {id,checkedAt:curated?.termsCheckedAt ?? savedResearch[id]?.checkedAt,
       summary:curated?.freeTier ?? savedResearch[id].findings[0].claim,
+      ...(curated?.minionsHarnessProbe && {harnessTrialModel:curated.minionsHarnessProbe.model}),
       dossierUri:'sidekick://providers/research/'+id};
   });
 }
@@ -660,6 +661,7 @@ export async function providerDossier(id,{offline=false}={}) {
       catalogMeaning:'A listing shows what models.dev advertises; it does not show access, limits, or that a request will succeed.',
       runnable:'not_checked',
       ...(curated?.accountProbe?{historicalAccountProbe:curated.accountProbe}:{}),
+      ...(curated?.minionsHarnessProbe && {historicalHarnessProbe:curated.minionsHarnessProbe}),
       howToCheck:selectable.length?'After the user enables the provider: free-sidekick probe '+selectable[0].id:null
     },
     // How a listed exact :free ID becomes usable. A dynamic candidate, not a named route and not verified access.

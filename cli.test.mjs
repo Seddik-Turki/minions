@@ -1798,9 +1798,22 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(readResource('sidekick://providers/setup/bad/id').error.code,-32602);
   const research=JSON.parse(readResource('sidekick://providers/research').result.contents[0].text);
   assert.ok(research.some(row=>row.id==='vercel-ai-gateway'));
+  const flint='recursive/flint-v1.1:free';
+  assert.equal(research.find(row=>row.id==='kilo-gateway').harnessTrialModel,flint);
+  assert.equal(research.find(row=>row.id==='experiential').harnessTrialModel,undefined);
   for(const row of research) {
     const dossier=JSON.parse(readResource(row.dossierUri).result.contents[0].text);
     assert.equal(dossier.id,row.id);
+    if(row.harnessTrialModel) {
+      const probe=dossier.verification.historicalHarnessProbe;
+      assert.equal(probe.model,row.harnessTrialModel);
+      if(row.id==='kilo-gateway') {
+        assert.equal(probe.reportedCost,null);
+        assert.equal(dossier.verification.historicalAccountProbe.toolRoundTrip.reportedCost,0);
+        assert.equal(dossier.status,'research_only');
+        assert.deepEqual(dossier.routes,[]);
+      }
+    }
     assert.equal(dossier.catalog.available,false);
   }
   assert.equal(readResource('sidekick://providers/research/bad/id').error.code,-32602);
