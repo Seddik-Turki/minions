@@ -573,14 +573,16 @@ export function parseProviderSource(sourceId, document) {
       modelRows+=item.models.length;
       const models=item.models.map(model=>model.id).filter(id=>id!==null);
       if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
-      const listedLoopbackEndpoint=listsLoopbackEndpoint(item.base_url);
+      const loopback=listsLoopbackEndpoint(item.base_url);
+      const listedApiBaseUrl=loopback ? null : researchSource(item.base_url);
       const listedQuotaFields={rateLimit:normalizedLimitText(item.rate_limit),dailyLimit:normalizedLimitText(item.daily_limit)};
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
         sourceUpdatedAt:date,sourceCheckedAt:null,listedQuotaFields,quota:Object.values(listedQuotaFields).filter(Boolean).join('; ') || null,
         reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
         listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
-        listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),listedLoopbackEndpoint,
-        listedApiBaseUrl:listedLoopbackEndpoint ? null : researchSource(item.base_url),
+        listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),
+        listedLoopbackEndpoint:loopback || (listedApiBaseUrl ? false : null),
+        listedApiBaseUrl,
         listedEvidenceUrls:[researchSource(item.url)].filter(Boolean)};
     });
     if(document.model_count!==modelRows) throw Error('Invalid free-llm.com model count');
@@ -656,6 +658,8 @@ function normalizedLimitText(value) {
 }
 
 function normalizeSnapshotRow(row) {
+  // Older snapshots used false even when no usable endpoint evidence survived.
+  if(row.listedLoopbackEndpoint===false && !row.listedApiBaseUrl) row={...row,listedLoopbackEndpoint:null};
   if(!row.modelLimits?.some(limit=>normalizedLimitText(limit.rateLimit)!==limit.rateLimit)) return row;
   return {...row,modelLimits:row.modelLimits.map(limit=>({...limit,rateLimit:normalizedLimitText(limit.rateLimit)}))};
 }

@@ -388,6 +388,27 @@ test('free-llm.com catalog yields previously unknown providers without inferring
   assert.throws(()=>parseProviderSource('free-llm-com',{...doc,schema_version:3}));
 });
 
+test('missing and withheld addresses keep endpoint scope unknown across a snapshot upgrade',async ()=>{
+  const {parseProviderSource,diffProviderSources}=await adapter();
+  const row=url=>parseProviderSource('free-llm-com',{
+    schema_version:2,updated_at:'2026-12-03',provider_count:1,model_count:0,
+    providers:[{slug:'sample',models:[],base_url:url}],
+  })[0];
+  const unknown=row(null);
+  for(const url of [undefined,'','invalid','https://example.test/api?key=redacted']) {
+    assert.equal(row(url).listedLoopbackEndpoint,null);
+    assert.equal(row(url).listedApiBaseUrl,null);
+  }
+  const local=row('http://localhost:8000');
+  const hosted=row('https://example.test/api');
+  assert.equal(local.listedLoopbackEndpoint,true);
+  assert.equal(hosted.listedLoopbackEndpoint,false);
+  const changes=(before,after)=>diffProviderSources([before],[after]).changed;
+  assert.deepEqual(changes({...unknown,listedLoopbackEndpoint:false},unknown),[]);
+  assert.equal(changes(local,unknown)[0].after.listedLoopbackEndpoint,null);
+  assert.equal(changes(unknown,hosted)[0].before.listedLoopbackEndpoint,null);
+});
+
 test('free-llm.com keeps a quota moving between source fields visible across refreshes', async () => {
   const {parseProviderSource,diffProviderSources}=await adapter();
   const row=(rate,daily)=>parseProviderSource('free-llm-com',{
