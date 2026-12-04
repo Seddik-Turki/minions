@@ -355,6 +355,18 @@ Two fresh Gemini Lite delegations both retrieved and quoted row 950. Both answer
 
 Groq served the same two prompts on `openai/gpt-oss-120b` with native fallback disabled. Both completed answers used `search_text` and cited row 950. The original prompt produced **no**, incorrectly naming `conclusion` as decisive (2 requests, 1,812 input and 403 output tokens). With the explicit missing-field rule, the first delegation stopped on a provider tool-call error before returning an answer (HTTP 400, partial usage of 759 input and 155 output tokens). A fresh retry returned **unknown**, named `outcome`, and cited the exact row (2 requests, 1,766 input and 422 output tokens). The two completed answers received incorrect and accepted reviews respectively. Across both models, only one of four completed answers interpreted the missing outcome correctly, although all four cited the correct row. This is a single constructed case with repeated prompts.
 
+The synthetic fixture gives lint an explicit step ID. How often was that assumption usable in three public release snapshots?
+
+| Pinned workflow directory | Workflow files | Declared jobs | Declared steps | Job-level policy | Step-level policy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [CPython 3.13.0](https://github.com/python/cpython/tree/60403a5409ff2c3f3b07dd2ca91a7a3e096839c7/.github/workflows) | 19 | 38 | 196 | 0 | 1 |
+| [VS Code 1.95.0](https://github.com/microsoft/vscode/tree/912bb683695358a54ae0c670461738984cbb5b95/.github/workflows) | 6 | 11 | 125 | 0 | 0 |
+| [NumPy 2.1.3](https://github.com/numpy/numpy/tree/98464cc0cbc1f211482a0756ded305bed1599f18/.github/workflows) | 17 | 42 | 250 | 3 | 2 |
+
+All six explicit policies were literal true. None of the three step-level declarations had an explicit step ID. For example, CPython's `build_doc` job labels the step `Build HTML documentation`. The label alone cannot supply a `steps.<id>.outcome` lookup. Ask for the matching job log or for instrumentation of a future run when the exported evidence is insufficient. These counts cover source declarations, before matrix expansion or reusable-workflow execution. They measure neither how often a step ran nor how often it failed.
+
+Download a source tarball at a linked commit and run `uv run --with PyYAML==6.0.2 python bench/survey-workflow-error-policy.py ARCHIVE.tar.gz` for the counts and individual declarations. [Workflow policy replay](bench/survey-workflow-error-policy.py)
+
 ### Which build error survived a retry?
 
 In a synthetic build log (1,158 lines, 27,278 bytes), the stderr excerpt displayed the cache timeout on line 2 and the final exit on line 1,158. The saved stream showed the successful cache retry on line 3, the missing icon on line 305, the manifest stage exiting on line 306 and packaging skipped on line 307. A narrow local search for `ERROR|retry succeeded|exited|skipped` returned all five evidence lines.

@@ -1,0 +1,44 @@
+"""Count declared error policies in top-level GitHub workflow YAML from source archives."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import PurePosixPath
+import tarfile
+
+import yaml
+
+
+def policy_counts(archive):
+    totals = Counter(workflows=0, jobs=0, steps=0)
+    policies = {"jobs": Counter(), "steps": Counter()}
+    examples = []
+    with tarfile.open(archive, "r:gz") as source:
+        for member in source:
+            path = PurePosixPath(member.name)
+            if not (member.isfile() and path.parts[1:-1] == (".github", "workflows")
+                    and path.suffix in {".yaml", ".yml"}):
+                continue
+            workflow = yaml.load(source.extractfile(member), Loader=yaml.BaseLoader)
+            totals["workflows"] += 1
+            for job_id, job in workflow["jobs"].items():
+                totals["jobs"] += 1
+                steps = job.get("steps", [])
+                totals["steps"] += len(steps)
+                for scope, items in (("jobs", [job]), ("steps", steps)):
+                    for item in items:
+                        if "continue-on-error" not in item:
+                            continue
+                        value = item["continue-on-error"]
+                        kind = value.lower() if value.lower() in {"true", "false"} else "expression_or_other"
+                        policies[scope][kind] += 1
+                        examples.append({"file": path.name, "job": job_id, "scope": scope,
+                                         "id": item.get("id"), "name": item.get("name"), "value": value})
+    return {**totals, "policies": policies, "declarations": examples}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", help="GitHub release source .tar.gz")
+    args = parser.parse_args()
+    print(json.dumps(policy_counts(args.archive), indent=2))
