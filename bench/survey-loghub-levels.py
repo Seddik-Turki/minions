@@ -1,5 +1,5 @@
 from collections import Counter
-from itertools import groupby
+from itertools import groupby, islice
 import argparse
 import hashlib
 from zipfile import ZipFile
@@ -24,9 +24,13 @@ lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs 
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
+                       help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.compact_peak is not None and (not args.bgl_full or args.compact_peak < 1):
+    parser.error("--compact-peak requires --bgl-full and a positive chunk size")
 if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
     parser.error("--chunk-rows requires --bgl-full and a positive row count")
 if args.timestamp_order and not args.bgl_full:
@@ -164,6 +168,36 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.compact_peak is not None:
+        candidates = Counter()
+        chunks = all_pairs = summary_pairs = 0
+        previous_second = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            seconds = (int(line.split(None, 2)[1]) for line in stream)
+            while True:
+                counts = []
+                for second, group in groupby(islice(seconds, args.compact_peak)):
+                    if previous_second is not None and second < previous_second:
+                        parser.error("compact peak requires nondecreasing timestamp order")
+                    counts.append((second, sum(1 for _ in group)))
+                    previous_second = second
+                if not counts:
+                    break
+                selected = [counts[0]]
+                if len(counts) > 2:
+                    # max keeps the earliest interior group on a tie.
+                    selected.append(max(counts[1:-1], key=lambda pair: pair[1]))
+                if len(counts) > 1:
+                    selected.append(counts[-1])
+                for second, count in selected:
+                    candidates[second] += count
+                chunks += 1
+                all_pairs += len(counts)
+                summary_pairs += len(selected)
+        peak = min(candidates, key=lambda second: (-candidates[second], second))
+        print(json.dumps({"chunkRows": args.compact_peak, "chunks": chunks, "allPairs": all_pairs,
+                          "summaryPairs": summary_pairs, "firstPeakSecond": peak, "peakRows": candidates[peak]}))
+        raise SystemExit(0)
     if args.chunk_rows is not None:
         rows = seconds = split = oversized = 0
         largest = None

@@ -403,6 +403,10 @@ The full BGL archive contains records in 299,849 distinct seconds. Cutting the f
 
 For independent worker assignments, decide which question the parent must answer across chunk boundaries. To find a peak per second, sum partial counts by timestamp before taking the maximum. To inspect one burst, send its complete original row range when feasible. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --chunk-rows 250`. This measures input coverage. No worker concurrency, token saving or incident rate was measured.
 
+For the earliest busiest second, a sorted archive admits a smaller worker result. Return counts for the first and last seconds in each chunk (once if equal), plus the earliest highest-count interior second if one exists. Only boundary seconds can extend into the next chunk. Every omitted interior second is already complete and loses to the retained interior candidate on count or the earliest-time tie break. The parent sums partial counts by second and selects the earliest maximum.
+
+At chunk sizes 100, 250 and 1,000, this reducer reproduced the direct peak of 393 rows at second 1123030909 in every replay. With 250-row chunks, it required 55,975 timestamp/count pairs across 18,992 chunks, versus 317,622 pairs for complete per-chunk histograms. These counts describe the data passed between stages of a local replay. For an exact histogram, all tied winners, or out-of-order input, the three-pair rule gives insufficient evidence in general. Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --compact-peak 250`.
+
 #### How many times did this log event recur?
 
 For an investigation with a structured Loghub event ID, count rows by dataset and EventId and keep their LineIds for citations. To see why the dataset matters, run `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --event-recurrence` at the pinned revision above. Across 32,000 rows in 16 samples there were 1,363 dataset-and-ID groups. Pooling by ID alone leaves only 341 IDs, of which 166 have multiple distinct template strings.
