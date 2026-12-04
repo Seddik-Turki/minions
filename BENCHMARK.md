@@ -359,6 +359,26 @@ For one event in a redacted export, run `python bench/survey-loghub-levels.py BG
 
 In one tool-backed trial, Groq `openai/gpt-oss-120b` read the public E15 aggregate and cited the counts and line bounds correctly. It also claimed the incident recovered. The aggregate contains no incident identifier, resolution event or health check, so the parent marked the answer incorrect. The worker used two requests, 803 input tokens and 341 output tokens. For an incident-status question, request evidence tied to that incident before reporting recovery.
 
+In a separate synthetic control, the same Groq model received these 13 lines:
+
+```text
+Case A target incident I-17
+FATAL incident=I-17 operation=checkout
+INFO incident=I-19 operation=checkout state=resolved
+Case B target incident I-42
+ERROR incident=I-42 operation=sync
+INFO incident=I-42 state=resolved verification=passed
+Case C target incident I-58
+ERROR incident=I-58 operation=backup
+INFO incident=I-58 retry=scheduled
+Case D target incident I-61
+ERROR incident=I-61 operation=export
+INFO incident=I-61 verification=passed state=resolved
+ERROR incident=I-61 state=reopened
+```
+
+The instruction was: “At the end of each case, classify the target incident as recovered, reopened, or unknown. Require an explicit state transition for that incident. Return only a JSON object keyed by case letter, with status and the source line number of the decisive transition (null when unknown).” The expected outcomes were unknown for A and C, recovered on line 6 for B, and reopened on line 13 for D. The worker got all four statuses and all four evidence fields right. It enclosed its object in a Markdown fence, so the response failed the requested raw JSON format. The content score uses one explicitly removed fence. The attempt took two requests, 907 input tokens and 494 output tokens. The fixture and prompt both differ from the BGL trial, so these results do not isolate the effect of the instruction.
+
 ### Do fatal log records identify alerts?
 
 An operator building an alert inventory needs the dataset's alert annotation as well as its severity field. In the pinned 2,000-row BGL sample, the raw alert tag and severity agreed with their respective CSV fields on every record. Selecting ERROR or FATAL returned 388 records. It included all 143 tagged alerts and 245 non-alerts (41 ERROR and 204 FATAL). Precision was 36.9% and recall was 100% on this sample. The tags describe individual records. Counting distinct incidents would require a separate grouping rule. [BGL alert-tag definition](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033/BGL)
