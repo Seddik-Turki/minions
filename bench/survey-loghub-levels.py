@@ -1,5 +1,6 @@
 from collections import Counter
 from itertools import groupby, islice
+from datetime import date
 import argparse
 import hashlib
 from zipfile import ZipFile
@@ -226,7 +227,23 @@ if args.bgl_full:
         seen = set()
         returning = set()
         daily = []
+        prior_day = None
+        prior_runs = {}
+        longest_observed = Counter()
+        longest_calendar = Counter()
         for day, nodes in sorted(nodes_by_day.items()):
+            calendar_day = date(*map(int, day.split(b"."))).toordinal()
+            consecutive = prior_day is not None and calendar_day == prior_day + 1
+            runs = {}
+            for node in nodes:
+                observed, calendar = prior_runs.get(node, (0, 0))
+                observed += 1
+                calendar = calendar + 1 if consecutive else 1
+                runs[node] = observed, calendar
+                longest_observed[node] = max(longest_observed[node], observed)
+                longest_calendar[node] = max(longest_calendar[node], calendar)
+            prior_runs = runs
+            prior_day = calendar_day
             previous = nodes & seen
             returning.update(previous)
             seen.update(nodes)
@@ -236,6 +253,13 @@ if args.bgl_full:
         max_first = max((row["firstSeen"] for row in daily), default=0)
         print(json.dumps({"daysWithRecordedAlertNodes": len(daily), "distinctNodes": len(seen),
                           "nodeDays": sum(row["active"] for row in daily),
+                          "streaks": {
+                              "longestObservedDates": max(longest_observed.values(), default=0),
+                              "longestCalendarDays": max(longest_calendar.values(), default=0),
+                              "idsWithInflatedStreak": sum(longest_observed[n] > longest_calendar[n] for n in seen),
+                              "idsMeetingTwoDateThresholdOnlyOnObservedAxis": sum(longest_observed[n] >= 2 and
+                                  longest_calendar[n] == 1 for n in seen),
+                          },
                           "nodesOnMultipleDays": len(returning),
                           "daysWithOnlyReturningNodes": sum(row["firstSeen"] == 0 for row in daily),
                           "activeLeaders": [row for row in daily if row["active"] == max_active],
