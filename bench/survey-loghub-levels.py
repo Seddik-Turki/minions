@@ -35,10 +35,21 @@ def weekly_payload_sizes(nodes_by_day, masks_by_week):
                  {"week": week, "masks": {node.decode("ascii"): mask for node, mask in masks.items()}})
         pairs.append([json.dumps(view, sort_keys=True, separators=(",", ":")) for view in views])
     tokens = encoded_lengths(pairs)
+    byte_selected_tokens = 0
+    penalties = []
+    for monday, (daily, mask), (daily_tokens, mask_tokens) in zip(sorted(masks_by_week), pairs, tokens):
+        daily_bytes, mask_bytes = len(daily.encode()), len(mask.encode())
+        chosen = mask_tokens if mask_bytes < daily_bytes else daily_tokens
+        byte_selected_tokens += chosen
+        if chosen > min(daily_tokens, mask_tokens):
+            penalties.append({"week": date.fromordinal(monday).isoformat(), "dailyBytes": daily_bytes,
+                              "maskBytes": mask_bytes, "dailyTokens": daily_tokens, "maskTokens": mask_tokens})
     return {"weeks": len(pairs), "dailyBytes": sum(len(daily.encode()) for daily, _ in pairs),
             "maskBytes": sum(len(mask.encode()) for _, mask in pairs),
             "dailyTokens": sum(daily for daily, _ in tokens), "maskTokens": sum(mask for _, mask in tokens),
             "smallerPerWeekTokens": sum(min(row) for row in tokens),
+            "byteSelectedTokens": byte_selected_tokens,
+            "byteSelectionPenalties": penalties,
             "weeksWithFewerMaskTokens": sum(mask < daily for daily, mask in tokens)}
 
 
