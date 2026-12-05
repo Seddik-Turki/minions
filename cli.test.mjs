@@ -2030,6 +2030,21 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
       env:childEnv,encoding:'utf8',input:JSON.stringify(request)+'\n',timeout:10000});
     return JSON.parse(reply);
   }
+  const feedDir=path.join(home,'.free-sidekick','provider-sources','directory-feed');
+  await mkdir(feedDir,{recursive:true});
+  const publishedAt=new Date().toISOString();
+  const eventId='release/été %2F #2';
+  const entries=[eventId,'release/été / #2'].map(id=>({id,title:'Same headline',publishedAt,
+    url:'https://free-llm.com/changelog?type=model_added'}));
+  await writeFile(path.join(feedDir,'1700000000000-abc.json'),JSON.stringify({observedAt:publishedAt,entries}));
+  const eventPrefix='sidekick://providers/announcements/model_added/';
+  const exact=JSON.parse(readResource(eventPrefix+encodeURIComponent(eventId)).result.contents[0].text);
+  const cliEvent=execFileSync(process.execPath,[bin,'providers','announcements','model_added','--id',eventId],
+    {env:childEnv,encoding:'utf8'});
+  assert.deepEqual(exact,JSON.parse(cliEvent));
+  assert.deepEqual(exact.entries,[entries[0]]);
+  for(const suffix of ['%ZZ','%00','', 'unencoded/slash'])
+    assert.equal(readResource(eventPrefix+suffix).error.code,-32602);
   for(const id of ['groq','mistral','nosuch']) {
     const setup=JSON.parse(readResource('sidekick://providers/setup/'+id).result.contents[0].text);
     const cli=execFileSync(process.execPath,[bin,'providers','setup',id],{env:childEnv,encoding:'utf8'});
@@ -2121,6 +2136,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/outline/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
+    ['sidekick://providers/announcements/{type}/{id}','application/json'],
     ['sidekick://providers/announcements/{type}','application/json'],
     ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
     ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}','application/json'],
