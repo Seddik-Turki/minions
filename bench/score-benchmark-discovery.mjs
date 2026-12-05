@@ -50,13 +50,15 @@ const results=questions.map(({question,title,expectedUri},i)=>{
   const index=suggestions.findIndex(section=>section.uri===expected.uri);
   const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
   if(args.includes('--read-bytes')) {
-    const byUri=new Map(sections.map(section=>[section.uri,section]));
+    const smallest=suggestions.toSorted((a,b)=>a.resourceBytes-b.resourceBytes)[0];
     const opened=index<0 ? suggestions : suggestions.slice(0,index+1);
     result.readBytes={
       suggestions:Buffer.byteLength(JSON.stringify(suggestions)),
       openedTopics:opened.length,
-      topics:opened.reduce((sum,hit)=>sum+Buffer.byteLength(byUri.get(hit.uri).text),0),
+      topics:opened.reduce((sum,hit)=>sum+hit.resourceBytes,0),
       intendedTopic:Buffer.byteLength(expected.text),
+      firstTopic:suggestions[0]?.resourceBytes ?? null,
+      smallestTopic:smallest ? {uri:smallest.uri,bytes:smallest.resourceBytes,intended:smallest.uri===expected.uri} : null,
     };
   }
   if(rewrites) {
