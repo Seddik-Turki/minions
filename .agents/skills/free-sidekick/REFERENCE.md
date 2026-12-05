@@ -163,6 +163,10 @@ For chart questions, look for a source table linked by chart ID. Use its values 
 
 Identify the versions actually loaded and the command that fails. For an argument mismatch across packages, give the worker the caller and the method reached at runtime, including any downstream override. Label each excerpt with its package, version and source line. Ask which package owns the incompatible call and which exact version pair the evidence supports. Check the proposed pair against the declared dependency ranges and run the affected command. A passing version pair supports that pair; broader version recommendations need their own evidence.
 
+### Counting migration regressions
+
+Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
+
 ### Checking changes to Python exports
 
 Diff the two releases' `__all__` declarations locally, then search the consumer for the changed names and star imports from the affected module. If many call sites remain, give a worker the old and new declarations, the attribute definitions, and the consumer excerpts. Ask which expression changes value or raises an exception, with a line for each claim. Check whether the caller already binds the name before a star import. Removing a name from the export list can leave an earlier binding in place and silently change the result. Check explicit imports and qualified access against the module attribute itself. Replay disputed cases in fresh namespaces for each version.
