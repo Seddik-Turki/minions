@@ -32,6 +32,24 @@ class FormulaLookupTest(unittest.TestCase):
         self.assertEqual(counts["storedErrorsWithFormulaElement"], 1)
         self.assertEqual(counts["storedErrorsWithoutFormulaElement"], 1)
 
+    def test_error_examples_are_bounded_independently_of_counts(self):
+        from io import BytesIO
+        ns = module.NS[1:-1]
+        rel = module.WORKBOOK_RELATIONSHIPS[module.NS]
+        stream = BytesIO()
+        with ZipFile(stream, "w") as book:
+            book.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>'
+                          '<sheet name="Q" r:id="q"/></sheets></workbook>')
+            book.writestr("xl/_rels/workbook.xml.rels", f'<Relationships><Relationship Id="q" '
+                          f'Type="{rel}/worksheet" Target="/xl/worksheets/q.xml"/></Relationships>')
+            rows = '<c t="inlineStr"><is><t>#N/A</t></is></c>' + '<c t="e"><v>#N/A</v></c>' * 5
+            book.writestr("xl/worksheets/q.xml", f'<worksheet xmlns="{ns}"><sheetData><row>{rows}'
+                          '<c t="e"><f>NA()</f><v>#N/A</v></c></row></sheetData></worksheet>')
+        result = module.worksheet_errors(stream, "Q")
+        self.assertEqual((result["withFormulaElement"], result["withoutFormulaElement"]), (1, 5))
+        self.assertEqual([item["cell"] for item in result["examples"]], ["B1", "C1", "D1", "E1", "F1"])
+        self.assertEqual(result["omittedExamples"], 1)
+
     def test_missing_coordinates_follow_the_previous_row_and_column(self):
         from io import BytesIO
         ns = module.NS

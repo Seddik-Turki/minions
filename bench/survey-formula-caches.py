@@ -206,6 +206,48 @@ def worksheet_cells(stream, ns):
         row.clear()
 
 
+def resolve_worksheet(book, sheet_name):
+    workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
+    ns = workbook.tag.removesuffix("workbook")
+    relationships = WORKBOOK_RELATIONSHIPS.get(ns)
+    if relationships is None or workbook.tag != ns + "workbook":
+        raise ValueError("unsupported workbook XML namespace")
+    sheets = [s for s in workbook.findall(f"{ns}sheets/{ns}sheet") if s.get("name") == sheet_name]
+    if len(sheets) != 1:
+        raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(sheets)}")
+    relation_id = sheets[0].attrib["{" + relationships + "}id"]
+    rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+    matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type") == relationships + "/worksheet"
+               and r.get("TargetMode", "Internal") == "Internal"]
+    if len(matches) != 1:
+        raise ValueError("sheet has no unique internal worksheet relationship")
+    member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
+    return ns, relationships, rels, member
+
+
+def worksheet_errors(path, sheet_name):
+    with_formula = 0
+    without_formula = 0
+    examples = []
+    with ZipFile(path) as book:
+        ns, _, _, member = resolve_worksheet(book, sheet_name)
+        with book.open(member) as stream:
+            for address, cell in worksheet_cells(stream, ns):
+                if cell.get("t") != "e":
+                    continue
+                has_formula = cell.find(ns + "f") is not None
+                if has_formula:
+                    with_formula += 1
+                else:
+                    without_formula += 1
+                if len(examples) < 5:
+                    examples.append({"cell": address, "hasFormula": has_formula,
+                                     "rawValue": cell.findtext(ns + "v")})
+    return {"sheet": sheet_name, "member": member, "withFormulaElement": with_formula,
+            "withoutFormulaElement": without_formula, "examples": examples,
+            "omittedExamples": with_formula + without_formula - len(examples)}
+
+
 def lookup(path, sheet_name, addresses):
     """Read selected worksheet cell records without evaluating formulas."""
     wanted = {address.upper(): None for address in addresses}
@@ -215,21 +257,7 @@ def lookup(path, sheet_name, addresses):
     shared_masters = {}
     arrays = []
     with ZipFile(path) as book:
-        workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
-        ns = workbook.tag.removesuffix("workbook")
-        relationships = WORKBOOK_RELATIONSHIPS.get(ns)
-        if relationships is None or workbook.tag != ns + "workbook":
-            raise ValueError("unsupported workbook XML namespace")
-        sheets = [s for s in workbook.findall(f"{ns}sheets/{ns}sheet") if s.get("name") == sheet_name]
-        if len(sheets) != 1:
-            raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(sheets)}")
-        relation_id = sheets[0].attrib["{" + relationships + "}id"]
-        rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
-        matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type") == relationships + "/worksheet"
-                   and r.get("TargetMode", "Internal") == "Internal"]
-        if len(matches) != 1:
-            raise ValueError("sheet has no unique internal worksheet relationship")
-        member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
+        ns, relationships, rels, member = resolve_worksheet(book, sheet_name)
         with book.open(member) as stream:
             for address, elem in worksheet_cells(stream, ns):
                 formula = elem.find(ns + "f")
@@ -278,9 +306,15 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--measure-cells", action="store_true", help="measure one lookup per formula cell in the pinned archive")
     modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
+    modes.add_argument("--errors", metavar="SHEET", help="count stored error cells in one worksheet and show the first five")
     args = parser.parse_args()
     try:
-        report = lookup(args.archive, args.cells[0], args.cells[1:]) if args.cells else survey(args.archive, args.measure_cells)
+        if args.errors is not None:
+            report = worksheet_errors(args.archive, args.errors)
+        elif args.cells:
+            report = lookup(args.archive, args.cells[0], args.cells[1:])
+        else:
+            report = survey(args.archive, args.measure_cells)
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as error:
         parser.exit(1, f"Cannot inspect archive: {error}\n")
     print(json.dumps(report, indent=2))
