@@ -3219,6 +3219,8 @@ Use `--review-body-budget TOKENS` to list oversized paper IDs, body lengths and 
 
 What body allowance covers a target share of the 178 review questions? From the per-paper rows returned by `--review-body-budget 0`, sum each paper's question count in order of increasing body tokens and include every paper at the cutoff. The smallest allowance reaching 90% was **6,595 tokens** (158 questions at one token less, 162 at the cutoff). For 95% it was **7,648** (169 to 170), and for all 178 it was **12,769** (177 to 178). A body exactly at the allowance fits. For example, raising the allowance from 4,033 to 4,034 admits paper `1903.04329` and its two review questions. These are per-paper input allowances. Model selection also needs room for the prompt and response.
 
+To budget the questions as well as the paper, run `python bench/survey-qasper.py PATH_TO_TGZ --review-input-budget 4096`. This replay prefixes the body with the assigned question IDs and texts in source order and tokenizes the entire rendered input. At 4,096 tokens, **68 papers covering 82 questions fit**, down from 69 papers and 84 questions for bodies alone. Paper `1903.04329` rises from 4,034 to 4,123 tokens with its two questions. At 8,192 tokens, adding questions leaves the result at 142 papers and 174 questions. The packet excludes answer keys, tool schemas, chat framing and output space. Reserve those runtime costs separately before choosing a worker.
+
 The compressed Qasper test v0.3 archive used for this replay has SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
 
 ### When does sharing retrieved passages across questions save input?
