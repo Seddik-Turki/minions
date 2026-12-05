@@ -3148,7 +3148,10 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.equal(readPage(prefix+'1/context/4').code,-32602);
   await writeFile(path.join(captures,newer+'.stderr'),'a'.repeat(2048)+'\n'+'b'.repeat(2048)+'\nx');
   assert.equal(readPage(prefix+'1/context/1').rows.length,2);
-  assert.equal(readPage(prefix+'2/context/1').data.recordBytes,4097);
+  const oversizedWindow=readPage(prefix+'2/context/1');
+  assert.equal(oversizedWindow.data.recordBytes,4097);
+  assert.equal(oversizedWindow.data.maxFittingRadius,0);
+  assert.equal(readPage(prefix+'1/context/3').data.maxFittingRadius,1);
 
   await writeFile(path.join(captures,newer+'.stderr'),'first\rsecond\r\n\n'+'é'.repeat(2048)+'\n'+'é'.repeat(2049));
   assert.deepEqual(readPage(prefix+'2'),{line:2,text:'second'});
@@ -3164,6 +3167,7 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   await writeFile(path.join(captures,newer+'.stderr'),malformed);
   const expanded=readPage(prefix+'1');
   assert.equal(expanded.code,-32002);
+  assert.equal(readPage(prefix+'1/context/3').data.maxFittingRadius,null);
   assert.match(expanded.message,/Decoded record text exceeds 4096/);
   assert.deepEqual(expanded.data,{line:1,recordBytes:4095,textBytes:4097,maxTextBytes:4096});
   await writeFile(path.join(captures,newer+'.stderr'),malformed.subarray(1));

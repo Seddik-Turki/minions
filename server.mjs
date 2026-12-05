@@ -21,6 +21,21 @@ const jobs=createJobs();
 const receiptEvidence=' Verify claims against sourceLines copied by Minions from the input. Read more if needed.';
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 // Keep the startup snapshot even if the checkout changes under this server.
+// An oversized row cannot fit even before UTF-8 replacement expands it.
+function fittingCaptureRadius(records,line,requested) {
+  const ringBytes=Array(requested+1).fill(0);
+  for(const row of records) {
+    const size=row.bytes.length;
+    ringBytes[Math.abs(row.line-line)]+=size>4096 ? size : Buffer.byteLength(row.bytes.toString('utf8'));
+  }
+  let total=0;
+  for(let radius=0;radius<=requested;radius++) {
+    total+=ringBytes[radius];
+    if(total>4096) return radius===0 ? null : radius-1;
+  }
+  return requested;
+}
+
 const runtimeIdentity = await readRuntimeIdentity();
 const {version} = runtimeIdentity;
 const servingRuntime=runtimeFingerprint(runtimeIdentity);
@@ -427,8 +442,10 @@ async function respond(msg){
           const textBytes=rows?.reduce((sum,row)=>sum+Buffer.byteLength(row.text),0);
           if(!rows || textBytes>4096) {
             const label=context?'Context window':rows?'Decoded record text':'Record';
-            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:label+' exceeds 4096 bytes; use captures line locally',
-              data:{line,recordBytes,textBytes,maxTextBytes:4096}}};
+            const maxFittingRadius=context ? fittingCaptureRadius(records,line,Number(parts[5])) : undefined;
+            const hint=Number.isInteger(maxFittingRadius) ? 'retry with /context/'+maxFittingRadius : 'use captures line locally';
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:label+' exceeds 4096 bytes; '+hint,
+              data:{line,recordBytes,textBytes,maxTextBytes:4096,maxFittingRadius}}};
           }
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(context?{line,rows}:rows[0])}]};
           break;
