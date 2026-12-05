@@ -396,6 +396,34 @@ def ordered_bgl_rows(stream):
         yield line, second, node, tag, row
 
 
+def alert_repeat_for_row(stream, target_row):
+    rows = ordered_bgl_rows(stream)
+    for _, start, target_node, target_tag, row in rows:
+        if row == target_row:
+            break
+    else:
+        raise ValueError("target row outside the supplied log")
+    if target_tag == b"-" or target_node in (b"-", b"NULL"):
+        raise ValueError(f"row {row}: expected a labeled alert with a known node")
+    first_node = first_tag = None
+    end = start
+    for _, end, node, tag, row in rows:
+        if end > start + 60:
+            break
+        if node != target_node or tag == b"-" or end == start:
+            continue
+        match = {"row": row, "epoch": end, "elapsedSeconds": end - start}
+        if first_node is None:
+            first_node = match
+        if tag == target_tag:
+            first_tag = match
+            break
+    missing = {"status": "no_repeat" if end > start + 60 else "incomplete_window"}
+    return {"row": target_row, "epoch": start, "deadline": start + 60, "lastInspectedEpoch": end,
+            "sameNode": {"status": "matched", **first_node} if first_node else missing,
+            "sameNodeAndTag": {"status": "matched", **first_tag} if first_tag else missing}
+
+
 def tagged_rows(stream, coverage):
     for _, second, node, tag, row in ordered_bgl_rows(stream):
         coverage["inputRows"] += 1
@@ -572,6 +600,7 @@ full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
 full_mode.add_argument("--repeated-alert-messages", action="store_true", help="compare node IDs on adjacent matching alert messages")
+full_mode.add_argument("--repeat-for-row", type=int, metavar="N", help="find first same-node and same-tag repeats within 60 seconds of local BGL log row N")
 full_mode.add_argument("--capture-context-coverage", action="store_true", help="measure alert context and one-minute repeats in a local BGL-format log, or the pinned archive with --bgl-full")
 full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
@@ -583,7 +612,9 @@ if args.repeated_alert_messages and not args.bgl_full:
     parser.error("--repeated-alert-messages requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
     parser.error("--capture-read-budget requires --bgl-full")
-if (args.capture_context_coverage or args.tag_cooccurrence or args.minute_alert_threshold is not None) and (args.stderr_receipts or args.event_recurrence or args.event_severity or args.event_id is not None
+if args.repeat_for_row is not None and (args.repeat_for_row < 1 or args.bgl_full):
+    parser.error("--repeat-for-row requires a positive row in a local BGL-format log")
+if (args.repeat_for_row is not None or args.capture_context_coverage or args.tag_cooccurrence or args.minute_alert_threshold is not None) and (args.stderr_receipts or args.event_recurrence or args.event_severity or args.event_id is not None
                               or args.top_events is not None or args.batches or args.bgl_alerts or args.tokens or args.by_level):
     parser.error("select a separate replay for the alert-node analysis")
 if args.node_alert_gaps and not args.bgl_full:
@@ -650,10 +681,12 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
-if args.capture_context_coverage and not args.bgl_full:
+if args.repeat_for_row is not None or (args.capture_context_coverage and not args.bgl_full):
     try:
         with root.open("rb") as stream:
-            print(json.dumps(capture_context_coverage(stream)))
+            report = (alert_repeat_for_row(stream, args.repeat_for_row) if args.repeat_for_row is not None
+                      else capture_context_coverage(stream))
+            print(json.dumps(report))
     except (ValueError, OSError) as error:
         parser.error(str(error))
     raise SystemExit(0)

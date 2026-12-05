@@ -9,6 +9,22 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_repeat_lookup_distinguishes_witness_from_missing_coverage(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alerts"
+            cmd = [sys.executable, str(script), str(path), "--repeat-for-row", "1"]
+            prefix = "A 100 date X\nA 100 date X\nA 101 date Y\nB 101 date X\n"
+            for tail, status in [("- 160 date X", "incomplete_window"), ("- 161 date X", "no_repeat"),
+                                 ("A 160 date X", "matched")]:
+                path.write_text(prefix + tail)
+                result = json.loads(subprocess.check_output(cmd))
+                self.assertEqual(result["sameNode"], {"status": "matched", "row": 4, "epoch": 101, "elapsedSeconds": 1})
+                self.assertEqual(result["sameNodeAndTag"]["status"], status)
+                if status == "matched":
+                    self.assertEqual(result["sameNodeAndTag"]["row"], 5)
+                    self.assertEqual(result["sameNodeAndTag"]["elapsedSeconds"], 60)
+
     def test_capture_coverage_on_local_export(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:
