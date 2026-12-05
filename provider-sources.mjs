@@ -416,7 +416,14 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     else recordedOfferCounts[offers.values().next().value]++;
   }
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
-  const report={refreshResults,...leads,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const snapshots=leads.sources.filter(source=>source.observedAt);
+  const catalogCoverage={
+    catalogs:leads.sources.length,
+    withSnapshot:snapshots.length,
+    staleSnapshots:snapshots.filter(source=>source.stale).length,
+    candidateCount:snapshots.length ? leads.candidates.length : null,
+  };
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',

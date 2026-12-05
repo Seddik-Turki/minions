@@ -591,10 +591,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   const coldSummary=await providerScout({summary:true});
   assert.equal(coldSummary.electronHubTools.count,null);
   assert.equal(coldSummary.changelog.count,null);
+  assert.deepEqual(coldSummary.catalogCoverage,{catalogs:4,withSnapshot:0,staleSnapshots:0,candidateCount:null});
+  assert.deepEqual(cold.catalogCoverage,coldSummary.catalogCoverage);
   assert.equal(coldSummary.repositorySearch.count,null);
   assert.ok(coldSummary.repositorySearch.searches.every(row=>row.count===null && row.distinctCount===null));
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
+  assert.deepEqual(fresh.catalogCoverage,{catalogs:4,withSnapshot:4,staleSnapshots:0,candidateCount:fresh.candidates.length});
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
   assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:7,liveFreeStatus:{listed:4,notFree:1,unknown:1},liveFreeToolSupport:{listed:1,unsupported:1,unknown:2}});
   assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker',contextLength:64000,maxCompletionTokens:4096,supportsStructuredOutput:true}]);
@@ -733,6 +736,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
   assert.deepEqual(failed.changelog.entries,fresh.changelog.entries);
   assert.ok(failed.sources.every(row=>row.stale));
+  assert.deepEqual(failed.catalogCoverage,{...fresh.catalogCoverage,staleSnapshots:4,candidateCount:failed.candidates.length});
   const sourceStatus=report=>report.sources.find(row=>row.source===sourceId);
   assert.equal(sourceStatus(fresh).signupChanges,null);
   assert.equal(sourceStatus(fresh).offerChanges,null);
