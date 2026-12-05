@@ -28,16 +28,20 @@ if args.longitude_spans:
     groups = defaultdict(list)
     for feature in json.loads(raw, parse_float=Decimal)["features"]:
         assert feature["geometry"]["type"] == "Point"
-        groups[feature["properties"]["ADM0_A3"]].append(feature["geometry"]["coordinates"][0])
+        groups[feature["properties"]["ADM0_A3"]].append(feature["geometry"]["coordinates"])
     changed = []
-    for code, longitudes in sorted(groups.items()):
-        values = sorted(set(longitudes))
+    for code, points in sorted(groups.items()):
+        values = sorted({lon for lon, lat in points})
         linear = values[-1] - values[0]
         gaps = [right - left for left, right in zip(values, values[1:] + [values[0] + 360])]
         circular = 360 - max(gaps)
         if circular < linear:
-            changed.append({"code": code, "places": len(longitudes), "linearDegrees": float(linear),
-                            "shortestArcDegrees": float(circular)})
+            gap = gaps.index(max(gaps))
+            west, east = values[(gap + 1) % len(values)], values[gap]
+            latitudes = [lat for lon, lat in points]
+            changed.append({"code": code, "places": len(points), "linearDegrees": float(linear),
+                            "shortestArcDegrees": float(circular),
+                            "bbox": list(map(float, [west, min(latitudes), east, max(latitudes)]))})
     print(json.dumps({"places": sum(map(len, groups.values())), "groups": len(groups), "shorterAcrossDateline": changed}))
     sys.exit(0)
 
