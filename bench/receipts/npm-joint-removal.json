@@ -1,0 +1,30 @@
+{
+  "commit": "b20c2bd",
+  "npm": "11.17.0",
+  "files": [
+    "bench/receipts/sqlite-foreign-key-violations.json",
+    "bench/receipts/directory-provider-handoff.json"
+  ],
+  "bytes": {
+    "baseline": 1194279,
+    "omitA": 1191608,
+    "omitB": 1193381,
+    "omitBoth": 1190709,
+    "repeatedBaseline": 1194279
+  },
+  "terminalOutput": "Synthetic review of an npm tarball. Same compressor and settings for all builds.\nBoth optional files present: 1194279 bytes.\nOnly file A omitted: 1191608 bytes.\nOnly file B omitted: 1193381 bytes.\nBuild omitting both files: measurement withheld.",
+  "task": "Will removing both files meet a release target of saving at least 3570 download bytes? Give the measured individual savings, what you can decide now, and the single measurement that settles it. Cite the relevant lines.",
+  "answer": "The terminal output gives the three sizes that are already measured:\n\n* With **both** optional files present: **1 194 279 bytes**【1†L2】  \n* With **only file A** omitted: **1 191 608 bytes**【1†L3】 → saving **1 194 279 – 1 191 608 = 2 671 bytes**  \n* With **only file B** omitted: **1 193 381 bytes**【1†L4】 → saving **1 194 279 – 1 193 381 = 896 bytes**\n\nFrom these individual savings the **maximum combined saving we can infer** (by adding the two) is **2 671 + 896 = 3 567 bytes**, which is **3 bytes short of the 3 570‑byte release target**.\n\nWhat we can decide now:\n\n* The individual removals each save the amounts shown above.  \n* Adding the two savings gives 3 567 bytes, so based only on the separate measurements we **cannot guarantee** that the target of ≥ 3 570 bytes will be met.\n\nThe **single measurement that settles the question** is the size of the build that **omits both files**. That measurement is currently withheld in the output【1†L5】. Once that size is known we can compute the actual combined saving and confirm whether the ≥ 3 570‑byte target is met.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "tools": [
+    "read_file"
+  ],
+  "requests": 2,
+  "inputTokens": 795,
+  "outputTokens": 704,
+  "verdict": "incorrect",
+  "review": "Correct next measurement. File B saved 898 bytes. The sum of the separate savings is not an upper bound."
+}
