@@ -1202,6 +1202,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Resolve one question-scoped citation in a local review packet")
+    parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Reject a review passage packet exceeding this o200k_base payload allowance before writing it")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
@@ -1217,6 +1218,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
+    if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or args.review_passage_packet is None):
+        parser.error("--max-packet-tokens requires --review-passage-packet and a nonnegative allowance")
     if args.packet_output is not None and args.review_passage_packet is None:
         parser.error("--packet-output requires --review-passage-packet")
     if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or
@@ -1287,6 +1290,8 @@ if __name__ == "__main__":
         if packet is None:
             parser.error("paper or question ID has no matching review assignment")
         text, metadata = packet
+        if args.max_packet_tokens is not None and metadata["tokens"] > args.max_packet_tokens:
+            parser.error(f"review packet requires {metadata['tokens']} o200k_base tokens, allowance {args.max_packet_tokens}; reduce --review-depth or select fewer questions with --review-question")
         encoded = text.encode("utf-8")
         if args.packet_output is None:
             sys.stdout.buffer.write(encoded)
