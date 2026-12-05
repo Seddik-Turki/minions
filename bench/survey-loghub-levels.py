@@ -127,9 +127,14 @@ def compact_peak(seconds, chunk_rows):
 
 
 def tag_cooccurrence(stream):
+    coverage = dict.fromkeys((
+        "inputRows", "taggedRows", "missingNodeRows", "secondsWithMissingNode",
+        "secondsWithOnlyMissingNodes"), 0)
+
     def tagged_rows():
         previous_epoch = None
         for row, line in enumerate(stream, 1):
+            coverage["inputRows"] += 1
             fields = line.split(None, 4)
             if len(fields) < 4 or not fields[1].isdigit():
                 raise ValueError(f"row {row}: expected alert tag, integer epoch second, date and node")
@@ -138,7 +143,8 @@ def tag_cooccurrence(stream):
             if previous_epoch is not None and second < previous_epoch:
                 raise ValueError(f"row {row}: epoch seconds must be nondecreasing")
             previous_epoch = second
-            if tag != b"-" and node not in (b"-", b"NULL"):
+            if tag != b"-":
+                coverage["taggedRows"] += 1
                 yield second, node, tag, row
 
     first_disjoint = None
@@ -151,8 +157,13 @@ def tag_cooccurrence(stream):
         tag_examples = {}
         consecutive_alert_nodes = set()
         consecutive_archive_nodes = set()
+        missing_node = False
         previous = None
         for _, node, tag, row in rows:
+            if node in (b"-", b"NULL"):
+                coverage["missingNodeRows"] += 1
+                missing_node = True
+                continue
             if previous and previous[0] == node and previous[1] != tag:
                 consecutive_alert_nodes.add(node)
                 if row == previous[2] + 1:
@@ -165,6 +176,10 @@ def tag_cooccurrence(stream):
                     {"tag": name.decode(), "node": node.decode(), "row": first_row}
                     for name, first_row in tags.items()]}
             tag_examples.setdefault(tag, (node, row))
+        coverage["secondsWithMissingNode"] += missing_node
+        if not node_tags:
+            coverage["secondsWithOnlyMissingNodes"] += 1
+            continue
         totals["seconds"] += 1
         totals["nodeSeconds"] += len(node_tags)
         mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
@@ -177,7 +192,7 @@ def tag_cooccurrence(stream):
             first_disjoint = {"epoch": epoch, "examples": [
                 {"tag": tag.decode(), "node": node.decode(), "row": row}
                 for tag, (node, row) in list(tag_examples.items())[:2]]}
-    return {**totals, "firstFleetOnly": first_disjoint, "firstSameNode": first_same_node}
+    return {**totals, "coverage": coverage, "firstFleetOnly": first_disjoint, "firstSameNode": first_same_node}
 
 
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")

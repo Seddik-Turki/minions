@@ -8,6 +8,19 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_missing_node_coverage(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "alerts.log"
+            source.write_bytes(b"- 0 date X\nA 1 date NULL\nB 1 date -\nA 2 date X\nB 2 date NULL\nC 2 date X\n")
+            report = json.loads(subprocess.check_output([sys.executable, str(script), str(source), "--tag-cooccurrence"]))
+        self.assertEqual(report["coverage"], {
+            "inputRows": 6, "taggedRows": 5, "missingNodeRows": 3,
+            "secondsWithMissingNode": 2, "secondsWithOnlyMissingNodes": 1})
+        self.assertEqual(report["seconds"], 1)
+        self.assertEqual(report["mixedNodeSecondsWithAdjacentAlerts"], 1)
+        self.assertEqual(report["mixedNodeSecondsWithAdjacentArchiveRows"], 0)
+
     def test_levels_in_a_redacted_export(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:
