@@ -2143,8 +2143,9 @@ test('a collected follow-up quotes Unicode-escaped terminal citations in answer 
     assert.deepEqual(result.sourceLines,[4,2,5].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
   }
   answer = String.raw`Model A rows 2-3; Model B rows 4-5【\u003cterminal\u003e:2-3】【\u003cterminal\u003e:4-5】`;
-  const ranges = await jobs.delegate({task:'Cite the model count rows',terminalOutput:rows.join('\n'),onlyRoute:'groq'});
-  assert.deepEqual(ranges.sourceLines,[2,3,4,5].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+  const counts = ['batch model TN FP FN TP','1 A 900 0 100 0','2 A 0 100 0 900','1 B 700 200 0 100','2 B 100 0 200 700'];
+  const ranges = await jobs.delegate({task:'Cite the model count rows',terminalOutput:counts.join('\n'),onlyRoute:'groq'});
+  assert.deepEqual(ranges.sourceLines,[2,3,4,5].map(line=>({file:'<terminal>',line,text:counts[line-1]})));
 });
 
 test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
