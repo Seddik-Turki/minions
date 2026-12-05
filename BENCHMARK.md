@@ -2371,6 +2371,14 @@ At a uniform depth of 127, the unseen bound equaled fifth place (131), leaving a
 
 Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --monthly-node-shortlist 128`, then change the depth to 5 or 127. The command verifies the archive checksum and reports both agreement with the full ranking and whether the shortlists certify it. When a local full aggregation is available, it gives the answer directly. A distributed recount would add work and communication beyond the named counts. No worker calls were used.
 
+### When should workers own identifiers instead of time windows?
+
+For a top-five ranking by alert count, assign every occurrence of an ID to the same worker. Each worker counts its IDs and returns its five leaders, using the same tie-break as the parent (count descending, ID ascending). Any ID omitted by its owner already has five IDs ahead of it in the global ordering. The parent can therefore select the exact five from the returned pairs. This answers a fixed-size top-five question. Returning everyone tied at fifth may require additional IDs.
+
+We partitioned the pinned Blue Gene/L alerts by CRC32 of the recorded ASCII node ID modulo eight. The 40 returned ID-count pairs recovered the full ranking, including the 131-alert fifth-place ID, without a candidate recount. Moving raw events would give one partition 176,836 of 348,189 alert rows. A single ID contributed 152,185 of them. If records already reside in monthly shards, count each ID within each month first and send its count to its owner. That step would send 41,816 month–ID pairs, with 5,202 to 5,259 pairs per owner. The 40 pairs are the final reports only. Local preaggregation still reads every eligible event.
+
+Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-partition-ranking`. The replay compares the merged lists with a direct full-period ranking. The packet counts measure data movement in the proposed partitioning. Worker timing and token use were unmeasured.
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.

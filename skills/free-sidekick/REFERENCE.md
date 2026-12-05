@@ -529,6 +529,8 @@ For a threshold over any 60 consecutive seconds, assign each window to the worke
 
 For additive event counts across disjoint shards, have each worker return its highest-count identifiers and the count of its largest omitted identifier (zero if exhausted). Recount every candidate across all shards. The sum of omitted cutoffs bounds any identifier missing from every shortlist. A strict lead over that sum certifies membership in the top group. If the bound reaches the boundary score, expand a shortlist and recount newly revealed candidates, or aggregate the complete data locally. [Monthly flight-route replay](sidekick://benchmarks/topics/can-monthly-top-routes-identify-the-five-busiest-routes-for-the-year)
 
+If you can partition by identifier, assign each ID to exactly one owner and sum all its shard counts there. Each owner can then return its local top K under the same tie-break rule. Select the global top K from those lists. Include the cost of sending counts to their owners when comparing approaches. [Node partition replay](sidekick://benchmarks/topics/when-should-workers-own-identifiers-instead-of-time-windows)
+
 ## Investigating a node that stopped alerting
 
 When several alerts share a timestamp, retain their original order. For a gap between grouped seconds, ask the worker for `[elapsedSeconds, earlierGroupLastRow, laterGroupFirstRow]`. Verify both row numbers: equal timestamps can give the right duration with the wrong source record.

@@ -357,6 +357,8 @@ full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
 full_mode.add_argument("--tag-cooccurrence", action="store_true", help="compare mixed alert tags per second fleet-wide and within the same recorded node")
+full_mode.add_argument("--node-partition-ranking", action="store_true",
+                       help="with --bgl-full, compare eight node-keyed top-five reports with the full ranking")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
@@ -391,6 +393,8 @@ if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or ar
     parser.error("--tag-cooccurrence is a separate replay")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
+if args.node_partition_ranking and not args.bgl_full:
+    parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
 if args.minute_alert_nodes and not args.bgl_full:
@@ -561,14 +565,34 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
-    if args.monthly_node_shortlist is not None:
-        depth = args.monthly_node_shortlist
+    if args.monthly_node_shortlist is not None or args.node_partition_ranking:
         monthly = {}
         with ZipFile(root) as archive, archive.open("BGL.log") as records:
             for raw in records:
                 tag, _, date, node, _ = raw.split(None, 4)
                 if tag != b"-" and node not in (b"NULL", b"-"):
                     monthly.setdefault(date[:7], Counter())[node.decode("ascii")] += 1
+        if args.node_partition_ranking:
+            partitions = [Counter() for _ in range(8)]
+            partials = [0] * len(partitions)
+            full = Counter()
+            for counts in monthly.values():
+                full.update(counts)
+                for node, count in counts.items():
+                    bucket = crc32(node.encode("ascii")) % len(partitions)
+                    partitions[bucket][node] += count
+                    partials[bucket] += 1
+
+            def leaders(counts):
+                return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:5]
+
+            returned = dict(pair for counts in partitions for pair in leaders(counts))
+            print(json.dumps({"alertRowsByPartition": [c.total() for c in partitions],
+                              "monthlyCountPairsByPartition": partials,
+                              "returnedPairs": len(returned), "leaders": leaders(returned),
+                              "agreesWithFullRanking": leaders(returned) == leaders(full)}))
+            raise SystemExit(0)
+        depth = args.monthly_node_shortlist
         candidates = set()
         bound = named = 0
         annual = Counter()
