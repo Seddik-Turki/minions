@@ -27,6 +27,19 @@ def replay(path):
                     "year,month,day,carrier,flight,origin,dest,sched_dep_time", "rownames"):
             query = f"select count(*) from (select {key} from {table} group by {key})"
             print(key, db.execute(query).fetchone()[0])
+    # Two projections from this same export have a known one-to-one correspondence.
+    # Returning the first lookup row prevents fanout, but can silently select another departure.
+    pair_counts = db.execute("""
+        with lookup as (
+            select year, month, day, carrier, flight, count(*) as matches,
+                   min(cast(rownames as integer)) as first_id
+            from flights group by year, month, day, carrier, flight
+        )
+        select sum(matches), count(*), sum(cast(f.rownames as integer) != first_id)
+        from flights as f join lookup using (year, month, day, carrier, flight)
+    """).fetchone()
+    print("Schedule-to-outcome join: all candidate pairs %d, first-match rows %d, "
+          "first-match wrong source IDs %d" % pair_counts)
     # Binary membership for a single carrier, one outcome per source row.
     for carrier in ("HA", "OO", "B6"):
         first, second, shared, total = db.execute("""
