@@ -73,6 +73,20 @@ class FailureRowsTest(unittest.TestCase):
                 self.assertEqual([row["text"] for row in rows], ["visible"] if visible else [])
                 self.assertIn("visited 1 of 2" if visible else "visited 0 of 1", result.stderr)
 
+    def test_require_complete_rejects_partial_output_before_emitting_rows(self):
+        for hidden in ['<wrapper><testcase/></wrapper>', '<testcase><x:error/></testcase>']:
+            self.report.write_text('<testsuite xmlns:x="urn:x"><testcase><error/></testcase>'
+                                   + hidden + '</testsuite>', encoding="utf8")
+            for view in [[], ["--index"], ["--case", "1", "1"]]:
+                result = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report),
+                                         "--require-complete", *view], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"Partial projection", result.stderr)
+        for diagnostic in ["", "<error/>"]:
+            self.report.write_text(f"<testsuite><testcase>{diagnostic}</testcase></testsuite>", encoding="utf8")
+            self.assertEqual(run("--require-complete", report=self.report), run(report=self.report))
+
     def test_foreign_diagnostics_warn_even_when_every_case_was_visited(self):
         self.report.write_text('<testsuite xmlns:x="urn:extension"><testcase><x:failure/>'
                                '<x:rerunError/><error><x:failure/></error></testcase></testsuite>', encoding="utf8")

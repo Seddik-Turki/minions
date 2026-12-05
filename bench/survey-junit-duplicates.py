@@ -15,7 +15,7 @@ from zipfile import ZipFile
 CHECK_ROOT = "{http://check.sourceforge.net/ns}testsuites"
 
 
-def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisited=False):
+def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisited=False, require_complete=False):
     if root.tag == CHECK_ROOT:
         raise ValueError("Check XML input requires conversion to JUnit before diagnostic projection")
     namespace, _, local_name = root.tag.rpartition("}")
@@ -27,6 +27,7 @@ def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisi
         kinds.update({"flakyFailure", "flakyError", "rerunFailure", "rerunError"})
     tags = {prefix + kind for kind in kinds}
     suites = [root] if local_name == "testsuite" else list(reversed(root.findall(prefix + "testsuite")))
+    check_coverage = warn_unvisited or require_complete
     foreign_diagnostics = 0
     visited_cases = 0
     suite_index = 0
@@ -37,7 +38,7 @@ def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisi
         for case_index, case in enumerate(suite.findall(prefix + "testcase"), 1):
             visited_cases += 1
             for child in case:
-                if warn_unvisited and child.tag not in tags and child.tag.rpartition("}")[2] in kinds:
+                if check_coverage and child.tag not in tags and child.tag.rpartition("}")[2] in kinds:
                     foreign_diagnostics += 1
                 if child.tag in tags:
                     row = {"suiteIndex": suite_index, "caseIndex": case_index,
@@ -55,10 +56,11 @@ def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisi
                             row["parts"].append(entry)
                     yield row
 
-    if warn_unvisited:
+    if check_coverage:
+        warnings = []
         if foreign_diagnostics:
-            print(f"Partial projection: {foreign_diagnostics} direct diagnostic element(s) used a different "
-                  "XML namespace from the suite. Inspect the source report.", file=sys.stderr)
+            warnings.append(f"Partial projection: {foreign_diagnostics} direct diagnostic element(s) used a different "
+                  "XML namespace from the suite. Inspect the source report.")
         # A testcase's diagnostic payload can itself contain XML. Count only outer testcase elements.
         total = 0
         pending = [root]
@@ -69,8 +71,12 @@ def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisi
             else:
                 pending.extend(element)
         if visited_cases < total:
-            print(f"Partial projection: visited {visited_cases} of {total} testcase elements. "
-                  "Check suite nesting and XML namespaces before interpreting the result.", file=sys.stderr)
+            warnings.append(f"Partial projection: visited {visited_cases} of {total} testcase elements. "
+                  "Check suite nesting and XML namespaces before interpreting the result.")
+        if warnings and require_complete:
+            raise ValueError(" ".join(warnings))
+        for warning in warnings:
+            print(warning, file=sys.stderr)
 
 
 def case_index(rows):
@@ -236,6 +242,8 @@ if __name__ == "__main__":
     parser.add_argument("xunit_plugin_zip", type=Path, nargs="?")
     parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="with --report, reject partial testcase coverage before emitting rows")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
     selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
@@ -247,6 +255,8 @@ if __name__ == "__main__":
         parser.error("--index and --case need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
+    if args.require_complete and args.report is None:
+        parser.error("--require-complete requires --report")
     if args.skipped_only and args.report is None:
         parser.error("--skipped-only requires --report")
     if args.include_retries and args.report is None and args.failure_rows is None:
@@ -255,7 +265,10 @@ if __name__ == "__main__":
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            emit_rows(failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries, skipped_only=args.skipped_only, warn_unvisited=True), args.index, args.case)
+            rows = failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries,
+                                skipped_only=args.skipped_only, warn_unvisited=True,
+                                require_complete=args.require_complete)
+            emit_rows(list(rows) if args.require_complete else rows, args.index, args.case)
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)
