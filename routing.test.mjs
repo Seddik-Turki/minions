@@ -2228,6 +2228,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
   answer='Total=6\u202fterminal:2\u202fterminal:3  \nChanged=1\u202fterminal:1';
   assert.deepEqual((await delegate(args)).sourceLines.map(row=>row.line),[2,3,1]);
+  answer=String.raw`The provider-level limit is 30 RPM per organization【\<terminal\>:3】.`;
+  const quotaRows=['alpha model limit unknown','beta model limit unknown','30 RPM per organization'];
+  const quota=await delegate({...args,terminalOutput:quotaRows.join('\n')});
+  assert.deepEqual(quota.sourceLines,[{file:'<terminal>',line:3,text:quotaRows[2]}]);
+  answer=String.raw`Ignore 【\<terminal>:2】 and 【<terminal\>:1】.`;
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Check (terminal:3,1), then (terminal:2,3).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[3,1,2]);
   answer='Maximum +9 [terminal:2,4,6]. Minimum -2 [terminal:2,5].';

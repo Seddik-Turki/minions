@@ -800,7 +800,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const location=name.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-]))))'
       : name!==file ? literal+'(?::|#L(?=\\d+\\b(?:-L\\d+\\b)?(?![:-])))'
-      : file==='<terminal>' ? String.raw`(?:<terminal>|\\u003[cC]terminal\\u003[eE]):` : literal+':';
+      : file==='<terminal>' ? String.raw`(?:<terminal>|\\<terminal\\>|\\u003[cC]terminal\\u003[eE]):` : literal+':';
     const pattern=new RegExp('(?:^|<cite>|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) {
       if(!name.startsWith('https://')) {
