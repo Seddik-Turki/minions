@@ -2541,6 +2541,24 @@ SELECT digits, count(*) AS groups_checked,
 FROM counts CROSS JOIN precision GROUP BY digits ORDER BY digits;
 ```
 
+### How many new late arrivals would breach a passing service target?
+
+For a fixed carrier-month, append observed delays greater than 95 minutes to its existing sample. The qualifying count stays fixed while the denominator grows. Of the 114 carrier-months meeting the 95% target on recorded arrivals, 14 would fall below it after one such arrival and 38 after at most five. A perfect historical rate can have little margin: OO qualified on all 17 recorded arrivals in September, but 17 of 18 falls below 95%. At the other extreme, UA in November had 4,751 qualifying arrivals out of 4,827 and would first breach on the 175th consecutive late arrival.
+
+The SQLite replay uses integer division. Equality with 95% still passes, so the first breach is one arrival beyond the last passing count. A separate row-by-row simulation reproduced every group's threshold. This scenario appends new observations to the same reporting window and leaves existing missing delays unresolved.
+
+```sql
+WITH totals AS (
+  SELECT carrier, month, count(*) AS n,
+         sum(CAST(arr_delay AS INTEGER) <= 95) AS k
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY carrier, month
+)
+SELECT carrier, month, k, n, (100*k - 95*n)/95 + 1 AS late_arrivals_to_breach
+FROM totals WHERE 100*k >= 95*n
+ORDER BY late_arrivals_to_breach, carrier, month;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
