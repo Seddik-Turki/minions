@@ -1219,3 +1219,42 @@ test('retired Mistral direct API remains researchable without offering a free ro
     /Unknown onlyRoute ID/);
   assert.equal(network.mock.callCount(),0);
 });
+
+test('ambiguous announcement metadata preserves the last verified feed until recovery', async t => {
+  const {providerScout,savedAnnouncements}=await adapter();
+  const home=await mkdtemp(join(tmpdir(),'minions-feed-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  for(const key of ['HOME','USERPROFILE']) {
+    const original=process.env[key];
+    process.env[key]=home;
+    t.after(()=>{ if(original===undefined) delete process.env[key]; else process.env[key]=original; });
+  }
+  const valid=readFileSync(new URL('./bench/fixtures/free-llm-com.changelog.xml',import.meta.url),'utf8');
+  const ambiguous=valid.replace('</pubDate>','</pubDate><pubDate>Fri, 04 Dec 2026 12:00:00 GMT</pubDate>');
+  let feed=ambiguous;
+  t.mock.method(globalThis,'fetch',async url=>url.endsWith('/changelog-feed')
+    ? new Response(feed) : new Response(null,{status:503}));
+  const now=new Date('2026-12-03T23:59:59Z');
+  async function scan() {
+    await providerScout({refresh:true,now});
+    return savedAnnouncements('provider_removed',now);
+  }
+  const first=await scan();
+  assert.equal(first.entries,null);
+  assert.equal(first.observedAt,null);
+  assert.equal(first.lastFailure.reason,'Ambiguous feed pubDate');
+  feed=valid;
+  const baseline=await scan();
+  assert.ok(baseline.entries.length>0);
+  feed=ambiguous;
+  const stale=await scan();
+  assert.equal(stale.stale,true);
+  assert.equal(stale.observedAt,baseline.observedAt);
+  assert.deepEqual(stale.entries,baseline.entries);
+  assert.equal(stale.lastFailure.reason,'Ambiguous feed pubDate');
+  feed=valid;
+  const recovered=await scan();
+  assert.equal(recovered.stale,false);
+  assert.equal(recovered.lastFailure,null);
+  assert.deepEqual(recovered.entries,baseline.entries);
+});
