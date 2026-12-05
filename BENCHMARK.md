@@ -4152,6 +4152,8 @@ When the question allows line wrapping, use `--find-wrapped-notice-text "without
 
 For the phrase `without limitation the rights`, pip 25.1 had one matching notice among two in the inventory. Pip 25.2 had ten among 24. All nine additional matches came from paths newly represented in the declared notice inventory. At 26.1, the count dropped from ten to nine when the dependency_groups notice path left that inventory. Across all 26 adjacent comparisons, zero retained notice paths gained or lost the phrase. This tracks packaged notice membership and wording. It establishes no change in a dependency's licensing terms.
 
+The same replay with `2008-2020` shows a retained-path edit in each direction. The first line of the pip project notice gained that year range in 20.3, retained it in 21.0 and changed to `2008-2021` in 21.1. In each transition the inventory contained one file, `LICENSE.txt`. The result pinpoints a change to the copyright line.
+
 Run `python bench/survey-pip-vendoring.py DIRECTORY --notice-wording-changes "without limitation the rights"`. The first row gives the baseline. Each subsequent row identifies new and removed matching paths and retained paths whose match changed. Comparison uses the full path relative to the distribution metadata directory and strips its optional `licenses/` prefix so the layout move at 25.1 preserves identity.
 
 ### Which copy of a file changed between two wheels?
