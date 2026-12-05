@@ -140,6 +140,7 @@ def visual_evidence(papers):
     for paper_id, paper in papers.items():
         for item in paper["figures_and_tables"]:
             filename_papers.setdefault(item["file"], set()).add(paper_id)
+    visual_word = re.compile(r"\b(?:tables?|figures?|figs?)\b", re.IGNORECASE)
     counts["distinctVisualFilenames"] = len(filename_papers)
     counts["filenamesSharedAcrossPapers"] = sum(len(ids) > 1 for ids in filename_papers.values())
     for paper in papers.values():
@@ -151,6 +152,10 @@ def visual_evidence(papers):
             evidence_sets = [set(item["answer"]["evidence"]) for item in question["answers"]
                              if not item["answer"]["unanswerable"] and item["answer"]["evidence"]]
             visual_sets = [group for group in evidence_sets if any(e.startswith(marker) for e in group)]
+            counts["questionsChecked"] += 1
+            mentions_visual = bool(visual_word.search(question["question"]))
+            counts["questionsNamingTableOrFigure"] += mentions_visual
+            counts["namedVisualWithSelectedEvidence"] += mentions_visual and bool(visual_sets)
             if not visual_sets:
                 continue
             counts["questionsWithVisualEvidence"] += 1
