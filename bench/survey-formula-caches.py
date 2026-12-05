@@ -41,7 +41,7 @@ def survey(path, measure=False):
                         if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", sheet):
                             continue
                         xml = book.read(sheet)
-                        cells = ElementTree.fromstring(xml).iter(NS + "c")
+                        cells = ElementTree.fromstring(xml).iterfind(f"{NS}sheetData/{NS}row/{NS}c")
                         if measure:
                             formulas = [cell for cell in cells if cell.find(NS + "f") is not None]
                             if formulas:
@@ -181,8 +181,15 @@ def position(address):
 
 def worksheet_cells(stream, ns):
     row_number = 0
-    for _, row in ElementTree.iterparse(stream, events=("end",)):
-        if row.tag != ns + "row":
+    parents = []
+    for event, row in ElementTree.iterparse(stream, events=("start", "end")):
+        if event == "start":
+            if not parents and row.tag != ns + "worksheet":
+                raise ValueError("expected a worksheet XML root")
+            parents.append(row)
+            continue
+        parents.pop()
+        if row.tag != ns + "row" or len(parents) != 2 or parents[-1].tag != ns + "sheetData":
             continue
         row_number = int(row.get("r", row_number + 1))
         if not 1 <= row_number <= 1048576:
@@ -203,7 +210,7 @@ def worksheet_cells(stream, ns):
             else:
                 column, _ = position(address)
             yield address, cell
-        row.clear()
+        parents[-1].remove(row)
 
 
 def resolve_worksheet(book, sheet_name):

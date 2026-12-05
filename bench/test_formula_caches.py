@@ -50,6 +50,16 @@ class FormulaLookupTest(unittest.TestCase):
         self.assertEqual([item["cell"] for item in result["examples"]], ["B1", "C1", "D1", "E1", "F1"])
         self.assertEqual(result["omittedExamples"], 1)
 
+    def test_extension_rows_do_not_count_or_shift_implicit_addresses(self):
+        from io import BytesIO
+        ns = module.NS
+        extra = '<extLst><ext uri="fixture"><sheetData><row r="40"><c t="e"/></row></sheetData></ext></extLst>'
+        xml = (f'<worksheet xmlns="{ns[1:-1]}">{extra}<sheetData><row><c/></row>'
+               f'{extra}<row><c/></row></sheetData>{extra}</worksheet>')
+        values = [(address, cell.get("t")) for address, cell in
+                  module.worksheet_cells(BytesIO(xml.encode()), ns)]
+        self.assertEqual(values, [("A1", None), ("A2", None)])
+
     def test_missing_coordinates_follow_the_previous_row_and_column(self):
         from io import BytesIO
         ns = module.NS
