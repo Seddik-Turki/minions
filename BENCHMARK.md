@@ -2361,6 +2361,8 @@ WHERE (a.flight_rate - b.flight_rate) *
 ORDER BY a.carrier, b.carrier;
 ```
 
+A Groq GPT-OSS 120B worker read the six 9E and UA count pairs, identified both winners, gave all four percentages correctly to one decimal place and cited all six rows. It cautioned against inferring a carrier effect. It also expanded 9E as Envoy Air. The dataset assigns 9E to Endeavor Air Inc. and MQ to Envoy Air. The six count rows contained codes only. We marked the answer incorrect for that added claim. Groq used three requests and 1,622 input / 1,591 output tokens after an OpenCode Nemotron timeout reported one request and 7,434 input / 28 output tokens. This single trial measured answer quality and worker usage. [Worker receipt](bench/receipts/carrier-airport-mix.json) · [Pinned carrier lookup](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/airlines.csv)
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
