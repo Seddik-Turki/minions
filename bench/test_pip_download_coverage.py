@@ -38,6 +38,25 @@ class MigrationCoverageTest(unittest.TestCase):
         self.assertIn("Confirmed losses among baseline passes: 0.", note)
         self.assertNotIn("Rerun", note)
 
+    def test_release_note_identifies_the_missing_comparison_evidence(self):
+        def report(*releases):
+            return {"python": "3.12", "runs": [{"release": name, "exitCode": 1} for name in releases]}
+
+        baseline_empty = "The baseline report recorded zero releases."
+        after_empty = "The new interpreter report recorded zero releases."
+        disjoint = "The reports cover disjoint release IDs."
+        cases = [
+            ((), (), {baseline_empty, after_empty}),
+            ((), ("A",), {baseline_empty}),
+            (("A",), (), {after_empty}),
+            (("A",), ("B",), {disjoint}),
+            (("A",), ("A",), set()),
+        ]
+        for before, after, expected in cases:
+            with self.subTest(before=before, after=after):
+                note = module["release_note"](compare(report(*before), report(*after)))
+                self.assertEqual({baseline_empty, after_empty, disjoint}.intersection(note.splitlines()), expected)
+
     def test_rerun_thresholds_match_every_small_outcome_sequence(self):
         from itertools import product
         for missing in range(1, 6):

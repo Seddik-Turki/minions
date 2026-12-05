@@ -89,6 +89,13 @@ def release_note(report):
     bounds = report["lostBaselinePasses"]
     lines = [f"Python {report['fromPython']} to {report['toPython']}. "
              f"Paired releases: {report['pairedReleases']}. Previously passing releases: {report['baselinePasses']}."]
+    if report["pairedReleases"] == 0:
+        if not report["beforeOnly"]:
+            lines.append("The baseline report recorded zero releases.")
+        if not report["afterOnly"]:
+            lines.append("The new interpreter report recorded zero releases.")
+        if report["beforeOnly"] and report["afterOnly"]:
+            lines.append("The reports cover disjoint release IDs.")
     if not report["baselinePasses"]:
         lines.append("The baseline report contains no passing releases to assess for loss.")
     else:
