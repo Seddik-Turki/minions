@@ -3161,6 +3161,14 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   const atLimit=readPage(prefix+'1');
   assert.equal(atLimit.text,malformed.subarray(1).toString('utf8'));
   assert.equal(Buffer.byteLength(atLimit.text),4096);
+  // The prefix probe ends on CR. Lines after its LF require the remaining bytes.
+  const boundary='early\n'+'x'.repeat(65536-7)+'\r\n\nlast';
+  await writeFile(path.join(captures,newer+'.stderr'),boundary);
+  assert.deepEqual(readPage(prefix+'1'),{line:1,text:'early'});
+  assert.equal(readPage(prefix+'2').data.recordBytes,65536-7);
+  assert.deepEqual(readPage(prefix+'3'),{line:3,text:''});
+  assert.deepEqual(readPage(prefix+'4'),{line:4,text:'last'});
+  assert.equal(readPage(prefix+'5').code,-32002);
 
   assert.equal(readPage(prefix+'0').code,-32602);
   assert.equal(readPage(uri+'/id/'+decoyId+'/stdout/line/1').code,-32002);

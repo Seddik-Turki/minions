@@ -178,9 +178,18 @@ const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino;
 // anything is read; the file must be a regular file (not a link) whose identity matches the handle that is read,
 // and no larger than the hook's own maximum stream size. Messages name only minions-captures/<id>.<stream>.
 export async function readCaptureStream(workspace, id, stream) {
+  return readSavedStream(workspace, id, stream);
+}
+
+export async function readCaptureRecord(workspace, id, stream, line) {
+  if (!Number.isSafeInteger(line) || line < 1) throw new CaptureError('line must be a positive safe integer');
+  return readSavedStream(workspace, id, stream, line);
+}
+
+async function readSavedStream(workspace, id, stream, line) {
   if (!validCaptureId(id)) throw new CaptureError('invalid capture ID; use an ID from free-sidekick captures list');
   if (stream !== 'stdout' && stream !== 'stderr') throw new CaptureError('stream must be stdout or stderr');
-  return readCaptureFile(workspace, id, stream, STREAM_MAX_BYTES);
+  return readCaptureFile(workspace, id, stream, STREAM_MAX_BYTES, line);
 }
 
 // Treat CRLF as one separator. A final separator terminates the last record.
@@ -212,7 +221,7 @@ export function captureLine(bytes, target) {
   return captureLineBytes(bytes, target)?.toString('utf8');
 }
 
-async function readCaptureFile(workspace, id, stream, maxBytes) {
+async function readCaptureFile(workspace, id, stream, maxBytes, line) {
   const relative = `${DIR_NAME}/${id}.${stream}`;
   const dir = await existingCapturesDirectory(workspace, 'read');
   if (!dir) throw new CaptureError(`${relative} not found: this workspace has no ${DIR_NAME} directory`);
@@ -229,18 +238,32 @@ async function readCaptureFile(workspace, id, stream, maxBytes) {
     const opened = await handle.stat({bigint: true});
     if (!opened.isFile() || !sameFile(before, opened) || await realpath(file) !== file) throw new CaptureError(`${relative} changed while opening; refusing to read it`);
     if (opened.size > BigInt(maxBytes)) throw limitError();
-    // Read at most one byte past the size seen at open (itself within the cap); a length change means a writer.
-    const buffer = Buffer.alloc(Number(opened.size) + 1);
+    const size = Number(opened.size);
+    const fullLength = size + 1;
+    const probePrefix = line !== undefined && size > 64 * KIB;
+    let buffer = Buffer.alloc(probePrefix ? 64 * KIB : fullLength);
     let length = 0;
+    let record;
     while (length < buffer.length) {
       const {bytesRead} = await handle.read(buffer, length, buffer.length - length, length);
       if (!bytesRead) break;
       length += bytesRead;
+      if (probePrefix && length === 64 * KIB && buffer.length === length) {
+        // A line ending at the prefix boundary is complete even if LF follows CR.
+        const end = Math.max(buffer.lastIndexOf(10), buffer.lastIndexOf(13)) + 1;
+        record = captureLineBytes(buffer.subarray(0, end), line);
+        if (record !== undefined) break;
+        const full = Buffer.alloc(fullLength);
+        buffer.copy(full);
+        buffer = full;
+      }
     }
-    if (length !== Number(opened.size)) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
+    if (record === undefined && length !== size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
     const after = await lstat(file, {bigint: true}).catch(() => null);
     if (!after || !sameFile(opened, after) || await realpath(file) !== file) throw new CaptureError(`${relative} was replaced while reading; refusing to use it`);
-    return buffer.subarray(0, length);
+    if (after.size !== opened.size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
+    const bytes = buffer.subarray(0, length);
+    return line === undefined ? bytes : record ?? captureLineBytes(bytes, line);
   } finally {
     await handle.close();
   }

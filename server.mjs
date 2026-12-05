@@ -7,7 +7,7 @@ import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {captureLineBytes,captureMetadata,listCaptures,readCaptureStream,validCaptureId} from './bin/capture-output.mjs';
+import {readCaptureRecord,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -415,10 +415,9 @@ async function respond(msg){
           if(parts.length!==4 || !['stdout','stderr'].includes(stream) || view!=='line' ||
               !/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(Number(number)))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected stdout or stderr and a positive safe line number'}};
-          let bytes;
-          try { bytes=await readCaptureStream(process.env.SIDEKICK_ROOT,id,stream); }
+          let record;
+          try { record=await readCaptureRecord(process.env.SIDEKICK_ROOT,id,stream,Number(number)); }
           catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
-          const record=captureLineBytes(bytes,Number(number));
           if(record===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record outside the saved stream'}};
           // Check the slice before decoding: the original record may span the entire stream.
           const text=record.length<=4096 ? record.toString('utf8') : undefined;
