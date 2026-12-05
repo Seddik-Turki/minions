@@ -1,0 +1,146 @@
+{
+  "task": "Read the packet. For each question answer about its first ranked row only. Rows are [row ID,filename,caption]; a question's third field contains ranked rows or their IDs. Return only JSON mapping each question ID to [filename,example count], using null for an unstated count.",
+  "key": {
+    "p": [
+      "ash.png",
+      38
+    ],
+    "q": [
+      "dune.png",
+      null
+    ]
+  },
+  "runs": [
+    {
+      "layout": "inline",
+      "packet": {
+        "paper": "demo",
+        "questions": [
+          [
+            "p",
+            "Which file is first? How many validation examples are stated there?",
+            [
+              [
+                5,
+                "ash.png",
+                "Calibration with 38 validation examples."
+              ],
+              [
+                8,
+                "dune.png",
+                "Evaluation on a held-out region. The caption gives no sample count."
+              ],
+              [
+                2,
+                "fir.png",
+                "Ablation with 74 validation examples."
+              ]
+            ]
+          ],
+          [
+            "q",
+            "Which file is first? How many validation examples are stated there?",
+            [
+              [
+                8,
+                "dune.png",
+                "Evaluation on a held-out region. The caption gives no sample count."
+              ],
+              [
+                2,
+                "fir.png",
+                "Ablation with 74 validation examples."
+              ],
+              [
+                5,
+                "ash.png",
+                "Calibration with 38 validation examples."
+              ]
+            ]
+          ]
+        ]
+      },
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"p\": [\"ash.png\", 38],\n  \"q\": [\"dune.png\", null]\n}",
+      "correctRows": 2,
+      "strictJson": true,
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "tools": [
+            "read_file"
+          ],
+          "inputTokens": 910,
+          "outputTokens": 297,
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "layout": "linked",
+      "packet": {
+        "paper": "demo",
+        "questions": [
+          [
+            "p",
+            "Which file is first? How many validation examples are stated there?",
+            [
+              5,
+              8,
+              2
+            ]
+          ],
+          [
+            "q",
+            "Which file is first? How many validation examples are stated there?",
+            [
+              8,
+              2,
+              5
+            ]
+          ]
+        ],
+        "rows": [
+          [
+            8,
+            "dune.png",
+            "Evaluation on a held-out region. The caption gives no sample count."
+          ],
+          [
+            2,
+            "fir.png",
+            "Ablation with 74 validation examples."
+          ],
+          [
+            5,
+            "ash.png",
+            "Calibration with 38 validation examples."
+          ]
+        ]
+      },
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"p\": [\"ash.png\", 38],\n  \"q\": [\"dune.png\", null]\n}  // evidence from <terminal>:1 (rows list)",
+      "correctRows": 2,
+      "strictJson": false,
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "tools": [
+            "read_file"
+          ],
+          "inputTokens": 874,
+          "outputTokens": 487,
+          "usageComplete": true
+        }
+      ]
+    }
+  ]
+}
