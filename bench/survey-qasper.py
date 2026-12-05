@@ -667,11 +667,14 @@ def shared_review_passages(papers, packet_for=None):
     assignments = abstention_votes(papers, group_for_review=True)["papers"]
     payloads = []
     comparisons = []
+    coverage = dict.fromkeys(("noAnswerableReferenceWithEvidence", "noCompleteBodyReference",
+                              "completeInTopThree", "partialInTopThree", "noneInTopThree"), 0)
     for pid, cases in assignments.items():
         paper = papers[pid]
         wanted = {case["questionId"] for case in cases}
         rows = [(f"S{s}P{p}", text) for s, section in enumerate(paper["full_text"], 1)
                 for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
+        body_texts = {text for _, text in rows}
         words = [Counter(tokens(text)) for _, text in rows]
         lengths = [sum(row.values()) for row in words]
         frequency = Counter(word for row in words for word in row)
@@ -681,6 +684,22 @@ def shared_review_passages(papers, packet_for=None):
                 continue
             ranked = rank_paragraphs(question, words, frequency, lengths, "bm25")[:3]
             selected = dict(rows[i] for i in ranked)
+            if packet_for is None:
+                refs = [set(answer["evidence"]) for annotation in question["answers"]
+                        if not (answer := annotation["answer"])["unanswerable"] and answer["evidence"]]
+                body_refs = [ref for ref in refs if ref <= body_texts]
+                retrieved = set(selected.values())
+                if not refs:
+                    state = "noAnswerableReferenceWithEvidence"
+                elif not body_refs:
+                    state = "noCompleteBodyReference"
+                elif any(ref <= retrieved for ref in body_refs):
+                    state = "completeInTopThree"
+                elif any(ref & retrieved for ref in body_refs):
+                    state = "partialInTopThree"
+                else:
+                    state = "noneInTopThree"
+                coverage[state] += 1
             common = {"id": question["question_id"], "question": question["question"]}
             inline.append({**common, "passages": selected})
             linked.append({**common, "passages": list(selected)})
@@ -707,6 +726,7 @@ def shared_review_passages(papers, packet_for=None):
                          "inlineTokens": sum(sizes[2*i] for i in indices),
                          "linkedTokens": sum(sizes[2*i+1] for i in indices),
                          "linkedSmaller": sum(sizes[2*i+1] < sizes[2*i] for i in indices)}
+    results["referenceCoverage"] = coverage
     return results
 
 
