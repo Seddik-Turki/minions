@@ -52,13 +52,36 @@ def compare(before, after):
                             for (a, b), ids in sorted(groups.items())]}
 
 
+def release_note(report):
+    bounds = report["lostBaselinePasses"]
+    lines = [f"Python {report['fromPython']} to {report['toPython']}. "
+             f"Paired releases: {report['pairedReleases']}. Previously passing releases: {report['baselinePasses']}."]
+    if not report["baselinePasses"]:
+        lines.append("The baseline report contains no passing releases to assess for loss.")
+    else:
+        lines.append(f"Confirmed losses among baseline passes: {bounds['minimum']}.")
+    for group in report["transitions"]:
+        if group["before"] == "passed" and group["after"] != "passed":
+            lines.append(f"{group['after']}: {', '.join(group['releases'])}.")
+    if bounds["missingAfter"]:
+        lines.append(f"Possible total losses: {bounds['minimum']} through {bounds['maximum']} inclusive.")
+        lines.append("Rerun these baseline passes on the new interpreter: " + ", ".join(bounds["missingAfter"]) + ".")
+    excluded = sorted(set(report["beforeOnly"]) - set(bounds["missingAfter"]))
+    if excluded:
+        lines.append("Already unsuccessful before migration and absent afterward: " + ", ".join(excluded) + ".")
+    if report["afterOnly"]:
+        lines.append("Only observed after migration, outside the baseline cohort: " + ", ".join(report["afterOnly"]) + ".")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--release-note", action="store_true", help="render the verified baseline losses and rerun list as text")
     args = parser.parse_args()
     try:
         result = compare(*(json.loads(path.read_bytes()) for path in (args.before, args.after)))
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"Could not compare reports: {error}\n")
-    print(json.dumps(result, indent=2))
+    print(release_note(result) if args.release_note else json.dumps(result, indent=2))

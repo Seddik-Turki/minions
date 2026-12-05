@@ -6,10 +6,25 @@ from collections import Counter
 
 
 BENCH = Path(__file__).resolve().parent
-compare = runpy.run_path(str(BENCH / "compare-pip-downloads.py"))["compare"]
+module = runpy.run_path(str(BENCH / "compare-pip-downloads.py"))
+compare = module["compare"]
 
 
 class MigrationCoverageTest(unittest.TestCase):
+    def test_note_for_partial_complete_and_empty_reports(self):
+        receipt = json.loads((BENCH / "receipts/migration-coverage-bounds.json").read_text(encoding="utf-8"))
+        partial = module["release_note"](json.loads(receipt["terminalOutput"]))
+        for evidence in ["Confirmed losses among baseline passes: 1.", "download_failed: A.",
+                         "1 through 3 inclusive", "new interpreter: B, E.", "absent afterward: D.",
+                         "outside the baseline cohort: F."]:
+            self.assertIn(evidence, partial)
+        empty = {"python": "3.12", "runs": []}
+        self.assertIn("no passing releases", module["release_note"](compare(empty, empty)))
+        complete = dict(empty, runs=[{"release": "A", "exitCode": 0, "download": {"exitCode": 0}}])
+        note = module["release_note"](compare(complete, complete))
+        self.assertIn("Confirmed losses among baseline passes: 0.", note)
+        self.assertNotIn("Rerun", note)
+
     def test_missing_after_rows_bound_losses_from_the_observed_baseline(self):
         receipt = json.loads((BENCH / "receipts/pip-download-migration.json").read_text(encoding="utf-8"))
         reports = {}
