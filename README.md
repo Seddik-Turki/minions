@@ -48,6 +48,12 @@ Open your own project in Codex or Claude Code. If the host asks you to sign in, 
 
 > Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
 
+If you received a tester `.bundle` file, give the agent its local path in this message instead:
+
+> Use Minions in this project from the Git bundle at "<full path to the bundle>". Clone its `codex/batch-reply-validator` branch into a separate folder I can keep. Compare the installed commit with the branch in the bundle and tell me the commit. Follow that checkout's README for FreeOnly setup and the cited-line check.
+
+The agent can read the supplied commit with `git bundle list-heads "<bundle>" refs/heads/codex/batch-reply-validator`, clone with `git clone --branch codex/batch-reply-validator --single-branch "<bundle>" "<stable-directory>"`, and compare with `git -C "<stable-directory>" rev-parse HEAD`. This works without GitHub credentials. The clone's origin points to the local bundle. For a later tester build, use the newly supplied bundle. Hosted worker setup still needs access to the chosen provider.
+
 **For the agent handling that request:**
 
 1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory.
