@@ -1418,7 +1418,7 @@ def shortlist_budgets(papers):
                        for p in (50, 95, 99, 100)}, "budgets": budgets}
 
 
-def question_selections(paper_id, paper):
+def paper_handoffs(paper_id, paper):
     if not paper["qas"]:
         return
     index = paper_index(paper)
@@ -1427,31 +1427,41 @@ def question_selections(paper_id, paper):
         qid = question["question_id"]
         if ids[qid] > 1:
             raise ValueError(f"ambiguous Qasper question ID: {qid} ({ids[qid]} records)")
-        handoff = indexed_handoff(paper_id, question, index, "bm25")
-        yield qid, {(row["section"], row["paragraph"]): len(row["text"].encode("utf-8"))
-                    for row in handoff["passages"]}
+        yield indexed_handoff(paper_id, question, index, "bm25")
 
 
-def bounded_batches(papers, limit):
+def packet_bytes(packet):
+    return (json.dumps(packet, indent=2) + "\n").encode("utf-8")
+
+
+def bounded_batches(papers, limit, *, include_framing=False):
+    size_field = "packetBytes" if include_framing else "sourceBytes"
+    def size_of(group):
+        packet = merge_handoffs(group)
+        if include_framing:
+            return len(packet_bytes(packet))
+        return sum(len(row["text"].encode("utf-8")) for row in packet["passages"])
+
     batches, oversized = [], []
     for paper_id, paper in papers.items():
-        ids, passages = [], {}
-        for qid, rows in question_selections(paper_id, paper):
-            merged = passages | rows
-            if sum(merged.values()) > limit:
-                if ids:
-                    batches.append({"paper": paper_id, "questionIds": ids, "sourceBytes": sum(passages.values())})
-                ids, passages = [], {}
-                merged = rows
-                size = sum(rows.values())
-                if size > limit:
-                    oversized.append({"paper": paper_id, "questionId": qid, "sourceBytes": size})
-                    continue
-            ids.append(qid)
-            passages = merged
-        if ids:
-            batches.append({"paper": paper_id, "questionIds": ids, "sourceBytes": sum(passages.values())})
-    return {"maxSourceBytes": limit, "assignedQuestions": sum(len(b["questionIds"]) for b in batches),
+        group = []
+        used = 0
+        for handoff in paper_handoffs(paper_id, paper):
+            candidate = group + [handoff]
+            size = size_of(candidate)
+            if size > limit and group:
+                batches.append({"paper": paper_id, "questionIds": [h["questionId"] for h in group], size_field: used})
+                group = []
+                candidate = [handoff]
+                size = size_of(candidate)
+            if size > limit:
+                oversized.append({"paper": paper_id, "questionId": handoff["questionId"], size_field: size})
+            else:
+                group, used = candidate, size
+        if group:
+            batches.append({"paper": paper_id, "questionIds": [h["questionId"] for h in group], size_field: used})
+    return {"maxPacketBytes" if include_framing else "maxSourceBytes": limit,
+            "assignedQuestions": sum(len(b["questionIds"]) for b in batches),
             "batches": batches, "oversized": oversized}
 
 
@@ -1461,7 +1471,8 @@ def batch_sizes(papers):
     sizes_by_rule = {name: [] for name in rules}
     passages_by_rule = Counter()
     for paper_id, paper in papers.items():
-        selections = [rows for _, rows in question_selections(paper_id, paper)]
+        selections = [{(r["section"], r["paragraph"]): len(r["text"].encode("utf-8")) for r in h["passages"]}
+                      for h in paper_handoffs(paper_id, paper)]
         for name, width in rules.items():
             step = width or max(len(selections), 1)
             for start in range(0, len(selections), step):
@@ -1508,8 +1519,7 @@ def combined_handoff(papers, question_ids, *, selected_paper=None):
         if not question_ids or len(set(question_ids)) != len(question_ids):
             raise ValueError("select one or more distinct question IDs within the paper")
         papers = {selected_paper: papers[selected_paper]}
-    questions = []
-    passages = {}
+    handoffs = []
     paper_id = None
     for question_id in question_ids:
         match = locate_question(papers, question_id)
@@ -1521,14 +1531,22 @@ def combined_handoff(papers, question_ids, *, selected_paper=None):
             index = paper_index(papers[paper_id])
         elif found_paper != paper_id:
             raise ValueError("both questions must belong to the same paper")
-        handoff = indexed_handoff(paper_id, question, index, "bm25")
+        handoffs.append(indexed_handoff(paper_id, question, index, "bm25"))
+    return merge_handoffs(handoffs)
+
+
+def merge_handoffs(handoffs):
+    paper_id = handoffs[0]["paper"]
+    questions = []
+    passages = {}
+    for handoff in handoffs:
         allowed = []
         for passage in handoff["passages"]:
             position = (passage["section"], passage["paragraph"])
             location = f"S{position[0]}P{position[1]}"
             allowed.append(location)
             passages[position] = {"id": location, "text": passage["text"]}
-        questions.append({"questionId": question_id, "question": handoff["question"], "allowedPassages": allowed})
+        questions.append({"questionId": handoff["questionId"], "question": handoff["question"], "allowedPassages": allowed})
     return {"paper": paper_id, "questions": questions,
             "passages": [passages[position] for position in sorted(passages)]}
 
@@ -1604,6 +1622,7 @@ if __name__ == "__main__":
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
+    parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
     parser.add_argument("--batch-packet", nargs="+", metavar="ID",
                         help="export one planned batch: PAPER_ID followed by its QUESTION_IDs in order")
@@ -1679,7 +1698,9 @@ if __name__ == "__main__":
         parser.error("--quote-prefix-words must be positive")
     if args.batch_byte_limit is not None and args.batch_byte_limit < 0:
         parser.error("--batch-byte-limit must be nonnegative")
-    modes = [args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
+        parser.error("--batch-json-byte-limit must be nonnegative")
+    modes = [args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1725,11 +1746,16 @@ if __name__ == "__main__":
         paper_id, *ids = args.batch_packet
         try:
             result = combined_handoff(papers, ids, selected_paper=paper_id)
+            sys.stdout.buffer.write(packet_bytes(result))
+            sys.exit(0)
         except ValueError as error:
             parser.error(str(error))
-    elif args.batch_sizes or args.batch_byte_limit is not None:
+    elif args.batch_sizes or args.batch_byte_limit is not None or args.batch_json_byte_limit is not None:
         try:
-            result = batch_sizes(papers) if args.batch_sizes else bounded_batches(papers, args.batch_byte_limit)
+            if args.batch_json_byte_limit is not None:
+                result = bounded_batches(papers, args.batch_json_byte_limit, include_framing=True)
+            else:
+                result = batch_sizes(papers) if args.batch_sizes else bounded_batches(papers, args.batch_byte_limit)
         except ValueError as error:
             parser.error(str(error))
     elif args.combine or args.compare_papers:

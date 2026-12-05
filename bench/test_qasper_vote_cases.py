@@ -1,3 +1,4 @@
+import json
 import runpy
 import unittest
 from unittest.mock import Mock, patch
@@ -8,11 +9,27 @@ votes = survey["abstention_votes"]
 
 
 class BoundedBatchesTest(unittest.TestCase):
+    def test_exported_json_budget_includes_escapes_and_final_lf(self):
+        papers = {"p": {"qas": [{"question_id": "q", "question": 'A "quote"?'}],
+                        "full_text": [{"paragraphs": ["caf\u00e9\nnext"]}]}}
+        packet = survey["combined_handoff"](papers, ["q"], selected_paper="p")
+        wire = (json.dumps(packet, indent=2) + "\n").encode()
+        self.assertEqual(survey["packet_bytes"](packet), wire)
+        plan = survey["bounded_batches"]
+        self.assertEqual(plan(papers, len(wire), include_framing=True)["batches"],
+                         [{"paper": "p", "questionIds": ["q"], "packetBytes": len(wire)}])
+        self.assertEqual(plan(papers, len(wire) - 1, include_framing=True)["oversized"],
+                         [{"paper": "p", "questionId": "q", "packetBytes": len(wire)}])
+
     def test_limit_ties_oversized_barrier_and_paper_local_coordinates(self):
         rows = {"one": [("A", {1: 6}), ("B", {1: 6, 2: 4}), ("C", {3: 1}),
                         ("D", {4: 11}), ("E", {1: 6})], "two": [("F", {1: 6})]}
         plan = survey["bounded_batches"]
-        with patch.dict(plan.__globals__, question_selections=lambda pid, paper: rows[pid]):
+        def handoffs(pid, paper):
+            for qid, selected in rows[pid]:
+                yield {"paper": pid, "questionId": qid, "question": qid,
+                       "passages": [{"section": 1, "paragraph": i, "text": "x" * n} for i, n in selected.items()]}
+        with patch.dict(plan.__globals__, paper_handoffs=handoffs):
             result = plan(dict.fromkeys(rows), 10)
         self.assertEqual([(b["paper"], b["questionIds"], b["sourceBytes"]) for b in result["batches"]],
                          [("one", ["A", "B"], 10), ("one", ["C"], 1),
