@@ -15,6 +15,7 @@ parser.add_argument("fixture", type=Path)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--viewport", action="store_true", help="compute a bounding box for a local GeoJSON collection of points")
 mode.add_argument("--longitude-spans", action="store_true", help="compare linear and shortest circular spans of place longitudes by ADM0_A3")
+mode.add_argument("--dedup-order", action="store_true", help="Compare keeping the first or last source record for each place key")
 mode.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
 parser.add_argument("--country", help="Restrict the lookup by ADM0_A3")
 parser.add_argument("--region", help="Restrict the lookup by ADM1NAME")
@@ -89,6 +90,21 @@ if args.longitude_spans:
     sys.exit(0)
 
 places = [f["properties"] for f in json.loads(raw)["features"]]
+if args.dedup_order:
+    results = []
+    for fields in [("NAME",), ("NAME", "ADM0_A3"), ("NAME", "ADM0_A3", "ADM1NAME")]:
+        first, last = {}, {}
+        for place in places:
+            key = tuple(place[field] for field in fields)
+            first.setdefault(key, place)
+            last[key] = place
+        changed = [key for key in first if first[key]["NE_ID"] != last[key]["NE_ID"]]
+        results.append({"keyFields": fields, "retained": len(first), "dropped": len(places) - len(first),
+                        "changedRecordIds": len(changed),
+                        "changedPopulationValues": sum(first[k]["POP_MAX"] != last[k]["POP_MAX"] for k in changed)})
+    print(json.dumps(results, indent=2))
+    sys.exit(0)
+
 if args.place is not None:
     filters = {"NAME": args.place}
     if args.country is not None:
