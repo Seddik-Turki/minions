@@ -3230,6 +3230,18 @@ Sharing saved 2,695 serialized input tokens (9.7%) across multi-question papers.
 
 To prepare a worker input, choose a paper ID from `--review-by-paper` and run `python bench/survey-qasper.py PATH_TO_TGZ --review-passage-packet PAPER_ID`. Standard output contains the smaller packet as UTF-8 JSON. Standard error reports its layout and exact token count. Equal sizes select the inline layout. For example, paper 1901.05389 uses shared passages (1,861 tokens), while 1906.01010 keeps them inline (2,061 tokens). When delegating, ask for a finding per question ID and verify each cited passage against that question's list.
 
+### How much evidence does widening a paper review recover?
+
+Append `--review-depth N` to either `--shared-review-passages` or `--review-passage-packet PAPER_ID` to take up to N ranked body paragraphs per question. The default is three. The same 139 questions had at least one complete annotator evidence set available in the body at every depth. Packet token totals cover all 178 flagged questions, including the 39 outside that coverage denominator.
+
+| Maximum passages per question | Questions with a complete evidence set | Shared-layout input tokens |
+|---:|---:|---:|
+| 3 | 51 / 139 | 84,513 |
+| 6 | 76 / 139 | 155,386 |
+| 12 | 100 / 139 | 276,831 |
+
+The first expansion recovered complete evidence for 25 additional questions at 70,873 additional tokens. The next recovered 24 more at 121,445 additional tokens. Even at depth twelve, 39 eligible questions still lacked a complete reference set in their retrieved passages. These are corpus-wide fixed-depth comparisons. The cost of retrying selected questions and worker answer accuracy require separate measurements.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
