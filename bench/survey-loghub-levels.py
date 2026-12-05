@@ -142,6 +142,7 @@ def tag_cooccurrence(stream):
                 yield second, node, tag, row
 
     first_disjoint = None
+    first_same_node = None
     totals = dict.fromkeys((
         "seconds", "nodeSeconds", "mixedNodeSeconds", "mixedNodeSecondsWithAdjacentAlerts",
         "mixedNodeSecondsWithAdjacentArchiveRows", "mixedFleetSeconds", "secondsWithMixedNode"), 0)
@@ -157,7 +158,12 @@ def tag_cooccurrence(stream):
                 if row == previous[2] + 1:
                     consecutive_archive_nodes.add(node)
             previous = node, tag, row
-            node_tags.setdefault(node, set()).add(tag)
+            tags = node_tags.setdefault(node, {})
+            tags.setdefault(tag, row)
+            if first_same_node is None and len(tags) == 2:
+                first_same_node = {"epoch": epoch, "examples": [
+                    {"tag": name.decode(), "node": node.decode(), "row": first_row}
+                    for name, first_row in tags.items()]}
             tag_examples.setdefault(tag, (node, row))
         totals["seconds"] += 1
         totals["nodeSeconds"] += len(node_tags)
@@ -171,7 +177,7 @@ def tag_cooccurrence(stream):
             first_disjoint = {"epoch": epoch, "examples": [
                 {"tag": tag.decode(), "node": node.decode(), "row": row}
                 for tag, (node, row) in list(tag_examples.items())[:2]]}
-    return {**totals, "firstFleetOnly": first_disjoint}
+    return {**totals, "firstFleetOnly": first_disjoint, "firstSameNode": first_same_node}
 
 
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
