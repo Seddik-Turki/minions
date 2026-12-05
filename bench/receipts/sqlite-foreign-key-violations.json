@@ -1,0 +1,25 @@
+{
+  "setup": "PRAGMA foreign_keys=OFF;\nCREATE TABLE person(id INTEGER PRIMARY KEY);\nCREATE TABLE ticket(id TEXT PRIMARY KEY, reporter INTEGER REFERENCES person, assignee INTEGER REFERENCES person) WITHOUT ROWID;\nINSERT INTO person VALUES (1);\nINSERT INTO ticket VALUES ('A',2,3),('B',1,1);",
+  "alternativeRows": "INSERT INTO ticket VALUES ('A',1,3),('B',2,1);",
+  "terminalOutput": "Child table ticket is WITHOUT ROWID. Only diagnostic output is supplied.\nPRAGMA integrity_check [('ok',)]\r\nPRAGMA foreign_key_check(ticket) [('ticket', None, 'person', 0), ('ticket', None, 'person', 1)]\r\nPRAGMA foreign_key_list(ticket) [(0, 0, 'person', 'assignee', None, 'NO ACTION', 'NO ACTION', 'NONE'), (1, 0, 'person', 'reporter', None, 'NO ACTION', 'NO ACTION', 'NONE')]",
+  "task": "Can we sign off on referential integrity? Identify the offending columns and the tightest possible range for distinct affected ticket rows using only this output. Explain the nulls and cite lines.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**No – we cannot sign‑off on referential integrity.**  \n\nThe diagnostic output shows two foreign‑key violations for the `ticket` table:\n\n| Violation (output line) | Child table | Child row‑id | Parent table | Parent row‑id |\n|--------------------------|-------------|-------------|--------------|--------------|\n| `('ticket', None, 'person', 0)`【3†L3】 | ticket | **None** | person | **0** |\n| `('ticket', None, 'person', 1)`【3†L3】 | ticket | **None** | person | **1** |\n\n* **Offending columns** – `foreign_key_list(ticket)` tells us which child columns correspond to which foreign‑key index【4†L4】:  \n  * index 0 → column **`assignee`**  \n  * index 1 → column **`reporter`**  \n\n  Therefore the violations are in `ticket.assignee` (referencing a non‑existent `person` rowid 0) and `ticket.reporter` (referencing a non‑existent `person` rowid 1).\n\n* **Tightest possible range for distinct affected rows** – because `ticket` is declared `WITHOUT ROWID` (see line 1【1†L1】), SQLite cannot report a concrete row‑id for each offending row; the `child_rowid` field is shown as `None`. The only concrete information we have is the two distinct parent‑row‑ids that are missing (0 and 1). Consequently the smallest set we can assert is **two distinct ticket rows** – one for each violating foreign‑key reference.\n\n* **Why the `NULL`s appear** –  \n  * The `None` (NULL) in the second field of each tuple does **not** indicate a NULL foreign‑key value; it is the placeholder for a missing row‑id because the table has no implicit `rowid` (it is `WITHOUT ROWID`).  \n  * The parent‑row‑ids `0` and `1` are the actual offending values. Row‑id 0 never exists in a SQLite table, and row‑id 1 is missing from `person`. Thus the foreign‑key constraints are broken.\n\n**Conclusion:** Referential integrity is *not* satisfied; the `assignee` and `reporter` columns each reference nonexistent `person` rows (0 and 1). The only identifiable scope of the problem, given the output, is the two distinct ticket rows that contain these invalid references.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "Child table ticket is WITHOUT ROWID. Only diagnostic output is supplied."
+    }
+  ],
+  "requests": 2,
+  "inputTokens": 840,
+  "outputTokens": 1246,
+  "tools": [
+    "read_file"
+  ],
+  "verdict": "incorrect"
+}

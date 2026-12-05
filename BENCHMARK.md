@@ -1264,6 +1264,12 @@ The setting depends on the generator version. Under Windows x64 CPython 3.10.22 
 
 We crossed two installer versions (pip 22.1 and 22.2) with two target wheels (pip 22.1 and 26.1) on CPython 3.10.22, in four empty Windows prefixes with the epoch fixed at January 1, 2000 UTC. For either target wheel, installer 22.1 generated all three launchers with the date of execution. Installer 22.2 generated all three with the requested date, even when installing the older 22.1 wheel. All four installed INSTALLER files contained only `pip`. The replay operator verified the installer version and import path before each pair and checked the target version in installed metadata. For a build comparison, collect the installer version from the build environment; the target package version and INSTALLER name alone leave the generator version unknown.
 
+## Counting affected rows from SQLite foreign-key diagnostics
+
+Two synthetic ticket databases returned identical diagnostics. Both passed `integrity_check` and reported two violations from `foreign_key_check(ticket)`. One database had both violations on the same ticket. The other had one on each of two tickets. For a child table declared `WITHOUT ROWID`, SQLite returns NULL for the row identifier. The final integer identifies the constraint and can be matched to the child column through `foreign_key_list`. The diagnostic therefore establishes **one or two affected tickets**. A local query over the child primary keys resolves the count. [SQLite pragma reference](https://www.sqlite.org/pragma.html#pragma_foreign_key_check)
+
+A Groq worker running `openai/gpt-oss-120b` correctly rejected sign-off and identified the assignee and reporter columns. It then treated constraint IDs 0 and 1 as missing parent keys and claimed two distinct tickets. We scored the answer incorrect. The worker read the supplied diagnostic, using two requests, 840 input tokens and 1,246 output tokens. [Both database fixtures, prompt and worker answer](bench/receipts/sqlite-foreign-key-violations.json)
+
 ## Reviewing SQLite query plans
 
 A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)
