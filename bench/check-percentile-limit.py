@@ -125,7 +125,7 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, nargs="+", help="one or more disjoint CSV exports")
-    parser.add_argument("--group", action="append", required=True, help="group column (repeatable)")
+    parser.add_argument("--group", action="append", required=True, help="group column (repeatable; values retain surrounding whitespace)")
     parser.add_argument("--value", required=True, help="integer measurement column")
     parser.add_argument("--limit", required=True, type=int)
     parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key)")
