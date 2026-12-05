@@ -2334,6 +2334,33 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+### Comparing carriers with the same airport mix
+
+Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
+
+In the pinned 336,776-flight CSV, eight carriers had recorded arrival delays at all three origins, giving 24 count pairs. Equal origin weights reversed two of their 28 carrier comparisons. With the observed mix, 9E had a higher late rate than UA (25.570% versus 22.505%). With equal weights, 9E had a lower rate (21.603% versus 22.251%). AA and DL also reversed. The equal weights are a scenario chosen for this question. Destination, schedule and other differences remain, so these comparisons do not establish a carrier effect.
+
+Import the pinned CSV as `flights` in SQLite. This query returns the two reversed pairs using unrounded rates. The cutoff is inclusive at 15 minutes. A missing delay contributes to neither count.
+
+```sql
+WITH origins AS (
+  SELECT carrier, origin, COUNT(*) AS observed,
+         SUM(CAST(arr_delay AS INTEGER) >= 15) AS late
+  FROM flights
+  WHERE NULLIF(arr_delay, '') IS NOT NULL AND origin IN ('JFK','LGA','EWR')
+  GROUP BY carrier, origin
+), rates AS (
+  SELECT carrier, 1.0 * SUM(late) / SUM(observed) AS flight_rate,
+         AVG(1.0 * late / observed) AS equal_origin_rate
+  FROM origins GROUP BY carrier HAVING COUNT(*) = 3
+)
+SELECT a.carrier, b.carrier
+FROM rates a JOIN rates b ON a.carrier < b.carrier
+WHERE (a.flight_rate - b.flight_rate) *
+      (a.equal_origin_rate - b.equal_origin_rate) < 0
+ORDER BY a.carrier, b.carrier;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
