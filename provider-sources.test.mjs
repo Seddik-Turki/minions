@@ -1223,6 +1223,14 @@ test('failure and recovery are scoped to a source and preserve its last good com
   await refreshProviderLeads('open-free-llm-api');
   const aggregate=(await findModelLeads('unpublished/fixture')).sources.find(s=>s.source==='open-free-llm-api');
   assert.equal(aggregate.listing,'no_model_inventory');
+  t.mock.method(globalThis,'fetch',async()=>Response.json(data('mnfst')));
+  const damagedName=readdirSync(folder).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  const damagedFile=join(folder,damagedName);
+  await writeFile(damagedFile,'{broken');
+  await assert.rejects(refreshProviderLeads('mnfst'),error=>
+    error.message.includes('Saved a new mnfst snapshot') && error.message.includes('mnfst/'+damagedName));
+  assert.equal((await refreshProviderLeads('mnfst')).comparison,'compared');
+  assert.equal(readFileSync(damagedFile,'utf8'),'{broken');
 });
 
 test('retired Mistral direct API remains researchable without offering a free route', async t => {

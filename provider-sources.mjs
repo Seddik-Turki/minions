@@ -1077,5 +1077,9 @@ export async function refreshProviderLeads(id=defaultSource) {
     throw error;
   }
   await recordObservation(id,{rows});
-  return savedProviderLeads(id);
+  try {
+    return await savedProviderLeads(id);
+  } catch(error) {
+    throw Error('Saved a new '+id+' snapshot, but could not report its comparison: '+error.message,{cause:error});
+  }
 }
