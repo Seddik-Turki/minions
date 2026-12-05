@@ -2360,6 +2360,8 @@ A release checksum changed. Did a file's contents change? A local replay builds 
 
 Run `python bench/compare-zip-builds.py` for the six-line comparison. For real artifacts, compare member names and uncompressed hashes locally, retain duplicate-name occurrences if present, then compare member order and metadata. If a changed permission matters to release behavior, check the unpacked mode using the deployment extractor and filesystem.
 
+For two local archives, run `python bench/compare-zip-builds.py BEFORE.zip AFTER.zip` with Python 3.11 or newer. Comparing the pinned pip 26.1 and 26.2 wheels paired 438 entries by exact path and occurrence. All 438 timestamps changed, while 155 uncompressed contents changed. The 27 old-only and 38 new-only entries are counted separately, including versioned metadata paths. Shared entries retained their relative order and compression methods. Counts describe archive records and do not infer renames or changes in runtime behavior.
+
 Groq GPT-OSS 120B received the six lines, identified E as the payload change and D as the mode change, and requested the unpacked permission bits. The counter alone cannot show which bit changed. The fixture sets the execute bits in D; the experiment did not run a deployment extractor. The review used two requests and 1,082 input / 582 output tokens. A parent can answer directly from this short comparison. No matched host-cost measurement was made. [Worker input and answer](bench/receipts/zip-build-comparison.json)
 
 ## Auditing quality across the published receipts
