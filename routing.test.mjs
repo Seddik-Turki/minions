@@ -3691,7 +3691,7 @@ test('two literal counts keep inclusive marker counts and count overlapping rows
     {text:'ALPHA',secondText:'ALPHA',reverse:true,line:3},
     {text:'absent',secondText:'BETA',line:4}
   ];
-  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+  const fetch=t.mock.method(globalThis,'fetch',async (_url,opts)=>{
     const {messages,model,tools}=JSON.parse(opts.body);
     if(messages.at(-1).role!=='tool') assert.ok(tools.find(t=>t.function.name==='search_text').function.parameters.properties.secondText);
     const message=messages.at(-1).role==='tool' ? {role:'assistant',content:'Counts checked.'}
@@ -3699,7 +3699,8 @@ test('two literal counts keep inclusive marker counts and count overlapping rows
           function:{name:'search_text',arguments:JSON.stringify(args)}}))};
     return Response.json({model,choices:[{message}]});
   });
-  const result=await delegate({task:'Count rows matching either literal with search_text.',
+  const jobs=createJobs(delegate);
+  const result=await jobs.delegate({compact:true,task:'Count rows matching either literal with search_text.',
     terminalOutput:'ALPHA BETA BETA\nALPHA\nother\nBETA\nalpha',onlyRoute:'groq'});
   assert.equal(result.status,'completed',JSON.stringify(result));
   assert.deepEqual(result.countEvidence,[
@@ -3710,5 +3711,10 @@ test('two literal counts keep inclusive marker counts and count overlapping rows
     {text:'absent',file:'<terminal>',reverse:false,line:4,matchingLines:0,scannedLines:2,secondText:'BETA',
       secondMatchingLines:1,bothMatchingLines:0,eitherMatchingLines:1}
   ]);
-  assert.equal(result.attempts.at(-1).terminalSearchPages,undefined);
+  assert.equal(result.attempts,undefined);
+  const calls=fetch.mock.callCount();
+  const full=await jobs.wait({delegationId:result.delegationId,turn:result.turn,compact:false});
+  assert.deepEqual(full.countEvidence,result.countEvidence);
+  assert.equal(full.attempts.at(-1).terminalSearchPages,undefined);
+  assert.equal(fetch.mock.callCount(),calls);
 });
