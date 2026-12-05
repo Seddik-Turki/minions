@@ -124,6 +124,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
+  {uriTemplate:announcementPrefix+'{type}/{id}',name:'directory-announcement-by-id',description:'Read one recent saved announcement by type and exact encoded event ID.',mimeType:'application/json'},
   {uriTemplate:announcementPrefix+'{type}',name:'directory-announcements',description:'Read saved announcements from the last 30 days by type: '+announcementTypes.join(', '),mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}',name:'saved-model-quota-history',description:'Read chronological quota observations for one exact model and provider from a saved community catalog. Encode the model as one path segment.',mimeType:'application/json'},
@@ -464,9 +465,13 @@ async function respond(msg){
         break;
       }
       if(typeof uri==='string' && uri.startsWith(announcementPrefix)) {
-        const type=uri.slice(announcementPrefix.length);
+        const [type,encoded,...extra]=uri.slice(announcementPrefix.length).split('/');
+        let id;
+        try { if(encoded!==undefined) id=decodeURIComponent(encoded); }
+        catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid announcement ID encoding'}}; }
+        if(extra.length || (id!==undefined && (!id.trim() || /[\x00-\x1f\x7f]/.test(id)))) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid announcement ID'}};
         if(!announcementTypes.includes(type)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Unknown announcement type'}};
-        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedAnnouncements(type))}]};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedAnnouncements(type,undefined,id))}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadModelPrefix)) {

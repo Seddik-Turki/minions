@@ -736,6 +736,12 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(report.firstPartyCheck,'not_performed_by_lookup');
   }
   assert.equal(removals.entries.length,6);
+  for(const [id,provider] of [['changelog-event-835','Zro'],['changelog-event-833','FreeInference']]) {
+    const report=await savedAnnouncements('model_removed',new Date('2026-12-03T23:59:59Z'),id);
+    assert.equal(report.entries.length,1);
+    assert.equal(report.entries[0].id,id);
+    assert.ok(report.entries[0].directoryDescription.includes(provider));
+  }
   assert.ok(removals.entries.every(entry=>entry.url.endsWith('type=provider_removed')));
   assert.deepEqual(await savedAnnouncements('provider_removed',new Date('2027-03-01')).then(r=>r.entries),[]);
   await assert.rejects(savedAnnouncements('invalid'),/announcement type/);

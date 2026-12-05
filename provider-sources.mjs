@@ -414,11 +414,12 @@ function recentFeedEntries(feed,now) {
   });
 }
 
-export async function savedAnnouncements(type,now=new Date()) {
+export async function savedAnnouncements(type,now=new Date(),id) {
   if(!announcementTypes.includes(type)) throw Error('Expected announcement type: '+announcementTypes.join(', '));
+  if(id!==undefined && (typeof id!=='string' || !id.trim() || /[\x00-\x1f\x7f]/.test(id))) throw Error('Expected a nonempty announcement ID');
   const feed=await scoutEvidence('directory-feed',feedUrl,false,false,now);
-  return {type,...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,...(feed.readError && {readError:feed.readError}),
-    entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type)
+  return {type,...(id!==undefined && {id}),...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,...(feed.readError && {readError:feed.readError}),
+    entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type && (id===undefined || row.id===id))
       .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : null};
 }
 
