@@ -553,6 +553,8 @@ If every missing outcome could count either way and the question includes every 
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts.
 
+When comparing two plans with a shared unknown status, group by the entity that owns that status. For a binary qualification fixed across plans, calculate each entity's new count minus its old count. Add negative unknown differences to the known change for the lower bound and positive ones for the upper bound, provided the unknown entities can vary independently. Ask the worker for an assignment attaining each bound and verify both against the grouped rows.
+
 ## Reviewing a data join
 
 For keep-first or keep-last deduplication split across workers, attach the global position from the requested input order to each candidate. Have the parent select the minimum or maximum position per key locally and carry its record ID and value together. Worker replies can arrive out of order.
