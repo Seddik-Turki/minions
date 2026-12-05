@@ -69,6 +69,8 @@ def capture_context_coverage(records):
     fits = [0] * 4
     widest = [0] * 4
     captures = alerts = 0
+    seconds = []
+    spans = {radius: dict(maxSeconds=0, over60Seconds=0) for radius in (1, 3)}
     nodes = []
     by_radius = {radius: Counter() for radius in (1, 3)}
     same_label_pairs = Counter()
@@ -112,6 +114,10 @@ def capture_context_coverage(records):
             for radius in range(4):
                 left = max(0, index - radius)
                 right = min(len(offsets) - 1, index + radius + 1)
+                if radius in spans:
+                    elapsed = seconds[right - 1] - seconds[left]
+                    spans[radius]["maxSeconds"] = max(spans[radius]["maxSeconds"], elapsed)
+                    spans[radius]["over60Seconds"] += elapsed > 60
                 width = offsets[right] - offsets[left]
                 fits[radius] += width <= 4096
                 widest[radius] = max(widest[radius], width)
@@ -121,6 +127,7 @@ def capture_context_coverage(records):
         if size + len(record) > 16 * 1024 * 1024:
             score_chunk()
             captures += 1
+            seconds = []
             nodes = []
             offsets = [0]
             alert_indexes = []
@@ -132,7 +139,8 @@ def capture_context_coverage(records):
             alerts += 1
             alert_indexes.append(len(offsets) - 1)
         offsets.append(offsets[-1] + len(text.decode("utf-8", "replace").encode("utf-8")))
-        label, _, _, node = record.split(None, 4)[:4]
+        label, epoch, _, node = record.split(None, 4)[:4]
+        seconds.append(int(epoch))
         node = None if node in (b"-", b"NULL") else node
         if nodes and label != b"-" and label == previous_label:
             if node is None or nodes[-1] is None:
@@ -148,7 +156,7 @@ def capture_context_coverage(records):
         score_chunk()
         captures += 1
     return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest,
-                neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs,
+                elapsedByRadius=spans, neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs,
                 immediateAlertNeighborRackPairs=rack_pairs)
 
 
