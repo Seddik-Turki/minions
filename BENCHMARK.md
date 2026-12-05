@@ -5041,6 +5041,12 @@ Across 26 successive pairs of the pinned pip wheels, 60 command-name comparisons
 
 For example, pip 25.0 to 25.1 only reformatted the module docstring. From 25.1 to 25.2 the function's parameter annotation changed from `Optional[List[str]]` to `list[str] | None` and the module enabled postponed annotations. The function body statements stayed identical. To reproduce the three comparisons, run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-pip-main`. It parses the wheel source without importing pip. Changes in imports, called functions and runtime configuration can affect behavior even when the entry function's own tree stays identical.
 
+#### Can an upgrade add a subcommand while the entry function stays the same?
+
+Pip's main function calls a factory that looks up the requested command in `pip/_internal/commands/__init__.py`. Across the 27 pinned wheels, the registry grew from 14 commands to 18. Four commands first appeared in this sample: `cache` in 20.1, `index` in 21.2, `inspect` in 22.2 and `lock` in 25.1. The last three appeared while the entry function's body statements stayed identical. All previously listed names kept their declared module and class at every transition.
+
+Run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-pip-main`. Read `addedCommands`, `removedCommands` and `retargetedCommands` to identify which subcommands need a closer look, then read the affected module and class from `subcommandTargets`. The replay handles both the older ordered list and the later dictionary. The counts describe source declarations. To check usability, run the requested subcommand in the target environment.
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.

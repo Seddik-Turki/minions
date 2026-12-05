@@ -748,6 +748,39 @@ def console_script_targets(archive):
     return dict(config.items("console_scripts")) if config.has_section("console_scripts") else {}
 
 
+def pip_command_registry(archive):
+    member = "pip/_internal/commands/__init__.py"
+    for statement in ast.parse(archive.read(member)).body:
+        if isinstance(statement, ast.AnnAssign):
+            targets = [statement.target]
+        elif isinstance(statement, ast.Assign):
+            targets = statement.targets
+        else:
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == "commands_dict" for t in targets):
+            continue
+        value = statement.value
+        if isinstance(value, ast.Dict):
+            entries = zip(value.keys, value.values)
+        elif (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+              and value.func.id == "OrderedDict" and len(value.args) == 1
+              and isinstance(value.args[0], ast.List)):
+            entries = (pair.elts for pair in value.args[0].elts)
+        else:
+            raise ValueError(f"Unrecognized commands_dict in {member}")
+        commands = {}
+        for key, info in entries:
+            if not (isinstance(info, ast.Call) and isinstance(info.func, ast.Name)
+                    and info.func.id == "CommandInfo" and len(info.args) == 3):
+                raise ValueError(f"Unrecognized command declaration in {member}")
+            name, module, cls = map(ast.literal_eval, (key, *info.args[:2]))
+            if name in commands:
+                raise ValueError(f"Duplicate command {name} in {member}")
+            commands[name] = f"{module}:{cls}"
+        return commands
+    raise ValueError(f"No commands_dict in {member}")
+
+
 def compare_pip_main(wheels):
     member = "pip/_internal/cli/main.py"
     target = "pip._internal.cli.main:main"
@@ -757,20 +790,25 @@ def compare_pip_main(wheels):
         with ZipFile(wheel) as archive:
             aliases = sorted(name for name, value in console_script_targets(archive).items() if value == target)
             source = archive.read(member)
+            commands = pip_command_registry(archive)
         functions = [node for node in ast.parse(source).body
                      if isinstance(node, ast.FunctionDef) and node.name == "main"]
         if len(functions) != 1:
             raise ValueError(f"{wheel.name}: expected one top-level main function in {member}")
         tree = ast.dump(functions[0], include_attributes=False)
         body = [ast.dump(statement, include_attributes=False) for statement in functions[0].body]
-        row = {"release": wheel.name.split("-")[1], "aliases": aliases}
+        row = {"release": wheel.name.split("-")[1], "aliases": aliases, "subcommandTargets": commands}
         if previous is not None:
-            old_source, old_tree, old_body, old_aliases = previous
+            old_source, old_tree, old_body, old_aliases, old_commands = previous
             row.update(sharedAliases=sorted(set(aliases).intersection(old_aliases)),
                        moduleBytesChanged=source != old_source, functionTreeChanged=tree != old_tree,
-                       functionBodyChanged=body != old_body)
+                       functionBodyChanged=body != old_body,
+                       addedCommands=sorted(commands.keys() - old_commands.keys()),
+                       removedCommands=sorted(old_commands.keys() - commands.keys()),
+                       retargetedCommands=sorted(k for k in commands.keys() & old_commands.keys()
+                                                 if commands[k] != old_commands[k]))
         rows.append(row)
-        previous = source, tree, body, aliases
+        previous = source, tree, body, aliases, commands
     return rows
 
 
