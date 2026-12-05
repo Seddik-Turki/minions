@@ -73,6 +73,9 @@ class CombinedHandoffTest(unittest.TestCase):
         scope = survey["batch_citation_scope"]
         for pid, expected in [("S1P1", "allowed"), ("S2P1", "other_question_only"), ("S1P10", "absent")]:
             self.assertEqual(scope(packet, "a", pid)["scope"], expected)
+        for pid in ["s2p1", "S0P1", "S1P0", "S01P1", "S1P01", "S１P1", "S1P1 ", "p/S1P1", ""]:
+            with self.subTest(pid=pid), self.assertRaisesRegex(ValueError, "invalid passage coordinate"):
+                scope(packet, "a", pid)
         with self.assertRaisesRegex(ValueError, "outside the selected packet"):
             scope(packet, "missing", "S1P1")
 

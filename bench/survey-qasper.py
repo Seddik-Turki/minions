@@ -1586,6 +1586,8 @@ def batch_citation_scope(packet, question_id, passage_id):
     question = next((row for row in packet["questions"] if row["questionId"] == question_id), None)
     if question is None:
         raise ValueError(f"question outside the selected packet: {question_id}")
+    if not re.fullmatch(r"S[1-9][0-9]*P[1-9][0-9]*", passage_id):
+        raise ValueError("invalid passage coordinate: expected uppercase S<section>P<paragraph> with positive integers, e.g. S7P1")
     if passage_id in question["allowedPassages"]:
         scope = "allowed"
     elif any(row["id"] == passage_id for row in packet["passages"]):
