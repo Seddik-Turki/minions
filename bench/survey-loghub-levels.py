@@ -15,40 +15,52 @@ from pathlib import Path
 
 def capture_alert_positions(records, capacity):
     size = 0
-    first_alert_end = None
+    before = alert = after = None
     for record in records:
         if len(record) > capacity:
             raise ValueError("A record exceeds the capture capacity")
         if size + len(record) > capacity:
-            yield size, first_alert_end
+            yield size, before, alert, after
             size = 0
-            first_alert_end = None
-        size += len(record)
-        if first_alert_end is None and not record.startswith(b"- "):
-            first_alert_end = size
+            before = alert = after = None
+        end = size + len(record)
+        if alert is None and not record.startswith(b"- "):
+            before, alert = size or None, end
+        elif alert is not None and after is None:
+            after = end
+        size = end
     if size:
-        yield size, first_alert_end
+        yield size, before, alert, after
 
 
 def capture_read_budget(records):
     prefix = 64 * 1024
+
+    def progressive_bytes(size, end):
+        budget = prefix
+        while budget < end:
+            budget *= 2
+        return min(size, budget)
+
     result = dict(captures=0, lookups=0, firstPrefixHits=0, improvedOverSingleProbe=0,
-                  fullBytes=0, singleProbeBytes=0, doublingBytes=0)
-    for size, end in capture_alert_positions(records, 16 * 1024 * 1024):
+                  fullBytes=0, singleProbeBytes=0, doublingBytes=0,
+                  individualContextLookups=0, individualContextBytes=0, groupedContextBytes=0)
+    for size, before, end, after in capture_alert_positions(records, 16 * 1024 * 1024):
         result["captures"] += 1
         if end is None:
             continue
         result["lookups"] += 1
         result["firstPrefixHits"] += end <= prefix
         single = min(size, prefix) if end <= prefix else size
-        progressive = prefix
-        while progressive < end:
-            progressive *= 2
-        progressive = min(size, progressive)
+        progressive = progressive_bytes(size, end)
         result["improvedOverSingleProbe"] += progressive < single
         result["fullBytes"] += size
         result["singleProbeBytes"] += single
         result["doublingBytes"] += progressive
+        ends = [position for position in (before, end, after) if position is not None]
+        result["individualContextLookups"] += len(ends)
+        result["individualContextBytes"] += sum(progressive_bytes(size, position) for position in ends)
+        result["groupedContextBytes"] += progressive_bytes(size, after or size)
     return result
 
 
