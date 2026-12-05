@@ -2875,6 +2875,32 @@ Both sides sort tail numbers identically and partition them into consecutive gro
 
 Run `python bench/survey-flight-order-digests.py flights.csv --group-size 32` with the pinned CSV. Add `--tokens` with `js-tiktoken@1.0.21` available to Node to reproduce the token column. The replay checks that both sides contain the same tail keys and compares the identified tails against direct sequence equality. If the two populations may differ, reconcile their keys before choosing group boundaries.
 
+### Can adjacent flights for the same aircraft establish ground turnaround?
+
+A dispatcher needs the aircraft's preceding arrival at the airport it departs from. Sorting a departures extract by tail number and time can put two flights next to each other even when an intervening leg is missing. In the pinned 2013 NYC flights CSV, 328,063 rows had a tail number and both actual clock times. Scheduled departure order across 4,037 tails gave 324,026 adjacent pairs. Eighteen pairs touched a tied scheduled departure time. In all 324,008 remaining pairs, the first destination differed from the next origin. None supplied an airport-continuous pair for a turnaround calculation.
+
+For example, row 1 shows N14228 departing Newark and arriving in Houston on January 1. Its next eligible row, 6570, shows it departing Newark for Miami on January 8. A Newark turnaround needs the preceding Newark arrival for that aircraft and the actual departure time. Neither the duration on the ground nor the route the aircraft took back follows from these two rows. For parallel review, assign complete tail histories to workers so a partition boundary cannot hide a pair.
+
+In one three-line probe based on this example, Groq's `openai/gpt-oss-120b` quoted both flight directions correctly and still described the Houston arrival as a Newark arrival. It reported a seven-day turnaround. The probe used the scheduled 14:40 for the second departure (the CSV records 14:35 actual). Either time leaves the preceding Newark arrival unknown. The worker used two requests, 788 input tokens and 918 output tokens.
+
+Import the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights` in SQLite. The row ID makes the display order deterministic within ties. Both endpoints must have unique scheduled times to enter the airport comparison.
+
+```sql
+WITH observed AS (
+  SELECT *, count(*) OVER (PARTITION BY tailnum, time_hour, CAST(minute AS INTEGER)) AS peers
+  FROM flights WHERE tailnum <> '' AND dep_time <> '' AND arr_time <> ''
+), pairs AS (
+  SELECT *, lag(dest) OVER w AS prev_dest, lag(peers) OVER w AS prev_peers
+  FROM observed
+  WINDOW w AS (PARTITION BY tailnum ORDER BY time_hour, CAST(minute AS INTEGER), CAST(rownames AS INTEGER))
+)
+SELECT count(*) AS adjacent_pairs,
+       sum(CASE WHEN peers > 1 OR prev_peers > 1 THEN 1 ELSE 0 END) AS ambiguous_order,
+       sum(CASE WHEN peers = 1 AND prev_peers = 1 AND prev_dest = origin THEN 1 ELSE 0 END) AS airport_matches,
+       sum(CASE WHEN peers = 1 AND prev_peers = 1 AND prev_dest <> origin THEN 1 ELSE 0 END) AS airport_mismatches
+FROM pairs WHERE prev_dest IS NOT NULL;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
