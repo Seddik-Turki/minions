@@ -6,6 +6,20 @@ survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
 votes = survey["abstention_votes"]
 
 
+class QuoteScopeTest(unittest.TestCase):
+    def test_overlapping_quotes_and_repeated_occurrences(self):
+        def paper(*paragraphs):
+            return {"full_text": [{"paragraphs": paragraphs}]}
+
+        papers = {"a": paper("one two one two"), "b": paper("one", "three")}
+        matches = {"one": [("a", "S1P1"), ("b", "S1P1")], "one two": [("a", "S1P1")]}
+        report = survey["archive_quote_scope"](papers, matches)
+        self.assertEqual(report["uniqueInArchive"], 1)
+        self.assertEqual(report["lostAfterRemovingPaperId"], [
+            {"paper": pid, "position": "S1P1", "quote": "one",
+             "paragraphMatches": 2, "matchesAtSamePosition": 2} for pid in papers])
+
+
 class VoteCasesTest(unittest.TestCase):
     def test_every_question_is_returned_with_its_paper_in_exactly_one_queue(self):
         cases = {"unreviewed": [], "tied": [True, False], "sole": [False],

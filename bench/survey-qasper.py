@@ -1020,9 +1020,50 @@ def shortest_unique_prefix(body, words):
     return low
 
 
-def quote_prefix_survey(papers, width):
+def archive_quote_scope(papers, local_matches):
+    # Index requested quotes so each paragraph is scanned once for all of them.
+    trie = {}
+    for quote in local_matches:
+        node = trie
+        for word in quote.split():
+            node = node.setdefault(word, {})
+        node[None] = quote
+
+    counts = Counter()
+    coordinates = Counter()
+    for paper in papers.values():
+        for position, paragraph in quote_body(paper).items():
+            words = paragraph.split()
+            found = set()
+            for start, word in enumerate(words):
+                node = trie.get(word)
+                end = start + 1
+                while node is not None:
+                    if None in node:
+                        found.add(node[None])
+                    if end == len(words):
+                        break
+                    node = node.get(words[end])
+                    end += 1
+            counts.update(found)
+            coordinates.update((quote, position) for quote in found)
+    lost = []
+    unique = 0
+    for quote, citations in local_matches.items():
+        if counts[quote] == 1:
+            unique += len(citations)
+        else:
+            for paper, position in citations:
+                lost.append({"paper": paper, "position": position, "quote": quote,
+                             "paragraphMatches": counts[quote],
+                             "matchesAtSamePosition": coordinates[quote, position]})
+    return {"uniqueInArchive": unique, "lostAfterRemovingPaperId": lost}
+
+
+def quote_prefix_survey(papers, width, archive_scope=False):
     count = unique = ambiguous_full = 0
     unique_lengths = Counter()
+    local_matches = {}
     fixed_words_for_unique = 0
     example = None
     for pid, paper in papers.items():
@@ -1036,17 +1077,22 @@ def quote_prefix_survey(papers, width):
             count += 1
             if len(matches) == 1:
                 unique += 1
+                if archive_scope:
+                    local_matches.setdefault(" ".join(words), []).append((pid, matches[0]))
                 fixed_words_for_unique += len(words)
                 unique_lengths[shortest_unique_prefix(body, words)] += 1
             ambiguous_full += body_texts[text] > 1
             if example is None and len(matches) > 1 and body_texts[text] == 1:
                 example = {"paper": pid, "quote": " ".join(words), "matchingParagraphs": matches}
-    return {"maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
+    result = {"maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
             "multipleQuoteLocations": count - unique, "duplicateFullParagraph": ambiguous_full,
             "uniquePrefixLengths": dict(sorted(unique_lengths.items())),
             "fixedWordsForUnique": fixed_words_for_unique,
             "shortestWordsForUnique": sum(n * count for n, count in unique_lengths.items()),
             "example": example}
+    if archive_scope:
+        result["archiveScope"] = archive_quote_scope(papers, local_matches)
+    return result
 
 
 def repeated_evidence_locations(papers, normalize=False):
@@ -1497,6 +1543,8 @@ if __name__ == "__main__":
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--archive-scope", action="store_true",
+                        help="with --quote-prefix-words, recheck locally unique quotes across every paper")
     parser.add_argument("--quote-prefix-words", type=int, metavar="N",
                         help="count unique locations of the first N whitespace-delimited words of cited body texts")
     parser.add_argument("--repeated-evidence-locations", action="store_true", help="Find annotated evidence matching multiple body paragraph positions in the same paper")
@@ -1533,6 +1581,8 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    if args.archive_scope and args.quote_prefix_words is None:
+        parser.error("--archive-scope requires --quote-prefix-words")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
         parser.error("--quote-prefix-words must be positive")
     modes = [args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
@@ -1651,7 +1701,7 @@ if __name__ == "__main__":
             parser.error("--quote-locations requires a known paper and a nonblank quote")
         result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split())}
     elif args.quote_prefix_words is not None:
-        result = quote_prefix_survey(papers, args.quote_prefix_words)
+        result = quote_prefix_survey(papers, args.quote_prefix_words, args.archive_scope)
     elif args.repeated_evidence_locations:
         result = {"exact": repeated_evidence_locations(papers),
                   "whitespaceNormalized": repeated_evidence_locations(papers, normalize=True)}
