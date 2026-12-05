@@ -482,7 +482,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for (const filename of [
       'survey-week-sql.sql', 'survey-doctest.py', 'mime-attachment-triage.py', 'survey-cpython-email.py',
       'compare-click-fish.py', 'compare-numpy-reshape.py', 'compare-markdown-presets.py',
-      'compare-project-markdown.py', 'replay-csv-spectrum.py'
+      'compare-project-markdown.py', 'replay-csv-spectrum.py', 'survey-flight-delay-rates.py'
     ]) {
       const replayUri = 'sidekick://benchmarks/replays/' + filename;
       const topics = findTopics('bench/' + filename);

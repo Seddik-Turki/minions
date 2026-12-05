@@ -130,6 +130,8 @@
     "bench/receipts/pooled-latency.json",
     "bench/receipts/flight-percentiles.json",
     "bench/survey-flight-percentiles.py",
+    "bench/survey-flight-delay-rates.py",
+    "bench/receipts/carrier-delay-rankings.json",
     "bench/survey-flight-weather-join.py",
     "bench/test-flight-weather-scoring.py",
     "bench/receipts/flight-weather-join.json",
