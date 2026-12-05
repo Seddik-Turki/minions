@@ -3,6 +3,7 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +24,15 @@ def served_objects(value, path=""):
             yield from served_objects(item, pointer)
 
 
+def report_links():
+    """Return one-based BENCHMARK.md lines containing a local receipt link target."""
+    result = defaultdict(list)
+    for number, line in enumerate((ROOT / "BENCHMARK.md").read_text(encoding="utf-8").splitlines(), 1):
+        for path in sorted(set(re.findall(r"\]\((bench/receipts/[\w.-]+\.json)\)", line))):
+            result[path].append(number)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", help="include receipt names and JSON pointers for this exact model ID")
@@ -36,12 +46,14 @@ def main():
         for provider, model, pointer in served_objects(document):
             references[provider, model][path].append(pointer)
             covered.add(path)
+    links = report_links() if args.model is not None else {}
     rows = []
     for (provider, model), receipts in sorted(references.items()):
         if args.model is None or args.model == model:
             row = {"provider": provider, "model": model, "receiptFiles": len(receipts)}
             if args.model is not None:
                 row["locations"] = receipts
+                row["benchmarkLinkLines"] = {path: links.get(path, []) for path in receipts}
             rows.append(row)
     print(json.dumps({"filesScanned": len(paths), "filesWithServedObjects": len(covered),
                       "models": rows}, indent=2))
