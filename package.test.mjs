@@ -49,6 +49,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,scripts:{probe:'free-sidekick serve'}}));
     npm(['install','--offline','--ignore-scripts','--no-audit','--no-fund','--prefix',dir,path.join(dir,packed.filename)],dir);
     const installed=path.join(dir,'node_modules','free-sidekick');
+    const runDiscoveryReplay=base=>JSON.parse(execFileSync(process.execPath,
+      [path.join(base,'bench','survey-topic-discovery.mjs'),'--replays'],{cwd:dir,encoding:'utf8',timeout:60000}));
+    const packagedDiscovery=runDiscoveryReplay(installed);
+    assert.ok(packagedDiscovery.counts.titlesWithReplay>0);
+    assert.deepEqual(packagedDiscovery,runDiscoveryReplay(root),
+      'The installed replay should see the same catalog and packaged script links as the checkout');
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
