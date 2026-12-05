@@ -1,17 +1,19 @@
 {
   "task": "Both papers ask 'What datasets are used?'. Read both passages. Give one line per paper with its dataset and exact paper-qualified passage ID.",
   "source": "Qasper v0.3 test",
-  "inputFormat": "One line per row: passageId, one space, original paragraph. Rows in listed order.",
+  "inputFormat": "The grouped terminalOutput joins rows[].inputLine in order with one LF and no trailing newline. Each separate terminalOutput is its question ID's inputLine unchanged. Input hashes use UTF-8.",
   "rows": [
     {
       "questionId": "90aba75508aa145475d7cc9a501bbe987c0e8413",
       "passageId": "2004.02363/S2P2",
-      "reference": "Craigslist Bargaining dataset (CB)"
+      "reference": "Craigslist Bargaining dataset (CB)",
+      "inputLine": "2004.02363/S2P2 Dataset: For our explorations, we use the Craigslist Bargaining dataset (CB) introduced by BIBREF4. Instead of focusing on the previously studied game environments BIBREF5, BIBREF6, the dataset considers a more realistic setup: negotiating the price of products listed on Craigslist. The dataset consists of 6682 dialogues between a buyer and a seller who converse in natural language to negotiate the price of a given product (sample in Table TABREF1). In total, 1402 product ad postings were scraped from Craigslist, belonging to six categories: phones, bikes, housing, furniture, car and electronics. Each ad posting contains details such as Product Title, Category Type and a Listing Price. Moreover, a secret target price is also pre-decided for the buyer. The final price after the agreement is called the Agreed Price, which we aim to predict."
     },
     {
       "questionId": "47ffc9811b037613c9c4d1ec1e4f13c08396ed1c",
       "passageId": "1603.03876/S8P1",
-      "reference": "PDTB 2.0"
+      "reference": "PDTB 2.0",
+      "inputLine": "1603.03876/S8P1 We used the largest hand-annotated discourse corpus PDTB 2.0 BIBREF12 (PDTB hereafter). This corpus contains discourse annotations over 2,312 Wall Street Journal articles, and is organized in different sections. Following previous work BIBREF6 , BIBREF13 , BIBREF14 , BIBREF9 , we used sections 2-20 as our training set, sections 21-22 as the test set. Sections 0-1 were used as the development set for hyperparameter optimization."
     }
   ],
   "answer": "- 2004.02363: Craigslist Bargaining dataset (CB) (Passage ID: 2004.02363/S2P2)\n- 1603.03876: PDTB 2.0 (Passage ID: 1603.03876/S8P1)",
@@ -51,7 +53,8 @@
           ]
         },
         "datasetCorrect": true,
-        "exactPassageId": true
+        "exactPassageId": true,
+        "inputSha256": "012fcee66eaaaef15c656bf72ecc1bd9aad8e2e6c8c603d13e35404fb02cad2d"
       },
       {
         "questionId": "47ffc9811b037613c9c4d1ec1e4f13c08396ed1c",
@@ -71,8 +74,11 @@
           ]
         },
         "datasetCorrect": true,
-        "exactPassageId": false
+        "exactPassageId": false,
+        "inputSha256": "109194db7a2aa8f1deb6c4f5997b1074dad24802d680312a1853b73526cc3819"
       }
     ]
-  }
+  },
+  "archiveSha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "inputSha256": "9f6409735f3032f69ecc0d08281a10150090dde8014d06308bafb0ab64f711e5"
 }
