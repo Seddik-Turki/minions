@@ -198,12 +198,15 @@ def caption_search(papers, question_id=None):
         frequency = Counter(term for terms in vocabulary for term in terms)
         lengths = [sum(terms.values()) for terms in vocabulary]
         for question in questions:
-            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
+            scores = paragraph_scores(question, vocabulary, frequency, lengths, "bm25")
+            ranked = sorted(range(len(scores)), key=lambda i: -scores[i])
+            tied_cutoff = len(ranked) > 3 and scores[ranked[2]] == scores[ranked[3]]
             words = set(tokens(question["question"]))
             matches = [sorted(words.intersection(terms)) for terms in vocabulary]
             matched = [i for i in ranked if matches[i]]
             if question_id is not None:
                 return {"paper": paper_id, "question": question["question"],
+                        "tieAcrossThirdPlace": tied_cutoff,
                         "candidates": [{**figures[i], "matchedWords": matches[i],
                                         "basis": "wordMatch" if matches[i] else "paperOrder"}
                                        for i in ranked[:3]]}
@@ -216,6 +219,16 @@ def caption_search(papers, question_id=None):
             if not references:
                 continue
             counts["questions"] += 1
+            counts["tieAcrossThirdPlace"] += tied_cutoff
+            if tied_cutoff:
+                # Keep every scoring decision and change only the order within ties.
+                reversed_ties = sorted(reversed(ranked), key=lambda i: -scores[i])
+                forward = {figures[i]["caption"] for i in ranked[:3]}
+                backward = {figures[i]["caption"] for i in reversed_ties[:3]}
+                forward_hit = any(group <= forward for group in references)
+                backward_hit = any(group <= backward for group in references)
+                counts["top3HitOnlyForwardTies"] += forward_hit and not backward_hit
+                counts["top3HitOnlyReverseTies"] += backward_hit and not forward_hit
             for name, order in (("sourceOrder", range(len(figures))), ("bm25", ranked), ("matched", matched)):
                 for k in (1, 3):
                     shortlist = {figures[i]["caption"] for i in order[:k]}
