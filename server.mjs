@@ -1,4 +1,4 @@
-import {benchmarkUri,readmePrefix,markdownSections,topicId,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -237,11 +237,8 @@ async function respond(msg){
         let text;
         let mimeType='application/json';
         if(uri.startsWith(readmePrefix)) {
-          const id=uri.slice(readmePrefix.length);
-          const document=await readFile(new URL('./README.md',import.meta.url),'utf8');
-          const section=markdownSections(document,4).find(row=>topicId(row.title)===id);
-          if(!section) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown README section'}};
-          text=section.markdown.replace(/\]\(#([a-z0-9-]+)\)/g,(_,target)=>']('+readmePrefix+target+')');
+          text=await readmeSectionText(uri.slice(readmePrefix.length));
+          if(text===null) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown README section'}};
           mimeType='text/markdown';
         } else if(uri.startsWith(replayPrefix) || uri.startsWith(sourcePrefix)) {
           const file=replayFiles.get(uri) ?? sourceFiles.get(uri);

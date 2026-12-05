@@ -77,8 +77,23 @@ async function benchmarkSections() {
     const fields=sectionSearchFields(title,markdown);
     return {title,uri,text,resourceBytes:Buffer.byteLength(text),markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
-  benchmarkCache={document,sections};
+  benchmarkCache={document,sections,fragments};
   return sections;
+}
+
+export async function readmeSectionText(id) {
+  const document=await readFile(new URL('./README.md',import.meta.url),'utf8');
+  const section=markdownSections(document,4).find(row=>topicId(row.title)===id);
+  if(!section) return null;
+  let text=section.markdown.replace(/\]\(#([a-z0-9-]+)\)/g,(_,target)=>']('+readmePrefix+target+')');
+  if(text.includes('](BENCHMARK.md')) {
+    await benchmarkSections();
+    text=text.replace(/\]\(BENCHMARK\.md(?:#([\w-]+))?\)/g,(link,fragment)=>{
+      const uri=fragment ? benchmarkCache.fragments.get(fragment) : benchmarkUri;
+      return uri ? ']('+uri+')' : link;
+    });
+  }
+  return text;
 }
 
 export function findBenchmarks(sections, phrase) {

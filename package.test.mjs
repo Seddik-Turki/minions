@@ -505,6 +505,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const firstTask=readBenchmark(promptUri).result.contents[0];
     assert.match(firstTask.text,/Investigate the failed job/);
     assert.equal(firstTask.mimeType,'text/markdown');
+    const workflowUri='sidekick://benchmarks/readme/choosing-a-workflow-by-task';
+    assert.ok(firstTask.text.includes(']('+workflowUri+')'));
+    const workflow=readBenchmark(workflowUri).result.contents[0].text;
+    assert.doesNotMatch(workflow,/\]\(BENCHMARK\.md/);
+    const ciStudy='sidekick://benchmarks/topics/finding-failure-evidence-in-public-ci-logs';
+    assert.ok(workflow.includes(']('+ciStudy+')'));
+    assert.match(readBenchmark(ciStudy).result.contents[0].text,/462/);
     assert.doesNotMatch(firstTask.text,/^## Check your Minions usage/m);
     assert.equal(readBenchmark('sidekick://benchmarks/readme/missing-section').error.code,-32002);
     const question='why did the Python wheel download grow';
