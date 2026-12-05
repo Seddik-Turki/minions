@@ -1689,6 +1689,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
+    parser.add_argument("--packet-file", type=Path, metavar="PATH", help="write the exported batch bytes directly to a new file")
     parser.add_argument("--batch-packet", nargs="+", metavar="ID",
                         help="export one planned batch: PAPER_ID followed by its QUESTION_IDs in order")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
@@ -1765,6 +1766,8 @@ if __name__ == "__main__":
         parser.error("--batch-byte-limit must be nonnegative")
     if args.batch_evidence_coverage and args.batch_byte_limit is None and args.batch_json_byte_limit is None:
         parser.error("--batch-evidence-coverage requires a batch byte limit")
+    if args.packet_file is not None and (not args.batch_packet or args.check_citation):
+        parser.error("--packet-file requires --batch-packet without --check-citation")
     if args.check_citation and not args.batch_packet:
         parser.error("--check-citation requires --batch-packet")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
@@ -1820,9 +1823,14 @@ if __name__ == "__main__":
             if args.check_citation:
                 checks = [batch_citation_scope(result, question, passage) for question, passage in args.check_citation]
                 result = checks[0] if len(checks) == 1 else checks
-            sys.stdout.buffer.write(packet_bytes(result, compact=args.compact_packet))
+            payload = packet_bytes(result, compact=args.compact_packet)
+            if args.packet_file is None:
+                sys.stdout.buffer.write(payload)
+            else:
+                with args.packet_file.open("xb") as output:
+                    output.write(payload)
             sys.exit(0)
-        except ValueError as error:
+        except (OSError, ValueError) as error:
             parser.error(str(error))
     elif args.batch_sizes or args.batch_byte_limit is not None or args.batch_json_byte_limit is not None:
         try:
