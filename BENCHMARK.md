@@ -4828,6 +4828,45 @@ for pid, first, last in citations:
 print(sorted(counts.items()))
 ```
 
+#### Does a literal match establish the spelling of a quoted identifier?
+
+In Qasper paper `2003.07568`, an extractive answer gives `ACUTE-EVA`. Its cited body paragraph contains `ACUTE-EVAL`. A literal substring check passes. A reviewer reproducing the identifier would still omit the final letter.
+
+Across the pinned test split, 3,616 nonblank extractive spans were checked against their own annotation's cited evidence that exactly matched body paragraph text. A span counts once per annotation. Of these, 3,418 had at least one literal match with intact word boundaries, 15 matched only inside a longer word, and 183 had no literal match in the eligible paragraphs. The boundary check uses Python's Unicode word characters (alphanumeric characters and underscore) at either end where the excerpt itself ends in a word character. It preserves whitespace, punctuation and case. A boundary mismatch is a cue to inspect context; it does not by itself score the answer as wrong.
+
+Run the replay with the pinned Qasper archive as its argument.
+
+```python
+import json, re, sys, tarfile
+from collections import Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for pid, paper in papers.items():
+    body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+    for question in paper["qas"]:
+        for item in question["answers"]:
+            answer = item["answer"]
+            if answer["unanswerable"]:
+                continue
+            evidence = body.intersection(answer["evidence"])
+            if not evidence:
+                continue
+            for span in set(answer["extractive_spans"]):
+                if not span.strip():
+                    continue
+                literal = any(span in p for p in evidence)
+                pattern = ((r"(?<!\w)" if re.match(r"\w", span[0]) else "") + re.escape(span)
+                           + (r"(?!\w)" if re.match(r"\w", span[-1]) else ""))
+                standalone = any(re.search(pattern, p) for p in evidence)
+                status = "bounded" if standalone else "embedded" if literal else "absent"
+                counts[status] += 1
+                if status == "embedded" and counts[status] <= 4:
+                    print(pid, question["question_id"], repr(span))
+print(counts)
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
