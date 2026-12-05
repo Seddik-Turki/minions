@@ -890,6 +890,49 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(transfer.searches.every(s=>!Object.hasOwn(s,'baselineIds')));
 });
 
+test('model removal lookup preserves destination history through a failed refresh', async t => {
+  const {refreshProviderLeads,findModelLeads}=await adapter();
+  const home=await mkdtemp(join(tmpdir(),'minions-destination-history-'));
+  for(const key of ['HOME','USERPROFILE']) {
+    const previous=process.env[key];
+    process.env[key]=home;
+    t.after(()=>{ if(previous===undefined) delete process.env[key]; else process.env[key]=previous; });
+  }
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const model='fixture/model';
+  const template=data('mnfst').providers[0];
+  const provider=(name,id)=>({...template,name,models:[{...template.models[0],id}]});
+  let providers=[provider('Old',model),provider('Continuing',model),provider('Expanded','unrelated')];
+  let status=200;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({lastUpdated:'2026-11-15',providers},{status}));
+  const lookup=async()=>{
+    const report=await findModelLeads(model);
+    return {source:report.sources.find(row=>row.source==='mnfst'),guidance:report.removalGuidance};
+  };
+  await refreshProviderLeads('mnfst');
+  assert.equal((await lookup()).guidance,undefined);
+  providers=[provider('Continuing',model),provider('Expanded',model),provider('New directory entry',model)];
+  await refreshProviderLeads('mnfst');
+  const fresh=await lookup();
+  assert.deepEqual(fresh.source.removals,[{provider:'old',change:'provider_removed_from_source'}]);
+  assert.deepEqual(Object.fromEntries(fresh.source.claims.map(row=>[row.provider,row.listedInPreviousSnapshot])),
+    {continuing:true,expanded:false,'new-directory-entry':false});
+  assert.match(fresh.guidance,/current provider evidence/);
+  status=503;
+  await assert.rejects(refreshProviderLeads('mnfst'));
+  const stale=await lookup();
+  assert.equal(stale.source.stale,true);
+  for(const key of ['observedAt','previousObservedAt','removals','claims'])
+    assert.deepEqual(stale.source[key],fresh.source[key]);
+  status=200;
+  await refreshProviderLeads('mnfst');
+  const steady=await lookup();
+  assert.equal(steady.source.stale,false);
+  assert.equal(steady.source.removals,undefined);
+  assert.equal(steady.guidance,undefined);
+  assert.ok(steady.source.claims.every(row=>!Object.hasOwn(row,'listedInPreviousSnapshot')));
+});
+
 test('failure and recovery are scoped to a source and preserve its last good comparison', async t => {
   const {refreshProviderLeads, savedProviderLeads} = await adapter();
   const dir = await mkdtemp(join(tmpdir(),'minions-lead-history-'));
