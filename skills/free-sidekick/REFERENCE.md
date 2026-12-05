@@ -579,6 +579,12 @@ From the Minions installation directory, run `python bench/check-percentile-limi
 
 When comparing two plans with a shared unknown status, group by the entity that owns that status. For a binary qualification fixed across plans, calculate each entity's new count minus its old count. Add negative unknown differences to the known change for the lower bound and positive ones for the upper bound, provided the unknown entities can vary independently. Ask the worker for an assignment attaining each bound and verify both against the grouped rows. If several entities must qualify together, combine their differences before computing bounds. Verify the citation for that relationship as well as the counts. [Inventory plan benchmark](sidekick://benchmarks/topics/comparing-inventory-plans-with-unknown-supplier-eligibility)
 
+### Which missing records should we recover first?
+
+For a nearest-rank p95 review, run `python bench/check-percentile-limit.py FILE.csv --group GROUP --value MEASUREMENT --limit LIMIT --unresolved-only` from the Minions installation directory to list groups where the missing measurements can change the verdict. Preserve the population filter and grouping columns. Compare `groupsChecked` with the number of rows returned to distinguish a settled population from an empty one.
+
+To choose a group for one follow-up measurement, read `allRowsNearestRank.oneMissingValueCanEstablish` on its row. Both `pass` and `fail` mean either recovered value settles the decision. A single listed outcome means only a measurement on that side of the limit settles it. An empty list means one measurement cannot suffice. For a larger follow-up, use the two `missingWithinNeededToPass` and `missingAboveNeededToFail` counts. These thresholds alone give no probability of recovering a value on either side.
+
 ## Reviewing a data join
 
 For keep-first or keep-last deduplication split across workers, attach the global position from the requested input order to each candidate. Have the parent select the minimum or maximum position per key locally and carry its record ID and value together. Worker replies can arrive out of order.
