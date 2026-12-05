@@ -83,14 +83,17 @@ export function firstSevereLine(text, before = text.length) {
 // Preserve the endpoints of the matching records outside the tail.
 export function stderrExcerpt(stderr, stderrPath) {
   const ending = tail(stderr);
-  let first, last;
+  let first, last, matches = 0;
   for (const record of severeLines(stderr, stderr.length - ending.length)) {
+    matches++;
     first ??= record;
     last = record;
   }
   const excerpt = record => `--- earlier stderr line ${record.number} ---\n${record.line}\n`;
   return '[saved to ' + stderrPath + ']\n' +
-    (first ? excerpt(first) : '') + (last && last !== first ? excerpt(last) : '') +
+    (first ? excerpt(first) : '') +
+    (matches > 2 ? `--- omitted matching stderr lines: ${matches - 2} ---\n` : '') +
+    (matches > 1 ? excerpt(last) : '') +
     '--- stderr tail ---\n' + ending;
 }
 

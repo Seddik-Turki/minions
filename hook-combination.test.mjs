@@ -384,8 +384,11 @@ test('large stderr keeps the first and last earlier diagnostics and leaves the t
   const {stderrExcerpt}=await import('./bin/capture-output.mjs');
   const tail='progress\n'.repeat(2500)+'ERROR cleanup failed\n';
   const result=stderrExcerpt('ERROR retrying\r\nERROR transient\rFATAL build failed\n'+tail,'build.stderr');
-  assert.ok(result.includes('--- earlier stderr line 1 ---\nERROR retrying\n--- earlier stderr line 3 ---\nFATAL build failed\n'));
+  assert.ok(result.includes('--- earlier stderr line 1 ---\nERROR retrying\n--- omitted matching stderr lines: 1 ---\n--- earlier stderr line 3 ---\nFATAL build failed\n'));
   assert.ok(!result.includes('ERROR transient'));
+  const repeats=stderrExcerpt('ERROR start\n'+'ERROR repeated\n'.repeat(100)+'INFO no error\nFATAL stop\n'+tail,'build.stderr');
+  assert.ok(repeats.includes('--- omitted matching stderr lines: 100 ---'));
+  assert.ok(!stderrExcerpt('ERROR first\nFATAL second\n'+tail,'build.stderr').includes('omitted matching'));
   assert.equal(result.split('ERROR cleanup failed').length,2);
   assert.equal(stderrExcerpt('ERROR one\n'+tail,'build.stderr').split('--- earlier stderr line').length,2);
 });
