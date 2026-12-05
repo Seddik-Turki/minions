@@ -20,8 +20,8 @@ const cases=[
 
 const sections=await benchmarkSections();
 const args=process.argv.slice(2);
-if(args.some(arg=>!['--heldout','--candidates','--compare-keywords','--worker-rewrites','--read-bytes'].includes(arg)) || new Set(args).size!==args.length) {
-  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords] [--worker-rewrites] [--read-bytes]');
+if(args.some(arg=>!['--heldout','--candidates','--compare-keywords','--worker-rewrites','--read-bytes','--receipt-filter'].includes(arg)) || new Set(args).size!==args.length) {
+  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords] [--worker-rewrites] [--read-bytes] [--receipt-filter]');
 }
 const questions=args.includes('--heldout')
   ? JSON.parse(await readFile(new URL('./fixtures/benchmark-discovery-heldout.json',import.meta.url),'utf8'))
@@ -49,6 +49,15 @@ const results=questions.map(({question,title,expectedUri},i)=>{
   const suggestions=suggestBenchmarks(sections,question);
   const index=suggestions.findIndex(section=>section.uri===expected.uri);
   const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  if(args.includes('--receipt-filter')) {
+    const kept=suggestions.filter(hit=>hit.receiptCount>0);
+    const position=kept.findIndex(hit=>hit.uri===expected.uri);
+    const withoutCounts=suggestions.map(({receiptCount,...rest})=>rest);
+    result.receiptFilter={returned:kept.length,rank:position<0 ? null : position+1,
+      intendedReceiptCount:expected.receiptCount,
+      intendedLinksReplay:/\]\(sidekick:\/\/benchmarks\/replays\//.test(expected.text),
+      countFieldBytes:Buffer.byteLength(JSON.stringify(suggestions))-Buffer.byteLength(JSON.stringify(withoutCounts))};
+  }
   if(args.includes('--read-bytes')) {
     const smallest=suggestions.toSorted((a,b)=>a.resourceBytes-b.resourceBytes)[0];
     const opened=index<0 ? suggestions : suggestions.slice(0,index+1);
@@ -87,5 +96,11 @@ const results=questions.map(({question,title,expectedUri},i)=>{
 });
 const indexBytes=args.includes('--read-bytes')
   ? Buffer.byteLength(JSON.stringify(sections.map(({uri,title})=>({uri,title})))) : undefined;
-console.log(JSON.stringify({topics:sections.length,indexBytes,first:results.filter(row=>row.rank===1).length,
+const receiptFilter=args.includes('--receipt-filter') ? {
+  first:results.filter(row=>row.receiptFilter.rank===1).length,
+  retained:results.filter(row=>row.receiptFilter.rank!==null).length,
+  lost:results.filter(row=>row.rank!==null && row.receiptFilter.rank===null).length,
+  countFieldBytes:results.reduce((sum,row)=>sum+row.receiptFilter.countFieldBytes,0),
+} : undefined;
+console.log(JSON.stringify({topics:sections.length,indexBytes,receiptFilter,first:results.filter(row=>row.rank===1).length,
   topFive:results.filter(row=>row.rank!==null).length,results},null,2));
