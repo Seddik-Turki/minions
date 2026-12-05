@@ -1105,6 +1105,7 @@ def compare_file_growth(wheels):
     previous = None
     for wheel in wheels:
         with ZipFile(wheel) as archive:
+            payload = sum(member.compress_size for member in archive.infolist())
             sizes, compressed = {}, {}
             for member in archive.infolist():
                 if member.is_dir() or not member.filename.startswith("pip/"):
@@ -1113,6 +1114,8 @@ def compare_file_growth(wheels):
                     raise ValueError(f"duplicate wheel member {member.filename}")
                 sizes[member.filename] = member.file_size
                 compressed[member.filename] = member.compress_size
+        other_payload = payload - sum(compressed.values())
+        structure = wheel.stat().st_size - payload
         if previous is not None:
             net, peak, leaders = growth(previous, sizes)
             compressed_net, compressed_peak, compressed_leaders = growth(previous_compressed, compressed)
@@ -1123,8 +1126,11 @@ def compare_file_growth(wheels):
                           "maxGrowthBytes": peak, "maxGrowthPaths": leaders,
                           "compressedNetBytes": compressed_net, "compressedMaxGrowthBytes": compressed_peak,
                           "compressedMaxGrowthPaths": compressed_leaders,
+                          "otherPayloadDeltaBytes": other_payload - previous_other,
+                          "archiveStructureDeltaBytes": structure - previous_structure,
                           "wheelDownloadDeltaBytes": wheel.stat().st_size - previous_wheel.stat().st_size})
         previous, previous_compressed, previous_wheel = sizes, compressed, wheel
+        previous_other, previous_structure = other_payload, structure
     return pairs
 
 

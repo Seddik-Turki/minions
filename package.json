@@ -400,6 +400,7 @@
     "bench/receipts/directory-notice-verification.json",
     "bench/receipts/directory-provider-handoff.json",
     "bench/receipts/git-binary-growth.json",
+    "bench/receipts/wheel-download-release-note.json",
     "bench/receipts/directory-notice-scope.json",
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
