@@ -120,6 +120,18 @@ function feedTimestamp(value) {
   return new Date(date+'T'+hour+':'+minute+':'+second+offset).toISOString();
 }
 
+function validFeedLink(url) {
+  return url.origin==='https://free-llm.com' && !url.username && !url.password;
+}
+
+function validSavedFeedEntry(entry) {
+  if(typeof entry?.id!=='string' || !entry.id.trim() || typeof entry.title!=='string' || !entry.title.trim()) return false;
+  if(typeof entry.url!=='string' || !URL.canParse(entry.url) || !validFeedLink(new URL(entry.url))) return false;
+  if(typeof entry.publishedAt!=='string') return false;
+  const time=Date.parse(entry.publishedAt);
+  return Number.isFinite(time) && new Date(time).toISOString()===entry.publishedAt;
+}
+
 export function parseDiscoveryFeed(xml) {
   if(typeof xml!=='string' || xml.includes('\0')) throw Error('Invalid discovery feed');
   // Protect literal CDATA before looking for item and field boundaries.
@@ -145,7 +157,7 @@ export function parseDiscoveryFeed(xml) {
   for(const [item] of markup.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/g)) {
     const id=textValue(item,'guid'),title=textValue(item,'title'),url=new URL(textValue(item,'link'));
     const publishedAt=feedTimestamp(textValue(item,'pubDate').trim());
-    if(ids.has(id) || !title.trim() || !id.trim() || url.origin!=='https://free-llm.com' || url.username || url.password) throw Error('Invalid discovery feed entry');
+    if(ids.has(id) || !title.trim() || !id.trim() || !validFeedLink(url)) throw Error('Invalid discovery feed entry');
     ids.add(id);
     const description=textValue(item,'description',true)?.trim();
     const chars=description ? Array.from(description) : [];
@@ -923,6 +935,12 @@ async function readObservation(id,name) {
         (row.modelLimits==null || (Array.isArray(row.modelLimits) && row.modelLimits.every(limit=>
           typeof limit?.model==='string' && (limit.rateLimit==null || typeof limit.rateLimit==='string'))))))
       throw new InvalidSnapshotError('Invalid provider listings in saved provider snapshot '+id+'/'+name);
+  }
+  if(id==='directory-feed' && !name.endsWith('.failed.json')) {
+    const entries=observation.entries;
+    if(!Array.isArray(entries) || !entries.length || !entries.every(validSavedFeedEntry) ||
+        new Set(entries.map(entry=>entry.id)).size!==entries.length)
+      throw new InvalidSnapshotError('Invalid announcements in saved provider snapshot '+id+'/'+name);
   }
   return observation;
 }

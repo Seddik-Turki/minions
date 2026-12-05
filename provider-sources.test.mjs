@@ -1299,6 +1299,16 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
   assert.equal(summary.changelog.recentEventCounts,null);
   assert.equal(announcements.entries,null);
   assert.ok(summary.searchBrief.queries.length);
+  const validEntry=baseline.entries[0];
+  for(const entries of [[], [null], [validEntry,validEntry], [{...validEntry,url:'not a URL'}],
+    [{...validEntry,publishedAt:'2'}], [{...validEntry,url:'https://secret@free-llm.com/changelog'}]]) {
+    await writeFile(join(folder,latest),JSON.stringify({observedAt:baseline.observedAt,entries}));
+    const result=await savedAnnouncements('provider_removed',now);
+    assert.equal(result.entries,null);
+    assert.equal(result.readError,'Invalid announcements in saved provider snapshot directory-feed/'+latest);
+  }
+  await writeFile(join(folder,latest),JSON.stringify({observedAt:baseline.observedAt,entries:[validEntry]}));
+  assert.deepEqual((await savedAnnouncements('provider_removed',now)).entries,[validEntry]);
 });
 
 test('offer notes supersede deadlines only on the same source page', async t=>{
