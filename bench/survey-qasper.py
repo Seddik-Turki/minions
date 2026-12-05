@@ -661,7 +661,7 @@ def review_body_tokens(papers, budget=None):
             "perPaperBodyTokens": grouped, "repeatedBodyTokens": separate - grouped}
 
 
-def shared_review_passages(papers, packet_for=None, depth=3):
+def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
     assignments = abstention_votes(papers, group_for_review=True)["papers"]
@@ -673,6 +673,10 @@ def shared_review_passages(papers, packet_for=None, depth=3):
     for pid, cases in assignments.items():
         paper = papers[pid]
         wanted = {case["questionId"] for case in cases}
+        if question_ids is not None:
+            if not set(question_ids) <= wanted:
+                return None
+            wanted = set(question_ids)
         rows = [(f"S{s}P{p}", text) for s, section in enumerate(paper["full_text"], 1)
                 for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
         body_texts = {text for _, text in rows}
@@ -970,6 +974,7 @@ if __name__ == "__main__":
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
+    parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
@@ -979,6 +984,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
+    if args.review_question and args.review_passage_packet is None:
+        parser.error("--review-question requires --review-passage-packet")
     if args.review_depth is not None and (args.review_depth < 1 or
             (not args.shared_review_passages and args.review_passage_packet is None)):
         parser.error("--review-depth needs a positive count and a review passage mode")
@@ -1026,9 +1033,9 @@ if __name__ == "__main__":
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
     elif args.review_passage_packet is not None:
-        packet = shared_review_passages(papers, args.review_passage_packet, args.review_depth or 3)
+        packet = shared_review_passages(papers, args.review_passage_packet, args.review_depth or 3, args.review_question)
         if packet is None:
-            parser.error("paper ID has no review assignment")
+            parser.error("paper or question ID has no matching review assignment")
         text, metadata = packet
         sys.stdout.buffer.write(text.encode("utf-8"))
         print(json.dumps(metadata), file=sys.stderr)

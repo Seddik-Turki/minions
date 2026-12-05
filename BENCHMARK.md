@@ -3240,7 +3240,7 @@ Append `--review-depth N` to either `--shared-review-passages` or `--review-pass
 | 6 | 76 / 139 | 155,386 |
 | 12 | 100 / 139 | 276,831 |
 
-The first expansion recovered complete evidence for 25 additional questions at 70,873 additional tokens. The next recovered 24 more at 121,445 additional tokens. Even at depth twelve, 39 eligible questions still lacked a complete reference set in their retrieved passages. These are corpus-wide fixed-depth comparisons. The cost of retrying selected questions and worker answer accuracy require separate measurements.
+The first expansion recovered complete evidence for 25 additional questions at 70,873 additional tokens. The next recovered 24 more at 121,445 additional tokens. Even at depth twelve, 39 eligible questions still lacked a complete reference set in their retrieved passages. These are corpus-wide fixed-depth comparisons. For a retry, pass `--review-question ID` once per unresolved question alongside `--review-passage-packet PAPER_ID --review-depth N`. Use IDs from the original packet. At depth six, paper 1901.05389 took 4,018 tokens for the full packet. Selecting its first question alone took 1,248 tokens, and selecting its first two took 2,500. In each subset the ordered evidence IDs and passage text for each selected question matched the full depth-six packet exactly. These are retry packet sizes. An end-to-end cost comparison would also need the initial call, retry decisions, model usage and verified answers.
 
 ### Does grouping preserve an unknown answer?
 
