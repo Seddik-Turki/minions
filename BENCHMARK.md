@@ -4785,6 +4785,47 @@ The quote “We evaluate our model on three tasks:” occurs at `S7P1` in both `
 
 Across 2,766 cited body texts counted once per paper, the first eight words (or the full shorter text) uniquely located 2,743 within the originating paper. Removing the paper ID reduced this to 2,733 across the archive. Ten excerpts therefore lost unique attribution when the search broadened. Adding the local paragraph ID resolved eight of those ten excerpts. In the other two, the same quote appeared at the same coordinate in two or three papers. Replay with `--quote-prefix-words 8 --archive-scope` to see the originating paper, quote, total matching paragraphs and matches at that coordinate for each of the ten. These are opening quotes from the annotated corpus; workers may select different words.
 
+#### Do two excerpts identify the paper even when the paragraph is ambiguous?
+
+Searching all 416 papers by the opening eight words uniquely located 2,733 of 2,766 cited body texts counted once per originating paper. For the 33 ambiguous openings, requiring the closing eight words in the same paragraph recovered 22 exact locations. Of the 11 still ambiguous, six matched several paragraphs in just one paper, and five matched across papers. In total the pair identified a single paragraph for 2,755 texts and a single paper for 2,761. A host can therefore report a verified paper while leaving the paragraph unresolved in those six cases.
+
+This replay indexes whole-word sequences at every offset. Each match set contains distinct paragraph positions. The three output flags indicate a unique opening location, a unique paired location and a unique paper for the pair. Input is the pinned Qasper test archive. Excerpts use the full paragraph if it contains fewer than eight words.
+
+```python
+from collections import Counter, defaultdict
+import json, sys, tarfile
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+rows, citations = [], []
+for pid, paper in papers.items():
+    body = [" ".join(p.split()) for s in paper["full_text"] for p in s["paragraphs"] if p.strip()]
+    rows.extend((pid, text.split()) for text in body)
+    cited = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
+             if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
+    for text in cited.intersection(body):
+        words = text.split()
+        citations.append((pid, tuple(words[:8]), tuple(words[-8:])))
+
+wanted = {quote for _, first, last in citations for quote in (first, last)}
+widths = sorted({len(quote) for quote in wanted})
+locations = defaultdict(set)
+for position, (_, words) in enumerate(rows):
+    for width in widths:
+        for i in range(len(words) - width + 1):
+            phrase = tuple(words[i:i + width])
+            if phrase in wanted:
+                locations[phrase].add(position)
+
+counts = Counter()
+for pid, first, last in citations:
+    opening = locations[first]
+    paired = opening & locations[last]
+    assert any(rows[i][0] == pid for i in paired)
+    counts[len(opening) == 1, len(paired) == 1, len({rows[i][0] for i in paired}) == 1] += 1
+print(sorted(counts.items()))
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
