@@ -41,19 +41,18 @@ class Counts:
                 "nearestRankPass": nearest, "linearPass": linear}
 
 
-def check(path, group_columns, value_column, limit):
-    groups = {}
+def read_groups(path, groups, group_columns, value_column, limit):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
         columns = [*group_columns, value_column]
         if len(set(columns)) != len(columns) or any(header.count(col) != 1 for col in columns):
-            raise ValueError("Each requested column must be distinct and appear exactly once in the header")
+            raise ValueError(f"{path}: Each requested column must be distinct and appear exactly once in the header")
         indices = [header.index(col) for col in group_columns]
         measure = header.index(value_column)
         for row in reader:
             if len(row) != len(header):
-                raise ValueError(f"CSV line {reader.line_num}: unexpected field count")
+                raise ValueError(f"{path}: CSV line {reader.line_num}: unexpected field count")
             key = tuple(row[i] for i in indices)
             if key not in groups:
                 groups[key] = Counts()
@@ -63,14 +62,26 @@ def check(path, group_columns, value_column, limit):
             elif re.fullmatch(r"[+-]?[0-9]+", raw):
                 groups[key].add(int(raw), limit)
             else:
-                raise ValueError(f"CSV line {reader.line_num}: expected an integer or blank measurement")
+                raise ValueError(f"{path}: CSV line {reader.line_num}: expected an integer or blank measurement")
+
+
+def check(paths, group_columns, value_column, limit):
+    groups = {}
+    seen = set()
+    for path in [paths] if isinstance(paths, Path) else paths:
+        info = path.stat()
+        identity = (info.st_dev, info.st_ino) if info.st_ino else path.resolve()
+        if identity in seen:
+            raise ValueError(f"Repeated input file: {path}")
+        seen.add(identity)
+        read_groups(path, groups, group_columns, value_column, limit)
     return {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit,
             "groups": [{"key": key, **groups[key].report(limit)} for key in sorted(groups)]}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", type=Path)
+    parser.add_argument("csv", type=Path, nargs="+", help="one or more disjoint CSV exports")
     parser.add_argument("--group", action="append", required=True, help="group column (repeatable)")
     parser.add_argument("--value", required=True, help="integer measurement column")
     parser.add_argument("--limit", required=True, type=int)

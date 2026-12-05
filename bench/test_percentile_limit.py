@@ -2,10 +2,12 @@
 import itertools
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
 
 
-Counts = runpy.run_path(str(Path(__file__).with_name("check-percentile-limit.py")))["Counts"]
+checker = runpy.run_path(str(Path(__file__).with_name("check-percentile-limit.py")))
+Counts = checker["Counts"]
 
 
 class LimitTest(unittest.TestCase):
@@ -27,3 +29,17 @@ class LimitTest(unittest.TestCase):
         self.assertEqual(result["missing"], 2)
         self.assertIsNone(result["nearestRankPass"])
         self.assertIsNone(result["linearPass"])
+
+    def test_shards_and_reordered_columns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b, pooled = (Path(folder) / name for name in ("a.csv", "b.csv", "pooled.csv"))
+            a.write_text("id,v\nx,1\ny,\n")
+            b.write_text("v,id\n10,x\n-1,z\n")
+            pooled.write_text("id,v\nx,1\ny,\nx,10\nz,-1\n")
+            check = checker["check"]
+            self.assertEqual(check([b, a], ["id"], "v", 4), check(pooled, ["id"], "v", 4))
+            with self.assertRaisesRegex(ValueError, "Repeated input file"):
+                check([a, a], ["id"], "v", 4)
+            b.write_text("v,id\ninvalid,x\n")
+            with self.assertRaisesRegex(ValueError, r"b\.csv: CSV line 2"):
+                check([a, b], ["id"], "v", 4)
