@@ -4,7 +4,7 @@ import ast
 import base64
 import csv
 from collections import Counter
-from configparser import ConfigParser
+from configparser import ConfigParser, Error as ConfigError
 from importlib.machinery import PathFinder
 from io import BytesIO, TextIOWrapper
 from tokenize import detect_encoding
@@ -735,11 +735,17 @@ def compare_sizes(wheels):
 
 
 def declared_console_scripts(archive):
-    metadata, = [name for name in archive.namelist() if name.endswith(".dist-info/entry_points.txt")]
+    entries = [name for name in archive.namelist()
+               if name.count("/") == 1 and name.endswith(".dist-info/entry_points.txt")]
+    if not entries:
+        return []
+    if len(entries) != 1:
+        raise ValueError("Expected at most one top-level entry_points.txt")
+    metadata = entries[0]
     config = ConfigParser(interpolation=None)
     config.optionxform = str
     config.read_string(archive.read(metadata).decode("utf8"))
-    return sorted(config["console_scripts"])
+    return sorted(config["console_scripts"]) if config.has_section("console_scripts") else []
 
 
 def compare_pe_machines(wheels, include_subsystem=False):
@@ -778,6 +784,8 @@ def compare_executable_members(wheels):
     for wheel in wheels:
         with ZipFile(wheel) as archive:
             files = [entry for entry in archive.infolist() if not entry.is_dir()]
+            if len({entry.filename for entry in files}) != len(files):
+                raise ValueError(f"Duplicate member path in {wheel.name}")
             unix_files = [entry for entry in files if entry.create_system == 3]
             current = {entry.filename: entry.external_attr >> 16 for entry in unix_files}
             executable = [name for name, mode in current.items() if mode & 0o111]
@@ -1743,6 +1751,8 @@ if __name__ == "__main__":
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--compare-permissions", type=Path, metavar="AFTER_WHEEL",
+                             help="compare stored Unix permissions and console scripts in two local wheels")
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
                              help="compare exact paths for a filename in two local wheel archives")
     comparisons.add_argument("--notice-wording-changes", metavar="PHRASE",
@@ -1793,6 +1803,15 @@ if __name__ == "__main__":
         basename = args.compare_member[1] if args.compare_member else args.find_member
         if not basename or "/" in basename or "\\" in basename:
             parser.error("member lookup requires a filename without directory components")
+    if args.compare_permissions:
+        if args.published or args.download:
+            parser.error("--compare-permissions takes two local wheels")
+        try:
+            result = compare_executable_members([args.directory, args.compare_permissions])
+        except (OSError, BadZipFile, ValueError, ConfigError) as error:
+            parser.error(str(error))
+        print(json.dumps(result, indent=2))
+        raise SystemExit
     if args.compare_member:
         if args.published or args.download:
             parser.error("--compare-member takes two local wheels")
