@@ -172,6 +172,7 @@
     "bench/receipts/weather-field-layouts.json",
     "bench/receipts/weather-packet-overlap.json",
     "bench/receipts/stderr-omitted-code.json",
+    "bench/receipts/same-node-recurrence.json",
     "bench/replay-provider-offer-cutoffs.mjs",
     "bench/receipts/provider-offer-cutoffs.json",
     "bench/receipts/flight-weather-host-sql.json",

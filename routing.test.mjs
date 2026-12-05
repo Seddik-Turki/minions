@@ -2273,6 +2273,10 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
     {file:'<terminal>',line:3,text:'selected'}, {file:'<terminal>',line:2,text:'candidates'},
   ]);
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  const recurrence=JSON.parse(await readFile(new URL('./bench/receipts/same-node-recurrence.json',import.meta.url),'utf8'));
+  answer=recurrence.answer;
+  const repeated=await delegate({...args,task:recurrence.task,terminalOutput:recurrence.input.join('\n')});
+  assert.deepEqual(repeated.sourceLines,[2,6].map(line=>({file:'<terminal>',line,text:recurrence.input[line-1]})));
   const replacement=JSON.parse(await readFile(new URL('./bench/receipts/replacement-model-review.json',import.meta.url),'utf8'));
   const reviewArgs={...args,terminalOutput:replacement.input.join('\n')};
   answer=replacement.turns[1].answer;
