@@ -1035,6 +1035,31 @@ def find_members(wheels, basename):
     return reports
 
 
+def compare_named_members(before, after, basename):
+    inventories = find_members([before, after], basename)
+    grouped = {}
+    for side, inventory in zip(("before", "after"), inventories):
+        for match in inventory["matches"]:
+            path = match["path"]
+            row = grouped.setdefault(path, {"path": path, "before": [], "after": []})
+            row[side].append({k: v for k, v in match.items() if k != "path"})
+    for row in grouped.values():
+        old, new = row["before"], row["after"]
+        if not old:
+            status = "added"
+        elif not new:
+            status = "removed"
+        elif len(old) != 1 or len(new) != 1:
+            status = "ambiguous"
+        elif old[0]["sha256"] == new[0]["sha256"]:
+            status = "unchanged"
+        else:
+            status = "changed"
+        row["status"] = status
+    return {"before": before.name, "after": after.name, "basename": basename,
+            "paths": [grouped[path] for path in sorted(grouped)]}
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -1454,6 +1479,8 @@ if __name__ == "__main__":
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
+                             help="compare exact paths for a filename in two local wheel archives")
     comparisons.add_argument("--find-member", metavar="BASENAME",
                              help="list each exact basename match with its archive entry index and content digest")
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
@@ -1479,9 +1506,20 @@ if __name__ == "__main__":
             parser.error("expected an ASCII module name")
         from functools import partial
         args.compare = partial(compare_module_imports, module=module)
+    if args.compare_member is not None or args.find_member is not None:
+        basename = args.compare_member[1] if args.compare_member else args.find_member
+        if not basename or "/" in basename or "\\" in basename:
+            parser.error("member lookup requires a filename without directory components")
+    if args.compare_member:
+        if args.published or args.download:
+            parser.error("--compare-member takes two local wheels")
+        try:
+            result = compare_named_members(args.directory, Path(args.compare_member[0]), basename)
+        except (OSError, BadZipFile) as error:
+            parser.error(str(error))
+        print(json.dumps(result, indent=2))
+        raise SystemExit
     if args.find_member is not None:
-        if not args.find_member or "/" in args.find_member or "\\" in args.find_member:
-            parser.error("--find-member requires a filename without directory components")
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)
     if (args.compare is compare_path_case or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
