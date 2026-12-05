@@ -342,7 +342,37 @@ def tagged_rows(stream, coverage):
             coverage["taggedRows"] += 1
             yield second, node, tag, row
 
-def minute_threshold_report(stream, threshold, step):
+def recorded_polling(periods, path):
+    period_index = 0
+    seen = qualifying = unique = rows = 0
+    previous = None
+    with path.open("rb") as evaluations:
+        for line_no, line in enumerate(evaluations, 1):
+            raw = line.strip()
+            if not raw.isdigit():
+                raise ValueError(f"{path}: row {line_no}: expected a nonnegative integer epoch second")
+            second = int(raw)
+            if previous is not None and second < previous:
+                raise ValueError(f"{path}: row {line_no}: evaluation seconds must be nondecreasing")
+            rows += 1
+            if previous == second:
+                continue
+            previous = second
+            unique += 1
+            while period_index < len(periods) and periods[period_index]["lastEnd"] < second:
+                period_index += 1
+            if period_index < len(periods) and periods[period_index]["firstEnd"] <= second:
+                period = periods[period_index]
+                qualifying += 1
+                if "firstEvaluation" not in period:
+                    seen += 1
+                    period["firstEvaluation"] = second
+                    period["firstEvaluationDelaySeconds"] = second - period["firstEnd"]
+    return {"rows": rows, "distinctEvaluationSeconds": unique, "qualifyingEvaluationSeconds": qualifying,
+            "periodsSeen": seen, "periodsWithoutEvaluation": len(periods) - seen}
+
+
+def minute_threshold_report(stream, threshold, step, evaluations):
     coverage = dict.fromkeys(("inputRows", "taggedRows", "missingNodeRows"), 0)
 
     def events():
@@ -356,6 +386,8 @@ def minute_threshold_report(stream, threshold, step):
     report["coverage"] = coverage
     if step is not None:
         report["polling"] = polling_coverage(report["periods"], step)
+    if evaluations is not None:
+        report["recordedPolling"] = recorded_polling(report["periods"], evaluations)
     return report
 
 
@@ -441,6 +473,8 @@ parser.add_argument("--rank-limit", type=int, metavar="K",
                     help="with --node-partition-ranking, retain K local leaders per owner (default 5)")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
+parser.add_argument("--evaluation-times", type=Path, metavar="FILE",
+                    help="with --minute-alert-threshold, compare recorded evaluations (sorted epoch seconds, one per line)")
 parser.add_argument("--evaluation-step", type=int, metavar="SECONDS",
                     help="with --minute-alert-threshold, count periods detected at each integer polling phase")
 full_mode.add_argument("--minute-alert-threshold", type=int, metavar="IDS",
@@ -484,6 +518,8 @@ if args.node_partition_ranking and not args.bgl_full:
     parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
+if args.evaluation_times is not None and args.minute_alert_threshold is None:
+    parser.error("--evaluation-times requires --minute-alert-threshold")
 if args.evaluation_step is not None and (args.minute_alert_threshold is None or args.evaluation_step <= 0):
     parser.error("--evaluation-step requires --minute-alert-threshold and a positive interval")
 if args.minute_alert_threshold is not None and args.minute_alert_threshold <= 0:
@@ -538,7 +574,7 @@ if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and not ar
     try:
         with root.open("rb") as stream:
             report = (tag_cooccurrence(stream) if args.tag_cooccurrence else
-                      minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step))
+                      minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times))
             print(json.dumps(report))
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -847,8 +883,11 @@ console.log(JSON.stringify(counts));
                 yield int(epoch), node
 
     if args.minute_alert_threshold is not None:
-        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-            report = minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step)
+        try:
+            with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+                report = minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
         print(json.dumps(report))
         raise SystemExit
     if args.minute_alert_nodes:

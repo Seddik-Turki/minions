@@ -27,6 +27,28 @@ class EventLookupTest(unittest.TestCase):
                 self.assertEqual(run.stdout, "")
                 self.assertIn("row 2", run.stderr)
 
+    def test_recorded_polling_with_skips_duplicates_and_boundaries(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            alerts = Path(folder) / "alerts"
+            alerts.write_text("A 0 date X\nA 100 date X\nA 200 date X\n")
+            times = Path(folder) / "polls"
+            times.write_text("59\n59\n60\n99\n160\n200\n205\n")
+            cmd = [sys.executable, str(script), str(alerts), "--minute-alert-threshold", "1",
+                   "--evaluation-times", str(times)]
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(report["recordedPolling"], {"rows": 7, "distinctEvaluationSeconds": 6,
+                             "qualifyingEvaluationSeconds": 3, "periodsSeen": 2, "periodsWithoutEvaluation": 1})
+            self.assertEqual([p.get("firstEvaluationDelaySeconds") for p in report["periods"]], [59, None, 0])
+            for text in ("2\n1\n", "2\n1.5\n", "2\n\n"):
+                times.write_text(text)
+                result = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("row 2", result.stderr)
+            times.write_text("")
+            self.assertEqual(json.loads(subprocess.check_output(cmd))["recordedPolling"]["periodsWithoutEvaluation"], 3)
+
     def test_missing_node_coverage(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:
