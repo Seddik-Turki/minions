@@ -225,14 +225,15 @@ def joint_archive_coverage(weather, reports):
     return {"qualifyingReports": qualifying_rows, "qualifyingHours": len(hours), "hourlyScreen": totals}
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False, batch_size=None, budget=None):
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False, batch_size=None, budget=None, means=False):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
 
     if threshold is not None:
         flights_by_origin = Counter()
-    if measure_packets or threshold is not None:
+    need_values = measure_packets or threshold is not None or means
+    if need_values:
         if field is None:
             raise ValueError("Field measurements require a weather field")
         field_values = {}
@@ -248,7 +249,7 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             by_origin[row["origin"]].append(stamp)
             if field is not None and row[field].strip():
                 populated[row["origin"]].append(stamp)
-                if measure_packets or threshold is not None:
+                if need_values:
                     key = row["origin"], stamp
                     if key in field_values and field_values[key] != row[field]:
                         raise ValueError(f"Conflicting {field} values for {key}")
@@ -321,6 +322,16 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             "eligibleFlights": uses_by_origin_time.total(),
             "distinctAirportTimestamps": len(uses_by_origin_time),
             "maxFlightsPerAirportTimestamp": max(uses_by_origin_time.values(), default=0)}
+    if means:
+        flight_sum = reading_sum = Decimal(0)
+        for key, uses in uses_by_origin_time.items():
+            value = finite_decimal(field_values[key])
+            flight_sum += uses * value
+            reading_sum += value
+        counts["fieldMeans"] = {
+            "perEligibleFlight": str(flight_sum / uses_by_origin_time.total()) if uses_by_origin_time else None,
+            "perAssignedReading": str(reading_sum / len(uses_by_origin_time)) if uses_by_origin_time else None,
+        }
     if threshold is not None:
         eligible = Counter()
         qualifying = Counter()
@@ -403,6 +414,8 @@ if __name__ == "__main__":
                         help="Count serialized flat and grouped packets above this inclusive token allowance")
     parser.add_argument("--tokens", action="store_true",
                         help="Also measure field packets with js-tiktoken o200k_base")
+    parser.add_argument("--field-means", action="store_true",
+                        help="Compare a numeric field averaged per eligible flight and per distinct assigned reading")
     parser.add_argument("--field-at-least", type=finite_decimal, metavar="VALUE",
                         help="Count eligible flights and distinct assigned readings meeting an inclusive threshold")
     parser.add_argument("--hourly-cutoff", action="store_true",
@@ -416,6 +429,8 @@ if __name__ == "__main__":
     parser.add_argument("--joint-archive-coverage", type=Path, metavar="ASOS_CSV",
                         help="Trace every qualifying raw station-hour to its hourly screen category")
     args = parser.parse_args()
+    if args.field_means and args.weather_field is None:
+        parser.error("--field-means requires --weather-field")
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
     if args.field_payload_budget is not None and (args.field_payload_budget < 0 or not args.tokens or args.field_batch_size is None):
@@ -436,7 +451,7 @@ if __name__ == "__main__":
     if args.joint_maxima or args.joint_maxima_candidates:
         print(json.dumps(joint_weather_maxima(args.weather, args.joint_maxima_candidates)))
     if args.nearest_weather or args.hourly_cutoff or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff, args.field_batch_size, args.field_payload_budget)))
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff, args.field_batch_size, args.field_payload_budget, means=args.field_means)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
