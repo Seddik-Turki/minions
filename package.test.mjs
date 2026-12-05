@@ -480,6 +480,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.deepEqual(readBenchmark(uri).result.contents,[{uri,mimeType:demo ? 'text/plain' : 'application/json',
         text:await readFile(path.join(installed,file),'utf8')}]);
     }
+    const demoLog = readBenchmark('sidekick://benchmarks/sources/demo%2Fasset-build.log').result.contents[0].text;
+    const demoLines = demoLog.split(/\r\n|\r|\n/);
+    for (const [line, finding] of [
+      [4, 'cache restore succeeded'],
+      [7, 'manifest input missing: assets/icons/pause.svg'],
+      [8, 'asset-manifest failed with exit code 2'],
+      [10, 'package-web skipped: prerequisite asset-manifest failed'],
+    ]) assert.ok(demoLines[line - 1]?.endsWith(finding), `README demo evidence on line ${line}`);
     const schemaGuide = reference('Schema migration reviews');
     const profileLinks = [...schemaGuide.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/schema-format-environments\.json\/value\/[^)]+)\)/g)];
     assert.equal(profileLinks.length, 2);
