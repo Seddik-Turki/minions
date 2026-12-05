@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import hashlib
 from itertools import groupby
 import json
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -119,7 +120,8 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
     types_by_kind = defaultdict(Counter)
     compare_counters = runpy.run_path(str(Path(__file__).with_name("check-junit-counters.py")))["compare"] if selected is None else None
     suite_counters = {"comparedFields": 0, "reportsWithDifferences": 0, "failures": 0, "errors": 0,
-                     "matchesDiagnosticCount": 0}
+                     "matchesDiagnosticCount": 0, "zeroDeclaredWithAffectedCases": 0,
+                      "bothZeroLeafSuites": 0, "bothZeroLeafSuitesWithDiagnostics": 0}
     skip_counters = {"comparedFields": 0, "withoutNumericCounter": 0, "disagreements": 0, "unreportedWithSkippedCases": 0}
     selected_report = None
     with ZipFile(archive) as source:
@@ -171,10 +173,18 @@ def survey(archive, digest, prefix, selected=None, include_retries=False):
                 suite_counters["reportsWithDifferences"] += bool(comparison["differences"])
                 for difference in comparison["differences"]:
                     suite_counters[difference["field"]] += 1
+                    suite_counters["zeroDeclaredWithAffectedCases"] += difference["declared"] == 0
                     suite_counters["matchesDiagnosticCount"] += difference["declared"] == difference["diagnostics"]
             states = defaultdict(list)
             failures = list(failure_rows(root, include_retries, warn_unvisited=selected is not None))
             for suite in root.iter(tag_prefix + "testsuite"):
+                if suite.find(tag_prefix + "testsuite") is None and all(
+                    re.fullmatch(r"0+", (suite.get(field) or "").strip()) for field in ("failures", "errors")
+                ):
+                    suite_counters["bothZeroLeafSuites"] += 1
+                    suite_counters["bothZeroLeafSuitesWithDiagnostics"] += any(
+                        case.find(tag_prefix + kind) is not None
+                        for case in suite.findall(tag_prefix + "testcase") for kind in ("failure", "error"))
                 for case in suite.findall(tag_prefix + "testcase"):
                     if not case.get("name"):
                         continue
