@@ -166,7 +166,7 @@ class QuoteScopeTest(unittest.TestCase):
             (["a/S1P1", "b/S1P1"], 2, None, None),
         ]:
             with self.subTest(matches=matches):
-                self.assertEqual(survey["quote_match_summary"](matches), {
+                self.assertEqual(survey["quote_match_summary"](iter(matches)), {
                     "matchingPaperCount": paper_count, "matchingParagraphCount": len(matches),
                     "uniquePaper": paper, "uniqueParagraph": paragraph})
 

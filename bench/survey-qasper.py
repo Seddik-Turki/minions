@@ -1070,10 +1070,14 @@ def quote_locations(body, words, also_words=None):
 
 
 def quote_match_summary(matches):
-    papers = {location.rsplit("/", 1)[0] for location in matches}
-    return {"matchingPaperCount": len(papers), "matchingParagraphCount": len(matches),
+    papers = set()
+    count = 0
+    location = None
+    for count, location in enumerate(matches, 1):
+        papers.add(location.rsplit("/", 1)[0])
+    return {"matchingPaperCount": len(papers), "matchingParagraphCount": count,
             "uniquePaper": next(iter(papers)) if len(papers) == 1 else None,
-            "uniqueParagraph": matches[0] if len(matches) == 1 else None}
+            "uniqueParagraph": location if count == 1 else None}
 
 
 def shortest_unique_prefix(body, words):
@@ -1915,10 +1919,10 @@ if __name__ == "__main__":
         if unknown is not None:
             parser.error(f"unknown paper in --locate-quote: {unknown}")
         scope = dict.fromkeys(selected) if selected else papers
-        matches = [f"{pid}/{position}" for pid in scope
-                   for position in quote_locations(quote_body(papers[pid]), words, second_words)]
+        matches = (f"{pid}/{position}" for pid in scope
+                   for position in quote_locations(quote_body(papers[pid]), words, second_words))
         result = {"papersChecked": len(scope)}
-        result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": matches})
+        result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
     elif args.citation_prefix is not None:
         pid, position = args.citation_prefix
         if pid not in papers:
