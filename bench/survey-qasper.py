@@ -184,12 +184,19 @@ def visual_evidence(papers):
             "questionsPerSharedSingleImage": dict(sorted(questions_per_single_visual.items()))}
 
 
-def caption_search(papers, question_id=None, include_ties=False, packet_tokens=False):
+def caption_search(papers, question_id=None, include_ties=False, packet_tokens=False, export=None):
     payloads = []
     counts = Counter()
     marker = "FLOAT SELECTED: "
     for paper_id, paper in papers.items():
         questions = paper["qas"]
+        if export is not None:
+            if export[0] != paper_id:
+                continue
+            by_id = {q["question_id"]: q for q in questions}
+            if any(qid not in by_id for qid in export[1:]):
+                return None
+            questions = [by_id[qid] for qid in export[1:]]
         if question_id is not None:
             questions = [q for q in questions if q["question_id"] == question_id]
             if not questions:
@@ -216,6 +223,9 @@ def caption_search(papers, question_id=None, include_ties=False, packet_tokens=F
                         "candidates": [{**figures[i], "matchedWords": matches[i],
                                         "basis": "wordMatch" if matches[i] else "paperOrder"}
                                        for i in ranked[:shortlist_end if include_ties else 3]]}
+            if export is not None:
+                packet_questions.append((question["question_id"], question["question"], ranked[:shortlist_end]))
+                continue
             references = []
             for annotation in question["answers"]:
                 answer = annotation["answer"]
@@ -260,6 +270,11 @@ def caption_search(papers, question_id=None, include_ties=False, packet_tokens=F
             for packet in ({"paper": paper_id, "questions": inline},
                            {"paper": paper_id, "questions": linked, "rows": list(rows.values())}):
                 payloads.append(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+            if export is not None:
+                sizes = payload_token_counts(payloads)
+                return payloads[int(sizes[1] < sizes[0])]
+    if export is not None:
+        return None
     if packet_tokens:
         sizes = payload_token_counts(payloads)
         pairs = list(zip(sizes[::2], sizes[1::2]))
@@ -1318,6 +1333,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
+    parser.add_argument("--caption-packet", nargs="+", metavar="ID", help="Export the smaller expanded caption packet for PAPER QUESTION [QUESTION ...] in request order (requires js-tiktoken)")
     parser.add_argument("--caption-packet-tokens", action="store_true", help="Compare inline and shared expanded caption rows per paper (requires js-tiktoken)")
     parser.add_argument("--include-caption-ties", action="store_true", help="Include every caption tied with the third candidate in a caption search")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
@@ -1367,7 +1383,9 @@ if __name__ == "__main__":
         parser.error("--caption-packet-tokens requires --caption-retrieval")
     if args.include_caption_ties and args.caption_search is None:
         parser.error("--include-caption-ties requires --caption-search")
-    modes = [args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
+        parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    modes = [args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1395,6 +1413,12 @@ if __name__ == "__main__":
         result = repeated_citations(papers)
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
+    elif args.caption_packet:
+        packet = caption_search(papers, export=args.caption_packet)
+        if packet is None:
+            parser.error("unknown paper or question ID in --caption-packet")
+        sys.stdout.buffer.write(packet.encode("utf-8"))
+        sys.exit(0)
     elif args.caption_retrieval or args.caption_search is not None:
         result = caption_search(papers, args.caption_search, args.include_caption_ties, args.caption_packet_tokens)
     elif args.visual_evidence:
