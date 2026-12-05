@@ -72,6 +72,7 @@
     "bench/matched-direct-vs-minions.mjs",
     "bench/paired-build-logs.mjs",
     "bench/replay-csv-spectrum.py",
+    "bench/locate-csv-records.py",
     "bench/replay-schema-dialects.py",
     "bench/request-trace-score.mjs",
     "bench/sample-aces-pairs.py",

@@ -1,0 +1,47 @@
+"""Find exact field matches and physical record spans in a UTF-8 CSV export."""
+import argparse
+import csv
+import json
+from pathlib import Path
+
+
+def locate(stream, field, value, id_field, limit):
+    reader = csv.reader(stream, strict=True)
+    header = next(reader, [])
+    for name in (field, id_field):
+        if header.count(name) != 1:
+            raise ValueError(f"Expected exactly one header named {name!r}")
+    match_col, id_col = header.index(field), header.index(id_field)
+    total = matched = 0
+    hits = []
+    end = reader.line_num
+    for row in reader:
+        start, end = end + 1, reader.line_num
+        if not row:
+            continue
+        if len(row) != len(header):
+            raise ValueError(f"Record on lines {start}-{end} has {len(row)} fields, expected {len(header)}")
+        total += 1
+        if row[match_col] == value:
+            matched += 1
+            if len(hits) < limit:
+                hits.append({"id": row[id_col], "firstLine": start, "lastLine": end})
+    return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--field", required=True)
+    parser.add_argument("--equals", required=True)
+    parser.add_argument("--id-field", required=True)
+    parser.add_argument("--limit", type=int, default=20)
+    args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit must be nonnegative")
+    try:
+        with args.file.open(encoding="utf-8-sig", newline="") as stream:
+            result = locate(stream, args.field, args.equals, args.id_field, args.limit)
+    except (OSError, ValueError, csv.Error) as error:
+        parser.exit(1, f"Could not read CSV: {error}\n")
+    print(json.dumps(result, ensure_ascii=True))
