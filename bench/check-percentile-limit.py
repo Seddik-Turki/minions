@@ -128,7 +128,7 @@ if __name__ == "__main__":
     parser.add_argument("--group", action="append", required=True, help="group column (repeatable; values retain surrounding whitespace)")
     parser.add_argument("--value", required=True, help="integer measurement column")
     parser.add_argument("--limit", required=True, type=int)
-    parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key)")
+    parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key). IDs match exactly, including surrounding whitespace. Whitespace-only IDs are invalid.")
     parser.add_argument("--missing-bounds", action="store_true",
                         help="include all-row nearest-rank decisions under both extreme assignments of missing values")
     args = parser.parse_args()

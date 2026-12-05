@@ -57,6 +57,16 @@ class LimitTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     check([a, b], ["g"], "v", 4, "id")
 
+    def test_ids_and_groups_preserve_surrounding_spaces(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b = (Path(folder) / name for name in ("a.csv", "b.csv"))
+            a.write_text("id,g,v\nk,A,1\n")
+            b.write_text("id,g,v\n k, A,9\n")
+            result = checker["check"]([a, b], ["g"], "v", 4, "id")
+            self.assertEqual(result["identityCheck"]["uniqueRows"], 2)
+            self.assertEqual([(group["key"], group["nearestRankPass"]) for group in result["groups"]],
+                             [((" A",), False), (("A",), True)])
+
     def test_all_row_bounds_include_every_completion(self):
         for observed in (0, 1, 18, 19, 20, 21):
             for qualifying in range(observed + 1):
