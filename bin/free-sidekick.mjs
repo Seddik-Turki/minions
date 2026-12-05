@@ -897,7 +897,7 @@ async function doctor(options) {
           else if (file) line(false, `${invocation} entry path is not a file: ${usageFile}`);
           else {
             line(false, `${invocation} entry file missing: ${usageFile}`);
-            console.log(`     To restore it from this checkout, run: ${reinstall}`);
+            console.log(`     To restore it, run: ${reinstall}`);
             console.log('     Then open a fresh host session. For immediate usage, run free-sidekick usage.');
           }
         } catch {
@@ -908,24 +908,26 @@ async function doctor(options) {
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a ${status.component} that is missing or not a file: ${status.script}`);
-      console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
+      console.log(`     Node or the checkout may have moved. To restore this registration, run: ${reinstall}`);
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
   // Quote the path for PowerShell on Windows and a POSIX shell elsewhere.
-  const escapedWorkspace = workspace.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''");
-  const projectArg = " --workspace '" + escapedWorkspace + "'";
+  const quotePath = value => "'" + (isWindows ? value.replace(/['\u2018-\u201b]/g, ch => ch + ch)
+    : value.replaceAll("'", "'\\''")) + "'";
+  const installer = (isWindows ? '& ' : '') + quotePath(process.execPath) + ' ' + quotePath(binPath) + ' install';
+  const projectArg = ' --workspace ' + quotePath(workspace);
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
-  else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg,
+  else showRegistration('Claude Code project registration (.mcp.json)', claude, installer + ' --host claude' + projectArg,
     path.join(workspace,'.claude','commands','sidekick-usage.md'), 'Claude project /sidekick-usage');
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
-  showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg,
+  showRegistration('Codex project registration (.codex/config.toml)', codexProject, installer + ' --host codex' + projectArg,
     path.join(workspace,'.agents','skills','sidekick-usage','SKILL.md'), 'Codex project $sidekick-usage');
-  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex',
+  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, installer + ' --scope user --host codex',
     path.join(path.dirname(codexUserFile),'skills','sidekick-usage','SKILL.md'), 'Codex user $sidekick-usage');
   if (['verified','stale'].includes(codexProject.state) && codexUser.state !== 'absent')
     console.log('     In a trusted Codex project, its project registration takes precedence over the user registration.');
