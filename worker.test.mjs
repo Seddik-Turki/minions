@@ -105,6 +105,13 @@ test('probe proof requires a matching answer and a read from the worker that ser
     assert.equal(verifiedProbe(receipt,'marker-42'),false);
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
   const served=proof('groq',['read_file']);
+  for(const [provider,model] of [[undefined,undefined],['groq',null],[' ', 'example'],[17,'example'],['groq','']]) {
+    const receipt={...served,served:{provider,model},attempts:[{platform:provider,model,tools:['read_file']}]};
+    assert.equal(verifiedProbe(receipt,'marker-42'),false);
+  }
+  for(const extras of [{requests:0},{reason:'rate_limited'},{error:'read failed'}])
+    assert.equal(verifiedProbe(proof('groq',['read_file'],extras),'marker-42'),false);
+  assert.equal(verifiedProbe({...served,attempts:{}},'marker-42'),false);
   for(const answer of ['marker-420','xmarker-42','marker-42-extra','marker-42_1',null,42])
     assert.equal(verifiedProbe({...served,answer},'marker-42'),false);
   assert.equal(verifiedProbe({...served,answer:'Read result: **marker-42**.'},'marker-42'),true);

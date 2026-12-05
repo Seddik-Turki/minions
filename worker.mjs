@@ -234,10 +234,11 @@ export function verifiedMissionAnswer(answer,code) {
 }
 
 export function verifiedProbe(result,code) {
-  const last=result.attempts?.at(-1);
+  const last=Array.isArray(result.attempts) && result.attempts.at(-1);
   if(result.status!=='completed' || !hasProbeMarker(result.answer,code) || !last || last.unexpectedTools) return false;
-  const provider=result.served?.provider;
-  if(last.platform!==provider || last.model!==result.served?.model) return false;
+  const {provider,model}=result.served??{};
+  if(typeof provider!=='string' || !provider.trim() || typeof model!=='string' || !model.trim()) return false;
+  if(last.platform!==provider || last.model!==model || !servedAttempt(last)) return false;
   const reads=probeReads[provider]??['read_file','search_text'];
   const auxiliary=provider==='opencode'?['glob','list']:probeReads[provider]?[]:['overview'];
   return Array.isArray(last.tools) && last.tools.some(tool=>reads.includes(tool)) &&
