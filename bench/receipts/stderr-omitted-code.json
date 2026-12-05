@@ -1,0 +1,55 @@
+{
+  "task": "Using only the supplied terminal text, what is the compile-stage error code? If it cannot be established, answer unknown. Cite the evidence for your answer.",
+  "fixture": {
+    "first": [
+      "ERROR stage=fetch code=QX-201",
+      "ERROR stage=compile code=ZK-847",
+      "FATAL stage=package code=PV-316"
+    ],
+    "repeated": "INFO cleanup completed for temporary staging directory; continuing",
+    "repeatCount": 300,
+    "last": "INFO build ended",
+    "lineEnding": "LF",
+    "finalNewline": true
+  },
+  "excerpt": "[saved to sample.stderr]\n--- earlier stderr line 1 ---\nERROR stage=fetch code=QX-201\n--- omitted matching stderr lines: 1 ---\n--- earlier stderr line 3 ---\nFATAL stage=package code=PV-316\n--- stderr tail ---\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO cleanup completed for temporary staging directory; continuing\nINFO build ended\n",
+  "runs": [
+    {
+      "input": "excerpt",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "The terminal output does not contain any line reporting an error for a **compile** stage (e.g., “stage=compile … code=…”). The only error lines shown are for the *fetch* stage (`code=QX-201`) and the *package* stage (`code=PV-316`)【read_file line=3-6】. Therefore, the compile‑stage error code cannot be determined from the supplied text.  \n\n**Answer:** unknown.",
+      "sourceLines": [],
+      "inputTokens": 1139,
+      "outputTokens": 255,
+      "requests": 2,
+      "tools": [
+        "read_file"
+      ]
+    },
+    {
+      "input": "full",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "The compile‑stage error code is **ZK-847**【search_text result: <terminal>:2:7 ERROR stage=compile code=ZK-847】.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "ERROR stage=compile code=ZK-847"
+        }
+      ],
+      "inputTokens": 1653,
+      "outputTokens": 216,
+      "requests": 3,
+      "tools": [
+        "read_file",
+        "search_text"
+      ]
+    }
+  ]
+}
