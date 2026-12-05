@@ -3152,6 +3152,13 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.equal(oversizedWindow.data.recordBytes,4097);
   assert.equal(oversizedWindow.data.maxFittingRadius,0);
   assert.equal(readPage(prefix+'1/context/3').data.maxFittingRadius,1);
+  // The malformed fourth row costs three text bytes. The raw window alone fits.
+  await writeFile(path.join(captures,newer+'.stderr'),Buffer.concat([
+    Buffer.from('a'.repeat(4094)+'\n\n\n'),Buffer.from([0xc3])
+  ]));
+  const expandedWindow=readPage(prefix+'1/context/3').data;
+  assert.deepEqual(expandedWindow,{line:1,recordBytes:4095,textBytes:4097,maxTextBytes:4096,maxFittingRadius:2});
+  assert.deepEqual(readPage(prefix+'1/context/2').rows.map(row=>row.line),[1,2,3]);
 
   await writeFile(path.join(captures,newer+'.stderr'),'first\rsecond\r\n\n'+'é'.repeat(2048)+'\n'+'é'.repeat(2049));
   assert.deepEqual(readPage(prefix+'2'),{line:2,text:'second'});
