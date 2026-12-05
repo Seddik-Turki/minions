@@ -2600,6 +2600,8 @@ Given the seven replay rows and their column header, a Groq GPT-OSS 120B worker 
 
 Append `--compare-files` to check what else changed in the distribution. All 2,202 regular paths in the repository archive appeared in the PyPI tarball with identical payload SHA-256 and permission bits. Twenty-one carried an execute bit in both. Of 5,533 additional regular paths in the PyPI tarball, 5,531 fell under the seven submodule directories. The remaining two were `PKG-INFO` and `numpy/version.py`. This compares tar headers and archived payloads. Permissions after installation depend on the installation environment.
 
+Two pinned workers received the same 12-line JSON inventory and question, one run each. Both read the capture, reported 2,202 shared files and correctly identified zero payload or mode changes. Gemini Flash-Lite copied both added paths exactly (710 input and 99 output tokens). Groq GPT-OSS 120B replaced the ASCII hyphen in `PKG-INFO` with U+2011, a nonbreaking hyphen (852 input and 109 output tokens). Its cited range includes the original spelling. For a path that will be passed to a tool, copy the value from the inventory. This single pair tests literal fidelity on one question. [Matched prompts, answers and scores](bench/receipts/numpy-shared-paths-paired.json)
+
 #### Which rule caused a release file to ship or disappear?
 
 We selected four tracked paths from the same pinned repositories and asked for the source line whose removal would reverse each path’s archive membership. The worker received the two numbered root attribute files and the candidate paths. For ground truth, we removed each noncomment rule individually in a scratch clone and built a new ZIP after every change.
