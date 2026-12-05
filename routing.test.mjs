@@ -3077,11 +3077,18 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
     await mkdir(path.dirname(path.join(root,file)),{recursive:true});
     await writeFile(path.join(root,file),images[index]);
   }
-  const pair=await visionWorker.delegate({task:'Compare the figures',images:[imagePaths[0]],files:[imagePaths[1]],onlyRoute:visionRoute.id});
-  assert.equal(pair.status,'completed');
-  const parts=requests.at(-1).body.messages[1].content;
-  assert.deepEqual(JSON.parse(parts[0].text).imagePathsInOrder,imagePaths);
-  assert.deepEqual(parts.slice(1).map(part=>part.image_url.url),images.map(bytes=>'data:image/png;base64,'+bytes.toString('base64')));
+  for(const order of [[0,1],[1,0]]) {
+    const [first,second]=order;
+    const pair=await visionWorker.delegate({task:'Compare the figures',images:[imagePaths[first]],files:[imagePaths[second]],onlyRoute:visionRoute.id});
+    assert.equal(pair.status,'completed');
+    const parts=requests.at(-1).body.messages[1].content;
+    assert.deepEqual(JSON.parse(parts[0].text).imagePathsInOrder,order.map(i=>imagePaths[i]));
+    const expected=order.flatMap(i=>[
+      {type:'text',text:JSON.stringify({imagePath:imagePaths[i]})},
+      {type:'image_url',image_url:{url:'data:image/png;base64,'+images[i].toString('base64')}}
+    ]);
+    assert.deepEqual(parts.slice(1),expected);
+  }
   const mixed=await visionWorker.delegate({task:'Compare the image and log',images:['panel.png'],terminalOutput:'sample',onlyRoute:visionRoute.id});
   assert.deepEqual(mixed.missingCapabilities,['tools']);
   assert.equal((await visionWorker.delegate({task:'Colors?',requires:['vision']})).status,'needs_input');

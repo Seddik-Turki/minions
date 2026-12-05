@@ -1383,8 +1383,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
     : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
   const formatHint=' For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields.';
+  const attachmentParts = pictures.length > 1 ? pictures.flatMap((picture, index) => [
+    {type:'text', text:JSON.stringify({imagePath:input.imagePathsInOrder[index]})}, picture
+  ]) : pictures;
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+captureCitation+citationHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'+formatHint},
-    {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],imagePathsInOrder:input.imagePathsInOrder,previousTurn:context})},...pictures]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
+    {role:'user',content:pictures.length?[{type:'text',text:JSON.stringify({task,files:[...items.keys()],imagePathsInOrder:input.imagePathsInOrder,previousTurn:context})},...attachmentParts]:JSON.stringify({task,files:[...items.keys()],previousTurn:context})}];
   const direct=route.transport==='direct' ? endpoints[route.platform] : null;
   if(direct?.freeModelSuffix && !route.model.endsWith(direct.freeModelSuffix)) throw Error('Expected an explicit free model ID for '+direct.label);
   const providerRouting=direct && route.platform==='openrouter' ? {provider:{require_parameters:true,max_price:{prompt:0,completion:0,request:0,image:0}}} : {};
