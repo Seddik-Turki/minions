@@ -2416,6 +2416,34 @@ SELECT carrier, flights, matched, with_year FROM coverage
 WHERE 5 * with_year < 4 * flights ORDER BY carrier;
 ```
 
+#### Can missing manufacturing years reverse a carrier ranking?
+
+Compare the share of each carrier's flight records flown by aircraft built before 2000. A worker can return three integers per carrier and shard: total flights, known pre-2000 flights and flights with an unknown manufacturing year. Sum the shards first. The smallest possible share is known pre-2000 divided by total. The largest adds all unknowns to that numerator.
+
+Of 120 carrier pairs, **78 have a strict order under every assignment**, 37 admit either strict order, and five admit a tie or a strict order in one direction. For example, all 1,000 MQ flights with a known year used a pre-2000 aircraft, but MQ has 25,397 more flights with unknown year. Its possible share runs from 1,000/26,397 to 100%. Delta's range is much narrower, from 28,118/48,110 to 28,755/48,110. Either carrier can lead. These are flight-weighted comparisons. The cut at 2000 is illustrative.
+
+Use the [pinned CSVs and SQLite import instructions](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year). Each nonblank tail number with unknown year belongs to a single carrier in these records, so assigning a consistent year class per recorded tail can attain each pair of opposing extremes. Flights with no recorded tail impose no cross-carrier identity constraint here. In data with shared unknown identifiers, preserve the identifiers before combining the workers' bounds.
+
+```sql
+WITH counts AS (
+  SELECT f.carrier, COUNT(*) AS n,
+         SUM(CASE WHEN NULLIF(p.year, '') IS NOT NULL
+                   AND CAST(p.year AS INTEGER) < 2000 THEN 1 ELSE 0 END) AS older,
+         SUM(CASE WHEN NULLIF(p.year, '') IS NULL THEN 1 ELSE 0 END) AS unknown
+  FROM flights f LEFT JOIN planes p ON p.tailnum = f.tailnum
+  GROUP BY f.carrier
+), bounds AS (
+  SELECT a.older*b.n - (b.older+b.unknown)*a.n AS low,
+         (a.older+a.unknown)*b.n - b.older*a.n AS high
+  FROM counts a JOIN counts b ON a.carrier < b.carrier
+)
+SELECT CASE WHEN low > 0 OR high < 0 THEN 'strict order'
+            WHEN low < 0 AND high > 0 THEN 'either order'
+            WHEN low = 0 AND high = 0 THEN 'always tied'
+            ELSE 'tie or one direction' END AS outcome, COUNT(*) AS pairs
+FROM bounds GROUP BY outcome ORDER BY outcome;
+```
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
