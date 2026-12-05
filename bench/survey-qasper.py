@@ -1493,6 +1493,8 @@ if __name__ == "__main__":
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
     parser.add_argument("--citation-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
                         help="return the shortest opening quote identifying the paragraph, or all full-text matches")
+    parser.add_argument("--locate-quote", nargs="+", metavar="ARG",
+                        help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
     parser.add_argument("--quote-prefix-words", type=int, metavar="N",
@@ -1533,7 +1535,7 @@ if __name__ == "__main__":
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
         parser.error("--quote-prefix-words must be positive")
-    modes = [args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1619,6 +1621,18 @@ if __name__ == "__main__":
                                         list_oversized=args.list_oversized_questions)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
+    elif args.locate_quote is not None:
+        quote, *selected = args.locate_quote
+        words = quote.split()
+        if not words:
+            parser.error("--locate-quote requires a nonblank quote")
+        unknown = next((pid for pid in selected if pid not in papers), None)
+        if unknown is not None:
+            parser.error(f"unknown paper in --locate-quote: {unknown}")
+        scope = dict.fromkeys(selected) if selected else papers
+        matches = [f"{pid}/{position}" for pid in scope
+                   for position in quote_locations(quote_body(papers[pid]), words)]
+        result = {"papersChecked": len(scope), "matchingParagraphs": matches}
     elif args.citation_prefix is not None:
         pid, position = args.citation_prefix
         if pid not in papers:
