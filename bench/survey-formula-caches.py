@@ -15,6 +15,12 @@ SHA256 = "40e8962e3a492b6507f1f897d26b0e60df95cc102c6aac776285a9c24b8d0bcf"
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
+WORKBOOK_RELATIONSHIPS = {
+    NS: "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "{http://purl.oclc.org/ooxml/spreadsheetml/main}": "http://purl.oclc.org/ooxml/officeDocument/relationships",
+}
+
+
 def survey(path):
     totals = Counter()
     examples = {}
@@ -57,18 +63,18 @@ def survey(path):
     return {"counts": dict(totals), "examples": examples}
 
 
-def label_text(container):
+def label_text(container, ns):
     # The plain text and formatted runs are cell content. Phonetic annotations are separate.
     parts = []
     for child in container:
-        if child.tag == NS + "t":
+        if child.tag == ns + "t":
             parts.append(child.text or "")
-        elif child.tag == NS + "r":
-            parts.extend(node.text or "" for node in child.findall(NS + "t"))
+        elif child.tag == ns + "r":
+            parts.extend(node.text or "" for node in child.findall(ns + "t"))
     return "".join(parts)
 
 
-def resolve_shared_labels(book, rels, cells):
+def resolve_shared_labels(book, rels, cells, ns, relationships):
     pending = {}
     for cell in cells:
         if cell and cell["type"] == "s":
@@ -78,7 +84,7 @@ def resolve_shared_labels(book, rels, cells):
             pending.setdefault(int(raw), []).append(cell)
     if not pending:
         return
-    tables = [r for r in rels if r.get("Type", "").endswith("/sharedStrings")
+    tables = [r for r in rels if r.get("Type") == relationships + "/sharedStrings"
               and r.get("TargetMode", "Internal") == "Internal"]
     if len(tables) != 1:
         raise ValueError("expected one internal shared-string table")
@@ -86,13 +92,13 @@ def resolve_shared_labels(book, rels, cells):
     with book.open(member) as stream:
         events = ElementTree.iterparse(stream, events=("start", "end"))
         _, root = next(events)
-        if root.tag != NS + "sst":
+        if root.tag != ns + "sst":
             raise ValueError("expected a shared-string table")
         index = 0
         for event, elem in events:
-            if event == "end" and elem.tag == NS + "si":
+            if event == "end" and elem.tag == ns + "si":
                 for cell in pending.pop(index, []):
-                    cell["text"] = label_text(elem)
+                    cell["text"] = label_text(elem, ns)
                 if not pending:
                     return
                 index += 1
@@ -123,21 +129,25 @@ def lookup(path, sheet_name, addresses):
     arrays = []
     with ZipFile(path) as book:
         workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
-        sheets = [s for s in workbook.findall(f"{NS}sheets/{NS}sheet") if s.get("name") == sheet_name]
+        ns = workbook.tag.removesuffix("workbook")
+        relationships = WORKBOOK_RELATIONSHIPS.get(ns)
+        if relationships is None or workbook.tag != ns + "workbook":
+            raise ValueError("unsupported workbook XML namespace")
+        sheets = [s for s in workbook.findall(f"{ns}sheets/{ns}sheet") if s.get("name") == sheet_name]
         if len(sheets) != 1:
             raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(sheets)}")
-        relation_id = sheets[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        relation_id = sheets[0].attrib["{" + relationships + "}id"]
         rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
-        matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type", "").endswith("/worksheet")
+        matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type") == relationships + "/worksheet"
                    and r.get("TargetMode", "Internal") == "Internal"]
         if len(matches) != 1:
             raise ValueError("sheet has no unique internal worksheet relationship")
         member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
         with book.open(member) as stream:
             for _, elem in ElementTree.iterparse(stream, events=("end",)):
-                if elem.tag == NS + "c":
+                if elem.tag == ns + "c":
                     address = elem.get("r")
-                    formula = elem.find(NS + "f")
+                    formula = elem.find(ns + "f")
                     if formula is not None and address:
                         kind = formula.get("t")
                         if kind == "shared" and formula.text and formula.get("si") is not None:
@@ -152,7 +162,7 @@ def lookup(path, sheet_name, addresses):
                     if address in wanted:
                         if wanted[address] is not None:
                             raise ValueError(f"duplicate worksheet cell {address}")
-                        value = elem.find(NS + "v")
+                        value = elem.find(ns + "v")
                         wanted[address] = {"present": True, "type": elem.get("t", "n"),
                                            "hasFormula": formula is not None,
                                            "formula": formula.text if formula is not None else None,
@@ -161,12 +171,12 @@ def lookup(path, sheet_name, addresses):
                         if formula is not None and formula.attrib:
                             wanted[address]["formulaAttributes"] = dict(formula.attrib)
                         if elem.get("t") == "inlineStr":
-                            inline = elem.find(NS + "is")
-                            wanted[address]["text"] = label_text(inline) if inline is not None else None
+                            inline = elem.find(ns + "is")
+                            wanted[address]["text"] = label_text(inline, ns) if inline is not None else None
                     elem.clear()
-                elif elem.tag == NS + "row":
+                elif elem.tag == ns + "row":
                     elem.clear()
-        resolve_shared_labels(book, rels, wanted.values())
+        resolve_shared_labels(book, rels, wanted.values(), ns, relationships)
     for address, (col, row) in positions.items():
         record = wanted[address] or {"present": False}
         wanted[address] = record

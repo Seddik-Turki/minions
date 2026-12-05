@@ -10,6 +10,27 @@ spec.loader.exec_module(module)
 
 
 class FormulaLookupTest(unittest.TestCase):
+    def test_strict_and_transitional_labels_and_formula_evidence_agree(self):
+        profiles = [
+            ("http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+             "http://schemas.openxmlformats.org/officeDocument/2006/relationships"),
+            ("http://purl.oclc.org/ooxml/spreadsheetml/main",
+             "http://purl.oclc.org/ooxml/officeDocument/relationships"),
+        ]
+        results = []
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "labels.xlsx"
+            for ns, rel in profiles:
+                with ZipFile(path, "w") as book:
+                    book.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="Q" r:id="s"/></sheets></workbook>')
+                    book.writestr("xl/_rels/workbook.xml.rels", f'<Relationships><Relationship Id="s" Target="test.xml" Type="{rel}/worksheet"/><Relationship Id="t" Target="labels.xml" Type="{rel}/sharedStrings"/></Relationships>')
+                    book.writestr("xl/labels.xml", f'<sst xmlns="{ns}"><si><r><t>Net </t></r><r><t>sales</t></r></si></sst>')
+                    book.writestr("xl/test.xml", f'<worksheet xmlns="{ns}"><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1"><f>2+2</f><v>4</v></c></row></sheetData></worksheet>')
+                results.append(module.lookup(path, "Q", ["A1", "B1"]))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[1]["cells"]["A1"]["text"], "Net sales")
+        self.assertEqual(results[1]["cells"]["B1"]["formula"], "2+2")
+
     def test_dependent_cells_return_the_master_with_its_original_address(self):
         ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
         rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
