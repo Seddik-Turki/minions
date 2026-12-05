@@ -692,6 +692,33 @@ def utf16_units(text):
     return len(text.encode("utf-16-le")) // 2
 
 
+def cited_packet_passage(path, question_id, passage_id):
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate field in review packet")
+            result[key] = value
+        return result
+
+    packet = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(packet, dict) or not isinstance(packet.get("paper"), str) or not isinstance(packet.get("questions"), list):
+        raise ValueError("invalid review packet")
+    matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get("id") == question_id]
+    if len(matches) != 1:
+        raise ValueError("expected exactly one matching question in review packet")
+    refs = matches[0].get("passages")
+    if isinstance(refs, list) and passage_id in refs:
+        source = packet.get("passages")
+    elif isinstance(refs, dict) and "passages" not in packet:
+        source = refs
+    else:
+        source = None
+    if not isinstance(source, dict) or not isinstance(source.get(passage_id), str):
+        raise ValueError("no supplied passage with that ID for this question")
+    return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": source[passage_id]}
+
+
 def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
@@ -978,7 +1005,7 @@ def paired_index(papers, report_overlap=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", help="Path to qasper-test-and-evaluator-v0.3.tgz")
+    parser.add_argument("archive", help="Path to the QASPER archive, or an exported JSON packet with --cited-passage")
     parser.add_argument("--pilot", action="store_true", help="Emit three matched reranking cases and scoring keys")
     parser.add_argument("--evidence-present", action="store_true",
                         help="Emit six pilot cases with a complete reference selectable from eight passages")
@@ -1013,6 +1040,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
+    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Resolve one question-scoped citation in a local review packet")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
@@ -1032,10 +1060,16 @@ if __name__ == "__main__":
         parser.error("--review-depth needs a positive count and a review passage mode")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
-    modes = [args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
+    if args.cited_passage is not None:
+        try:
+            print(json.dumps(cited_packet_passage(args.archive, *args.cited_passage)))
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        sys.exit(0)
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
