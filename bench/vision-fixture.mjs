@@ -89,10 +89,11 @@ export function scoreVisionPair(answer, expected) {
   // Only space, tab, CR and LF may surround a JSON value.
   const text = answer.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
   if (!text) return {format: null, attributionCorrect: null, schemaCorrect: null};
-  const fence = /^```(?:json)?[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+  const wrapper = /^(`{3,}|~{3,})(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n(`{3,}|~{3,})$/i.exec(text);
+  const fenced = wrapper && wrapper[3].startsWith(wrapper[1]);
   let mapping;
   try {
-    mapping = readJsonPointer(fence ? fence[1] : text, '');
+    mapping = readJsonPointer(fenced ? wrapper[2] : text, '');
   } catch {
     return {format: 'unscorable', attributionCorrect: null, schemaCorrect: null};
   }
@@ -105,5 +106,5 @@ export function scoreVisionPair(answer, expected) {
     const value = mapping[name];
     return (JSON.isRawJSON(value) ? value.rawJSON : value) === expected[name];
   });
-  return {format: fence ? 'fencedJson' : 'rawJson', attributionCorrect, schemaCorrect};
+  return {format: fenced ? 'fencedJson' : 'rawJson', attributionCorrect, schemaCorrect};
 }

@@ -542,6 +542,13 @@ test('paired vision checks attachment identity separately from the JSON wrapper'
     assert.deepEqual(scoreVisionPair(text,expected),{format:'unscorable',attributionCorrect:null,schemaCorrect:null});
   }
   assert.deepEqual(scoreVisionPair(' \r\n'+json+'\t',expected),{format:'rawJson',attributionCorrect:true,schemaCorrect:true});
+  for (const [open,close] of [['~~~json','~~~'],['````JSON','`````'],['~~~~','~~~~']]) {
+    assert.deepEqual(scoreVisionPair([open,json,close].join('\r\n'),expected),
+      {format:'fencedJson',attributionCorrect:true,schemaCorrect:true});
+  }
+  for (const [open,close] of [['~~~json','```'],['````json','```'],['~~~jsonc','~~~']]) {
+    assert.equal(scoreVisionPair([open,json,close].join('\n'),expected).format,'unscorable');
+  }
   for(const padding of ['\uFEFF','\u00A0','\u2028']) {
     for(const reply of [padding+json,json+padding]) {
       assert.deepEqual(scoreVisionPair(reply,expected),{format:'unscorable',attributionCorrect:null,schemaCorrect:null});
