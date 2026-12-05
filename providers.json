@@ -48,6 +48,17 @@
     }
   },
   {
+    "id": "aihubmix",
+    "label": "AIHubMix",
+    "researchOnly": true,
+    "freeTier": "New accounts receive 10 shared trial calls without a card. Exhaustion can return a trial notice in the response body. A top-up of at least USD 1 unlocks renewable shared quotas. The public configuration on the check date listed 10 request units/minute, 100/day and 1 million tokens/day. coding-glm-5.3-free has request weight 2. The free catalog documents HTTP 429 at a renewable cap. The model page lists tool calling and zero input/output prices. A Minions tool round trip remains unverified.",
+    "termsSource": "https://aihubmix.com/models/free",
+    "additionalSources": ["https://aihubmix.com/call/free_quota_config", "https://aihubmix.com/model/coding-glm-5.3-free"],
+    "documentedModels": ["coding-glm-5.3-free"],
+    "termsCheckedAt": "2026-12-05",
+    "trainsOnData": null
+  },
+  {
     "id": "baseten",
     "label": "Baseten",
     "researchOnly": true,
