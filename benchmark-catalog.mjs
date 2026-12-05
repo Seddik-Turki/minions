@@ -95,6 +95,13 @@ async function benchmarkSections() {
   return sections;
 }
 
+export async function readBenchmarkTopic(target) {
+  const sections = await benchmarkSections();
+  const anchor = /^(?:BENCHMARK\.md)?#([^#]+)$/.exec(target);
+  const uri = anchor ? benchmarkCache.fragments.get(anchor[1]) : target;
+  return sections.find(section => section.uri === uri);
+}
+
 export async function manualSectionText(id) {
   const document=await readFile(new URL('./docs/MANUAL.md',import.meta.url),'utf8');
   return markdownSections(document,4).find(row=>topicId(row.title)===id)?.markdown ?? null;

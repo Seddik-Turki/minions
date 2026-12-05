@@ -23,6 +23,10 @@ test('a topic can return just its packaged evidence paths',()=>{
     ['bench/survey-loghub-levels.py']);
   assert.throws(()=>read('missing-topic','--replays','--receipts'),/Use benchmarks read/);
   assert.throws(()=>read('missing-topic','--receipts'),/Unknown benchmark topic/);
+  const anchor='how-many-flight-records-have-a-reported-aircraft-manufacturing-year';
+  for(const prefix of ['#','BENCHMARK.md#']) {
+    assert.equal(execFileSync(process.execPath,[cli,'benchmarks','read',prefix+anchor],{encoding:'utf8'}),read(anchor));
+  }
   assert.throws(()=>read('missing-topic','--receipts','false'),/Use benchmarks read/);
 });
 
