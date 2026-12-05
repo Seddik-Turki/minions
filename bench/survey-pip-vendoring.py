@@ -659,8 +659,11 @@ def compare_verification_workload(wheels):
     reversals = 0
     for wheel in wheels:
         with ZipFile(wheel) as archive:
-            record, = [entry for entry in archive.infolist()
+            records = [entry for entry in archive.infolist()
                        if entry.filename.count("/") == 1 and entry.filename.endswith(".dist-info/RECORD")]
+            if len(records) != 1:
+                raise ValueError(f"{wheel.name}: expected one top-level .dist-info/RECORD, found {len(records)}")
+            record = records[0]
             payloads = [entry for entry in archive.infolist() if not entry.is_dir() and entry != record]
             size = sum(entry.file_size for entry in payloads)
         packed = wheel.stat().st_size
@@ -1675,12 +1678,12 @@ def compare_python_targets(wheels):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", metavar="PATH", type=Path, help="wheel directory, or one local .whl with --compare-path-case")
+    parser.add_argument("directory", metavar="PATH", type=Path, help="wheel corpus directory, or one local .whl for supported single-wheel comparisons")
     parser.add_argument("--published", action="store_true", help="verify the exact published wheel set offline")
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
     for flag, replay, help_text in [
-        ("--compare-verification-workload", compare_verification_workload, "compare download bytes with uncompressed payload bytes verified against RECORD"),
+        ("--compare-verification-workload", compare_verification_workload, "estimate payload bytes from ZIP metadata for one local .whl or the pinned corpus"),
         ("--compare-sizes", compare_sizes, "attribute wheel download growth by member group"),
         ("--compare-import-paths", compare_import_paths, "find module files paired with a same-name package"),
         ("--compare-cache-command", compare_cache_command, "compare the advertised cache command with a real offline cache dir invocation"),
@@ -1791,7 +1794,7 @@ if __name__ == "__main__":
     if args.find_member is not None:
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)
-    if (args.compare in (compare_path_case, compare_record_order) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+    if (args.compare in (compare_path_case, compare_record_order, compare_verification_workload) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
         if args.published or args.download:
             parser.error("--published and --download require the complete corpus directory")
         try:
