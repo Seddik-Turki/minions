@@ -1,3 +1,4 @@
+from bisect import bisect_right
 from collections import Counter, deque
 from itertools import groupby, islice
 from datetime import date, datetime
@@ -80,7 +81,22 @@ def capture_context_coverage(records):
     offsets = [0]
     alert_indexes = []
 
+    repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0)
+
     def score_chunk():
+        by_node = {}
+        for index in alert_indexes:
+            if nodes[index] is not None:
+                by_node.setdefault(nodes[index], []).append(index)
+        for indexes in by_node.values():
+            times = [seconds[i] for i in indexes]
+            repeats["knownNodeAlerts"] += len(indexes)
+            for index, epoch in zip(indexes, times):
+                next_pos = bisect_right(times, epoch)
+                if next_pos < len(times) and times[next_pos] - epoch <= 60:
+                    scope = "withinNextThreeRows" if indexes[next_pos] - index <= 3 else "laterInCapture"
+                    repeats[scope] += 1
+
         for index in alert_indexes:
             target = nodes[index]
             target_rack = rack_pattern.match(target or b"")
@@ -157,7 +173,7 @@ def capture_context_coverage(records):
         captures += 1
     return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest,
                 elapsedByRadius=spans, neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs,
-                immediateAlertNeighborRackPairs=rack_pairs)
+                immediateAlertNeighborRackPairs=rack_pairs, sameNodeRepeatWithin60Seconds=repeats)
 
 
 def encoded_lengths(rows):
