@@ -9,6 +9,22 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_capture_coverage_on_local_export(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "redacted.log"
+            cmd = [sys.executable, str(script), str(path), "--capture-context-coverage"]
+            path.write_bytes(b"A 100 date X\r\nA 160 date X\n-\t220 date Y")
+            counts = json.loads(subprocess.check_output(cmd))["sameNodeRepeatWithin60Seconds"]
+            self.assertEqual(counts, dict(knownNodeAlerts=2, withinNextThreeRows=1, laterInCapture=0,
+                                          laterCapture=0, noRepeatThroughDeadline=0, noRepeatBeforeCaptureEnd=1))
+            for bad in (b"A 100 date X\n- 99 date Y", b"A 100 date X\ninvalid"):
+                path.write_bytes(bad)
+                run = subprocess.run(cmd, capture_output=True)
+                self.assertEqual(run.returncode, 2)
+                self.assertFalse(run.stdout)
+                self.assertIn(b"row 2", run.stderr)
+
     def test_threshold_periods_on_local_export(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

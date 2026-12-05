@@ -157,7 +157,9 @@ def capture_context_coverage(records):
                 widest[radius] = max(widest[radius], width)
 
     size = 0
-    for record in records:
+    for record, second, node, label, row in ordered_bgl_rows(records):
+        if len(record) > 16 * 1024 * 1024:
+            raise ValueError(f"row {row}: record exceeds the 16 MiB capture size")
         if size + len(record) > 16 * 1024 * 1024:
             score_chunk()
             captures += 1
@@ -168,13 +170,12 @@ def capture_context_coverage(records):
             size = 0
         text = record.removesuffix(b"\n").removesuffix(b"\r")
         if b"\r" in text:
-            raise ValueError("Unexpected embedded CR in the pinned record")
-        if not record.startswith(b"- "):
+            raise ValueError(f"row {row}: unexpected embedded CR")
+        if label != b"-":
             alerts += 1
             alert_indexes.append(len(offsets) - 1)
         offsets.append(offsets[-1] + len(text.decode("utf-8", "replace").encode("utf-8")))
-        label, epoch, _, node = record.split(None, 4)[:4]
-        seconds.append(int(epoch))
+        seconds.append(second)
         node = None if node in (b"-", b"NULL") else node
         if nodes and label != b"-" and label == previous_label:
             if node is None or nodes[-1] is None:
@@ -371,10 +372,9 @@ def compact_peak(seconds, chunk_rows):
     return {**stats, "firstPeakSecond": peak_second, "peakRows": peak_rows}
 
 
-def tagged_rows(stream, coverage):
+def ordered_bgl_rows(stream):
     previous_epoch = None
     for row, line in enumerate(stream, 1):
-        coverage["inputRows"] += 1
         fields = line.split(None, 4)
         if len(fields) < 4 or not fields[1].isdigit():
             raise ValueError(f"row {row}: expected alert tag, integer epoch second, date and node")
@@ -383,6 +383,12 @@ def tagged_rows(stream, coverage):
         if previous_epoch is not None and second < previous_epoch:
             raise ValueError(f"row {row}: epoch seconds must be nondecreasing")
         previous_epoch = second
+        yield line, second, node, tag, row
+
+
+def tagged_rows(stream, coverage):
+    for _, second, node, tag, row in ordered_bgl_rows(stream):
+        coverage["inputRows"] += 1
         if tag != b"-":
             coverage["taggedRows"] += 1
             yield second, node, tag, row
@@ -556,7 +562,7 @@ full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
 full_mode.add_argument("--repeated-alert-messages", action="store_true", help="compare node IDs on adjacent matching alert messages")
-full_mode.add_argument("--capture-context-coverage", action="store_true", help="count alert windows fitting the MCP text limit")
+full_mode.add_argument("--capture-context-coverage", action="store_true", help="measure alert context and one-minute repeats in a local BGL-format log, or the pinned archive with --bgl-full")
 full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
@@ -565,11 +571,9 @@ full_mode.add_argument("--timestamp-order", action="store_true", help="with --bg
 args = parser.parse_args()
 if args.repeated_alert_messages and not args.bgl_full:
     parser.error("--repeated-alert-messages requires --bgl-full")
-if args.capture_context_coverage and not args.bgl_full:
-    parser.error("--capture-context-coverage requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
     parser.error("--capture-read-budget requires --bgl-full")
-if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and (args.event_recurrence or args.event_severity or args.event_id is not None
+if (args.capture_context_coverage or args.tag_cooccurrence or args.minute_alert_threshold is not None) and (args.stderr_receipts or args.event_recurrence or args.event_severity or args.event_id is not None
                               or args.top_events is not None or args.batches or args.bgl_alerts or args.tokens or args.by_level):
     parser.error("select a separate replay for the alert-node analysis")
 if args.node_alert_gaps and not args.bgl_full:
@@ -636,6 +640,13 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
+if args.capture_context_coverage and not args.bgl_full:
+    try:
+        with root.open("rb") as stream:
+            print(json.dumps(capture_context_coverage(stream)))
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
+    raise SystemExit(0)
 if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and not args.bgl_full:
     try:
         with root.open("rb") as stream:
