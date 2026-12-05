@@ -1229,7 +1229,9 @@ test('failure and recovery are scoped to a source and preserve its last good com
   await writeFile(damagedFile,'{broken');
   await assert.rejects(refreshProviderLeads('mnfst'),error=>
     error.message.includes('Saved a new mnfst snapshot') && error.message.includes('mnfst/'+damagedName));
-  assert.equal((await refreshProviderLeads('mnfst')).comparison,'compared');
+  const scoutDue=async()=>(await providerScout({due:true})).refreshResults.find(row=>row.source==='mnfst');
+  assert.equal((await scoutDue()).comparison,'compared');
+  assert.equal((await scoutDue()).comparison,'recent_attempt');
   assert.equal(readFileSync(damagedFile,'utf8'),'{broken');
 });
 

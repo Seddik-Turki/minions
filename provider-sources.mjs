@@ -158,10 +158,21 @@ export function parseDiscoveryFeed(xml) {
 }
 
 async function needsScoutRefresh(id,now) {
-  const {lastFailure,snapshots}=await latestObservations(id);
-  const last=lastFailure ?? snapshots.at(-1);
-  if(!last) return true;
-  return now.getTime()-Date.parse(last.observedAt)>=86400000;
+  const files=await observationFiles(id);
+  const newest=files.at(-1);
+  if(!newest) return true;
+  try {
+    const last=await readObservation(id,newest);
+    if(now.getTime()-Date.parse(last.observedAt)>=86400000) return true;
+    if(!newest.endsWith('.failed.json')) {
+      const previous=files.filter(name=>!name.endsWith('.failed.json')).at(-2);
+      if(previous) await readObservation(id,previous);
+    }
+    return false;
+  } catch(error) {
+    if(error instanceof InvalidSnapshotError) return true;
+    throw error;
+  }
 }
 
 function inventoryNextLinks(header) {
