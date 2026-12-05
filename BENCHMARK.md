@@ -2401,6 +2401,34 @@ SELECT (SELECT COUNT(*) FROM bins) AS monthly_bins,
 FROM annual;
 ```
 
+#### Can monthly 95th percentiles recover the annual delay ranking?
+
+Across the 327,346 recorded arrival delays, averaging each carrier's monthly 95th percentiles, weighted by the number of observations in each month, missed the annual value for all 16 carriers even after rounding to the nearest minute. It reversed 14 of 120 pairwise comparisons. Twelve reversals involved OO, which had only 29 recorded arrivals. A reversal also occurred for MQ and VX: MQ's pooled 95th percentile was 92 minutes versus VX's 94, while the weighted monthly figures were 88.77 and 84.49 minutes respectively.
+
+For the nearest-rank definition used here, combine the monthly delay frequencies for each carrier, then take the first delay where the cumulative count reaches 95% of the total. Months with no observed delay contribute zero observations. The query returns the pooled percentile and the numerator and denominator of the weighted monthly shortcut. Sorting the raw delays independently reproduced every carrier's pooled and monthly results.
+
+```sql
+WITH bins AS (
+  SELECT carrier, month, CAST(arr_delay AS INTEGER) AS delay, COUNT(*) AS n
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY carrier, month, CAST(arr_delay AS INTEGER)
+), periods AS (
+  SELECT carrier, month, delay, n FROM bins
+  UNION ALL
+  SELECT carrier, NULL, delay, SUM(n) FROM bins GROUP BY carrier, delay
+), cumulative AS (
+  SELECT *, SUM(n) OVER (PARTITION BY carrier, month ORDER BY delay) AS seen,
+            SUM(n) OVER (PARTITION BY carrier, month) AS total FROM periods
+), quantiles AS (
+  SELECT carrier, month, total, MIN(delay) AS p95 FROM cumulative
+  WHERE 100 * seen >= 95 * total GROUP BY carrier, month, total
+)
+SELECT carrier, MAX(CASE WHEN month IS NULL THEN p95 END) AS annual_p95,
+       SUM(CASE WHEN month IS NOT NULL THEN total * p95 END) AS weighted_sum,
+       SUM(CASE WHEN month IS NOT NULL THEN total END) AS observations
+FROM quantiles GROUP BY carrier ORDER BY carrier;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
