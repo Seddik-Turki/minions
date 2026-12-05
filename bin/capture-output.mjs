@@ -53,8 +53,8 @@ const APACHE_ERROR = /^\[[A-Z][a-z]{2} [A-Z][a-z]{2} +\d{1,2} \d\d:\d\d:\d\d(?:\
 // Java service logs can delimit the timestamp and level with a spaced hyphen.
 const DATED_LEVEL = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:[,.]\d+)? - (?:ERROR|FATAL)(?:\s|$)/;
 
-// Blue Gene/L puts severity in the ninth field after two timestamps and the component.
-const BGL_ERROR = /^\S+\s+\d{10}\s+\d{4}\.\d{2}\.\d{2}\s+\S+\s+\d{4}-\d{2}-\d{2}-\d{2}\.\d{2}\.\d{2}\.\d+\s+\S+\s+\S+\s+\S+\s+(?:ERROR|FATAL)(?:\s|$)/;
+// Blue Gene/L places severity after the component. Short RAS KERNEL headers omit the repeated node.
+const BGL_ERROR = /^\S+\s+\d{10}\s+\d{4}\.\d{2}\.\d{2}\s+\S+\s+\d{4}-\d{2}-\d{2}-\d{2}\.\d{2}\.\d{2}\.\d+\s+(?:RAS\s+KERNEL|(?!RAS\s+KERNEL\s)\S+\s+\S+\s+\S+)\s+(?:ERROR|FATAL)(?:\s|$)/;
 
 // npm writes its log level before the diagnostic; empty separator records carry no detail.
 const NPM_ERROR = /^npm (?:error|ERR!)\s+\S/;

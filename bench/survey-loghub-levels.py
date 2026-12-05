@@ -231,6 +231,7 @@ full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
@@ -255,6 +256,8 @@ if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
     parser.error("--chunk-rows requires --bgl-full and a positive row count")
 if args.marker_overlap and (not args.bgl_full or not all(args.marker_overlap)):
     parser.error("--marker-overlap requires --bgl-full and two nonempty literals")
+if args.capture_severity and not args.bgl_full:
+    parser.error("--capture-severity requires --bgl-full")
 if args.error_literal and not args.bgl_full:
     parser.error("--error-literal requires --bgl-full")
 if args.timestamp_order and not args.bgl_full:
@@ -403,6 +406,34 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.capture_severity:
+        probe = r"""
+import {createInterface} from 'node:readline';
+import {firstSevereLine} from './bin/capture-output.mjs';
+const counts={records:0,labeled:0,matchedLabeled:0,otherMatches:0,overlengthMisses:0,shortMisses:0};
+for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})) {
+  const fields=line.trimStart().split(/\s+/,9);
+  const level=fields[5]==='RAS' && fields[6]==='KERNEL' ? fields[7] : fields[8];
+  const labeled=level==='ERROR' || level==='FATAL';
+  const matched=firstSevereLine(line+'\n')!==null;
+  counts.records++;
+  if(labeled) {
+    counts.labeled++;
+    if(matched) counts.matchedLabeled++;
+    else if(Buffer.byteLength(line)>512) counts.overlengthMisses++;
+    else counts.shortMisses++;
+  } else if(matched) counts.otherMatches++;
+}
+console.log(JSON.stringify(counts));
+"""
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            with subprocess.Popen(["node", "--input-type=module", "-e", probe], stdin=subprocess.PIPE) as proc:
+                with proc.stdin as sink:
+                    for block in iter(lambda: stream.read(1 << 20), b""):
+                        sink.write(block)
+                if proc.wait():
+                    raise RuntimeError("Capture severity replay failed")
+        raise SystemExit(0)
     if args.marker_overlap:
         first, second = (marker.encode("utf-8") for marker in args.marker_overlap)
         total = first_count = second_count = both = 0

@@ -396,6 +396,9 @@ test('large stderr keeps the first and last earlier diagnostics and leaves the t
 test('Blue Gene/L diagnostics use the severity field, including when the message mentions another level', async () => {
   const {firstSevereLine}=await import('./bin/capture-output.mjs');
   const header='- 1117838570 2005.06.03 R02 2005-06-03-15.42.50.675872 R02 RAS KERNEL ';
+  const shortHeader=header.replace('675872 R02','675872');
+  assert.deepEqual(firstSevereLine(shortHeader+'FATAL timed out\n'),{number:1,line:shortHeader+'FATAL timed out'});
+  assert.equal(firstSevereLine(shortHeader+'INFO FATAL in previous job\n'),null);
   const log=header+'INFO ERROR in previous run\n'+header+'ERROR_WARNING still running\n';
   for(const level of ['ERROR','FATAL']) {
     const line=header+level+' synthetic failure';
