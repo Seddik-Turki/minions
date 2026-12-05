@@ -11,6 +11,20 @@ Counts = checker["Counts"]
 
 
 class LimitTest(unittest.TestCase):
+    def test_signed_paired_measurements(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pairs.csv"
+            path.write_text("g,after,before\nA,-5,-8\nA,-3,5\nA,10,6\nA,,4\nA,2,\nA,,\n")
+            report = checker["check"](path, ["g"], "after", 3, subtract="before")
+            self.assertEqual(report["subtractColumn"], "before")
+            group = report["groups"][0]
+            self.assertEqual((group["observed"], group["atOrBelow"], group["missing"]), (3, 2, 3))
+            self.assertEqual((group["largestAtOrBelow"], group["smallestAbove"]), (3, 4))
+            for row, column in ((",bad", "before"), ("bad,", "after")):
+                path.write_text(f"g,after,before\nA,{row}\n")
+                with self.assertRaisesRegex(ValueError, f"CSV line 2: .* in {column}"):
+                    checker["check"](path, ["g"], "after", 3, subtract="before")
+
     def test_both_conventions(self):
         for size in (1, 2, 3, 19, 20, 21, 22):
             for sample in itertools.combinations_with_replacement((-8, 0, 5), size):
