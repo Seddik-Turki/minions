@@ -438,6 +438,10 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const recentEventCounts=Object.fromEntries(announcementTypes.map(type=>[type,0]));
   for(const entry of recentAnnouncements) recentEventCounts[announcementType(entry)]++;
   const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
+  const toolModelCounts=new Map();
+  for(const {provider} of huggingFacePromotions.entries) {
+    toolModelCounts.set(provider,(toolModelCounts.get(provider) ?? 0)+1);
+  }
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
     candidates:leads.candidates.map(row=>row.provider),
@@ -445,7 +449,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     recordedLeads:recordedLeads.map(({provider,dossierUri,latestOfferEvidence})=>({provider,dossierUri,
       ...(latestOfferEvidence && {offerCheckedAt:latestOfferEvidence.checkedAt,
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
-    huggingFacePromotions:summarizeInventory(huggingFacePromotions),
+    huggingFacePromotions:{...summarizeInventory(huggingFacePromotions),
+      listedToolModelsByProvider:huggingFacePromotions.observedAt ? Object.fromEntries([...toolModelCounts].sort(([a],[b])=>a.localeCompare(b))) : null},
     electronHubTools:summarizeInventory(electronHubTools),
     changelog:{...summarizeInventory(changelog),...announcementEvidence,recentEventCounts:changelog.observedAt ? recentEventCounts : null,
       latestAnnouncements:changelog.observedAt
