@@ -1264,6 +1264,37 @@ def compare_command_options(wheels):
     return rows
 
 
+def compare_python_classifiers(wheels):
+    """Compare exact classifiers and Requires-Python for each pinned wheel independently."""
+    resolver, = [wheel for wheel in wheels if wheel.name.split("-")[1] == "26.2"]
+    sys.path.insert(0, str(resolver.resolve()))
+    try:
+        from pip._vendor.packaging.specifiers import SpecifierSet
+    finally:
+        sys.path.pop(0)
+    targets = ["2.7", *(f"3.{minor}" for minor in range(4, 17))]
+    rows = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            metadata, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+            headers = BytesParser().parsebytes(archive.read(metadata), headersonly=True)
+        constraint = SpecifierSet(headers["Requires-Python"])
+        classifiers = set(headers.get_all("Classifier", []))
+        counts = Counter()
+        differences = []
+        for target in targets:
+            declared = f"Programming Language :: Python :: {target}" in classifiers
+            allowed = constraint.contains(target + ".0")
+            if declared == allowed:
+                counts["both" if allowed else "neither"] += 1
+            else:
+                counts["constraintOnly" if allowed else "classifierOnly"] += 1
+                differences.append({"target": target + ".0", "classifier": declared, "allowed": allowed})
+        rows.append({"release": headers["Version"], "requiresPython": str(headers["Requires-Python"]),
+                     "targetsCompared": len(targets), "counts": dict(counts), "differences": differences})
+    return rows
+
+
 def compare_python_targets(wheels):
     """Compare explicit minor-version classifiers with an offline resolver selection."""
     releases = {}
@@ -1347,6 +1378,7 @@ if __name__ == "__main__":
         ("--compare-launcher-epochs", compare_launcher_epochs, "check Windows launcher timestamps across the pinned wheels"),
         ("--compare-installed-record", compare_installed_record, "compare installed RECORD with and without bytecode compilation"),
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
+        ("--compare-python-classifiers", compare_python_classifiers, "compare explicit minor classifiers and interpreter constraints per wheel"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
