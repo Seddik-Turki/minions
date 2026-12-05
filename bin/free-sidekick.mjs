@@ -959,6 +959,7 @@ Commands:
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
   providers announcements TYPE                     Read recent saved directory announcements by event type
+  providers deadlines                                                                List due and upcoming offer checks from local evidence
   providers scout [--refresh | --due] [--models names] [--summary]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
@@ -1268,6 +1269,12 @@ else switch (command) {
       const {savedAnnouncements}=await import('../provider-sources.mjs');
       try { console.log(JSON.stringify(await savedAnnouncements(options._[1]),null,2)); }
       catch(error) { fail(error.message); }
+      break;
+    }
+    if(options._[0]==='deadlines') {
+      if(options._.length!==1 || Object.keys(options).length!==1) fail('Usage: free-sidekick providers deadlines');
+      const {providerDeadlines}=await import('../provider-sources.mjs');
+      console.log(JSON.stringify(await providerDeadlines(),null,2));
       break;
     }
     if(options._[0]==='scout') {
