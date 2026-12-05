@@ -10,6 +10,15 @@ locate = runpy.run_path(str(Path(__file__).with_name("locate-csv-records.py")))[
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_counts_need_only_the_matching_field(self):
+        text = "status,note\npending,one\ndone,two\npending,three\n"
+        self.assertEqual(locate(io.StringIO(text), "status", "pending", None, 0),
+                         {"records": 3, "matches": 2, "omitted": 2, "items": []})
+        with self.assertRaisesRegex(ValueError, "--id-field is required"):
+            locate(io.StringIO(text), "status", "pending", None, 1)
+        with self.assertRaisesRegex(ValueError, "exactly one header"):
+            locate(io.StringIO(text), "status", "pending", "missing", 0)
+
     def test_multiline_decoy_and_quoted_identifier(self):
         for delimiter in (",", "\t"):
             for ending in ("\n", "\r\n", "\r"):

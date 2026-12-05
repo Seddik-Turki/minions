@@ -208,7 +208,7 @@ Pin the release, installer version, interpreter, ABI and platform. For a yanked 
 
 ## Investigating CSV imports
 
-For an exact field match in a UTF-8 comma-separated export, use the [CSV record locator](sidekick://benchmarks/replays/locate-csv-records.py) locally. Pass the field name, exact value and identifier column. For tab-separated exports with CSV-style quoting, also pass `--tsv`. Use its first and last physical lines when checking a worker citation. Quoted notes may contain whole lines that resemble other records.
+For an exact field match in a UTF-8 comma-separated export, use the [CSV record locator](sidekick://benchmarks/replays/locate-csv-records.py) locally. For counts alone, pass the field name, exact value and `--limit 0`. For citation spans also specify the identifier column with `--id-field` and a positive limit. For tab-separated exports with CSV-style quoting, also pass `--tsv`. Use its first and last physical lines when checking a worker citation. Quoted notes may contain whole lines that resemble other records.
 
 Use a CSV parser on the original stream to filter records by field value. Keep the record ID and its physical source line span when preparing evidence for a worker. A quoted field can span multiple lines or contain text that resembles another record. Check a cited record against its parsed fields before including it in the answer. For a suspected import regression, compare field values through the original and transformed inputs, including embedded line endings.
 
