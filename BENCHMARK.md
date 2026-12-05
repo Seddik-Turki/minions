@@ -3242,6 +3242,17 @@ Append `--review-depth N` to either `--shared-review-passages` or `--review-pass
 
 The first expansion recovered complete evidence for 25 additional questions at 70,873 additional tokens. The next recovered 24 more at 121,445 additional tokens. Even at depth twelve, 39 eligible questions still lacked a complete reference set in their retrieved passages. These are corpus-wide fixed-depth comparisons. For a retry, pass `--review-question ID` once per unresolved question alongside `--review-passage-packet PAPER_ID --review-depth N`. Use IDs from the original packet. At depth six, paper 1901.05389 took 4,018 tokens for the full packet. Selecting its first question alone took 1,248 tokens, and selecting its first two took 2,500. In each subset the ordered evidence IDs and passage text for each selected question matched the full depth-six packet exactly. These are retry packet sizes. An end-to-end cost comparison would also need the initial call, retry decisions, model usage and verified answers.
 
+### Does a deeper retry help when the first answer already has support?
+
+For paper `1901.05389`, the selected question `b03249984c26baffb67e7736458b320148675900` asks which baseline model was used. Its sole human annotation names AdaBoost and Random Forest. Two fresh Groq `openai/gpt-oss-120b` workers received the question plus its ranked passages at depths three and six, respectively. Each passage was rendered as one terminal row with its original passage ID. Both runs disabled native fallback, used `read_file`, and took two model requests.
+
+| Run | Worker input / output tokens | Finding and checked citation |
+|---|---:|---|
+| Initial, three passages | 1,270 / 212 | AdaBoost and Random Forest, citing S11P1 |
+| Fresh retry, six passages | 2,139 / 288 | Same two baselines, citing S11P1 |
+
+S11P1 explicitly names both algorithms as benchmarks for the study method. A parent could verify that passage after the first answer. The forced retry consumed another 2,427 worker tokens and added no correct baseline or new cited support. This is a single successful first answer with one reference annotation. The retry ran as a new assignment, and the trial did not measure parent usage, a follow-up turn, or whether retries help when the first answer lacks support.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
