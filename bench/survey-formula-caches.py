@@ -21,7 +21,7 @@ WORKBOOK_RELATIONSHIPS = {
 }
 
 
-def survey(path):
+def survey(path, measure=False):
     totals = Counter()
     examples = {}
     with path.open("rb") as stream:
@@ -33,12 +33,19 @@ def survey(path):
                 if not name.endswith(".xlsx"):
                     continue
                 totals["workbooks"] += 1
-                with ZipFile(BytesIO(corpus.read(name))) as book:
+                workbook_data = corpus.read(name)
+                with ZipFile(BytesIO(workbook_data)) as book:
                     has_formula = False
                     for sheet in book.namelist():
                         if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", sheet):
                             continue
-                        cells = ElementTree.fromstring(book.read(sheet)).iter(NS + "c")
+                        xml = book.read(sheet)
+                        cells = ElementTree.fromstring(xml).iter(NS + "c")
+                        if measure:
+                            formulas = [cell for cell in cells if cell.find(NS + "f") is not None]
+                            if formulas:
+                                measure_sheet(book, workbook_data, sheet, xml, formulas, totals)
+                            continue
                         for cell in cells:
                             formula = cell.find(NS + "f")
                             if formula is None:
@@ -59,8 +66,43 @@ def survey(path):
                                 examples[kind] = {"workbook": name.split("/", 1)[1], "sheet": sheet,
                                                   "cell": cell.get("r"), "formula": formula.text,
                                                   "value": result.text if result is not None else None}
-                    totals["workbooksWithFormulaCells"] += has_formula
+                    if not measure:
+                        totals["workbooksWithFormulaCells"] += has_formula
     return {"counts": dict(totals), "examples": examples}
+
+
+def output_size(report):
+    return len((json.dumps(report, indent=2) + "\n").encode("utf-8"))
+
+
+def measure_sheet(book, workbook_data, sheet, xml, formulas, totals):
+    relationships = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+    workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
+    rel_uri = WORKBOOK_RELATIONSHIPS[NS]
+    sheet_ids = {r.get("Id") for r in relationships if r.get("Type") == rel_uri + "/worksheet"
+                 and posixpath.normpath(posixpath.join("xl", r.attrib["Target"])).lstrip("/") == sheet}
+    title, = [s.attrib["name"] for s in workbook.findall(f"{NS}sheets/{NS}sheet")
+              if s.get("{" + rel_uri + "}id") in sheet_ids]
+    totals["formulaSheets"] += 1
+    totals["distinctSheetXmlBytes"] += len(xml)
+    addresses = [cell.attrib["r"] for cell in formulas]
+    batch = lookup(BytesIO(workbook_data), title, addresses)
+    totals["batchedJsonBytes"] += output_size(batch)
+    for cell in formulas:
+        address = cell.attrib["r"]
+        report = lookup(BytesIO(workbook_data), title, [address])
+        selected = report["cells"][address]
+        value = cell.find(NS + "v")
+        if (selected != batch["cells"][address] or not selected["hasFormula"]
+                or selected["formula"] != cell.find(NS + "f").text
+                or selected["hasValueElement"] != (value is not None)
+                or selected["rawValue"] != (value.text if value is not None else None)):
+            raise ValueError(f"Single-cell evidence mismatch in {sheet} at {address}")
+        size = output_size(report)
+        totals["singleCellQueries"] += 1
+        totals["fullXmlBytesAcrossQueries"] += len(xml)
+        totals["selectedJsonBytesAcrossQueries"] += size
+        totals["smallerQueries"] += size < len(xml)
 
 
 def label_text(container, ns):
@@ -215,10 +257,12 @@ def lookup(path, sheet_name, addresses):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--measure-cells", action="store_true", help="measure one lookup per formula cell in the pinned archive")
+    modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     args = parser.parse_args()
     try:
-        report = lookup(args.archive, args.cells[0], args.cells[1:]) if args.cells else survey(args.archive)
+        report = lookup(args.archive, args.cells[0], args.cells[1:]) if args.cells else survey(args.archive, args.measure_cells)
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as error:
         parser.exit(1, f"Cannot inspect archive: {error}\n")
     print(json.dumps(report, indent=2))
