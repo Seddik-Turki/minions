@@ -1614,7 +1614,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
             if(receipt.terminalSearchPages.length<12) {
               if(!terminalQueries.has(args.text)) terminalQueries.set(args.text,terminalQueries.size+1);
               receipt.terminalSearchPages.push({query:terminalQueries.get(args.text),line:args.line??null,
-                reverse:args.reverse===true,limit:args.limit??30,nextLine:next ? Number(next[1]) : null});
+                reverse:args.reverse===true,limit:args.limit??30,returnedLines:result.split('\n').filter(row=>row.startsWith('<terminal>:')).length,nextLine:next ? Number(next[1]) : null});
             } else receipt.terminalSearchPagesTruncated=true;
           }
           receipt.partialSearches=(receipt.partialSearches??0)+Number(partial);
