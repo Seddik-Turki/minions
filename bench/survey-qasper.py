@@ -734,6 +734,36 @@ def cited_packet_passage(path, question_id, passage_id):
     return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": source[passage_id]}
 
 
+def repeated_evidence_locations(papers, normalize=False):
+    def key(text):
+        return " ".join(text.split()) if normalize else text
+
+    affected_papers = repeated_texts = paragraphs = questions = 0
+    affected_questions = []
+    for pid, paper in papers.items():
+        positions = {}
+        for s, section in enumerate(paper["full_text"], 1):
+            for p, text in enumerate(section["paragraphs"], 1):
+                if text.strip():
+                    positions.setdefault(key(text), []).append(f"S{s}P{p}")
+                    paragraphs += 1
+        repeated = {text: ids for text, ids in positions.items() if len(ids) > 1}
+        affected_papers += bool(repeated)
+        repeated_texts += len(repeated)
+        for question in paper["qas"]:
+            questions += 1
+            evidence = {key(text) for annotation in question["answers"]
+                        if not annotation["answer"]["unanswerable"]
+                        for text in annotation["answer"]["evidence"] if text.strip()}
+            matches = [ids for text, ids in repeated.items() if text in evidence]
+            if matches:
+                affected_questions.append({"paper": pid, "question": question["question_id"],
+                                           "matchingPositions": matches})
+    return {"papers": len(papers), "paragraphs": paragraphs, "questions": questions,
+            "papersWithRepeatedText": affected_papers, "repeatedTextsWithinPapers": repeated_texts,
+            "affectedQuestions": affected_questions}
+
+
 def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
@@ -1071,6 +1101,7 @@ if __name__ == "__main__":
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
+    parser.add_argument("--repeated-evidence-locations", action="store_true", help="Find annotated evidence matching multiple body paragraph positions in the same paper")
     parser.add_argument("--review-input-budget", type=int, metavar="TOKENS", help="Check each paper body plus its assigned question IDs and texts against an input allowance")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance (equal fits)")
     parser.add_argument("--review-body-tokens", action="store_true", help="Compare paper body tokens for individual and grouped review assignments")
@@ -1090,7 +1121,7 @@ if __name__ == "__main__":
         parser.error("--review-input-budget must be nonnegative")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
-    modes = [args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1161,6 +1192,9 @@ if __name__ == "__main__":
         sys.exit(0)
     elif args.shared_review_passages:
         result = shared_review_passages(papers, depth=args.review_depth or 3)
+    elif args.repeated_evidence_locations:
+        result = {"exact": repeated_evidence_locations(papers),
+                  "whitespaceNormalized": repeated_evidence_locations(papers, normalize=True)}
     elif args.review_body_tokens or args.review_body_budget is not None or args.review_input_budget is not None:
         result = review_body_tokens(papers, args.review_body_budget, args.review_input_budget)
     elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
