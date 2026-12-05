@@ -740,28 +740,46 @@ def repeated_evidence_locations(papers, normalize=False):
 
     affected_papers = repeated_texts = paragraphs = questions = 0
     affected_questions = []
+    context_counts = {scope: {"groups": 0, "uniqueByHeading": 0, "uniqueWithNeighbors": 0}
+                      for scope in ("allRepeated", "citedRepeated")}
     for pid, paper in papers.items():
         positions = {}
         for s, section in enumerate(paper["full_text"], 1):
             for p, text in enumerate(section["paragraphs"], 1):
                 if text.strip():
-                    positions.setdefault(key(text), []).append(f"S{s}P{p}")
+                    positions.setdefault(key(text), []).append((s, p))
                     paragraphs += 1
         repeated = {text: ids for text, ids in positions.items() if len(ids) > 1}
         affected_papers += bool(repeated)
         repeated_texts += len(repeated)
+        cited = set()
         for question in paper["qas"]:
             questions += 1
             evidence = {key(text) for annotation in question["answers"]
                         if not annotation["answer"]["unanswerable"]
                         for text in annotation["answer"]["evidence"] if text.strip()}
-            matches = [ids for text, ids in repeated.items() if text in evidence]
+            cited.update(evidence.intersection(repeated))
+            matches = [[f"S{s}P{p}" for s, p in ids] for text, ids in repeated.items() if text in evidence]
             if matches:
                 affected_questions.append({"paper": pid, "question": question["question_id"],
                                            "matchingPositions": matches})
+        for text, ids in repeated.items():
+            headings, contexts = set(), set()
+            for s, p in ids:
+                section = paper["full_text"][s - 1]
+                heading = section["section_name"]
+                rows = section["paragraphs"]
+                headings.add(heading)
+                contexts.add((heading, key(rows[p - 2]) if p > 1 else None,
+                              key(rows[p]) if p < len(rows) else None))
+            for scope, counts in context_counts.items():
+                if scope == "allRepeated" or text in cited:
+                    counts["groups"] += 1
+                    counts["uniqueByHeading"] += len(headings) == len(ids)
+                    counts["uniqueWithNeighbors"] += len(contexts) == len(ids)
     return {"papers": len(papers), "paragraphs": paragraphs, "questions": questions,
             "papersWithRepeatedText": affected_papers, "repeatedTextsWithinPapers": repeated_texts,
-            "affectedQuestions": affected_questions}
+            "affectedQuestions": affected_questions, "locationContext": context_counts}
 
 
 def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
