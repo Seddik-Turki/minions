@@ -3048,6 +3048,12 @@ A telemetry reviewer needs an expected reporting interval to find hours that dis
 
 For a temperature review, 76 airport-hour slots therefore lacked a value. Only one of them had a weather row with a blank temperature. For a gust review, 20,778 present rows had a blank gust. The archive gives no cause for an absence or a blank. These counts use the shared observed interval; a full-year reporting contract would require explicit start and end times. [Run the SQLite coverage replay on the weather table](bench/compare-weather-hour-coverage.sql).
 
+### How long did every station stop reporting at the same time?
+
+The 16 UTC hours absent at all three airports in the pinned nycflights13 weather archive formed seven separate gaps. Four lasted one hour, one lasted two hours, and two tied at five hours. Both longest gaps ran from 00:00 through 04:00 UTC inclusive, on October 26 and November 3, 2013. The archive establishes gaps in the records. It supplies no common cause.
+
+For shared gaps, take the union of distinct observed timestamps across stations, sort it, and inspect adjacent timestamps more than one reporting interval apart. At an hourly cadence, a six-hour separation contains five missing hourly slots between its observed endpoints. This gives a reviewer the intervals directly without generating a grid. A contract that starts before the first record or continues past the last requires explicit outer bounds. The second query in the [SQLite coverage replay](bench/compare-weather-hour-coverage.sql) returns every shared gap and both inclusive endpoints.
+
 ### Does the nearest weather reading occur after scheduled departure?
 
 A same-airport nearest-time join selects a later weather timestamp for **125,110 of 336,776 flights (37.1%)**, even when ties go to the earlier reading. Another 33,745 flights fall exactly halfway between a prior and a later reading. Choosing the later reading on ties raises the count to 158,855. Every flight has a same-airport reading at or before its scheduled departure, and 60,447 match a weather timestamp exactly.
