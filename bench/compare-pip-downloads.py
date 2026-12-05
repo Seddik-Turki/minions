@@ -38,10 +38,16 @@ def compare(before, after):
     for release in old:
         if release in new:
             groups[old[release], new[release]].append(release)
+    missing_after = sorted(old.keys() - new.keys())
+    observed_losses = sum(len(ids) for (a, b), ids in groups.items() if a == "passed" and b != "passed")
+    untested_passes = [release for release in missing_after if old[release] == "passed"]
     return {"fromPython": before["python"], "toPython": after["python"],
             **({"comparison": "no_paired_releases"} if not groups else {}),
             "pairedReleases": len(old.keys() & new.keys()),
-            "beforeOnly": sorted(old.keys() - new.keys()), "afterOnly": sorted(new.keys() - old.keys()),
+            "baselinePasses": sum(outcome == "passed" for outcome in old.values()),
+            "lostBaselinePasses": {"minimum": observed_losses, "maximum": observed_losses + len(untested_passes),
+                                   "missingAfter": untested_passes},
+            "beforeOnly": missing_after, "afterOnly": sorted(new.keys() - old.keys()),
             "transitions": [{"before": a, "after": b, "count": len(ids), "releases": sorted(ids)}
                             for (a, b), ids in sorted(groups.items())]}
 
