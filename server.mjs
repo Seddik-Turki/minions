@@ -7,7 +7,7 @@ import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {captureLine,captureMetadata,listCaptures,readCaptureStream,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -121,6 +121,7 @@ const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
+  {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}',name:'capture-line',description:'Read one original stdout or stderr record up to 4096 UTF-8 bytes, using the capture hook’s line numbering.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}',name:'capture-metadata',description:'Get retained stream paths and sizes for one workspace capture ID.',mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
     description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
@@ -406,8 +407,22 @@ async function respond(msg){
         break;
       }
       if(typeof uri==='string' && uri.startsWith(captureIdPrefix)) {
-        const id=uri.slice(captureIdPrefix.length);
+        const parts=uri.slice(captureIdPrefix.length).split('/');
+        const [id,stream,view,number]=parts;
         if(!validCaptureId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid capture ID'}};
+        if(parts.length>1) {
+          if(parts.length!==4 || !['stdout','stderr'].includes(stream) || view!=='line' ||
+              !/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(Number(number)))
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected stdout or stderr and a positive safe line number'}};
+          let bytes;
+          try { bytes=await readCaptureStream(process.env.SIDEKICK_ROOT,id,stream); }
+          catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
+          const text=captureLine(bytes,Number(number));
+          if(text===undefined || Buffer.byteLength(text)>4096)
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:text===undefined?'Record outside the saved stream':'Record exceeds 4096 bytes; use captures line locally'}};
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({line:Number(number),text})}]};
+          break;
+        }
         const metadata=await captureMetadata(process.env.SIDEKICK_ROOT,id);
         if(!metadata) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown workspace capture'}};
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(metadata)}]};
