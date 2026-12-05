@@ -1,6 +1,6 @@
 import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
-import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
+import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
@@ -317,19 +317,7 @@ async function respond(msg){
               throw error;
             }
             if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
-            if(outline) {
-              const shape=rootOutline ? {bytes:bytes.length} : {};
-              if(Array.isArray(value)) {
-                if(!rootOutline) shape.type='array';
-                shape.length=value.length;
-              } else if(value!==null && typeof value==='object' && !JSON.isRawJSON(value)) {
-                if(!rootOutline) shape.type='object';
-                shape.keys=Object.keys(value);
-              } else {
-                shape.type=JSON.isRawJSON(value) ? 'number' : value===null ? 'null' : typeof value;
-              }
-              value=shape;
-            }
+            if(outline) value=receiptOutline(value,rootOutline ? bytes.length : undefined);
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
             break;
           }

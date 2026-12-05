@@ -20,6 +20,10 @@ test('offline receipt lookup preserves the full file and projects a field withou
   const bytes=await readFile(new URL('./'+file,import.meta.url));
   assert.deepEqual(lookup(file),bytes);
   assert.deepEqual(lookup(uri),bytes);
+  assert.deepEqual(JSON.parse(lookup(file,'--outline')),{bytes:bytes.length,keys:Object.keys(JSON.parse(bytes))});
+  assert.deepEqual(JSON.parse(lookup(uri,'--field','/runs','--outline')),{type:'array',length:4});
+  assert.deepEqual(JSON.parse(lookup(uri,'--field','/runs/0/inputTokens','--outline')),{type:'number'});
+  assert.throws(()=>lookup(uri,'--outline','false'),/Use benchmarks receipt/);
   assert.equal(lookup(uri,'--field','/runs/0/exactMatch').toString().trim(),'false');
   assert.throws(()=>lookup(uri,'--field','/missing'),/Unknown receipt field/);
   assert.throws(()=>lookup(file,'--field','bad'),/JSON Pointer/);

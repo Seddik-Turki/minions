@@ -75,6 +75,21 @@ export function readJsonPointer(source,pointer,options) {
   return value;
 }
 
+export function receiptOutline(value,rootBytes) {
+  const root=rootBytes!==undefined;
+  const shape=root ? {bytes:rootBytes} : {};
+  if(Array.isArray(value)) {
+    if(!root) shape.type='array';
+    shape.length=value.length;
+  } else if(value!==null && typeof value==='object' && !JSON.isRawJSON(value)) {
+    if(!root) shape.type='object';
+    shape.keys=Object.keys(value);
+  } else {
+    shape.type=JSON.isRawJSON(value) ? 'number' : value===null ? 'null' : typeof value;
+  }
+  return shape;
+}
+
 export function findJsonRecords(source,{pointer,field,fieldPointer,literal,start=0}) {
   if(pointer!=='' && !validJsonPointer(pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
   if((field===undefined)===(fieldPointer===undefined)) throw Error('Supply exactly one of field or fieldPointer');
