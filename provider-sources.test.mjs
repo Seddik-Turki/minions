@@ -1318,6 +1318,23 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   assert.deepEqual(await closures('2026-12-07'),['https://example.org/a','winter']);
   await note('b','2026-12-08',{...trial,offerId:'winter'});
   assert.deepEqual(await closures('2026-12-08'),['https://example.org/a']);
+  await note('b','2026-12-08',{offer:'paid',offerId:'winter'});
+  const reminders=async day=>{
+    const {due,upcoming}=await providerDeadlines(day);
+    return [...due,...upcoming].filter(row=>row.provider==='fixture-offers');
+  };
+  const disputed=(await reminders('2026-12-08')).find(row=>row.offerId==='winter');
+  assert.deepEqual(disputed.conflictingFindings.map(note=>note.offer).sort(),['paid','trial']);
+  assert.ok((await reminders('2026-12-08')).filter(row=>row.offerId!=='winter').every(row=>!row.conflictingFindings));
+  await note('b','2026-12-09',{offer:'unknown',offerId:'winter'});
+  assert.ok((await reminders('2026-12-09')).find(row=>row.offerId==='winter').conflictingFindings);
+  await note('b','2026-12-10',{...trial,offerId:'winter',scheduledEnd:'2026-12-15'});
+  assert.equal((await reminders('2026-12-10')).find(row=>row.offerId==='winter').conflictingFindings,undefined);
+  await note('b','2026-12-10',{...trial,offerId:'winter',scheduledEnd:'2026-12-16'});
+  const ambiguousEnds=(await reminders('2026-12-10')).filter(row=>row.offerId==='winter');
+  assert.deepEqual(ambiguousEnds.map(row=>row.scheduledEnd).sort(),['2026-12-15','2026-12-16']);
+  for(const row of ambiguousEnds) assert.deepEqual(row.conflictingFindings.map(f=>f.scheduledEnd).sort(),
+    ['2026-12-15','2026-12-16']);
   const scheduled=async(day='2026-12-09')=>{
     const {due,upcoming}=await providerDeadlines(new Date(day+'T00:00:00Z'));
     return [...due,...upcoming].filter(row=>row.provider==='hetzner');

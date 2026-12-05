@@ -396,7 +396,8 @@ function offerDeadlines(today,localLeads) {
       const bundled=knownProvider(lead.provider);
       if(!finding.offerId && bundled?.scheduledOfferEnd && finding.source===bundled.termsSource && bundled.termsCheckedAt<=today && finding.checkedAt<bundled.termsCheckedAt) continue;
       scheduledOfferEnds.push({provider:lead.provider,...(finding.offerId && {offerId:finding.offerId}),scheduledEnd:finding.scheduledEnd,
-        checkedAt:finding.checkedAt,source:finding.source,recheckDue:today>=finding.scheduledEnd,origin:'local_note'});
+        checkedAt:finding.checkedAt,source:finding.source,recheckDue:today>=finding.scheduledEnd,origin:'local_note',
+        ...(finding.conflictingFindings && {conflictingFindings:finding.conflictingFindings})});
     }
   }
   return scheduledOfferEnds.sort((a,b)=>a.scheduledEnd.localeCompare(b.scheduledEnd) || a.provider.localeCompare(b.provider));

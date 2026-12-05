@@ -572,14 +572,26 @@ async function localResearch(dir,expectedId,asOf) {
     if(!scheduledSince.has(key) || row.checkedAt<scheduledSince.get(key)) scheduledSince.set(key,row.checkedAt);
   }
   const closureNotes=[];
+  const latestNotesByOffer=new Map();
   for(const finding of findings) {
     if(!updatesDeadline(finding)) continue;
     const key=offerKey(finding);
     if(!latestDateByOffer.has(key)) latestDateByOffer.set(key,finding.checkedAt);
-    if(finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt)
+    if(latestDateByOffer.get(key)!==finding.checkedAt) continue;
+    if(!latestNotesByOffer.has(key)) latestNotesByOffer.set(key,[]);
+    latestNotesByOffer.get(key).push(finding);
+    if(finding.scheduledEnd)
       deadlines.push({...(finding.offerId && {offerId:finding.offerId}),source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
-    else if(!finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt && scheduledSince.get(key)<finding.checkedAt)
+    else if(scheduledSince.get(key)<finding.checkedAt)
       closureNotes.push(finding);
+  }
+  const conflicts=new Map();
+  for(const [key,notes] of latestNotesByOffer) {
+    if(new Set(notes.map(note=>note.scheduledEnd ?? null)).size>1) conflicts.set(key,notes);
+  }
+  for(const deadline of deadlines) {
+    const evidence=conflicts.get(offerKey(deadline));
+    if(evidence) deadline.conflictingFindings=evidence;
   }
   const openKeys=new Set(deadlines.map(offerKey));
   const closedDeadlines=closureNotes.filter(row=>!openKeys.has(offerKey(row)) &&
