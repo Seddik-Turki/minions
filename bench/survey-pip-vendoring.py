@@ -734,18 +734,18 @@ def compare_sizes(wheels):
     return rows
 
 
-def declared_console_scripts(archive):
+def console_script_targets(archive):
     entries = [name for name in archive.namelist()
                if name.count("/") == 1 and name.endswith(".dist-info/entry_points.txt")]
     if not entries:
-        return []
+        return {}
     if len(entries) != 1:
         raise ValueError("Expected at most one top-level entry_points.txt")
     metadata = entries[0]
     config = ConfigParser(interpolation=None)
     config.optionxform = str
     config.read_string(archive.read(metadata).decode("utf8"))
-    return sorted(config["console_scripts"]) if config.has_section("console_scripts") else []
+    return dict(config.items("console_scripts")) if config.has_section("console_scripts") else {}
 
 
 def compare_pe_machines(wheels, include_subsystem=False):
@@ -787,6 +787,7 @@ def member_sha256(archive, name):
 
 def compare_executable_members(wheels):
     rows = []
+    previous_targets = {}
     previous = {}
     previous_wheel = None
     for wheel in wheels:
@@ -814,13 +815,19 @@ def compare_executable_members(wheels):
                         if (old ^ new) & 0o111:
                             changes.append({"path": name, "beforeMode": oct(old), "afterMode": oct(new),
                                             "beforeSha256": before_hash, "afterSha256": after_hash})
+            targets = console_script_targets(archive)
+            target_changes = [{"command": command, "before": previous_targets[command], "after": targets[command]}
+                              for command in sorted(previous_targets.keys() & targets.keys())
+                              if previous_targets[command] != targets[command]]
             rows.append({"wheel": wheel.name, "files": len(files), "unixFiles": len(unix_files),
-                         "unixExecutableMembers": executable, "consoleScripts": declared_console_scripts(archive),
+                         "unixExecutableMembers": executable, "consoleScripts": sorted(targets),
+                         "consoleScriptTargets": targets, "sharedCommandTargetChanges": target_changes,
                          "sharedExecuteBitChanges": changes,
                          "sharedUnixPaths": len(shared) if previous_wheel else None,
                          "readWriteChanges": [{"beforeMode": oct(old), "afterMode": oct(new), **counts}
                                               for (old, new), counts in sorted(rw_counts.items())]})
             previous = current
+            previous_targets = targets
             previous_wheel = wheel
     return rows
 
@@ -833,7 +840,7 @@ def compare_launchers(wheels):
     rows = []
     for wheel in wheels:
         with ZipFile(wheel) as archive:
-            declared = declared_console_scripts(archive)
+            declared = sorted(console_script_targets(archive))
         with TemporaryDirectory() as scratch:
             target = Path(scratch) / "target"
             subprocess.run(
