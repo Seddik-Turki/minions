@@ -1,0 +1,22 @@
+{
+  "task": "Review this paired research result. Return the number of successes for B, net gain, and number of questions whose hit status changed. Can marginal totals alone recover the last number? Cite the input lines.",
+  "terminalOutput": "Each row compares the same 253 questions; a hit means the shortlist contains one full reference set.\nMethod A hits: 157.\nPaired counts: hit only under A = 16; hit only under B = 22.",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**Successes for B**: 163 questions hit (both A & B = 141 + only B = 22)【2†L2-L3】【3†L3】\n\n**Net gain of B over A**: +6 hits (163 – 157)【2†L2-L3】\n\n**Questions whose hit status changed** (hit under exactly one method): 38 questions (16 only A + 22 only B)【3†L3】\n\n**Can marginal totals alone recover the last number?**  \nNo. Knowing only the marginal totals (A = 157, B = 163, total = 253) does not determine the overlap (both = 141), so the count of changed‑status questions (38) cannot be derived without the paired counts.",
+  "attempts": [
+    {
+      "route": "groq",
+      "requests": 2,
+      "inputTokens": 772,
+      "outputTokens": 571,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}

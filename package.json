@@ -412,6 +412,7 @@
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
     "bench/replay-qasper-table.py",
+    "bench/receipts/qasper-caption-paired-counts.json",
     "bench/receipts/qasper-table-grouped-vision.json",
     "bench/receipts/shared-image-questions.json",
     "bench/receipts/paws-second-review.json",
