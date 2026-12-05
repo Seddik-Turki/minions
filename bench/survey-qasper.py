@@ -329,9 +329,24 @@ def abstention_votes(papers):
                 evidence[label]["withSelectedEvidence" if selected else "withoutSelectedEvidence"] += 1
             abstain = sum(votes)
             groups[(len(votes) - abstain, abstain)] += 1
+    paired_questions = matching_pairs = total_pairs = 0
+    question_rates = []
+    for (answerable, unanswerable), count in groups.items():
+        pairs = math.comb(answerable + unanswerable, 2)
+        if pairs:
+            matches = pairs - answerable * unanswerable
+            matching_pairs += count * matches
+            total_pairs += count * pairs
+            paired_questions += count
+            question_rates.append(count * matches / pairs)
     return {
         "questions": sum(groups.values()),
         "noVotes": groups[0, 0],
+        "pairAgreement": {
+            "eligibleQuestions": paired_questions, "agreeingPairs": matching_pairs,
+            "totalPairs": total_pairs, "pooledRate": matching_pairs / total_pairs if total_pairs else None,
+            "meanQuestionRate": math.fsum(question_rates) / paired_questions if paired_questions else None,
+        },
         "evidenceByAnnotation": evidence,
         "unanimouslyAnswerable": sum(n for (a, u), n in groups.items() if a and not u),
         "unanimouslyUnanswerable": sum(n for (a, u), n in groups.items() if u and not a),
