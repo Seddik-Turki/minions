@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {findModelLeads, refreshProviderLeads, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
+import {findModelLeads, refreshProviderLeads, savedModelQuotaHistory, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
@@ -21,11 +21,14 @@ function reportTokens(report) {
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
+const auditListingHistory=process.argv.includes('--audit-listing-history');
+const listingSnapshots=[];
 const revisionFlag=process.argv.indexOf('--quota-history-revision');
 const selectedRevision=revisionFlag<0 ? null : process.argv[revisionFlag+1];
 if(revisionFlag>=0 && !revisions.includes(selectedRevision)) {
   throw Error('Pass the full commit ID of a data.json revision in the pinned first-parent history');
 }
+if(auditListingHistory && selectedRevision) throw Error('--audit-listing-history needs the full revision history');
 const home=await mkdtemp(join(tmpdir(),'minions-catalog-history-'));
 process.env.HOME=process.env.USERPROFILE=home;
 const bytes=value=>Buffer.byteLength(JSON.stringify(value,null,2)+'\n');
@@ -212,6 +215,7 @@ try {
     catch(error) {
       const report=await savedLeadChanges('mnfst');
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
+      if(auditListingHistory) listingSnapshots.push(null);
       result.rejected.push({revision,reason:error.message,validation:report.lastFailure.validation});
       activeListings.clear();
       previousModels.clear();
@@ -220,6 +224,8 @@ try {
       absentSince.clear();
       continue;
     }
+    if(auditListingHistory) listingSnapshots.push({time:full.observedAt,
+      keys:new Set(full.rows.flatMap(row=>row.models.map(model=>JSON.stringify([row.provider,model]))))});
     if(studyReversals) recordQuotaSnapshot(revision,full.rows);
     const models=new Map();
     const byId=new Map();
@@ -549,7 +555,29 @@ try {
   if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
-  if(selectedRevision) {
+  if(auditListingHistory) {
+    const keys=new Set(listingSnapshots.flatMap(snapshot=>snapshot ? [...snapshot.keys] : []));
+    const returned=[];
+    for(const key of keys) {
+      const [provider,model]=JSON.parse(key);
+      const sightings=listingSnapshots.flatMap((s,i)=>s?.keys.has(key) ? [i] : []);
+      let latestReappearance=null, reappearances=0;
+      for(let j=1;j<sightings.length;j++) {
+        const start=sightings[j-1]+1, end=sightings[j];
+        const lastOmission=listingSnapshots.slice(start,end).findLastIndex(s=>s!==null);
+        if(lastOmission<0) continue;
+        const i=start+lastOmission;
+        latestReappearance={lastNotListedAt:listingSnapshots[i].time,nextListedAt:listingSnapshots[end].time,
+          interveningUnverifiedObservations:end-i-1};
+        reappearances++;
+      }
+      const history=await savedModelQuotaHistory('mnfst',provider,model);
+      assert.deepEqual(history.listingHistory,{firstListedAt:listingSnapshots[sightings[0]].time,reappearances,latestReappearance});
+      if(reappearances) returned.push({provider,model,reappearances});
+    }
+    console.log(JSON.stringify({tip,revisions:listingSnapshots.length,checkedPairs:keys.size,
+      reappearances:returned.reduce((n,row)=>n+row.reappearances,0),returned},null,2));
+  } else if(selectedRevision) {
     const comparison=replacementReports.find(row=>row.revision===selectedRevision);
     const changes=comparison ? result.retainedModelQuotaChanges.filter(row=>row.revision===selectedRevision)
       .map(({provider,model,before,after})=>({provider,model,before,after})) : null;
