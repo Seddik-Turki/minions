@@ -742,7 +742,7 @@ def console_script_targets(archive):
     if len(entries) != 1:
         raise ValueError("Expected at most one top-level entry_points.txt")
     metadata = entries[0]
-    config = ConfigParser(interpolation=None)
+    config = ConfigParser(interpolation=None, default_section=None, delimiters=("=",))
     config.optionxform = str
     config.read_string(archive.read(metadata).decode("utf8"))
     return dict(config.items("console_scripts")) if config.has_section("console_scripts") else {}
