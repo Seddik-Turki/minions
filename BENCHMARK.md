@@ -2398,6 +2398,34 @@ Download the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/R
 
 The observed-delay result depends on which rows count toward the target. As a sensitivity check, suppose every row must be scored and each missing delay could fall on either side of 60 minutes. November still passes even when all 233 missing rows miss the target. Nine months still fail even when every missing row meets it. September needs at least 404 of its 452 missing rows to meet the target, and October needs 136 of 236. Both verdicts are therefore undetermined under this policy. The replay prints each month's missing count, required rank and bounded verdict. These bounds assign no delay to a canceled flight and estimate no missing value.
 
+### Which carrier has more missing departure times on a typical day?
+
+A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.
+
+For example, 9E had 1,044 missing times in 18,460 flights (5.66%), and US had 663 in 20,536 (3.23%). Both operated on all 365 dates. On 184 days 9E recorded every departure time, giving it a median missing share of zero. US recorded every time on 162 days and its median missing share was 1/65 (1.54%). For a completeness review, report the unit of comparison and keep the operating-day count. A date without scheduled flights supplies no daily rate.
+
+This SQLite replay returns the carrier rows. It averages the middle two daily shares for an even number of operating days. To pool worker results across months, retain the daily missing and scheduled counts so the parent can compute either annual measure.
+
+```sql
+WITH daily AS (
+  SELECT carrier, year, month, day, COUNT(*) AS flights,
+         SUM(CASE WHEN dep_time IS NULL OR dep_time = '' THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, year, month, day
+), ranked AS (
+  SELECT *, 1.0 * missing / flights AS share,
+         ROW_NUMBER() OVER (PARTITION BY carrier ORDER BY 1.0 * missing / flights) AS pos,
+         COUNT(*) OVER (PARTITION BY carrier) AS days
+  FROM daily
+), rates AS (
+  SELECT carrier, MAX(days) AS operating_days, SUM(missing = 0) AS complete_days,
+         SUM(missing) AS missing, SUM(flights) AS flights,
+         AVG(CASE WHEN pos BETWEEN (days + 1) / 2 AND (days + 2) / 2
+                  THEN share END) AS median_daily
+  FROM ranked GROUP BY carrier
+)
+SELECT * FROM rates ORDER BY median_daily DESC, carrier;
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
