@@ -133,6 +133,7 @@ def preview_coverage(papers):
 
 def visual_evidence(papers):
     counts = Counter()
+    visual_minimum = Counter()
     marker = "FLOAT SELECTED: "
     filename_papers = {}
     for paper_id, paper in papers.items():
@@ -151,6 +152,9 @@ def visual_evidence(papers):
             if not visual_sets:
                 continue
             counts["questionsWithVisualEvidence"] += 1
+            visual_choices = [{e for e in group if e.startswith(marker)} for group in evidence_sets]
+            visual_minimum[min(map(len, visual_choices))] += 1
+            counts["questionsWithMoreThanThreePooledVisuals"] += len(set.union(*visual_choices)) > 3
             counts["allEvidenceSetsIncludeVisual"] += len(visual_sets) == len(evidence_sets)
             counts["exactBodyOnlyAlternative"] += any(group <= body for group in evidence_sets
                                                        if group not in visual_sets)
@@ -163,7 +167,7 @@ def visual_evidence(papers):
                             counts["uniqueCaptionWithCrossPaperFilename"] += 1
                         counts["uniqueCaption" if matches == 1 else
                                "ambiguousCaption" if matches else "missingCaption"] += 1
-    return dict(counts)
+    return {**counts, "minimumVisualsPerReference": dict(sorted(visual_minimum.items()))}
 
 
 def caption_search(papers, question_id=None):
