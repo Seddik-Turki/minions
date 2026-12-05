@@ -1547,11 +1547,14 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(countEvidence.length<6 && JSON.stringify(entry).length<=512) countEvidence.push(entry);
           else evidence.countEvidenceTruncated=true;
         }
-        // Structured/container summaries start with '{'. Only quote actual scalar reads.
-        if(call.function.name==='read_json_value' && jsonEvidence.length<6 && !result.startsWith('{')) {
-          const entry={file:args.file,pointer:args.pointer,scalarJson:result};
-          if(JSON.stringify(entry).length<=512 && !jsonEvidence.some(e=>e.file===entry.file && e.pointer===entry.pointer)) {
-            jsonEvidence.push(entry);
+        if(call.function.name==='read_json_value') {
+          if(result.startsWith('{')) {
+            // Container reports are metadata. Oversized scalar reports explicitly carry truncated.
+            if(JSON.parse(result).truncated===true && args.keyStart===undefined) evidence.jsonEvidenceTruncated=true;
+          } else if(!jsonEvidence.some(e=>e.file===args.file && e.pointer===args.pointer)) {
+            const entry={file:args.file,pointer:args.pointer,scalarJson:result};
+            if(jsonEvidence.length<6 && JSON.stringify(entry).length<=512) jsonEvidence.push(entry);
+            else evidence.jsonEvidenceTruncated=true;
           }
         }
         receipt.tools.push(call.function.name);
@@ -2007,6 +2010,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
         answer,...(proposedEdit?{proposedEdit}:{}),...citationEvidence,...(evidence.jsonEvidence.length?{jsonEvidence:evidence.jsonEvidence}:{}),
         ...(evidence.countEvidence.length?{countEvidence:evidence.countEvidence}:{}),
+        ...(evidence.jsonEvidenceTruncated?{jsonEvidenceTruncated:true}:{}),
         ...(evidence.countEvidenceTruncated?{countEvidenceTruncated:true}:{}),attempts};
     }
   }

@@ -1240,6 +1240,7 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
     {file,pointer:'/jobs/317/status',scalarJson:'"deferred"'},
     {file,pointer:'/a~1b/~0id',scalarJson:'9007199254740993'}
   ]);
+  assert.equal(result.jsonEvidenceTruncated,true);
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/jsonEvidence|a~1b|9007199254740993/);
 });
 test('workers discover paged root keys and verify escaped nested fields without returning object values',async t=>{
@@ -1265,6 +1266,7 @@ test('workers discover paged root keys and verify escaped nested fields without 
   });
   const result=await delegate({task:'Inspect object keys',files:[file],onlyRoute:'groq'});
   assert.equal(result.answer,'verified',result.reason);
+  assert.equal(result.jsonEvidenceTruncated,undefined);
   assert.deepEqual(result.jsonEvidence,[{file,pointer:'/a~1b/~0mark',scalarJson:'"verified"'}]);
 });
 
@@ -1330,6 +1332,7 @@ test('JSON evidence skips repeated and oversized reads and caps distinct short s
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Check JSON values',files:[file],onlyRoute:'groq'});
+  assert.equal(result.jsonEvidenceTruncated,true);
   assert.deepEqual(result.jsonEvidence,['null','false','0','""','1','2'].map((scalarJson,i)=>({
     file,pointer:'/'+(i+1),scalarJson
   })));
