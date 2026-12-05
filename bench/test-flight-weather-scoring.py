@@ -44,6 +44,14 @@ class FlightWeatherScoringTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
+    def test_grouped_field_packet_sizes(self):
+        measure = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["field_packet_sizes"]
+        rows = [(2, "A", 0, "0"), (3, "B", 0, "0"), (4, "A", 0, "0")]
+        flat = b'[[2,"A",0,"0"],[3,"B",0,"0"],[4,"A",0,"0"]]'
+        grouped = b'[["A",0,"0",[2,4]],["B",0,"0",[3]]]'
+        self.assertEqual(measure(rows), {"flatBytes": len(flat), "groupedBytes": len(grouped)})
+        self.assertEqual(measure([]), {"flatBytes": 2, "groupedBytes": 2})
+
     def test_publication_cutoff_receipt(self):
         path = Path(__file__).parent / "receipts" / "weather-publication-cutoff.json"
         fixture = json.loads(path.read_text(encoding="utf-8"))

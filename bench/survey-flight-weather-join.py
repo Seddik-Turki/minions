@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import sqlite3
+import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -65,11 +66,39 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
+def field_packet_sizes(assignments, tokens=False):
+    """Measure two compact JSON arrays encoding the same unordered assignment rows."""
+    groups = defaultdict(list)
+    for flight_id, airport, stamp, value in assignments:
+        groups[airport, stamp, value].append(flight_id)
+    packets = [[*key, flight_ids] for key, flight_ids in groups.items()]
+    def encode(rows):
+        return json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    flat = encode(assignments)
+    grouped = encode(packets)
+    decoded = ((flight_id, airport, stamp, value) for airport, stamp, value, ids in json.loads(grouped)
+               for flight_id in ids)
+    if Counter(decoded) != Counter(map(tuple, json.loads(flat))):
+        raise ValueError("Grouped packet changed the flight assignments")
+    sizes = {"flatBytes": len(flat), "groupedBytes": len(grouped)}
+    if tokens:
+        script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
+                  "console.log(enc.encode(require('node:fs').readFileSync(0,'utf8')).length)")
+        for name, payload in (("flatTokens", flat), ("groupedTokens", grouped)):
+            sizes[name] = int(subprocess.check_output(["node", "-e", script], input=payload))
+    return sizes
+
+
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
 
+    if measure_packets:
+        if field is None:
+            raise ValueError("Measuring field packets requires a weather field")
+        field_values = {}
+        assignments = []
     by_origin = defaultdict(list)
     populated = defaultdict(list)
     with weather.open(encoding="utf-8", newline="") as stream:
@@ -81,6 +110,11 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
             by_origin[row["origin"]].append(stamp)
             if field is not None and row[field].strip():
                 populated[row["origin"]].append(stamp)
+                if measure_packets:
+                    key = row["origin"], stamp
+                    if key in field_values and field_values[key] != row[field]:
+                        raise ValueError(f"Conflicting {field} values for {key}")
+                    field_values[key] = row[field]
     for times in populated.values():
         times.sort()
     for times in by_origin.values():
@@ -115,7 +149,10 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
                 if latest_value is None or (max_age_minutes is not None and when - latest_value > 60 * max_age_minutes):
                     field_counts["noEligibleValue"] += 1
                 else:
-                    uses_by_origin_time[row["origin"], latest_value] += 1
+                    key = row["origin"], latest_value
+                    uses_by_origin_time[key] += 1
+                    if measure_packets:
+                        assignments.append((int(row["rownames"]), *key, field_values[key]))
                     category = "latestPopulated" if latest_value == prior else "earlierPopulatedOnly"
                     field_counts[category] += 1
             if later is not None:
@@ -128,6 +165,8 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
             "eligibleFlights": uses_by_origin_time.total(),
             "distinctAirportTimestamps": len(uses_by_origin_time),
             "maxFlightsPerAirportTimestamp": max(uses_by_origin_time.values(), default=0)}
+    if measure_packets:
+        counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens)
     return counts
 
 
@@ -182,12 +221,20 @@ if __name__ == "__main__":
                         help="Also count prior observations at most N minutes old at scheduled departure")
     parser.add_argument("--weather-field", metavar="COLUMN",
                         help="Count flights with a nonblank value at the latest prior timestamp or only earlier, honoring the age limit")
+    parser.add_argument("--field-packet-sizes", action="store_true",
+                        help="Measure compact JSON bytes for flat and grouped eligible flight assignments")
+    parser.add_argument("--tokens", action="store_true",
+                        help="Also measure field packets with js-tiktoken o200k_base")
     args = parser.parse_args()
+    if args.tokens and not args.field_packet_sizes:
+        parser.error("--tokens requires --field-packet-sizes")
+    if args.field_packet_sizes and args.weather_field is None:
+        parser.error("--field-packet-sizes requires --weather-field")
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
     if args.nearest_weather or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field)))
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
