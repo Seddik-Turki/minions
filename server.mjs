@@ -7,7 +7,7 @@ import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {countCaptureText,readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -149,6 +149,7 @@ const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
+  {uriTemplate:captureIdPrefix+'{id}/{stream}/count/{literal}',name:'capture-count',description:'Count a percent-encoded literal in a saved stream locally, with first and last matching line numbers.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}/context/{radius}',name:'capture-line-context',description:'Read a capture line and up to three neighbors on either side. Combined row text is limited to 4096 UTF-8 bytes.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}',name:'capture-line',description:'Read one original stdout or stderr record up to 4096 UTF-8 bytes, using the capture hook’s line numbering.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}',name:'capture-metadata',description:'Get retained stream paths and sizes for one workspace capture ID.',mimeType:'application/json'},
@@ -446,6 +447,18 @@ async function respond(msg){
         const parts=uri.slice(captureIdPrefix.length).split('/');
         const [id,stream,view,number]=parts;
         if(!validCaptureId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid capture ID'}};
+        if(view==='count') {
+          let literal;
+          try { literal=decodeURIComponent(parts[3]); } catch { /* invalid encoding */ }
+          if(parts.length!==4 || !['stdout','stderr'].includes(stream) || /[?#]/.test(parts[3]) ||
+              !literal || /[\r\n]/.test(literal))
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one encoded nonempty single-line literal'}};
+          let counts;
+          try { counts=await countCaptureText(process.env.SIDEKICK_ROOT,id,stream,literal,{locations:true}); }
+          catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(counts)}]};
+          break;
+        }
         if(parts.length>1) {
           const context=parts.length===6 && parts[4]==='context' && /^[0-3]$/.test(parts[5]);
           if((parts.length!==4 && !context) || !['stdout','stderr'].includes(stream) || view!=='line' ||

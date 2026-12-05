@@ -2171,7 +2171,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reviews/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/count/{literal}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reviews/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -3177,6 +3177,19 @@ test('local capture count distinguishes matching records and non-overlapping occ
   assert.deepEqual(run('aa','--locations'),{...run('aa'),firstMatchingLine:1,lastMatchingLine:3});
   assert.deepEqual(run('AA','--locations'),{...run('AA'),firstMatchingLine:2,lastMatchingLine:2});
   assert.deepEqual(run('absent','--locations'),{...run('absent'),firstMatchingLine:null,lastMatchingLine:null});
+  const server=spawn(process.execPath,[bin,'serve','--workspace',dir],{env,stdio:['pipe','pipe','ignore']});
+  t.after(()=>server.kill());
+  let requestId=0;
+  const read=suffix=>rpc(server,{jsonrpc:'2.0',id:++requestId,method:'resources/read',
+    params:{uri:'sidekick://workspace/captures/id/'+id+'/'+suffix}});
+  await writeFile(path.join(folder,id+'.stderr'),'a/b?#%\na/b?#%');
+  for (const literal of ['aa','AA','absent','/','?#','%']) {
+    const response=await read('stderr/count/'+encodeURIComponent(literal));
+    assert.deepEqual(JSON.parse(response.result.contents[0].text),run(literal,'--locations'));
+  }
+  for (const suffix of ['stderr/count/','stderr/count/%ZZ','stderr/count/%0A','stderr/count/a/b','stderr/count/a?b','other/count/x'])
+    assert.equal((await read(suffix)).error.code,-32602);
+  assert.equal((await read('stdout/count/aa')).error.code,-32002);
   assert.throws(()=>run('aa','--locations=false'),/Usage:/);
   assert.throws(()=>run(''),/nonempty single-line literal/);
 });
