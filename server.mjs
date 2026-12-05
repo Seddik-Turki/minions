@@ -13,6 +13,7 @@ import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,provider
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import './bin/network-defaults.mjs';
+import {getDefaultAutoSelectFamily, getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
 const jobs=createJobs();
 const receiptEvidence=' Verify claims against sourceLines copied by Minions from the input. Read more if needed.';
@@ -56,6 +57,7 @@ const resources=[
   {uri:'sidekick://providers/leads',name:'Community free-tier leads and changes from saved snapshots; refresh explicitly and verify official terms before use',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
   {uri:'sidekick://workspace/captures',name:'Recent retained stdout and stderr capture paths in this workspace',mimeType:'application/json'},
+  {uri:'sidekick://session/network',name:'Running server address selection settings',mimeType:'application/json'},
   {uri:'sidekick://session/runtime/fingerprint',name:'Compact startup fingerprint for benchmark receipts',mimeType:'application/json'},
   {uri:'sidekick://session/runtime',name:'Running package version and startup hashes of shipped root and bin modules and routing catalogs',mimeType:'application/json'},
   {uri:'sidekick://session/capabilities',name:'Enabled workers, supported tasks and recent performance by task',mimeType:'application/json'},
@@ -556,6 +558,9 @@ async function respond(msg){
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary({memory:workerHistoryPath}))
+        : resource.uri==='sidekick://session/network' ? JSON.stringify({
+          autoSelectFamily:getDefaultAutoSelectFamily(), addressAttemptTimeoutMs:getDefaultAutoSelectFamilyAttemptTimeout()
+        })
         : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(servingRuntime)
         : resource.uri==='sidekick://session/runtime' ? JSON.stringify(runtimeIdentity)
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))

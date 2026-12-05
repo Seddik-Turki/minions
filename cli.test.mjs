@@ -41,6 +41,22 @@ test('provider discovery applies the address selection timeout before its first 
   }
 });
 
+test('a host can read the running server address selection settings', () => {
+  const uri = 'sidekick://session/network';
+  const requests = [
+    {id:1, method:'resources/list'},
+    {id:2, method:'resources/read', params:{uri}}
+  ].map(message => JSON.stringify({jsonrpc:'2.0', ...message})).join('\n');
+  const wire = execFileSync(process.execPath, [bin, 'serve'], {
+    env:{...env, SIDEKICK_CONNECT_ATTEMPT_MS:'1700'}, input:requests+'\n', encoding:'utf8'
+  });
+  const replies = wire.trim().split(/\r?\n/).map(line => JSON.parse(line));
+  assert.ok(replies.find(reply => reply.id===1).result.resources.some(resource => resource.uri===uri));
+  const settings = JSON.parse(replies.find(reply => reply.id===2).result.contents[0].text);
+  assert.equal(settings.addressAttemptTimeoutMs, 1700);
+  assert.equal(typeof settings.autoSelectFamily, 'boolean');
+});
+
 // The last stdin write error per child. Writing to a server that has exited raises EPIPE (or similar)
 // asynchronously; one listener per child keeps it from becoming an uncaught exception and keeps it as a diagnostic.
 const stdinErrors = new WeakMap();
