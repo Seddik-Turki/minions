@@ -152,7 +152,10 @@ const quotaGroups=Object.fromEntries(['withQuotaChanges','withoutQuotaChanges'].
 let previousRevision;
 let previous;
 try {
-  for(const revision of revisions) {
+  // A rejected immediate predecessor starts a new baseline in the full replay too.
+  const index=revisions.indexOf(selectedRevision);
+  const snapshots=selectedRevision ? revisions.slice(Math.max(0,index-1),index+1) : revisions;
+  for(const revision of snapshots) {
     const raw=git('show',revision+':data.json');
     const sourceRows=JSON.parse(raw).providers;
     const addresses=new Map(sourceRows.map(provider=>[provider.name,provider]));
