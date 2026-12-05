@@ -2302,6 +2302,14 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+### Which delay rankings survive missing outcomes?
+
+An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
+
+Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of those outcomes. For each of the other 26 pairs, assignments exist that give either carrier the higher rate. To check a pair, compare one carrier's minimum (recorded late / all flights) to the other's maximum ((recorded late + missing) / all flights), then reverse the comparison.
+
+Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
+
 ## Auditing a join before enriching flight records
 
 We compared three join keys across 336,776 flight rows and 26,115 hourly weather rows. Joining on time alone produced 1,006,987 left-join rows. There were 335,362 flights with multiple weather matches. Adding the origin airport to the timestamp produced one output row per flight under a left join, including 1,556 flights without a weather match. An inner join on the same key dropped those flights. Using airport and local calendar-hour fields produced the same aggregate counts in this snapshot. Matching counts alone cannot verify the identity of each linked record.
