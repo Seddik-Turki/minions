@@ -36,6 +36,8 @@ When a release changes a report version, search the downstream reader for the ve
 
 When a wheel review names only a filename, run `python bench/survey-pip-vendoring.py FILE.whl --find-member BASENAME` to identify candidate paths. An entry index locates a member within that archive. To establish a content change, compare the digests for the intended path in both releases or obtain the original change record. Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` for the per-path comparison. An ambiguous result retains all duplicate entries and their digests for inspection. [Wheel comparison trials](sidekick://benchmarks/topics/which-copy-of-a-file-changed-between-two-wheels)
 
+For an incomplete pip self-download migration report, use `python bench/compare-pip-downloads.py BEFORE.json AFTER.json`. Quote the minimum and maximum in `lostBaselinePasses` directly. The maximum already includes confirmed losses. Rerun the IDs in `lostBaselinePasses.missingAfter` to settle the count for the originally passing cohort.
+
 For a large release diff, compare file contents locally and give the worker the changed producer and reader excerpts. Ask it to identify the expression that could fail and an input that would demonstrate the failure. A small version-only diff and an available reader usually need just the local replay. In the [pip wheel study](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel), the same package-name and version lookup worked across both report formats.
 
 ## Checking whether a CLI command works across releases
