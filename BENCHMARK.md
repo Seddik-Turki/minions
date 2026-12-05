@@ -1129,6 +1129,14 @@ A fresh Gemini Flash Lite worker received the original schema and the three obse
 
 The locally checked repair keeps the original definitions entry and puts its reference and the minimum constraint in separate allOf branches. It matched all eleven expected outcomes under each validator, including the threshold, an integral float, a fractional number, a string, a boolean, null, an array and an object. The same replay command now prints the failing inputs for both proposals. When evaluating a worker edit, run the original failure against every supported dialect; checking that the candidate schema is itself valid missed the defect.
 
+## Does a spreadsheet formula really evaluate to the stored zero?
+
+Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/XlsxWriter/tree/f5f7ecdb62c1b26bfb5d92f438557c54a635188c/xlsxwriter/test), 38 workbooks contained 115 worksheet cells with a formula element. All 115 had a nonempty stored value. In 64 cells the stored value was the literal numeric zero; 51 had other stored values. The fixtures exercise writer behavior and give no estimate of how often production spreadsheets have stale results.
+
+For a concrete check, cell B8 in `optimize03.xlsx` stores 0 for `SIN(PI()/4)`, whose mathematical value is approximately 0.7071. Cell A1 in `autofit11.xlsx` stores 10000 for `9999+1`. A worker reviewing a discrepancy needs the cell address, formula text and stored result separately. For a live value that depends on workbook inputs, verify it in a recalculating engine. XlsxWriter documents that its default formula result is zero and that the caller can supply a value. [XlsxWriter formula FAQ](https://xlsxwriter.readthedocs.io/faq.html#q-why-do-my-formulas-show-a-zero-result-in-some-non-excel-applications)
+
+Replay with Python 3.11 or newer: `python bench/survey-formula-caches.py SOURCE.zip`. The script verifies the [pinned source archive](https://codeload.github.com/jmcnamara/XlsxWriter/zip/f5f7ecdb62c1b26bfb5d92f438557c54a635188c) and reads worksheet XML directly. [Replay script](bench/survey-formula-caches.py)
+
 ## Which published benchmarks identify the model that served the task?
 
 Run `python bench/survey-served-models.py` to scan the packaged JSON files under `bench/receipts/`. At the time of this survey, 88 of 157 files contained an explicit `served` object with a provider and model, including objects inside a `served` list. Groq GPT-OSS 120B appeared in 48 files, NVIDIA Nemotron Ultra in 17 and Gemini Flash-Lite in 10. One file can name multiple workers. Other receipts use different formats, including top-level model names.

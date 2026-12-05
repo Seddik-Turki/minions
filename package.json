@@ -307,6 +307,7 @@
     "bench/check-archive-rules.py",
     "bench/receipts/archive-rule-attribution.json",
     "bench/survey-git-archive.py",
+    "bench/survey-formula-caches.py",
     "bench/survey-served-models.py",
     "bench/survey-numpy-submodules.py",
     "bench/survey-git-executable-modes.py",
