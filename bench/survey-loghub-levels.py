@@ -202,6 +202,7 @@ def tag_cooccurrence(stream):
 
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
+parser.add_argument("--verify-cited-lines", action="store_true", help="with --batches, retrieve one known labeled error from each eligible saved capture")
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
 parser.add_argument("--tokens", action="store_true", help="also count batch, hourly, weekly or node-gap payloads with js-tiktoken o200k_base")
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
@@ -256,6 +257,8 @@ if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
     parser.error("--chunk-rows requires --bgl-full and a positive row count")
 if args.marker_overlap and (not args.bgl_full or not all(args.marker_overlap)):
     parser.error("--marker-overlap requires --bgl-full and two nonempty literals")
+if args.verify_cited_lines and not args.batches:
+    parser.error("--verify-cited-lines requires --batches")
 if args.capture_severity and not args.bgl_full:
     parser.error("--capture-severity requires --bgl-full")
 if args.error_literal and not args.bgl_full:
@@ -916,6 +919,7 @@ def token_counts(streams):
 def measure_batches(rows, expected):
     captured = labeled = visible = 0
     labeled_texts = visible_texts = 0
+    verified = hidden = lookup_bytes = verified_stream_bytes = 0
     original_bytes = replacement_bytes = 0
     streams = []
     with TemporaryDirectory() as workspace:
@@ -943,6 +947,22 @@ def measure_batches(rows, expected):
             visible += bool(shown)
             labeled_texts += len(errors)
             visible_texts += len(shown)
+            if args.verify_cited_lines and errors:
+                # Simulate an exact citation using the source labels. Prefer text absent from the receipt.
+                positions = [i for i, severe in enumerate(expected[start:start + len(batch)]) if severe]
+                index = next((i for i in positions if batch[i] not in shown), positions[0])
+                saved = re.match(r'^\[saved to ([^\n]+)\]\n', result["stderr"])
+                if not saved:
+                    raise ValueError("Missing stderr capture path")
+                capture_id = Path(saved[1]).stem
+                reply = subprocess.check_output(["node", "bin/free-sidekick.mjs", "captures", "line", capture_id,
+                                                 "stderr", str(index + 1), "--workspace", workspace])
+                if json.loads(reply) != {"line": index + 1, "text": batch[index]}:
+                    raise ValueError("Numbered capture lookup disagrees with the original batch")
+                verified += 1
+                hidden += batch[index] not in shown
+                lookup_bytes += len(reply)
+                verified_stream_bytes += len(stderr.encode())
         report = json.loads(subprocess.check_output(
             ["node", "bin/free-sidekick.mjs", "usage", "--workspace", workspace, "--since", "all", "--json-period"],
             env={**os.environ, "SIDEKICK_MEMORY": str(Path(workspace) / "empty-history.ndjson")}))
@@ -955,7 +975,10 @@ def measure_batches(rows, expected):
     if args.tokens:
         counts.extend(token_counts(streams))
         counts.append(report["periods"]["all"]["estimated"]["parentInputTokensEquivalent"])
-    return counts + [labeled_texts, visible_texts]
+    counts.extend([labeled_texts, visible_texts])
+    if args.verify_cited_lines:
+        counts.extend([verified, hidden, lookup_bytes, verified_stream_bytes])
+    return counts
 
 detector = """
 import {firstSevereLine} from './bin/capture-output.mjs';
@@ -999,7 +1022,10 @@ elif args.batches:
     header = "sample batches captured captured_with_error visible_error original_bytes replacement_bytes"
     if args.tokens:
         header += " original_tokens replacement_tokens dashboard_estimate"
-    print(header + " batch_distinct_labeled_texts batch_distinct_visible_texts")
+    header += " batch_distinct_labeled_texts batch_distinct_visible_texts"
+    if args.verify_cited_lines:
+        header += " verified previously_hidden lookup_stdout_bytes verified_stream_bytes"
+    print(header)
 else:
     print("sample rows labeled matched other_matches")
 for sample in samples:
