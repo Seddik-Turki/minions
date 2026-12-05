@@ -3237,6 +3237,26 @@ Each task started with “Use read_file. Return one short answer per question, e
 
 Grouped worker input was 771 tokens versus 1,575 across the separate calls, and output was 166 versus 225. All three answers indicated the correct source line numbers on manual inspection. None of the installed server's receipts contained `sourceLines`. An offline replay at commit `9231200` supplied the three verbatim answers through a mocked provider and checked the full worker receipts against the synthetic input. It recovered line 3 for the count, lines 3 and 5 for the grouped answer, and line 5 for the energy-only answer, each with the exact source text. A correct pointer alone did not establish the claim about unchanged energy. This is one run per task on one synthetic document. Parent usage, billing, and repeatability were unmeasured.
 
+### Can a worker keep a measured result with the right study?
+
+Two synthetic studies reported identical latency changes. Only B measured energy. The capture in the first run was:
+
+```text
+Study A: median latency fell from 48 ms to 31 ms.
+Study A: energy per request was not measured.
+Study B: median latency fell from 48 ms to 31 ms.
+Study B: measured energy per request fell from 14 J to 11 J.
+```
+
+The second run swapped the two complete study blocks. Both fresh delegations received the same task: “Use read_file. For A then B: what change in energy per request can be established? Give one sentence per study, cite terminal:N for each.” Both used Groq `openai/gpt-oss-120b`, with native fallback disabled, one `read_file` call and two model requests per run.
+
+| Source order | A finding and cited line | B finding and cited line | Worker input / output tokens |
+|---|---|---|---:|
+| A then B | Change cannot be established (2) | 14 J to 11 J, down 3 J (4) | 783 / 262 |
+| B then A | Energy was unmeasured (4) | 14 J to 11 J, down 3 J (2) | 767 / 207 |
+
+Manual comparison with the supplied rows confirmed all four claim-to-study assignments and all four line references. The installed server omitted `sourceLines` on both receipts. In the reversed order the worker left the implication for A implicit. This pair tests attribution under a block swap on one short fixture. It provides no estimate of cross-study accuracy on real papers.
+
 #### Can a high paragraph search score establish that a paper answers the question?
 
 On the pinned Qasper split, every available annotation marked 1,208 questions answerable and 79 unanswerable. The replay excluded 164 questions without a single agreed label or a searchable body. BM25 returned a positive top paragraph score for all 1,287 included questions. In the 60 papers containing both labels, pairing each answerable question with each unanswerable question in the same paper gave 180 comparisons. The answerable question scored higher in 106 and the unanswerable question scored higher in 74, with no ties. Word overlap gave 107 and 73 respectively. Papers with more eligible pairs contribute more comparisons.
