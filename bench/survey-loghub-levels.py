@@ -382,6 +382,7 @@ full_mode.add_argument("--capture-context-coverage", action="store_true", help="
 full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
+full_mode.add_argument("--daily-alert-precision", action="store_true", help="with --bgl-full, compare pooled and per-date precision of ERROR/FATAL as an alert filter")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
 if args.repeated_alert_messages and not args.bgl_full:
@@ -423,6 +424,8 @@ if args.capture_severity and not args.bgl_full:
     parser.error("--capture-severity requires --bgl-full")
 if args.error_literal and not args.bgl_full:
     parser.error("--error-literal requires --bgl-full")
+if args.daily_alert_precision and not args.bgl_full:
+    parser.error("--daily-alert-precision requires --bgl-full")
 if args.timestamp_order and not args.bgl_full:
     parser.error("--timestamp-order requires --bgl-full")
 if args.by_level and args.event_id is None:
@@ -1140,6 +1143,25 @@ console.log(JSON.stringify(counts));
                 previous_line = line
         print(json.dumps({"counts": counts, "firstBackwardPair": examples, "offsetChanges": offset_changes,
                           "epochDelta60ByPreciseGap": minute_boundary}))
+        raise SystemExit(0)
+    if args.daily_alert_precision:
+        daily = {}
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for line in stream:
+                fields = line.split(None, 9)
+                day = daily.setdefault(fields[2], Counter())
+                if fields[severity_index(fields)] in (b"ERROR", b"FATAL"):
+                    day["selected"] += 1
+                    day["tagged"] += fields[0] != b"-"
+        measured = [day for day in daily.values() if day["selected"]]
+        selected = sum(day["selected"] for day in measured)
+        tagged = sum(day["tagged"] for day in measured)
+        print(json.dumps({"recordedDates": len(daily), "datesWithSelections": len(measured),
+                          "selected": selected, "taggedAmongSelected": tagged,
+                          "pooledPrecision": tagged / selected,
+                          "meanDailyPrecision": sum(day["tagged"] / day["selected"] for day in measured) / len(measured),
+                          "datesWithNoTaggedSelections": sum(day["tagged"] == 0 for day in measured),
+                          "datesWithOnlyTaggedSelections": sum(day["tagged"] == day["selected"] for day in measured)}))
         raise SystemExit(0)
     levels = {b"INFO", b"WARNING", b"SEVERE", b"ERROR", b"FATAL", b"FAILURE"}
     counts = Counter()

@@ -538,6 +538,10 @@ Replay with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT --bgl-alerts`.
 
 On the full archive of 4,747,963 BGL records, ERROR or FATAL selected 967,856 rows, including 348,398 tagged alerts. Precision was 36.0%. Of 348,460 tagged alerts, 62 had severity FAILURE, reducing recall to 99.98%. The replay retains ten untagged records with unrecognized severity as unknown. It also handles the shorter RAS KERNEL header that omits the repeated node. To reproduce the counts, run `python bench/survey-loghub-levels.py BGL.zip --bgl-full`. The replay verifies the published MD5 and streams the log directly from the archive. [Zenodo BGL archive](https://zenodo.org/records/8196385/files/BGL.zip?download=1)
 
+#### Does archive-wide alert precision describe each day?
+
+Across the 215 recorded BGL dates, nine had no ERROR or FATAL selections, so precision on those dates was undefined. On the other 206 dates, the mean of the daily precisions was 35.70%, close to the pooled 36.00%. Those averages hide operationally different days: on 18 dates every selected record lacked an alert tag, and on seven dates every selected record had one. Ask a worker reporting daily precision for the number selected and the number tagged among those selections. That distinguishes a day with zero precision from a day with no selections and supports both date-weighted and record-weighted summaries. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --daily-alert-precision`. Dates use the recorded date field.
+
 #### Can a timestamp reproduce the order of two log records?
 
 Across the checksum-pinned BGL archive, all 4,747,963 records supplied both a seconds field and a fixed-width displayed time with six fractional digits. Neither field moved backward between adjacent records. Of 4,747,962 adjacent pairs, 4,448,114 shared the same seconds value. The displayed times distinguished 4,448,106 of those pairs. Eight adjacent pairs still tied on both fields. For example, archive rows 3,399,617 and 3,399,618 both show `2005-09-20-12.06.14.325292`.
