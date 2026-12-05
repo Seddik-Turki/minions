@@ -26,6 +26,22 @@ class MigrationCoverageTest(unittest.TestCase):
         self.assertIn("Confirmed losses among baseline passes: 0.", note)
         self.assertNotIn("Rerun", note)
 
+    def test_rerun_thresholds_match_every_small_outcome_sequence(self):
+        from itertools import product
+        for missing in range(1, 6):
+            for allowance in range(1, 1 + missing):
+                report = {"baselinePasses": 1 + missing,
+                          "lostBaselinePasses": {"minimum": 1, "maximum": 1 + missing}}
+                thresholds = module["loss_allowance"](report, allowance)
+                for outcomes in product((0, 1), repeat=missing):
+                    for length in range(missing + 1):
+                        losses = sum(outcomes[:length])
+                        passes = length - losses
+                        self.assertEqual(losses >= thresholds["additionalFailuresToExceed"],
+                                         1 + losses > allowance)
+                        self.assertEqual(passes >= thresholds["additionalPassesToStayWithin"],
+                                         1 + losses + missing - length <= allowance)
+
     def test_missing_after_rows_bound_losses_from_the_observed_baseline(self):
         receipt = json.loads((BENCH / "receipts/pip-download-migration.json").read_text(encoding="utf-8"))
         reports = {}

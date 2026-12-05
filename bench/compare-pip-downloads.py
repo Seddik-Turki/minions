@@ -63,6 +63,16 @@ def loss_decision(report, allowance):
     return "unresolved"
 
 
+def loss_allowance(report, maximum):
+    decision = loss_decision(report, maximum)
+    result = {"maximum": maximum, "decision": decision}
+    if decision == "unresolved":
+        bounds = report["lostBaselinePasses"]
+        result["additionalFailuresToExceed"] = maximum + 1 - bounds["minimum"]
+        result["additionalPassesToStayWithin"] = bounds["maximum"] - maximum
+    return result
+
+
 def release_note(report):
     bounds = report["lostBaselinePasses"]
     lines = [f"Python {report['fromPython']} to {report['toPython']}. "
@@ -85,6 +95,10 @@ def release_note(report):
     if "lossAllowance" in report:
         limit = report["lossAllowance"]
         lines.append(f"Allowance of {limit['maximum']} lost baseline passes: {limit['decision']}.")
+        if limit["decision"] == "unresolved":
+            lines.append(f"Among distinct missing baseline passes, failures needed to exceed the allowance: "
+                         f"{limit['additionalFailuresToExceed']}. Passes needed to establish it is within: "
+                         f"{limit['additionalPassesToStayWithin']}.")
     return "\n".join(lines)
 
 
@@ -102,5 +116,5 @@ if __name__ == "__main__":
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"Could not compare reports: {error}\n")
     if args.max_losses is not None:
-        result["lossAllowance"] = {"maximum": args.max_losses, "decision": loss_decision(result, args.max_losses)}
+        result["lossAllowance"] = loss_allowance(result, args.max_losses)
     print(release_note(result) if args.release_note else json.dumps(result, indent=2))
