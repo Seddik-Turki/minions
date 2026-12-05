@@ -1773,9 +1773,12 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
   const excluded=new Set(excludeModels);
   if((catalogModel && excluded.has(onlyRoute)) || routes.some(r=>(r.id===prefer || r.id===onlyRoute) && excluded.has(r.model))) throw Error('Selected route uses an excluded model');
   if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!workerNamePattern.test(name)) throw Error('Invalid delegation arguments');
-  if(!Array.isArray(images)||images.length>3||typeof terminalOutput!=='string'||terminalOutput.length>250000) throw Error('Invalid image list or terminal output');
+  if(typeof terminalOutput!=='string' || terminalOutput.length>250000) throw Error('Supply terminalOutput as text up to 250000 characters, or pass a log path in files.');
+  if(!Array.isArray(images) || images.some(file=>typeof file!=='string')) throw Error('Supply images as an array of workspace-relative PNG or JPEG paths.');
+  const imageLimitMessage='Maximum three images per delegation across images and files. Select the relevant figures or split them into separate delegations.';
+  if(images.length>3) throw Error(imageLimitMessage);
   images=[...new Set([...images,...files.filter(f=>typeof f==='string' && /\.(png|jpe?g)$/i.test(f))])];
-  if(images.length>3) throw Error('Maximum three images');
+  if(images.length>3) throw Error(imageLimitMessage);
   files=files.filter(f=>!images.includes(f));
   if(typeof proposeEdit!=='boolean') throw Error('Expected a boolean proposeEdit');
   if(editFile!==undefined && (!proposeEdit || typeof editFile!=='string' || !files.includes(editFile) || isLog(editFile) || editFile==='<terminal>')) {

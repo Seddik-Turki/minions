@@ -3737,3 +3737,13 @@ test('two literal counts keep inclusive marker counts and count overlapping rows
   assert.equal(full.attempts.at(-1).terminalSearchPages,undefined);
   assert.equal(fetch.mock.callCount(),calls);
 });
+
+
+test('image limit reports how to recover for explicit and inferred attachments',async()=>{
+  const paths=['a.png','b.jpeg','c.jpg','d.PNG'];
+  for(const inputs of [{images:paths},{files:paths},{images:paths.slice(0,2),files:paths.slice(2)}]) {
+    await assert.rejects(delegate({task:'Compare figures',...inputs}),/Maximum three images.*across images and files.*split/);
+  }
+  await assert.rejects(delegate({task:'Compare figures',images:[null]}),/array of workspace-relative PNG or JPEG paths/);
+  await assert.rejects(delegate({task:'Inspect log',terminalOutput:'x'.repeat(250001)}),/pass a log path in files/);
+});
