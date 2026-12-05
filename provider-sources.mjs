@@ -980,6 +980,7 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const files=await observationFiles(sourceId);
   const transitions=[];
+  let latestListingCheck=null;
   for(const file of files) {
     const observation=await readObservation(sourceId,file);
     const failed=file.endsWith('.failed.json');
@@ -989,6 +990,13 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
     else if(sourceId==='open-free-llm-api') status='no_model_inventory';
     else if(!row?.models?.includes(model)) status='not_listed';
     else status='listed';
+    if(status==='listed' || status==='not_listed') {
+      const continued=latestListingCheck?.status===status && latestListingCheck.laterUnverifiedObservations===0;
+      latestListingCheck={status,observedAt:observation.observedAt,
+        consecutiveObservations:continued ? latestListingCheck.consecutiveObservations+1 : 1,laterUnverifiedObservations:0};
+    } else if(latestListingCheck) {
+      latestListingCheck.laterUnverifiedObservations++;
+    }
     const rateLimit=normalizedLimitText(row?.modelLimits?.find(item=>item.model===model)?.rateLimit);
     const providerRateLimit=status==='listed' ? normalizedLimitText(row.quota) : null;
     const last=transitions.at(-1);
@@ -1000,7 +1008,7 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
         lastObservedAt:observation.observedAt,observations:1});
     }
   }
-  return {source:sourceId,provider,model,observations:files.length,transitions};
+  return {source:sourceId,provider,model,observations:files.length,latestListingCheck,transitions};
 }
 
 export async function savedProviderLeads(id=defaultSource) {

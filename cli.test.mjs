@@ -1948,7 +1948,9 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   const model='fx/model';
   const read=()=>JSON.parse(execFileSync(process.execPath,[bin,'providers','leads','quota-history',
     '--source','mnfst','--provider','groq','--model',model],options));
-  assert.deepEqual(read().transitions,[]);
+  const empty=read();
+  assert.deepEqual(empty.transitions,[]);
+  assert.equal(empty.latestListingCheck,null);
   const dir=path.join(home,'.free-sidekick','provider-sources','mnfst');
   await mkdir(dir,{recursive:true});
   const inputs=['30 RPM','15 RPM','30 RPM','30 RPM','failed','30 RPM','missing','Not published'];
@@ -1959,6 +1961,13 @@ test('quota history keeps reversals, listing gaps and failures in source order',
       {provider:'groq',models:[model],modelLimits:[{model,rateLimit:value}]}];
     else observation.rows=[{provider:'groq',models:[model],modelLimits:[{model,rateLimit:'stale 30 RPM'}]}];
     await writeFile(path.join(dir,time+'-abc'+(value==='failed'?'.failed':'')+'.json'),JSON.stringify(observation));
+    if(index>=3) {
+      const expectedRuns=[4,4,1,1,1];
+      const lastRealTime=value==='failed' ? time-1 : time;
+      assert.deepEqual(read().latestListingCheck,{status:value==='missing'?'not_listed':'listed',
+        observedAt:new Date(lastRealTime).toISOString(),consecutiveObservations:expectedRuns[index-3],
+        laterUnverifiedObservations:value==='failed'?1:0});
+    }
   }
   const result=read();
   const resource=suffix=>JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{
