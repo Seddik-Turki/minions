@@ -1718,6 +1718,8 @@ if __name__ == "__main__":
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
+    parser.add_argument("--check-quote", metavar="TEXT",
+                        help="with --cited-passage, report whether the supplied passage contains this exact substring")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved review or batch packet")
     parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
@@ -1775,6 +1777,8 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
+        parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or "").split()
@@ -1802,7 +1806,10 @@ if __name__ == "__main__":
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
         try:
-            print(json.dumps(cited_packet_passage(args.archive, *args.cited_passage)))
+            passage = cited_packet_passage(args.archive, *args.cited_passage)
+            if args.check_quote is not None:
+                passage["quoteMatches"] = args.check_quote in passage.pop("text")
+            print(json.dumps(passage))
         except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)

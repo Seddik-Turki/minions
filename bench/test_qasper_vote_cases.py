@@ -87,6 +87,20 @@ class CombinedHandoffTest(unittest.TestCase):
                                               str(path), "--cited-passage", "q", "S1P1"])
             self.assertEqual(json.loads(result)["text"], text)
 
+    def test_quote_check_respects_saved_assignment(self):
+        packet = {"paper": "p", "questions": [{"questionId": "q", "allowedPassages": ["S1P1"]}],
+                  "passages": [{"id": "S1P1", "text": "Alpha  beta."}, {"id": "S1P2", "text": "neighbor"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "packet.json"
+            path.write_text(json.dumps(packet))
+            cli = [sys.executable, str(Path(__file__).with_name("survey-qasper.py")), str(path), "--cited-passage", "q"]
+            for excerpt, expected in [("Alpha  beta", True), ("Alpha beta", False), ("alpha", False), ("neighbor", False)]:
+                result = json.loads(subprocess.check_output([*cli, "S1P1", "--check-quote", excerpt]))
+                self.assertEqual(result, {"paper": "p", "questionId": "q", "passageId": "S1P1", "quoteMatches": expected})
+            rejected = subprocess.run([*cli, "S1P2", "--check-quote", "neighbor"], capture_output=True)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(rejected.stdout, b"")
+
     def test_saved_packet_encoding_preserves_passage_text(self):
         text = "caf\u00e9 \U0001f4ca"
         packet = {"paper": "p", "questions": [{"id": "q", "passages": {"S1P1": text}}]}
