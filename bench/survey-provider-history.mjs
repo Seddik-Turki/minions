@@ -283,12 +283,14 @@ try {
       if(models.has(key)) continue;
       modelRemovals.count++;
       if(byId.has(prior.id)) modelRemovals.listedElsewhereAtRemoval++;
-      missingModels.set(key,revision);
+      missingModels.set(key,{removedAt:revision,rateBeforeRemoval:prior.rateLimit ?? null});
     }
     for(const key of models.keys()) {
       if(!missingModels.has(key)) continue;
       const [provider,model]=JSON.parse(key);
-      modelRemovals.returns.push({provider,model,removedAt:missingModels.get(key),returnedAt:revision});
+      const removal=missingModels.get(key);
+      modelRemovals.returns.push({provider,model,...removal,returnedAt:revision,
+        absentRevisions:revisions.indexOf(revision)-revisions.indexOf(removal.removedAt),rateOnReturn:models.get(key).rateLimit ?? null});
       missingModels.delete(key);
     }
     for(const [name,normalize,study] of idRules) {
