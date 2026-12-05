@@ -2,7 +2,9 @@
 import argparse
 import csv
 import hashlib
-from collections import Counter
+import json
+import subprocess
+from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
@@ -12,10 +14,43 @@ def recovery_bounds(total, late_departures, late_arrivals):
     return max(0, late_departures - late_arrivals), min(late_departures, total - late_arrivals)
 
 
-def replay(path, transitions=False):
+def threshold_packet_sizes(path):
+    months = defaultdict(lambda: defaultdict(list))
+    with path.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            if row["arr_delay"]:
+                months[int(row["month"])][row["carrier"]].append(int(row["arr_delay"]))
+
+    packets = {kind: [] for kind in ("values", "histogram", "threshold45")}
+    for month, carriers in sorted(months.items()):
+        rows = {kind: [] for kind in packets}
+        for carrier, delays in sorted(carriers.items()):
+            frequencies = Counter(delays)
+            qualifying = sum(delay >= 45 for delay in delays)
+            assert qualifying == sum(n for delay, n in frequencies.items() if delay >= 45)
+            rows["values"].append([carrier, delays])
+            rows["histogram"].append([carrier, sorted(frequencies.items())])
+            rows["threshold45"].append([carrier, len(delays), qualifying])
+        for kind, groups in rows.items():
+            packets[kind].append([month, groups])
+
+    script = (
+        "const fs=require('node:fs'), enc=require('js-tiktoken').getEncoding('o200k_base');"
+        "const packets=JSON.parse(fs.readFileSync(0,'utf8'));"
+        "for(const [kind,months] of Object.entries(packets)){"
+        "const tokens=months.reduce((sum,m)=>sum+enc.encode(JSON.stringify(m)).length,0);"
+        "console.log(kind,months.length,tokens);}"
+    )
+    subprocess.run(["node", "-e", script], input=json.dumps(packets), text=True, check=True)
+
+
+def replay(path, transitions=False, threshold_packets=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
+    if threshold_packets:
+        threshold_packet_sizes(path)
+        return
     daily = {}
     totals = Counter()
     paired = Counter()
@@ -94,7 +129,10 @@ def replay(path, transitions=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
-    parser.add_argument("--transitions", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--threshold-packets", action="store_true",
+                      help="Count monthly delay packet tokens using js-tiktoken o200k_base.")
+    mode.add_argument("--transitions", action="store_true",
                         help="Count paired departure and arrival outcomes at the 15-minute threshold.")
     args = parser.parse_args()
-    replay(args.flights, args.transitions)
+    replay(args.flights, args.transitions, args.threshold_packets)
