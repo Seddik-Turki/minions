@@ -1,5 +1,9 @@
 import json
+import os
 import runpy
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -67,6 +71,22 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("powershell.exe"), "requires Windows PowerShell")
+    def test_windows_powershell_redirected_packet_at_cli(self):
+        text = "caf\u00e9 \U0001f4ca"
+        packet = {"paper": "p", "questions": [{"questionId": "q", "allowedPassages": ["S1P1"]}],
+                  "passages": [{"id": "S1P1", "text": text}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "review packet.json"
+            # Supply JSON as data, including literal Unicode, to the PowerShell redirect.
+            env = {**os.environ, "TEST_PACKET": json.dumps(packet, ensure_ascii=False), "TEST_OUTPUT": str(path)}
+            subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                            "$env:TEST_PACKET > $env:TEST_OUTPUT"], env=env, check=True)
+            self.assertTrue(path.read_bytes().startswith(b"\xff\xfe"))
+            result = subprocess.check_output([sys.executable, str(Path(__file__).with_name("survey-qasper.py")),
+                                              str(path), "--cited-passage", "q", "S1P1"])
+            self.assertEqual(json.loads(result)["text"], text)
+
     def test_saved_packet_encoding_preserves_passage_text(self):
         text = "caf\u00e9 \U0001f4ca"
         packet = {"paper": "p", "questions": [{"id": "q", "passages": {"S1P1": text}}]}

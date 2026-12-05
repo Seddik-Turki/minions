@@ -251,7 +251,7 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
-From a source checkout, run `npm run test:release` to run the main Node tests and then install and exercise a freshly packed tarball. Each suite prints its own result. To check the package on a second laptop, run just `node --test package.test.mjs` from the checkout with Node and npm installed. It packs the checkout, installs the tarball offline in a temporary project, starts the registered MCP server and checks the usage dashboard. A pass verifies the installation on that machine. To verify a live provider as well, run the first-worker demo above.
+From a source checkout, run `npm run test:release` to run the main Node tests and then install and exercise a freshly packed tarball. Each suite prints its own result. To check the research tools from the same checkout, run `npm run test:bench-python` with Python installed. This runs the offline benchmark unit tests and the flight-weather scorer. To check the package on a second laptop, run just `node --test package.test.mjs` from the checkout with Node and npm installed. It packs the checkout, installs the tarball offline in a temporary project, starts the registered MCP server and checks the usage dashboard. A pass verifies the installation on that machine. To verify a live provider as well, run the first-worker demo above.
 
 To check the offline Python benchmark replays, run `npm run test:bench-python` with Python 3.12 on your path as `python`. This runs the discovered unit tests and the flight-weather scoring suite.
 

@@ -29,6 +29,9 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Test Minions and its installed tarball
         run: npm run test:release
+      - name: Check research packet citations with Windows PowerShell
+        if: runner.os == 'Windows'
+        run: python -B -m unittest discover -s bench -p test_qasper_vote_cases.py
       - name: Compare packages from LF and CRLF checkouts
         if: runner.os == 'Windows'
         run: python bench/test-package-line-endings.py
