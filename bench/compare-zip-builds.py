@@ -31,12 +31,12 @@ def inventory(source):
             key = (entry.filename, occurrences[entry.filename])
             with archive.open(entry) as data:
                 digest = file_digest(data, "sha256").digest()
-            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system)
-    return entries
+            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system, entry.comment)
+        return entries, archive.comment
 
 
 def compare(before, after):
-    old, new = inventory(before), inventory(after)
+    (old, old_comment), (new, new_comment) = inventory(before), inventory(after)
     shared = old.keys() & new.keys()
     return {"beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
             "removedEntries": len(old) - len(shared), "addedEntries": len(new) - len(shared),
@@ -45,6 +45,8 @@ def compare(before, after):
             "changedTimestamps": sum(old[key][1] != new[key][1] for key in shared),
             "changedExternalAttributes": sum(old[key][2] != new[key][2] for key in shared),
             "changedCompressionMethods": sum(old[key][3] != new[key][3] for key in shared),
+            "archiveCommentChanged": old_comment != new_comment,
+            "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
 
 
@@ -61,12 +63,12 @@ if __name__ == "__main__":
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit
     base = build()
-    original = inventory(BytesIO(base))
+    original, _ = inventory(BytesIO(base))
     print("variant | archive SHA256 | reordered | changed payloads | changed times | changed modes")
     for name, options in [("baseline", {}), ("B", {"reverse": True}), ("C", {"second": 2}),
                           ("D", {"executable": True}), ("E", {"edited": True})]:
         blob = build(**options)
-        entries = inventory(BytesIO(blob))
+        entries, _ = inventory(BytesIO(blob))
         assert len(entries) == 1024 and entries.keys() == original.keys()
         differences = [sum(entries[k][i] != original[k][i] for k in entries) for i in range(3)]
         print(name, sha256(blob).hexdigest(), list(entries) != list(original), *differences, sep=" | ")

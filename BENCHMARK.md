@@ -2362,6 +2362,8 @@ Run `python bench/compare-zip-builds.py` for the six-line comparison. For real a
 
 For two local archives, run `python bench/compare-zip-builds.py BEFORE.zip AFTER.zip` with Python 3.11 or newer. Comparing the pinned pip 26.1 and 26.2 wheels paired 438 entries by exact path and occurrence. All 438 timestamps changed, while 155 uncompressed contents changed. The 27 old-only and 38 new-only entries are counted separately, including versioned metadata paths. Shared entries retained their relative order and compression methods. Counts describe archive records and do not infer renames or changes in runtime behavior.
 
+ZIP comments can explain a checksum change even when every entry matches. Run `git archive --format=zip --mtime=2020-01-01T00:00:00Z -o before.zip bc1e59e README.md`, repeat with `after.zip` and `d7d01cc`, then compare the two files. Their only differing bytes fall within the final 40-byte archive comment, which contains the respective commit ID. The comparator flags the archive comment separately from the count of changed member comments and omits comment contents. Across the 27 pinned pip wheels, all 27 archive comments and all 12,279 member comments were empty.
+
 Groq GPT-OSS 120B received the six lines, identified E as the payload change and D as the mode change, and requested the unpacked permission bits. The counter alone cannot show which bit changed. The fixture sets the execute bits in D; the experiment did not run a deployment extractor. The review used two requests and 1,082 input / 582 output tokens. A parent can answer directly from this short comparison. No matched host-cost measurement was made. [Worker input and answer](bench/receipts/zip-build-comparison.json)
 
 ## Auditing quality across the published receipts
