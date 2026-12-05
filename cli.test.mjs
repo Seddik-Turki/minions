@@ -2040,7 +2040,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
