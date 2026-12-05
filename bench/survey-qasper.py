@@ -1044,7 +1044,7 @@ if __name__ == "__main__":
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
-    parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
+    parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance (equal fits)")
     parser.add_argument("--review-body-tokens", action="store_true", help="Compare paper body tokens for individual and grouped review assignments")
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")

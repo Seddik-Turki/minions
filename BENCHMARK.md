@@ -3217,6 +3217,10 @@ For a reviewer who opens the paper for each assignment, grouping these 178 quest
 
 Use `--review-body-budget TOKENS` to list oversized paper IDs, body lengths and affected question counts before assigning work. Reserve room for instructions, questions, tools and output when choosing the body allowance. At 4,096 body tokens, 69 of 146 papers fit, covering 84 of 178 questions. At 8,192 tokens, 142 papers and 174 questions fit. At 16,384 all fit. These thresholds use the same paragraph rendering and tokenizer as the comparison above. They measure text size only.
 
+What body allowance covers a target share of the 178 review questions? From the per-paper rows returned by `--review-body-budget 0`, sum each paper's question count in order of increasing body tokens and include every paper at the cutoff. The smallest allowance reaching 90% was **6,595 tokens** (158 questions at one token less, 162 at the cutoff). For 95% it was **7,648** (169 to 170), and for all 178 it was **12,769** (177 to 178). A body exactly at the allowance fits. For example, raising the allowance from 4,033 to 4,034 admits paper `1903.04329` and its two review questions. These are per-paper input allowances. Model selection also needs room for the prompt and response.
+
+The compressed Qasper test v0.3 archive used for this replay has SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
+
 ### When does sharing retrieved passages across questions save input?
 
 For the same 178 flagged questions, BM25 retrieved three body paragraphs per question. The replay builds one compact JSON packet per paper in each layout. One embeds the three cited paragraphs inside each question. The other stores paragraphs once at paper scope and lists their IDs in retrieval order under each question. The replay reconstructs every question’s ordered ID/text pairs and checks equality before counting tokens.
