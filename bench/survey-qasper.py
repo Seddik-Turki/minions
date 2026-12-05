@@ -431,13 +431,16 @@ def retrieval_cache_keys(papers):
                                  for (paper_id, _), ids in local_groups.items() if len(ids) > 1]}
 
 
-def repeated_questions(papers):
+def repeated_questions(papers, normalize=False):
     groups = {}
     for paper_id, paper in papers.items():
         for question in paper["qas"]:
             votes = {row["answer"]["unanswerable"] for row in question["answers"]}
             label = next(iter(votes)) if len(votes) == 1 else None
-            groups.setdefault(question["question"], []).append((paper_id, label))
+            wording = question["question"]
+            if normalize:
+                wording = " ".join(wording.casefold().split())
+            groups.setdefault(wording, []).append((paper_id, label))
     totals = Counter(crossPaperWordings=0, crossPaperInstances=0, unanimousInstances=0, minimumFixedLabelErrors=0)
     conflicts = []
     for wording, entries in groups.items():
@@ -1647,6 +1650,7 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
     parser.add_argument("--capture-windows", action="store_true", help="Compare bounded BM25 capture windows with complete body evidence sets")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--normalized-questions", action="store_true", help="Compare answerability after case folding and collapsing whitespace; retain punctuation")
     parser.add_argument("--repeated-questions", action="store_true", help="Compare answerability for identical question wording across papers")
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
@@ -1751,7 +1755,7 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
-    modes = [args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1823,8 +1827,8 @@ if __name__ == "__main__":
             parser.error(str(error))
     elif args.paired_index or args.paired_overlap:
         result = paired_index(papers, args.paired_overlap)
-    elif args.repeated_questions:
-        result = repeated_questions(papers)
+    elif args.repeated_questions or args.normalized_questions:
+        result = repeated_questions(papers, normalize=args.normalized_questions)
         result["extractiveReuse"] = extractive_reuse(papers)
     elif args.abstract_coverage:
         result = abstract_coverage(papers)
