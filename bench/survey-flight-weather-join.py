@@ -89,6 +89,7 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
     counts = dict.fromkeys(("flights", "nearestFuture", "pastFutureTies", "noPrior",
                             "noWeather", "exactMatches"), 0)
     if field is not None:
+        uses_by_origin_time = Counter()
         field_counts = {"field": field, "latestPopulated": 0, "earlierPopulatedOnly": 0, "noEligibleValue": 0}
         counts["fieldCoverage"] = field_counts
     if max_age_minutes is not None:
@@ -113,15 +114,20 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
                 latest_value = values[position - 1] if position else None
                 if latest_value is None or (max_age_minutes is not None and when - latest_value > 60 * max_age_minutes):
                     field_counts["noEligibleValue"] += 1
-                elif latest_value == prior:
-                    field_counts["latestPopulated"] += 1
                 else:
-                    field_counts["earlierPopulatedOnly"] += 1
+                    uses_by_origin_time[row["origin"], latest_value] += 1
+                    category = "latestPopulated" if latest_value == prior else "earlierPopulatedOnly"
+                    field_counts[category] += 1
             if later is not None:
                 if prior is None or later - when < when - prior:
                     counts["nearestFuture"] += 1
                 elif later - when == when - prior:
                     counts["pastFutureTies"] += 1
+    if field is not None:
+        counts["fieldReuse"] = {
+            "eligibleFlights": uses_by_origin_time.total(),
+            "distinctAirportTimestamps": len(uses_by_origin_time),
+            "maxFlightsPerAirportTimestamp": max(uses_by_origin_time.values(), default=0)}
     return counts
 
 

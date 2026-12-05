@@ -33,6 +33,14 @@ class FlightWeatherScoringTest(unittest.TestCase):
             report = compare(flights, weather, 10, "gust")
             self.assertEqual(report["fieldCoverage"],
                              dict(field="gust", latestPopulated=1, earlierPopulatedOnly=1, noEligibleValue=1))
+            self.assertEqual(report["fieldReuse"], dict(eligibleFlights=2, distinctAirportTimestamps=1,
+                                                       maxFlightsPerAirportTimestamp=2))
+            with weather.open("a") as stream:
+                stream.write("B,2013-01-01T05:00:00Z,0\n")
+            with flights.open("a") as stream:
+                stream.write("B,2013-01-01T05:00:00Z,0\n")
+            self.assertEqual(compare(flights, weather, 10, "gust")["fieldReuse"],
+                             dict(eligibleFlights=3, distinctAirportTimestamps=2, maxFlightsPerAirportTimestamp=2))
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
