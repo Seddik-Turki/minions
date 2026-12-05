@@ -4751,6 +4751,34 @@ Download the [Qasper v0.3 test archive](https://qasper-dataset.s3.us-west-2.amaz
 
 For the 2,761 texts uniquely located within the 16-word cap, the shortest identifying opening quotes totaled 6,402 whitespace-delimited words, compared with 42,865 when always taking up to 16. A single word sufficed for 611 texts, and two sufficed for another 1,323. These lengths measure location within the paper. Include enough of the passage to support the finding separately. Run `--citation-prefix PAPER PARAGRAPH` to find the shortest opening quote. In paper `2003.04978`, paragraph `S17P2` needs 12 words; `S18P3` has no unique opening quote, and the lookup returns both matching paragraph IDs.
 
+#### Can a second excerpt resolve an ambiguous research citation?
+
+When a worker's opening quote matches several paragraphs in a paper, ask for a second excerpt from the same passage and intersect the two sets of matching positions. On the pinned Qasper split, the first eight words uniquely located 2,743 of 2,766 distinct cited body texts counted once per paper. For the 23 ambiguous openings, taking the last eight words resolved 15: the closing quote alone identified 14, and one more needed both excerpts together. Eight still needed a paragraph coordinate or other evidence. Using closing quotes alone across the whole corpus would also lose 38 locations that opening quotes uniquely identified. This measures position lookup. Reading the identified passage is still necessary to verify the answer.
+
+Run this replay with the Qasper test archive as its argument. Each excerpt may occur anywhere within a candidate paragraph. The three reported flags mean the opening excerpt, closing excerpt, or their intersection identifies exactly one position.
+
+```python
+import json, sys, tarfile
+from collections import Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+results = Counter()
+for paper in papers.values():
+    paragraphs = [" ".join(p.split()) for s in paper["full_text"] for p in s["paragraphs"] if p.strip()]
+    evidence = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
+                if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
+    searchable = [" " + p + " " for p in paragraphs]
+    for text in evidence.intersection(paragraphs):
+        words = text.split()
+        first, last = (" " + " ".join(chunk) + " " for chunk in (words[:8], words[-8:]))
+        first_hits = {i for i, p in enumerate(searchable) if first in p}
+        last_hits = {i for i, p in enumerate(searchable) if last in p}
+        assert first_hits & last_hits
+        results[len(first_hits) == 1, len(last_hits) == 1, len(first_hits & last_hits) == 1] += 1
+print(sorted(results.items()))
+```
+
 #### Which paper supplied a quote when two papers share its paragraph ID?
 
 The quote “We evaluate our model on three tasks:” occurs at `S7P1` in both `1805.07882` and `1606.02601`. Even the quote and local paragraph ID together leave the paper ambiguous. Run `python bench/survey-qasper.py ARCHIVE --locate-quote "We evaluate our model on three tasks:"` against the [pinned Qasper test archive](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz). The [lookup](bench/survey-qasper.py) returns both paper-qualified positions across 416 papers. Append the paper IDs from the actual worker packet to restrict the search. A single match identifies a position only within the searched papers.
