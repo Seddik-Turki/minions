@@ -129,11 +129,25 @@ def capture_window_coverage(papers):
             if not refs:
                 continue
             counts["evaluable"] += 1
-            center = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")[0]
+            ranked = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")
+            center = ranked[0]
             start, stop = bounds[center]
             window = set(rows[start:stop])
             counts["centerComplete"] += start < stop and any(ref <= {rows[center]} for ref in refs)
-            counts["windowComplete"] += any(ref <= window for ref in refs)
+            window_complete = any(ref <= window for ref in refs)
+            counts["windowComplete"] += window_complete
+            budget = sum(sizes[start:stop])
+            remaining = budget
+            selected = set()
+            for index in ranked:
+                if sizes[index] <= remaining:
+                    selected.add(rows[index])
+                    remaining -= sizes[index]
+            ranked_complete = any(ref <= selected for ref in refs)
+            counts["rankedComplete"] += ranked_complete
+            counts["bothComplete"] += ranked_complete and window_complete
+            counts["windowBytes"] += budget
+            counts["rankedBytes"] += budget - remaining
     return {"largestFittingRadius": dict(sorted(radii.items())), **counts}
 
 
