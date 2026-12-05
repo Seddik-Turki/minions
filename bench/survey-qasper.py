@@ -641,11 +641,18 @@ console.log(JSON.stringify(rows.map(row => enc.encode(row, [], []).length)));
     return json.loads(subprocess.check_output(["node", "-e", script], input=json.dumps(payloads).encode()))
 
 
-def review_body_tokens(papers):
+def review_body_tokens(papers, budget=None):
     assignments = abstention_votes(papers, group_for_review=True)["papers"]
     bodies = ["\n\n".join(text for section in papers[pid]["full_text"]
                           for text in section["paragraphs"] if text.strip()) for pid in assignments]
     tokens_by_paper = payload_token_counts(bodies)
+    if budget is not None:
+        oversized = [{"paperId": pid, "bodyTokens": count, "questions": len(assignments[pid])}
+                     for pid, count in zip(assignments, tokens_by_paper, strict=True) if count > budget]
+        return {"encoding": "o200k_base", "bodyTokenBudget": budget, "papers": len(assignments),
+                "fittingPapers": len(assignments) - len(oversized),
+                "fittingQuestions": sum(map(len, assignments.values())) - sum(row["questions"] for row in oversized),
+                "oversized": oversized}
     grouped = sum(tokens_by_paper)
     separate = sum(count * len(questions) for count, questions in
                    zip(tokens_by_paper, assignments.values(), strict=True))
@@ -891,13 +898,16 @@ if __name__ == "__main__":
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
     parser.add_argument("--review-body-tokens", action="store_true", help="Compare paper body tokens for individual and grouped review assignments")
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
-    modes = [args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    if args.review_body_budget is not None and args.review_body_budget < 0:
+        parser.error("--review-body-budget must be nonnegative")
+    modes = [args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -938,8 +948,8 @@ if __name__ == "__main__":
         result = abstract_coverage(papers)
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
-    elif args.review_body_tokens:
-        result = review_body_tokens(papers)
+    elif args.review_body_tokens or args.review_body_budget is not None:
+        result = review_body_tokens(papers, args.review_body_budget)
     elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
         result = abstention_votes(papers, args.vote_cases, group_for_review=args.review_by_paper)
     elif args.reference_packet_sizes or args.reference_packet_tokens:
