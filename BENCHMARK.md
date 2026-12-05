@@ -2326,6 +2326,17 @@ Given the three rows above (late count, recorded arrivals and mean daily percent
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
 
+The choice of denominator starts with the field used to identify an observed outcome. Among the 9,430 rows missing arrival delay, 717 retained both departure and arrival clock times, 458 retained only departure time, and 8,255 had neither. For example, row ID 472 records departure 1525 and arrival 1934 with a blank arrival delay. Filtering on arrival time therefore admits 328,063 records for a metric observed on only 327,346. A worker auditing the 15-minute late rate should return the late count (80,100), the count with a recorded delay, and the count missing it. The clock fields alone cannot establish why a delay is missing.
+
+After importing the pinned CSV as `flights`, this SQLite check counts clock fields within the missing-delay group (9,430 / 1,175 / 717):
+
+```sql
+SELECT COUNT(*) AS missing_delay,
+       COUNT(NULLIF(dep_time, '')) AS with_departure_time,
+       COUNT(NULLIF(arr_time, '')) AS with_arrival_time
+FROM flights WHERE NULLIF(arr_delay, '') IS NULL;
+```
+
 Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of those outcomes. For each of the other 26 pairs, assignments exist that give either carrier the higher rate. To check a pair, compare one carrier's minimum (recorded late / all flights) to the other's maximum ((recorded late + missing) / all flights), then reverse the comparison.
 
 Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
