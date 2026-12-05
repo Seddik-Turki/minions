@@ -653,6 +653,26 @@ def verify_launcher(command, root, version, env, cwd):
         raise ValueError(f"{command.name}: expected {expected!r}, got {run.stdout.strip()!r}")
 
 
+def compare_verification_workload(wheels):
+    """Compare archive length with the bytes hashed against RECORD."""
+    rows = []
+    reversals = 0
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            record, = [entry for entry in archive.infolist()
+                       if entry.filename.count("/") == 1 and entry.filename.endswith(".dist-info/RECORD")]
+            payloads = [entry for entry in archive.infolist() if not entry.is_dir() and entry != record]
+            size = sum(entry.file_size for entry in payloads)
+        packed = wheel.stat().st_size
+        reversals += sum((packed - prior["archiveBytes"]) * (size - prior["payloadBytes"]) < 0
+                         for prior in rows)
+        rows.append({"wheel": wheel.name, "archiveBytes": packed, "payloadBytes": size,
+                     "payloadCount": len(payloads)})
+    return {"releases": rows, "comparedPairs": len(rows) * (len(rows) - 1) // 2,
+            "reversedPairs": reversals, "archiveBytes": sum(row["archiveBytes"] for row in rows),
+            "payloadBytes": sum(row["payloadBytes"] for row in rows)}
+
+
 def compare_sizes(wheels):
     """Attribute changes in actual wheel bytes to member groups and ZIP overhead."""
     rows = []
@@ -1660,6 +1680,7 @@ if __name__ == "__main__":
     parser.add_argument("--download", action="store_true", help="fetch missing published wheels and verify the corpus")
     comparisons = parser.add_mutually_exclusive_group()
     for flag, replay, help_text in [
+        ("--compare-verification-workload", compare_verification_workload, "compare download bytes with uncompressed payload bytes verified against RECORD"),
         ("--compare-sizes", compare_sizes, "attribute wheel download growth by member group"),
         ("--compare-import-paths", compare_import_paths, "find module files paired with a same-name package"),
         ("--compare-cache-command", compare_cache_command, "compare the advertised cache command with a real offline cache dir invocation"),
