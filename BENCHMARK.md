@@ -2355,6 +2355,8 @@ WHERE a.late15 * b.observed > b.late15 * a.observed
 ORDER BY a.carrier, b.carrier;
 ```
 
+Given only the B6 and 9E rows, a Groq GPT-OSS 120B worker cited both supporting lines and selected both winners. It rounded three of four rates correctly. It gave B6 at 15 minutes as 26.9%, although 14,567 / 54,049 is 26.95147% and rounds to 27.0%. The parent marked the answer incorrect. For a report with specified precision, compute and round locally before asking a worker to explain the comparison. The counts establish the reversal. Its operational cause needs additional evidence. The trial used three requests, 1,762 input tokens and 986 output tokens. [Input, answer and review](bench/receipts/carrier-delay-thresholds.json)
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.

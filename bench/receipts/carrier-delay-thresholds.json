@@ -1,0 +1,37 @@
+{
+  "task": "Use only these counts. Which carrier has the higher share at each threshold? Give all four percentages to one decimal place, cite the supporting rows as terminal:N, and explain whether these rows establish why the ranking changes.",
+  "input": "carrier recorded_arrivals delay_at_least_15min delay_at_least_60min\nB6 54049 14567 5064\n9E 17294 4422 1858",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**Percent shares (delay / total arrivals × 100)**  \n\n| Carrier | ≥ 15 min delay | ≥ 60 min delay |\n|---------|----------------|----------------|\n| **B6** | 26.9 % (14567 / 54049) → *terminal:2* | 9.4 % (5064 / 54049) → *terminal:2* |\n| **9E** | 25.6 % (4422 / 17294) → *terminal:3* | 10.7 % (1858 / 17294) → *terminal:3* |\n\n**Higher‑share carrier at each threshold**\n\n* **≥ 15 min:** B6 (26.9 % > 25.6 %).  \n* **≥ 60 min:** 9E (10.7 % > 9.4 %).\n\n**Why the ranking changes**\n\nThe two rows provide the raw counts needed to compute each carrier’s share of delayed flights. Using those counts shows B6’s proportion of flights delayed at least 15 minutes is slightly larger than 9E’s, but B6’s proportion of flights delayed at least 60 minutes is lower than 9E’s. Thus the same underlying data (*terminal:2* and *terminal:3*) directly explain why the carrier that leads at the 15‑minute threshold is overtaken at the 60‑minute threshold.",
+  "route": "groq",
+  "tools": [
+    "read_file",
+    "search_text"
+  ],
+  "requests": 3,
+  "inputTokens": 1762,
+  "outputTokens": 986,
+  "usageComplete": true,
+  "review": {
+    "verdict": "incorrect",
+    "higherCarrier": [
+      "B6",
+      "9E"
+    ],
+    "percentageOrder": "B6 at 15 and 60 minutes, then 9E at 15 and 60 minutes",
+    "expectedPercentages": [
+      27,
+      9.4,
+      25.6,
+      10.7
+    ],
+    "correctPercentages": 3,
+    "correctCitedRows": [
+      2,
+      3
+    ]
+  }
+}
