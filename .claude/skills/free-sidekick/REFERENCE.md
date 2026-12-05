@@ -539,6 +539,10 @@ Build the old and proposed indexes with the same source records and the insertio
 
 Calculate crude rates from summed numerators and denominators. For a comparison under a common mix, apply the same explicit group weights to each set of within-group rates. For a short table, do the arithmetic locally. If the interpretation is disputed, give the worker the verified rates, weights and study design, and ask which claims those observations support.
 
+When workers split records by day, request three integer counts per group and day: events, records with a known outcome, and records with a missing outcome. For the share among observed records, sum events and divide by the summed known count. For an equal-day average, calculate each day's rate first and state how zero-observation days are handled. In a carrier comparison, flights weight days *within each carrier*. Check that a worker's explanation uses the same unit as its calculation.
+
+If every missing outcome could count either way and the question includes every record, use the full count as the denominator. The minimum counts only known events. The maximum also counts every missing outcome as an event. Compare one group's minimum with the other's maximum using exact counts before rounding. Ask what a missing outcome means in the source before interpreting these bounds. The worked example is available through `sidekick://benchmarks/search/which%20delay%20rankings%20survive`.
+
 ## Reviewing percentile targets with missing measurements
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts.
