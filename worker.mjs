@@ -1205,7 +1205,8 @@ async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
       return JSON.stringify({type:'object',fields:Object.keys(value).length});
     }
     const encoded=JSON.stringify(value);
-    if(encoded.length>2048) return JSON.stringify({type:typeof value==='string'?'string':'number',encodedLength:encoded.length,truncated:true});
+    if(encoded.length>2048) return JSON.stringify({type:typeof value==='string'?'string':'number',
+      encodedLength:encoded.length,truncated:true,...(typeof value==='string'?{nextStringStart:0}:{})});
     return encoded;
   }
   if (name === 'check_json' && isJsonFile(args.file)) {

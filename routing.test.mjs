@@ -1222,16 +1222,38 @@ test('JSON string pages round-trip across an emoji boundary without becoming who
     const {messages,model}=JSON.parse(opts.body);
     const last=messages.at(-1);
     if(last.role==='tool') pages.push(JSON.parse(last.content));
-    const start=pages.length?pages.at(-1).nextStringStart:0;
+    const start=pages.at(-1)?.nextStringStart;
     const message=start===null?{role:'assistant',content:'Read the string.'}:
-      {role:'assistant',tool_calls:[{id:'p'+start,type:'function',function:{name:'read_json_value',
+      {role:'assistant',tool_calls:[{id:'p'+(start??'initial'),type:'function',function:{name:'read_json_value',
         arguments:JSON.stringify({file,pointer:'/value',stringStart:start})}}]};
     return Response.json({model,choices:[{message}]});
   });
   const result=await delegate({task:'Read the complete string in pages',files:[file],onlyRoute:'groq'});
   assert.equal(result.status,'completed',result.reason);
+  assert.deepEqual(pages.shift(),{type:'string',encodedLength:JSON.stringify(value).length,truncated:true,nextStringStart:0});
   assert.deepEqual(pages.map(page=>page.stringStart),[0,255,511]);
   assert.equal(pages.map(page=>page.text).join(''),value);
+  assert.equal(result.jsonEvidence,undefined);
+});
+
+test('JSON string reads reject invalid offsets and terminate at the exact end',async t=>{
+  const file='string-offsets.json';
+  await writeFile(path.join(root,file),JSON.stringify({value:'😀a',number:3}));
+  const argumentsList=[{stringStart:1},{stringStart:-1},{stringStart:4},{stringStart:0.5},
+    {stringStart:'0'},{stringStart:0,keyStart:0},{stringStart:0,pointer:'/number'},{stringStart:3}];
+  let results;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    results=messages.filter(message=>message.role==='tool').map(message=>message.content);
+    const message=results.length?{role:'assistant',content:'Reached the end.'}:
+      {role:'assistant',tool_calls:argumentsList.map((args,i)=>({id:'r'+i,type:'function',
+        function:{name:'read_json_value',arguments:JSON.stringify({file,pointer:'/value',...args})}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Read string offsets',files:[file],onlyRoute:'groq'});
+  assert.equal(result.status,'completed',result.reason);
+  assert.deepEqual(results.slice(0,7).map(text=>text.startsWith('Tool error:')),Array(7).fill(true));
+  assert.deepEqual(JSON.parse(results[7]),{type:'string',stringStart:3,text:'',nextStringStart:null});
   assert.equal(result.jsonEvidence,undefined);
 });
 
@@ -1253,7 +1275,7 @@ test('JSON worker lookup returns exact bounded evidence from a large supplied re
       {role:'assistant',tool_calls:pointers.map((pointer,i)=>({id:'field'+i,type:'function',
         function:{name:'read_json_value',arguments:JSON.stringify({file,pointer})}}))};
     if(last.role==='tool') assert.deepEqual(messages.filter(m=>m.role==='tool').map(m=>m.content),
-      ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true}',
+      ['"deferred"','9007199254740993','{"type":"array","length":500}','{"type":"string","encodedLength":3002,"truncated":true,"nextStringStart":0}',
         'Tool error: Ambiguous JSON field: duplicate member name. Read the raw source lines.']);
     return Response.json({model,choices:[{message}]});
   });
