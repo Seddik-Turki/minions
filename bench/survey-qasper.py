@@ -760,12 +760,28 @@ def annotation_attribution(papers):
         without_writer_answers[pid] = {"qas": filtered}
     baseline = review_ids(papers)
     filtered_queue = review_ids(without_writer_answers)
+    ever_entered, ever_left = set(), set()
+    sizes, changed_counts = [], []
+    for worker in workers:
+        remaining = {pid: {"qas": [
+            {**q, "answers": [a for a in q["answers"] if a.get("worker_id") != worker]}
+            for q in paper["qas"]]} for pid, paper in papers.items()}
+        queue = review_ids(remaining)
+        ever_entered.update(queue - baseline)
+        ever_left.update(baseline - queue)
+        sizes.append(len(queue))
+        changed_counts.append(len(queue ^ baseline))
     return {"questions": question_count, "annotations": annotations, "distinctWorkerIds": len(workers),
             "annotationsMissingWorkerId": missing_worker, "questionsWithRepeatedWorkerId": repeats,
             "annotationsFromFiveMostFrequentIds": sum(n for _, n in workers.most_common(5)),
             "questionsAnsweredByWriter": writer_answered, "originalQueue": len(baseline),
             "queueWithoutWriterAnswers": len(filtered_queue), "enteredQueue": len(filtered_queue - baseline),
-            "leftQueue": len(baseline - filtered_queue)}
+            "leftQueue": len(baseline - filtered_queue),
+            "leaveOneWorkerOut": {"scenarios": len(sizes), "smallestQueue": min(sizes, default=None),
+                                 "largestQueue": max(sizes, default=None),
+                                 "largestMembershipChange": max(changed_counts, default=None),
+                                 "everEntered": len(ever_entered), "everLeft": len(ever_left),
+                                 "baselineAlwaysQueued": len(baseline - ever_left)}}
 
 
 def repeated_evidence_locations(papers, normalize=False):
