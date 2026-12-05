@@ -139,6 +139,8 @@ lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs 
 lookup.add_argument("--event-id", metavar="ID", help="look up one exact EventId in a single structured CSV")
 parser.add_argument("--by-level", action="store_true", help="with --event-id, report counts and line IDs by recorded Level without message excerpts")
 full_mode = parser.add_mutually_exclusive_group()
+full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
+                       help="count BGL rows containing either or both case-sensitive literal markers")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
                        help="compare distinct IDs in UTC clock minutes and rolling 60-second windows")
 full_mode.add_argument("--hourly-alert-nodes", action="store_true",
@@ -172,6 +174,8 @@ if args.compact_peak is not None and (not args.bgl_full or args.compact_peak < 1
     parser.error("--compact-peak requires --bgl-full and a positive chunk size")
 if args.chunk_rows is not None and (not args.bgl_full or args.chunk_rows < 1):
     parser.error("--chunk-rows requires --bgl-full and a positive row count")
+if args.marker_overlap and (not args.bgl_full or not all(args.marker_overlap)):
+    parser.error("--marker-overlap requires --bgl-full and two nonempty literals")
 if args.error_literal and not args.bgl_full:
     parser.error("--error-literal requires --bgl-full")
 if args.timestamp_order and not args.bgl_full:
@@ -313,6 +317,23 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.marker_overlap:
+        first, second = (marker.encode("utf-8") for marker in args.marker_overlap)
+        total = first_count = second_count = both = 0
+        first_both_line = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for total, line in enumerate(stream, 1):
+                has_first, has_second = first in line, second in line
+                first_count += has_first
+                second_count += has_second
+                if has_first and has_second:
+                    both += 1
+                    if first_both_line is None:
+                        first_both_line = total
+        print(json.dumps({"markers": args.marker_overlap, "rows": total, "first": first_count,
+                          "second": second_count, "both": both, "either": first_count + second_count - both,
+                          "firstBothLine": first_both_line}))
+        raise SystemExit(0)
     if args.error_literal:
         report = {name: {"matched": 0, "extra": 0, "missed": 0, "firstExtraLine": None}
                   for name in ("literal", "spaceDelimited", "caseInsensitive")}
