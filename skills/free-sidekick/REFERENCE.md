@@ -484,6 +484,8 @@ Specify the population, percentile convention and threshold. For nearest-rank p9
 
 ## Reviewing a data join
 
+For keep-first or keep-last deduplication split across workers, attach the global position from the requested input order to each candidate. Have the parent select the minimum or maximum position per key locally and carry its record ID and value together. Worker replies can arrive out of order.
+
 For a place-name join, count how many source records match each proposed key before attaching observations. Narrow an ambiguous name by country and region when available. If multiple records survive, return their stable IDs and ask for a distinguishing field. [Gazetteer replay](sidekick://benchmarks/topics/resolving-ambiguous-place-names-in-a-gazetteer)
 
 State which input rows must survive. Count input rows with zero, one and multiple matches for each candidate key. Verify the proposed join type against those counts. To check whether two keys match the same records, compare the matched row identifiers for each input row. For a short SQL contract with a known key, generate the join directly and check it locally. A large validation dataset can still fit a small generation task. For a proposed SQL correction, ask for a counterexample and execute both expressions on that input. In a six-expression week-key review, the worker flagged two equivalent implementations as faulty.
