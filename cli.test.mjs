@@ -1946,6 +1946,16 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   assert.equal(reply.result,undefined);
   assert.ok(reply.error.message.includes(diagnostic));
   assert.ok(!reply.error.message.includes(privateText));
+  const observedAt=new Date(1700000000012).toISOString();
+  for(const rows of [undefined,{},[null],[{provider:'groq'}],[{provider:'groq',models:model}]]) {
+    await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows}));
+    const error=resource('mnfst/groq').error;
+    assert.equal(error.message.includes('Invalid provider listings in saved provider snapshot mnfst/'+corrupt),true);
+  }
+  await writeFile(path.join(dir,corrupt),JSON.stringify({rows:[]}));
+  assert.match(resource('mnfst/groq').error.message,/observation time/);
+  await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:[]}));
+  assert.equal(read().transitions.at(-1).status,'not_listed');
 });
 
 test('CLI and MCP replay deadlines at the requested UTC date',async t=>{

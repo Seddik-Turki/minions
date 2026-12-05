@@ -879,8 +879,18 @@ async function observationFiles(id) {
 
 async function readObservation(id,name) {
   const text=await readFile(join(directory(id),name),'utf8');
-  try { return JSON.parse(text); }
+  let observation;
+  try { observation=JSON.parse(text); }
   catch { throw Error('Invalid JSON in saved provider snapshot '+id+'/'+name); }
+  if(typeof observation?.observedAt!=='string' || !Number.isFinite(Date.parse(observation.observedAt)))
+    throw Error('Missing or invalid observation time in saved provider snapshot '+id+'/'+name);
+  if(!name.endsWith('.failed.json') && communitySources.some(source=>source.id===id)) {
+    const rows=observation.rows;
+    if(!Array.isArray(rows) || !rows.every(row=>validProviderId(row?.provider) &&
+        Array.isArray(row.models) && row.models.every(model=>typeof model==='string')))
+      throw Error('Invalid provider listings in saved provider snapshot '+id+'/'+name);
+  }
+  return observation;
 }
 
 async function latestObservations(id) {
