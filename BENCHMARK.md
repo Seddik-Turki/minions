@@ -2444,6 +2444,30 @@ SELECT carrier, SUM(within_limit) AS within_limit, SUM(observed) AS observed,
 FROM monthly GROUP BY carrier ORDER BY carrier;
 ```
 
+**Which percentile does the reporting tool use?** Linear interpolation at zero-based position 0.95 times (n minus 1) gave a different annual value from nearest rank for four of the 16 carriers. All annual pass/fail decisions still agreed at 95 minutes. Across the 185 observed carrier-months, 102 percentile values differed and four decisions flipped. YV in January (108 versus 78.3 minutes), HA in February (126 versus 87.15), and VX in May (97 versus 94.75) passed only under interpolation. AS in June (95 versus 96.3) passed only under nearest rank. For an interpolated target, request the two pooled order statistics bracketing the specified position, or derive them from the merged frequencies. The count at or below the target alone does not give their values.
+
+This SQLite replay lists all four changed decisions. It compares the interpolated result before rounding for display.
+
+```sql
+WITH ordered AS (
+  SELECT carrier, month, CAST(arr_delay AS INTEGER) AS d,
+         ROW_NUMBER() OVER w AS r, COUNT(*) OVER (PARTITION BY carrier, month) AS n
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+  WINDOW w AS (PARTITION BY carrier, month ORDER BY CAST(arr_delay AS INTEGER))
+), endpoints AS (
+  SELECT carrier, month, n, (95*(n-1)) % 100 AS remainder,
+         MAX(CASE WHEN r = (95*n+99)/100 THEN d END) AS nearest,
+         MAX(CASE WHEN r = 1+95*(n-1)/100 THEN d END) AS lower_d,
+         MAX(CASE WHEN r = 1+(95*(n-1)+99)/100 THEN d END) AS upper_d
+  FROM ordered GROUP BY carrier, month, n
+)
+SELECT carrier, month, nearest,
+       ((100-remainder)*lower_d + remainder*upper_d)/100.0 AS interpolated
+FROM endpoints
+WHERE (nearest <= 95) <> ((100-remainder)*lower_d + remainder*upper_d <= 9500)
+ORDER BY CAST(month AS INTEGER), carrier;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
