@@ -2381,6 +2381,34 @@ Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-part
 
 **What if everyone tied at rank 100 must be included?** Use `--node-partition-ranking --rank-limit 100`. In the full BGL count, 96 IDs had more than 105 alerts and 29 had exactly 105. The fixed-size list keeps four of those 29 using the ID tie-break. The tie-inclusive report contains 125 IDs. All 25 additional IDs were already present in the 800 returned pairs. The largest count omitted by any owner was 89, so the parent can verify it has every 105-alert ID. When an owner's omitted count equals the global cutoff, ask that owner for its remaining IDs at that count. An exhausted partition has no omitted count.
 
+### Finding the next recorded departure across monthly shards
+
+Suppose each worker receives one month of the [pinned 2013 NYC flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv). The question asks which **record in this export** comes next for the same tail number by scheduled departure time. Include scheduled records whether or not a flight departed. Exclude 2,512 rows without a tail number. That leaves 334,264 rows for 4,043 recorded tails.
+
+A deterministic sort by scheduled instant and numeric CSV row ID yields 330,221 adjacent row pairs. Monthly workers processing their shards independently recover only 296,288. Of the **33,933 cross-month pairs**, 2,405 skip at least one calendar month with no record for that tail. For example, N14228's October 29 EWR–LAX row 53,370 is followed in the export by its December 22 EWR–SFO row 102,798. The export covers NYC departures; this adjacency cannot establish the aircraft's intervening itinerary.
+
+The row-ID tie-break also changes what the result means. The data contain 31 tail-and-time groups with two rows each. Rows 23,530 and 24,244 both schedule N13969 to leave EWR at 12:59 UTC on January 28, for different destinations. Across consecutive **distinct scheduled instants**, 330,128 transitions have one uniquely identifiable row at each end, and 62 touch a tied group. For a parallel audit, return each tail's within-month transitions plus its entire first and last timestamp groups. The parent joins the last group to the first group in the next **nonempty month for that tail**. A single endpoint ID would discard alternatives at a tied boundary.
+
+Import the CSV as `flights` with its original column names. This SQLite replay counts distinct-time transitions while retaining the number of possible rows at each end. For deterministic row-order adjacency, add the within-timestamp transitions separately: the 31 two-row groups contribute one each.
+
+```sql
+WITH instants AS (
+  SELECT tailnum, time_hour, CAST(minute AS INTEGER) AS minute_of_hour,
+         MIN(CAST(month AS INTEGER)) AS mon, COUNT(*) AS copies
+  FROM flights WHERE NULLIF(tailnum,'') IS NOT NULL
+  GROUP BY tailnum, time_hour, CAST(minute AS INTEGER)
+), transitions AS (
+  SELECT *, LAG(mon) OVER seq AS prev_mon, LAG(copies) OVER seq AS prev_copies
+  FROM instants
+  WINDOW seq AS (PARTITION BY tailnum ORDER BY time_hour, minute_of_hour)
+)
+SELECT SUM(copies-1) AS extra_tied_rows, COUNT(prev_mon) AS distinct_time_pairs,
+       SUM(mon<>prev_mon) AS cross_month, SUM(mon-prev_mon>1) AS skips_month,
+       SUM(copies=1 AND prev_copies=1 AND prev_mon IS NOT NULL) AS unique_pairs,
+       SUM((copies>1 OR prev_copies>1) AND prev_mon IS NOT NULL) AS pairs_touching_ties
+FROM transitions;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
