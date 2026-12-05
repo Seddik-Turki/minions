@@ -950,7 +950,7 @@ Commands:
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
-  captures line <id> <stdout|stderr> <number> [--workspace DIR]  Read a numbered record as JSON
+  captures line <id> <stdout|stderr> <number> [--context 0..3] [--workspace DIR]  Read a numbered record as JSON
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
@@ -1137,13 +1137,15 @@ else switch (command) {
     }
     if (sub === 'raw' || sub === 'line') {
       const numbered = sub === 'line';
-      const unknown = Object.keys(options).filter(key => !['_', 'workspace'].includes(key));
+      const allowed = numbered ? ['_', 'workspace', 'context'] : ['_', 'workspace'];
+      const unknown = Object.keys(options).filter(key => !allowed.includes(key));
       if (options._.length !== (numbered ? 4 : 3) || unknown.length || options.workspace === true)
-        fail(`Usage: free-sidekick captures ${sub} <id> <stdout|stderr>${numbered ? ' <number>' : ''} [--workspace DIR]`);
+        fail(`Usage: free-sidekick captures ${sub} <id> <stdout|stderr>${numbered ? ' <number> [--context 0..3]' : ''} [--workspace DIR]`);
+      if (options.context !== undefined && !/^[0-3]$/.test(options.context)) fail('--context must be 0, 1, 2 or 3');
       const number = Number(options._[3]);
       if (numbered && (!/^[1-9]\d*$/.test(options._[3]) || !Number.isSafeInteger(number))) fail('Expected a positive safe record number');
       const [, id, stream] = options._;
-      const {readCaptureStream, captureLine, CaptureError} = await import('./capture-output.mjs');
+      const {readCaptureStream, captureLineContext, CaptureError} = await import('./capture-output.mjs');
       const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT}, 'Capture workspace not found');
       let bytes;
       try { bytes = await readCaptureStream(workspace, id, stream); }
@@ -1151,9 +1153,9 @@ else switch (command) {
         fail(`captures ${sub}: ${error instanceof CaptureError ? error.message : `could not read the capture${error?.code ? ` (${error.code})` : ''}`}`);
       }
       if (numbered) {
-        const text = captureLine(bytes, number);
-        if (text === undefined) fail(`captures line: record ${number} is outside the saved stream`);
-        console.log(JSON.stringify({line:number, text}));
+        const context = captureLineContext(bytes, number, Number(options.context ?? 0));
+        if (!context) fail(`captures line: record ${number} is outside the saved stream`);
+        console.log(JSON.stringify(options.context === undefined ? context.rows[0] : context));
       } else process.stdout.write(bytes);
       break;
     }

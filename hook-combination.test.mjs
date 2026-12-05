@@ -270,12 +270,20 @@ test('captures raw writes exact stream bytes and leaves stdout empty on errors',
     assert.equal(result.status, 0, result.stderr.toString());
     assert.deepEqual(result.stdout, Buffer.from(expected));
   }
-  const numbered = n => spawnSync(process.execPath,[CLI,'captures','line',id,'stderr',n,'--workspace',ws]);
+  const numbered = (n,...args) => spawnSync(process.execPath,[CLI,'captures','line',id,'stderr',n,'--workspace',ws,...args]);
   for (const [i,text] of ['é','東','','final'].entries()) {
     const result = numbered(String(i+1));
     assert.equal(result.status,0,result.stderr.toString());
     assert.deepEqual(JSON.parse(result.stdout),{line:i+1,text});
   }
+  const records=['é','東','','final'].map((text,i)=>({line:i+1,text}));
+  for (const [line,radius,expected] of [[1,1,records.slice(0,2)],[3,1,records.slice(1)],[4,3,records],[2,0,records.slice(1,2)]]) {
+    const result=numbered(String(line),'--context',String(radius));
+    assert.equal(result.status,0,result.stderr.toString());
+    assert.deepEqual(JSON.parse(result.stdout),{line,rows:expected});
+  }
+  assert.notEqual(numbered('5','--context','3').status,0);
+  assert.notEqual(numbered('1','--context','4').status,0);
   for (const n of ['5','0','1.2','9007199254740992']) {
     const result = numbered(n);
     assert.notEqual(result.status,0);
