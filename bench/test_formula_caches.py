@@ -62,6 +62,23 @@ class FormulaLookupTest(unittest.TestCase):
                   module.worksheet_cells(BytesIO(xml.encode()), ns)]
         self.assertEqual(values, [("A1", None), ("A2", None)])
 
+    def test_workbook_triage_includes_hidden_worksheets_and_skips_chart_sheets(self):
+        from io import BytesIO
+        ns = module.NS[1:-1]
+        rel = module.WORKBOOK_RELATIONSHIPS[module.NS]
+        data = BytesIO()
+        with ZipFile(data, "w") as book:
+            book.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets>'
+                          '<sheet name="Chart" r:id="c"/><sheet name="Clean" r:id="a"/>'
+                          '<sheet name="Hidden" state="hidden" r:id="b"/></sheets></workbook>')
+            book.writestr("xl/_rels/workbook.xml.rels", f'<Relationships><Relationship Id="a" Type="{rel}/worksheet" Target="a.xml"/>'
+                          f'<Relationship Id="b" Type="{rel}/worksheet" Target="b.xml"/>'
+                          f'<Relationship Id="c" Type="{rel}/chartsheet" Target="c.xml"/></Relationships>')
+            for name, cells in [("a", ""), ("b", '<c t="e"><v>#REF!</v></c>')]:
+                book.writestr(f"xl/{name}.xml", f'<worksheet xmlns="{ns}"><sheetData><row>{cells}</row></sheetData></worksheet>')
+        self.assertEqual(module.workbook_errors(data), {"worksheetsScanned": 2, "otherSheetsSkipped": 1,
+                         "sheetsWithStoredErrors": [{"sheet": "Hidden", "storedErrors": 1}]})
+
     def test_missing_coordinates_follow_the_previous_row_and_column(self):
         from io import BytesIO
         ns = module.NS

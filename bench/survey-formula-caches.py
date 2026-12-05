@@ -213,22 +213,37 @@ def worksheet_cells(stream, ns):
         parents[-1].remove(row)
 
 
-def resolve_worksheet(book, sheet_name):
+def workbook_layout(book):
     workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
     ns = workbook.tag.removesuffix("workbook")
     relationships = WORKBOOK_RELATIONSHIPS.get(ns)
     if relationships is None or workbook.tag != ns + "workbook":
         raise ValueError("unsupported workbook XML namespace")
-    sheets = [s for s in workbook.findall(f"{ns}sheets/{ns}sheet") if s.get("name") == sheet_name]
-    if len(sheets) != 1:
-        raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(sheets)}")
-    relation_id = sheets[0].attrib["{" + relationships + "}id"]
+    sheets = workbook.findall(f"{ns}sheets/{ns}sheet")
     rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
-    matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type") == relationships + "/worksheet"
-               and r.get("TargetMode", "Internal") == "Internal"]
-    if len(matches) != 1:
+    return ns, relationships, sheets, rels
+
+
+def sheet_relationship(sheet, relationships, rels):
+    relation_id = sheet.attrib["{" + relationships + "}id"]
+    matches = [r for r in rels if r.get("Id") == relation_id]
+    if len(matches) != 1 or matches[0].get("TargetMode", "Internal") != "Internal":
         raise ValueError("sheet has no unique internal worksheet relationship")
-    member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
+    return matches[0]
+
+
+def worksheet_member(relation, relationships):
+    if relation.get("Type") != relationships + "/worksheet":
+        raise ValueError("sheet has no unique internal worksheet relationship")
+    return posixpath.normpath(posixpath.join("xl", relation.attrib["Target"])).lstrip("/")
+
+
+def resolve_worksheet(book, sheet_name):
+    ns, relationships, sheets, rels = workbook_layout(book)
+    named = [sheet for sheet in sheets if sheet.get("name") == sheet_name]
+    if len(named) != 1:
+        raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(named)}")
+    member = worksheet_member(sheet_relationship(named[0], relationships, rels), relationships)
     return ns, relationships, rels, member
 
 
@@ -236,35 +251,59 @@ def resolve_worksheet(book, sheet_name):
 CLASSIC_ERROR_CODES = frozenset(("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"))
 
 
-def worksheet_errors(path, sheet_name):
+def scan_sheet_errors(book, ns, member, sheet_name):
     with_formula = 0
     without_formula = 0
     code_counts = Counter()
     examples = []
-    with ZipFile(path) as book:
-        ns, _, _, member = resolve_worksheet(book, sheet_name)
-        with book.open(member) as stream:
-            for address, cell in worksheet_cells(stream, ns):
-                if cell.get("t") != "e":
-                    continue
-                has_formula = cell.find(ns + "f") is not None
-                if has_formula:
-                    with_formula += 1
-                else:
-                    without_formula += 1
-                value = cell.findtext(ns + "v")
-                if value in CLASSIC_ERROR_CODES:
-                    code_counts[value] += 1
-                elif value:
-                    code_counts["other"] += 1
-                else:
-                    code_counts["missingValue"] += 1
-                if len(examples) < 5:
-                    examples.append({"cell": address, "hasFormula": has_formula,
-                                     "rawValue": value})
+    with book.open(member) as stream:
+        for address, cell in worksheet_cells(stream, ns):
+            if cell.get("t") != "e":
+                continue
+            has_formula = cell.find(ns + "f") is not None
+            if has_formula:
+                with_formula += 1
+            else:
+                without_formula += 1
+            value = cell.findtext(ns + "v")
+            if value in CLASSIC_ERROR_CODES:
+                code_counts[value] += 1
+            elif value:
+                code_counts["other"] += 1
+            else:
+                code_counts["missingValue"] += 1
+            if len(examples) < 5:
+                examples.append({"cell": address, "hasFormula": has_formula,
+                                 "rawValue": value})
     return {"sheet": sheet_name, "member": member, "withFormulaElement": with_formula,
             "withoutFormulaElement": without_formula, "errorCodeCounts": dict(code_counts), "examples": examples,
             "omittedExamples": with_formula + without_formula - len(examples)}
+
+
+def worksheet_errors(path, sheet_name):
+    with ZipFile(path) as book:
+        ns, _, _, member = resolve_worksheet(book, sheet_name)
+        return scan_sheet_errors(book, ns, member, sheet_name)
+
+
+def workbook_errors(path):
+    scanned = 0
+    matches = []
+    with ZipFile(path) as book:
+        ns, relationships, sheets, rels = workbook_layout(book)
+        for sheet in sheets:
+            relation = sheet_relationship(sheet, relationships, rels)
+            if relation.get("Type") != relationships + "/worksheet":
+                continue
+            name = sheet.attrib["name"]
+            member = worksheet_member(relation, relationships)
+            result = scan_sheet_errors(book, ns, member, name)
+            scanned += 1
+            count = result["withFormulaElement"] + result["withoutFormulaElement"]
+            if count:
+                matches.append({"sheet": name, "storedErrors": count})
+    return {"worksheetsScanned": scanned, "otherSheetsSkipped": len(sheets) - scanned,
+            "sheetsWithStoredErrors": matches}
 
 
 def lookup(path, sheet_name, addresses):
@@ -326,9 +365,12 @@ if __name__ == "__main__":
     modes.add_argument("--measure-cells", action="store_true", help="measure one lookup per formula cell in the pinned archive")
     modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     modes.add_argument("--errors", metavar="SHEET", help="count stored error cells in one worksheet and show the first five")
+    modes.add_argument("--error-sheets", action="store_true", help="locate worksheets containing stored error cells")
     args = parser.parse_args()
     try:
-        if args.errors is not None:
+        if args.error_sheets:
+            report = workbook_errors(args.archive)
+        elif args.errors is not None:
             report = worksheet_errors(args.archive, args.errors)
         elif args.cells:
             report = lookup(args.archive, args.cells[0], args.cells[1:])
