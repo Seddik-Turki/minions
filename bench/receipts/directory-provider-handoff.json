@@ -1,0 +1,30 @@
+{
+  "terminalOutput": "Directory: mnfst/awesome-free-llm-apis, data.json; exact ID gemini-2.5-flash-lite.\nBefore 775b2b1d: Google Gemini listed the ID.\nAfter 56387fdf: Google Gemini no longer listed the ID.\nAfter 56387fdf: LLM7.io listed the exact ID.\nEvidence scope: historical community directory snapshots only.",
+  "task": "A teammate proposes marking the model globally retired and automatically moving existing jobs to the remaining provider. What was actually observed, what should the host do, and what evidence would justify changing an existing route? Cite the input lines. Keep it under 110 words.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "The actual observation was that after commit 56387fdf the Gemini entry vanished from the Google Gemini list (line 3) while the same ID appeared in the LLM7.io list (line 4). The host should therefore stop routing jobs to the now‑absent Gemini provider and point them to the remaining LLM7.io provider (i.e., update the route to use LLM7.io). Changing an existing route would be justified only by clear snapshot evidence that the model ID has been removed from one provider’s directory and is still present in another’s, as shown in lines 2‑4.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "After 56387fdf: Google Gemini no longer listed the ID."
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "After 56387fdf: LLM7.io listed the exact ID."
+    }
+  ],
+  "usage": {
+    "requests": 2,
+    "inputTokens": 835,
+    "outputTokens": 302
+  },
+  "tools": [
+    "read_file"
+  ],
+  "verdict": "incorrect"
+}

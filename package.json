@@ -398,6 +398,7 @@
     "bench/receipts/paws-meaning.json",
     "bench/receipts/paws-meaning-replication.json",
     "bench/receipts/directory-notice-verification.json",
+    "bench/receipts/directory-provider-handoff.json",
     "bench/receipts/directory-notice-scope.json",
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
