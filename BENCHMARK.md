@@ -4755,7 +4755,7 @@ For the 2,761 texts uniquely located within the 16-word cap, the shortest identi
 
 When a worker's opening quote matches several paragraphs in a paper, ask for a second excerpt from the same passage and intersect the two sets of matching positions. On the pinned Qasper split, the first eight words uniquely located 2,743 of 2,766 distinct cited body texts counted once per paper. For the 23 ambiguous openings, taking the last eight words resolved 15: the closing quote alone identified 14, and one more needed both excerpts together. Eight still needed a paragraph coordinate or other evidence. Using closing quotes alone across the whole corpus would also lose 38 locations that opening quotes uniquely identified. This measures position lookup. Reading the identified passage is still necessary to verify the answer.
 
-Run this replay with the Qasper test archive as its argument. Each excerpt may occur anywhere within a candidate paragraph. The three reported flags mean the opening excerpt, closing excerpt, or their intersection identifies exactly one position.
+Use `python bench/survey-qasper.py ARCHIVE --quote-locations PAPER "FIRST EXCERPT" --also-contains "SECOND EXCERPT"` to list matching positions. Run the corpus replay below with the Qasper test archive as its argument. Each excerpt may occur anywhere within a candidate paragraph. The three reported flags mean the opening excerpt, closing excerpt, or their intersection identifies exactly one position.
 
 ```python
 import json, sys, tarfile

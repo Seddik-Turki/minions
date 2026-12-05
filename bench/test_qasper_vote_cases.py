@@ -158,6 +158,14 @@ class CombinedHandoffTest(unittest.TestCase):
 
 
 class QuoteScopeTest(unittest.TestCase):
+    def test_two_excerpts_must_match_one_paragraph(self):
+        body = survey["quote_body"]({"full_text": [{"paragraphs": [
+            "alpha beta", "gamma alpha", "alphas gamma", "gamma  alpha"]}]})
+        locate = survey["quote_locations"]
+        self.assertEqual(locate(body, ["alpha"], ["gamma"]), ["S1P2", "S1P4"])
+        self.assertEqual(locate(body, ["beta"], ["gamma"]), [])
+        self.assertEqual(locate(body, ["alpha"]), ["S1P1", "S1P2", "S1P4"])
+
     def test_overlapping_quotes_and_repeated_occurrences(self):
         def paper(*paragraphs):
             return {"full_text": [{"paragraphs": paragraphs}]}

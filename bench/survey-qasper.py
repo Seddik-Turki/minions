@@ -1062,9 +1062,11 @@ def quote_body(paper):
             for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
 
 
-def quote_locations(body, words):
+def quote_locations(body, words, also_words=None):
     needle = " " + " ".join(words) + " "
-    return [position for position, paragraph in body.items() if needle in paragraph]
+    second = " " + " ".join(also_words) + " " if also_words else None
+    return [position for position, paragraph in body.items()
+            if needle in paragraph and (second is None or second in paragraph)]
 
 
 def shortest_unique_prefix(body, words):
@@ -1720,6 +1722,8 @@ if __name__ == "__main__":
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--also-contains", metavar="QUOTE",
+                        help="with --quote-locations, require both excerpts in the same paragraph in any order")
     parser.add_argument("--archive-scope", action="store_true",
                         help="with --quote-prefix-words, recheck locally unique quotes across every paper")
     parser.add_argument("--quote-prefix-words", type=int, metavar="N",
@@ -1758,6 +1762,8 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    if args.also_contains is not None and (args.quote_locations is None or not args.also_contains.strip()):
+        parser.error("--also-contains requires --quote-locations and a nonblank second excerpt")
     if args.archive_scope and args.quote_prefix_words is None:
         parser.error("--archive-scope requires --quote-prefix-words")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
@@ -1916,7 +1922,8 @@ if __name__ == "__main__":
         pid, quote = args.quote_locations
         if pid not in papers or not quote.split():
             parser.error("--quote-locations requires a known paper and a nonblank quote")
-        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split())}
+        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(),
+                                                                  (args.also_contains or "").split())}
     elif args.quote_prefix_words is not None:
         result = quote_prefix_survey(papers, args.quote_prefix_words, args.archive_scope)
     elif args.repeated_evidence_locations:
