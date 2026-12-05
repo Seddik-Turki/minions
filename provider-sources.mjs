@@ -910,9 +910,10 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
   const transitions=[];
   for(const file of files) {
     const observation=await readObservation(sourceId,file);
-    const row=observation.rows?.find(item=>item.provider===provider);
+    const failed=file.endsWith('.failed.json');
+    const row=failed ? null : observation.rows.find(item=>item.provider===provider);
     let status;
-    if(file.endsWith('.failed.json')) status='refresh_failed';
+    if(failed) status='refresh_failed';
     else if(sourceId==='open-free-llm-api') status='no_model_inventory';
     else if(!row?.models?.includes(model)) status='not_listed';
     else status='listed';

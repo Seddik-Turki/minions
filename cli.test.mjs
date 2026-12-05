@@ -1913,6 +1913,7 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     const observation={observedAt:new Date(time).toISOString()};
     if(value!=='failed') observation.rows=value==='missing'?[]:[
       {provider:'groq',models:[model],modelLimits:[{model,rateLimit:value}]}];
+    else observation.rows=[{provider:'groq',models:[model],modelLimits:[{model,rateLimit:'stale 30 RPM'}]}];
     await writeFile(path.join(dir,time+'-abc'+(value==='failed'?'.failed':'')+'.json'),JSON.stringify(observation));
   }
   const result=read();
