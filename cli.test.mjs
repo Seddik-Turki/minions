@@ -1973,6 +1973,12 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     const error=resource('mnfst/groq').error;
     assert.equal(error.message.includes('Invalid provider listings in saved provider snapshot mnfst/'+corrupt),true);
   }
+  const conflictingRows=[{provider:'groq',models:[model],quota:'100 RPD'},{provider:'groq',models:[model],quota:'1 RPD'}];
+  for(const rows of [conflictingRows,[...conflictingRows].reverse()]) {
+    await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows}));
+    assert.throws(read,error=>error.status===1 && error.stderr.includes(corrupt));
+    assert.match(resource('mnfst/groq').error.message,/Duplicate provider/);
+  }
   for(const modelLimits of [{}, [null], [{model,rateLimit:{privateText}}]]) {
     await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:[{provider:'groq',models:[model],modelLimits}]}));
     const error=resource('mnfst/groq').error;

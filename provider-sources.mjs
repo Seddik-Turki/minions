@@ -947,6 +947,8 @@ async function readObservation(id,name) {
         (row.modelLimits==null || (Array.isArray(row.modelLimits) && row.modelLimits.every(limit=>
           typeof limit?.model==='string' && (limit.rateLimit==null || typeof limit.rateLimit==='string'))))))
       throw new InvalidSnapshotError('Invalid provider listings in saved provider snapshot '+id+'/'+name);
+    if(new Set(rows.map(row=>row.provider)).size!==rows.length)
+      throw new InvalidSnapshotError('Duplicate provider ID in saved provider snapshot '+id+'/'+name);
   }
   if(id==='directory-feed' && !name.endsWith('.failed.json')) {
     const entries=observation.entries;
