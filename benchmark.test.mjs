@@ -134,6 +134,13 @@ test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
     if(topics.has(uri)) {
       const heading=reply.result.contents[0].text.split('\n',1)[0].trim().replace(/^#{2,4}\s+/, '');
       assert.equal(heading,topics.get(uri),uri);
+      const receiptUri=uri.replace('/topics/','/topic-receipts/');
+      server.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method:'resources/read',params:{uri:receiptUri}})+'\n');
+      const list=JSON.parse((await replies.next()).value);
+      assert.equal(list.id,id);
+      const links=reply.result.contents[0].text.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/[\w.-]+\.json)\)/g);
+      const expected=[...new Set(Array.from(links,match=>match[1]))];
+      assert.deepEqual(JSON.parse(list.result.contents[0].text),expected,uri);
     }
   }
   server.stdin.end();

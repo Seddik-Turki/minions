@@ -14,6 +14,14 @@ const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
+export function topicReceiptUris(topic) {
+  const uris = new Set();
+  for (const [,uri] of topic.text.matchAll(/\]\(([^)]+)\)/g)) {
+    if (receiptFiles.has(uri)) uris.add(uri);
+  }
+  return [...uris];
+}
+
 function markdownSections(document,maxDepth=3) {
   const headings=[];
   let fence='';

@@ -635,6 +635,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const inventoryText=readBenchmark(inventory.uri).result.contents[0].text;
     const inventoryReceipt='sidekick://benchmarks/receipts/spdx-inventory.json';
     assert.ok(inventoryText.includes(']('+inventoryReceipt+')'));
+    const evidenceUri=inventory.uri.replace('/topics/','/topic-receipts/');
+    const receiptList=readBenchmark(evidenceUri).result.contents[0];
+    assert.equal(receiptList.mimeType,'application/json');
+    assert.ok(JSON.parse(receiptList.text).includes(inventoryReceipt));
+    assert.equal(readBenchmark(evidenceUri+'/missing-subsection').error.code,-32002);
     assert.ok(inventoryText.includes('](sidekick://benchmarks/replays/survey-spdx-catalogs.py)'));
     assert.equal(readBenchmark(inventoryReceipt+'/value/%2Fusage%2Frequests').result.contents[0].text,'2');
     const consumer=findTopics('P-MAP').find(topic=>topic.title==='Consumer check for a missing TypeScript declaration');

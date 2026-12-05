@@ -1067,7 +1067,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, topicReceiptUris} = await import('../benchmark-catalog.mjs');
     if (action === 'receipt') {
       const keyCounts = options['key-counts'];
       if (words.length !== 1 || (options.outline && keyCounts) ||
@@ -1105,12 +1105,7 @@ else switch (command) {
       const topic = sections.find(section => section.uri === words[0]);
       if (!topic) fail('Unknown benchmark topic URI');
       if (options.receipts) {
-        const paths = new Set();
-        for (const [,uri] of topic.text.matchAll(/\]\(([^)]+)\)/g)) {
-          const file = receiptFiles.get(uri);
-          if (file) paths.add(file);
-        }
-        console.log(JSON.stringify([...paths]));
+        console.log(JSON.stringify(topicReceiptUris(topic).map(uri => receiptFiles.get(uri))));
       } else console.log(topic.markdown+topic.navigation);
       break;
     }
