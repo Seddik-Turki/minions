@@ -3228,6 +3228,8 @@ For the same 178 flagged questions, BM25 retrieved three body paragraphs per que
 
 Sharing saved 2,695 serialized input tokens (9.7%) across multi-question papers. Applying it to the 121 single-question papers added 2,299 tokens for references and the extra map. Across all 146 papers the net reduction was only 396 tokens (0.47%). A host that already counts tokens can compare the two serialized packets before sending either. The comparison preserves the selected passages. Retrieval completeness and worker answer quality remain unmeasured here. Run `python bench/survey-qasper.py PATH_TO_TGZ --shared-review-passages` with the same tokenizer setup as `--shortlist-budgets`.
 
+To prepare a worker input, choose a paper ID from `--review-by-paper` and run `python bench/survey-qasper.py PATH_TO_TGZ --review-passage-packet PAPER_ID`. Standard output contains the smaller packet as UTF-8 JSON. Standard error reports its layout and exact token count. Equal sizes select the inline layout. For example, paper 1901.05389 uses shared passages (1,861 tokens), while 1906.01010 keeps them inline (2,061 tokens). When delegating, ask for a finding per question ID and verify each cited passage against that question's list.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
