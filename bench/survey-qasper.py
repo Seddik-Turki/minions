@@ -184,7 +184,7 @@ def visual_evidence(papers):
             "questionsPerSharedSingleImage": dict(sorted(questions_per_single_visual.items()))}
 
 
-def caption_search(papers, question_id=None):
+def caption_search(papers, question_id=None, include_ties=False):
     counts = Counter()
     marker = "FLOAT SELECTED: "
     for paper_id, paper in papers.items():
@@ -200,7 +200,10 @@ def caption_search(papers, question_id=None):
         for question in questions:
             scores = paragraph_scores(question, vocabulary, frequency, lengths, "bm25")
             ranked = sorted(range(len(scores)), key=lambda i: -scores[i])
-            tied_cutoff = len(ranked) > 3 and scores[ranked[2]] == scores[ranked[3]]
+            shortlist_end = min(3, len(ranked))
+            while shortlist_end < len(ranked) and scores[ranked[shortlist_end]] == scores[ranked[2]]:
+                shortlist_end += 1
+            tied_cutoff = shortlist_end > 3
             words = set(tokens(question["question"]))
             matches = [sorted(words.intersection(terms)) for terms in vocabulary]
             matched = [i for i in ranked if matches[i]]
@@ -209,7 +212,7 @@ def caption_search(papers, question_id=None):
                         "tieAcrossThirdPlace": tied_cutoff,
                         "candidates": [{**figures[i], "matchedWords": matches[i],
                                         "basis": "wordMatch" if matches[i] else "paperOrder"}
-                                       for i in ranked[:3]]}
+                                       for i in ranked[:shortlist_end if include_ties else 3]]}
             references = []
             for annotation in question["answers"]:
                 answer = annotation["answer"]
@@ -219,6 +222,11 @@ def caption_search(papers, question_id=None):
             if not references:
                 continue
             counts["questions"] += 1
+            expanded = {figures[i]["caption"] for i in ranked[:shortlist_end]}
+            counts["top3IncludingTiesHits"] += any(group <= expanded for group in references)
+            counts["top3CaptionRows"] += min(3, len(ranked))
+            counts["top3IncludingTiesRows"] += shortlist_end
+            counts["largestExpandedShortlist"] = max(counts["largestExpandedShortlist"], shortlist_end)
             counts["tieAcrossThirdPlace"] += tied_cutoff
             if tied_cutoff:
                 # Keep every scoring decision and change only the order within ties.
@@ -1283,6 +1291,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
+    parser.add_argument("--include-caption-ties", action="store_true", help="Include every caption tied with the third candidate in a caption search")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
@@ -1326,6 +1335,8 @@ if __name__ == "__main__":
         parser.error("--review-input-budget must be nonnegative")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
+    if args.include_caption_ties and args.caption_search is None:
+        parser.error("--include-caption-ties requires --caption-search")
     modes = [args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
@@ -1355,7 +1366,7 @@ if __name__ == "__main__":
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
     elif args.caption_retrieval or args.caption_search is not None:
-        result = caption_search(papers, args.caption_search)
+        result = caption_search(papers, args.caption_search, args.include_caption_ties)
     elif args.visual_evidence:
         result = visual_evidence(papers)
     elif args.shortlist_budgets:
