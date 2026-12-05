@@ -104,6 +104,10 @@ test('probe proof requires a matching answer and a read from the worker that ser
     proof('opencode',['read'],{unexpectedTools:true}),proof('codex',['read_input'],{model:'different'})])
     assert.equal(verifiedProbe(receipt,'marker-42'),false);
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
+  const served=proof('groq',['read_file']);
+  for(const answer of ['marker-420','xmarker-42','marker-42-extra','marker-42_1',null,42])
+    assert.equal(verifiedProbe({...served,answer},'marker-42'),false);
+  assert.equal(verifiedProbe({...served,answer:'Read result: **marker-42**.'},'marker-42'),true);
 });
 
 test('workspace discovery pages every eligible report in the selected directory',async()=>{

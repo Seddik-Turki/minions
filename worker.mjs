@@ -227,7 +227,8 @@ const probeReads={
 };
 export function verifiedProbe(result,code) {
   const last=result.attempts?.at(-1);
-  if(result.status!=='completed' || !result.answer?.includes(code) || !last || last.unexpectedTools) return false;
+  if(result.status!=='completed' || typeof result.answer!=='string' || !last || last.unexpectedTools) return false;
+  if(!result.answer.match(/[\p{L}\p{N}_-]+/gu)?.includes(code)) return false;
   const provider=result.served?.provider;
   if(last.platform!==provider || last.model!==result.served?.model) return false;
   const reads=probeReads[provider]??['read_file','search_text'];
