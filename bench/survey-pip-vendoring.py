@@ -538,13 +538,21 @@ def compare_record_order(wheels):
     for wheel in wheels:
         with ZipFile(wheel) as archive:
             members = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
-            record, = [path for path in members if path.endswith(".dist-info/RECORD")]
+            records = [name for name in members if name.count("/") == 1 and name.endswith(".dist-info/RECORD")]
+            if len(records) != 1:
+                raise ValueError(f"{wheel.name}: expected one top-level .dist-info/RECORD, found {len(records)}")
+            record = records[0]
+            listed = []
             with TextIOWrapper(archive.open(record), encoding="utf8", newline="") as source:
-                listed = [row[0] for row in csv.reader(source)]
+                for index, row in enumerate(csv.reader(source, strict=True), start=1):
+                    if len(row) != 3 or not row[0]:
+                        raise ValueError(f"{wheel.name}: RECORD row {index} needs a path, hash field and size field")
+                    listed.append(row[0])
         packed, declared = Counter(members), Counter(listed)
         same_inventory = packed == declared
+        _, separator, version = record.removesuffix(".dist-info/RECORD").rpartition("-")
         releases.append({
-            "release": wheel.name.split("-")[1], "members": len(members), "recordRows": len(listed),
+            "release": version if separator else None, "members": len(members), "recordRows": len(listed),
             "archiveOnly": dict(packed - declared), "recordOnly": dict(declared - packed),
             "archiveDuplicateOccurrences": len(members) - len(packed),
             "recordDuplicateOccurrences": len(listed) - len(declared),
@@ -1762,12 +1770,12 @@ if __name__ == "__main__":
     if args.find_member is not None:
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)
-    if (args.compare is compare_path_case or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+    if (args.compare in (compare_path_case, compare_record_order) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
         if args.published or args.download:
             parser.error("--published and --download require the complete corpus directory")
         try:
             result = args.compare([args.directory])
-        except (OSError, BadZipFile) as error:
+        except (OSError, BadZipFile, ValueError, csv.Error) as error:
             parser.error(str(error))
         print(json.dumps(result, indent=2))
         raise SystemExit
