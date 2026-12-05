@@ -966,7 +966,7 @@ Commands:
   skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
   reference search <words> | find <phrase> | read <uri>  Look up installed workflow guidance offline
-  benchmarks suggest <question>                 Suggest up to five topics and show matching terms
+  benchmarks suggest <question> [--receipts]                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
@@ -1112,8 +1112,10 @@ else switch (command) {
     }
     const sections = await benchmarkSections();
     if (action === 'suggest') {
-      if (!words.length || Object.keys(options).length !== 1) fail('Use benchmarks suggest <question>');
-      try { console.log(JSON.stringify(suggestBenchmarks(sections, words.join(' ')), null, 2)); }
+      if (!words.length || Object.keys(options).some(key => !['_', 'receipts'].includes(key)) ||
+          (options.receipts !== undefined && options.receipts !== true))
+        fail('Use benchmarks suggest <question> [--receipts]');
+      try { console.log(JSON.stringify(suggestBenchmarks(sections, words.join(' '), {requireReceipts:options.receipts}), null, 2)); }
       catch (error) { fail(error.message); }
       break;
     }

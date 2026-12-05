@@ -138,7 +138,7 @@ export function findBenchmarks(sections, phrase) {
 }
 
 const questionWords=new Set('a an the did do does is are was were has have how why when what which can could should my our we i to for of in on at get got and or it this that'.split(' '));
-export function suggestBenchmarks(sections,question) {
+export function suggestBenchmarks(sections,question,{requireReceipts=false}={}) {
   const terms=question.toLowerCase().normalize('NFC').match(benchmarkWords);
   if(!terms || question.length>512) throw Error('Expected a question of up to 512 characters.');
   const words=[...new Set(terms)].filter(word=>!questionWords.has(word));
@@ -154,7 +154,8 @@ export function suggestBenchmarks(sections,question) {
       scores.set(section,row);
     }
   }
-  return [...scores.values()].sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
+  return [...scores.values()].filter(row=>!requireReceipts || row.receiptCount>0)
+    .sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
     .map(({uri,title,matched,resourceBytes,receiptCount,replayCount})=>({uri,title,matched,resourceBytes,receiptCount,replayCount}));
 }
 
