@@ -921,6 +921,7 @@ def measure_batches(rows, expected):
     labeled_texts = visible_texts = 0
     verified = hidden = lookup_bytes = verified_stream_bytes = 0
     repeated_text_batches = ambiguous_error_rows = same_text_pairs = 0
+    ambiguous_with_neighbors = Counter()
     original_bytes = replacement_bytes = 0
     streams = []
     with TemporaryDirectory() as workspace:
@@ -955,6 +956,11 @@ def measure_batches(rows, expected):
                 frequencies = Counter(batch)
                 ambiguous_error_rows += sum(frequencies[batch[i]] > 1 for i in positions)
                 repeated_text_batches += any(frequencies[batch[i]] > 1 for i in positions)
+                for radius in (1, 2, 3):
+                    padded = [None] * radius + batch + [None] * radius
+                    windows = [tuple(padded[i:i + 2 * radius + 1]) for i in range(len(batch))]
+                    window_counts = Counter(windows)
+                    ambiguous_with_neighbors[radius] += sum(window_counts[windows[i]] > 1 for i in positions)
                 severe_counts = Counter(batch[i] for i in positions)
                 same_text_pairs += sum(n * (n - 1) // 2 for n in severe_counts.values())
                 index = next((i for i in positions if batch[i] not in shown), positions[0])
@@ -986,6 +992,7 @@ def measure_batches(rows, expected):
     if args.verify_cited_lines:
         counts.extend([verified, hidden, lookup_bytes, verified_stream_bytes, repeated_text_batches,
                        ambiguous_error_rows, same_text_pairs])
+        counts.extend(ambiguous_with_neighbors[r] for r in (1, 2, 3))
     return counts
 
 detector = """
@@ -1033,6 +1040,7 @@ elif args.batches:
     header += " batch_distinct_labeled_texts batch_distinct_visible_texts"
     if args.verify_cited_lines:
         header += " verified previously_hidden lookup_stdout_bytes verified_stream_bytes repeated_text_batches ambiguous_error_rows identical_error_pairs"
+        header += " ambiguous_radius_1 ambiguous_radius_2 ambiguous_radius_3"
     print(header)
 else:
     print("sample rows labeled matched other_matches")
