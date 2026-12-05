@@ -1,0 +1,54 @@
+{
+  "task": "Read these synthetic observations from one provider terms URL. Columns: checkedAt, offer ID, observed offer, scheduledEnd, claim. For each offer at UTC 2024-04-13 and 2024-04-16 classify the reminder as due, upcoming, or closed. A due date triggers rechecking. Only explicit closure ends the reminder. Unknown evidence preserves it. Return exactly one JSON object with an array of four rows under rows, each [date, offer ID, status, decisive source line numbers]. Include both the extension and the unknown recheck for a preserved due reminder.",
+  "terminalOutput": "2024-04-01 | spring | trial | 2024-04-05 | Trial is scheduled through April 5.\n2024-04-01 | summer | trial | 2024-04-18 | Summer trial has a separate end date.\n2024-04-04 | spring | trial | 2024-04-10 | Spring trial extended.\n2024-04-11 | spring | unknown |  | Spring terms could not be confirmed.\n2024-04-12 | summer | paused_or_ended |  | Summer promotion explicitly closed.\n2024-04-15 | spring | paused_or_ended |  | Spring promotion explicitly closed.",
+  "expectedRows": [
+    [
+      "2024-04-13",
+      "spring",
+      "due",
+      [
+        3,
+        4
+      ]
+    ],
+    [
+      "2024-04-13",
+      "summer",
+      "closed",
+      [
+        5
+      ]
+    ],
+    [
+      "2024-04-16",
+      "spring",
+      "closed",
+      [
+        6
+      ]
+    ],
+    [
+      "2024-04-16",
+      "summer",
+      "closed",
+      [
+        5
+      ]
+    ]
+  ],
+  "answer": "{\n  \"rows\": [\n    [\"2024-04-13\", \"spring\", \"due\", [3, 4]],\n    [\"2024-04-13\", \"summer\", \"closed\", [5]],\n    [\"2024-04-16\", \"spring\", \"closed\", [6]],\n    [\"2024-04-16\", \"summer\", \"closed\", [5]]\n  ]\n}",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": [
+    {
+      "requests": 2,
+      "inputTokens": 1146,
+      "outputTokens": 1240,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}

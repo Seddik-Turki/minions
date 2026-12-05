@@ -4441,6 +4441,12 @@ Can the host infer a direction from a wording change? Of 81 retained-model obser
 
 The replay emits `retainedQuotaDirections`. Its comparison accepts explicit integer RPM, RPD, TPM, TPD and requests/hour, with decimal K and M multipliers, and requires identical dimensions. A separate tally of the nine comparable before/after text pairs reproduced the counts. The categories describe the catalog's wording and cannot predict an individual account's remaining capacity.
 
+### Has a free promotion ended or is its recheck overdue?
+
+In a synthetic six-note history, two promotions shared a terms page. One received an extension followed by an inconclusive recheck. The other closed explicitly. Groq GPT-OSS-120B returned valid JSON and classified both promotions correctly at both requested UTC dates (4/4). It cited the extension and the inconclusive note for the overdue reminder, and the appropriate closure line for each closed offer. One tool-backed turn used two requests, 1,146 input tokens and 1,240 output tokens. [Evidence, question and raw reply](bench/receipts/provider-offer-cutoffs.json).
+
+For a deadline lookup, the host can run `free-sidekick providers deadlines --as-of YYYY-MM-DD` directly. Replaying the six notes under the same source URL yielded only the overdue spring reminder on April 13 and no reminders on April 16. To explain a closure, check the underlying dated note: an empty reminder list alone does not establish why the reminder is absent. This single worker trial used explicit decision rules and synthetic evidence.
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
