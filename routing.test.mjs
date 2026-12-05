@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
 import {compareOpenRouterCatalogs,discoverOpenRouter,openRouterDiscoveryReport} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
@@ -3070,6 +3070,18 @@ test('key-only routing, cooldown, vision input, large source and compact receipt
   assert.equal(visual.served.model,'qwen/qwen3.8-27b');
   assert.ok(requests.at(-1).body.messages[1].content[1].image_url.url.startsWith('data:image/png;base64,'));
   assert.equal(requests.at(-1).body.tools,undefined);
+  const imagePaths=['paper-b/figure.png','paper-a/figure.png'];
+  const {visionPng}=await import('./bench/vision-fixture.mjs');
+  const images=[visionPng('123456'),visionPng('654321')];
+  for(const [index,file] of imagePaths.entries()) {
+    await mkdir(path.dirname(path.join(root,file)),{recursive:true});
+    await writeFile(path.join(root,file),images[index]);
+  }
+  const pair=await visionWorker.delegate({task:'Compare the figures',images:[imagePaths[0]],files:[imagePaths[1]],onlyRoute:visionRoute.id});
+  assert.equal(pair.status,'completed');
+  const parts=requests.at(-1).body.messages[1].content;
+  assert.deepEqual(JSON.parse(parts[0].text).imagePathsInOrder,imagePaths);
+  assert.deepEqual(parts.slice(1).map(part=>part.image_url.url),images.map(bytes=>'data:image/png;base64,'+bytes.toString('base64')));
   const mixed=await visionWorker.delegate({task:'Compare the image and log',images:['panel.png'],terminalOutput:'sample',onlyRoute:visionRoute.id});
   assert.deepEqual(mixed.missingCapabilities,['tools']);
   assert.equal((await visionWorker.delegate({task:'Colors?',requires:['vision']})).status,'needs_input');
