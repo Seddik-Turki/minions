@@ -67,8 +67,7 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def field_packet_sizes(assignments, tokens=False, batch_size=None):
-    """Measure two compact JSON arrays encoding the same unordered assignment rows."""
+def field_packets(assignments):
     groups = defaultdict(list)
     for flight_id, airport, stamp, value in assignments:
         groups[airport, stamp, value].append(flight_id)
@@ -81,22 +80,40 @@ def field_packet_sizes(assignments, tokens=False, batch_size=None):
                for flight_id in ids)
     if Counter(decoded) != Counter(map(tuple, json.loads(flat))):
         raise ValueError("Grouped packet changed the flight assignments")
+    return flat, grouped, len(groups)
+
+
+def packet_token_totals(payloads):
+    # Compact JSON escapes embedded newlines, so each line is exactly one worker input.
+    script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
+              "const lines=require('node:fs').readFileSync(0,'utf8').split('\\n');"
+              "const totals=[0,0];"
+              "for(let i=0;i<lines.length;i++) if(lines[i]) totals[i%2]+=enc.encode(lines[i]).length;"
+              "console.log(JSON.stringify(totals))")
+    counts = json.loads(subprocess.check_output(["node", "-e", script], input=b"\n".join(payloads)))
+    return dict(zip(("flatTokens", "groupedTokens"), counts))
+
+
+def field_packet_sizes(assignments, tokens=False, batch_size=None):
+    flat, grouped, group_count = field_packets(assignments)
     sizes = {"flatBytes": len(flat), "groupedBytes": len(grouped)}
     if tokens:
-        script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
-                  "console.log(enc.encode(require('node:fs').readFileSync(0,'utf8')).length)")
-        for name, payload in (("flatTokens", flat), ("groupedTokens", grouped)):
-            sizes[name] = int(subprocess.check_output(["node", "-e", script], input=payload))
+        sizes.update(packet_token_totals([flat, grouped]))
     if batch_size is not None:
         batches = {"maxFlights": batch_size, "packets": 0, "readingGroups": 0, "flatBytes": 0, "groupedBytes": 0}
+        payloads = []
         for start in range(0, len(assignments), batch_size):
             rows = assignments[start:start + batch_size]
-            packet = field_packet_sizes(rows)
+            flat_packet, grouped_packet, count = field_packets(rows)
             batches["packets"] += 1
-            batches["readingGroups"] += len({tuple(row[1:]) for row in rows})
-            for key in ("flatBytes", "groupedBytes"):
-                batches[key] += packet[key]
-        batches["repeatedReadingGroups"] = batches["readingGroups"] - len(groups)
+            batches["readingGroups"] += count
+            batches["flatBytes"] += len(flat_packet)
+            batches["groupedBytes"] += len(grouped_packet)
+            if tokens:
+                payloads.extend((flat_packet, grouped_packet))
+        batches["repeatedReadingGroups"] = batches["readingGroups"] - group_count
+        if tokens:
+            batches.update(packet_token_totals(payloads))
         sizes["batches"] = batches
     return sizes
 

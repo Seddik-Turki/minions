@@ -12,6 +12,8 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 
 ## Reviewing research papers
 
+When many records share a reading, include it once per worker packet with the IDs of the records it serves. Preserve multiplicities for counts and weights. Budget each serialized packet separately because workers in different batches can need the same reading.
+
 If several questions about one paper exceed the packet budget, split them by question first. Keep each question's retrieved passages and measure the serialized packets again. If one question still exceeds the allowance, check what evidence a shorter packet would drop. For example, a related-work passage can support a comparison of methods. To claim the authors tested against an earlier system, locate the experiment or results table. If the supplied passages only support the methodological comparison, say so and identify the empirical comparison as unresolved.
 
 If a quotation occurs in more than one section, verify both its passage or line ID and the heading that establishes its scope. When the heading repeats or both copies are in the same section, compare the neighboring paragraphs and preserve their position IDs. If the only evidence supplied is a duplicate quote, report its possible locations. Check qualifiers in the question against the source. For example, a statement that all checks passed establishes nothing about when the checks were specified.
