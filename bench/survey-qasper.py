@@ -194,6 +194,7 @@ def caption_search(papers, question_id=None, include_ties=False):
             if not questions:
                 continue
         figures = paper["figures_and_tables"]
+        top_rows, expanded_rows = set(), set()
         vocabulary = [Counter(tokens(row["caption"])) for row in figures]
         frequency = Counter(term for terms in vocabulary for term in terms)
         lengths = [sum(terms.values()) for terms in vocabulary]
@@ -224,6 +225,8 @@ def caption_search(papers, question_id=None, include_ties=False):
             counts["questions"] += 1
             expanded = {figures[i]["caption"] for i in ranked[:shortlist_end]}
             counts["top3IncludingTiesHits"] += any(group <= expanded for group in references)
+            top_rows.update(ranked[:3])
+            expanded_rows.update(ranked[:shortlist_end])
             counts["top3CaptionRows"] += min(3, len(ranked))
             counts["top3IncludingTiesRows"] += shortlist_end
             counts["largestExpandedShortlist"] = max(counts["largestExpandedShortlist"], shortlist_end)
@@ -241,6 +244,8 @@ def caption_search(papers, question_id=None, include_ties=False):
                 for k in (1, 3):
                     shortlist = {figures[i]["caption"] for i in order[:k]}
                     counts[f"{name}Top{k}"] += any(group <= shortlist for group in references)
+        counts["distinctTop3CaptionRowsWithinPapers"] += len(top_rows)
+        counts["distinctExpandedCaptionRowsWithinPapers"] += len(expanded_rows)
     return dict(counts) if question_id is None else None
 
 
