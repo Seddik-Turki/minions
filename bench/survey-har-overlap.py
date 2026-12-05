@@ -2,6 +2,9 @@
 import argparse
 import io
 import random
+from array import array
+from collections import Counter
+from math import dist
 from contextlib import ExitStack
 from zipfile import ZipFile
 
@@ -64,15 +67,32 @@ def score_lookup(rows, labels, test_indices):
                 conflicting=conflicting, noMatch=missing)
 
 
+def centroid_predictions(features, labels, test_indices):
+    sums = {}
+    counts = Counter()
+    for i, (row, label) in enumerate(zip(features, labels, strict=True)):
+        if i in test_indices:
+            continue
+        if label not in sums:
+            sums[label] = [0.0] * len(row)
+        for j, value in enumerate(row):
+            sums[label][j] += value
+        counts[label] += 1
+    centers = {label: [v / counts[label] for v in sums[label]] for label in sorted(sums)}
+    return {i: min(centers, key=lambda label: dist(features[i], centers[label]))
+            for i in test_indices}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uci_download", help="UCI dataset 240 outer ZIP")
     parser.add_argument("--label-lookup", action="store_true", help="score unanimous matching training labels")
+    parser.add_argument("--centroid", action="store_true", help="fit one nearest-centroid classifier per split")
     args = parser.parse_args()
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
         train = list(windows(data, "train"))
         test = list(windows(data, "test"))
-        if args.label_lookup:
+        if args.label_lookup or args.centroid:
             labels = []
             for split, records in (("train", train), ("test", test)):
                 raw = data.read(f"UCI HAR Dataset/{split}/y_{split}.txt")
@@ -80,6 +100,14 @@ def main():
                 if len(values) != len(records):
                     raise ValueError(f"{split} label count differs from its window count")
                 labels.extend(values)
+        if args.centroid:
+            features = []
+            for split, records in (("train", train), ("test", test)):
+                with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
+                    vectors = [array("d", map(float, line.split())) for line in source]
+                if len(vectors) != len(records) or any(len(row) != 561 for row in vectors):
+                    raise ValueError(f"Unexpected {split} feature dimensions")
+                features.extend(vectors)
     rows = train + test
     official = set(range(len(train), len(rows)))
     shuffled = set(random.Random(42).sample(range(len(rows)), len(test)))
@@ -88,6 +116,20 @@ def main():
     if args.label_lookup:
         print("Published label lookup:", score_lookup(rows, labels, official))
         print("Random windows label lookup:", score_lookup(rows, labels, shuffled))
+
+    if args.centroid:
+        shared = official & shuffled
+        shared_correct = []
+        for name, held_out in (("Published", official), ("Random windows", shuffled)):
+            predictions = centroid_predictions(features, labels, held_out)
+            shared_correct.append({i for i in shared if predictions[i] == labels[i]})
+            for scope, indices in (("all", held_out), ("shared", shared)):
+                correct = sum(predictions[i] == labels[i] for i in indices)
+                print(f"{name} centroid ({scope}): {correct}/{len(indices)} correct")
+
+        published, random_windows = shared_correct
+        print("Shared rows correct only on published fit:", len(published - random_windows))
+        print("Shared rows correct only on random-window fit:", len(random_windows - published))
 
 
 if __name__ == "__main__":

@@ -4732,3 +4732,14 @@ A free worker received five public summary lines, including an explicit statemen
 #### How many activities can a shared-window lookup identify?
 
 The optional `--label-lookup` replay indexes both ends of the training windows by participant and exact three-axis readings. For each test window it predicts only if all matching training labels agree. The held-out label enters only when scoring the prediction. On the seed-42 random split, the lookup correctly classified **2,600 of 2,600 answered windows**, with 347 unmatched windows and zero conflicting labels. Coverage was 2,600/2,947 (88.2%). On the published participant split it abstained on all 2,947 windows. Accuracy among answered windows is therefore undefined for that split. The comparison measures how many answers an exact lookup can obtain from reused readings in this dataset. It does not quantify how the split changes the accuracy of a trained activity classifier.
+
+#### Does the overlapping split give a trained classifier a higher score?
+
+For one fixed classifier, the observed score was lower on the random-window split. Run the [sensor-window replay](bench/survey-har-overlap.py) with `--centroid`. For each split it computes the arithmetic mean of the 561 published features for each training activity and assigns each test window to the closest mean by Euclidean distance. It uses the published feature values directly, with no tuning, participant identifiers or window lookup.
+
+| Training and test split | Correct on its own test set | Correct on windows held out by both splits |
+|---|---:|---:|
+| Published | 2,491/2,947 (84.53%) | 741/877 |
+| Random windows, seed 42 | 2,426/2,947 (82.32%) | 741/877 |
+
+On the 877 shared test windows, each fit correctly classified 12 windows that the other fit missed. The overall scores use different test populations. The shared-row comparison holds the examples fixed while the training windows and represented participants still differ. Neither comparison isolates a causal effect of sensor-window overlap. When delegating interpretation, supply the test denominators and paired counts alongside the overlap measurement.
