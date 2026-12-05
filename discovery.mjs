@@ -37,7 +37,7 @@ function freeInference(pricing) {
     Object.entries(pricing).every(([key,value])=>key==='discount' || value==null || zero(value));
 }
 
-async function catalogJson(response) {
+export async function catalogJson(response) {
   // JSON.parse represents sufficiently small nonzero decimals as 0. Keep them ineligible
   // for exact-zero prices without changing the types of other catalog fields.
   return JSON.parse(await response.text(), (_key, value, context) =>

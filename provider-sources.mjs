@@ -3,7 +3,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 
-import {checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
+import {catalogJson,checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 const defaultSource='free-llm-api-hub';
@@ -186,7 +186,7 @@ async function inventoryRows(response,url) {
   const modelIds=new Set();
   const rows=[];
   while(true) {
-    const page=await response.json();
+    const page=await catalogJson(response);
     if(!Array.isArray(page?.data)) throw Error('Invalid model inventory');
     for(const row of page.data) {
       if(!validListedModel(row?.id) || modelIds.has(row.id)) throw Error('Invalid or duplicate inventory model');
@@ -264,8 +264,14 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
               continue;
             }
             const priceFields=['input','output','input_cache_read','input_cache_write'];
-            if(priceFields.some(field=>row.pricing?.[field]>0)) {
+            const prices=priceFields.map(field=>row.pricing?.[field]).filter(value=>value!=null);
+            if(prices.some(value=>typeof value==='number' && value>0)) {
               coverage.liveFreeStatus.priceConflict=(coverage.liveFreeStatus.priceConflict ?? 0)+1;
+              continue;
+            }
+            if((row.pricing!=null && (typeof row.pricing!=='object' || Array.isArray(row.pricing))) ||
+               prices.some(value=>value!==0)) {
+              coverage.liveFreeStatus.invalidPrice=(coverage.liveFreeStatus.invalidPrice ?? 0)+1;
               continue;
             }
             coverage.liveFreeStatus.listed++;
