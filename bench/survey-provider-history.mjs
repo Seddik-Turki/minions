@@ -21,6 +21,11 @@ function reportTokens(report) {
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
+const revisionFlag=process.argv.indexOf('--quota-history-revision');
+const selectedRevision=revisionFlag<0 ? null : process.argv[revisionFlag+1];
+if(revisionFlag>=0 && !revisions.includes(selectedRevision)) {
+  throw Error('Pass the full commit ID of a data.json revision in the pinned first-parent history');
+}
 const home=await mkdtemp(join(tmpdir(),'minions-catalog-history-'));
 process.env.HOME=process.env.USERPROFILE=home;
 const bytes=value=>Buffer.byteLength(JSON.stringify(value,null,2)+'\n');
@@ -171,7 +176,7 @@ try {
         if(model.id!==null) continue;
         coverage.explicitNullId++;
         const limit=model.rateLimit;
-        if(typeof limit!=='string' || !limit.trim() || /^(?:[-â€”â€“]+|not published)$/i.test(limit.trim())) continue;
+        if(typeof limit!=='string' || !limit.trim() || /^(?:[-—–]+|not published)$/i.test(limit.trim())) continue;
         coverage.withLimitText++;
         if(namedLimits.has(limit)) coverage.withMatchingNamedLimit++;
       }
@@ -515,7 +520,15 @@ try {
   if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
-  if(process.argv.includes('--quota-history-search')) {
+  if(selectedRevision) {
+    const comparison=replacementReports.find(row=>row.revision===selectedRevision);
+    const changes=comparison ? result.retainedModelQuotaChanges.filter(row=>row.revision===selectedRevision)
+      .map(({provider,model,before,after})=>({provider,model,before,after})) : null;
+    const rejected=result.rejected.some(row=>row.revision===selectedRevision);
+    console.log(JSON.stringify({source:'mnfst',revision:selectedRevision,
+      previousRevision:comparison?.previousRevision ?? null,
+      status:comparison ? 'compared' : rejected ? 'invalid_catalog' : 'baseline',changes},null,2));
+  } else if(process.argv.includes('--quota-history-search')) {
     const compared=new Set(replacementReports.map(row=>row.revision));
     const edited=new Set(result.retainedModelQuotaChanges.map(row=>row.revision));
     const searches={};
