@@ -1,6 +1,7 @@
 """Build five in-memory ZIPs and compare their contents with a fixed baseline."""
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 from hashlib import file_digest, sha256
 import json
 from io import BytesIO
@@ -31,20 +32,33 @@ def inventory(source):
             key = (entry.filename, occurrences[entry.filename])
             with archive.open(entry) as data:
                 digest = file_digest(data, "sha256").digest()
-            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system, entry.comment)
+            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system, entry.comment, entry.compress_size)
         return entries, archive.comment
 
 
+def archive_evidence(source):
+    handle = nullcontext(source) if hasattr(source, "read") else open(source, "rb")
+    with handle as stream:
+        stream.seek(0)
+        checksum = file_digest(stream, "sha256").hexdigest()
+        stream.seek(0)
+        entries, comment = inventory(stream)
+    return checksum, entries, comment
+
+
 def compare(before, after):
-    (old, old_comment), (new, new_comment) = inventory(before), inventory(after)
+    old_sha, old, old_comment = archive_evidence(before)
+    new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
-    return {"beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
+    return {"beforeSha256": old_sha, "afterSha256": new_sha,
+            "beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
             "removedEntries": len(old) - len(shared), "addedEntries": len(new) - len(shared),
             "sharedOrderChanged": [key for key in old if key in shared] != [key for key in new if key in shared],
             "changedPayloads": sum(old[key][0] != new[key][0] for key in shared),
             "changedTimestamps": sum(old[key][1] != new[key][1] for key in shared),
             "changedExternalAttributes": sum(old[key][2] != new[key][2] for key in shared),
             "changedCompressionMethods": sum(old[key][3] != new[key][3] for key in shared),
+            "changedCompressedSizes": sum(old[key][6] != new[key][6] for key in shared),
             "archiveCommentChanged": old_comment != new_comment,
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}

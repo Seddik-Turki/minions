@@ -1,6 +1,7 @@
 import runpy
 import unittest
 import warnings
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED
@@ -47,3 +48,22 @@ class ZipComparisonTest(unittest.TestCase):
             self.assertEqual(report["changedMemberComments"], int(bool(member_comment)))
             self.assertEqual(report["changedPayloads"], 0)
             self.assertNotIn("private", str(report))
+
+    def test_different_deflate_levels_preserve_method_and_payload(self):
+        def deflated(level):
+            data = BytesIO()
+            with ZipFile(data, "w") as book:
+                book.writestr(ZipInfo("a"), b"release artifact\n" * 500,
+                              compress_type=ZIP_DEFLATED, compresslevel=level)
+            return data
+
+        low, high = deflated(1), deflated(9)
+        report = compare(low, high)
+        self.assertEqual(report["beforeSha256"], sha256(low.getvalue()).hexdigest())
+        self.assertEqual(report["afterSha256"], sha256(high.getvalue()).hexdigest())
+        self.assertNotEqual(report["beforeSha256"], report["afterSha256"])
+        self.assertEqual(report["changedPayloads"], 0)
+        self.assertEqual(report["changedCompressionMethods"], 0)
+        self.assertEqual(report["changedCompressedSizes"], 1)
+        identical = compare(low, low)
+        self.assertEqual(identical["beforeSha256"], identical["afterSha256"])
