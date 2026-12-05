@@ -1233,6 +1233,9 @@ test('JSON string pages round-trip across an emoji boundary without becoming who
   assert.deepEqual(pages.shift(),{type:'string',encodedLength:JSON.stringify(value).length,truncated:true,nextStringStart:0});
   assert.deepEqual(pages.map(page=>page.stringStart),[0,255,511]);
   assert.equal(pages.map(page=>page.text).join(''),value);
+  assert.deepEqual(result.attempts[0].jsonStringPages,[{start:0,length:255,next:255},
+    {start:255,length:256,next:511},{start:511,length:6,next:null}]);
+  assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/jsonStringPages/);
   assert.equal(result.jsonEvidence,undefined);
 });
 
@@ -1254,6 +1257,7 @@ test('JSON string reads reject invalid offsets and terminate at the exact end',a
   assert.equal(result.status,'completed',result.reason);
   assert.deepEqual(results.slice(0,7).map(text=>text.startsWith('Tool error:')),Array(7).fill(true));
   assert.deepEqual(JSON.parse(results[7]),{type:'string',stringStart:3,text:'',nextStringStart:null});
+  assert.deepEqual(result.attempts[0].jsonStringPages,[{start:3,length:0,next:null}]);
   assert.equal(result.jsonEvidence,undefined);
 });
 

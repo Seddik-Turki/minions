@@ -1582,7 +1582,14 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         if(call.function.name==='read_json_value') {
           if(result.startsWith('{')) {
             // Container reports are metadata. Oversized scalar reports explicitly carry truncated.
-            if(JSON.parse(result).truncated===true && args.keyStart===undefined) evidence.jsonEvidenceTruncated=true;
+            const report=JSON.parse(result);
+            if(report.truncated===true && args.keyStart===undefined) evidence.jsonEvidenceTruncated=true;
+            if(args.stringStart!==undefined && report.type==='string' && typeof report.text==='string') {
+              receipt.jsonStringPages??=[];
+              if(receipt.jsonStringPages.length<12) {
+                receipt.jsonStringPages.push({start:report.stringStart,length:report.text.length,next:report.nextStringStart});
+              } else receipt.jsonStringPagesTruncated=true;
+            }
           } else if(!jsonEvidence.some(e=>e.file===args.file && e.pointer===args.pointer)) {
             const entry={file:args.file,pointer:args.pointer,scalarJson:result};
             if(jsonEvidence.length<6 && JSON.stringify(entry).length<=512) jsonEvidence.push(entry);
@@ -2031,7 +2038,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
     }
     receipt.elapsedMs=Date.now()-start;
     // Retained handoffs can show which inputs were targeted. Routing history only needs tool names.
-    const {targetedFiles,terminalReads,terminalSearchPages,terminalSearchPagesTruncated,proposedEdit,...observation}=receipt;
+    const {targetedFiles,jsonStringPages,jsonStringPagesTruncated,terminalReads,terminalSearchPages,terminalSearchPagesTruncated,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
       let citationEvidence={};
