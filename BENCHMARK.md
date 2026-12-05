@@ -3235,7 +3235,7 @@ Each task started with “Use read_file. Return one short answer per question, e
 | Both questions | 771 / 166 | Both correct. It reported 137 at line 3 and said energy was unmeasured at line 5. |
 | Energy alone | 791 / 95 | Incorrect. “Energy consumption did not change because it was not measured” goes beyond line 5. |
 
-Grouped worker input was 771 tokens versus 1,575 across the separate calls, and output was 166 versus 225. All three answers indicated the correct source line numbers on manual inspection. None of the installed server's receipts contained `sourceLines`. A correct pointer alone did not establish the claim about unchanged energy. This is one run per task on one synthetic document. Parent usage, billing, and repeatability were unmeasured.
+Grouped worker input was 771 tokens versus 1,575 across the separate calls, and output was 166 versus 225. All three answers indicated the correct source line numbers on manual inspection. None of the installed server's receipts contained `sourceLines`. An offline replay at commit `9231200` supplied the three verbatim answers through a mocked provider and checked the full worker receipts against the synthetic input. It recovered line 3 for the count, lines 3 and 5 for the grouped answer, and line 5 for the energy-only answer, each with the exact source text. A correct pointer alone did not establish the claim about unchanged energy. This is one run per task on one synthetic document. Parent usage, billing, and repeatability were unmeasured.
 
 #### Can a high paragraph search score establish that a paper answers the question?
 
