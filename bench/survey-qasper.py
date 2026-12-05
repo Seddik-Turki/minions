@@ -1069,6 +1069,13 @@ def quote_locations(body, words, also_words=None):
             if needle in paragraph and (second is None or second in paragraph)]
 
 
+def quote_match_summary(matches):
+    papers = {location.rsplit("/", 1)[0] for location in matches}
+    return {"matchingPaperCount": len(papers), "matchingParagraphCount": len(matches),
+            "uniquePaper": next(iter(papers)) if len(papers) == 1 else None,
+            "uniqueParagraph": matches[0] if len(matches) == 1 else None}
+
+
 def shortest_unique_prefix(body, words):
     # Any paragraph matching a longer prefix also matches all shorter ones.
     if len(quote_locations(body, words)) != 1:
@@ -1722,6 +1729,8 @@ if __name__ == "__main__":
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--quote-summary", action="store_true",
+                        help="with --locate-quote, report match counts and uniquely identified locations")
     parser.add_argument("--also-contains", metavar="QUOTE",
                         help="with --quote-locations or --locate-quote, require both excerpts in the same paragraph in any order")
     parser.add_argument("--archive-scope", action="store_true",
@@ -1762,6 +1771,8 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    if args.quote_summary and args.locate_quote is None:
+        parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or "").split()
     if args.also_contains is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
         parser.error("--also-contains requires a nonblank excerpt and --quote-locations or --locate-quote")
@@ -1906,7 +1917,8 @@ if __name__ == "__main__":
         scope = dict.fromkeys(selected) if selected else papers
         matches = [f"{pid}/{position}" for pid in scope
                    for position in quote_locations(quote_body(papers[pid]), words, second_words)]
-        result = {"papersChecked": len(scope), "matchingParagraphs": matches}
+        result = {"papersChecked": len(scope)}
+        result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": matches})
     elif args.citation_prefix is not None:
         pid, position = args.citation_prefix
         if pid not in papers:

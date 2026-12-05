@@ -4789,6 +4789,8 @@ Across 2,766 cited body texts counted once per paper, the first eight words (or 
 
 Searching all 416 papers by the opening eight words uniquely located 2,733 of 2,766 cited body texts counted once per originating paper. For the 33 ambiguous openings, requiring the closing eight words in the same paragraph recovered 22 exact locations. Of the 11 still ambiguous, six matched several paragraphs in just one paper, and five matched across papers. In total the pair identified a single paragraph for 2,755 texts and a single paper for 2,761. A host can therefore report a verified paper while leaving the paragraph unresolved in those six cases.
 
+For a compact lookup, add `--quote-summary` to `--locate-quote`. The result reports papers checked, counts of matching papers and paragraphs, and the paper or paragraph ID when unique within the searched scope. An empty match has both counts zero.
+
 This replay indexes whole-word sequences at every offset. Each match set contains distinct paragraph positions. The three output flags indicate a unique opening location, a unique paired location and a unique paper for the pair. Input is the pinned Qasper test archive. Excerpts use the full paragraph if it contains fewer than eight words.
 
 ```python

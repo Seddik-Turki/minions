@@ -158,6 +158,18 @@ class CombinedHandoffTest(unittest.TestCase):
 
 
 class QuoteScopeTest(unittest.TestCase):
+    def test_quote_summary_distinguishes_paper_and_paragraph(self):
+        for matches, paper_count, paper, paragraph in [
+            ([], 0, None, None),
+            (["a/S1P1"], 1, "a", "a/S1P1"),
+            (["a/S1P1", "a/S2P1"], 1, "a", None),
+            (["a/S1P1", "b/S1P1"], 2, None, None),
+        ]:
+            with self.subTest(matches=matches):
+                self.assertEqual(survey["quote_match_summary"](matches), {
+                    "matchingPaperCount": paper_count, "matchingParagraphCount": len(matches),
+                    "uniquePaper": paper, "uniqueParagraph": paragraph})
+
     def test_two_excerpts_must_match_one_paragraph(self):
         body = survey["quote_body"]({"full_text": [{"paragraphs": [
             "alpha beta", "gamma alpha", "alphas gamma", "gamma  alpha"]}]})
