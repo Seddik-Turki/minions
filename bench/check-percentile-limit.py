@@ -50,7 +50,7 @@ class Counts:
         return report
 
 
-def read_groups(path, groups, group_columns, value_column, limit, id_column, ids):
+def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
@@ -59,15 +59,15 @@ def read_groups(path, groups, group_columns, value_column, limit, id_column, ids
             raise ValueError(f"{path}: Each requested column must be distinct and appear exactly once in the header")
         indices = [header.index(col) for col in group_columns]
         measure = header.index(value_column)
-        if id_column is not None and header.count(id_column) != 1:
+        if any(header.count(col) != 1 for col in id_columns):
             raise ValueError(f"{path}: ID column must appear exactly once in the header")
-        id_index = header.index(id_column) if id_column is not None else None
+        id_indices = [header.index(col) for col in id_columns]
         for row in reader:
             if len(row) != len(header):
                 raise ValueError(f"{path}: CSV line {reader.line_num}: unexpected field count")
-            if id_index is not None:
-                record_id = row[id_index]
-                if not record_id.strip():
+            if id_indices:
+                record_id = tuple(row[i] for i in id_indices)
+                if any(not part.strip() for part in record_id):
                     raise ValueError(f"{path}: CSV line {reader.line_num}: blank observation ID")
                 if record_id in ids:
                     raise ValueError(f"{path}: CSV line {reader.line_num}: repeated observation ID")
@@ -87,18 +87,22 @@ def read_groups(path, groups, group_columns, value_column, limit, id_column, ids
 def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False):
     groups = {}
     seen = set()
-    ids = set() if id_column is not None else None
+    id_columns = [id_column] if isinstance(id_column, str) else (id_column or [])
+    if len(set(id_columns)) != len(id_columns):
+        raise ValueError("Each ID column must be specified once")
+    ids = set() if id_columns else None
     for path in [paths] if isinstance(paths, Path) else paths:
         info = path.stat()
         identity = (info.st_dev, info.st_ino) if info.st_ino else path.resolve()
         if identity in seen:
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
-        read_groups(path, groups, group_columns, value_column, limit, id_column, ids)
+        read_groups(path, groups, group_columns, value_column, limit, id_columns, ids)
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit,
             "groups": [{"key": key, **groups[key].report(limit, missing_bounds)} for key in sorted(groups)]}
     if ids is not None:
-        report["identityCheck"] = {"column": id_column, "uniqueRows": len(ids)}
+        fields = {"column": id_columns[0]} if len(id_columns) == 1 else {"columns": id_columns}
+        report["identityCheck"] = {**fields, "uniqueRows": len(ids)}
     return report
 
 
@@ -108,7 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("--group", action="append", required=True, help="group column (repeatable)")
     parser.add_argument("--value", required=True, help="integer measurement column")
     parser.add_argument("--limit", required=True, type=int)
-    parser.add_argument("--id", help="column containing a globally unique observation ID")
+    parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key)")
     parser.add_argument("--missing-bounds", action="store_true",
                         help="include all-row nearest-rank decisions under both extreme assignments of missing values")
     args = parser.parse_args()

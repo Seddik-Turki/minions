@@ -72,3 +72,17 @@ class LimitTest(unittest.TestCase):
                         outcomes.append(sample[(95 * len(sample) - 1) // 100] <= 0)
                     self.assertEqual(bounds["passIfAllMissingAbove"], all(outcomes))
                     self.assertEqual(bounds["passIfAllMissingWithin"], any(outcomes))
+
+    def test_run_scoped_ids(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "requests.csv"
+            header = "run,id,v\n"
+            rows = "A,1,2\nB,1,4\nA|B,C,3\nA,B|C,5\n"
+            path.write_text(header + rows)
+            check = checker["check"]
+            result = check(path, ["run"], "v", 4, ["run", "id"])
+            self.assertEqual(result["identityCheck"], {"columns": ["run", "id"], "uniqueRows": 4})
+            for tail, reason in [("B,1,\n", "repeated observation ID"), (",1,4\n", "blank observation ID")]:
+                path.write_text(header + rows + tail)
+                with self.assertRaisesRegex(ValueError, reason):
+                    check(path, ["run"], "v", 4, ["run", "id"])
