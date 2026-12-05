@@ -3374,7 +3374,7 @@ test('selective batch scoring separates abstentions and requires a labeled refer
   const {dir:cwd}=await ownedTempDir(t,'minions-selective-score-');
   const script=fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
   const write=(name,value)=>writeFile(path.join(cwd,name),JSON.stringify(value));
-  const run=()=>spawnSync(process.execPath,[script,'--score-selective','spec','key','reply'],{cwd,encoding:'utf8'});
+  const run=(mode='--score-selective')=>spawnSync(process.execPath,[script,mode,'spec','key','reply'],{cwd,encoding:'utf8'});
   const spec={ids:['x','y','z'],labels:[false,0,'0'],abstainLabel:false};
   await write('spec',spec);
   await write('key',[['x',0],['y','0'],['z',0]]);
@@ -3383,6 +3383,10 @@ test('selective batch scoring separates abstentions and requires a labeled refer
   assert.equal(partial.status,2,partial.stderr);
   assert.deepEqual(JSON.parse(partial.stdout),{total:3,answered:2,correct:1,incorrect:1,abstained:1,
     coverage:2/3,accuracyAmongAnswered:0.5,abstainedIds:['z'],mismatches:[{id:'y',expected:'0',actual:0}]});
+  const summary=run('--score-selective-summary');
+  const {abstainedIds,mismatches,...metrics}=JSON.parse(partial.stdout);
+  assert.deepEqual(JSON.parse(summary.stdout),metrics);
+  assert.equal(summary.status,partial.status);
   await write('reply',spec.ids.map(id=>[id,false]));
   const all=JSON.parse(run().stdout);
   assert.equal(all.coverage,0);
@@ -3392,6 +3396,7 @@ test('selective batch scoring separates abstentions and requires a labeled refer
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
   assert.match(invalid.stderr,/key contains the abstention label/);
+  assert.equal(run('--score-selective-summary').status,1);
   await write('spec',{...spec,ids:[]});
   await write('key',[]);
   await write('reply',[]);
