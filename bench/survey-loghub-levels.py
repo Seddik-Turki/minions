@@ -72,12 +72,29 @@ def capture_context_coverage(records):
     nodes = []
     by_radius = {radius: Counter() for radius in (1, 3)}
     same_label_pairs = Counter()
+    rack_pairs = Counter()
+    rack_pattern = re.compile(rb"(R[0-9A-F]{2})-")
     previous_label = None
     offsets = [0]
     alert_indexes = []
 
     def score_chunk():
         for index in alert_indexes:
+            target = nodes[index]
+            target_rack = rack_pattern.match(target or b"")
+            for other_index in (index - 1, index + 1):
+                if not 0 <= other_index < len(nodes):
+                    continue
+                other = nodes[other_index]
+                other_rack = rack_pattern.match(other or b"")
+                if not target_rack or not other_rack:
+                    rack_pairs["unknownRack"] += 1
+                elif target_rack[1] != other_rack[1]:
+                    rack_pairs["differentRack"] += 1
+                elif target == other:
+                    rack_pairs["sameRackSameId"] += 1
+                else:
+                    rack_pairs["sameRackDifferentId"] += 1
             for radius, counts in by_radius.items():
                 adjacent = nodes[max(0, index-radius):index] + nodes[index+1:index+radius+1]
                 if nodes[index] is None:
@@ -131,7 +148,8 @@ def capture_context_coverage(records):
         score_chunk()
         captures += 1
     return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest,
-                neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs)
+                neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs,
+                immediateAlertNeighborRackPairs=rack_pairs)
 
 
 def encoded_lengths(rows):
