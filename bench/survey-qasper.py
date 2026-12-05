@@ -879,6 +879,7 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, 
                               "complete" + suffix, "partial" + suffix, "none" + suffix), 0)
     normalized_coverage = coverage.copy()
     coverage_by_paper = []
+    question_states = {}
 
     def collapse(text):
         return " ".join(text.split())
@@ -924,6 +925,8 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, 
                 state = coverage_state(refs, body_texts, retrieved)
                 coverage[state] += 1
                 paper_coverage[state] += 1
+                if packet_budget is not None:
+                    question_states[pid, question["question_id"]] = state
                 normalized_refs = [{collapse(text) for text in ref} for ref in refs]
                 normalized_coverage[coverage_state(normalized_refs, normalized_body,
                                                    {collapse(text) for text in retrieved})] += 1
@@ -966,6 +969,26 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, 
                                    "fittingQuestions": sum(comparisons[i][0] for i in fitting),
                                    "referenceCoverage": {state: sum(coverage_by_paper[i][state] for i in fitting)
                                                          for state in coverage}}
+        # Re-encode the same two export layouts with just one of the assigned questions.
+        single_payloads, single_states = [], []
+        for i, (num_questions, _, _) in enumerate(comparisons):
+            if num_questions < 2 or min(sizes[2*i:2*i+2]) <= packet_budget:
+                continue
+            packet = json.loads(payloads[2*i])
+            pid = packet["paper"]
+            for row in packet["questions"]:
+                mapped = {**row, "passages": list(row["passages"])}
+                for single in ({"paper": pid, "questions": [row]},
+                               {"paper": pid, "questions": [mapped], "passages": row["passages"]}):
+                    single_payloads.append(json.dumps(single, ensure_ascii=False, separators=(",", ":")))
+                single_states.append(question_states[pid, row["id"]])
+        single_sizes = payload_token_counts(single_payloads) if single_payloads else []
+        recovered = Counter(state for i, state in enumerate(single_states)
+                            if min(single_sizes[2*i:2*i+2]) <= packet_budget)
+        recovered_count = sum(recovered.values())
+        results["packetBudget"]["splitOversizedByQuestion"] = {
+            "additionalFittingQuestions": recovered_count, "packetsToSend": len(fitting) + recovered_count,
+            "additionalReferenceCoverage": {state: recovered[state] for state in coverage}}
     results["retrievalDepth"] = depth
     results["referenceCoverage"] = coverage
     results["whitespaceNormalizedReferenceCoverage"] = normalized_coverage
