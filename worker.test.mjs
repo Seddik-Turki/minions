@@ -95,7 +95,7 @@ test('429 falls through to a tool-using free worker, records its evidence and ho
 
 
 test('probe proof requires a matching answer and a read from the worker that served it',async()=>{
-  const {verifiedProbe}=await import('./worker.mjs');
+  const {verifiedProbe,probeVerificationFailure}=await import('./worker.mjs');
   const proof=(provider,tools,extras={})=>({status:'completed',served:{provider,model:'example'},answer:'marker-42',
     attempts:[{platform:provider,model:'example',tools,...extras}]});
   for(const [provider,tools] of [['antigravity',['view_file']],['codex',['read_input']],['opencode',['glob','grep']],['groq',['search_text']]])
@@ -105,6 +105,11 @@ test('probe proof requires a matching answer and a read from the worker that ser
     assert.equal(verifiedProbe(receipt,'marker-42'),false);
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
   const served=proof('groq',['read_file']);
+  assert.equal(probeVerificationFailure(served,'marker-42'),null);
+  assert.equal(probeVerificationFailure(served,'another-marker'),'probe_marker_mismatch');
+  assert.equal(probeVerificationFailure(proof('groq',['overview']),'marker-42'),'probe_read_missing');
+  assert.equal(probeVerificationFailure(proof('groq',['read_file','bash']),'marker-42'),'probe_unexpected_tool');
+  assert.equal(probeVerificationFailure({...served,served:{}},'marker-42'),'probe_serving_evidence_missing');
   for(const [provider,model] of [[undefined,undefined],['groq',null],[' ', 'example'],[17,'example'],['groq','']]) {
     const receipt={...served,served:{provider,model},attempts:[{platform:provider,model,tools:['read_file']}]};
     assert.equal(verifiedProbe(receipt,'marker-42'),false);

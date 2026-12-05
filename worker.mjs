@@ -233,16 +233,23 @@ export function verifiedMissionAnswer(answer,code) {
   return hasProbeMarker(answer,code) && /(?:^|[\s(`"'*\[【])mission\.txt:2(?=$|[\s)`"'*\]】,;!?]|\.(?=\s|$))/u.test(answer);
 }
 
-export function verifiedProbe(result,code) {
+export function probeVerificationFailure(result,code) {
   const last=Array.isArray(result.attempts) && result.attempts.at(-1);
-  if(result.status!=='completed' || !hasProbeMarker(result.answer,code) || !last || last.unexpectedTools) return false;
+  if(result.status!=='completed') return 'probe_incomplete';
   const {provider,model}=result.served??{};
-  if(typeof provider!=='string' || !provider.trim() || typeof model!=='string' || !model.trim()) return false;
-  if(last.platform!==provider || last.model!==model || !servedAttempt(last)) return false;
-  const reads=probeReads[provider]??['read_file','search_text'];
-  const auxiliary=provider==='opencode'?['glob','list']:probeReads[provider]?[]:['overview'];
-  return Array.isArray(last.tools) && last.tools.some(tool=>reads.includes(tool)) &&
-    last.tools.every(tool=>reads.includes(tool) || auxiliary.includes(tool));
+  if(!last || typeof provider!=='string' || !provider.trim() || typeof model!=='string' || !model.trim() ||
+    last.platform!==provider || last.model!==model || !servedAttempt(last)) return 'probe_serving_evidence_missing';
+  const customReads=Object.hasOwn(probeReads,provider) ? probeReads[provider] : null;
+  const reads=customReads??['read_file','search_text'];
+  const auxiliary=provider==='opencode'?['glob','list']:customReads?[]:['overview'];
+  const tools=Array.isArray(last.tools) ? last.tools : [];
+  if(last.unexpectedTools || tools.some(tool=>!reads.includes(tool) && !auxiliary.includes(tool))) return 'probe_unexpected_tool';
+  if(!tools.some(tool=>reads.includes(tool))) return 'probe_read_missing';
+  return hasProbeMarker(result.answer,code) ? null : 'probe_marker_mismatch';
+}
+
+export function verifiedProbe(result,code) {
+  return probeVerificationFailure(result,code)===null;
 }
 function directUrl(endpoint) {
   return endpoint.accountEnv ? endpoint.url.replace('{account}',process.env[endpoint.accountEnv]) : endpoint.url;

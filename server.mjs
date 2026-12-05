@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {workerHistoryPath,delegate,workerNamePattern,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
+import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
@@ -534,12 +534,13 @@ async function runProbe(onlyRoute) {
   const code=randomUUID();
   const result=await delegate({task:'Read the terminal capture and return the verification code exactly.',
     terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute});
-  const verified=verifiedProbe(result,code);
-  const review=result.status==='completed'
+  const failure=probeVerificationFailure(result,code);
+  const verified=failure===null;
+  const review=result.status==='completed' && failure!=='probe_serving_evidence_missing'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})
     : null;
   const usage=verified && servedAttemptUsage(result.attempts?.at(-1));
-  console.log(JSON.stringify({...result,...(usage ? {servedAttemptUsage:usage} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
+  console.log(JSON.stringify({...result,...(failure && result.status==='completed' ? {reasonCode:failure} : {}),...(usage ? {servedAttemptUsage:usage} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
   if(!verified) process.exitCode=1;
 }
 if(process.argv[2]==='--probe-openrouter'){

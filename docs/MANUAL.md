@@ -4,6 +4,10 @@ Use `node bin/free-sidekick.mjs connect --scope user --host codex` to verify a w
 
 Reinstalling updates skill files that still match the version Minions installed. It preserves locally edited files and differing files from older installations that have no recorded version. The installer prints the path of each preserved file so you can merge updates from the package’s `skills/free-sidekick/` directory.
 
+### A worker answered but the connection probe failed
+
+`probe_marker_mismatch` means a permitted read was recorded but the returned answer missed the exact verification code. `probe_read_missing` means the serving attempt lacks a qualifying read. `probe_unexpected_tool` means the worker used a tool outside the probe’s allowed set. `probe_serving_evidence_missing` means the receipt cannot establish a successful attempt by the named provider and model. Check the attempts in `free-sidekick probe ROUTE` when investigating a specific route.
+
 ## Claude reports an invalid API key before calling a worker
 
 If Claude reports an invalid API key before any Minions tool call, check how the host authenticated. In PowerShell, print just the selected method:

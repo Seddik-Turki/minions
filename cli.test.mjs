@@ -946,8 +946,8 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     await mkdir(failure);
     assert.throws(()=>connect(failure,{
       [first.id]:{verified:true,served:{provider:'opencode',model:'opencode/other-model-free'}},
-      [second.id]:{verified:false}}),
-      error=>error.status===1 && /No OpenCode route passed the read test/.test(error.stderr) && /served_mismatch/.test(error.stderr));
+      [second.id]:{verified:false,reasonCode:'probe_marker_mismatch'}}),
+      error=>error.status===1 && /No OpenCode route passed the read test/.test(error.stderr) && /served_mismatch/.test(error.stderr) && /probe_marker_mismatch/.test(error.stderr));
     assert.deepEqual(await probed(),[first.id,second.id]);
     assert.deepEqual(await readdir(failure),[]);
 
