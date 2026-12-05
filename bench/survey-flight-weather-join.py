@@ -100,6 +100,20 @@ def finite_decimal(value):
     return number
 
 
+def joint_weather_maxima(weather):
+    counts = dict.fromkeys(("ruledOut", "bothMaximaMeet", "missingMaximum"), 0)
+    with weather.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            temp, gust = row["temp"].strip(), row["wind_gust"].strip()
+            if (temp and finite_decimal(temp) < 80) or (gust and finite_decimal(gust) < 30):
+                counts["ruledOut"] += 1
+            elif temp and gust:
+                counts["bothMaximaMeet"] += 1
+            else:
+                counts["missingMaximum"] += 1
+    return counts
+
+
 def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
@@ -278,6 +292,8 @@ if __name__ == "__main__":
                         help="Count eligible flights and distinct assigned readings meeting an inclusive threshold")
     parser.add_argument("--hourly-cutoff", action="store_true",
                         help="Compare departure minutes with the last included minute of the selected weather hour")
+    parser.add_argument("--joint-maxima", action="store_true",
+                        help="Screen airport-hours for simultaneous temperature >=80 F and gust >=30 mph")
     args = parser.parse_args()
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
@@ -288,6 +304,8 @@ if __name__ == "__main__":
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
+    if args.joint_maxima:
+        print(json.dumps(joint_weather_maxima(args.weather)))
     if args.nearest_weather or args.hourly_cutoff or args.max_weather_age_minutes is not None or args.weather_field is not None:
         print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff)))
     if args.verify_sql:

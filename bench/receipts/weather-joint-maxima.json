@@ -1,0 +1,51 @@
+{
+  "task": "For each airport-hour A, B, C, D, could at least one original report be confirmed to have both temperature >= 80 F and gust >= 30 mph? Classify as yes, no, or unknown. Cite lines supporting each judgment and explain briefly.",
+  "input": "Each hourly export takes each column's maximum separately. A blank is unknown. Raw reports are complete only when explicitly listed.\nA hourly maxima: temp 85 F, gust 36 mph; raw reports unavailable.\nB hourly maxima: temp 78 F, gust 41 mph; raw reports unavailable.\nC complete raw reports (temp,gust): (85,12), (74,36).\nD complete raw reports (temp,gust): (85,12), (80,30).",
+  "expected": [
+    "unknown",
+    "no",
+    "no",
+    "yes"
+  ],
+  "answer": "Based on the provided text, here is the classification, supporting lines, and brief explanation for each airport-hour:\n\n*   **Airport-Hour A: Unknown**\n    *   *Supporting lines:* Line 2 (\"A hourly maxima: temp 85 F, gust 36 mph; raw reports unavailable.\") and Line 1 (\"Each hourly export takes each column's maximum separately... Raw reports are complete only when explicitly listed.\")\n    *   *Explanation:* While the hourly maxima meet the thresholds (temp 85 F >= 80 F and gust 36 mph >= 30 mph), the text explicitly states that raw reports are unavailable, meaning no *original report* can be confirmed to have both conditions simultaneously.\n\n*   **Airport-Hour B: No**\n    *   *Supporting lines:* Line 3 (\"B hourly maxima: temp 78 F, gust 41 mph; raw reports unavailable.\")\n    *   *Explanation:* The temperature maximum for the hour is only 78 F (which is less than 80 F), so it is impossible for any original report in this hour to have reached both thresholds.\n\n*   **Airport-Hour C: No**\n    *   *Supporting lines:* Line 4 (\"C complete raw reports (temp,gust): (85,12), (74,36).\")\n    *   *Explanation:* The complete raw reports for C are (85 F, 12 mph) and (74 F, 36 mph). Neither individual report satisfies both conditions simultaneously (one has high temperature with low gust, the other has lower temperature with high gust).\n\n*   **Airport-Hour D: Yes**\n    *   *Supporting lines:* Line 5 (\"D complete raw reports (temp,gust): (85,12), (80,30).\")\n    *   *Explanation:* The complete raw reports include (80 F, 30 mph), which directly confirms at least one original report with a temperature >= 80 F and a gust >= 30 mph.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "A hourly maxima: temp 85 F, gust 36 mph; raw reports unavailable."
+    },
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "Each hourly export takes each column's maximum separately. A blank is unknown. Raw reports are complete only when explicitly listed."
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "B hourly maxima: temp 78 F, gust 41 mph; raw reports unavailable."
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "C complete raw reports (temp,gust): (85,12), (74,36)."
+    },
+    {
+      "file": "<terminal>",
+      "line": 5,
+      "text": "D complete raw reports (temp,gust): (85,12), (80,30)."
+    }
+  ],
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "usage": {
+    "route": "sidekick-gemini-lite",
+    "requests": 2,
+    "inputTokens": 717,
+    "outputTokens": 461,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
