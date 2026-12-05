@@ -2495,6 +2495,8 @@ Nine of the 16 carriers had at least 95% of recorded annual arrivals within 95 m
 
 Import the pinned flights CSV into a SQLite table named `flights` and run the [service-level replay](bench/compare-flight-service-levels.sql). It returns both numerators, both denominators and the two inclusive decisions per carrier. A measured day has at least one recorded arrival delay. F9, OO and YV had respectively 1, 3 and 9 scheduled days with no measured arrival. Keep these days visible when interpreting coverage. These are observed-data results.
 
+In a [three-carrier worker check](bench/receipts/flight-service-level-interpretation.json), Groq `openai/gpt-oss-120b` read the counts, cited all three rows correctly, classified all six decisions correctly and identified F9's one unmeasured day. Four of its six decimal ratios were wrong at the four places shown. Most importantly, it printed 0.9499 for B6 while calling it a pass. The exact fraction is 51,357/54,049, or 0.9502 rounded. The answer was marked incorrect for arithmetic. The single delegation used 821 input and 1,153 output worker tokens across two requests.
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.

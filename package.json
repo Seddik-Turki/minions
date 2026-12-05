@@ -86,6 +86,7 @@
     "bench/survey-pooled-fdr.py",
     "bench/survey-har-overlap.py",
     "bench/survey-ci-job-order.py",
+    "bench/receipts/flight-service-level-interpretation.json",
     "bench/receipts/green-ci-failure-rate.json",
     "bench/replay-green-ci.py",
     "bench/survey-workflow-error-policy.py",
