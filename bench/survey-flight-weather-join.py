@@ -42,6 +42,7 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
     departure_coverage = Counter()
     hour_matches = Counter()
     freezing_pairs = Counter()
+    unknown_hour_weights = Counter()
     next_day_departures = 0
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -64,6 +65,10 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
                 scheduled = freezing_by_row[by_timestamp[0]] if len(by_timestamp) == 1 else "unknown"
                 actual = freezing_by_row[actual_ids[0]] if len(actual_ids) == 1 else "unknown"
                 freezing_pairs[scheduled, actual] += 1
+                if scheduled == "unknown":
+                    unknown_hour_weights[row["origin"], row["time_hour"]] -= 1
+                if actual == "unknown":
+                    unknown_hour_weights[row["origin"], actual_stamp] += 1
                 next_day_departures += int(row["hour"]) * 60 + elapsed_minutes >= 1440
             by_calendar = calendar_ids.get(key(row, calendar_columns), ())
             if by_timestamp != by_calendar:
@@ -80,6 +85,12 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
     print("Scheduled versus actual departure hour, weather record IDs:", dict(sorted(hour_matches.items())))
     print("Departures delayed into a later local date:", next_day_departures)
     print("Temperature at or below 32 F (scheduled, actual):", dict(sorted(freezing_pairs.items())))
+    known_net = sum(n * (int(actual == "freezing") - int(scheduled == "freezing"))
+                    for (scheduled, actual), n in freezing_pairs.items())
+    lower = known_net + sum(min(weight, 0) for weight in unknown_hour_weights.values())
+    upper = known_net + sum(max(weight, 0) for weight in unknown_hour_weights.values())
+    print(f"Actual minus scheduled freezing count across recorded departures: {lower} to {upper} "
+          f"({len(unknown_hour_weights)} unknown airport-hours, known contribution {known_net}).")
 
 
 def audit(flights, weather):
