@@ -1149,15 +1149,33 @@ console.log(JSON.stringify(counts));
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             for line in stream:
                 fields = line.split(None, 9)
-                day = daily.setdefault(fields[2], Counter())
+                if fields[2] not in daily:
+                    daily[fields[2]] = Counter()
+                day = daily[fields[2]]
                 if fields[severity_index(fields)] in (b"ERROR", b"FATAL"):
                     day["selected"] += 1
                     day["tagged"] += fields[0] != b"-"
         measured = [day for day in daily.values() if day["selected"]]
         selected = sum(day["selected"] for day in measured)
         tagged = sum(day["tagged"] for day in measured)
+        untagged = {date.decode(): day["selected"] - day["tagged"] for date, day in daily.items()}
+        peak = max(untagged.values())
+        busiest = sorted(date for date, count in untagged.items() if count == peak)
+        ordered = sorted(untagged, key=lambda date: (-untagged[date], date))
+        cumulative = 0
+        dates_for_half = 0
+        while 2 * cumulative < selected - tagged:
+            cumulative += untagged[ordered[dates_for_half]]
+            dates_for_half += 1
         print(json.dumps({"recordedDates": len(daily), "datesWithSelections": len(measured),
                           "selected": selected, "taggedAmongSelected": tagged,
+                          "untaggedAmongSelected": selected - tagged,
+                          "peakUntagged": peak, "peakUntaggedDates": busiest,
+                          "minimumDatesForHalfOfUntagged": dates_for_half,
+                          "datesCoveringHalf": [{"date": date, "untagged": untagged[date],
+                                                 "tagged": daily[date.encode()]["tagged"]}
+                                                for date in ordered[:dates_for_half]],
+                          "untaggedOnZeroPrecisionDates": sum(day["selected"] for day in measured if not day["tagged"]),
                           "pooledPrecision": tagged / selected,
                           "meanDailyPrecision": sum(day["tagged"] / day["selected"] for day in measured) / len(measured),
                           "datesWithNoTaggedSelections": sum(day["tagged"] == 0 for day in measured),
