@@ -52,6 +52,16 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    def test_citation_must_belong_to_the_selected_question(self):
+        packet = {"paper": "p", "questions": [{"questionId": "a", "allowedPassages": ["S1P1"]},
+                                              {"questionId": "b", "allowedPassages": ["S2P1"]}],
+                  "passages": [{"id": "S1P1"}, {"id": "S2P1"}]}
+        scope = survey["batch_citation_scope"]
+        for pid, expected in [("S1P1", "allowed"), ("S2P1", "other_question_only"), ("S1P10", "absent")]:
+            self.assertEqual(scope(packet, "a", pid)["scope"], expected)
+        with self.assertRaisesRegex(ValueError, "outside the selected packet"):
+            scope(packet, "missing", "S1P1")
+
     def test_planned_packet_resolves_ids_within_one_paper(self):
         papers = {pid: {"qas": [{"question_id": q, "question": q} for q in ids],
                         "full_text": [{"paragraphs": [pid]}]}

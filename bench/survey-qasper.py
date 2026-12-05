@@ -1552,6 +1552,19 @@ def merge_handoffs(handoffs):
             "passages": [passages[position] for position in sorted(passages)]}
 
 
+def batch_citation_scope(packet, question_id, passage_id):
+    question = next((row for row in packet["questions"] if row["questionId"] == question_id), None)
+    if question is None:
+        raise ValueError(f"question outside the selected packet: {question_id}")
+    if passage_id in question["allowedPassages"]:
+        scope = "allowed"
+    elif any(row["id"] == passage_id for row in packet["passages"]):
+        scope = "other_question_only"
+    else:
+        scope = "absent"
+    return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "scope": scope}
+
+
 def paired_index(papers, report_overlap=False):
     totals = Counter()
     pairs = []
@@ -1623,6 +1636,8 @@ if __name__ == "__main__":
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
+    parser.add_argument("--check-citation", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"),
+                        help="classify a citation within the selected --batch-packet")
     parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
@@ -1700,6 +1715,8 @@ if __name__ == "__main__":
         parser.error("--quote-prefix-words must be positive")
     if args.batch_byte_limit is not None and args.batch_byte_limit < 0:
         parser.error("--batch-byte-limit must be nonnegative")
+    if args.check_citation and not args.batch_packet:
+        parser.error("--check-citation requires --batch-packet")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
@@ -1750,6 +1767,8 @@ if __name__ == "__main__":
         paper_id, *ids = args.batch_packet
         try:
             result = combined_handoff(papers, ids, selected_paper=paper_id)
+            if args.check_citation:
+                result = batch_citation_scope(result, *args.check_citation)
             sys.stdout.buffer.write(packet_bytes(result, compact=args.compact_packet))
             sys.exit(0)
         except ValueError as error:
