@@ -2903,6 +2903,38 @@ SELECT m, count(*) AS active,
 FROM history GROUP BY m ORDER BY m;
 ```
 
+#### How often did a route return after three missing months?
+
+A monitor flags an established carrier route at the end of its third consecutive absent month. In the twelve monthly NYC inventories, 161 disappearance episodes started with an observed transition from present to absent. A route could contribute several episodes. The table follows each episode until the route returned or the archive ended in December.
+
+| Consecutive absent months required | Flagged, later returned | Flagged, no later return observed | Returned before flag | Archive ended before flag |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 81 | 80 | 0 | 0 |
+| 2 | 51 | 69 | 30 | 11 |
+| 3 | 38 | 63 | 43 | 17 |
+
+The three-month rule flagged 101 episodes; 38 subsequently returned within the archive. For example, carrier 9E's JFK-to-Columbus route disappeared in February, met the threshold in April and returned in May. For 17 episodes the archive ended after only one or two absent months. A dashboard that labels those episodes as confirmed retentions or retirements overstates follow-up. Even among the 63 flagged without an observed return, December limits what can be concluded about later service.
+
+Use the same pinned flights table as the monthly inventory replay. The query requires a complete sequence of observed months. An active December listing has no observed disappearance after it and contributes no new episode. In a synthetic three-listing probe, Groq's `openai/gpt-oss-120b` correctly identified both trigger months, the May return, and the two-month gap that had not triggered by the archive end. Two requests used 782 input and 541 output tokens.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT carrier, origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), visits AS (
+  SELECT *, lead(m) OVER (PARTITION BY carrier, origin, dest ORDER BY m) AS next_m
+  FROM active
+), gaps AS (
+  SELECT *, coalesce(next_m, 13) - m - 1 AS absent_months
+  FROM visits WHERE m < 12 AND (next_m IS NULL OR next_m > m + 1)
+), thresholds(k) AS (VALUES (1), (2), (3))
+SELECT k, count(*) AS disappearance_episodes,
+       sum(absent_months >= k AND next_m IS NOT NULL) AS flagged_then_returned,
+       sum(absent_months >= k AND next_m IS NULL) AS flagged_no_return_observed,
+       sum(absent_months < k AND next_m IS NOT NULL) AS returned_before_flag,
+       sum(absent_months < k AND next_m IS NULL) AS followup_too_short
+FROM gaps CROSS JOIN thresholds GROUP BY k ORDER BY k;
+```
+
 ### How often did flights depart in the opposite order from their schedule?
 
 Compare two flights scheduled to leave the same NYC airport in the same dated departure hour. Across 328,521 flights with a recorded departure clock and delay, 19,434 airport-hour groups produced 3,140,198 distinct flight pairs. Of these, 259,859 pairs had the same scheduled minute. Another 26,171 had distinct scheduled times but the same actual departure minute. Among the remaining 2,854,168 comparable pairs, 466,711 reversed order (16.35%) and 2,387,457 kept their scheduled order. Each pair counts once, so a busy hour contributes more pairs than a quiet one. These are departure records at minute resolution. They do not identify runway takeoff sequence.
