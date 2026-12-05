@@ -18,6 +18,27 @@ function reportTokens(report) {
   return encoding.encode(text).length;
 }
 
+// Derive the compact quota-history summary from the full transition list. A trailing
+// refresh failure or missing inventory keeps the last listed/not_listed state as
+// lastVerifiedTransition; a history with no verified observation has none.
+function expectedQuotaSummary({transitions,...common}) {
+  const latestTransition=transitions.at(-1) ?? null;
+  const lastVerifiedTransition=transitions.findLast(({status})=>status==='listed' || status==='not_listed');
+  return {...common,transitionCount:transitions.length,latestTransition,
+    ...(lastVerifiedTransition && lastVerifiedTransition!==latestTransition && {lastVerifiedTransition})};
+}
+// Check one saved local history without replaying the catalog: the summary must match
+// the full history it compresses.
+const summaryCheck=process.argv.indexOf('--check-quota-summary');
+if(summaryCheck>=0) {
+  const [source,provider,model]=process.argv.slice(summaryCheck+1,summaryCheck+4);
+  const history=await savedModelQuotaHistory(source,provider,model);
+  const summary=await savedModelQuotaHistory(source,provider,model,{summary:true});
+  assert.deepEqual(summary,expectedQuotaSummary(history));
+  console.log(JSON.stringify(summary,null,2));
+  process.exit(0);
+}
+
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
@@ -574,8 +595,7 @@ try {
       }
       const history=await savedModelQuotaHistory('mnfst',provider,model);
       const summary=await savedModelQuotaHistory('mnfst',provider,model,{summary:true});
-      const {transitions,...common}=history;
-      assert.deepEqual(summary,{...common,transitionCount:transitions.length,latestTransition:transitions.at(-1) ?? null});
+      assert.deepEqual(summary,expectedQuotaSummary(history));
       const fullBytes=bytes(history), summaryBytes=bytes(summary);
       historyBytes.full+=fullBytes;
       historyBytes.summary+=summaryBytes;

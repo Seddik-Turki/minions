@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -664,4 +664,34 @@ test('paired vision checks attachment identity separately from the JSON wrapper'
   assert.deepEqual(scoreVisionPair('{"a/figure.png":1.23456e5,"b/figure.png":"654321"}',expected),
     {format:'rawJson',attributionCorrect:false,schemaCorrect:false});
   assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null,schemaCorrect:null});
+});
+
+test('quota-history audit keeps the last verified listing when a refresh fails last',async t=>{
+  const home=await mkdtemp(join(tmpdir(),'minions-quota-summary-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/survey-provider-history.mjs',import.meta.url));
+  const dir=join(home,'.free-sidekick','provider-sources','mnfst');
+  await mkdir(dir,{recursive:true});
+  const at=i=>new Date(1700000000000+i).toISOString();
+  const check=(provider,model)=>JSON.parse(execFileSync(process.execPath,[script,'--check-quota-summary','mnfst',provider,model],
+    {env:{...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home},encoding:'utf8'}));
+  // 15 RPM, then 30 RPM twice, then a failed refresh whose stale rows must be ignored.
+  for(const [i,value] of ['15 RPM','30 RPM','30 RPM','failed','failed'].entries()) {
+    const failed=value==='failed';
+    await writeFile(join(dir,(1700000000000+i)+'-abc'+(failed?'.failed':'')+'.json'),JSON.stringify({observedAt:at(i),
+      rows:[{provider:'groq',models:['fx/listed'],modelLimits:[{model:'fx/listed',rateLimit:failed?'99 RPM':value}]}]}));
+  }
+  const listed=check('groq','fx/listed');
+  assert.equal(listed.transitionCount,3);
+  assert.deepEqual(listed.latestTransition,{status:'refresh_failed',rateLimit:null,providerRateLimit:null,
+    firstObservedAt:at(3),lastObservedAt:at(4),observations:2});
+  assert.deepEqual(listed.lastVerifiedTransition,{status:'listed',rateLimit:'30 RPM',providerRateLimit:null,
+    firstObservedAt:at(1),lastObservedAt:at(2),observations:2});
+  // A provider never listed in a usable observation has no verified transition to keep.
+  await rm(dir,{recursive:true});
+  await mkdir(dir,{recursive:true});
+  for(const i of [0,1]) await writeFile(join(dir,(1700000000000+i)+'-abc.failed.json'),JSON.stringify({observedAt:at(i),rows:[]}));
+  const failedOnly=check('groq','fx/listed');
+  assert.equal(failedOnly.latestTransition.status,'refresh_failed');
+  assert.equal('lastVerifiedTransition' in failedOnly,false);
 });
