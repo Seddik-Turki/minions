@@ -373,6 +373,7 @@
     "bench/receipts/repeated-local-timestamps.json",
     "bench/receipts/usgs-event-extrema.json",
     "bench/receipts/catalog-miss-recognition.json",
+    "bench/receipts/heldout-title-selection.json",
     "bench/receipts/ci-job-triage.json",
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/loghub-recovery-prompt.json",

@@ -1,0 +1,30 @@
+{
+  "catalogCommit": "3ce7944",
+  "prompt": "Read the question and suggested titles for each numbered case with your tools. Select the one title that specifically answers the question. Select 0 if none does. Return only a JSON array of 12 integers (0-5) in case order.",
+  "terminalOutput": "1. Our pytest job went red even though the test marked xfail actually passed. Why would a passing test fail the build?\n  1) Triage a strict pytest XPASS in CI\n  2) Did lint fail in a green GitHub Actions job?\n  3) Does a TAP “not ok” result fail the job?\n  4) Why Playwright CI can fail after a retry passes\n  5) Which application log severity labels does the capture hook recognize?\n2. The harness printed not ok for one test but the pipeline stayed green. Should that have failed?\n  1) Does a TAP “not ok” result fail the job?\n  2) Did lint fail in a green GitHub Actions job?\n  3) Reading values and differences from chart images\n  4) Did the failing test recover on retry?\n  5) Finding the slowest timed test in a JUnit report\n3. npm bin got removed in the new npm. Does the replacement still find local executables when I run it from a subfolder?\n  1) Does a replacement for local npm bin work from a nested directory?\n  2) Will the same npm command spelling still dispatch after an upgrade?\n  3) Where does a global npm executable actually launch?\n  4) Does a generated npm asset prove that a consumer install hook ran?\n  5) Did removed HTML targets break the links the documentation itself emits?\n4. We upgraded tzdata and a recurring job for one city now fires at a different hour. How do I check which runs moved?\n  1) Reviewing recurring jobs at clock changes\n  2) Checking whether the largest listed city is the flagged capital\n  3) Do fatal log records identify alerts?\n  4) Did lint fail in a green GitHub Actions job?\n  5) Which catalog offers explicitly describe recurring credits?\n5. Git reports dozens of renamed files between two tags, but several look like edited files to me. How much should I trust those counts?\n  1) Checking which files ship in a Git source archive\n  2) Finding one research topic versus reusing a catalog across questions\n  3) Do fatal log records identify alerts?\n  4) Identifying bundled dependencies in a pip wheel\n  5) Compare rename thresholds on two Git releases\n6. Two date filters return the same February rows, but EXPLAIN QUERY PLAN shows a covering index SCAN for one and SEARCH for the other. Which one is actually a range lookup?\n  1) Distinguishing covering index scans from range searches\n  2) Reviewing SQLite query plans\n  3) Equal row counts can hide a changed result\n  4) Do fatal log records identify alerts?\n  5) Why can a successful CI job have no sanitizer log artifact?\n7. The French build shows exactly the same text as English for one string. How can I tell whether it was translated or silently fell back?\n  1) Triage of translated compiler diagnostics\n  2) Number preservation across all 800 English-to-French pairs\n  3) Checking whether the compiler can use a translation\n  4) Do fatal log records identify alerts?\n  5) Blinded French translation preference pilot\n8. I have two copies of a package on the path. How do I confirm which file my program really loaded at runtime?\n  1) Does a spreadsheet formula really evaluate to the stored zero?\n  2) Identifying bundled dependencies in a pip wheel\n  3) Verify a runtime asset in the installed npm package\n  4) Diagnosing Node conditional package exports\n  5) Which file did the Python application actually import?\n9. Our weekly sales report put December 30 into week 1 of the following year. Is that a bug in our grouping?\n  1) Weekly reporting across New Year\n  2) Screening identical titles in literature imports\n  3) Do fatal log records identify alerts?\n  4) Where does a JUnit report put the failure explanation?\n  5) Can a worker review equivalent SQL week keys?\n10. We removed some heading anchors while restructuring the docs. Did any links inside our own pages stop resolving?\n  1) Should adjacent passages stop at the section heading?\n  2) Did removed HTML targets break the links the documentation itself emits?\n  3) Does a generated npm asset prove that a consumer install hook ran?\n  4) Trying BM25 before delegating paper evidence selection\n  5) Which generated documentation pages need a closer read?\n11. Is an enabled button with role=none and no label still an accessibility failure?\n  1) Button names from blinded HTML\n  2) Selecting independent accessibility audit cases\n  3) Text contrast audit triage\n  4) Auditing quality across the published receipts\n  5) Finding one research topic versus reusing a catalog across questions\n12. Between two releases, did the trusted root CAs bundled with the package change, even if the count stayed the same?\n  1) Does naming one bundled dependency ship just one package?\n  2) Did a bundled certificate set change across a release?\n  3) Identifying bundled dependencies in a pip wheel\n  4) Which copy of a file changed between two wheels?\n  5) Triaging missing files in a Python wheel",
+  "expected": [
+    1,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    5,
+    1,
+    2,
+    1,
+    2
+  ],
+  "answer": "[1,1,1,1,5,1,3,5,1,2,1,2]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "tools": [
+    "read_file"
+  ],
+  "requests": 2,
+  "inputTokens": 2025,
+  "outputTokens": 1806
+}
