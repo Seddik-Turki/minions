@@ -83,6 +83,8 @@ export async function uncataloguedProviderLeads() {
 
 const electronInventoryUrl='https://api.electronhub.ai/v1/models';
 const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
+// This feed records directory claims, including descriptions that quote providers.
+const announcementEvidence={sourceKind:'community_directory',firstPartyCheck:'not_performed_by_lookup'};
 const feedUrl='https://free-llm.com/changelog-feed';
 const omniGuideUrl='https://api.github.com/repos/cheaper-inference/OmniRoute/contents/docs/reference/FREE_TIERS.md';
 function repositoryQueries(now) {
@@ -362,7 +364,7 @@ function recentFeedEntries(feed,now) {
 export async function savedAnnouncements(type,now=new Date()) {
   if(!announcementTypes.includes(type)) throw Error('Expected announcement type: '+announcementTypes.join(', '));
   const feed=await scoutEvidence('directory-feed',feedUrl,false,false,now);
-  return {type,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,
+  return {type,...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,
     entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type)
       .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : null};
 }
@@ -414,7 +416,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     else recordedOfferCounts[offers.values().next().value]++;
   }
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
-  const report={refreshResults,...leads,recordedLeads,recordedOfferCounts,changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
@@ -438,7 +440,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:summarizeInventory(huggingFacePromotions),
     electronHubTools:summarizeInventory(electronHubTools),
-    changelog:{...summarizeInventory(changelog),recentEventCounts:changelog.observedAt ? recentEventCounts : null,
+    changelog:{...summarizeInventory(changelog),...announcementEvidence,recentEventCounts:changelog.observedAt ? recentEventCounts : null,
       latestAnnouncements:changelog.observedAt
       ? recentAnnouncements.toSorted((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,3)
       : null},

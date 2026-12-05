@@ -693,6 +693,10 @@ test('scouting reuses recent observations and retains independent search evidenc
     .toSorted((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,3));
   const {savedAnnouncements}=await adapter();
   const removals=await savedAnnouncements('provider_removed',new Date('2026-12-03T23:59:59Z'));
+  for(const report of [cached.changelog, firstSummary.changelog, removals]) {
+    assert.equal(report.sourceKind,'community_directory');
+    assert.equal(report.firstPartyCheck,'not_performed_by_lookup');
+  }
   assert.equal(removals.entries.length,6);
   assert.ok(removals.entries.every(entry=>entry.url.endsWith('type=provider_removed')));
   assert.deepEqual(await savedAnnouncements('provider_removed',new Date('2027-03-01')).then(r=>r.entries),[]);
