@@ -263,6 +263,11 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
               else coverage.liveFreeStatus.unknown++;
               continue;
             }
+            const priceFields=['input','output','input_cache_read','input_cache_write'];
+            if(priceFields.some(field=>row.pricing?.[field]>0)) {
+              coverage.liveFreeStatus.priceConflict=(coverage.liveFreeStatus.priceConflict ?? 0)+1;
+              continue;
+            }
             coverage.liveFreeStatus.listed++;
             if(row.supports_tools===true) {
               coverage.liveFreeToolSupport.listed++;

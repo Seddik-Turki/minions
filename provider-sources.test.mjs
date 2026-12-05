@@ -543,6 +543,9 @@ test('scouting reuses recent observations and retains independent search evidenc
           ...(promoted==='worker'?{context_length:64000,max_completion_tokens:4096}:successorLimits)}, {...live,provider:'paid',is_free:false},
         {...live,provider:'text',supports_tools:false}, {...live,provider:'soon',status:'staging'},
         {...live,provider:'unverified',is_free:'true'},
+        ...['input','output','input_cache_read','input_cache_write'].map(field=>({
+          ...live,provider:'conflict-'+field.replaceAll('_','-'),pricing:{[field]:0.001}
+        })),
         {status:'live',is_free:true,provider:'missing-tool-flag'}, {...live,provider:'string-tool-flag',supports_tools:'true'}
       ]}]});
     }
@@ -601,7 +604,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual((await providerScout({summary:true})).huggingFacePromotions.listedToolModelsByProvider,{worker:1});
   assert.deepEqual(fresh.catalogCoverage,{catalogs:4,withSnapshot:4,staleSnapshots:0,candidateCount:fresh.candidates.length});
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
-  assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:7,liveFreeStatus:{listed:4,notFree:1,unknown:1},liveFreeToolSupport:{listed:1,unsupported:1,unknown:2}});
+  assert.deepEqual(fresh.huggingFacePromotions.coverage,{models:1,providerRows:11,liveFreeStatus:{listed:4,notFree:1,unknown:1,priceConflict:4},liveFreeToolSupport:{listed:1,unsupported:1,unknown:2}});
   assert.deepEqual(fresh.huggingFacePromotions.entries,[{id:'sample/model:worker',model:'sample/model',provider:'worker',contextLength:64000,maxCompletionTokens:4096,supportsStructuredOutput:true}]);
   assert.equal(fresh.huggingFacePromotions.noLongerListedIds,null);
   assert.equal(fresh.electronHubTools.entries[0].requestCoefficient,2);
