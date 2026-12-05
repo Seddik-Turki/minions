@@ -7,6 +7,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+test('saved provider offer judgments replay against their cited notes and deadline states',()=>{
+  const script=fileURLToPath(new URL('./bench/replay-provider-offer-cutoffs.mjs',import.meta.url));
+  assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
+});
+
 test('each published benchmark is uniquely addressable and discoverable by its title',async()=>{
   const {benchmarkSections,suggestBenchmarks}=await import('./benchmark-catalog.mjs');
   const sections=await benchmarkSections();
