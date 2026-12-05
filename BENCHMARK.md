@@ -2499,6 +2499,32 @@ SELECT carrier, SUM(qualifying) AS qualifying_days, SUM(days) AS operating_days,
 FROM monthly GROUP BY carrier ORDER BY carrier;
 ```
 
+### When can a host combine airport verdicts without requesting flight counts?
+
+Suppose one worker per origin reports whether each carrier recorded departure times for at least 99% of its scheduled flights that day. The parent needs a verdict across all origins. With complete reports from every operating origin, unanimous daily verdicts settle the pooled result because it is a weighted average of the airport rates. Mixed verdicts can produce either outcome.
+
+On 5,432 carrier-days in the pinned flights CSV, all operating origins passed on 3,926 and all failed on 318. Of the remaining 1,188 mixed days, 148 passed after pooling and 1,040 failed. On January 8, EV had one missing departure time among seven flights at LGA, zero among 133 at EWR and zero among four at JFK. It passed overall (one missing in 144). On January 1, AA also had one failing origin among three, but two missing times in 94 flights put it below target.
+
+For a two-stage review, establish which origins operated for each carrier-day, collect their verdicts, then request missing and scheduled counts for the mixed days. Here that second request covers 3,512 of 11,864 airport-level rows. These counts describe how much detail the parent needs to resolve the verdicts. They exclude the cost of sending the initial verdicts and of making a second request.
+
+```sql
+WITH airport_day AS (
+  SELECT carrier, year, month, day, origin, COUNT(*) AS flights,
+         SUM(CASE WHEN dep_time IS NULL OR dep_time = '' THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, year, month, day, origin
+), carrier_day AS (
+  SELECT carrier, year, month, day, COUNT(*) AS airports,
+         MIN(100 * missing <= flights) AS all_pass,
+         MAX(100 * missing <= flights) AS any_pass,
+         100 * SUM(missing) <= SUM(flights) AS pooled_pass
+  FROM airport_day GROUP BY carrier, year, month, day
+)
+SELECT all_pass, any_pass, pooled_pass, COUNT(*) AS carrier_days,
+       SUM(airports) AS airport_rows
+FROM carrier_day GROUP BY all_pass, any_pass, pooled_pass
+ORDER BY all_pass, any_pass, pooled_pass;
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
