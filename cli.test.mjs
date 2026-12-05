@@ -2441,6 +2441,15 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
   assert.doesNotMatch(out, /different Minions installation/);
+  const usageFile=path.join(project,'.agents','skills','sidekick-usage','SKILL.md');
+  assert.ok(out.includes('Codex project $sidekick-usage entry file missing: '+usageFile));
+  assert.ok(out.includes('Claude project /sidekick-usage entry file missing: '));
+  assert.ok(out.includes('For immediate usage, run free-sidekick usage.'));
+  await mkdir(path.dirname(usageFile),{recursive:true});
+  await writeFile(usageFile,'project usage fixture');
+  out=await doctor({});
+  assert.ok(out.includes('Codex project $sidekick-usage entry file found: '+usageFile));
+  assert.ok(!out.includes('Codex project $sidekick-usage entry file missing:'));
   const alternate = path.join(dir, 'alternate', 'bin', 'free-sidekick.mjs');
   await mkdir(path.dirname(alternate), {recursive: true});
   await writeFile(alternate, "throw Error('doctor must never execute this file');");

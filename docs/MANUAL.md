@@ -212,6 +212,8 @@ The skill (`skills/free-sidekick/`) tells the agent when to delegate (long logs,
 
 ## Usage dashboard
 
+If the usage command is missing from a chat, run `free-sidekick doctor` from the project. For registrations pointing to this installation it checks the Claude project command file and both Codex skill locations that have a verified registration. A missing file prints the reinstall command for that scope. Open a new host session after restoring it. The file check confirms installation on disk. To see the dashboard immediately, run `free-sidekick usage`.
+
 If a first delegation reports "no free route configured", the dashboard counts one failed turn and zero worker attempts. Run `free-sidekick connect` in the project to configure a worker, then retry. Use `free-sidekick usage --since session` for the current attributed session or `--since all` to include earlier sessions sharing that history. Older versions left these setup failures unrecorded.
 
 The MCP server selects one worker history at startup. An explicit `SIDEKICK_MEMORY` takes precedence, followed by an existing `.sidekick/observations.ndjson` in the workspace, then `~/.free-sidekick/observations.ndjson`. New delegation receipts and dashboard reads use that same file for the server's lifetime. Restart the server after switching history files. Each CLI invocation selects its history when it starts.

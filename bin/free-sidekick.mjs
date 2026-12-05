@@ -881,7 +881,7 @@ async function doctor(options) {
       return {state:'unknown',note:'launcher path could not be resolved; not checked'};
     }
   };
-  const showRegistration = (what, status, reinstall) => {
+  const showRegistration = (what, status, reinstall, usageFile, invocation) => {
     if (status.state === 'verified') {
       line(true, `${what}: launcher found`);
       if (status.differentInstall) {
@@ -889,6 +889,20 @@ async function doctor(options) {
         console.log('     When this registration is active, its launcher supplies the tools and receipt parsing. SIDEKICK_ENV_FILE can override its installation .env.');
         console.log(`     To use this checkout for this scope, run: ${reinstall}`);
         console.log('     Reopen the host session after updating the registration.');
+      }
+      if (!status.differentInstall) {
+        try {
+          const file = statSync(usageFile, {throwIfNoEntry:false});
+          if (file?.isFile()) line(true, `${invocation} entry file found: ${usageFile}`);
+          else if (file) line(false, `${invocation} entry path is not a file: ${usageFile}`);
+          else {
+            line(false, `${invocation} entry file missing: ${usageFile}`);
+            console.log(`     To restore it from this checkout, run: ${reinstall}`);
+            console.log('     Then open a fresh host session. For immediate usage, run free-sidekick usage.');
+          }
+        } catch {
+          line(null, `${invocation} entry path could not be checked: ${usageFile}`);
+        }
       }
     }
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
@@ -903,13 +917,16 @@ async function doctor(options) {
   const projectArg = " --workspace '" + escapedWorkspace + "'";
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
-  else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
+  else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg,
+    path.join(workspace,'.claude','commands','sidekick-usage.md'), 'Claude project /sidekick-usage');
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
-  showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
-  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
+  showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg,
+    path.join(workspace,'.agents','skills','sidekick-usage','SKILL.md'), 'Codex project $sidekick-usage');
+  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex',
+    path.join(path.dirname(codexUserFile),'skills','sidekick-usage','SKILL.md'), 'Codex user $sidekick-usage');
   if (['verified','stale'].includes(codexProject.state) && codexUser.state !== 'absent')
     console.log('     In a trusted Codex project, its project registration takes precedence over the user registration.');
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
