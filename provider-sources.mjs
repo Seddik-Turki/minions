@@ -974,12 +974,13 @@ async function latestObservations(id) {
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
 }
 
-export async function savedModelQuotaHistory(sourceId, provider, model) {
+export async function savedModelQuotaHistory(sourceId, provider, model, {summary=false}={}) {
   communitySource(sourceId);
   if(!validProviderId(provider)) throw Error('Invalid source provider ID');
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const files=await observationFiles(sourceId);
   const transitions=[];
+  let transitionCount=0, last=null;
   let latestListingCheck=null;
   const listingHistory={firstListedAt:null,reappearances:0,latestReappearance:null};
   for(const file of files) {
@@ -1008,16 +1009,18 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
     }
     const rateLimit=normalizedLimitText(row?.modelLimits?.find(item=>item.model===model)?.rateLimit);
     const providerRateLimit=status==='listed' ? normalizedLimitText(row.quota) : null;
-    const last=transitions.at(-1);
     if(last && last.status===status && last.rateLimit===rateLimit && last.providerRateLimit===providerRateLimit) {
       last.lastObservedAt=observation.observedAt;
       last.observations++;
     } else {
-      transitions.push({status,rateLimit,providerRateLimit,firstObservedAt:observation.observedAt,
-        lastObservedAt:observation.observedAt,observations:1});
+      last={status,rateLimit,providerRateLimit,firstObservedAt:observation.observedAt,
+        lastObservedAt:observation.observedAt,observations:1};
+      transitionCount++;
+      if(!summary) transitions.push(last);
     }
   }
-  return {source:sourceId,provider,model,observations:files.length,latestListingCheck,listingHistory,transitions};
+  return {source:sourceId,provider,model,observations:files.length,latestListingCheck,listingHistory,
+    ...(summary?{transitionCount,latestTransition:last}:{transitions})};
 }
 
 export async function savedProviderLeads(id=defaultSource) {

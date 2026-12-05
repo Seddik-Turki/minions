@@ -558,6 +558,7 @@ try {
   if(auditListingHistory) {
     const keys=new Set(listingSnapshots.flatMap(snapshot=>snapshot ? [...snapshot.keys] : []));
     const returned=[];
+    const historyBytes={full:0,summary:0,smaller:0};
     for(const key of keys) {
       const [provider,model]=JSON.parse(key);
       const sightings=listingSnapshots.flatMap((s,i)=>s?.keys.has(key) ? [i] : []);
@@ -572,10 +573,17 @@ try {
         reappearances++;
       }
       const history=await savedModelQuotaHistory('mnfst',provider,model);
+      const summary=await savedModelQuotaHistory('mnfst',provider,model,{summary:true});
+      const {transitions,...common}=history;
+      assert.deepEqual(summary,{...common,transitionCount:transitions.length,latestTransition:transitions.at(-1) ?? null});
+      const fullBytes=bytes(history), summaryBytes=bytes(summary);
+      historyBytes.full+=fullBytes;
+      historyBytes.summary+=summaryBytes;
+      historyBytes.smaller+=summaryBytes<fullBytes;
       assert.deepEqual(history.listingHistory,{firstListedAt:listingSnapshots[sightings[0]].time,reappearances,latestReappearance});
       if(reappearances) returned.push({provider,model,reappearances});
     }
-    console.log(JSON.stringify({tip,revisions:listingSnapshots.length,checkedPairs:keys.size,
+    console.log(JSON.stringify({tip,revisions:listingSnapshots.length,checkedPairs:keys.size,historyBytes,
       reappearances:returned.reduce((n,row)=>n+row.reappearances,0),returned},null,2));
   } else if(selectedRevision) {
     const comparison=replacementReports.find(row=>row.revision===selectedRevision);

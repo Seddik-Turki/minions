@@ -137,6 +137,7 @@ const resourceTemplates=[
   {uriTemplate:announcementPrefix+'{type}/{id}',name:'directory-announcement-by-id',description:'Read one recent saved announcement by type and exact encoded event ID.',mimeType:'application/json'},
   {uriTemplate:announcementPrefix+'{type}',name:'directory-announcements',description:'Read saved announcements from the last 30 days by type: '+announcementTypes.join(', '),mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}/summary',name:'saved-model-quota-history-summary',description:'Read the latest quota transition and listing history summary for an exact provider/model pair.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}',name:'saved-model-quota-history',description:'Read chronological quota observations for one exact model and provider from a saved community catalog. Encode the model as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
@@ -512,9 +513,10 @@ async function respond(msg){
         if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
         if(view==='quota-history') {
           const [, , source,provider]=parts;
-          if(parts.length!==4 || !communitySources.some(item=>item.id===source) || !validProviderId(provider))
+          const summary=parts.length===5 && parts[4]==='summary';
+          if((parts.length!==4 && !summary) || !communitySources.some(item=>item.id===source) || !validProviderId(provider))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected quota-history/{source}/{provider}'}};
-          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedModelQuotaHistory(source,provider,model))}]};
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedModelQuotaHistory(source,provider,model,{summary}))}]};
           break;
         }
         let budget;

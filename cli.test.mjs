@@ -1946,9 +1946,10 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   const {dir:home}=await ownedTempDir(t,'minions-quota-history-');
   const options={env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,SIDEKICK_ENV_FILE:path.join(home,'empty.env')},encoding:'utf8'};
   const model='fx/model';
-  const read=()=>JSON.parse(execFileSync(process.execPath,[bin,'providers','leads','quota-history',
-    '--source','mnfst','--provider','groq','--model',model],options));
+  const read=(...flags)=>JSON.parse(execFileSync(process.execPath,[bin,'providers','leads','quota-history',
+    '--source','mnfst','--provider','groq','--model',model,...flags],options));
   const empty=read();
+  assert.equal(read('--summary').latestTransition,null);
   assert.deepEqual(empty.transitions,[]);
   assert.equal(empty.latestListingCheck,null);
   assert.deepEqual(empty.listingHistory,{firstListedAt:null,reappearances:0,latestReappearance:null});
@@ -1977,6 +1978,10 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   assert.deepEqual(JSON.parse(resource('mnfst/groq').result.contents[0].text),result);
   for(const suffix of ['mnfst','unknown/groq','mnfst/..','mnfst/groq/extra'])
     assert.equal(resource(suffix).error.code,-32602);
+  const {transitions,...common}=result;
+  const summary={...common,transitionCount:transitions.length,latestTransition:transitions.at(-1)};
+  assert.deepEqual(read('--summary'),summary);
+  assert.deepEqual(JSON.parse(resource('mnfst/groq/summary').result.contents[0].text),summary);
   assert.equal(result.observations,8);
   assert.deepEqual(result.listingHistory,{firstListedAt:new Date(1700000000000).toISOString(),reappearances:1,
     latestReappearance:{lastNotListedAt:new Date(1700000000006).toISOString(),
@@ -2217,6 +2222,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/announcements/{type}/{id}','application/json'],
     ['sidekick://providers/announcements/{type}','application/json'],
     ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
+    ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}/summary','application/json'],
     ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}','application/json'],
     ['sidekick://providers/leads/model/{model}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
