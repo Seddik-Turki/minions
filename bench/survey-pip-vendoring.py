@@ -1188,6 +1188,28 @@ def compare_license_files(wheels):
     return rows
 
 
+def find_notice_copies(wheels):
+    """Find other wheel members with the same payload as an inventoried notice."""
+    rows = []
+    for wheel, inventory in zip(wheels, compare_license_files(wheels), strict=True):
+        members = inventory["members"]
+        paths = {member["path"] for member in members}
+        sizes = {member["bytes"] for member in members}
+        originals = {}
+        for member in members:
+            originals.setdefault(member["sha256"], []).append(member["path"])
+        copies = []
+        with ZipFile(wheel) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir() or entry.filename in paths or entry.file_size not in sizes:
+                    continue
+                digest = hashlib.sha256(archive.read(entry)).hexdigest()
+                if digest in originals:
+                    copies.append({"path": entry.filename, "sha256": digest, "matches": originals[digest]})
+        rows.append({"release": inventory["release"], "inventoryCount": len(members), "copies": copies})
+    return rows
+
+
 def group_notice_reviews(wheels):
     """Group inventory members by exact content, retaining release and archive path."""
     groups = {}
@@ -1650,6 +1672,7 @@ if __name__ == "__main__":
         ("--compare-entry-positions", compare_entry_positions, "compare archive position and content on shared file paths"),
         ("--compare-file-growth", compare_file_growth, "compare largest pip/ files with the largest unpacked byte increases"),
         ("--notice-packet-tokens", notice_packet_sizes, "measure complete notice packets with js-tiktoken o200k_base"),
+        ("--find-notice-copies", find_notice_copies, "locate other shipped files identical to inventoried notices"),
         ("--group-notice-reviews", group_notice_reviews, "group declared and project notices by digest for content review"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
