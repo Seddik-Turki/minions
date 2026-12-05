@@ -26,6 +26,7 @@ def counts(path, digest, keys):
 def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
     timestamp_ids = defaultdict(list)
     calendar_ids = defaultdict(list)
+    freezing_by_row = {}
 
     def key(row, columns):
         return tuple(row[column] for column in columns)
@@ -34,10 +35,13 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
         for row_number, row in enumerate(csv.DictReader(stream), start=1):
             timestamp_ids[key(row, timestamp_columns)].append(row_number)
             calendar_ids[key(row, calendar_columns)].append(row_number)
+            temp = finite_decimal(row["temp"]) if row["temp"] else None
+            freezing_by_row[row_number] = "unknown" if temp is None else "freezing" if temp <= 32 else "above"
 
     matched = missing = different = 0
     departure_coverage = Counter()
     hour_matches = Counter()
+    freezing_pairs = Counter()
     next_day_departures = 0
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
@@ -57,6 +61,9 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
                 else:
                     outcome = "neither"
                 hour_matches[outcome] += 1
+                scheduled = freezing_by_row[by_timestamp[0]] if len(by_timestamp) == 1 else "unknown"
+                actual = freezing_by_row[actual_ids[0]] if len(actual_ids) == 1 else "unknown"
+                freezing_pairs[scheduled, actual] += 1
                 next_day_departures += int(row["hour"]) * 60 + elapsed_minutes >= 1440
             by_calendar = calendar_ids.get(key(row, calendar_columns), ())
             if by_timestamp != by_calendar:
@@ -72,6 +79,7 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
               f"{departure_coverage[recorded, False]} without.")
     print("Scheduled versus actual departure hour, weather record IDs:", dict(sorted(hour_matches.items())))
     print("Departures delayed into a later local date:", next_day_departures)
+    print("Temperature at or below 32 F (scheduled, actual):", dict(sorted(freezing_pairs.items())))
 
 
 def audit(flights, weather):
