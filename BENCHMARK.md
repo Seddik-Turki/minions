@@ -3661,6 +3661,8 @@ For a large inventory, match the declared paths to archive members locally first
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
+A filename alone can also point a reviewer at the wrong code. Across the 27 digest-verified pip wheels, `--find-member utils.py` returned 87 file entries, three or four in every release. In pip 26.2 the three paths belong to pip networking, vendored packaging and vendored requests. Before delegating a question about a named file, run `python bench/survey-pip-vendoring.py FILE.whl --find-member utils.py` and select the path that matches the component in the question. Each match includes its zero-based archive entry index, uncompressed size and SHA-256. The index distinguishes two entries even when their full paths repeat within the same wheel.
+
 ### Can a wheel's file listing hide case-only path differences?
 
 All 27 pinned pip wheels reused basenames. Counting each repeated case-folded basename once per wheel gave 1,041 groups across 12,279 file entries. Comparing full paths and directory prefixes inside each wheel found zero distinct spellings sharing a Python Unicode case-folded key and zero duplicate exact file entries. A basename-only comparison would flag ordinary directory layouts, including modules with the same name in different packages.

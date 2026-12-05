@@ -991,6 +991,24 @@ def compare_path_case(wheels):
     return rows
 
 
+def find_members(wheels, basename):
+    reports = []
+    for wheel in wheels:
+        matches = []
+        with ZipFile(wheel) as archive:
+            for index, entry in enumerate(archive.infolist()):
+                if entry.is_dir() or entry.filename.rsplit("/", 1)[-1] != basename:
+                    continue
+                with archive.open(entry) as stream:
+                    digest = hashlib.sha256()
+                    for block in iter(lambda: stream.read(65536), b""):
+                        digest.update(block)
+                matches.append({"path": entry.filename, "entryIndex": index, "bytes": entry.file_size,
+                                "sha256": digest.hexdigest()})
+        reports.append({"wheel": wheel.name, "matches": matches})
+    return reports
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -1409,6 +1427,8 @@ if __name__ == "__main__":
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--find-member", metavar="BASENAME",
+                             help="list each exact basename match with its archive entry index and content digest")
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
                              help="count file paths exceeding the supplied relative UTF-16 path budget")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
@@ -1432,11 +1452,16 @@ if __name__ == "__main__":
             parser.error("expected an ASCII module name")
         from functools import partial
         args.compare = partial(compare_module_imports, module=module)
-    if args.compare is compare_path_case and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+    if args.find_member is not None:
+        if not args.find_member or "/" in args.find_member or "\\" in args.find_member:
+            parser.error("--find-member requires a filename without directory components")
+        from functools import partial
+        args.compare = partial(find_members, basename=args.find_member)
+    if (args.compare is compare_path_case or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
         if args.published or args.download:
             parser.error("--published and --download require the complete corpus directory")
         try:
-            result = compare_path_case([args.directory])
+            result = args.compare([args.directory])
         except (OSError, BadZipFile) as error:
             parser.error(str(error))
         print(json.dumps(result, indent=2))
