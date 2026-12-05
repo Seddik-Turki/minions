@@ -85,19 +85,25 @@ export function visionPng(code) {
 
 
 export function scoreVisionPair(answer, expected) {
-  if (typeof answer !== 'string') return {format: null, attributionCorrect: null};
+  if (typeof answer !== 'string') return {format: null, attributionCorrect: null, schemaCorrect: null};
   // Only space, tab, CR and LF may surround a JSON value.
   const text = answer.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  if (!text) return {format: null, attributionCorrect: null};
+  if (!text) return {format: null, attributionCorrect: null, schemaCorrect: null};
   const fence = /^```(?:json)?[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
   let mapping;
   try {
     mapping = readJsonPointer(fence ? fence[1] : text, '');
   } catch {
-    return {format: 'unscorable', attributionCorrect: null};
+    return {format: 'unscorable', attributionCorrect: null, schemaCorrect: null};
   }
   const names = Object.keys(expected);
-  const correct = mapping !== null && typeof mapping === 'object' && !Array.isArray(mapping)
-    && Object.keys(mapping).length === names.length && names.every(name => mapping[name] === expected[name]);
-  return {format: fence ? 'fencedJson' : 'rawJson', attributionCorrect: correct};
+  const object = mapping !== null && typeof mapping === 'object' && !Array.isArray(mapping) && !JSON.isRawJSON(mapping);
+  const schemaCorrect = object && Object.keys(mapping).length === names.length &&
+    names.every(name => Object.hasOwn(mapping, name) && typeof mapping[name] === 'string');
+  const attributionCorrect = object && names.every(name => {
+    if (!Object.hasOwn(mapping, name)) return false;
+    const value = mapping[name];
+    return (JSON.isRawJSON(value) ? value.rawJSON : value) === expected[name];
+  });
+  return {format: fence ? 'fencedJson' : 'rawJson', attributionCorrect, schemaCorrect};
 }

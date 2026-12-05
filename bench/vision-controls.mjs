@@ -53,7 +53,7 @@ try {
     const pinned = attempts.length === 1 && [route.id, route.profile].includes(attempts[0].route) &&
       result.served?.model === route.model && result.served?.provider === route.platform;
     const pairScore = paired ? scoreVisionPair(result.answer, expectedMap) : null;
-    const exact = paired ? pairScore.format === 'rawJson' && pairScore.attributionCorrect === true : result.answer?.trim() === expected;
+    const exact = paired ? pairScore.format === 'rawJson' && pairScore.schemaCorrect && pairScore.attributionCorrect === true : result.answer?.trim() === expected;
     const passed = result.status === 'completed' && pinned && exact;
     console.log(JSON.stringify({fixture, expected: paired ? expectedMap : expected, onlyRoute: route.id,
       ...(paired ? {...pairScore, images, answer: result.answer ?? null, usage: attempts.map(({requests, inputTokens, outputTokens}) => ({requests, inputTokens, outputTokens}))} : {}),

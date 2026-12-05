@@ -535,17 +535,22 @@ test('paired vision checks attachment identity separately from the JSON wrapper'
   const {scoreVisionPair}=await import('./bench/vision-fixture.mjs');
   const expected={'a/figure.png':'123456','b/figure.png':'654321'};
   const json=JSON.stringify(expected);
-  assert.deepEqual(scoreVisionPair(json,expected),{format:'rawJson',attributionCorrect:true});
-  assert.deepEqual(scoreVisionPair('```json\n'+json+'\n```',expected),{format:'fencedJson',attributionCorrect:true});
-  assert.deepEqual(scoreVisionPair('{"a/figure.png":"654321","b/figure.png":"123456"}',expected),{format:'rawJson',attributionCorrect:false});
+  assert.deepEqual(scoreVisionPair(json,expected),{format:'rawJson',attributionCorrect:true,schemaCorrect:true});
+  assert.deepEqual(scoreVisionPair('```json\n'+json+'\n```',expected),{format:'fencedJson',attributionCorrect:true,schemaCorrect:true});
+  assert.deepEqual(scoreVisionPair('{"a/figure.png":"654321","b/figure.png":"123456"}',expected),{format:'rawJson',attributionCorrect:false,schemaCorrect:true});
   for(const text of ['Answer: '+json,'{"a/figure.png":"000000",'+json.slice(1)]) {
-    assert.deepEqual(scoreVisionPair(text,expected),{format:'unscorable',attributionCorrect:null});
+    assert.deepEqual(scoreVisionPair(text,expected),{format:'unscorable',attributionCorrect:null,schemaCorrect:null});
   }
-  assert.deepEqual(scoreVisionPair(' \r\n'+json+'\t',expected),{format:'rawJson',attributionCorrect:true});
+  assert.deepEqual(scoreVisionPair(' \r\n'+json+'\t',expected),{format:'rawJson',attributionCorrect:true,schemaCorrect:true});
   for(const padding of ['\uFEFF','\u00A0','\u2028']) {
     for(const reply of [padding+json,json+padding]) {
-      assert.deepEqual(scoreVisionPair(reply,expected),{format:'unscorable',attributionCorrect:null});
+      assert.deepEqual(scoreVisionPair(reply,expected),{format:'unscorable',attributionCorrect:null,schemaCorrect:null});
     }
   }
-  assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null});
+  for(const reply of [JSON.stringify({...expected,extra:'unused'}), '{"a/figure.png":123456,"b/figure.png":"654321"}']) {
+    assert.deepEqual(scoreVisionPair(reply,expected),{format:'rawJson',attributionCorrect:true,schemaCorrect:false});
+  }
+  assert.deepEqual(scoreVisionPair('{"a/figure.png":1.23456e5,"b/figure.png":"654321"}',expected),
+    {format:'rawJson',attributionCorrect:false,schemaCorrect:false});
+  assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null,schemaCorrect:null});
 });
