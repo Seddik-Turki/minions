@@ -937,7 +937,7 @@ test('connect opencode probes only OpenCode routes in order and registers only a
     assert.deepEqual(await probed(),[first.id]);
     assert.deepEqual(directResult.worker,{provider:'opencode',model:first.model});
     assert.equal(Object.hasOwn(directResult,'previousAttempts'),false);
-    assert.deepEqual(Object.keys(directResult),['verified','worker','workspace','registered','registeredHosts']);
+    assert.deepEqual(Object.keys(directResult),['verified','verificationScope','hostCitationCheck','worker','workspace','registered','registeredHosts']);
     assert.match(await readFile(path.join(success,'.mcp.json'),'utf8'),/free-sidekick/);
     assert.match(await readFile(path.join(success,'.codex','config.toml'),'utf8'),/mcp_servers\.free-sidekick/);
 
@@ -1289,6 +1289,8 @@ test('fresh OpenRouter connect exchanges browser consent, verifies a tool read a
   const receipt=JSON.parse(stdout.slice(stdout.indexOf('{\n  "verified"')));
   assert.equal(receipt.verified,true);
   assert.deepEqual(receipt.worker,{provider:'openrouter',model});
+  assert.equal(receipt.verificationScope,'worker_read_probe');
+  assert.equal(receipt.hostCitationCheck,'not_run');
   assert.deepEqual(receipt.registeredHosts,['codex']);
   assert.match(await readFile(path.join(workspace,'.codex','config.toml'),'utf8'),/mcp_servers.free-sidekick/);
   const fresh=execFileSync(process.execPath,[bin,'account','status','openrouter'],{env:isolated,cwd:workspace,encoding:'utf8',timeout:10000});
@@ -2752,7 +2754,7 @@ test('OpenRouter onboarding respects quota and prioritizes verified and configur
     const first=JSON.parse(oneShot.stdout);
     assert.equal(first.worker.model,'ddd/d:free');
     assert.equal(Object.hasOwn(first,'previousAttempts'),false);
-    assert.deepEqual(Object.keys(first),['verified','worker','workspace','registered','registeredHosts']);
+    assert.deepEqual(Object.keys(first),['verified','verificationScope','hostCitationCheck','worker','workspace','registered','registeredHosts']);
   } finally {await rm(home,{recursive:true,force:true});}
 });
 
