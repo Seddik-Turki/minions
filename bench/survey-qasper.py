@@ -740,6 +740,8 @@ def annotation_attribution(papers):
         return {(pid, row["questionId"]) for pid, rows in assignments.items() for row in rows}
 
     workers = Counter()
+    baseline_counts = Counter()
+    omission_deltas = {}
     without_writer_answers = {}
     question_count = annotations = missing_worker = repeats = writer_answered = 0
     for pid, paper in papers.items():
@@ -751,6 +753,24 @@ def annotation_attribution(papers):
             ids = [a.get("worker_id") for a in answers]
             known = [w for w in ids if isinstance(w, str) and w.strip()]
             workers.update(known)
+            key = (pid, question["question_id"])
+            contributions = Counter()
+            margin = 0
+            for worker, answer in zip(ids, answers):
+                vote = answer["answer"]["unanswerable"]
+                if type(vote) is not bool:
+                    raise ValueError("expected boolean unanswerable labels")
+                signed = 1 if vote else -1
+                margin += signed
+                if isinstance(worker, str) and worker.strip():
+                    contributions[worker] += signed
+            # Only contributors to this question can change its review state.
+            queued = abs(margin) < 2
+            baseline_counts[key] += queued
+            for worker, signed in contributions.items():
+                delta = int(abs(margin - signed) < 2) - int(queued)
+                if delta:
+                    omission_deltas.setdefault(worker, Counter())[key] += delta
             missing_worker += len(ids) - len(known)
             repeats += len(known) > len(set(known))
             writer = question.get("question_writer")
@@ -758,19 +778,21 @@ def annotation_attribution(papers):
             retained = [a for a in answers if not writer or a.get("worker_id") != writer]
             filtered.append({**question, "answers": retained})
         without_writer_answers[pid] = {"qas": filtered}
-    baseline = review_ids(papers)
+    baseline = {key for key, count in baseline_counts.items() if count}
     filtered_queue = review_ids(without_writer_answers)
     ever_entered, ever_left = set(), set()
     sizes, changed_counts = [], []
     for worker in workers:
-        remaining = {pid: {"qas": [
-            {**q, "answers": [a for a in q["answers"] if a.get("worker_id") != worker]}
-            for q in paper["qas"]]} for pid, paper in papers.items()}
-        queue = review_ids(remaining)
-        ever_entered.update(queue - baseline)
-        ever_left.update(baseline - queue)
-        sizes.append(len(queue))
-        changed_counts.append(len(queue ^ baseline))
+        entered, left = set(), set()
+        for key, delta in omission_deltas.get(worker, {}).items():
+            if key not in baseline and delta > 0:
+                entered.add(key)
+            elif key in baseline and baseline_counts[key] + delta == 0:
+                left.add(key)
+        ever_entered.update(entered)
+        ever_left.update(left)
+        sizes.append(len(baseline) + len(entered) - len(left))
+        changed_counts.append(len(entered) + len(left))
     return {"questions": question_count, "annotations": annotations, "distinctWorkerIds": len(workers),
             "annotationsMissingWorkerId": missing_worker, "questionsWithRepeatedWorkerId": repeats,
             "annotationsFromFiveMostFrequentIds": sum(n for _, n in workers.most_common(5)),
