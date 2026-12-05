@@ -685,27 +685,49 @@ def neighboring_positions(top, length):
     return {i for center in top for i in (center - 1, center, center + 1) if 0 <= i < length}
 
 
+def locate_question(papers, question_id):
+    matches = [(paper_id, question) for paper_id, paper in papers.items()
+               for question in paper["qas"] if question["question_id"] == question_id]
+    if len(matches) > 1:
+        raise ValueError(f"ambiguous Qasper question ID: {question_id} ({len(matches)} records)")
+    return matches[0] if matches else None
+
+
+def paper_index(paper):
+    rows = [(section_no, paragraph_no, text)
+            for section_no, section in enumerate(paper["full_text"], 1)
+            for paragraph_no, text in enumerate(section["paragraphs"], 1) if text.strip()]
+    vocabulary = [Counter(tokens(text)) for _, _, text in rows]
+    frequency = Counter(word for terms in vocabulary for word in terms)
+    lengths = [sum(terms.values()) for terms in vocabulary]
+    return rows, vocabulary, frequency, lengths
+
+
+def indexed_handoff(paper_id, question, index, method):
+    rows, vocabulary, frequency, lengths = index
+    ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
+    selected = sorted(neighboring_positions(ranked[:3], len(rows)))
+    return {"paper": paper_id, "questionId": question["question_id"], "question": question["question"],
+            "passages": [{"section": rows[i][0], "paragraph": rows[i][1], "text": rows[i][2]}
+                         for i in selected]}
+
+
 def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None, answerability=False):
     if question_id is not None:
-        matches = [(paper_id, question) for paper_id, paper in papers.items()
-                   for question in paper["qas"] if question["question_id"] == question_id]
-        if not matches:
+        match = locate_question(papers, question_id)
+        if match is None:
             return None
-        if len(matches) > 1:
-            raise ValueError(f"ambiguous Qasper question ID: {question_id} ({len(matches)} records)")
-        selected_paper, selected_question = matches[0]
-        papers = {selected_paper: papers[selected_paper]}
+        paper_id, question = match
+        if not answerability:
+            return indexed_handoff(paper_id, question, paper_index(papers[paper_id]), method)
+        selected_question = question
+        papers = {paper_id: papers[paper_id]}
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
         questions = paper["qas"] if question_id is None else [selected_question]
-        rows = [(section_no, paragraph_no, text)
-                for section_no, section in enumerate(paper["full_text"], 1)
-                for paragraph_no, text in enumerate(section["paragraphs"], 1) if text.strip()]
+        rows, vocabulary, frequency, lengths = paper_index(paper)
         paragraphs = [text for _, _, text in rows]
-        vocabulary = [Counter(tokens(p)) for p in paragraphs]
-        lengths = [sum(counts.values()) for counts in vocabulary]
-        frequency = Counter(word for terms in vocabulary for word in terms)
         paragraph_bytes = [len(p.encode("utf-8")) for p in paragraphs] if neighbors else []
         if answerability:
             by_label = {True: [], False: []}
@@ -729,12 +751,6 @@ def measure(papers, pilot=False, evidence_present=False, method="overlap", neigh
             continue
         body = set(paragraphs)
         for question in questions:
-            if question_id is not None:
-                ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
-                selected = sorted(neighboring_positions(ranked[:3], len(rows)))
-                return {"paper": paper_id, "questionId": question_id, "question": question["question"],
-                        "passages": [{"section": rows[i][0], "paragraph": rows[i][1], "text": rows[i][2]}
-                                     for i in selected]}
             counts["questions"] += 1
             references = []
             for annotation in question["answers"]:
@@ -1409,8 +1425,15 @@ def batch_sizes(papers):
     passages_by_rule = Counter()
     for paper_id, paper in papers.items():
         selections = []
+        if not paper["qas"]:
+            continue
+        index = paper_index(paper)
+        ids = Counter(question["question_id"] for question in paper["qas"])
         for question in paper["qas"]:
-            handoff = measure({paper_id: paper}, method="bm25", question_id=question["question_id"])
+            qid = question["question_id"]
+            if ids[qid] > 1:
+                raise ValueError(f"ambiguous Qasper question ID: {qid} ({ids[qid]} records)")
+            handoff = indexed_handoff(paper_id, question, index, "bm25")
             selections.append({(row["section"], row["paragraph"]): len(row["text"].encode("utf-8"))
                                for row in handoff["passages"]})
         for name, width in rules.items():
@@ -1456,12 +1479,16 @@ def combined_handoff(papers, question_ids):
     passages = {}
     paper_id = None
     for question_id in question_ids:
-        handoff = measure(papers, method="bm25", question_id=question_id)
-        if handoff is None:
+        match = locate_question(papers, question_id)
+        if match is None:
             raise ValueError("unknown Qasper question ID")
-        if paper_id is not None and paper_id != handoff["paper"]:
+        found_paper, question = match
+        if paper_id is None:
+            paper_id = found_paper
+            index = paper_index(papers[paper_id])
+        elif found_paper != paper_id:
             raise ValueError("both questions must belong to the same paper")
-        paper_id = handoff["paper"]
+        handoff = indexed_handoff(paper_id, question, index, "bm25")
         allowed = []
         for passage in handoff["passages"]:
             position = (passage["section"], passage["paragraph"])

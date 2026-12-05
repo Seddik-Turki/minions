@@ -1,5 +1,6 @@
 import runpy
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
@@ -10,7 +11,11 @@ class CombinedHandoffTest(unittest.TestCase):
     def test_repeated_wording_keeps_both_ids_and_shares_the_passage(self):
         questions = [{"question_id": qid, "question": "Which model?", "answers": []} for qid in ("q1", "q2")]
         papers = {"paper": {"full_text": [{"paragraphs": ["One model.", "   "]}], "qas": questions}}
-        report = survey["combined_handoff"](papers, ["q2", "q1"])
+        combine = survey["combined_handoff"]
+        build_index = Mock(wraps=survey["paper_index"])
+        with patch.dict(combine.__globals__, paper_index=build_index):
+            report = combine(papers, ["q2", "q1"])
+        build_index.assert_called_once_with(papers["paper"])
         self.assertEqual([row["questionId"] for row in report["questions"]], ["q2", "q1"])
         self.assertEqual([row["allowedPassages"] for row in report["questions"]], [["S1P1"], ["S1P1"]])
         self.assertEqual(report["passages"], [{"id": "S1P1", "text": "One model."}])
