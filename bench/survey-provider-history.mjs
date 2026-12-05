@@ -73,6 +73,7 @@ for(const name of Object.values(claimTypes)) {
 const crossProviderFields=['context','maxOutput','modality','rateLimit'];
 const sharedModels=new Set();
 const crossProvider={modelRevisionGroups:0,distinctModels:0,
+  partlyPublished:Object.fromEntries(crossProviderFields.map(field=>[field,0])),
   differingPublishedText:Object.fromEntries(crossProviderFields.map(field=>[field,0]))};
 result.crossProvider=crossProvider;
 const repeatedSharedLimits={providerRevisionGroups:0,modelListings:0,maxModelsPerGroup:0,providers:[]};
@@ -276,6 +277,7 @@ try {
       crossProvider.modelRevisionGroups++;
       for(const field of crossProviderFields) {
         const values=listings.map(row=>row[field]?.trim()).filter(value=>value && !/^(?:[-\u2013\u2014]+|not published)$/i.test(value));
+        if(values.length && values.length<listings.length) crossProvider.partlyPublished[field]++;
         if(new Set(values).size>1) crossProvider.differingPublishedText[field]++;
       }
     }
