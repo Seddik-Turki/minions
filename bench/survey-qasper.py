@@ -683,6 +683,14 @@ def review_body_tokens(papers, budget=None):
             "perPaperBodyTokens": grouped, "repeatedBodyTokens": separate - grouped}
 
 
+TERMINAL_OUTPUT_LIMIT = 250_000
+
+
+def utf16_units(text):
+    # The worker uses JavaScript String.length for its terminalOutput limit.
+    return len(text.encode("utf-16-le")) // 2
+
+
 def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
@@ -741,7 +749,9 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
             return None
         inline_size, linked_size = payload_token_counts(payloads)
         index = int(linked_size < inline_size)
-        return payloads[index], {"layout": ("inline", "shared")[index], "encoding": "o200k_base",
+        units = utf16_units(payloads[index])
+        return payloads[index], {"terminalOutputFits": units <= TERMINAL_OUTPUT_LIMIT, "utf16Units": units,
+                                 "layout": ("inline", "shared")[index], "encoding": "o200k_base",
                                  "tokens": min(inline_size, linked_size)}
     sizes = payload_token_counts(payloads)
     results = {}
@@ -753,6 +763,10 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
                          "inlineTokens": sum(sizes[2*i] for i in indices),
                          "linkedTokens": sum(sizes[2*i+1] for i in indices),
                          "linkedSmaller": sum(sizes[2*i+1] < sizes[2*i] for i in indices)}
+    chosen_packets = [payloads[i + int(sizes[i + 1] < sizes[i])] for i in range(0, len(sizes), 2)]
+    units = list(map(utf16_units, chosen_packets))
+    results["terminalOutput"] = {"limitUtf16Units": TERMINAL_OUTPUT_LIMIT, "largestUtf16Units": max(units, default=0),
+                                 "overLimitPapers": sum(length > TERMINAL_OUTPUT_LIMIT for length in units)}
     results["retrievalDepth"] = depth
     results["referenceCoverage"] = coverage
     return results
