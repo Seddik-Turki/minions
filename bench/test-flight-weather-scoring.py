@@ -48,6 +48,19 @@ class FlightWeatherScoringTest(unittest.TestCase):
             self.assertEqual(check(weather, raw),
                              dict(confirmed=1, allReturnedRowsBelow=1, incomplete=1, noReports=1))
 
+    def test_archive_coverage_includes_unlisted_and_below_threshold_hours(self):
+        check = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["joint_archive_coverage"]
+        with tempfile.TemporaryDirectory() as name:
+            weather, raw = (Path(name) / f for f in ("weather.csv", "raw.csv"))
+            weather.write_text("origin,time_hour,temp,wind_gust\n"
+                               "A,2013-01-01T05:00:00Z,80,30\nB,2013-01-01T05:00:00Z,81,\n"
+                               "C,2013-01-01T05:00:00Z,79,35\n")
+            raw.write_text("station,valid,tmpf,gust\n" + "".join(
+                f"{site},2013-01-01 05:{minute},80,27\n"
+                for site, minute in [("A","10"), ("A","51"), ("B","10"), ("C","10"), ("D","10"), ("E","52")]))
+            self.assertEqual(check(weather, raw), dict(qualifyingReports=5, qualifyingHours=4,
+                             hourlyScreen=dict(bothMaximaMeet=1, missingMaximum=1, ruledOut=1, absentHour=1)))
+
     def test_archived_joint_weather_witnesses(self):
         from decimal import Decimal
         path = Path(__file__).with_name("receipts") / "weather-joint-station-reports.json"

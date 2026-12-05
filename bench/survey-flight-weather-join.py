@@ -100,15 +100,23 @@ def finite_decimal(value):
     return number
 
 
+def threshold_pair(temp, gust, gust_factor=1):
+    has_temp, has_gust = temp.strip() not in ("M", ""), gust.strip() not in ("M", "")
+    if (has_temp and finite_decimal(temp) < 80) or (has_gust and finite_decimal(gust) * gust_factor < 30):
+        return "below"
+    return "confirmed" if has_temp and has_gust else "unknown"
+
+
 def joint_weather_maxima(weather, include_candidates=False):
     candidates = []
     counts = dict.fromkeys(("ruledOut", "bothMaximaMeet", "missingMaximum"), 0)
     with weather.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             temp, gust = row["temp"].strip(), row["wind_gust"].strip()
-            if (temp and finite_decimal(temp) < 80) or (gust and finite_decimal(gust) < 30):
+            state = threshold_pair(temp, gust)
+            if state == "below":
                 counts["ruledOut"] += 1
-            elif temp and gust:
+            elif state == "confirmed":
                 counts["bothMaximaMeet"] += 1
                 if include_candidates:
                     candidates.append({"origin": row["origin"], "hourUtc": row["time_hour"],
@@ -125,9 +133,7 @@ def missing_maxima_reports(weather, reports):
     with weather.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             temp, gust = row["temp"].strip(), row["wind_gust"].strip()
-            if temp and gust:
-                continue
-            if (temp and finite_decimal(temp) < 80) or (gust and finite_decimal(gust) < 30):
+            if threshold_pair(temp, gust) != "unknown":
                 continue
             unresolved[row["origin"], row["time_hour"][:13].replace("T", " ")] = []
     with reports.open(encoding="utf-8", newline="") as stream:
@@ -137,14 +143,7 @@ def missing_maxima_reports(weather, reports):
             if stamp.minute > 51 or key not in unresolved:
                 continue
             temp, gust = row["tmpf"].strip(), row["gust"].strip()
-            has_temp, has_gust = temp not in ("M", ""), gust not in ("M", "")
-            if (has_temp and finite_decimal(temp) < 80) or (has_gust and finite_decimal(gust) * Decimal("1.15078") < 30):
-                outcome = "below"
-            elif has_temp and has_gust:
-                outcome = "confirmed"
-            else:
-                outcome = "unknown"
-            unresolved[key].append(outcome)
+            unresolved[key].append(threshold_pair(temp, gust, Decimal("1.15078")))
     counts = dict.fromkeys(("confirmed", "allReturnedRowsBelow", "incomplete", "noReports"), 0)
     for outcomes in unresolved.values():
         if "confirmed" in outcomes:
@@ -156,6 +155,28 @@ def missing_maxima_reports(weather, reports):
         else:
             counts["noReports"] += 1
     return counts
+
+
+def joint_archive_coverage(weather, reports):
+    """Trace each qualifying station-hour back to its exported maxima."""
+    published = {}
+    with weather.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            key = row["origin"], row["time_hour"][:13].replace("T", " ")
+            published[key] = threshold_pair(row["temp"], row["wind_gust"])
+    hours = set()
+    qualifying_rows = 0
+    with reports.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            stamp = datetime.strptime(row["valid"], "%Y-%m-%d %H:%M")
+            if stamp.minute <= 51 and threshold_pair(row["tmpf"], row["gust"], Decimal("1.15078")) == "confirmed":
+                hours.add((row["station"], stamp.strftime("%Y-%m-%d %H")))
+                qualifying_rows += 1
+    categories = {"confirmed": "bothMaximaMeet", "unknown": "missingMaximum", "below": "ruledOut"}
+    totals = dict.fromkeys([*categories.values(), "absentHour"], 0)
+    for key in hours:
+        totals[categories.get(published.get(key), "absentHour")] += 1
+    return {"qualifyingReports": qualifying_rows, "qualifyingHours": len(hours), "hourlyScreen": totals}
 
 
 def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False):
@@ -342,6 +363,8 @@ if __name__ == "__main__":
                         help="Include station, UTC hour and published values for each double-threshold candidate")
     parser.add_argument("--joint-missing-reports", type=Path, metavar="ASOS_CSV",
                         help="Check missing-maximum candidates against UTC station/valid/tmpf/gust reports")
+    parser.add_argument("--joint-archive-coverage", type=Path, metavar="ASOS_CSV",
+                        help="Trace every qualifying raw station-hour to its hourly screen category")
     args = parser.parse_args()
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
@@ -352,6 +375,8 @@ if __name__ == "__main__":
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
+    if args.joint_archive_coverage is not None:
+        print(json.dumps(joint_archive_coverage(args.weather, args.joint_archive_coverage)))
     if args.joint_missing_reports is not None:
         print(json.dumps(missing_maxima_reports(args.weather, args.joint_missing_reports)))
     if args.joint_maxima or args.joint_maxima_candidates:
