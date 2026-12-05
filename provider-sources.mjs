@@ -492,6 +492,16 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
         if(qualifiedSuffix && listed.endsWith(qualifiedSuffix)) qualified.add(listed);
       }
     }
+    const removals=[];
+    if(saved.changes) {
+      for(const row of saved.changes.changed) {
+        if(row.before.models?.includes(model) && !row.after.models.includes(model))
+          removals.push({provider:row.provider,change:'model_removed_from_listing'});
+      }
+      for(const row of saved.changes.removedProviderModels ?? []) {
+        if(row.models.includes(model)) removals.push({provider:row.provider,change:'provider_removed_from_source'});
+      }
+    }
     const listedFreeVariant=freeVariant && saved.rows.some(row=>row.models.includes(freeVariant));
     const modelInventory=source.id!=='open-free-llm-api';
     let listing='no_snapshot';
@@ -502,6 +512,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,listing,
       ...(modelInventory && (listing==='no_snapshot' || saved.stale) ?
         {refreshCommand:'free-sidekick providers sources refresh --source '+source.id} : {}),
+      ...(removals.length ? {previousObservedAt:saved.previousObservedAt,removals} : {}),
       ...(listedFreeVariant ? {listedFreeVariant:freeVariant} : {}),
       ...(qualified.size ? {qualifiedIds:[...qualified].sort()} : {}),
       ...(variants.size ? {caseVariants:[...variants].sort()} : {}),

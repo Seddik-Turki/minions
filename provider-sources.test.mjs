@@ -972,6 +972,10 @@ test('failure and recovery are scoped to a source and preserve its last good com
   const forGroq=await providerLeadChanges('groq');
   const groqSource=forGroq.sources.find(row=>row.source.id==='mnfst');
   assert.deepEqual(groqSource.changes,(await savedLeadChanges('mnfst')).changes);
+  const modelLookup=async id=>(await (await adapter()).findModelLeads(id)).sources.find(row=>row.source==='mnfst');
+  const disappeared=await modelLookup(groqSource.changes.removedProviderModels[0].models[0]);
+  assert.deepEqual(disappeared.removals,[{provider:'groq',change:'provider_removed_from_source'}]);
+  assert.equal(disappeared.previousObservedAt,groqSource.previousObservedAt);
   assert.ok(groqSource.changes.removedProviderModels[0].models.length>0);
   assert.deepEqual(await providerLeadChanges('groq','mnfst'),{provider:'groq',sources:[groqSource]});
   await assert.rejects(providerLeadChanges('groq','invalid-catalog'),/source/i);
@@ -984,6 +988,9 @@ test('failure and recovery are scoped to a source and preserve its last good com
   fixture.models=[{id:'stable',rateLimit:'5 RPM'},{id:'new'},{id:'adjusted',rateLimit:'20 RPM'}];
   await refreshProviderLeads('mnfst');
   const compact=await savedLeadChanges('mnfst');
+  assert.deepEqual((await modelLookup('retired')).removals,
+    [{provider:compact.changes.changed[0].provider,change:'model_removed_from_listing'}]);
+  assert.equal((await modelLookup('stable')).removals,undefined);
   assert.equal('rows' in compact,false);
   assert.equal(compact.changes.changed.length,1);
   assert.deepEqual((await savedQuotaChanges('mnfst')).quotaChanges,
