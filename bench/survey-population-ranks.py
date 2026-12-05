@@ -92,15 +92,24 @@ if args.longitude_spans:
 places = [f["properties"] for f in json.loads(raw)["features"]]
 if args.dedup_order:
     results = []
+    population_order = sorted(places, key=lambda p: (-p["POP_MAX"], p["NE_ID"]))
+    id_order = sorted(places, key=lambda p: p["NE_ID"])
     for fields in [("NAME",), ("NAME", "ADM0_A3"), ("NAME", "ADM0_A3", "ADM1NAME")]:
         first, last = {}, {}
         for place in places:
             key = tuple(place[field] for field in fields)
             first.setdefault(key, place)
             last[key] = place
+        lowest_id, largest_population = {}, {}
+        for place in id_order:
+            lowest_id.setdefault(tuple(place[field] for field in fields), place["NE_ID"])
+        for place in population_order:
+            largest_population.setdefault(tuple(place[field] for field in fields), place["NE_ID"])
         changed = [key for key in first if first[key]["NE_ID"] != last[key]["NE_ID"]]
         results.append({"keyFields": fields, "retained": len(first), "dropped": len(places) - len(first),
                         "changedRecordIds": len(changed),
+                        "archiveFirstDiffersFromLowestId": sum(first[k]["NE_ID"] != lowest_id[k] for k in first),
+                        "populationFirstDiffersFromLowestId": sum(largest_population[k] != lowest_id[k] for k in first),
                         "changedPopulationValues": sum(first[k]["POP_MAX"] != last[k]["POP_MAX"] for k in changed)})
     print(json.dumps(results, indent=2))
     sys.exit(0)
