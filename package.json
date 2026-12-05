@@ -451,6 +451,7 @@
     "test": "node --test worker.test.mjs routing.test.mjs benchmark.test.mjs public-docs.test.mjs cli.test.mjs resilience.test.mjs hook-combination.test.mjs local-runtimes.test.mjs feedback.test.mjs provider-sources.test.mjs",
     "doctor": "node bin/free-sidekick.mjs doctor",
     "test:package": "node --test package.test.mjs",
+    "test:bench-python": "python -B -m unittest discover -s bench && python -B bench/test-flight-weather-scoring.py",
     "test:release": "npm test && npm run test:package"
   },
   "keywords": [

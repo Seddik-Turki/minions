@@ -235,7 +235,7 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
-From a source checkout, run `npm run test:release` to run the main Node tests and then install and exercise a freshly packed tarball. Each suite prints its own result.
+From a source checkout, run `npm run test:release` to run the main Node tests and then install and exercise a freshly packed tarball. Each suite prints its own result. To check the offline Python benchmark replays, run `npm run test:bench-python` with Python 3.12 on your path as `python`. This runs the discovered unit tests and the flight-weather scoring suite.
 
 ## License
 
