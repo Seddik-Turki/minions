@@ -130,6 +130,18 @@ def main():
         published, random_windows = shared_correct
         print("Shared rows correct only on published fit:", len(published - random_windows))
         print("Shared rows correct only on random-window fit:", len(random_windows - published))
+        subject_totals = Counter(rows[i][0] for i in shared)
+        published_hits = Counter(rows[i][0] for i in published)
+        random_hits = Counter(rows[i][0] for i in random_windows)
+        differences = [(published_hits[subject] - random_hits[subject]) / total
+                       for subject, total in subject_totals.items()]
+        print("Shared participants:", len(differences),
+              "published better:", sum(d > 0 for d in differences),
+              "random better:", sum(d < 0 for d in differences),
+              "tied:", sum(d == 0 for d in differences))
+        if differences:
+            print("Mean participant accuracy difference (published minus random, percentage points):",
+                  round(100 * sum(differences) / len(differences), 4))
 
 
 if __name__ == "__main__":
