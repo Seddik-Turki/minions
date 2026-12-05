@@ -200,6 +200,12 @@ export function usageSummary(options) {
   return readSummary(options,true);
 }
 
+export async function readFailureReasons(options) {
+  const report=await readSummary({...options,selectedOnly:true},false);
+  const period=report.defaultPeriod;
+  return {period,unsuccessfulReasons:report.periods[period]?.measured.unsuccessfulReasons ?? null};
+}
+
 export async function readProviderModelUsage(provider,options) {
   const report=await readSummary({...options,selectedOnly:true},false);
   return providerModelUsage(report,provider);

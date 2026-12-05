@@ -3679,7 +3679,11 @@ test('MCP failure reason counts distinguish no failures from unavailable session
   assert.deepEqual(await read('session',2),{period:'session',unsuccessfulReasons:null});
   await writeFile(memory,JSON.stringify({time:new Date().toISOString(),delegationId:'synthetic',
     platform:'fixture',model:'fixture',reason:'rate_limited',error:'private detail'}));
-  assert.deepEqual(await read('all',3),{period:'all',unsuccessfulReasons:{rate_limited:1}});
+  const result=await read('all',3);
+  assert.deepEqual(result,{period:'all',unsuccessfulReasons:{rate_limited:1}});
+  const output=execFileSync(process.execPath,[bin,'usage','--since','all','--reasons'],{
+    env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'});
+  assert.equal(output.trim(),JSON.stringify(result));
 });
 
 test('standalone MCP records and displays failed turns from the same startup history',async t=>{

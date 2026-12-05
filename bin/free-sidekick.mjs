@@ -944,7 +944,7 @@ Commands:
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks read <topic-uri>                   Print a study from the installed catalog
-  usage [--since session|today|7d|30d|all] [--json | --json-period]  Full or selected-period JSON usage
+  usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -1075,15 +1075,18 @@ else switch (command) {
   }
   case 'usage': {
     const jsonPeriod = options['json-period'];
-    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider'].includes(key)) ||
-        options.workspace === true || [options.json,jsonPeriod].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
+    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider','reasons'].includes(key)) ||
+        options.workspace === true || [options.json,jsonPeriod,options.reasons].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
     if (options.json && jsonPeriod) fail('Choose either --json or --json-period');
     const workspace = workspaceFrom(options);
     if (options.provider !== undefined && options.json) fail('--provider selects one period. Use --since to choose it.');
-    const {usageSummary,formatUsage,readProviderModelUsage} = await import('../usage.mjs');
+    if (options.reasons && (options.provider !== undefined || options.json || jsonPeriod)) fail('--reasons returns one period of failure counts. Use --since to choose it.');
+    const {usageSummary,formatUsage,readFailureReasons,readProviderModelUsage} = await import('../usage.mjs');
     try {
       const since=options.since ?? '7d';
-      if (options.provider !== undefined) {
+      if (options.reasons) {
+        console.log(JSON.stringify(await readFailureReasons({workspace,since})));
+      } else if (options.provider !== undefined) {
         console.log(JSON.stringify(await readProviderModelUsage(options.provider,{workspace,since})));
       } else {
         const report=await usageSummary({workspace,since,selectedOnly:!options.json});

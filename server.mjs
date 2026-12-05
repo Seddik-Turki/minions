@@ -1,7 +1,7 @@
 import {benchmarkUri,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
-import {formatUsage,readProviderModelUsage,usageSummary} from './usage.mjs';
+import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
@@ -421,12 +421,11 @@ async function respond(msg){
       if (usagePrefix) {
         const since=uri.slice(usagePrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
-        const report = await usageSummary({memory:workerHistoryPath,since,selectedOnly:true});
+        const options={memory:workerHistoryPath,since,selectedOnly:true};
+        const detail=usagePrefix === usageReasonsPrefix ? await readFailureReasons(options) : await usageSummary(options);
         const panel = usagePrefix === usagePanelPrefix;
-        const detail = usagePrefix === usageReasonsPrefix
-          ? {period:since,unsuccessfulReasons:report.periods[since]?.measured.unsuccessfulReasons ?? null} : report;
         result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
-          text:panel ? formatUsage(report) : JSON.stringify(detail)}]};
+          text:panel ? formatUsage(detail) : JSON.stringify(detail)}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(captureIdPrefix)) {
