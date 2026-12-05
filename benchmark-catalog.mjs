@@ -10,7 +10,7 @@ const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const sourcePrefix=benchmarkUri+'/sources/';
-const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt)$/.test(file) ||
+const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 function markdownSections(document,maxDepth=3) {
@@ -66,7 +66,7 @@ async function benchmarkSections() {
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
       .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
     const artifactLinks=new Set();
-    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
+    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt|xml))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
       const file=match[1], artifact=artifactUris.get(file);
       if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
     }

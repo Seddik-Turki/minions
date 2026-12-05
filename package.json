@@ -250,6 +250,7 @@
     "bench/vision-fixture.mjs",
     "bench/paired-log-score.mjs",
     "bench/fixtures/padded-trace.mjs",
+    "bench/fixtures/free-llm-com.changelog.xml",
     "bench/fixtures/request-trace.txt",
     "scripts/Summarize-Benchmark.mjs",
     "bench/receipts/aces-host-pair.json",

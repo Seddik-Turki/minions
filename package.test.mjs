@@ -634,7 +634,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(readBenchmark(consumer.uri).result.contents[0].text.includes(']('+replayUri+')'));
     assert.ok(findTopics(replayUri).some(topic=>topic.uri===consumer.uri));
     assert.ok(findTopics('bench/replay-p-map-consumer.py').some(topic=>topic.uri===consumer.uri));
-    for(const file of ['bench/fixtures/request-trace.txt','bench/fixtures/padded-trace.mjs','scripts/Summarize-Benchmark.mjs']) {
+    for(const file of ['bench/fixtures/free-llm-com.changelog.xml','bench/fixtures/request-trace.txt','bench/fixtures/padded-trace.mjs','scripts/Summarize-Benchmark.mjs']) {
       const uri='sidekick://benchmarks/sources/'+encodeURIComponent(file);
       const [topic]=findTopics(file);
       assert.ok(readBenchmark(topic.uri).result.contents[0].text.includes(']('+uri+')'),file);
