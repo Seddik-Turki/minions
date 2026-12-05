@@ -7,6 +7,17 @@ import unittest
 
 
 class FlightWeatherScoringTest(unittest.TestCase):
+    def test_nearest_weather_can_use_future_observations(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
+        with tempfile.TemporaryDirectory() as name:
+            flights, weather = (Path(name) / filename for filename in ("flights.csv", "weather.csv"))
+            flights.write_text("origin,time_hour,minute\n" + "".join(
+                f"{origin},2013-01-01T05:00:00Z,{minute}\n"
+                for origin, minute in [("A", 0), ("A", 30), ("A", 31), ("B", 15), ("C", 0)]))
+            weather.write_text("origin,time_hour\nA,2013-01-01T06:00:00Z\nA,2013-01-01T05:00:00Z\nB,2013-01-01T06:00:00Z\n")
+            self.assertEqual(compare(flights, weather), dict(flights=5, nearestFuture=2, pastFutureTies=1,
+                                                             noPrior=2, noWeather=1, exactMatches=1))
+
     def test_visibility_receipt(self):
         bench = Path(__file__).parent
         verify = runpy.run_path(str(bench / "survey-flight-weather-join.py"))["verify_sql"]

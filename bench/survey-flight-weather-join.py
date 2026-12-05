@@ -1,10 +1,12 @@
 """Audit join cardinality on pinned nycflights13 flight and hourly weather CSVs."""
 import argparse
+from bisect import bisect_right
 import csv
 import hashlib
 import json
 import sqlite3
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 
 
@@ -63,6 +65,39 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
+def compare_nearest_weather(flights, weather):
+    """Compare nearest and latest-at-or-before at the scheduled departure minute."""
+    def utc_second(stamp):
+        return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
+
+    by_origin = defaultdict(list)
+    with weather.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            by_origin[row["origin"]].append(utc_second(row["time_hour"]))
+    for times in by_origin.values():
+        times.sort()
+
+    counts = dict.fromkeys(("flights", "nearestFuture", "pastFutureTies", "noPrior",
+                            "noWeather", "exactMatches"), 0)
+    with flights.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            counts["flights"] += 1
+            when = utc_second(row["time_hour"]) + 60 * int(row["minute"])
+            times = by_origin[row["origin"]]
+            index = bisect_right(times, when)
+            prior = times[index - 1] if index else None
+            later = times[index] if index < len(times) else None
+            counts["noWeather"] += not times
+            counts["noPrior"] += prior is None
+            counts["exactMatches"] += prior == when
+            if later is not None:
+                if prior is None or later - when < when - prior:
+                    counts["nearestFuture"] += 1
+                elif later - when == when - prior:
+                    counts["pastFutureTies"] += 1
+    return counts
+
+
 def verify_sql(flights, weather, sql, visibility_below=None):
     def records(path, include_visibility=False):
         with path.open(encoding="utf-8", newline="") as stream:
@@ -108,8 +143,12 @@ if __name__ == "__main__":
     parser.add_argument("--verify-sql", action="store_true", help="Verify the saved worker query in SQLite")
     parser.add_argument("--verify-host-sql", action="store_true", help="Verify both saved Claude Code queries")
     parser.add_argument("--verify-visibility-sql", action="store_true", help="Check the low-visibility enrichment query")
+    parser.add_argument("--nearest-weather", action="store_true",
+                        help="Compare nearest and prior same-airport readings at scheduled departure, preferring past on ties")
     args = parser.parse_args()
     audit(args.flights, args.weather)
+    if args.nearest_weather:
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
