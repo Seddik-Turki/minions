@@ -1,5 +1,6 @@
 import json
 import runpy
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from pathlib import Path
@@ -66,6 +67,21 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    def test_saved_batch_citation_checks_question_and_unique_text(self):
+        packet = {"paper": "p", "questions": [{"questionId": "q", "allowedPassages": ["S1P1"]}],
+                  "passages": [{"id": "S1P1", "text": " saved text "}, {"id": "S1P2", "text": "neighbor"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "packet.json"
+            path.write_text(json.dumps(packet))
+            read = survey["cited_packet_passage"]
+            self.assertEqual(read(path, "q", "S1P1")["text"], " saved text ")
+            with self.assertRaisesRegex(ValueError, "for this question"):
+                read(path, "q", "S1P2")
+            packet["passages"].append({"id": "S1P1", "text": "conflict"})
+            path.write_text(json.dumps(packet))
+            with self.assertRaisesRegex(ValueError, "exactly one matching passage"):
+                read(path, "q", "S1P1")
+
     def test_citation_must_belong_to_the_selected_question(self):
         packet = {"paper": "p", "questions": [{"questionId": "a", "allowedPassages": ["S1P1"]},
                                               {"questionId": "b", "allowedPassages": ["S2P1"]}],

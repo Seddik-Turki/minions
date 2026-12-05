@@ -940,6 +940,18 @@ def cited_packet_passage(path, question_id, passage_id):
     packet = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     if not isinstance(packet, dict) or not isinstance(packet.get("paper"), str) or not isinstance(packet.get("questions"), list):
         raise ValueError("invalid review packet")
+    if isinstance(packet.get("passages"), list):
+        # Batch exports use an array of passage rows and question-local permissions.
+        matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get("questionId") == question_id]
+        if len(matches) != 1:
+            raise ValueError("expected exactly one matching question in batch packet")
+        allowed = matches[0].get("allowedPassages")
+        if not isinstance(allowed, list) or passage_id not in allowed:
+            raise ValueError("no supplied passage with that ID for this question")
+        rows = [r for r in packet["passages"] if isinstance(r, dict) and r.get("id") == passage_id]
+        if len(rows) != 1 or not isinstance(rows[0].get("text"), str):
+            raise ValueError("expected exactly one matching passage with text in batch packet")
+        return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": rows[0]["text"]}
     matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get("id") == question_id]
     if len(matches) != 1:
         raise ValueError("expected exactly one matching question in review packet")
@@ -1690,7 +1702,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
-    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Resolve one question-scoped citation in a local review packet")
+    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved review or batch packet")
     parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
