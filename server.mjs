@@ -99,6 +99,7 @@ async function savedChangesResource() {
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
 const usagePeriodPrefix='sidekick://usage/summary/';
+const usageReasonsPrefix='sidekick://usage/reasons/';
 const providerUsagePrefix='sidekick://usage/models/';
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
@@ -147,6 +148,8 @@ const resourceTemplates=[
     description:'Model attempt, token and answer review counts from the selected period. A null models list means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usagePeriodPrefix+'{period}',name:'usage-summary-period',title:'Usage detail for one period',
     description:'Measured and estimated usage, including every model, for session, today, 7d, 30d, or all.',mimeType:'application/json'},
+  {uriTemplate:usageReasonsPrefix+'{period}',name:'usage-failure-reasons',title:'Unsuccessful attempts by reason',
+    description:'All recorded unsuccessful-attempt reason counts for one period. Null means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
     description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
@@ -414,14 +417,16 @@ async function respond(msg){
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report)}]};
         break;
       }
-      const usagePrefix = [usagePeriodPrefix,usagePanelPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
+      const usagePrefix = [usagePeriodPrefix,usagePanelPrefix,usageReasonsPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
       if (usagePrefix) {
         const since=uri.slice(usagePrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
         const report = await usageSummary({memory:workerHistoryPath,since,selectedOnly:true});
         const panel = usagePrefix === usagePanelPrefix;
+        const detail = usagePrefix === usageReasonsPrefix
+          ? {period:since,unsuccessfulReasons:report.periods[since]?.measured.unsuccessfulReasons ?? null} : report;
         result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
-          text:panel ? formatUsage(report) : JSON.stringify(report)}]};
+          text:panel ? formatUsage(report) : JSON.stringify(detail)}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(captureIdPrefix)) {

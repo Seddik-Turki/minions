@@ -282,7 +282,7 @@ export function formatUsage(report) {
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     ...(unsuccessful?.attempts && byOutcome ? [`Unsuccessful attempts by turn outcome in this period: ${byOutcome.completed} on completed turns, ${byOutcome.failed} on failed turns, ${byOutcome.cancelled} on cancelled turns, ${byOutcome.unknownOutcome} without a recorded outcome`] : []),
     ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')+(m.turnsWithUnsuccessfulAttempts === undefined ? '' : ` (across ${m.turnsWithUnsuccessfulAttempts} delegation turns)`)] : []),
-    ...(remainingReasons.length ? [`Full reason counts: sidekick://usage/summary/${report.defaultPeriod} (/periods/${report.defaultPeriod}/measured/unsuccessfulReasons)`] : []),
+    ...(remainingReasons.length ? [`Full reason counts: sidekick://usage/reasons/${report.defaultPeriod}`] : []),
     ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
       ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),
     ...(m.openRouterMismatchedUsage ? [
