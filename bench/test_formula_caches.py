@@ -10,6 +10,14 @@ spec.loader.exec_module(module)
 
 
 class FormulaLookupTest(unittest.TestCase):
+    def test_missing_coordinates_follow_the_previous_row_and_column(self):
+        from io import BytesIO
+        ns = module.NS
+        xml = (f'<worksheet xmlns="{ns[1:-1]}"><sheetData><row><c/><c r="Z1"/><c/></row>'
+               '<row r="5"><c r="C5"/><c/></row><row/><row><c/></row></sheetData></worksheet>')
+        cells = [address for address, _ in module.worksheet_cells(BytesIO(xml.encode()), ns)]
+        self.assertEqual(cells, ["A1", "Z1", "AA1", "C5", "D5", "A7"])
+
     def test_strict_and_transitional_labels_and_formula_evidence_agree(self):
         profiles = [
             ("http://schemas.openxmlformats.org/spreadsheetml/2006/main",

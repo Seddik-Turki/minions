@@ -119,6 +119,33 @@ def position(address):
     return column, int(row)
 
 
+def worksheet_cells(stream, ns):
+    row_number = 0
+    for _, row in ElementTree.iterparse(stream, events=("end",)):
+        if row.tag != ns + "row":
+            continue
+        row_number = int(row.get("r", row_number + 1))
+        if not 1 <= row_number <= 1048576:
+            raise ValueError("row outside worksheet bounds")
+        column = 0
+        for cell in row.findall(ns + "c"):
+            address = cell.get("r")
+            if address is None:
+                column += 1
+                if column > 16384:
+                    raise ValueError("implicit cell outside worksheet bounds")
+                letters = ""
+                n = column
+                while n:
+                    n, digit = divmod(n - 1, 26)
+                    letters = chr(ord("A") + digit) + letters
+                address = f"{letters}{row_number}"
+            else:
+                column, _ = position(address)
+            yield address, cell
+        row.clear()
+
+
 def lookup(path, sheet_name, addresses):
     """Read selected worksheet cell records without evaluating formulas."""
     wanted = {address.upper(): None for address in addresses}
@@ -144,38 +171,33 @@ def lookup(path, sheet_name, addresses):
             raise ValueError("sheet has no unique internal worksheet relationship")
         member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
         with book.open(member) as stream:
-            for _, elem in ElementTree.iterparse(stream, events=("end",)):
-                if elem.tag == ns + "c":
-                    address = elem.get("r")
-                    formula = elem.find(ns + "f")
-                    if formula is not None and address:
-                        kind = formula.get("t")
-                        if kind == "shared" and formula.text and formula.get("si") is not None:
-                            shared_masters.setdefault(formula.get("si"), []).append(
-                                {"cell": address, "formula": formula.text, "ref": formula.get("ref")})
-                        if kind == "array" and formula.get("ref"):
-                            bounds = formula.get("ref").split(":")
-                            if len(bounds) > 2:
-                                raise ValueError("invalid array formula range")
-                            arrays.append((position(bounds[0]), position(bounds[-1]),
-                                           {"cell": address, "formula": formula.text, "ref": formula.get("ref")}))
-                    if address in wanted:
-                        if wanted[address] is not None:
-                            raise ValueError(f"duplicate worksheet cell {address}")
-                        value = elem.find(ns + "v")
-                        wanted[address] = {"present": True, "type": elem.get("t", "n"),
-                                           "hasFormula": formula is not None,
-                                           "formula": formula.text if formula is not None else None,
-                                           "hasValueElement": value is not None,
-                                           "rawValue": value.text if value is not None else None}
-                        if formula is not None and formula.attrib:
-                            wanted[address]["formulaAttributes"] = dict(formula.attrib)
-                        if elem.get("t") == "inlineStr":
-                            inline = elem.find(ns + "is")
-                            wanted[address]["text"] = label_text(inline, ns) if inline is not None else None
-                    elem.clear()
-                elif elem.tag == ns + "row":
-                    elem.clear()
+            for address, elem in worksheet_cells(stream, ns):
+                formula = elem.find(ns + "f")
+                if formula is not None and address:
+                    kind = formula.get("t")
+                    if kind == "shared" and formula.text and formula.get("si") is not None:
+                        shared_masters.setdefault(formula.get("si"), []).append(
+                            {"cell": address, "formula": formula.text, "ref": formula.get("ref")})
+                    if kind == "array" and formula.get("ref"):
+                        bounds = formula.get("ref").split(":")
+                        if len(bounds) > 2:
+                            raise ValueError("invalid array formula range")
+                        arrays.append((position(bounds[0]), position(bounds[-1]),
+                                       {"cell": address, "formula": formula.text, "ref": formula.get("ref")}))
+                if address in wanted:
+                    if wanted[address] is not None:
+                        raise ValueError(f"duplicate worksheet cell {address}")
+                    value = elem.find(ns + "v")
+                    wanted[address] = {"present": True, "type": elem.get("t", "n"),
+                                       "hasFormula": formula is not None,
+                                       "formula": formula.text if formula is not None else None,
+                                       "hasValueElement": value is not None,
+                                       "rawValue": value.text if value is not None else None}
+                    if formula is not None and formula.attrib:
+                        wanted[address]["formulaAttributes"] = dict(formula.attrib)
+                    if elem.get("t") == "inlineStr":
+                        inline = elem.find(ns + "is")
+                        wanted[address]["text"] = label_text(inline, ns) if inline is not None else None
         resolve_shared_labels(book, rels, wanted.values(), ns, relationships)
     for address, (col, row) in positions.items():
         record = wanted[address] or {"present": False}
