@@ -2334,6 +2334,27 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+#### Does the carrier ranking change for hour-long delays?
+
+Among the same 327,346 recorded arrival delays, 80,100 reached 15 minutes and 28,317 reached 60 minutes. Raising the threshold reversed 18 of 120 carrier pairs. For example, B6 had a higher 15-minute rate than 9E (14,567/54,049 versus 4,422/17,294), while 9E had a higher 60-minute rate (1,858/17,294 versus 5,064/54,049). Both comparisons use the same flights for each carrier.
+
+If the parent may ask about severity later, have each shard return the recorded count and a count at each requested threshold for every carrier. The 15-minute count alone cannot recover the 60-minute count. Sum the integers across shards before comparing fractions. This query returns one row per strict reversal, with the higher 15-minute carrier first. An independent scan using exact fractions returned the same 18 pairs.
+
+```sql
+WITH counts AS (
+  SELECT carrier, COUNT(*) AS observed,
+         SUM(CAST(arr_delay AS INTEGER) >= 15) AS late15,
+         SUM(CAST(arr_delay AS INTEGER) >= 60) AS late60
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL GROUP BY carrier
+)
+SELECT a.carrier, b.carrier, a.observed, a.late15, a.late60,
+       b.observed, b.late15, b.late60
+FROM counts a JOIN counts b ON a.carrier <> b.carrier
+WHERE a.late15 * b.observed > b.late15 * a.observed
+  AND a.late60 * b.observed < b.late60 * a.observed
+ORDER BY a.carrier, b.carrier;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
