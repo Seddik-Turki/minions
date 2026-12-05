@@ -2465,6 +2465,42 @@ SELECT max(n) AS paired_flights,
 FROM ranked;
 ```
 
+#### Can separate delay histograms certify a carrier’s 25-minute target?
+
+Suppose a carrier passes when at least 95% of its flights with both delays recorded gained at most 25 minutes between departure and arrival. Each worker can return two counts per carrier: paired flights and flights whose arrival delay exceeds departure delay by more than 25 minutes. Sum both counts across shards. The carrier passes exactly when 20 times the exceedance count is at most the paired count. This integer test agreed with sorting the paired changes for all 16 carriers; nine passed.
+
+Even complete, separate arrival and departure histograms left **all 16 carrier decisions unresolved**. For example, AA had 1,563 exceedances among 31,947 paired flights and passed. Reassigning those same arrival delays to departures within AA can give as few as 0 or as many as 6,545 exceedances. Across carriers the observed total was 15,548. Keeping each carrier’s histograms fixed, the attainable minimum was 4 and the maximum was 83,134. These bounds measure information lost when flight identity is discarded.
+
+To reproduce the bounds, use the same pinned SQLite input as above. Shift each departure delay up by 25 minutes to form a cutoff. At minute t, any surplus of cutoffs through t over arrivals through t forces exceedances. Conversely, any surplus of arrivals through t over cutoffs **strictly before** t forces within-limit pairs. Taking the largest surplus in each direction gives the sharp bounds. A sorted greedy pairing attains each extreme: maximize exceedances by matching each arrival, in ascending order, to the smallest remaining cutoff it exceeds; maximize within-limit pairs by matching each cutoff to the smallest remaining arrival it covers. Unmatched values can then be paired arbitrarily.
+
+```sql
+WITH paired AS (
+  SELECT carrier, CAST(dep_delay AS INTEGER)+25 AS cutoff,
+         CAST(arr_delay AS INTEGER) AS arrival
+  FROM flights WHERE dep_delay <> '' AND arr_delay <> ''
+), bins AS (
+  SELECT carrier, cutoff AS minute, count(*) AS d, 0 AS a
+  FROM paired GROUP BY carrier, cutoff
+  UNION ALL
+  SELECT carrier, arrival, 0, count(*) FROM paired GROUP BY carrier, arrival
+), merged AS (
+  SELECT carrier, minute, sum(d) AS d, sum(a) AS a
+  FROM bins GROUP BY carrier, minute
+), tails AS (
+  SELECT carrier, d, sum(d-a) OVER
+    (PARTITION BY carrier ORDER BY minute ROWS UNBOUNDED PRECEDING) AS gap
+  FROM merged
+), actual AS (
+  SELECT carrier, count(*) AS n, sum(arrival > cutoff) AS over25
+  FROM paired GROUP BY carrier
+)
+SELECT carrier, n, over25, 20*over25 <= n AS passes,
+       max(gap) AS min_possible_over25,
+       n-max(d-gap) AS max_possible_over25
+FROM tails JOIN actual USING (carrier)
+GROUP BY carrier, n, over25 ORDER BY carrier;
+```
+
 #### Can monthly 95th percentiles recover the annual delay ranking?
 
 Across the 327,346 recorded arrival delays, averaging each carrier's monthly 95th percentiles, weighted by the number of observations in each month, missed the annual value for all 16 carriers even after rounding to the nearest minute. It reversed 14 of 120 pairwise comparisons. Twelve reversals involved OO, which had only 29 recorded arrivals. The two remaining reversals involved AS/US (annual 55 versus 58 minutes, weighted monthly 58.71 versus 57.28) and MQ/VX: MQ's pooled 95th percentile was 92 minutes versus VX's 94, while the weighted monthly figures were 88.77 and 84.49 minutes respectively.
