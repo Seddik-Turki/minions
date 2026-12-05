@@ -553,7 +553,15 @@ async function localResearch(dir,expectedId) {
   const offerDate=findings.find(finding=>finding.offer)?.checkedAt;
   const datedOffers=offerDate ? {latestOfferEvidence:{checkedAt:offerDate,
     findings:findings.filter(finding=>finding.offer && finding.checkedAt===offerDate)}} : {};
-  return {provider,...datedOffers,total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+  const latestDateBySource=new Map();
+  const deadlines=[];
+  for(const finding of findings) {
+    if(!finding.offer) continue;
+    if(!latestDateBySource.has(finding.source)) latestDateBySource.set(finding.source,finding.checkedAt);
+    if(finding.scheduledEnd && latestDateBySource.get(finding.source)===finding.checkedAt)
+      deadlines.push({source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
+  }
+  return {provider,...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
@@ -569,6 +577,7 @@ export async function recordedProviderLeads() {
     if(!research) continue;
     leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
       ...(research.latestOfferEvidence && {latestOfferEvidence:research.latestOfferEvidence}),
+      ...(research.deadlines && {deadlines:research.deadlines}),
       dossierUri:'sidekick://providers/research/'+research.provider});
   }
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));

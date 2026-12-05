@@ -1275,3 +1275,26 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
   assert.equal(recovered.lastFailure,null);
   assert.deepEqual(recovered.entries,baseline.entries);
 });
+
+test('offer notes supersede deadlines only on the same source page', async t=>{
+  const {providerScout}=await adapter();
+  const {saveProviderFinding}=await import('./discovery.mjs');
+  const home=await mkdtemp(join(tmpdir(),'minions-local-deadlines-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  for(const key of ['HOME','USERPROFILE']) {
+    const old=process.env[key];
+    process.env[key]=home;
+    t.after(()=>{ if(old===undefined) delete process.env[key]; else process.env[key]=old; });
+  }
+  const note=(page,checkedAt,extra)=>saveProviderFinding('fixture-offers',{
+    source:'https://example.org/'+page,checkedAt,claim:'Public fixture',...extra});
+  const ends=async()=>(await providerScout({summary:true,now:new Date('2026-12-07T00:00:00Z')}))
+    .searchBrief.scheduledOfferEnds.filter(row=>row.provider==='fixture-offers')
+    .map(row=>[row.source,row.scheduledEnd,row.recheckDue]).sort();
+  await note('a','2026-12-01',{offer:'trial',scheduledEnd:'2026-12-04'});
+  await note('b','2026-12-02',{offer:'trial',scheduledEnd:'2026-12-09'});
+  await note('a','2026-12-03',{});
+  assert.deepEqual(await ends(),[['https://example.org/a','2026-12-04',true],['https://example.org/b','2026-12-09',false]]);
+  await note('a','2026-12-05',{offer:'paused_or_ended'});
+  assert.deepEqual(await ends(),[['https://example.org/b','2026-12-09',false]]);
+});

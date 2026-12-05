@@ -429,8 +429,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};
   const localLeads=await recordedProviderLeads();
   for(const lead of localLeads) {
-    for(const finding of lead.latestOfferEvidence?.findings ?? []) {
-      if(finding.scheduledEnd) scheduledOfferEnds.push({provider:lead.provider,scheduledEnd:finding.scheduledEnd,
+    for(const finding of lead.deadlines ?? []) {
+      scheduledOfferEnds.push({provider:lead.provider,scheduledEnd:finding.scheduledEnd,
         checkedAt:finding.checkedAt,source:finding.source,recheckDue:today>=finding.scheduledEnd,origin:'local_note'});
     }
   }
