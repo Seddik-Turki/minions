@@ -2523,6 +2523,24 @@ Including every scheduled flight changes what the evidence establishes. The repl
 
 In a [three-carrier worker check](bench/receipts/flight-service-level-interpretation.json), Groq `openai/gpt-oss-120b` read the counts, cited all three rows correctly, classified all six decisions correctly and identified F9's one unmeasured day. Four of its six decimal ratios were wrong at the four places shown. Most importantly, it printed 0.9499 for B6 while calling it a pass. The exact fraction is 51,357/54,049, or 0.9502 rounded. The answer was marked incorrect for arithmetic. The single delegation used 821 input and 1,153 output worker tokens across two requests.
 
+### Can a displayed 95% establish that a service target was met?
+
+For each carrier and month, the target was at least 95% of recorded arrivals delayed by 95 minutes or less. Of 185 groups with an observed delay, 20 displayed exactly 95% when rounded to the nearest whole percent. Twelve met the target and eight fell short. Even a display of 95.0% admitted one false pass: in May, VX had 471 qualifying arrivals out of 496 and needed 472. Two decimal places gave the correct decision in all 185 groups on this dataset. To verify a threshold from worker output, request both counts and check `100 * within_limit >= 95 * observed` before rounding.
+
+```sql
+WITH counts AS (
+  SELECT carrier, month, count(*) AS observed,
+         sum(CASE WHEN CAST(arr_delay AS INTEGER) <= 95 THEN 1 ELSE 0 END) AS within_limit
+  FROM flights WHERE arr_delay IS NOT NULL AND arr_delay <> ''
+  GROUP BY carrier, month
+), precision(digits) AS (VALUES (0), (1), (2))
+SELECT digits, count(*) AS groups_checked,
+       sum(round(100.0 * within_limit / observed, digits) = 95) AS display_at_target,
+       sum(round(100.0 * within_limit / observed, digits) >= 95
+           AND 100 * within_limit < 95 * observed) AS false_passes
+FROM counts CROSS JOIN precision GROUP BY digits ORDER BY digits;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
