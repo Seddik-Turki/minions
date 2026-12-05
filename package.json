@@ -161,6 +161,7 @@
     "bench/receipts/contrast-triage.json",
     "bench/receipts/flight-visibility-sql.json",
     "bench/receipts/weather-publication-cutoff.json",
+    "bench/receipts/weather-field-layouts.json",
     "bench/receipts/flight-weather-host-sql.json",
     "bench/replay-shard-coverage.py",
     "bench/receipts/shard-line-coverage.json",

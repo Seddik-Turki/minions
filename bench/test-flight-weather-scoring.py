@@ -52,6 +52,24 @@ class FlightWeatherScoringTest(unittest.TestCase):
         self.assertEqual(measure(rows), {"flatBytes": len(flat), "groupedBytes": len(grouped)})
         self.assertEqual(measure([]), {"flatBytes": 2, "groupedBytes": 2})
 
+    def test_worker_field_layouts(self):
+        path = Path(__file__).parent / "receipts" / "weather-field-layouts.json"
+        fixture = json.loads(path.read_text(encoding="utf-8"))
+        layouts = {}
+        for run in fixture["runs"]:
+            rows = json.loads(run["terminalOutput"].splitlines()[1])
+            if run["layout"] == "grouped":
+                rows = [[fid, airport, stamp, gust] for airport, stamp, gust, ids in rows for fid in ids]
+            layouts[run["layout"]] = sorted(rows)
+            eligible = [row for row in rows if row[3] >= 20]
+            key = [len(eligible), len({(r[1], r[2]) for r in eligible}), sorted(r[0] for r in eligible)]
+            self.assertEqual(key, fixture["expected"])
+            answer, _ = json.JSONDecoder().raw_decode(run["answer"])
+            self.assertEqual(answer, key)
+            with self.assertRaises(json.JSONDecodeError):
+                json.loads(run["answer"])
+        self.assertEqual(layouts["flat"], layouts["grouped"])
+
     def test_publication_cutoff_receipt(self):
         path = Path(__file__).parent / "receipts" / "weather-publication-cutoff.json"
         fixture = json.loads(path.read_text(encoding="utf-8"))

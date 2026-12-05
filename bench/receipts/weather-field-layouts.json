@@ -1,0 +1,63 @@
+{
+  "task": "Read the supplied synthetic evidence. For gust >= 20 return raw JSON [number of qualifying flights, number of distinct qualifying airport/time observations, ascending list of all qualifying flight IDs].",
+  "expected": [
+    14,
+    4,
+    [
+      1,
+      2,
+      3,
+      5,
+      7,
+      11,
+      13,
+      15,
+      16,
+      27,
+      28,
+      33,
+      44,
+      52
+    ]
+  ],
+  "runs": [
+    {
+      "layout": "flat",
+      "terminalOutput": "Columns: flight ID, airport, time, gust\n[[1,\"BBB\",100,25],[2,\"AAA\",220,20],[3,\"AAA\",100,25],[4,\"AAA\",160,14],[5,\"CCC\",100,30],[6,\"AAA\",160,14],[7,\"BBB\",100,25],[8,\"BBB\",160,19],[9,\"AAA\",160,14],[11,\"CCC\",100,30],[13,\"CCC\",100,30],[14,\"BBB\",160,19],[15,\"AAA\",220,20],[16,\"AAA\",100,25],[17,\"BBB\",160,19],[19,\"AAA\",160,14],[27,\"AAA\",100,25],[28,\"AAA\",220,20],[32,\"AAA\",160,14],[33,\"AAA\",220,20],[44,\"AAA\",100,25],[47,\"AAA\",160,14],[52,\"AAA\",100,25]]",
+      "answer": "[14,4,[1,2,3,5,7,11,13,15,16,27,28,33,44,52]]  # derived from line 2 of the supplied file.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 917,
+          "outputTokens": 882,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "layout": "grouped",
+      "terminalOutput": "Columns: airport, time, gust, flight IDs\n[[\"AAA\",100,25,[3,16,27,44,52]],[\"BBB\",100,25,[1,7]],[\"AAA\",160,14,[4,6,9,19,32,47]],[\"CCC\",100,30,[5,11,13]],[\"AAA\",220,20,[2,15,28,33]],[\"BBB\",160,19,[8,14,17]]]",
+      "answer": "[14, 4, [1, 2, 3, 5, 7, 11, 13, 15, 16, 27, 28, 33, 44, 52]]  // evidence from <terminal>:line 2.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 867,
+          "outputTokens": 632,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}
