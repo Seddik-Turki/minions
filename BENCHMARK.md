@@ -5857,6 +5857,48 @@ print("sources per ID", sorted(Counter(coverage.values()).items()))
 
 Of the 68 model IDs listed by multiple directories, 66 also appeared under a common provider in at least two directories. To reproduce the count, intersect each pair of directory inventories on the tuple (exact model ID, provider ID), using the adapter's `catalogId ?? provider` for the provider ID. Count distinct model IDs across the six intersections. Joining on model ID alone adds two IDs: `gpt-oss:20b` and `gemini-2.5-pro`. For example, mnfst lists `gpt-oss:20b` under `llm7-io`, while free-llm-com lists it under `ollama`. A host following that second listing needs to check the new provider's terms and availability. Agreement between directories establishes what they list. Live access requires a separate check.
 
+### Can a second directory corroborate a fallback provider?
+
+In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
+
+To reproduce, run this JavaScript as an ES module from the checkout root. A directory qualifies a model for the denominator when it names at least two providers for that exact ID. Each provider then gets one vote per directory that lists it.
+
+```js
+import { readFileSync } from 'node:fs';
+import { parseProviderSource } from './provider-sources.mjs';
+
+const files = {
+  mnfst: 'provider-sources/mnfst.data.json',
+  'free-llm-api-hub': 'provider-sources/free-llm-api-hub.providers.json',
+  'free-llm-com': 'free-llm-com.catalog.json',
+  'open-free-llm-api': 'provider-sources/open-free-llm-api.status.json',
+};
+const models = new Map();
+for (const [directory, file] of Object.entries(files)) {
+  const document = JSON.parse(readFileSync('bench/fixtures/' + file, 'utf8'));
+  for (const row of parseProviderSource(directory, document)) {
+    for (const model of row.models) {
+      if (!models.has(model)) models.set(model, new Map());
+      const providers = models.get(model);
+      const provider = row.catalogId ?? row.provider;
+      if (!providers.has(provider)) providers.set(provider, new Set());
+      providers.get(provider).add(directory);
+    }
+  }
+}
+const counts = { zero: 0, one: 0, twoOrMore: 0 };
+for (const providers of models.values()) {
+  const mentions = [...providers.values()].flatMap(sources => [...sources]);
+  // A repeated directory means it lists this model under multiple providers.
+  if (new Set(mentions).size === mentions.length) continue;
+  const corroborated = [...providers.values()].filter(sources => sources.size >= 2).length;
+  if (corroborated === 0) counts.zero++;
+  else if (corroborated === 1) counts.one++;
+  else counts.twoOrMore++;
+}
+console.log(counts);
+```
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
