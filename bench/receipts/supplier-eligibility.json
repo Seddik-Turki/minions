@@ -1,0 +1,75 @@
+{
+  "task": "What is the tight range for the change in qualifying units (new minus old)? Supplier qualification is fixed across both plans. Can we guarantee an increase? Give a supplier assignment attaining each endpoint. Cite terminal:N for each row used. At most 90 words.",
+  "onlyRoute": "groq",
+  "nativeFallback": false,
+  "trials": [
+    {
+      "condition": "independent eligibility",
+      "terminalOutput": "supplier,qualifies,old_units,new_units\nA,yes,10,15\nB,no,30,10\nC,unknown,4,8\nD,unknown,9,2\nE,unknown,12,12",
+      "answer": "The change in qualifying units (new – old) can vary from **‑2** to **+9**.  \n- **Maximum +9**: qualify A, C and E (exclude D). Change = (15‑10)+(8‑4)+(12‑12)= +9 [terminal:2,4,6].  \n- **Minimum ‑2**: qualify A and D (exclude C). Change = (15‑10)+(2‑9)= ‑2 [terminal:2,5].  \n\nBecause the range includes negative values, an increase cannot be guaranteed. (≤ 90 words)",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 803,
+          "outputTokens": 799,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verification": {
+        "possibleChanges": [
+          -2,
+          2,
+          5,
+          9
+        ],
+        "assignmentsChecked": 8,
+        "boundsCorrect": true,
+        "endpointAssignmentsValid": true,
+        "verdict": "accepted",
+        "reason": "Both endpoints are attainable. The parent checked the cited rows against the supplied input."
+      }
+    },
+    {
+      "condition": "shared certification",
+      "terminalOutput": "supplier,qualifies,old_units,new_units\nA,yes,10,15\nB,no,30,10\nC,unknown,4,8\nD,unknown,9,2\nE,unknown,12,12\nCertification rule: suppliers C and D qualify together or neither qualifies.",
+      "answer": "The change in qualifying units = new – old = 5 – 3·qC, where qC = 1 if C and D both qualify (rule forces them together) and 0 otherwise; E’s status does not affect the difference (old = new = 12).  \n- **Maximum +5** (increase) when C and D do **not** qualify. Example assignment: A = yes, B = no, C = no, D = no, E = no. (lines 2, 4, 5, 6)  \n- **Minimum +2** when C and D **do** qualify. Example: A = yes, B = no, C = yes, D = yes, E = no. (lines 2, 4, 5, 6)  \n\nThus the tight range is **[2, 5]**, guaranteeing an increase.   (terminal:2‑6)",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 819,
+          "outputTokens": 894,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verification": {
+        "possibleChanges": [
+          2,
+          5
+        ],
+        "assignmentsChecked": 4,
+        "boundsCorrect": true,
+        "endpointAssignmentsValid": true,
+        "verdict": "incorrect",
+        "reason": "Both endpoints are correct. The citations omit line 7, which establishes the shared qualification."
+      }
+    }
+  ]
+}

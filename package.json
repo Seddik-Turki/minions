@@ -129,6 +129,7 @@
     "bench/receipts/batch-retry.json",
     "bench/receipts/pooled-latency.json",
     "bench/receipts/flight-percentiles.json",
+    "bench/receipts/supplier-eligibility.json",
     "bench/survey-flight-percentiles.py",
     "bench/survey-flight-delay-rates.py",
     "bench/survey-flight-retry-keys.py",
