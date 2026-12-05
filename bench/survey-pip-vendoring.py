@@ -777,6 +777,14 @@ def compare_pe_machines(wheels, include_subsystem=False):
     return rows
 
 
+def member_sha256(archive, name):
+    digest = hashlib.sha256()
+    with archive.open(name) as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def compare_executable_members(wheels):
     rows = []
     previous = {}
@@ -789,23 +797,23 @@ def compare_executable_members(wheels):
             unix_files = [entry for entry in files if entry.create_system == 3]
             current = {entry.filename: entry.external_attr >> 16 for entry in unix_files}
             executable = [name for name, mode in current.items() if mode & 0o111]
-            changed = sorted(name for name in previous.keys() & current.keys()
-                             if (previous[name] ^ current[name]) & 0o111)
             shared = previous.keys() & current.keys()
-            rw_changed = sorted(name for name in shared if (previous[name] ^ current[name]) & 0o666)
+            changed = sorted(name for name in shared if (previous[name] ^ current[name]) & 0o777)
             rw_counts = {}
             changes = []
-            if changed or rw_changed:
+            if changed:
                 with ZipFile(previous_wheel) as before:
-                    for name in rw_changed:
-                        modes = (previous[name] & 0o777, current[name] & 0o777)
-                        counts = rw_counts.setdefault(modes, {"samePayload": 0, "changedPayload": 0})
-                        same = before.read(name) == archive.read(name)
-                        counts["samePayload" if same else "changedPayload"] += 1
                     for name in changed:
-                        changes.append({"path": name, "beforeMode": oct(previous[name]), "afterMode": oct(current[name]),
-                                        "beforeSha256": hashlib.sha256(before.read(name)).hexdigest(),
-                                        "afterSha256": hashlib.sha256(archive.read(name)).hexdigest()})
+                        old, new = previous[name], current[name]
+                        before_hash = member_sha256(before, name)
+                        after_hash = member_sha256(archive, name)
+                        if (old ^ new) & 0o666:
+                            modes = (old & 0o777, new & 0o777)
+                            counts = rw_counts.setdefault(modes, {"samePayload": 0, "changedPayload": 0})
+                            counts["samePayload" if before_hash == after_hash else "changedPayload"] += 1
+                        if (old ^ new) & 0o111:
+                            changes.append({"path": name, "beforeMode": oct(old), "afterMode": oct(new),
+                                            "beforeSha256": before_hash, "afterSha256": after_hash})
             rows.append({"wheel": wheel.name, "files": len(files), "unixFiles": len(unix_files),
                          "unixExecutableMembers": executable, "consoleScripts": declared_console_scripts(archive),
                          "sharedExecuteBitChanges": changes,
