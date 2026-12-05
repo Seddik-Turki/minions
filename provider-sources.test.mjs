@@ -663,6 +663,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   const credits=await savedCreditTerms();
   assert.equal(credits.providerCount,catalog.provider_count);
   assert.equal(credits.sourceUpdatedAt,catalog.updated_at.slice(0,10));
+  assert.deepEqual(Object.fromEntries(credits.claims.map(c=>[c.provider,c.listedFreeTier])),
+    Object.fromEntries(catalog.providers.filter(p=>p.credits).map(p=>[p.slug,p.free_tier])));
   assert.deepEqual(Object.fromEntries(credits.claims.map(c=>[c.provider,c.creditTerms])),
     Object.fromEntries(catalog.providers.filter(p=>p.credits).map(p=>[p.slug,p.credits])));
   const expected=catalog.providers.filter(p=>p.models.some(m=>m.id==='qwen3.8-27b'));
