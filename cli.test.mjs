@@ -1963,6 +1963,12 @@ test('quota history keeps reversals, listing gaps and failures in source order',
       {provider:'groq',models:[model],modelLimits:[{model,rateLimit:value}]}];
     else observation.rows=[{provider:'groq',models:[model],modelLimits:[{model,rateLimit:'stale 30 RPM'}]}];
     await writeFile(path.join(dir,time+'-abc'+(value==='failed'?'.failed':'')+'.json'),JSON.stringify(observation));
+    if(value==='failed') {
+      const compact=read('--summary');
+      assert.equal(compact.latestTransition.status,'refresh_failed');
+      assert.deepEqual(compact.lastVerifiedTransition,{status:'listed',rateLimit:'30 RPM',providerRateLimit:null,
+        firstObservedAt:new Date(time-2).toISOString(),lastObservedAt:new Date(time-1).toISOString(),observations:2});
+    }
     if(index>=3) {
       const expectedRuns=[4,4,1,1,1];
       const lastRealTime=value==='failed' ? time-1 : time;

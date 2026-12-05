@@ -980,7 +980,7 @@ export async function savedModelQuotaHistory(sourceId, provider, model, {summary
   if(!validListedModel(model)) throw Error('Invalid model ID');
   const files=await observationFiles(sourceId);
   const transitions=[];
-  let transitionCount=0, last=null;
+  let transitionCount=0, last=null, lastVerified=null;
   let latestListingCheck=null;
   const listingHistory={firstListedAt:null,reappearances:0,latestReappearance:null};
   for(const file of files) {
@@ -1018,9 +1018,11 @@ export async function savedModelQuotaHistory(sourceId, provider, model, {summary
       transitionCount++;
       if(!summary) transitions.push(last);
     }
+    if(status==='listed' || status==='not_listed') lastVerified=last;
   }
   return {source:sourceId,provider,model,observations:files.length,latestListingCheck,listingHistory,
-    ...(summary?{transitionCount,latestTransition:last}:{transitions})};
+    ...(summary?{transitionCount,latestTransition:last,
+      ...(lastVerified && lastVerified!==last && {lastVerifiedTransition:lastVerified})}:{transitions})};
 }
 
 export async function savedProviderLeads(id=defaultSource) {
