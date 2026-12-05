@@ -508,6 +508,12 @@ For an alert whose immediate neighbors matter, use `free-sidekick captures line 
 
 How often does the MCP text limit fit? Across all 348,460 labeled alerts in these 45 captures, every available window at radii 0, 1, 2 and 3 fit within 4,096 UTF-8 text bytes. The largest windows respectively contained 299, 1,200, 2,153 and 3,161 text bytes, excluding record separators and JSON framing. A real MCP read of the widest seven-row example returned all seven matching records. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --capture-context-coverage`. This measures capacity on BGL. How much context a particular diagnosis needs is a separate question.
 
+### Do adjacent log lines describe the alerted node?
+
+In the same BGL captures, 191,612 of 348,460 labeled alerts had only other recorded node IDs on the immediately adjacent rows. For 152,136 alerts every available neighbor matched the target ID, and 4,263 had both matching and different IDs. Another 271 targets lacked a recorded ID and 178 windows had incomplete neighbor evidence. The check used available neighbors within each capture and compared the entire fourth field. An independent three-row streaming scan reproduced all five counts.
+
+For example, archive rows 14,737 and 14,738 name `R23-M1-N8-I:J18-U01` and `R23-M1-N8-I:J18-U11`. The following row names `R04-M1-N4-I:J18-U11`. A shared rack prefix or device suffix could incorrectly link one of those neighbors to the alert. Ask the worker to cite each row's full identifier before attributing an adjacent event to the target. Even a matching identifier only establishes that the records name the same node. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --capture-context-coverage`.
+
 ### Do fatal log records identify alerts?
 
 An operator building an alert inventory needs the dataset's alert annotation as well as its severity field. In the pinned 2,000-row BGL sample, the raw alert tag and severity agreed with their respective CSV fields on every record. Selecting ERROR or FATAL returned 388 records. It included all 143 tagged alerts and 245 non-alerts (41 ERROR and 204 FATAL). Precision was 36.9% and recall was 100% on this sample. The tags describe individual records. Counting distinct incidents would require a separate grouping rule. [BGL alert-tag definition](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033/BGL)
