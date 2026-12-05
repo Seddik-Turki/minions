@@ -8,14 +8,22 @@ from itertools import combinations
 from pathlib import Path
 
 
-def replay(path):
+def replay(path, transitions=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
     daily = {}
     totals = Counter()
+    paired = Counter()
     with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
+            if transitions:
+                dep, arr = row["dep_delay"], row["arr_delay"]
+                if dep and arr:
+                    paired[int(dep) >= 15, int(arr) >= 15] += 1
+                else:
+                    paired[None] += 1
+                continue
             carrier = row["carrier"]
             totals[carrier] += 1
             if row["arr_delay"]:
@@ -23,6 +31,17 @@ def replay(path):
                 counts = daily.setdefault(key, [0, 0])
                 counts[0] += int(row["arr_delay"]) >= 15
                 counts[1] += 1
+    if transitions:
+        recovered = paired[True, False]
+        became_late = paired[False, True]
+        both_late = paired[True, True]
+        both_on_time = paired[False, False]
+        print(f"Both delays recorded: {recovered + became_late + both_late + both_on_time}, "
+              f"incomplete rows: {paired[None]}")
+        print(f"Late to on time: {recovered}, on time to late: {became_late}, "
+              f"late both times: {both_late}, on time both times: {both_on_time}")
+        print(f"Net increase in late flights: {became_late - recovered}")
+        return
     rates = {}
     bounds = {}
     for carrier in sorted(totals):
@@ -58,4 +77,7 @@ def replay(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
-    replay(parser.parse_args().flights)
+    parser.add_argument("--transitions", action="store_true",
+                        help="Count paired departure and arrival outcomes at the 15-minute threshold.")
+    args = parser.parse_args()
+    replay(args.flights, args.transitions)

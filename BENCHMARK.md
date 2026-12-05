@@ -2340,6 +2340,8 @@ An analyst can also ask how sensitive a ranking is to the 9,430 flight records w
 
 The choice of denominator starts with the field used to identify an observed outcome. Among the 9,430 rows missing arrival delay, 717 retained both departure and arrival clock times, 458 retained only departure time, and 8,255 had neither. For example, row ID 472 records departure 1525 and arrival 1934 with a blank arrival delay. Filtering on arrival time therefore admits 328,063 records for a metric observed on only 327,346. A worker auditing the 15-minute late rate should return the late count (80,100), the count with a recorded delay, and the count missing it. The clock fields alone cannot establish why a delay is missing.
 
+How many flights that departed late arrived on time? Ask each worker for the paired outcomes in its own rows. With a 15-minute threshold and both delays recorded, 14,543 flights crossed from late to on time and 22,223 crossed the other way. Another 57,877 stayed late and 232,703 stayed on time. Subtracting the departure and arrival totals gives a net increase of 7,680 late flights and hides both flows. The paired cohort contains 327,346 flights and excludes 9,430 incomplete records. Replay with `python bench/survey-flight-delay-rates.py flights.csv --transitions`.
+
 After importing the pinned CSV as `flights`, this SQLite check counts clock fields within the missing-delay group (9,430 / 1,175 / 717):
 
 ```sql
