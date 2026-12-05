@@ -130,6 +130,7 @@
     "bench/receipts/pooled-latency.json",
     "bench/receipts/flight-percentiles.json",
     "bench/receipts/supplier-eligibility.json",
+    "bench/survey-flight-order-digests.py",
     "bench/survey-flight-percentiles.py",
     "bench/survey-flight-lookup-shortlists.py",
     "bench/survey-flight-delay-rates.py",

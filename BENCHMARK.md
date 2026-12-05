@@ -2466,6 +2466,20 @@ SELECT tailnum, next_id AS scheduled_first, id AS actual_first
 FROM neighbors WHERE s=a+1 AND next_s=a ORDER BY tailnum;
 ```
 
+#### How much data does a distributed sequence comparison return?
+
+When two workers each hold one ordering of the same population, they can locate changed sequences before returning the underlying IDs. In the [pinned NYC flights export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), both workers use the same 328,521 departures, 4,037 tail numbers and numeric row-ID tie-break. Each hashes the compact UTF-8 JSON array of row IDs **in event order** for each tail using SHA-256. Sorting those IDs numerically before hashing would erase all 13 swaps.
+
+| Replies from both workers | Compact JSON bytes, including full ID lists for changed tails |
+|---|---:|
+| Return every tail and its ordered IDs | 4,485,922 |
+| Return a digest per tail, then open changed tails | 655,412 |
+| Compare groups of 32 tails, open changed groups, then open changed tails | 105,386 |
+
+Both sides sort tail numbers identically and partition them into consecutive groups. A group digest covers the ordered list of tail names and their sequence digests. Of 127 groups, 12 differed. The grouped plan returned 19,814 bytes of group digests, 59,896 bytes of individual digests for 384 tails, and 25,676 bytes of complete sequences for the 13 changed tails. All three plans identified the same changes. These byte counts cover reply payloads; request framing, host tokens, and extra round-trip time are unmeasured. If both exports are already local, compare their sequences directly.
+
+Run `python bench/survey-flight-order-digests.py flights.csv --group-size 32` with the pinned CSV. The replay checks that both sides contain the same tail keys and compares the identified tails against direct sequence equality. If the two populations may differ, reconcile their keys before choosing group boundaries.
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
