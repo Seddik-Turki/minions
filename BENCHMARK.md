@@ -3236,6 +3236,12 @@ An offline worker replay read the exported `review.json` for paper 1901.05389 th
 
 For the shared layout, verify that the cited ID belongs to the relevant question's `passages` list before resolving it in the paper's passage map. For the inline layout, resolve it directly in that question's passage object. When the receipt omits the quote, run `python bench/survey-qasper.py review.json --cited-passage QUESTION_ID PASSAGE_ID`. The local lookup returns the exact passage text and its identifiers for checking the claim. A passage assigned only to another question yields an error, even when it exists in the shared map. This lookup needs neither the dataset archive nor the tokenizer. This replay checked the worker data path and receipt limits. It made no inference request.
 
+### Can a live worker reassemble a value across JSON string pages?
+
+We wrote a synthetic `run.json` whose `/report` string exceeded the default scalar limit. A fresh ten-digit hexadecimal ticket started at UTF-16 offset 255, placing its first digit on one 256-unit page and its remaining nine on the next. The host kept the expected ticket outside the task. Each run pinned a route and disabled native fallback.
+
+The first Groq attempt was asked to read the field, follow the cursor, and return the ticket and pointer. Its receipt recorded three successful `read_json_value` calls, 3 model requests and 3,728 input / 383 output tokens, then `request_rejected` without an answer. A Gemini Lite attempt stopped at `route_disabled` before a provider call. A fresh Groq attempt with a new ticket explicitly requested the two pages and ten hex digits. It made a `read_file` call and two `read_json_value` calls (3 model requests, 4,240 input / 337 output tokens) and ended with provider code `tool_use_failed`. Neither Groq attempt returned a value to score. The receipts record tool names, so they cannot establish which offsets the model requested. The offline round-trip test verifies cursor mechanics; successful live reconstruction remains unverified.
+
 ### How much evidence does widening a paper review recover?
 
 Append `--review-depth N` to either `--shared-review-passages` or `--review-passage-packet PAPER_ID` to take up to N ranked body paragraphs per question. The default is three. The same 139 questions had at least one complete annotator evidence set available in the body at every depth. Packet token totals cover all 178 flagged questions, including the 39 outside that coverage denominator.
