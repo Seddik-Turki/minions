@@ -2559,6 +2559,8 @@ FROM totals WHERE 100*k >= 95*n
 ORDER BY late_arrivals_to_breach, carrier, month;
 ```
 
+In one synthetic tool-backed trial, Groq GPT-OSS 120B saw 19 qualifying observations out of 21 recorded and 39 existing blanks. It correctly found that 38 blanks must qualify to guarantee a pass over all 60 rows, or that 19 consecutive qualifying arrivals would bring the observed group to 38/40. Its first threshold explanation gave 38/39, the share of blanks that must qualify. The requested service-level fraction at that boundary was 57/60. The counts were correct in both scenarios, but only one of the two requested fractions used the right population. The worker read the capture and used two requests, 858 input tokens and 973 output tokens. [Prompt, answer and scoring](bench/receipts/observed-vs-missing-margins.json)
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
