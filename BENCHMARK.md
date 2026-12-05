@@ -2478,6 +2478,24 @@ WHERE (nearest <= 95) <> ((100-remainder)*lower_d + remainder*upper_d <= 9500)
 ORDER BY CAST(month AS INTEGER), carrier;
 ```
 
+For a service target covering flights with a recorded departure, use the departure timestamp to select the population before bounding missing arrival delays. In the pinned flights CSV, all 327,346 recorded arrival delays belonged to the 328,521 rows with a departure time. This leaves 1,175 unknown delays among departures. At the same 95-minute nearest-rank p95 limit, six carriers pass under every assignment, seven fail under every assignment and three remain unresolved (B6, MQ and VX). AA and US move from unresolved to a definite pass solely because the denominator changed. This answers a question about departed flights. Evaluating cancellations requires a separate outcome rule.
+
+```sql
+WITH counts AS (
+  SELECT carrier, count(*) AS flights,
+         count(CASE WHEN arr_delay <> '' THEN 1 END) AS observed,
+         count(CASE WHEN arr_delay <> '' AND CAST(arr_delay AS INTEGER) <= 95 THEN 1 END) AS within_limit
+  FROM flights
+  WHERE dep_time IS NOT NULL AND dep_time <> ''
+  GROUP BY carrier
+)
+SELECT carrier, flights, flights - observed AS missing,
+       CASE WHEN 100 * within_limit >= 95 * flights THEN 'pass'
+            WHEN 100 * (within_limit + flights - observed) < 95 * flights THEN 'fail'
+            ELSE 'unresolved' END AS decision
+FROM counts ORDER BY carrier;
+```
+
 **Which groups need a follow-up?** For the same interpolated target, start with the observed count n and the count k at or below 95 minutes. Use one-based ranks. The lower and upper ranks are one plus the floor and ceiling of 0.95 times (n - 1). If k reaches the upper rank, both observations meet the limit. If k is below the lower rank, both exceed it. This comparison decided 174 of the 185 observed carrier-months immediately (112 passes and 62 failures).
 
 The query selects the remaining 11 groups. For each, the lower observation is the largest delay at or below the limit and the upper observation is the smallest delay above it. Workers can return those two extrema from their assigned rows. Ignore an absent side on an individual shard when taking the pooled maximum or minimum. Interpolating between the pooled values gave four more passes and seven failures. All 185 decisions agreed with sorting the recorded delays directly. This measures the number of groups requiring a second lookup, with no estimate of provider calls or latency.
