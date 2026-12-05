@@ -3048,17 +3048,42 @@ A telemetry reviewer needs an expected reporting interval to find hours that dis
 
 For a temperature review, 76 airport-hour slots therefore lacked a value. Only one of them had a weather row with a blank temperature. For a gust review, 20,778 present rows had a blank gust. The archive gives no cause for an absence or a blank. These counts use the shared observed interval; a full-year reporting contract would require explicit start and end times. [Run the SQLite coverage replay on the weather table](bench/compare-weather-hour-coverage.sql).
 
+Save the pinned [weather.csv](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/weather.csv). Start the SQLite shell in that directory with an empty database and run the following commands. Use the SQL file from the Minions installation.
+
+```text
+.import --csv weather.csv weather
+.headers on
+.read "/path/to/minions/bench/compare-weather-hour-coverage.sql"
+```
+
 ### How long did every station stop reporting at the same time?
 
 The 16 UTC hours absent at all three airports in the pinned nycflights13 weather archive formed seven separate gaps. Four lasted one hour, one lasted two hours, and two tied at five hours. Both longest gaps ran from 00:00 through 04:00 UTC inclusive, on October 26 and November 3, 2013. The archive establishes gaps in the records. It supplies no common cause.
 
 For shared gaps, take the union of distinct observed timestamps across stations, sort it, and inspect adjacent timestamps more than one reporting interval apart. At an hourly cadence, a six-hour separation contains five missing hourly slots between its observed endpoints. This gives a reviewer the intervals directly without generating a grid. A contract that starts before the first record or continues past the last requires explicit outer bounds. The second query in the [SQLite coverage replay](bench/compare-weather-hour-coverage.sql) returns every shared gap and both inclusive endpoints.
 
+Save the pinned [weather.csv](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/weather.csv). Start the SQLite shell in that directory with an empty database and run the following commands. Use the SQL file from the Minions installation.
+
+```text
+.import --csv weather.csv weather
+.headers on
+.read "/path/to/minions/bench/compare-weather-hour-coverage.sql"
+```
+
 ### How many scheduled flights fell inside a weather reporting gap?
 
 An exact origin and scheduled-hour join on the pinned nycflights13 CSVs found a weather record for 335,220 of 336,776 flights. Of the remaining 1,556 flights, 932 were outside the weather archive's observed interval, 361 were inside an hour absent at all three stations, and 263 had an absent origin record while another station reported. Classify the observation window before counting gaps. The outside rows have no evidence of an interruption between weather observations.
 
 The two longest shared gaps each covered five hours. The October 26 gap contained 95 scheduled flights and the November 3 gap contained 43. A single missing hour on August 19 contained 74, more than the second five-hour gap. The February 21 gap contained zero. Keep the gaps on the left of the join so a zero-flight interval remains visible. The figures measure coverage of scheduled-flight rows; they do not establish flight delays or cancellations caused by weather. [Run the two SQLite queries on the flights and weather tables](bench/compare-flight-weather-gaps.sql).
+
+Save the pinned [flights.csv](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) and [weather.csv](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/weather.csv) in one directory. Start the SQLite shell in that directory with an empty database and run the following commands. Use the SQL file from the Minions installation.
+
+```text
+.import --csv flights.csv flights
+.import --csv weather.csv weather
+.headers on
+.read "/path/to/minions/bench/compare-flight-weather-gaps.sql"
+```
 
 ### Does the nearest weather reading occur after scheduled departure?
 
