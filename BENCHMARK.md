@@ -4510,6 +4510,10 @@ Across all 1,451 questions on 416 Qasper papers, how much text must a worker rea
 | Up to two | 828 | 5,759,790 | 11,628 | 26,405 |
 | All questions on each paper | 416 | 4,210,686 | 18,496 | 27,612 |
 
+To plan batches under a fixed source allowance, run `python bench/survey-qasper.py PATH_TO_TGZ --batch-byte-limit 8192`. Keep questions in paper order and count each selected paragraph coordinate once per batch. Close the current batch before adding a question that would exceed the allowance. Report an oversized singleton with its paper, question ID and required source bytes, then resume. At 8,192 bytes, 1,407 questions fit in 892 batches and 44 were individually oversized. The admitted passages totaled 5,364,644 bytes across batches versus 6,380,936 bytes for the same admitted questions separately. At 16,384 bytes, 1,450 fit in 459 batches and one was individually oversized. This budget covers passage text only.
+
+In a six-question synthetic check, Groq's `openai/gpt-oss-120b` handled an exact fit and the oversized question correctly but merged the last questions from two different papers because both used the coordinate s1. Each required its own six-byte batch. The trial used two requests, 799 input tokens and 1,286 output tokens.
+
 Pairing reduced total passage bytes by 15.5%, while the 95th-percentile batch grew by 52.4%. Grouping all questions on each paper removed 38.3% of source bytes and more than doubled the 95th-percentile batch. Before delegating, size the actual passage union for the intended worker and allow room for questions, labels, instructions and answers. Reproduce the table with `python bench/survey-qasper.py PATH_TO_TGZ --batch-sizes`. Percentiles use nearest rank across batches. These are offline payload measurements. Answer quality, provider tokenization and parent usage across this split remain unmeasured.
 
 ## Finding figure and table evidence in a paper review

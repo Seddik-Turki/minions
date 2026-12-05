@@ -7,6 +7,20 @@ survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
 votes = survey["abstention_votes"]
 
 
+class BoundedBatchesTest(unittest.TestCase):
+    def test_limit_ties_oversized_barrier_and_paper_local_coordinates(self):
+        rows = {"one": [("A", {1: 6}), ("B", {1: 6, 2: 4}), ("C", {3: 1}),
+                        ("D", {4: 11}), ("E", {1: 6})], "two": [("F", {1: 6})]}
+        plan = survey["bounded_batches"]
+        with patch.dict(plan.__globals__, question_selections=lambda pid, paper: rows[pid]):
+            result = plan(dict.fromkeys(rows), 10)
+        self.assertEqual([(b["paper"], b["questionIds"], b["sourceBytes"]) for b in result["batches"]],
+                         [("one", ["A", "B"], 10), ("one", ["C"], 1),
+                          ("one", ["E"], 6), ("two", ["F"], 6)])
+        self.assertEqual(result["oversized"], [{"paper": "one", "questionId": "D", "sourceBytes": 11}])
+        self.assertEqual(result["assignedQuestions"], 5)
+
+
 class CombinedHandoffTest(unittest.TestCase):
     def test_repeated_wording_keeps_both_ids_and_shares_the_passage(self):
         questions = [{"question_id": qid, "question": "Which model?", "answers": []} for qid in ("q1", "q2")]
