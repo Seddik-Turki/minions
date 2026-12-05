@@ -119,6 +119,10 @@ export function parseDiscoveryFeed(xml) {
     literal===undefined ? '' : '\0'+(literals.push(literal)-1)+'\0');
   if(!markup.includes('<rss ') || !markup.trimEnd().endsWith('</rss>')) throw Error('Invalid discovery feed');
   const textValue=(item,tag,optional=false)=>{
+    if(item.match(new RegExp('<'+tag+'(?=[\\s>/])','g'))?.length>1) {
+      if(optional) return null;
+      throw Error('Ambiguous feed '+tag);
+    }
     const value=new RegExp('<'+tag+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+tag+'>').exec(item)?.[1]?.trim();
     if(!value || value.includes('<')) {
       if(optional) return null;

@@ -486,6 +486,15 @@ test('public changelog distinguishes additions and ended offers and rejects inco
   const literal=parseDiscoveryFeed(item);
   assert.equal(literal.length,50);
   assert.equal(literal[0].title,'A &amp; B </item> <item>');
+  for(const [tag,extra] of [['pubDate','01 Jan 2000 00:00 GMT'],['guid','another-id'],
+    ['title','Another title'],['link','https://free-llm.com/changelog?type=model_removed']]) {
+    const start=xml.indexOf('<item>');
+    const first=xml.slice(start).replace('</'+tag+'>','</'+tag+'><'+tag+'>'+extra+'</'+tag+'>');
+    assert.throws(()=>parseDiscoveryFeed(xml.slice(0,start)+first),new RegExp(tag));
+  }
+  const duplicateDescription=xml.replace(/(<item>[\s\S]*?<\/description>)/,
+    '$1<description>Conflicting explanation</description>');
+  assert.equal(parseDiscoveryFeed(duplicateDescription)[0].directoryDescription,undefined);
   const changeDate=value=>xml.replace(/<pubDate>[^<]*<\/pubDate>/,'<pubDate>'+value+'</pubDate>');
   for(const value of ['2','garbage Thu, 03 Dec 2026 10:15:50 +0100','31 Feb 2026 10:15:50 GMT','Wed, 03 Dec 2026 10:15:50 +0100','03 Dec 2026 24:00:00 GMT']) {
     assert.throws(()=>parseDiscoveryFeed(changeDate(value)),/pubDate/);
