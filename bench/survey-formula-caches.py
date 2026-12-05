@@ -44,7 +44,7 @@ def survey(path, measure=False):
                         if measure:
                             formulas = [cell for cell in cells if cell.find(NS + "f") is not None]
                             if formulas:
-                                measure_sheet(book, workbook_data, sheet, xml, formulas, totals)
+                                measure_sheet(book, workbook_data, sheet, xml, formulas, totals, name, examples)
                             continue
                         for cell in cells:
                             formula = cell.find(NS + "f")
@@ -75,7 +75,7 @@ def output_size(report):
     return len((json.dumps(report, indent=2) + "\n").encode("utf-8"))
 
 
-def measure_sheet(book, workbook_data, sheet, xml, formulas, totals):
+def measure_sheet(book, workbook_data, sheet, xml, formulas, totals, name, examples):
     relationships = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
     workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
     rel_uri = WORKBOOK_RELATIONSHIPS[NS]
@@ -87,7 +87,17 @@ def measure_sheet(book, workbook_data, sheet, xml, formulas, totals):
     totals["distinctSheetXmlBytes"] += len(xml)
     addresses = [cell.attrib["r"] for cell in formulas]
     batch = lookup(BytesIO(workbook_data), title, addresses)
-    totals["batchedJsonBytes"] += output_size(batch)
+    batch_bytes = output_size(batch)
+    totals["batchedJsonBytes"] += batch_bytes
+    if batch_bytes < len(xml):
+        totals["smallerBatches"] += 1
+    elif batch_bytes == len(xml):
+        totals["equalBatches"] += 1
+    else:
+        totals["largerBatches"] += 1
+        examples.setdefault("largerBatch", {"workbook": name.split("/", 1)[1], "sheet": sheet,
+                                            "cells": len(addresses), "xmlBytes": len(xml),
+                                            "batchBytes": batch_bytes})
     for cell in formulas:
         address = cell.attrib["r"]
         report = lookup(BytesIO(workbook_data), title, [address])
