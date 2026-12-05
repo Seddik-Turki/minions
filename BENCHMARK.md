@@ -4946,6 +4946,16 @@ The task asked for counts for ALPHA, BETA, both, and either, plus citations for 
 
 After `search_text` gained `secondText`, a fresh delegation through the release checkout's MCP server used the same 120 rows. The prompt explicitly named the tool and both arguments and requested four integers in order (ALPHA inclusive, BETA inclusive, both, either). Gemini 3.5 Flash Lite on `gemini-lite` returned `[11, 8, 1, 18]`. Its full receipt recorded one `search_text` call scanning 120 rows, with `matchingLines: 11`, `secondMatchingLines: 8`, `bothMatchingLines: 1` and `eitherMatchingLines: 18`. An independent scan verified all four numbers and the parent recorded an accepted review. The worker used two provider requests, 1,543 input tokens and 38 output tokens in 7.1 seconds. This checks a guided tool call. The earlier prompt also requested citations and used a different tool schema, so the two runs do not isolate the effect on cost or model accuracy.
 
+Would the same model choose the combined search without being told which tool to call? Three fresh delegations asked: “How many rows contain ALPHA, BETA, both, and either? Include shared rows in each individual marker count. Return only a JSON array of four integers in that order.” Each capture used the 120-row generator above with the following predicates on zero-based `i`.
+
+| Placement | ALPHA predicate | BETA predicate | Verified receipt (ALPHA, BETA, both, either) | Input / output tokens |
+| --- | --- | --- | --- | --- |
+| Partial overlap | `i % 11 === 0` | `i % 17 === 0` | 11, 8, 1, 18 | 1,543 / 60 |
+| Disjoint | `i % 10 === 0` | `i % 10 === 3` | 12, 12, 0, 24 | 1,552 / 52 |
+| BETA contained in ALPHA | `i % 4 === 0` | `i % 12 === 0` | 30, 10, 10, 30 | 1,558 / 58 |
+
+Gemini 3.5 Flash Lite chose the combined search in **3/3** runs. Each receipt contained one tool call scanning all 120 rows, and each row count matched an independent scan. **0/3** final messages parsed as the requested JSON array. All included a Markdown fence, and the partial-overlap answer repeated the array on an extra line prefixed with `equation:`. Each run used two provider requests. For a machine-readable downstream result, the parent can construct the array from the four verified receipt fields. This single-route trial used one run per fixture.
+
 On the pinned Blue Gene/L archive, 708 of 4,747,963 rows contained lowercase `memory` and 427,963 contained lowercase `error`. The two markers shared 141 rows, beginning at BGL.log line 190,377. Adding the separate counts gives 428,671. Counting distinct matching rows gives **428,530**, independently reproduced by streaming the archive through ripgrep with both fixed strings. Reproduce the counts with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --marker-overlap memory error`. These are literal matches anywhere on the raw row, including headers and messages. Interpreting them as severity or incident counts would require additional evidence.
 
 For large captures with known literals, count the union directly in one local pass. With ripgrep, `rg --no-heading -F -c -e ALPHA -e BETA capture.log` counts matching lines once. Compute separate marker counts only if the question asks for them. For multiple files, preserve the per-file scope when combining counts.
