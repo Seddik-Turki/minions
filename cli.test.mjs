@@ -2452,7 +2452,7 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   async function doctor(files) {
     for (const [file, text] of Object.entries(files)) text === null ? await rm(file, {force: true}) : await writeFile(file, text);
     const out = execFileSync(process.execPath, [bin, 'doctor', '--workspace', project], {encoding: 'utf8', env: {...env,
-      HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, SIDEKICK_GROQ_FREE_KEY: 'synthetic-secret-value',
+      HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, SIDEKICK_GROQ_FREE_KEY: 'synthetic-secret-value', SIDEKICK_CONNECT_ATTEMPT_MS: '1700',
       NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'offline.mjs')).href}});
     assert.doesNotMatch(out, /synthetic-secret-value/, 'no credential is printed');
     return out;
@@ -2465,6 +2465,7 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
   assert.equal(out.split(/\r?\n/, 1)[0], `free-sidekick doctor · workspace ${project}`);
+  assert.match(out, /CLI address selection timeout: 1700 ms per attempt/);
   const packageDir=path.dirname(path.dirname(bin));
   const {version}=JSON.parse(await readFile(path.join(packageDir,'package.json'),'utf8'));
   assert.ok(out.includes(`Minions running doctor: v${version} at ${packageDir}`),out);

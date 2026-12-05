@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import './network-defaults.mjs';
+import {getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 import {historyPath} from './history.mjs';
 import {parseEnv} from 'node:util';
 import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';
@@ -787,6 +788,7 @@ async function doctor(options) {
   }
   line(null, `Minions running doctor: v${version} at ${packageRoot}${revision ? ' (checkout HEAD ' + revision + ')' : ''}`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
+  line(null, `CLI address selection timeout: ${getDefaultAutoSelectFamilyAttemptTimeout()} ms per attempt`);
   const retiredSources = [];
   const savedFile = isWindows ? path.join(windowsKeyDir(), 'Mistral.dpapi') : posixKeyFile();
   if (isWindows) {
