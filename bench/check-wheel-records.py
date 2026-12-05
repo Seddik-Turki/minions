@@ -64,6 +64,7 @@ def audit(path, pin=None):
         record = records[0]
         payload_count = verify_inventory(archive, record, path)
         mutations = []
+        empty_payloads = 0
         with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as manifest:
             for name, checksum, size in csv.reader(manifest, strict=True):
                 if name == record:
@@ -80,6 +81,8 @@ def audit(path, pin=None):
                 actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
                 if length != int(size) or actual != expected:
                     raise ValueError(f"Original payload differs: {name}")
+                if length == 0:
+                    empty_payloads += 1
                 if altered is not None:
                     if length == 0:
                         raise ValueError(f"Same-size mutation requires a nonempty target: {name}")
@@ -87,12 +90,12 @@ def audit(path, pin=None):
                         raise AssertionError("Same-size mutation went undetected")
                     mutations.append(name)
         if target is None:
-            print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD")
+            print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD, empty payloads {empty_payloads}")
             return payload_count
         if mutations != [target]:
             raise AssertionError("Mutation control did not run")
         label = f"{path.name} {target}" if pin else target
-        print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected")
+        print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected, empty payloads {empty_payloads}")
         return payload_count
 
 

@@ -63,7 +63,7 @@ class PinnedWheelTest(unittest.TestCase):
     def test_empty_payload_and_mutation_target(self):
         checksum = base64.urlsafe_b64encode(hashlib.sha256(b"").digest()).decode().rstrip("=")
         pin = self.build([(PAYLOAD, "sha256=" + checksum, "0"), self.rows[1]], b"")
-        self.check(pin, 0, "1 size/hash matches")
+        self.check(pin, 0, "empty payloads 1")
         audit = runpy.run_path(str(SCRIPT))["audit"]
         with self.assertRaisesRegex(ValueError, "nonempty target: example/data,part"):
             audit(self.wheel, (pin, PAYLOAD))
