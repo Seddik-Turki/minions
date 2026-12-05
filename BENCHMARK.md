@@ -672,6 +672,12 @@ On June 14, 2005, the busiest UTC clock minute in the full BGL archive began at 
 
 For workers assigned adjacent time partitions, assign each window to the worker owning its end second. Supply up to 59 preceding seconds of context across each partition boundary. Deduplicate IDs inside each window, then return the largest count and earliest end second attaining it. A per-minute count alone loses both membership and within-minute timing. Replay both definitions with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --minute-alert-nodes`.
 
+#### How long did the rolling fleet alert stay above threshold?
+
+At 4,120 distinct recorded alert-node IDs in a trailing minute, the pinned BGL archive had seven qualifying windows. Their end seconds ran consecutively from 16:52:25 through 16:52:31 UTC on June 14, 2005. At 4,000 IDs there were 55 qualifying end seconds, from 16:52:21 through 16:53:15. Each threshold produced one continuous period. Counting each positive evaluation as a separate alert would count that period seven or 55 times.
+
+Run the [log replay](bench/survey-loghub-levels.py) with `BGL.zip --bgl-full --minute-alert-threshold 4120`. Each reporting ID stays active through the 59th second after its latest tagged record. Multiple records from the same ID extend its activity without increasing the distinct count. The output groups consecutive qualifying end seconds, including seconds without new records. These periods describe a threshold rule; the log does not identify how many underlying incidents occurred.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

@@ -228,6 +228,36 @@ def streaks_from_week_masks(masks_by_week):
     return longest
 
 
+def rolling_alert_periods(events, threshold):
+    """Return inclusive ranges of window end seconds meeting the distinct-ID threshold."""
+    changes = Counter()
+    expires = {}
+    previous = None
+    for second, node in events:
+        if previous is not None and second < previous:
+            raise ValueError("Expected alert records in time order")
+        previous = second
+        stop = expires.get(node)
+        if stop is None or second >= stop:
+            changes[second] += 1
+        else:
+            changes[stop] += 1  # Replace this node's scheduled expiration.
+        expires[node] = second + 60
+        changes[second + 60] -= 1
+
+    active = 0
+    periods = []
+    for second, change in sorted(changes.items()):
+        updated = active + change
+        if active < threshold <= updated:
+            start = second
+        elif updated < threshold <= active:
+            periods.append({"firstEnd": start, "lastEnd": second - 1})
+        active = updated
+    return {"threshold": threshold, "periods": periods,
+            "qualifyingWindows": sum(p["lastEnd"] - p["firstEnd"] + 1 for p in periods)}
+
+
 def compact_peak(seconds, chunk_rows):
     """Combine summaries in chunk order so only adjacent boundary counts need merging."""
     seconds = iter(seconds)
@@ -363,6 +393,8 @@ parser.add_argument("--rank-limit", type=int, metavar="K",
                     help="with --node-partition-ranking, retain K local leaders per owner (default 5)")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
+full_mode.add_argument("--minute-alert-threshold", type=int, metavar="IDS",
+                       help="list consecutive end seconds where the rolling minute meets a distinct alert-node threshold")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
                        help="compare distinct IDs in UTC clock minutes and rolling 60-second windows")
 full_mode.add_argument("--hourly-alert-nodes", action="store_true",
@@ -402,6 +434,8 @@ if args.node_partition_ranking and not args.bgl_full:
     parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
+if args.minute_alert_threshold is not None and (not args.bgl_full or args.minute_alert_threshold <= 0):
+    parser.error("--minute-alert-threshold requires --bgl-full and a positive distinct-ID count")
 if args.minute_alert_nodes and not args.bgl_full:
     parser.error("--minute-alert-nodes requires --bgl-full")
 if args.hourly_alert_nodes and not args.bgl_full:
@@ -758,6 +792,10 @@ console.log(JSON.stringify(counts));
             if tag != b"-" and node not in (b"-", b"NULL"):
                 yield int(epoch), node
 
+    if args.minute_alert_threshold is not None:
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            print(json.dumps(rolling_alert_periods(identifiable_alerts(stream), args.minute_alert_threshold)))
+        raise SystemExit
     if args.minute_alert_nodes:
         window = deque()
         active = Counter()
