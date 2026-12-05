@@ -5855,6 +5855,8 @@ for source, ids in inventories.items():
 print("sources per ID", sorted(Counter(coverage.values()).items()))
 ```
 
+Of the 68 model IDs listed by multiple directories, 66 also appeared under a common provider in at least two directories. To reproduce the count, intersect each pair of directory inventories on the tuple (exact model ID, provider ID), using the adapter's `catalogId ?? provider` for the provider ID. Count distinct model IDs across the six intersections. Joining on model ID alone adds two IDs: `gpt-oss:20b` and `gemini-2.5-pro`. For example, mnfst lists `gpt-oss:20b` under `llm7-io`, while free-llm-com lists it under `ollama`. A host following that second listing needs to check the new provider's terms and availability. Agreement between directories establishes what they list. Live access requires a separate check.
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
