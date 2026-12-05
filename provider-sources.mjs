@@ -867,16 +867,49 @@ export function diffProviderSources(previous,current) {
   return delta;
 }
 
-async function latestObservations(id) {
+async function observationFiles(id) {
   const dir=directory(id);
   let files;
   try { files=(await readdir(dir)).filter(name=>/^\d{13}(?:\.\d{3})?-[a-f0-9-]+(?:\.failed)?\.json$/.test(name)).sort(); }
   catch(error) { if(error.code!=='ENOENT') throw error; files=[]; }
+  return files;
+}
+
+async function latestObservations(id) {
+  const dir=directory(id);
+  const files=await observationFiles(id);
   const latest=files.at(-1);
   const read=name=>readFile(join(dir,name),'utf8').then(JSON.parse);
   const lastFailure=latest?.endsWith('.failed.json') ? await read(latest) : null;
   const good=files.filter(name=>!name.endsWith('.failed.json')).slice(-2);
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
+}
+
+export async function savedModelQuotaHistory(sourceId, provider, model) {
+  communitySource(sourceId);
+  if(!validProviderId(provider)) throw Error('Invalid source provider ID');
+  if(!validListedModel(model)) throw Error('Invalid model ID');
+  const files=await observationFiles(sourceId);
+  const transitions=[];
+  for(const file of files) {
+    const observation=JSON.parse(await readFile(join(directory(sourceId),file),'utf8'));
+    const row=observation.rows?.find(item=>item.provider===provider);
+    let status;
+    if(file.endsWith('.failed.json')) status='refresh_failed';
+    else if(sourceId==='open-free-llm-api') status='no_model_inventory';
+    else if(!row?.models?.includes(model)) status='not_listed';
+    else status='listed';
+    const rateLimit=normalizedLimitText(row?.modelLimits?.find(item=>item.model===model)?.rateLimit);
+    const last=transitions.at(-1);
+    if(last && last.status===status && last.rateLimit===rateLimit) {
+      last.lastObservedAt=observation.observedAt;
+      last.observations++;
+    } else {
+      transitions.push({status,rateLimit,firstObservedAt:observation.observedAt,
+        lastObservedAt:observation.observedAt,observations:1});
+    }
+  }
+  return {source:sourceId,provider,model,observations:files.length,transitions};
 }
 
 export async function savedProviderLeads(id=defaultSource) {

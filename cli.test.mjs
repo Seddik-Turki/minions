@@ -1898,6 +1898,32 @@ test('known provider setup runs with profile reads, network and subprocesses dis
   }
 });
 
+test('quota history keeps reversals, listing gaps and failures in source order',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-quota-history-');
+  const options={env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,SIDEKICK_ENV_FILE:path.join(home,'empty.env')},encoding:'utf8'};
+  const model='fx/model';
+  const read=()=>JSON.parse(execFileSync(process.execPath,[bin,'providers','leads','quota-history',
+    '--source','mnfst','--provider','groq','--model',model],options));
+  assert.deepEqual(read().transitions,[]);
+  const dir=path.join(home,'.free-sidekick','provider-sources','mnfst');
+  await mkdir(dir,{recursive:true});
+  const inputs=['30 RPM','15 RPM','30 RPM','30 RPM','failed','30 RPM','missing','Not published'];
+  for(const [index,value] of inputs.entries()) {
+    const time=1700000000000+index;
+    const observation={observedAt:new Date(time).toISOString()};
+    if(value!=='failed') observation.rows=value==='missing'?[]:[
+      {provider:'groq',models:[model],modelLimits:[{model,rateLimit:value}]}];
+    await writeFile(path.join(dir,time+'-abc'+(value==='failed'?'.failed':'')+'.json'),JSON.stringify(observation));
+  }
+  const result=read();
+  assert.equal(result.observations,8);
+  assert.deepEqual(result.transitions.map(t=>[t.status,t.rateLimit,t.observations]),[
+    ['listed','30 RPM',1],['listed','15 RPM',1],['listed','30 RPM',2],['refresh_failed',null,1],
+    ['listed','30 RPM',1],['not_listed',null,1],['listed',null,1]]);
+  assert.equal(result.transitions[2].firstObservedAt,new Date(1700000000002).toISOString());
+  assert.equal(result.transitions[2].lastObservedAt,new Date(1700000000003).toISOString());
+});
+
 test('CLI and MCP replay deadlines at the requested UTC date',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-deadline-date-');
   const options={env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,SIDEKICK_ENV_FILE:path.join(home,'empty.env')},encoding:'utf8'};
