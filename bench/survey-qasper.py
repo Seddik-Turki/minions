@@ -134,7 +134,14 @@ def preview_coverage(papers):
 def visual_evidence(papers):
     counts = Counter()
     marker = "FLOAT SELECTED: "
+    filename_papers = {}
+    for paper_id, paper in papers.items():
+        for item in paper["figures_and_tables"]:
+            filename_papers.setdefault(item["file"], set()).add(paper_id)
+    counts["distinctVisualFilenames"] = len(filename_papers)
+    counts["filenamesSharedAcrossPapers"] = sum(len(ids) > 1 for ids in filename_papers.values())
     for paper in papers.values():
+        caption_files = {item["caption"]: item["file"] for item in paper["figures_and_tables"]}
         body = {text for section in paper["full_text"] for text in section["paragraphs"] if text.strip()}
         captions = Counter(item["caption"] for item in paper["figures_and_tables"])
         for question in paper["qas"]:
@@ -152,6 +159,8 @@ def visual_evidence(papers):
                 for e in group:
                     if e.startswith(marker):
                         matches = captions[e[len(marker):]]
+                        if matches == 1 and len(filename_papers[caption_files[e[len(marker):]]]) > 1:
+                            counts["uniqueCaptionWithCrossPaperFilename"] += 1
                         counts["uniqueCaption" if matches == 1 else
                                "ambiguousCaption" if matches else "missingCaption"] += 1
     return dict(counts)
