@@ -89,6 +89,8 @@ function modelClaims(row,id) {
     context:row.listedModelContexts?.[id] ?? null,modality:row.listedModelModalities?.[id] ?? null,
     maxOutput:row.listedModelOutputLimits?.[id] ?? null};
 }
+const inventoryCounts={continuingProviderPairs:0,equalSize:0,changedAtEqualSize:[]};
+result.inventoryCounts=inventoryCounts;
 result.sameNameClaimComparisons=[];
 result.sameNameIdChanges=[];
 result.displayNameChanges={comparablePairs:0,changes:[]};
@@ -251,6 +253,15 @@ try {
         if(!next) continue;
         const nextLimits=new Map(next.modelLimits.map(item=>[item.model,item.rateLimit]));
         const sameInventory=prior.models.length===next.models.length && prior.models.every(id=>next.models.includes(id));
+        inventoryCounts.continuingProviderPairs++;
+        if(prior.models.length===next.models.length) {
+          inventoryCounts.equalSize++;
+          if(!sameInventory) inventoryCounts.changedAtEqualSize.push({
+            previousRevision,revision,provider:prior.provider,modelCount:next.models.length,
+            removed:prior.models.filter(id=>!next.models.includes(id)),
+            added:next.models.filter(id=>!prior.models.includes(id)),
+          });
+        }
         for(const {model,rateLimit:before} of prior.modelLimits) {
           if(!nextLimits.has(model)) continue;
           const after=nextLimits.get(model);
