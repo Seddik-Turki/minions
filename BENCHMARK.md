@@ -3256,6 +3256,27 @@ Three fresh assignments pinned the NVIDIA Build route serving `poolside/laguna-x
 
 The last run reconstructed the ticket across offsets 255 and 256 but echoed surrounding data. It failed the exact-output contract. In the control, the entire ticket was on page one and the worker continued through seven pages without delivering an answer. These three runs distinguish page delivery, recovery of the value, and compliance with a bounded output request. They do not establish a success rate for either prompt or a provider ranking.
 
+### Direct extraction baseline for the page-boundary ticket
+
+The synthetic task specifies one literal `ticket=` marker anywhere inside the decoded `/report` string, followed by ten hexadecimal digits and a semicolon. The marker can start mid-word because the fixture cuts its padding at an arbitrary offset. With that contract, the parent can read the field locally and validate the entire delimited value. From the Minions checkout the following JavaScript uses its existing duplicate-aware JSON Pointer reader:
+
+```js
+import {readJsonPointer} from './json-pointer.mjs';
+
+function extractTicket(json) {
+  const report = readJsonPointer(json, '/report');
+  if (typeof report !== 'string') throw Error('Expected a report string');
+  const parts = report.split('ticket=');
+  if (parts.length !== 2) throw Error('Expected exactly one ticket marker');
+  const end = parts[1].indexOf(';');
+  const value = parts[1].slice(0, end);
+  if (end !== 10 || !/^[0-9a-fA-F]{10}$/.test(value)) throw Error('Invalid ticket');
+  return value;
+}
+```
+
+The baseline returned the exact generated value at each of 1,024 consecutive start offsets (7 through 1,030 inclusive), including offsets 200 and 255 used in the live trials. Eight negative controls rejected absent or repeated markers, missing delimiters, wrong lengths, nonhex text, a nonstring report, and duplicate report fields. It used zero worker requests. This result applies to the known synthetic grammar. It does not measure parent tokens or general document interpretation.
+
 ### How much evidence does widening a paper review recover?
 
 Append `--review-depth N` to either `--shared-review-passages` or `--review-passage-packet PAPER_ID` to take up to N ranked body paragraphs per question. The default is three. The same 139 questions had at least one complete annotator evidence set available in the body at every depth. Packet token totals cover all 178 flagged questions, including the 39 outside that coverage denominator.
