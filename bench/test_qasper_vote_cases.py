@@ -22,6 +22,18 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    def test_planned_packet_resolves_ids_within_one_paper(self):
+        papers = {pid: {"qas": [{"question_id": q, "question": q} for q in ids],
+                        "full_text": [{"paragraphs": [pid]}]}
+                  for pid, ids in [("left", ["x", "y", "z"]), ("right", ["x", "foreign"])]}
+        combine = survey["combined_handoff"]
+        packet = combine(papers, ["z", "x", "y"], selected_paper="left")
+        self.assertEqual([q["questionId"] for q in packet["questions"]], ["z", "x", "y"])
+        self.assertEqual(packet["passages"], [{"id": "S1P1", "text": "left"}])
+        for ids in ([], ["x", "x"], ["foreign"]):
+            with self.subTest(ids=ids), self.assertRaises(ValueError):
+                combine(papers, ids, selected_paper="left")
+
     def test_repeated_wording_keeps_both_ids_and_shares_the_passage(self):
         questions = [{"question_id": qid, "question": "Which model?", "answers": []} for qid in ("q1", "q2")]
         papers = {"paper": {"full_text": [{"paragraphs": ["One model.", "   "]}], "qas": questions}}

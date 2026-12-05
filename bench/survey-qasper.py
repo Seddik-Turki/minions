@@ -1498,9 +1498,16 @@ def paper_comparison(papers, question_ids):
     return {"questions": questions}
 
 
-def combined_handoff(papers, question_ids):
-    if len(set(question_ids)) != 2:
-        raise ValueError("select two distinct question IDs")
+def combined_handoff(papers, question_ids, *, selected_paper=None):
+    if selected_paper is None:
+        if len(question_ids) != 2 or len(set(question_ids)) != 2:
+            raise ValueError("select two distinct question IDs")
+    else:
+        if selected_paper not in papers:
+            raise ValueError(f"unknown Qasper paper ID: {selected_paper}")
+        if not question_ids or len(set(question_ids)) != len(question_ids):
+            raise ValueError("select one or more distinct question IDs within the paper")
+        papers = {selected_paper: papers[selected_paper]}
     questions = []
     passages = {}
     paper_id = None
@@ -1598,6 +1605,8 @@ if __name__ == "__main__":
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
+    parser.add_argument("--batch-packet", nargs="+", metavar="ID",
+                        help="export one planned batch: PAPER_ID followed by its QUESTION_IDs in order")
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
@@ -1670,7 +1679,7 @@ if __name__ == "__main__":
         parser.error("--quote-prefix-words must be positive")
     if args.batch_byte_limit is not None and args.batch_byte_limit < 0:
         parser.error("--batch-byte-limit must be nonnegative")
-    modes = [args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1712,6 +1721,12 @@ if __name__ == "__main__":
         result = visual_evidence(papers)
     elif args.shortlist_budgets:
         result = shortlist_budgets(papers)
+    elif args.batch_packet:
+        paper_id, *ids = args.batch_packet
+        try:
+            result = combined_handoff(papers, ids, selected_paper=paper_id)
+        except ValueError as error:
+            parser.error(str(error))
     elif args.batch_sizes or args.batch_byte_limit is not None:
         try:
             result = batch_sizes(papers) if args.batch_sizes else bounded_batches(papers, args.batch_byte_limit)
