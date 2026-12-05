@@ -7,6 +7,18 @@ import re
 import subprocess
 import sys
 import tarfile
+import unicodedata
+
+
+def title_prefixes(papers, length):
+    groups = {}
+    for paper_id, paper in papers.items():
+        title = unicodedata.normalize("NFKC", paper["title"]).casefold()
+        prefix = " ".join(re.findall(r"\w+", title))[:length]
+        groups.setdefault(prefix, []).append(paper_id)
+    collisions = {key: ids for key, ids in groups.items() if len(ids) > 1}
+    return {"papers": len(papers), "prefixLength": length, "distinctKeys": len(groups),
+            "ambiguousPapers": sum(map(len, collisions.values())), "collisions": collisions}
 
 
 def tokens(text):
@@ -782,8 +794,11 @@ if __name__ == "__main__":
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
+    parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     args = parser.parse_args()
-    modes = [args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    if args.title_prefix is not None and args.title_prefix < 1:
+        parser.error("--title-prefix requires a positive length")
+    modes = [args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -798,7 +813,9 @@ if __name__ == "__main__":
                     sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
                     sys.exit(0)
         parser.error("unknown Qasper question ID")
-    if args.caption_retrieval or args.caption_search is not None:
+    if args.title_prefix is not None:
+        result = title_prefixes(papers, args.title_prefix)
+    elif args.caption_retrieval or args.caption_search is not None:
         result = caption_search(papers, args.caption_search)
     elif args.visual_evidence:
         result = visual_evidence(papers)
