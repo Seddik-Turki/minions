@@ -19,6 +19,9 @@ test('a topic can return just its packaged evidence paths',()=>{
   assert.deepEqual(JSON.parse(read('which-application-log-severity-labels-does-the-capture-hook-recognize','--receipts')),
     ['bench/receipts/stderr-omitted-code.json','bench/receipts/loghub-recovery-prompt.json']);
   assert.deepEqual(JSON.parse(read('would-every-carrier-pass-an-aircraft-data-coverage-requirement','--receipts')),[]);
+  assert.deepEqual(JSON.parse(read('when-should-workers-own-identifiers-instead-of-time-windows','--replays')),
+    ['bench/survey-loghub-levels.py']);
+  assert.throws(()=>read('missing-topic','--replays','--receipts'),/Use benchmarks read/);
   assert.throws(()=>read('missing-topic','--receipts'),/Unknown benchmark topic/);
   assert.throws(()=>read('missing-topic','--receipts','false'),/Use benchmarks read/);
 });
@@ -146,6 +149,11 @@ test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
       const links=reply.result.contents[0].text.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/[\w.-]+\.json)\)/g);
       const expected=[...new Set(Array.from(links,match=>match[1]))];
       assert.deepEqual(JSON.parse(list.result.contents[0].text),expected,uri);
+      const replayUri=uri.replace('/topics/','/topic-replays/');
+      server.stdin.write(JSON.stringify({jsonrpc:'2.0',id:++id,method:'resources/read',params:{uri:replayUri}})+'\n');
+      const replayList=JSON.parse((await replies.next()).value);
+      const replays=reply.result.contents[0].text.matchAll(/\]\((sidekick:\/\/benchmarks\/replays\/[\w.-]+)\)/g);
+      assert.deepEqual(JSON.parse(replayList.result.contents[0].text),[...new Set(Array.from(replays,m=>m[1]))],uri);
     }
   }
   server.stdin.end();

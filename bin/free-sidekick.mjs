@@ -964,7 +964,7 @@ Commands:
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--receipts]      Print a study or its packaged receipt paths
+  benchmarks read <topic-uri> [--receipts | --replays]  Print a study or its linked package paths
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -1067,7 +1067,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, topicReceiptUris} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris} = await import('../benchmark-catalog.mjs');
     if (action === 'receipt') {
       const keyCounts = options['key-counts'];
       if (words.length !== 1 || (options.outline && keyCounts) ||
@@ -1099,13 +1099,15 @@ else switch (command) {
       break;
     }
     if (action === 'read') {
-      if (words.length !== 1 || Object.keys(options).some(key => !['_','receipts'].includes(key)) ||
-          (options.receipts !== undefined && options.receipts !== true))
-        fail('Use benchmarks read <topic-uri> [--receipts]');
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','receipts','replays'].includes(key)) ||
+          (options.receipts && options.replays) ||
+          [options.receipts,options.replays].some(flag => flag !== undefined && flag !== true))
+        fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
       const topic = sections.find(section => section.uri === words[0]);
       if (!topic) fail('Unknown benchmark topic URI');
-      if (options.receipts) {
-        console.log(JSON.stringify(topicReceiptUris(topic).map(uri => receiptFiles.get(uri))));
+      if (options.receipts || options.replays) {
+        const files = options.receipts ? receiptFiles : replayFiles;
+        console.log(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri))));
       } else console.log(topic.markdown+topic.navigation);
       break;
     }

@@ -14,7 +14,7 @@ const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
-function linkedUris(text, files) {
+export function linkedUris(text, files) {
   const uris = new Set();
   for (const [,uri] of text.matchAll(/\]\(([^)]+)\)/g)) {
     if (files.has(uri)) uris.add(uri);

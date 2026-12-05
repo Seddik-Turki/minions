@@ -1,4 +1,4 @@
-import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,topicReceiptUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -114,6 +114,8 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/suggest/{question}',name:'benchmark-question',description:'Suggest up to five benchmark topics from words in a question. Each result shows the matched terms.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/topic-replays/{id}/{subsection}',name:'benchmark-subsection-replays',description:'List linked packaged replay scripts in a nested study.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/topic-replays/{id}',name:'benchmark-topic-replays',description:'List linked packaged replay scripts in a study.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topic-receipts/{id}/{subsection}',name:'benchmark-subsection-receipts',description:'List packaged receipt URIs linked by a nested study in link order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topic-receipts/{id}',name:'benchmark-topic-receipts',description:'List packaged receipt URIs linked by a study in link order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
@@ -401,12 +403,12 @@ async function respond(msg){
               text=JSON.stringify(matches.map(({uri,title})=>({uri,title})));
             }
           } else {
-            const receipts=uri.startsWith(benchmarkUri+'/topic-receipts/');
-            const topicUri=receipts ? benchmarkUri+'/topics/'+uri.slice((benchmarkUri+'/topic-receipts/').length) : uri;
+            const list=/^sidekick:\/\/benchmarks\/topic-(receipts|replays)\/(.*)$/.exec(uri);
+            const topicUri=list ? benchmarkUri+'/topics/'+list[2] : uri;
             const topic=sections.find(s=>s.uri===topicUri);
             if(!topic) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
-            mimeType=receipts ? 'application/json' : 'text/markdown';
-            text=receipts ? JSON.stringify(topicReceiptUris(topic)) : topic.text;
+            mimeType=list ? 'application/json' : 'text/markdown';
+            text=list ? JSON.stringify(linkedUris(topic.text,list[1]==='receipts' ? receiptFiles : replayFiles)) : topic.text;
           }
         }
         result={contents:[{uri,mimeType,text}]};
