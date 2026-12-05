@@ -363,6 +363,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(compareHost({...runtime,version:'older'}).match,false);
     const benchmarkMarkdown=await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
     const packedPaths=new Set(packed.files.map(entry=>entry.path));
+    const {receiptFiles}=await import(pathToFileURL(path.join(installed,'benchmark-catalog.mjs')).href);
+    const {readJsonPointer}=await import(pathToFileURL(path.join(installed,'json-pointer.mjs')).href);
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    for(const file of receiptFiles.values()) {
+      const bytes=await readFile(path.join(installed,file));
+      assert.doesNotThrow(()=>readJsonPointer(decoder.decode(bytes),''),'Unreadable packaged receipt: '+file);
+    }
     for(const [,receipt] of benchmarkMarkdown.matchAll(/\]\((bench\/receipts\/[\w.-]+\.json)\)/g)) {
       assert.ok(packedPaths.has(receipt), 'Missing linked benchmark receipt: '+receipt);
       assert.ok(manifest.files.includes(receipt), 'Missing MCP receipt registration: '+receipt);
