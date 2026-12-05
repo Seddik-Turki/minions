@@ -2669,6 +2669,27 @@ HAVING 20 * SUM(within_limit) >= 19 * SUM(observed)
 ORDER BY carrier;
 ```
 
+#### How many late arrivals would have to meet the monthly target?
+
+In the pinned NYC flights, B6 in July led all 185 carrier-months on both the count above 95 minutes and the minimum changes needed to pass. Of 4,902 recorded arrivals, 512 exceeded the limit. A nearest-rank p95 target permits up to 245 of those, so 267 would have to move to 95 minutes or less. The denominator stays fixed. This is a retrospective count; the records do not establish which delays an intervention could have prevented.
+
+The two rankings diverged below first place. B6 in June had more arrivals above the limit than EV in December (433 versus 415), yet EV needed more changes to pass (221 versus 206) because it had fewer recorded arrivals (3,891 versus 4,550). Within each of the 16 carriers, the two measures picked the same worst month or tied months. For a cross-carrier review, ask each worker for both the recorded and above-limit counts per month so the parent can reproduce either ranking.
+
+The SQLite replay uses integer division to count the allowed exceptions. Carrier and month order tied rows for display.
+
+```sql
+WITH monthly AS (
+  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS observed,
+         SUM(CASE WHEN CAST(arr_delay AS INTEGER) > 95 THEN 1 ELSE 0 END) AS above_limit
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY carrier, CAST(month AS INTEGER)
+)
+SELECT carrier, month, observed, above_limit,
+       MAX(0, above_limit - observed / 20) AS minimum_changes
+FROM monthly
+ORDER BY minimum_changes DESC, carrier, month;
+```
+
 #### Which carriers repeatedly missed the monthly delay target?
 
 In the 2013 NYC flights, B6, MQ and WN each missed the 95-minute arrival-delay target in five months. MQ missed it four months running (April through July). The longest runs for B6 and WN were three months each (June through August). EV led on both measures, with nine missed months and an eight-month run from January through August. OO missed three isolated months, so all three tied for its longest run.
