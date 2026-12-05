@@ -2450,6 +2450,8 @@ Consider the share of flights on aircraft built before 2000, using JFK minus LaG
 
 Workers can count flights by unknown tail and airport on disjoint shards. The parent must sum each tail's counts across shards before taking its positive or negative contribution. A tail can carry more flights at one airport and still have more weight at the other if the airports have different total departures. Flights with blank tail numbers can take either class independently in this analysis. The two endpoints are attainable by assigning every unknown tail according to the sign of its combined weight, reversing the choices for the opposite endpoint.
 
+A synthetic worker check used 100 records in A and 50 in B. With all three unknown IDs negative, A leads by five percentage points. Making S, T or X positive changes that gap by −2, +6 or +2 points respectively. Enumerating all eight assignments gives a minimum of 3 and a maximum of 13, ruling out a 14-point lead. On four fresh Groq `openai/gpt-oss-120b` delegations in baseline/guided/guided/baseline order, both baseline replies and the completed guided reply returned the exact JSON values. One guided delegation read the table but ended with a provider tool-use error and no answer. This single case showed no accuracy gain from adding the signed-contribution instruction. The receipt includes the exact prompts, responses and per-attempt usage. [Shared-ID ranking trial](bench/receipts/shared-id-ranking-bounds.json)
+
 Run the query on the [pinned flights and planes tables](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year). It returns the shared-tail count and both pairs of bounds, in percentage points. The separate keys for anonymous flights preserve their unconstrained status.
 
 ```sql

@@ -1,0 +1,103 @@
+{
+  "terminalOutput": "Two groups contain 100 A records and 50 B records. Every record belongs to exactly one row below. Each unknown ID has one binary status shared by every occurrence in both groups.\nstatus_or_ID | A records | B records\nknown positive | 25 | 10\nknown negative | 55 | 33\nunknown S | 6 | 4\nunknown T | 12 | 3\nunknown X | 2 | 0",
+  "task": "What are the minimum and maximum attainable values of the percentage-point gap (positive share in A minus positive share in B)? Can A lead by at least 14 points? Reply with raw JSON only, with numeric minPP and maxPP and boolean canLead14.",
+  "guidedSuffix": " For each unknown ID, combine its signed percentage-point contributions from both groups before assigning its status.",
+  "onlyRoute": "groq",
+  "nativeFallback": false,
+  "expected": {
+    "minPP": 3,
+    "maxPP": 13,
+    "canLead14": false
+  },
+  "attainableGapPP": [
+    3,
+    5,
+    7,
+    9,
+    11,
+    13
+  ],
+  "runs": [
+    {
+      "arm": "baseline",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"minPP\": 3,\n  \"maxPP\": 13,\n  \"canLead14\": false\n}",
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 860,
+          "outputTokens": 971,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "arm": "guided",
+      "status": "unavailable",
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "inputTokens": 261,
+          "outputTokens": 40,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": false,
+          "providerCode": "tool_use_failed"
+        }
+      ],
+      "reasonCode": "routes_exhausted"
+    },
+    {
+      "arm": "guided",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"minPP\":3,\"maxPP\":13,\"canLead14\":false}",
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 888,
+          "outputTokens": 807,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "arm": "baseline",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\"minPP\":3,\"maxPP\":13,\"canLead14\":false}",
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 852,
+          "outputTokens": 1013,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ]
+    }
+  ]
+}

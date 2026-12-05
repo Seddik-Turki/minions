@@ -18,7 +18,9 @@ test('a topic can return just its packaged evidence paths',()=>{
     'sidekick://benchmarks/topics/'+topic,...flags],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
   assert.deepEqual(JSON.parse(read('which-application-log-severity-labels-does-the-capture-hook-recognize','--receipts')),
     ['bench/receipts/stderr-omitted-code.json','bench/receipts/loghub-recovery-prompt.json']);
-  assert.deepEqual(JSON.parse(read('would-every-carrier-pass-an-aircraft-data-coverage-requirement','--receipts')),[]);
+  const carrierTopic='would-every-carrier-pass-an-aircraft-data-coverage-requirement';
+  assert.deepEqual(JSON.parse(read(carrierTopic,'--receipts')),['bench/receipts/shared-id-ranking-bounds.json']);
+  assert.deepEqual(JSON.parse(read(carrierTopic+'/can-missing-manufacturing-years-reverse-a-carrier-ranking','--receipts')),[]);
   assert.deepEqual(JSON.parse(read('when-should-workers-own-identifiers-instead-of-time-windows','--replays')),
     ['bench/survey-loghub-levels.py']);
   assert.throws(()=>read('missing-topic','--replays','--receipts'),/Use benchmarks read/);
