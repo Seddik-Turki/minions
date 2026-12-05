@@ -1935,7 +1935,10 @@ test('a requested JSON batch keeps its format instructions after the evidence re
   const result=await delegate({task:'Return only JSON pairs.',terminalOutput:'item passed',onlyRoute:'groq'});
   assert.deepEqual(JSON.parse(result.answer),[['item','PASS']]);
   assert.equal(prompts.length,2);
-  for(const prompt of prompts) assert.match(prompt,/only valid JSON matching the requested structure/);
+  for(const prompt of prompts) {
+    assert.match(prompt,/only valid JSON matching the requested structure/);
+    assert.match(prompt,/Omit Markdown fences, inline comments and trailing citations/);
+  }
   assert.match(prompts[1],/In prose, cite the file/);
 });
 test('full receipt counts each failure category after a successful correction',async t=>{

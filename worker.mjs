@@ -1359,7 +1359,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     ? new Set() : null;
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
-    excerptReads && !large?'Read each required excerpt using read_file with its supplied filename. Omit line to start at the original first line. Batch the independent reads and cite the original source lines.':
+    excerptReads && !large?'Read each required excerpt using read_file with its supplied filename. Omit line to start at the original first line. Batch the independent reads. In prose, cite the original source lines.':
     large && (capture!==undefined || [...items.keys()].some(isLog))?'For the last occurrence of a known log marker, use search_text with file, the literal marker, reverse=true and limit=1. Answer directly when the match supplies the requested evidence. For broader diagnosis, survey with overview and verify relevant lines.':
     filenames.length && filenames.every(file=>jsonDocument.test(file))?'Start with the JSON tool appropriate for a structured lookup or syntax check. Batch independent field reads across files. Use overview for broader investigation.':
     large?'Start with overview. Use search_text or read_file to check relevant lines before summarizing. Distinguish samples from exhaustive coverage.':
@@ -1374,7 +1374,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     availableTools.push(editTool);
     allowFollowUpTools=true;
   }
-  const syntaxHint=(availableTools.includes(readJsonTool)?' For a known JSON field path, use read_json_value directly and cite the pointer. For a record ID, find_json_records locates matching indices before you read their fields.':'')+
+  const syntaxHint=(availableTools.includes(readJsonTool)?' For a known JSON field path, use read_json_value directly. In prose, cite the pointer. For a record ID, find_json_records locates matching indices before you read their fields.':'')+
     (hasJson?' For JSON syntax questions, use check_json to validate the entire input.':'')+
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const excerptHint=input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
@@ -1382,7 +1382,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const citationHint=!input.lineStarts.size ? '' : items.size===1
     ? ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, cite this document as 【L27】 with the actual original line number.'
     : ' Use the requested citation format. For integer line fields, copy the numeric prefix from the numbered tool output. In prose, append a colon and the original line number to its entire supplied URL.';
-  const formatHint=' For a requested JSON answer, return only valid JSON matching the requested structure. Include citations only in requested fields.';
+  const formatHint=' For a requested JSON answer, return only valid JSON matching the requested structure. The whole reply must parse with JSON.parse. Omit Markdown fences, inline comments and trailing citations. Put evidence only in fields the caller requested.';
   const attachmentParts = pictures.length > 1 ? pictures.flatMap((picture, index) => [
     {type:'text', text:JSON.stringify({imagePath:input.imagePathsInOrder[index]})}, picture
   ]) : pictures;
