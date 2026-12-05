@@ -2093,16 +2093,22 @@ test('recorded terminal answers resolve escaped source names and numbered ranges
   for(const [filename,numbers] of [
     ['zone-offset-identification.json',[3]],
     ['repeated-local-timestamps.json',[2,3,4]],
+    ['batch-overlap-feasibility.json',[1,2,3,4,5]],
   ]) {
     fixture=JSON.parse(await readFile(new URL('./bench/receipts/'+filename,import.meta.url),'utf8'));
-    const result=await delegate({task:fixture.task,terminalOutput:fixture.input,onlyRoute:'groq'});
+    const terminalOutput=fixture.terminalOutput ?? fixture.input;
+    const result=await delegate({task:fixture.task,terminalOutput,onlyRoute:'groq'});
     assert.equal(result.answer,fixture.answer);
-    const lines=fixture.input.split('\n');
+    const lines=terminalOutput.split('\n');
     assert.deepEqual(result.sourceLines,numbers.map(line=>{
       const text=lines[line-1];
       return {file:'<terminal>',line,text:text.slice(0,300),...(text.length>300?{truncated:true}:{})};
     }),filename);
   }
+  fixture={answer:'I opened terminal 3 and switched to terminal 4.'};
+  const prose=await delegate({task:'Describe the session',terminalOutput:'one\ntwo\nthree\nfour',onlyRoute:'groq'});
+  assert.equal(prose.answer,fixture.answer);
+  assert.equal(prose.sourceLines,undefined);
 });
 
 test('release comparison keeps unknown numbered sources separate from corrected terminal citations',async t=>{
