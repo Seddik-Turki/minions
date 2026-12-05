@@ -21,7 +21,7 @@ WORKBOOK_RELATIONSHIPS = {
 }
 
 
-def survey(path, measure=False):
+def survey(path, measure=False, measure_errors=False):
     totals = Counter()
     examples = {}
     with path.open("rb") as stream:
@@ -35,6 +35,9 @@ def survey(path, measure=False):
                 totals["workbooks"] += 1
                 workbook_data = corpus.read(name)
                 with ZipFile(BytesIO(workbook_data)) as book:
+                    if measure_errors:
+                        measure_error_triage(book, workbook_data, totals)
+                        continue
                     has_formula = False
                     has_error = False
                     for sheet in book.namelist():
@@ -81,6 +84,42 @@ def survey(path, measure=False):
 
 def output_size(report):
     return len((json.dumps(report, indent=2) + "\n").encode("utf-8"))
+
+
+def measure_error_triage(book, workbook_data, totals):
+    index = workbook_errors(BytesIO(workbook_data))
+    index_bytes = output_size(index)
+    detail_bytes = 0
+    expected = Counter()
+    xml_bytes = 0
+    for entry in book.infolist():
+        if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", entry.filename):
+            continue
+        xml_bytes += entry.file_size
+        cells = ElementTree.fromstring(book.read(entry)).iterfind(f"{NS}sheetData/{NS}row/{NS}c")
+        errors = sum(cell.get("t") == "e" for cell in cells)
+        if errors:
+            expected[entry.filename] = errors
+    actual = {}
+    for match in index["sheetsWithStoredErrors"]:
+        detail = worksheet_errors(BytesIO(workbook_data), match["sheet"])
+        count = detail["withFormulaElement"] + detail["withoutFormulaElement"]
+        if count != match["storedErrors"]:
+            raise ValueError("Error count differs between workbook and sheet lookups")
+        actual[detail["member"]] = count
+        detail_bytes += output_size(detail)
+    if actual != dict(expected):
+        raise ValueError("Error projection disagrees with raw worksheet grid")
+    totals["worksheetXmlBytes"] += xml_bytes
+    totals["indexJsonBytes"] += index_bytes
+    totals["detailJsonBytes"] += detail_bytes
+    totals["affectedSheets"] += len(actual)
+    totals["workbooksWithErrors"] += bool(actual)
+    totals["smallerWorkbooks"] += index_bytes + detail_bytes < xml_bytes
+    if actual:
+        totals["affectedWorkbookXmlBytes"] += xml_bytes
+        totals["affectedWorkbookReportBytes"] += index_bytes + detail_bytes
+        totals["smallerAffectedWorkbooks"] += index_bytes + detail_bytes < xml_bytes
 
 
 def measure_sheet(book, workbook_data, sheet, xml, formulas, totals, name, examples):
@@ -363,6 +402,7 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--measure-cells", action="store_true", help="measure one lookup per formula cell in the pinned archive")
+    modes.add_argument("--measure-error-triage", action="store_true", help="compare worksheet XML with error indexes and sheet reports in the pinned archive")
     modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     modes.add_argument("--errors", metavar="SHEET", help="count stored error cells in one worksheet and show the first five")
     modes.add_argument("--error-sheets", action="store_true", help="locate worksheets containing stored error cells")
@@ -375,7 +415,7 @@ if __name__ == "__main__":
         elif args.cells:
             report = lookup(args.archive, args.cells[0], args.cells[1:])
         else:
-            report = survey(args.archive, args.measure_cells)
+            report = survey(args.archive, args.measure_cells, args.measure_error_triage)
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as error:
         parser.exit(1, f"Cannot inspect archive: {error}\n")
     print(json.dumps(report, indent=2))
