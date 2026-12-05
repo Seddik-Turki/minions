@@ -184,16 +184,20 @@ export async function readCaptureStream(workspace, id, stream) {
 }
 
 // Treat CRLF as one separator. A final separator terminates the last record.
-export function captureLine(bytes, target) {
+export function captureLineBytes(bytes, target) {
   let start = 0, number = 1;
   for (let i = 0; i < bytes.length; i++) {
     if (bytes[i] !== 10 && bytes[i] !== 13) continue;
-    if (number === target) return bytes.toString('utf8', start, i);
+    if (number === target) return bytes.subarray(start, i);
     if (bytes[i] === 13 && bytes[i+1] === 10) i++;
     start = i + 1;
     number++;
   }
-  if (number === target && start < bytes.length) return bytes.toString('utf8', start);
+  if (number === target && start < bytes.length) return bytes.subarray(start);
+}
+
+export function captureLine(bytes, target) {
+  return captureLineBytes(bytes, target)?.toString('utf8');
 }
 
 async function readCaptureFile(workspace, id, stream, maxBytes) {

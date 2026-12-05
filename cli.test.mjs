@@ -3144,7 +3144,10 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.deepEqual(readPage(prefix+'2'),{line:2,text:'second'});
   assert.deepEqual(readPage(prefix+'3'),{line:3,text:''});
   assert.equal(Buffer.byteLength(readPage(prefix+'4').text),4096);
-  assert.match(readPage(prefix+'5').message,/exceeds 4096/);
+  const tooLong=readPage(prefix+'5');
+  assert.match(tooLong.message,/exceeds 4096/);
+  assert.deepEqual(tooLong.data,{line:5,recordBytes:4098,maxTextBytes:4096});
+  assert.ok(!JSON.stringify(tooLong).includes('é'));
   assert.equal(readPage(prefix+'6').code,-32002);
   assert.equal(readPage(prefix+'0').code,-32602);
   assert.equal(readPage(uri+'/id/'+decoyId+'/stdout/line/1').code,-32002);

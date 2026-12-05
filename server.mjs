@@ -7,7 +7,7 @@ import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {captureLine,captureMetadata,listCaptures,readCaptureStream,validCaptureId} from './bin/capture-output.mjs';
+import {captureLineBytes,captureMetadata,listCaptures,readCaptureStream,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -417,9 +417,13 @@ async function respond(msg){
           let bytes;
           try { bytes=await readCaptureStream(process.env.SIDEKICK_ROOT,id,stream); }
           catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
-          const text=captureLine(bytes,Number(number));
+          const record=captureLineBytes(bytes,Number(number));
+          if(record===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record outside the saved stream'}};
+          // Check the slice before decoding: the original record may span the entire stream.
+          const text=record.length<=4096 ? record.toString('utf8') : undefined;
           if(text===undefined || Buffer.byteLength(text)>4096)
-            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:text===undefined?'Record outside the saved stream':'Record exceeds 4096 bytes; use captures line locally'}};
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record exceeds 4096 bytes; use captures line locally',
+              data:{line:Number(number),recordBytes:record.length,maxTextBytes:4096}}};
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({line:Number(number),text})}]};
           break;
         }
