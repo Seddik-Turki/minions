@@ -364,6 +364,7 @@
     "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
     "bench/receipts/numpy-submodule-inventory.json",
+    "bench/receipts/worksheet-error-address.json",
     "bench/receipts/formula-cache-review.json",
     "bench/receipts/pip-download-migration.json",
     "bench/receipts/migration-coverage-bounds.json",

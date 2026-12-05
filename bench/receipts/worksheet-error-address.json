@@ -1,0 +1,42 @@
+{
+  "fixture": "XlsxWriter 3.2.0 comparison/xlsx_files/formula_results01.xlsx, Sheet1",
+  "task": "How many stored error cells have their own formula element? How many stored #REF! errors are there, and at which cell address? If the supplied evidence omits the address, say unknown. Answer briefly and cite terminal line numbers.",
+  "runs": [
+    {
+      "input": "raw",
+      "terminalOutput": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><dimension ref=\"A1:A12\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\" spans=\"1:1\"><c r=\"A1\"><f>1+1</f><v>2</v></c></row><row r=\"2\" spans=\"1:1\"><c r=\"A2\" t=\"str\"><f>\"Foo\"</f><v>Foo</v></c></row><row r=\"3\" spans=\"1:1\"><c r=\"A3\" t=\"b\"><f>IF(B3,FALSE,TRUE)</f><v>1</v></c></row><row r=\"4\" spans=\"1:1\"><c r=\"A4\" t=\"b\"><f>IF(B4,TRUE,FALSE)</f><v>0</v></c></row><row r=\"5\" spans=\"1:1\"><c r=\"A5\" t=\"e\"><f>#DIV/0!</f><v>#DIV/0!</v></c></row><row r=\"6\" spans=\"1:1\"><c r=\"A6\" t=\"e\"><f>#N/A</f><v>#N/A</v></c></row><row r=\"7\" spans=\"1:1\"><c r=\"A7\" t=\"e\"><f>#NAME?</f><v>#NAME?</v></c></row><row r=\"8\" spans=\"1:1\"><c r=\"A8\" t=\"e\"><f>#NULL!</f><v>#NULL!</v></c></row><row r=\"9\" spans=\"1:1\"><c r=\"A9\" t=\"e\"><f>#NUM!</f><v>#NUM!</v></c></row><row r=\"10\" spans=\"1:1\"><c r=\"A10\" t=\"e\"><f>#REF!</f><v>#REF!</v></c></row><row r=\"11\" spans=\"1:1\"><c r=\"A11\" t=\"e\"><f>#VALUE!</f><v>#VALUE!</v></c></row><row r=\"12\" spans=\"1:1\"><c r=\"A12\" t=\"e\"><f>1/0</f><v>#DIV/0!</v></c></row></sheetData><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/></worksheet>",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "There are **8 stored error cells**, each of which includes its own `<f>` (formula) element (lines 5‑12)【1:5-12】.  \nThere is **1 stored #REF! error**, located in cell **A10** (line 10)【1:10】.",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 1343,
+      "outputTokens": 629,
+      "verifiedCounts": true,
+      "addressSupported": "A10",
+      "citationReview": "The XML has only two lines. The answer cites worksheet row numbers as source lines."
+    },
+    {
+      "input": "report",
+      "terminalOutput": "{\n  \"sheet\": \"Sheet1\",\n  \"member\": \"xl/worksheets/sheet1.xml\",\n  \"withFormulaElement\": 8,\n  \"withoutFormulaElement\": 0,\n  \"errorCodeCounts\": {\n    \"#DIV/0!\": 2,\n    \"#N/A\": 1,\n    \"#NAME?\": 1,\n    \"#NULL!\": 1,\n    \"#NUM!\": 1,\n    \"#REF!\": 1,\n    \"#VALUE!\": 1\n  },\n  \"examples\": [\n    {\n      \"cell\": \"A5\",\n      \"hasFormula\": true,\n      \"rawValue\": \"#DIV/0!\"\n    },\n    {\n      \"cell\": \"A6\",\n      \"hasFormula\": true,\n      \"rawValue\": \"#N/A\"\n    },\n    {\n      \"cell\": \"A7\",\n      \"hasFormula\": true,\n      \"rawValue\": \"#NAME?\"\n    },\n    {\n      \"cell\": \"A8\",\n      \"hasFormula\": true,\n      \"rawValue\": \"#NULL!\"\n    },\n    {\n      \"cell\": \"A9\",\n      \"hasFormula\": true,\n      \"rawValue\": \"#NUM!\"\n    }\n  ],\n  \"omittedExamples\": 3\n}",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "- Stored error cells that have their own `<f>` (formula) element: **8**【1†L4】  \n- Stored “#REF!” errors: **1** (address not provided, so unknown)【1†L12-L13】",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 1082,
+      "outputTokens": 215,
+      "verifiedCounts": true,
+      "addressSupported": "unknown",
+      "citationReview": "Lines 4 and 12 support the counts. The examples section and its omission count establish the address is absent."
+    }
+  ]
+}
