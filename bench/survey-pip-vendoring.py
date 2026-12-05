@@ -1645,6 +1645,35 @@ def compare_cache_command(wheels):
     return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
 
 
+def compare_subcommand_help(wheels, command):
+    rows = []
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "PIP_"))}
+    env.update(PIP_CONFIG_FILE=os.devnull, COLUMNS="240")
+    for wheel in wheels:
+        with TemporaryDirectory() as scratch:
+            with ZipFile(wheel) as archive:
+                declared = command in pip_command_registry(archive)
+                archive.extractall(scratch)
+            prefix = [sys.executable, "-B", "-S", "-m", "pip", "--isolated", "--disable-pip-version-check"]
+            row = {"release": wheel.name.split("-")[1], "declared": declared}
+            for label, args in (("topHelp", ["--help"]), ("commandHelp", [command, "--help"])):
+                run = subprocess.run(prefix + args, cwd=scratch, env=env, capture_output=True,
+                                     text=True, timeout=30)
+                row[label + "Exit"] = run.returncode
+                if label == "topHelp":
+                    row["listed"] = None if run.returncode else bool(
+                        re.search(rf"^  {re.escape(command)}\s", run.stdout, re.MULTILINE))
+                else:
+                    usage = run.stdout.partition("Usage:")[2].lstrip().split("\n\n", 1)[0]
+                    row["commandUsageShown"] = run.returncode == 0 and bool(
+                        re.search(rf"\bpip {re.escape(command)}(?:\s|$)", usage))
+                if run.returncode:
+                    lines = run.stderr.strip().splitlines()
+                    row[label + "Diagnostic"] = lines[-1].replace(scratch, "<wheel>") if lines else None
+            rows.append(row)
+    return {"python": sys.version.split()[0], "platform": sys.platform, "command": command, "runs": rows}
+
+
 def compare_command_options(wheels):
     """Read the option declarations in install and download help from each wheel."""
     options = ("--dry-run", "--report", "--no-deps")
@@ -1845,6 +1874,8 @@ if __name__ == "__main__":
                              help="list each exact basename match with its archive entry index and content digest")
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
                              help="count file paths exceeding the supplied relative UTF-16 path budget")
+    comparisons.add_argument("--compare-subcommand-help", metavar="COMMAND",
+                             help="compare a static pip command declaration, its top-level listing and command-specific help")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
@@ -1873,6 +1904,12 @@ if __name__ == "__main__":
             parser.error("expected one nonempty line of notice text")
         from functools import partial
         args.compare = partial(find_notice_text, phrase=phrase)
+    if args.compare_subcommand_help is not None:
+        command = args.compare_subcommand_help
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", command):
+            parser.error("--compare-subcommand-help expects a lowercase command name")
+        from functools import partial
+        args.compare = partial(compare_subcommand_help, command=command)
     if args.compare_module_imports is not None:
         module = args.compare_module_imports
         if not module.isascii() or not all(part.isidentifier() for part in module.split(".")):

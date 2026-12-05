@@ -5047,6 +5047,12 @@ Pip's main function calls a factory that looks up the requested command in `pip/
 
 Run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-pip-main`. Read `addedCommands`, `removedCommands` and `retargetedCommands` to identify which subcommands need a closer look, then read the affected module and class from `subcommandTargets`. The replay handles both the older ordered list and the later dictionary. The counts describe source declarations. To check usability, run the requested subcommand in the target environment.
 
+#### Did the CLI reject a missing subcommand or fail during startup?
+
+Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-subcommand-help inspect` under the interpreter being evaluated. It checks the source registry, then runs top-level help and command-specific help in separate processes from each extracted, digest-verified wheel with site packages disabled. The output includes both exit codes and the final diagnostic on failure. A successful command-specific probe must also show the requested command in its usage.
+
+On Windows with CPython 3.11.18, all ten sampled releases before 22.2 showed top-level help and returned an explicit unknown-command error for `inspect --help`. With CPython 3.12.16, those same ten exited 1 even for top-level help. Seven reported a missing `distutils`, two a missing `pkgutil.ImpImporter`, and one a missing `pip._vendor.six.moves`. The source registry independently confirms that all ten lacked the declaration. For all 17 sampled releases from 22.2 onward, both interpreters showed the top-level listing and the requested command usage. This probe checks help rendering; running `pip inspect` on an environment is a separate operation.
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
