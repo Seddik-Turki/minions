@@ -141,6 +141,7 @@ parser.add_argument("--by-level", action="store_true", help="with --event-id, re
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
+full_mode.add_argument("--tag-cooccurrence", action="store_true", help="compare mixed alert tags per second fleet-wide and within the same recorded node")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
                        help="compare distinct IDs in UTC clock minutes and rolling 60-second windows")
 full_mode.add_argument("--hourly-alert-nodes", action="store_true",
@@ -158,6 +159,8 @@ full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count re
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.tag_cooccurrence and not args.bgl_full:
+    parser.error("--tag-cooccurrence requires --bgl-full")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
 if args.minute_alert_nodes and not args.bgl_full:
@@ -360,6 +363,35 @@ if args.bgl_full:
                             result["firstExtraLine"] = total
         print(json.dumps({"rows": total, "recordedError": recorded, "shortHeaderLevels": short_levels,
                           "fatalRowsMissedByFieldNine": missed_fatal, "searches": report}))
+        raise SystemExit(0)
+
+    if args.tag_cooccurrence:
+        def tagged_rows(stream):
+            for row, line in enumerate(stream, 1):
+                tag, epoch, _, node, _ = line.split(None, 4)
+                if tag != b"-" and node not in (b"-", b"NULL"):
+                    yield int(epoch), node, tag, row
+
+        totals = Counter()
+        first_disjoint = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            for epoch, rows in groupby(tagged_rows(stream), key=lambda row: row[0]):
+                node_tags = {}
+                tag_examples = {}
+                for _, node, tag, row in rows:
+                    node_tags.setdefault(node, set()).add(tag)
+                    tag_examples.setdefault(tag, (node, row))
+                totals["seconds"] += 1
+                totals["nodeSeconds"] += len(node_tags)
+                mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
+                totals["mixedNodeSeconds"] += mixed_nodes
+                totals["mixedFleetSeconds"] += len(tag_examples) > 1
+                totals["secondsWithMixedNode"] += mixed_nodes > 0
+                if len(tag_examples) > 1 and not mixed_nodes and first_disjoint is None:
+                    first_disjoint = {"epoch": epoch, "examples": [
+                        {"tag": tag.decode(), "node": node.decode(), "row": row}
+                        for tag, (node, row) in list(tag_examples.items())[:2]]}
+        print(json.dumps({**totals, "firstFleetOnly": first_disjoint}))
         raise SystemExit(0)
 
     def identifiable_alerts(stream):
