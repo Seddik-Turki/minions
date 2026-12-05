@@ -3381,7 +3381,11 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   execFileSync(process.execPath,['--input-type=module','-e',script],opts);
   const futureNote=[...note];
   futureNote[4]='9999-12-31';
-  run(...futureNote);
+  const futureSave=run(...futureNote);
+  assert.equal(futureSave.saved,true);
+  assert.match(futureSave.visibilityNote,/9999-12-31 UTC.*--checked-at.*--scheduled-end/);
+  assert.deepEqual(run(...futureNote),{...futureSave,saved:false});
+  assert.equal(run('providers','note','future-deadline',...note.slice(3),'--offer','trial','--scheduled-end','9999-12-31').visibilityNote,undefined);
   const dossier=run('providers','inspect',id,'--offline');
   assert.equal(dossier.localResearch.total,12);
   assert.equal(dossier.localResearch.findings.length,10);

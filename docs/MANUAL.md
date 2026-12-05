@@ -96,7 +96,7 @@ In the MCP provider summary, `platform` gives the Minions integration ID and `na
 
 The CLI and MCP summaries include `byAccess` counts for catalog entries. `free_variant` identifies an explicit OpenRouter free variant. `paid_subscription` marks products with documented subscription requirements, and `local_runtime` identifies local inference. Listings without reviewed access terms are `unverified`. A free variant still needs a working account, quota, and tool-use probe.
 
-Save a dated public observation with `free-sidekick providers note <id> --source <official-https-url> --checked-at YYYY-MM-DD --claim "finding"`. The provider dossier returns the ten newest local findings by check date and the total saved. These notes record what the researcher found and confer no permission to use an account.
+Save a dated public observation with `free-sidekick providers note <id> --source <official-https-url> --checked-at YYYY-MM-DD --claim "finding"`. The provider dossier returns the ten newest local findings checked through the current UTC date and the total through that date. Saving a future check date returns a visibility note with the date the finding becomes eligible. Use `--scheduled-end` to record a future offer deadline observed today. These notes record what the researcher found and confer no permission to use an account.
 
 Run `free-sidekick providers inspect zenmux --offline` to see dated provider sources for the GLM-4.6V Flash free listing, API access by account type and model fallback settings. The dossier identifies which facts still need verification before a worker can use that model.
 

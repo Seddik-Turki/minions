@@ -516,7 +516,11 @@ export async function saveProviderFinding(id,{source,discoverySource,checkedAt,c
       await rename(temp,file); // same content either way, so a concurrent identical save may win harmlessly
     } finally { await rm(temp,{force:true}); }
   }
-  return {provider:id,finding,saved};
+  const result={provider:id,finding,saved};
+  if(checkedAt>new Date().toISOString().slice(0,10)) {
+    result.visibilityNote='This finding becomes eligible for current provider reports on '+checkedAt+' UTC. Use --checked-at for the observation date and --scheduled-end for a future offer deadline.';
+  }
+  return result;
 }
 
 // Newest first by checkedAt. Unreadable, partial, foreign or tampered files are skipped.
