@@ -2875,6 +2875,37 @@ Both sides sort tail numbers identically and partition them into consecutive gro
 
 Run `python bench/survey-flight-order-digests.py flights.csv --group-size 32` with the pinned CSV. Add `--tokens` with `js-tiktoken@1.0.21` available to Node to reproduce the token column. The replay checks that both sides contain the same tail keys and compares the identified tails against direct sequence equality. If the two populations may differ, reconcile their keys before choosing group boundaries.
 
+### How often did flights depart in the opposite order from their schedule?
+
+Compare two flights scheduled to leave the same NYC airport in the same dated departure hour. Across 328,521 flights with a recorded departure clock and delay, 19,434 airport-hour groups produced 3,140,198 distinct flight pairs. Of these, 259,859 pairs had the same scheduled minute. Another 26,171 had distinct scheduled times but the same actual departure minute. Among the remaining 2,854,168 comparable pairs, 466,711 reversed order (16.35%) and 2,387,457 kept their scheduled order. Each pair counts once, so a busy hour contributes more pairs than a quiet one. These are departure records at minute resolution. They do not identify runway takeoff sequence.
+
+Comparing just the recorded HHMM departure clocks changed the reversal verdict for 6,734 pairs with distinct scheduled times. For example, on January 1 at JFK, row 631 was scheduled at 18:00 and left at 17:58. Row 152 was scheduled at 18:35 and left at 08:48 the following morning after an 853-minute delay. Their order was preserved. Within the shared scheduled hour, adding the delay to the scheduled minute gives both actual departures on one elapsed timeline.
+
+Assign whole airport-hour groups to workers and add the four counts before calculating the reversal rate. In one synthetic three-flight trial, Groq's `openai/gpt-oss-120b` identified the reversed pair across midnight, the scheduled tie and the actual-only tie, with the correct flight IDs for all three. It used two requests, 819 input tokens and 1,024 output tokens.
+
+Import the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights` in SQLite. The row ID counts each scheduled tie once.
+
+```sql
+WITH eligible AS (
+  SELECT origin, time_hour, CAST(minute AS INTEGER) AS sched,
+         CAST(minute AS INTEGER) + CAST(dep_delay AS INTEGER) AS actual,
+         CAST(rownames AS INTEGER) AS id, CAST(dep_time AS INTEGER) AS clock
+  FROM flights WHERE dep_time <> '' AND dep_delay <> ''
+), pairs AS (
+  SELECT a.sched = b.sched AS schedule_tie, a.actual AS first_actual,
+         b.actual AS second_actual, a.clock AS first_clock, b.clock AS second_clock
+  FROM eligible a JOIN eligible b USING (origin, time_hour)
+  WHERE a.sched < b.sched OR (a.sched = b.sched AND a.id < b.id)
+)
+SELECT count(*) AS pairs, sum(schedule_tie) AS scheduled_ties,
+       sum(NOT schedule_tie AND first_actual < second_actual) AS preserved,
+       sum(NOT schedule_tie AND first_actual = second_actual) AS actual_ties,
+       sum(NOT schedule_tie AND first_actual > second_actual) AS reversed,
+       sum(NOT schedule_tie AND ((first_actual > second_actual) <>
+                                 (first_clock > second_clock))) AS clock_disagreements
+FROM pairs;
+```
+
 ### Can adjacent flights for the same aircraft establish ground turnaround?
 
 A dispatcher needs the aircraft's preceding arrival at the airport it departs from. Sorting a departures extract by tail number and time can put two flights next to each other even when an intervening leg is missing. In the pinned 2013 NYC flights CSV, 328,063 rows had a tail number and both actual clock times. Scheduled departure order across 4,037 tails gave 324,026 adjacent pairs. Eighteen pairs touched a tied scheduled departure time. In all 324,008 remaining pairs, the first destination differed from the next origin. None supplied an airport-continuous pair for a turnaround calculation.
