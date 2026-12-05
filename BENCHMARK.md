@@ -2346,25 +2346,7 @@ Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a depa
 
 A reviewer can ask for every minimum at which the leader changes. Only one plus an observed group size can remove a candidate. On this corpus there were 11 distinct leaders over integer minima from 1 through 5,124, with no ties for first. The 9E group led from 82 through 1,437 inclusive. At 1,438, EV in December took over (398/4,307). Beyond 5,124 no group qualified. This SQLite replay uses integer cross-products to compare shares and retains equal leaders. Once a group leads, raising the minimum can only remove competitors until the group itself becomes ineligible.
 
-```sql
-WITH counts AS (
-  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS flights,
-         SUM(CASE WHEN NULLIF(TRIM(dep_time), '') IS NULL THEN 1 ELSE 0 END) AS missing
-  FROM flights GROUP BY carrier, CAST(month AS INTEGER)
-), cutoffs(minimum) AS (
-  SELECT 1 UNION SELECT flights + 1 FROM counts
-), leaders AS (
-  SELECT minimum, c.* FROM cutoffs JOIN counts AS c ON c.flights >= minimum
-  WHERE NOT EXISTS (
-    SELECT 1 FROM counts AS d WHERE d.flights >= minimum
-      AND d.missing * c.flights > c.missing * d.flights
-  )
-)
-SELECT carrier, month, missing, flights, MIN(minimum) AS first_minimum,
-       flights AS last_minimum
-FROM leaders GROUP BY carrier, month, missing, flights
-ORDER BY first_minimum, carrier, month;
-```
+[Run the SQLite replay on the flights table](bench/compare-flight-ranking-cutoffs.sql).
 
 ### Can a rounded percentage create a tie for first place?
 
@@ -2374,37 +2356,7 @@ The 5,124 integer minimum sizes produced 158 distinct sets of eligible carrier-m
 
 Run this query in SQLite on the pinned flights CSV. Each scale is the number of display units per unit fraction. The interval width counts how many integer minima produce the same eligible set.
 
-```sql
-WITH counts AS (
-  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS flights,
-         SUM(CASE WHEN NULLIF(TRIM(dep_time), '') IS NULL THEN 1 ELSE 0 END) AS missing
-  FROM flights GROUP BY carrier, CAST(month AS INTEGER)
-), cutoffs(minimum) AS (
-  SELECT 1 UNION SELECT flights + 1 FROM counts
-), slices AS (
-  SELECT minimum, LEAD(minimum) OVER (ORDER BY minimum) - minimum AS width
-  FROM cutoffs
-), eligible AS (
-  SELECT s.minimum, s.width, c.*, p.scale,
-         (2 * p.scale * c.missing + c.flights) / (2 * c.flights) AS displayed
-  FROM slices s JOIN counts c ON c.flights >= s.minimum
-  CROSS JOIN (SELECT 100 AS scale UNION ALL SELECT 1000 UNION ALL SELECT 10000) p
-), ranked AS (
-  SELECT *, MAX(displayed) OVER (PARTITION BY minimum, scale) AS best
-  FROM eligible
-), ties AS (
-  SELECT minimum, scale, width FROM ranked r
-  WHERE displayed = best AND EXISTS (
-    SELECT 1 FROM counts d WHERE d.flights >= r.minimum
-      AND d.missing * r.flights > r.missing * d.flights
-  )
-  GROUP BY minimum, scale, width
-)
-SELECT p.scale, COUNT(t.minimum) AS affected_sets,
-       COALESCE(SUM(t.width), 0) AS affected_integer_minima
-FROM (SELECT DISTINCT scale FROM eligible) p LEFT JOIN ties t USING (scale)
-GROUP BY p.scale ORDER BY p.scale;
-```
+[Run the SQLite replay on the flights table](bench/compare-flight-ranking-cutoffs.sql).
 
 ### Which carrier has the higher share of late arrivals?
 

@@ -291,6 +291,7 @@
     "bench/score-migration-evidence.py",
     "bench/survey-week-sql.sql",
     "bench/compare-flight-service-levels.sql",
+    "bench/compare-flight-ranking-cutoffs.sql",
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
