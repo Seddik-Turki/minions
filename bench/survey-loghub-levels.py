@@ -342,12 +342,15 @@ full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--repeated-alert-messages", action="store_true", help="compare node IDs on adjacent matching alert messages")
 full_mode.add_argument("--capture-context-coverage", action="store_true", help="count alert windows fitting the MCP text limit")
 full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.repeated_alert_messages and not args.bgl_full:
+    parser.error("--repeated-alert-messages requires --bgl-full")
 if args.capture_context_coverage and not args.bgl_full:
     parser.error("--capture-context-coverage requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
@@ -525,6 +528,36 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.repeated_alert_messages:
+        counts = Counter()
+        first_different = None
+        previous = None
+        with ZipFile(root) as archive, archive.open("BGL.log") as records:
+            for number, raw in enumerate(records, 1):
+                fields = raw.rstrip(b"\r\n").split(None, 9)
+                if fields[0] == b"-":
+                    previous = None
+                    continue
+                level = severity_index(fields)
+                if level == 7:
+                    fields = raw.rstrip(b"\r\n").split(None, 8)
+                body = fields[level + 1] if len(fields) > level + 1 else b""
+                key = (fields[0], fields[level], body)
+                node = fields[3]
+                if body and previous and previous[0] == key:
+                    prior = previous[1]
+                    if node in (b"NULL", b"-") or prior in (b"NULL", b"-"):
+                        counts["unknown"] += 1
+                    elif prior == node:
+                        counts["same"] += 1
+                    else:
+                        counts["different"] += 1
+                        if first_different is None:
+                            first_different = [number - 1, number]
+                previous = (key, node)
+        print(json.dumps(dict(matchingAdjacentPairs=sum(counts.values()), nodeCounts=counts,
+                              firstDifferentRows=first_different)))
+        raise SystemExit(0)
     if args.capture_context_coverage:
         with ZipFile(root) as archive, archive.open("BGL.log") as records:
             print(json.dumps(capture_context_coverage(records)))
