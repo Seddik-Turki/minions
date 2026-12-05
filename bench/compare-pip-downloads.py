@@ -5,13 +5,19 @@ from collections import defaultdict
 from pathlib import Path
 
 
-def outcomes(report):
+def outcomes(report, side):
+    if not isinstance(report, dict) or not isinstance(report.get("runs"), list):
+        raise ValueError(f"{side} report: expected a runs array")
+    if not isinstance(report.get("python"), str) or not report["python"].strip():
+        raise ValueError(f"{side} report: expected a Python version in 'python'")
     rows = {}
-    for run in report["runs"]:
+    for index, run in enumerate(report["runs"]):
+        if not isinstance(run, dict) or "release" not in run:
+            raise ValueError(f"{side} report: runs[{index}] is missing a release ID")
         release = run["release"]
         if not isinstance(release, str) or not release or release in rows:
             raise ValueError(f"invalid or duplicate release ID: {release!r}")
-        code = run["exitCode"]
+        code = run.get("exitCode")
         if type(code) is not int:
             raise ValueError(f"{release}: expected an integer startup exit code")
         if code:
@@ -27,12 +33,13 @@ def outcomes(report):
 
 
 def compare(before, after):
-    old, new = outcomes(before), outcomes(after)
+    old, new = outcomes(before, "before"), outcomes(after, "after")
     groups = defaultdict(list)
     for release in old:
         if release in new:
             groups[old[release], new[release]].append(release)
     return {"fromPython": before["python"], "toPython": after["python"],
+            **({"comparison": "no_paired_releases"} if not groups else {}),
             "pairedReleases": len(old.keys() & new.keys()),
             "beforeOnly": sorted(old.keys() - new.keys()), "afterOnly": sorted(new.keys() - old.keys()),
             "transitions": [{"before": a, "after": b, "count": len(ids), "releases": sorted(ids)}
