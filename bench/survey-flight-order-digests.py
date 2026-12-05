@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import subprocess
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -32,7 +33,7 @@ def load_orders(path):
     ]
 
 
-def compare(before, after, group_size):
+def compare(before, after, group_size, tokens=False):
     tails = sorted(before)
     if before.keys() != after.keys():
         raise ValueError("This replay requires the same aircraft on both sides")
@@ -48,29 +49,47 @@ def compare(before, after, group_size):
     opened = [tail for group in changed_groups for tail in group]
     changed = [tail for tail in opened if manifests[0][tail] != manifests[1][tail]]
     assert changed == [tail for tail in tails if before[tail] != after[tail]]
-    full = sum(len(encode(rows(side, tails))) for side in (before, after))
-    detail = sum(len(encode(rows(side, changed))) for side in (before, after)) if changed else 0
-    flat = sum(len(encode(rows(manifest, tails))) for manifest in manifests)
-    root_bytes = sum(len(encode(packet)) for packet in roots)
-    leaf_bytes = sum(len(encode(rows(manifest, opened))) for manifest in manifests) if opened else 0
-    return {"groupSize": group_size, "aircraft": len(tails), "groups": len(groups),
-            "changedGroups": len(changed_groups), "openedAircraft": len(opened),
-            "changedAircraft": changed, "fullBytes": full, "flatDigestBytes": flat,
-            "groupDigestBytes": root_bytes, "openedDigestBytes": leaf_bytes, "detailBytes": detail,
-            "flatWithDetailsBytes": flat + detail, "groupedWithDetailsBytes": root_bytes + leaf_bytes + detail}
+    packets = {
+        "full": [encode(rows(side, tails)) for side in (before, after)],
+        "flatDigest": [encode(rows(manifest, tails)) for manifest in manifests],
+        "groupDigest": [encode(packet) for packet in roots],
+        "openedDigest": [encode(rows(manifest, opened)) for manifest in manifests] if opened else [],
+        "detail": [encode(rows(side, changed)) for side in (before, after)] if changed else [],
+    }
+    result = {"groupSize": group_size, "aircraft": len(tails), "groups": len(groups),
+              "changedGroups": len(changed_groups), "openedAircraft": len(opened),
+              "changedAircraft": changed}
+
+    def totals(sizes, unit):
+        for stage, count in sizes.items():
+            result[stage + unit] = count
+        result["flatWithDetails" + unit] = sizes["flatDigest"] + sizes["detail"]
+        result["groupedWithDetails" + unit] = sizes["groupDigest"] + sizes["openedDigest"] + sizes["detail"]
+
+    totals({stage: sum(map(len, replies)) for stage, replies in packets.items()}, "Bytes")
+    if tokens:
+        # Tokenize each reply separately; the transport newline is not part of the reply.
+        script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
+                  "const lines=require('node:fs').readFileSync(0,'utf8').split('\\n');"
+                  "console.log(JSON.stringify(lines.map(line=>enc.encode(line).length)))")
+        data = b"\n".join(reply for replies in packets.values() for reply in replies)
+        counts = iter(json.loads(subprocess.check_output(["node", "-e", script], input=data)))
+        totals({stage: sum(next(counts) for _ in replies) for stage, replies in packets.items()}, "Tokens")
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
     parser.add_argument("--group-size", type=int, default=32)
+    parser.add_argument("--tokens", action="store_true", help="also measure each reply with js-tiktoken o200k_base")
     args = parser.parse_args()
     if args.group_size < 1:
         parser.error("--group-size must be positive")
     if hashlib.sha256(args.flights.read_bytes()).hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
         parser.error("Expected the pinned flights CSV")
     before, after = load_orders(args.flights)
-    print(json.dumps(compare(before, after, args.group_size), indent=2))
+    print(json.dumps(compare(before, after, args.group_size, args.tokens), indent=2))
 
 
 if __name__ == "__main__":
