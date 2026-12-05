@@ -500,6 +500,8 @@ test('public changelog distinguishes additions and ended offers and rejects inco
     assert.throws(()=>parseDiscoveryFeed(changeDate(value)),/pubDate/);
   }
   assert.equal(parseDiscoveryFeed(changeDate('03 Dec 2026 00:15 +0100'))[0].publishedAt,'2026-12-02T23:15:00.000Z');
+  assert.equal(parseDiscoveryFeed(changeDate('<![CDATA[  03 Dec 2026 00:15 +0100  ]]>'))[0].publishedAt,'2026-12-02T23:15:00.000Z');
+  assert.throws(()=>parseDiscoveryFeed(changeDate('<![CDATA[  31 Feb 2026 00:15 GMT  ]]>')),/pubDate/);
 });
 
 test('scouting reuses recent observations and retains independent search evidence after an outage', async t => {

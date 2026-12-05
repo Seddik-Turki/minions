@@ -135,7 +135,7 @@ export function parseDiscoveryFeed(xml) {
   const ids=new Set();
   for(const [item] of markup.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/g)) {
     const id=textValue(item,'guid'),title=textValue(item,'title'),url=new URL(textValue(item,'link'));
-    const publishedAt=feedTimestamp(textValue(item,'pubDate'));
+    const publishedAt=feedTimestamp(textValue(item,'pubDate').trim());
     if(ids.has(id) || !title.trim() || !id.trim() || url.origin!=='https://free-llm.com' || url.username || url.password) throw Error('Invalid discovery feed entry');
     ids.add(id);
     const description=textValue(item,'description',true)?.trim();
