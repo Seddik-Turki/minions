@@ -19,6 +19,7 @@ class MigrationCoverageTest(unittest.TestCase):
                          "outside the baseline cohort: F."]:
             self.assertIn(evidence, partial)
         empty = {"python": "3.12", "runs": []}
+        self.assertEqual(module["loss_decision"](compare(empty, empty), 0), "no_baseline_passes")
         self.assertIn("no passing releases", module["release_note"](compare(empty, empty)))
         complete = dict(empty, runs=[{"release": "A", "exitCode": 0, "download": {"exitCode": 0}}])
         note = module["release_note"](compare(complete, complete))
@@ -36,6 +37,7 @@ class MigrationCoverageTest(unittest.TestCase):
             reports.setdefault(version, {"python": version, "runs": []})["runs"].append(run)
         before, after = reports["3.11.18"], reports["3.12.16"]
         observed = Counter()
+        decisions = {limit: Counter() for limit in (11, 12)}
         for omitted in after["runs"]:
             remaining = [row for row in after["runs"] if row["release"] != omitted["release"]]
             result = compare(before, dict(after, runs=remaining))
@@ -45,6 +47,10 @@ class MigrationCoverageTest(unittest.TestCase):
             expected_missing = [] if omitted["release"] == "20.0" else [omitted["release"]]
             self.assertEqual(bounds["missingAfter"], expected_missing)
             observed[bounds["minimum"], bounds["maximum"]] += 1
+            for limit, counts in decisions.items():
+                counts[module["loss_decision"](result, limit)] += 1
+        self.assertEqual(decisions[11], {"exceeded": 15, "unresolved": 12})
+        self.assertEqual(decisions[12], {"within": 13, "unresolved": 14})
         self.assertEqual(observed, {(11, 12): 12, (12, 13): 14, (12, 12): 1})
 
 

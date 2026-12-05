@@ -52,6 +52,17 @@ def compare(before, after):
                             for (a, b), ids in sorted(groups.items())]}
 
 
+def loss_decision(report, allowance):
+    bounds = report["lostBaselinePasses"]
+    if not report["baselinePasses"]:
+        return "no_baseline_passes"
+    if bounds["minimum"] > allowance:
+        return "exceeded"
+    if bounds["maximum"] <= allowance:
+        return "within"
+    return "unresolved"
+
+
 def release_note(report):
     bounds = report["lostBaselinePasses"]
     lines = [f"Python {report['fromPython']} to {report['toPython']}. "
@@ -65,12 +76,15 @@ def release_note(report):
             lines.append(f"{group['after']}: {', '.join(group['releases'])}.")
     if bounds["missingAfter"]:
         lines.append(f"Possible total losses: {bounds['minimum']} through {bounds['maximum']} inclusive.")
-        lines.append("Rerun these baseline passes on the new interpreter: " + ", ".join(bounds["missingAfter"]) + ".")
+        lines.append("To determine the exact count, rerun these baseline passes on the new interpreter: " + ", ".join(bounds["missingAfter"]) + ".")
     excluded = sorted(set(report["beforeOnly"]) - set(bounds["missingAfter"]))
     if excluded:
         lines.append("Already unsuccessful before migration and absent afterward: " + ", ".join(excluded) + ".")
     if report["afterOnly"]:
         lines.append("Only observed after migration, outside the baseline cohort: " + ", ".join(report["afterOnly"]) + ".")
+    if "lossAllowance" in report:
+        limit = report["lossAllowance"]
+        lines.append(f"Allowance of {limit['maximum']} lost baseline passes: {limit['decision']}.")
     return "\n".join(lines)
 
 
@@ -79,9 +93,14 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--release-note", action="store_true", help="render the verified baseline losses and rerun list as text")
+    parser.add_argument("--max-losses", type=int, help="report whether baseline losses exceed this inclusive allowance")
     args = parser.parse_args()
+    if args.max_losses is not None and args.max_losses < 0:
+        parser.error("--max-losses must be nonnegative")
     try:
         result = compare(*(json.loads(path.read_bytes()) for path in (args.before, args.after)))
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"Could not compare reports: {error}\n")
+    if args.max_losses is not None:
+        result["lossAllowance"] = {"maximum": args.max_losses, "decision": loss_decision(result, args.max_losses)}
     print(release_note(result) if args.release_note else json.dumps(result, indent=2))
