@@ -1979,6 +1979,12 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     assert.throws(read,error=>error.status===1 && error.stderr.includes(corrupt));
     assert.match(resource('mnfst/groq').error.message,/Duplicate provider/);
   }
+  const limits=[{model,rateLimit:'100 RPD'},{model,rateLimit:'1 RPD'}];
+  for(const modelLimits of [limits,[...limits].reverse(),[{model:'other/model',rateLimit:'500 RPD'}]]) {
+    await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:[{provider:'groq',models:[model],modelLimits}]}));
+    assert.throws(read,error=>error.status===1 && error.stderr.includes(corrupt));
+    assert.match(resource('mnfst/groq').error.message,/Invalid model quota mapping/);
+  }
   for(const modelLimits of [{}, [null], [{model,rateLimit:{privateText}}]]) {
     await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:[{provider:'groq',models:[model],modelLimits}]}));
     const error=resource('mnfst/groq').error;

@@ -949,6 +949,12 @@ async function readObservation(id,name) {
       throw new InvalidSnapshotError('Invalid provider listings in saved provider snapshot '+id+'/'+name);
     if(new Set(rows.map(row=>row.provider)).size!==rows.length)
       throw new InvalidSnapshotError('Duplicate provider ID in saved provider snapshot '+id+'/'+name);
+    for(const row of rows) {
+      if(!row.modelLimits?.length) continue;
+      const remaining=new Set(row.models);
+      if(!row.modelLimits.every(limit=>remaining.delete(limit.model)))
+        throw new InvalidSnapshotError('Invalid model quota mapping in saved provider snapshot '+id+'/'+name);
+    }
   }
   if(id==='directory-feed' && !name.endsWith('.failed.json')) {
     const entries=observation.entries;
