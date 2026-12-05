@@ -1,0 +1,63 @@
+"""Offline CLI regression checks for a reviewer-pinned wheel."""
+import base64
+import csv
+import hashlib
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+
+SCRIPT = Path(__file__).with_name("check-wheel-records.py")
+RECORD = "example-1.dist-info/RECORD"
+PAYLOAD = "example/data,part.txt"
+
+
+class PinnedWheelTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.wheel = Path(folder.name) / "example.whl"
+        checksum = base64.urlsafe_b64encode(hashlib.sha256(b"abc").digest()).decode().rstrip("=")
+        self.row = (PAYLOAD, "sha256=" + checksum, "3")
+        self.rows = [self.row, (RECORD, "", "")]
+
+    def build(self, rows, data=b"abc", extra=None):
+        manifest = io.StringIO(newline="")
+        csv.writer(manifest).writerows(rows)
+        with ZipFile(self.wheel, "w") as archive:
+            archive.writestr(PAYLOAD, data)
+            archive.writestr(RECORD, manifest.getvalue())
+            if extra:
+                archive.writestr(extra, b"")
+        return hashlib.sha256(self.wheel.read_bytes()).hexdigest()
+
+    def check(self, pin, exit_code, message):
+        proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin],
+                              text=True, capture_output=True, check=False)
+        self.assertEqual(proc.returncode, exit_code, proc.stderr)
+        self.assertIn(message, proc.stderr if exit_code else proc.stdout)
+        if exit_code:
+            self.assertEqual(proc.stdout, "")
+            self.assertNotIn("Traceback", proc.stderr)
+
+    def test_archive_pin(self):
+        pin = self.build(self.rows)
+        self.check(pin.upper(), 0, "1 size/hash matches")
+        self.check("0" * 64, 2, "archive digest mismatch")
+        self.check("bad", 2, "64-digit hexadecimal digest")
+
+    def test_matching_pin_with_invalid_contents(self):
+        for label, rows, data, extra, reason in [
+            ("same-size edit", self.rows, b"abd", None, "Original payload differs"),
+            ("wrong size", [(PAYLOAD, self.row[1], "4"), self.rows[1]], b"abc", None, "Original payload differs"),
+            ("duplicate manifest path", self.rows + [self.row], b"abc", None, "paths differ or repeat"),
+            ("unlisted payload", self.rows, b"abc", "extra.txt", "paths differ or repeat"),
+            ("second manifest", self.rows, b"abc", "other.dist-info/RECORD", "one top-level"),
+            ("missing checksum", [(PAYLOAD, "", "3"), self.rows[1]], b"abc", None, "unsupported SHA-256"),
+        ]:
+            with self.subTest(label=label):
+                self.check(self.build(rows, data, extra), 2, reason)
