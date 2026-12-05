@@ -109,5 +109,22 @@
         }
       ]
     }
-  ]
+  ],
+  "gainWithRows": {
+    "task": "Use only Table 1. How many average F1 points did the best new system gain over the previous best? Give the row label and average F1 from each group, then the gain in points.",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b"
+    },
+    "answer": "```json\n{\n  \"best_new_system\": {\n    \"label\": \"Structured + Joint + Unstructured\",\n    \"average_F1\": 53.3\n  },\n  \"previous_best\": {\n    \"label\": \"Yih et al. (2015)\",\n    \"average_F1\": 52.5\n  },\n  \"gain\": 0.8\n}\n```",
+    "attempts": [
+      {
+        "requests": 1,
+        "input": 1430,
+        "output": 93,
+        "complete": true
+      }
+    ]
+  }
 }
