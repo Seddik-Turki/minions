@@ -1006,8 +1006,24 @@ def quote_locations(body, words):
     return [position for position, paragraph in body.items() if needle in paragraph]
 
 
+def shortest_unique_prefix(body, words):
+    # Any paragraph matching a longer prefix also matches all shorter ones.
+    if len(quote_locations(body, words)) != 1:
+        return None
+    low, high = 1, len(words)
+    while low < high:
+        mid = (low + high) // 2
+        if len(quote_locations(body, words[:mid])) == 1:
+            high = mid
+        else:
+            low = mid + 1
+    return low
+
+
 def quote_prefix_survey(papers, width):
     count = unique = ambiguous_full = 0
+    unique_lengths = Counter()
+    fixed_words_for_unique = 0
     example = None
     for pid, paper in papers.items():
         body = quote_body(paper)
@@ -1018,12 +1034,18 @@ def quote_prefix_survey(papers, width):
             words = text.split()[:width]
             matches = quote_locations(body, words)
             count += 1
-            unique += len(matches) == 1
+            if len(matches) == 1:
+                unique += 1
+                fixed_words_for_unique += len(words)
+                unique_lengths[shortest_unique_prefix(body, words)] += 1
             ambiguous_full += body_texts[text] > 1
             if example is None and len(matches) > 1 and body_texts[text] == 1:
                 example = {"paper": pid, "quote": " ".join(words), "matchingParagraphs": matches}
     return {"maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
             "multipleQuoteLocations": count - unique, "duplicateFullParagraph": ambiguous_full,
+            "uniquePrefixLengths": dict(sorted(unique_lengths.items())),
+            "fixedWordsForUnique": fixed_words_for_unique,
+            "shortestWordsForUnique": sum(n * count for n, count in unique_lengths.items()),
             "example": example}
 
 
@@ -1469,6 +1491,8 @@ if __name__ == "__main__":
     parser.add_argument("--exclude-writer-answers", action="store_true", help="Remove each question writer's answers before building its review assignment or passage packet")
     parser.add_argument("--writer-review-changes", action="store_true", help="List question IDs entering or leaving review after removing writer answers, grouped by paper")
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
+    parser.add_argument("--citation-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
+                        help="return the shortest opening quote identifying the paragraph, or all full-text matches")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
     parser.add_argument("--quote-prefix-words", type=int, metavar="N",
@@ -1509,7 +1533,7 @@ if __name__ == "__main__":
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
         parser.error("--quote-prefix-words must be positive")
-    modes = [args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1595,6 +1619,18 @@ if __name__ == "__main__":
                                         list_oversized=args.list_oversized_questions)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
+    elif args.citation_prefix is not None:
+        pid, position = args.citation_prefix
+        if pid not in papers:
+            parser.error("unknown paper in --citation-prefix")
+        body = quote_body(papers[pid])
+        if position not in body:
+            parser.error("unknown nonblank body paragraph in --citation-prefix")
+        words = body[position].split()
+        length = shortest_unique_prefix(body, words)
+        result = {"paper": pid, "paragraph": position, "wordCount": length,
+                  "quote": " ".join(words[:length]) if length is not None else None,
+                  "matchingParagraphs": [position] if length is not None else quote_locations(body, words)}
     elif args.quote_locations is not None:
         pid, quote = args.quote_locations
         if pid not in papers or not quote.split():
