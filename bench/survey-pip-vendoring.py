@@ -1203,18 +1203,31 @@ def group_notice_reviews(wheels):
             "distinctNoticeBytes": sum(group["bytes"] for group in groups.values()), "bySha256": groups}
 
 
-def notice_packet_sizes(wheels):
-    """Tokenize complete flat and grouped notice packets, including every source location."""
-    flat = []
-    grouped = {}
+def notice_texts(wheels):
     for wheel, inventory in zip(wheels, compare_license_files(wheels), strict=True):
         with ZipFile(wheel) as archive:
             for member in inventory["members"]:
                 path = member["path"]
-                text = archive.read(path).decode("utf-8")
-                location = [inventory["release"], path]
-                flat.append([*location, text])
-                grouped.setdefault(text, []).append(location)
+                yield inventory["release"], path, archive.read(path).decode("utf-8")
+
+
+def find_notice_text(wheels, phrase):
+    matches = []
+    for release, path, text in notice_texts(wheels):
+        for number, line in enumerate(text.splitlines(), start=1):
+            if phrase in line:
+                matches.append({"release": release, "path": path, "firstLine": number})
+                break
+    return matches
+
+
+def notice_packet_sizes(wheels):
+    """Tokenize complete flat and grouped notice packets, including every source location."""
+    flat = []
+    grouped = {}
+    for release, path, text in notice_texts(wheels):
+        flat.append([release, path, text])
+        grouped.setdefault(text, []).append([release, path])
     shared = [[text, locations] for text, locations in grouped.items()]
     expanded = [(release, path, text) for text, locations in shared for release, path in locations]
     assert Counter(expanded) == Counter(map(tuple, flat))
@@ -1605,6 +1618,8 @@ if __name__ == "__main__":
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
                              help="compare exact paths for a filename in two local wheel archives")
+    comparisons.add_argument("--find-notice-text", metavar="PHRASE",
+                             help="find a case-sensitive literal on one line of a declared or project notice")
     comparisons.add_argument("--find-member", metavar="BASENAME",
                              help="list each exact basename match with its archive entry index and content digest")
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
@@ -1624,6 +1639,12 @@ if __name__ == "__main__":
             parser.error("relative path budget must be nonnegative")
         from functools import partial
         args.compare = partial(compare_member_paths, budget=args.member_path_budget)
+    if args.find_notice_text is not None:
+        phrase = args.find_notice_text
+        if not phrase or phrase.splitlines() != [phrase]:
+            parser.error("expected one nonempty line of notice text")
+        from functools import partial
+        args.compare = partial(find_notice_text, phrase=phrase)
     if args.compare_module_imports is not None:
         module = args.compare_module_imports
         if not module.isascii() or not all(part.isidentifier() for part in module.split(".")):

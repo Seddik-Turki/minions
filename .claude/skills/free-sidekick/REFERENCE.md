@@ -491,7 +491,7 @@ Count lockfile locations, distinct package names and name/version pairs locally 
 
 For a case-collision review, scan the ZIP member index locally, including directory prefixes. Give the worker the full candidate paths, their original spellings and their member positions. Identical basenames in different directories can be legitimate. When the claim concerns surviving file contents, inspect the original payloads and verify extraction order on the target volume. [Wheel inventory and extraction replay](sidekick://benchmarks/topics/can-a-wheel-s-file-listing-hide-case-only-path-differences)
 
-For repeated package notices, group identical file bytes locally before asking a worker to locate or quote text. Retain every release and full archive path. Verify the quote against a member in its digest group. A shared filename alone cannot carry a finding across releases. [Pip notice replay](sidekick://benchmarks/topics/which-package-notices-need-a-fresh-content-review)
+For a known phrase in the pinned pip notices, run `python bench/survey-pip-vendoring.py DIRECTORY --find-notice-text "PHRASE"` to collect each matching release, path and first line locally. For repeated package notices, group identical file bytes locally before asking a worker to locate or quote text. Retain every release and full archive path. Verify the quote against a member in its digest group. A shared filename alone cannot carry a finding across releases. [Pip notice replay](sidekick://benchmarks/topics/which-package-notices-need-a-fresh-content-review)
 
 ### Verifying npm package versions
 

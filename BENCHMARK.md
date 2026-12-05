@@ -4144,6 +4144,8 @@ Grouping by filename would miss changes. The same relative path for the vendored
 
 In a synthetic attribution trial, five release/path occurrences shared two notice texts with similar markers. The same filename changed marker between releases. Groq GPT-OSS-120B received four fresh delegations in flat, grouped, grouped, flat order. Both layouts returned all three correct pairs on both attempts. All four replies wrapped the array in a Markdown fence, so zero passed the raw JSON requirement; three also appended a source citation. Across two runs each, flat used 1,723 input and 814 output tokens, grouped used 1,629 input and 768 output. Each run used two requests and read the supplied input. This checks one question on one model. [Exact packets, answer key, replies and usage](bench/receipts/notice-attribution-layouts.json)
 
+For a known literal, the local lookup returns each matching notice with its release, archive path and first matching line. Run `python bench/survey-pip-vendoring.py DIRECTORY --find-notice-text "without limitation the rights"`. The exact phrase occurred in 65 of 145 notice occurrences across all 27 wheels. It first appears on line 6 of pip 20.0's project notice. The uppercase query returned zero. An independent scan of the archive bytes agreed on every location. A zero result applies to the case-sensitive, single-line wording in this inventory.
+
 ### Which copy of a file changed between two wheels?
 
 Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` to compare each matching path. If a full path occurs multiple times on either side of a shared path, inspect the individual archive entries in the ambiguous result.
