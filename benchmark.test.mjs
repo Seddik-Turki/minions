@@ -12,6 +12,20 @@ test('saved provider offer judgments replay against their cited notes and deadli
   assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
 });
 
+test('offline receipt lookup preserves the full file and projects a field without reading arbitrary paths',async()=>{
+  const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
+  const file='bench/receipts/notice-attribution-layouts.json';
+  const uri='sidekick://benchmarks/receipts/notice-attribution-layouts.json';
+  const lookup=(...args)=>execFileSync(process.execPath,[cli,'benchmarks','receipt',...args],{stdio:['ignore','pipe','pipe']});
+  const bytes=await readFile(new URL('./'+file,import.meta.url));
+  assert.deepEqual(lookup(file),bytes);
+  assert.deepEqual(lookup(uri),bytes);
+  assert.equal(lookup(uri,'--field','/runs/0/exactMatch').toString().trim(),'false');
+  assert.throws(()=>lookup(uri,'--field','/missing'),/Unknown receipt field/);
+  assert.throws(()=>lookup(file,'--field','bad'),/JSON Pointer/);
+  assert.throws(()=>lookup('package.json'),/Unknown packaged benchmark receipt/);
+});
+
 test('each published benchmark is uniquely addressable and discoverable by its title',async()=>{
   const {benchmarkSections,suggestBenchmarks}=await import('./benchmark-catalog.mjs');
   const sections=await benchmarkSections();

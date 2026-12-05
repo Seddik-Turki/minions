@@ -963,6 +963,7 @@ Commands:
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
+  benchmarks receipt <path-or-uri> [--field /pointer]  Read packaged JSON evidence or one selected value
   benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
@@ -1066,7 +1067,25 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles} = await import('../benchmark-catalog.mjs');
+    if (action === 'receipt') {
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','field'].includes(key)))
+        fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer]');
+      const file = receiptFiles.get(words[0]) ?? [...receiptFiles.values()].find(value => value === words[0]);
+      if (!file) fail('Unknown packaged benchmark receipt');
+      const bytes = readFileSync(path.join(packageRoot,file));
+      if (options.field === undefined) process.stdout.write(bytes);
+      else {
+        const {readJsonPointer,validJsonPointer} = await import('../json-pointer.mjs');
+        if (typeof options.field !== 'string' || !validJsonPointer(options.field)) fail('Expected a slash-prefixed JSON Pointer');
+        try {
+          const value = readJsonPointer(new TextDecoder('utf-8',{fatal:true}).decode(bytes),options.field);
+          if (value === undefined) fail('Unknown receipt field');
+          console.log(JSON.stringify(value));
+        } catch (error) { fail(error.message); }
+      }
+      break;
+    }
     const sections = await benchmarkSections();
     if (action === 'suggest') {
       if (!words.length || Object.keys(options).length !== 1) fail('Use benchmarks suggest <question>');
@@ -1081,7 +1100,7 @@ else switch (command) {
       break;
     }
     if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
-      fail('Use benchmarks suggest <question>, benchmarks search <words>, benchmarks find <phrase>, or benchmarks read <topic-uri>');
+      fail('Use benchmarks suggest <question>, benchmarks search <words>, benchmarks find <phrase>, benchmarks read <topic-uri>, or benchmarks receipt <path-or-uri>');
     const page = Number(options.page ?? 1);
     if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
     try {
