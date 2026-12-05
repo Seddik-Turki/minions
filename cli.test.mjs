@@ -966,14 +966,15 @@ test('connect opencode end to end skips saved Ollama and gateway settings in the
     await Promise.all([mkdir(home),mkdir(workspace)]);
     // Innocuous fake OpenCode CLI: reads its staged inputs and answers with the probe code.
     const fakeBin=path.join(root,'fake-opencode.mjs');
-    await writeFile(fakeBin,`${openCodeHelp}import {readdirSync,readFileSync} from 'node:fs';
+    const workerScript=suffix=>`${openCodeHelp}import {readdirSync,readFileSync} from 'node:fs';
       const text=readdirSync('inputs').map(name=>readFileSync('inputs/'+name,'utf8')).join('\\n');
       const code=(text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)??[''])[0];
       const emit=event=>console.log(JSON.stringify(event));
       emit({type:'step_start'});emit({type:'tool_use',part:{tool:'read'}});
       emit({type:'step_finish',part:{reason:'tool-calls',cost:0,tokens:{input:1,output:1}}});
-      emit({type:'step_start'});emit({type:'text',part:{text:'inputs/1.txt:1 '+code}});
-      emit({type:'step_finish',part:{reason:'stop',cost:0,tokens:{input:1,output:1}}});`);
+      emit({type:'step_start'});emit({type:'text',part:{text:'inputs/1.txt:1 '+code+${JSON.stringify(suffix)}}});
+      emit({type:'step_finish',part:{reason:'stop',cost:0,tokens:{input:1,output:1}}});`;
+    await writeFile(fakeBin,workerScript(''));
     // Every process in the chain logs any network request; Ollama and gateway checks would appear here.
     const guard=path.join(root,'network-guard.mjs');
     await writeFile(guard,`import {appendFileSync} from 'node:fs';
@@ -987,6 +988,17 @@ test('connect opencode end to end skips saved Ollama and gateway settings in the
     assert.equal(result.worker.provider,'opencode');
     assert.deepEqual(result.registeredHosts.sort(),['claude','codex']);
     assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no Ollama, gateway or other network request');
+    // A real read followed by a corrupted marker must fail inside the probe child.
+    const wrongBin=path.join(root,'wrong-marker.mjs'),unregistered=path.join(root,'unregistered');
+    await mkdir(unregistered);
+    await writeFile(wrongBin,workerScript("-wrong"));
+    assert.throws(()=>execFileSync(process.execPath,[bin,'connect','opencode','--model','oc-nemotron','--workspace',unregistered],{
+      cwd:root,encoding:'utf8',stdio:'pipe',timeout:30000,
+      env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,APPDATA:home,XDG_CONFIG_HOME:home,
+        SIDEKICK_OPENCODE_CLI:'1',SIDEKICK_OPENCODE_BIN:wrongBin,NODE_OPTIONS:'--import='+pathToFileURL(guard).href}
+    }),error=>error.status===1 && /probe_marker_mismatch/.test(error.stderr));
+    assert.deepEqual(await readdir(unregistered),[]);
+    assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','failed verification also stays offline');
     // Automatic setup also has to survive a host restart without the setup shell's executable override.
     const autoHome=path.join(root,'auto-home'),autoWorkspace=path.join(root,'auto-workspace');
     await Promise.all([mkdir(autoHome),mkdir(autoWorkspace)]);
