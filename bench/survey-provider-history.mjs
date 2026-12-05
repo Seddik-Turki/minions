@@ -558,7 +558,13 @@ try {
   } else if(studyReversals) {
     const changed=listingRuns.filter(run=>run.transitions.length>1);
     const endpointEqual=changed.filter(({transitions})=>transitions[0].rateLimit===transitions.at(-1).rateLimit);
-    console.log(JSON.stringify({tip,listingRuns:listingRuns.length,changedRuns:changed.length,
+    const everPublished=new Set(listingRuns.filter(run=>run.transitions.some(t=>t.rateLimit!==null))
+      .map(run=>JSON.stringify([run.provider,run.model])));
+    const unknownNow=[...activeListings].filter(([,run])=>run.transitions.at(-1).rateLimit===null);
+    const tipCoverage={listed:activeListings.size,unknownQuota:unknownNow.length,
+      unknownWithHistoricalQuota:unknownNow.filter(([key])=>everPublished.has(key)).length,
+      absentWithHistoricalQuota:[...everPublished].filter(key=>!activeListings.has(key)).length};
+    console.log(JSON.stringify({tip,tipCoverage,listingRuns:listingRuns.length,changedRuns:changed.length,
       endpointEqualRuns:endpointEqual.length,examples:endpointEqual},null,2));
   } else if(process.argv.includes('--quota-history-search')) {
     const compared=new Set(replacementReports.map(row=>row.revision));
