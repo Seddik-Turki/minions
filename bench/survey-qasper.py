@@ -1219,8 +1219,10 @@ if __name__ == "__main__":
         parser.error("--title-prefix requires a positive length")
     if args.packet_output is not None and args.review_passage_packet is None:
         parser.error("--packet-output requires --review-passage-packet")
-    if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or args.review_passage_packet is not None):
-        parser.error("--exclude-writer-answers requires --review-by-paper, --shared-review-passages or --review-passage-packet")
+    if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or
+                                           args.review_passage_packet is not None or args.review_body_tokens or
+                                           args.review_body_budget is not None or args.review_input_budget is not None):
+        parser.error("--exclude-writer-answers requires a review assignment, passage or token-budget mode")
     if args.review_question and args.review_passage_packet is None:
         parser.error("--review-question requires --review-passage-packet")
     if args.review_depth is not None and (args.review_depth < 1 or
