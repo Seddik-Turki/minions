@@ -956,10 +956,20 @@ test('connect failures remain visible without penalizing the route',async t=>{
     assert.equal(route.performance.text.attempts,0);
   }
   assert.equal((await worker.delegate(args)).status,'completed');
-  failures.push(new AggregateError([...causes,{code:'private-address-marker'}]));
-  const mixed=(await worker.delegate(args)).attempts[0];
-  assert.equal(mixed.reason,'worker_error');
-  assert.equal(mixed.networkCauseCodes,undefined);
+  const refused={code:'ECONNREFUSED'};
+  const unknown={code:'private-address-marker'};
+  unknown.cause=unknown;
+  for(const [cause,expected] of [
+    [new AggregateError([unknown,causes[0]]),['ETIMEDOUT']],
+    [new AggregateError([refused,causes[0]]),['ECONNREFUSED','ETIMEDOUT']],
+    [refused,['ECONNREFUSED']], [unknown,undefined]
+  ]) {
+    failures.push(cause);
+    const attempt=(await worker.delegate(args)).attempts[0];
+    assert.equal(attempt.reason,'worker_error');
+    assert.deepEqual(attempt.networkCauseCodes,expected);
+    assert.ok(!JSON.stringify(attempt).includes('private-address-marker'));
+  }
 });
 test('an exact route never substitutes another worker or hands off to a native agent',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;

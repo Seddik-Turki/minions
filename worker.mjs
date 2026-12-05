@@ -15,19 +15,28 @@ import {ollamaBase} from './ollama.mjs';
 import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
-function transientConnectCodes(error) {
+function connectionFailure(error) {
   if (error.message !== 'fetch failed') return null;
   const codes = new Set();
-  function isConnectError(cause) {
-    if (!cause) return false;
+  const classified = new Map();
+  function isTransient(cause) {
+    if (!cause || typeof cause !== 'object') return false;
+    if (classified.has(cause)) return classified.get(cause);
+    classified.set(cause, false);
     if (['ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause.code)) {
       codes.add(cause.code);
+      classified.set(cause, true);
       return true;
     }
-    if (Array.isArray(cause.errors) && cause.errors.length) return cause.errors.every(isConnectError);
-    return isConnectError(cause.cause);
+    if (cause.code === 'ECONNREFUSED') codes.add(cause.code);
+    // Visit every aggregate member so a non-transient branch cannot hide a later code.
+    const transient = Array.isArray(cause.errors) && cause.errors.length
+      ? cause.errors.map(isTransient).every(Boolean) : isTransient(cause.cause);
+    classified.set(cause, transient);
+    return transient;
   }
-  return isConnectError(error.cause) ? [...codes].sort() : null;
+  const transient = isTransient(error.cause);
+  return {transient, codes: [...codes].sort()};
 }
 const activeRoutes = new Map();
 // Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
@@ -2050,9 +2059,9 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
         signal.throwIfAborted();
       }
       receipt.error=e.message;
-      const networkCauseCodes=e.reason ? null : transientConnectCodes(e);
-      if(networkCauseCodes) receipt.networkCauseCodes=networkCauseCodes;
-      receipt.reason=e.reason || (networkCauseCodes ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
+      const network=e.reason ? null : connectionFailure(e);
+      if(network?.codes.length) receipt.networkCauseCodes=network.codes;
+      receipt.reason=e.reason || (network?.transient ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
       if(receipt.reason==='rate_limited') {
         limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {
