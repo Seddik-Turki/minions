@@ -9,6 +9,24 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_threshold_periods_on_local_export(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alerts.log"
+            path.write_text("A 0 date X\nA 1 date X\nA 59 date Y\nB 60 date NULL\n- 61 date Z\n")
+            cmd = [sys.executable, str(script), str(path), "--minute-alert-threshold", "2", "--evaluation-step", "4"]
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(report["coverage"], {"inputRows": 5, "taggedRows": 4, "missingNodeRows": 1})
+            self.assertEqual(report["periods"], [{"firstEnd": 59, "lastEnd": 60}])
+            self.assertEqual(report["polling"], {"stepSeconds": 4, "epochAlignedPeriodsSeen": 1,
+                                                "phaseCountsByPeriodsSeen": {"0": 2, "1": 2}})
+            for last in ("- 58 date Z", "bad row"):
+                path.write_text("A 59 date X\n" + last + "\n")
+                run = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 2)
+                self.assertEqual(run.stdout, "")
+                self.assertIn("row 2", run.stderr)
+
     def test_missing_node_coverage(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

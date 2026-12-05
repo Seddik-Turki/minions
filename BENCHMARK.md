@@ -684,6 +684,8 @@ A monitor evaluating the trailing 60 seconds every 15 seconds has 15 possible in
 
 Add `--evaluation-step 15` or `--evaluation-step 60` to the [rolling alert replay](bench/survey-loghub-levels.py) with `--bgl-full --minute-alert-threshold 4120`. The output counts distinct continuous periods observed per offset; several polls in the same period count once. These are exhaustive results for fixed scheduling offsets on this recorded log. To assess a deployed monitor with irregular polling or missed evaluations, compare its actual evaluation timestamps with the returned end-second ranges.
 
+For a local export, run `python bench/survey-loghub-levels.py alerts.log --minute-alert-threshold 2 --evaluation-step 4`. Supply four whitespace-separated fields per row: alert tag, nonnegative integer epoch second, date label and node ID. Additional fields are ignored. Keep all rows in nondecreasing timestamp order. A dash tag marks a non-alert; a dash or `NULL` node on an alert is counted as missing. Incomplete identities limit the result to observed IDs. The replay includes each recorded alert's full 60-second lifetime, even if that extends past the last input row. To reconstruct an actual monitor from a partial export, account for earlier alerts that could still be active at its start and for the time at which monitoring stopped.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

@@ -326,26 +326,43 @@ def compact_peak(seconds, chunk_rows):
     return {**stats, "firstPeakSecond": peak_second, "peakRows": peak_rows}
 
 
+def tagged_rows(stream, coverage):
+    previous_epoch = None
+    for row, line in enumerate(stream, 1):
+        coverage["inputRows"] += 1
+        fields = line.split(None, 4)
+        if len(fields) < 4 or not fields[1].isdigit():
+            raise ValueError(f"row {row}: expected alert tag, integer epoch second, date and node")
+        tag, epoch, _, node = fields[:4]
+        second = int(epoch)
+        if previous_epoch is not None and second < previous_epoch:
+            raise ValueError(f"row {row}: epoch seconds must be nondecreasing")
+        previous_epoch = second
+        if tag != b"-":
+            coverage["taggedRows"] += 1
+            yield second, node, tag, row
+
+def minute_threshold_report(stream, threshold, step):
+    coverage = dict.fromkeys(("inputRows", "taggedRows", "missingNodeRows"), 0)
+
+    def events():
+        for second, node, _, _ in tagged_rows(stream, coverage):
+            if node in (b"-", b"NULL"):
+                coverage["missingNodeRows"] += 1
+            else:
+                yield second, node
+
+    report = rolling_alert_periods(events(), threshold)
+    report["coverage"] = coverage
+    if step is not None:
+        report["polling"] = polling_coverage(report["periods"], step)
+    return report
+
+
 def tag_cooccurrence(stream):
     coverage = dict.fromkeys((
         "inputRows", "taggedRows", "missingNodeRows", "secondsWithMissingNode",
         "secondsWithOnlyMissingNodes"), 0)
-
-    def tagged_rows():
-        previous_epoch = None
-        for row, line in enumerate(stream, 1):
-            coverage["inputRows"] += 1
-            fields = line.split(None, 4)
-            if len(fields) < 4 or not fields[1].isdigit():
-                raise ValueError(f"row {row}: expected alert tag, integer epoch second, date and node")
-            tag, epoch, _, node = fields[:4]
-            second = int(epoch)
-            if previous_epoch is not None and second < previous_epoch:
-                raise ValueError(f"row {row}: epoch seconds must be nondecreasing")
-            previous_epoch = second
-            if tag != b"-":
-                coverage["taggedRows"] += 1
-                yield second, node, tag, row
 
     unresolved_seconds = 0
     first_disjoint = None
@@ -353,7 +370,7 @@ def tag_cooccurrence(stream):
     totals = dict.fromkeys((
         "seconds", "nodeSeconds", "mixedNodeSeconds", "mixedNodeSecondsWithAdjacentAlerts",
         "mixedNodeSecondsWithAdjacentArchiveRows", "mixedFleetSeconds", "secondsWithMixedNode"), 0)
-    for epoch, rows in groupby(tagged_rows(), key=lambda row: row[0]):
+    for epoch, rows in groupby(tagged_rows(stream, coverage), key=lambda row: row[0]):
         node_tags = {}
         tag_examples = {}
         consecutive_alert_nodes = set()
@@ -456,9 +473,9 @@ if args.capture_context_coverage and not args.bgl_full:
     parser.error("--capture-context-coverage requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
     parser.error("--capture-read-budget requires --bgl-full")
-if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or args.event_id is not None
+if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and (args.event_recurrence or args.event_severity or args.event_id is not None
                               or args.top_events is not None or args.batches or args.bgl_alerts or args.tokens or args.by_level):
-    parser.error("--tag-cooccurrence is a separate replay")
+    parser.error("select a separate replay for the alert-node analysis")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
 if args.rank_limit is not None and (not args.node_partition_ranking or args.rank_limit < 1):
@@ -469,8 +486,8 @@ if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthl
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
 if args.evaluation_step is not None and (args.minute_alert_threshold is None or args.evaluation_step <= 0):
     parser.error("--evaluation-step requires --minute-alert-threshold and a positive interval")
-if args.minute_alert_threshold is not None and (not args.bgl_full or args.minute_alert_threshold <= 0):
-    parser.error("--minute-alert-threshold requires --bgl-full and a positive distinct-ID count")
+if args.minute_alert_threshold is not None and args.minute_alert_threshold <= 0:
+    parser.error("--minute-alert-threshold requires a positive distinct-ID count")
 if args.minute_alert_nodes and not args.bgl_full:
     parser.error("--minute-alert-nodes requires --bgl-full")
 if args.hourly_alert_nodes and not args.bgl_full:
@@ -517,10 +534,12 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
-if args.tag_cooccurrence and not args.bgl_full:
+if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and not args.bgl_full:
     try:
         with root.open("rb") as stream:
-            print(json.dumps(tag_cooccurrence(stream)))
+            report = (tag_cooccurrence(stream) if args.tag_cooccurrence else
+                      minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step))
+            print(json.dumps(report))
     except (OSError, ValueError) as error:
         parser.error(str(error))
     raise SystemExit(0)
@@ -829,9 +848,7 @@ console.log(JSON.stringify(counts));
 
     if args.minute_alert_threshold is not None:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-            report = rolling_alert_periods(identifiable_alerts(stream), args.minute_alert_threshold)
-        if args.evaluation_step is not None:
-            report["polling"] = polling_coverage(report["periods"], args.evaluation_step)
+            report = minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step)
         print(json.dumps(report))
         raise SystemExit
     if args.minute_alert_nodes:
