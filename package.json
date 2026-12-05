@@ -60,6 +60,7 @@
     "bench/compare-benchmark-discovery.mjs",
     "bench/check-percentile-limit.py",
     "bench/check-wheel-records.py",
+    "bench/survey-wheel-payload-memory.py",
     "bench/compare-django-distributions.py",
     "bench/compare-django-catalogs.py",
     "bench/compare-numpy-reshape.py",
