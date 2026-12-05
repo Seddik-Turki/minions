@@ -23,7 +23,7 @@ def counts(path, digest, keys):
     return totals
 
 
-def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
+def compare_record_ids(flights, weather, timestamp_columns, calendar_columns, rank_missing_hours=False):
     timestamp_ids = defaultdict(list)
     calendar_ids = defaultdict(list)
     freezing_by_row = {}
@@ -93,7 +93,17 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
           f"({len(unknown_hour_weights)} unknown airport-hours, known contribution {known_net}).")
 
 
-def audit(flights, weather):
+    if rank_missing_hours:
+        width = upper - lower
+        print("origin,utcHour,actualMinusScheduledFlights,widthAfterResolvingThroughThisRow")
+        for (origin, stamp), weight in sorted(unknown_hour_weights.items(),
+                                              key=lambda item: (-abs(item[1]), item[0])):
+            if weight:
+                width -= abs(weight)
+                print(f"{origin},{stamp},{weight},{width}")
+
+
+def audit(flights, weather, rank_missing_hours=False):
     keys = [("time_hour",), ("origin", "time_hour"), ("origin", "year", "month", "day", "hour")]
     left = counts(flights, "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42", keys)
     right = counts(weather, "e69580cc3c18070692b6bf2f52e890803a313507c23283b15f06dbbae86451cf", keys)
@@ -107,7 +117,7 @@ def audit(flights, weather):
               f"{sum(n for m, n in matches.items() if m > 1)} with multiple matches; "
               f"inner join {inner} rows, left join {inner + matches[0]} rows.")
 
-    compare_record_ids(flights, weather, keys[1], keys[2])
+    compare_record_ids(flights, weather, keys[1], keys[2], rank_missing_hours)
 
 
 def field_packets(assignments):
@@ -440,6 +450,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
     parser.add_argument("weather", type=Path)
+    parser.add_argument("--rank-missing-hours", action="store_true",
+                        help="List unknown temperatures in order of their effect on the freezing-count interval")
     parser.add_argument("--verify-sql", action="store_true", help="Verify the saved worker query in SQLite")
     parser.add_argument("--verify-host-sql", action="store_true", help="Verify both saved Claude Code queries")
     parser.add_argument("--verify-visibility-sql", action="store_true", help="Check the low-visibility enrichment query")
@@ -486,7 +498,7 @@ if __name__ == "__main__":
         parser.error("--field-packet-sizes requires --weather-field")
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
-    audit(args.flights, args.weather)
+    audit(args.flights, args.weather, args.rank_missing_hours)
     if args.joint_archive_coverage is not None:
         print(json.dumps(joint_archive_coverage(args.weather, args.joint_archive_coverage)))
     if args.joint_missing_reports is not None:

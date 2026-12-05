@@ -33,7 +33,9 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 for site, start, end in flights_by_hour))
             output = StringIO()
             with redirect_stdout(output):
-                compare(flights, weather, ("origin", "time_hour"), ("origin", "hour"))
+                compare(flights, weather, ("origin", "time_hour"), ("origin", "hour"), rank_missing_hours=True)
+        self.assertEqual(output.getvalue().splitlines()[-2:],
+                         ["A,2013-01-01T06:00:00Z,2,1", "B,2013-01-01T06:00:00Z,-1,0"])
         self.assertIn(f"departures: {min(differences)} to {max(differences)} "
                       "(3 unknown airport-hours, known contribution 1).", output.getvalue())
 
