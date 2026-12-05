@@ -2439,6 +2439,32 @@ SELECT (SELECT COUNT(*) FROM bins) AS monthly_bins,
 FROM annual;
 ```
 
+#### How much additional delay did flights accumulate after departure?
+
+Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
+
+For a distributed review, ask each worker to keep observations paired by flight and return counts by signed delay change. Sum the counts for each change across workers, then find the first change whose cumulative count reaches 95% of the paired flights. Separate departure and arrival histograms lose the pairing even when both cover exactly the same flights.
+
+Import the pinned CSV as the SQLite table `flights` and run:
+
+```sql
+WITH paired AS (
+  SELECT CAST(dep_delay AS INTEGER) AS dep, CAST(arr_delay AS INTEGER) AS arr
+  FROM flights WHERE dep_delay <> '' AND arr_delay <> ''
+), ranked AS (
+  SELECT dep, arr, arr-dep AS change, count(*) OVER () AS n,
+         row_number() OVER (ORDER BY dep) AS rd,
+         row_number() OVER (ORDER BY arr) AS ra,
+         row_number() OVER (ORDER BY arr-dep) AS rc
+  FROM paired
+)
+SELECT max(n) AS paired_flights,
+       max(dep) FILTER (WHERE rd=(95*n+99)/100) AS departure_p95,
+       max(arr) FILTER (WHERE ra=(95*n+99)/100) AS arrival_p95,
+       max(change) FILTER (WHERE rc=(95*n+99)/100) AS paired_change_p95
+FROM ranked;
+```
+
 #### Can monthly 95th percentiles recover the annual delay ranking?
 
 Across the 327,346 recorded arrival delays, averaging each carrier's monthly 95th percentiles, weighted by the number of observations in each month, missed the annual value for all 16 carriers even after rounding to the nearest minute. It reversed 14 of 120 pairwise comparisons. Twelve reversals involved OO, which had only 29 recorded arrivals. The two remaining reversals involved AS/US (annual 55 versus 58 minutes, weighted monthly 58.71 versus 57.28) and MQ/VX: MQ's pooled 95th percentile was 92 minutes versus VX's 94, while the weighted monthly figures were 88.77 and 84.49 minutes respectively.
