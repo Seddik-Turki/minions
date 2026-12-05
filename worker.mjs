@@ -15,15 +15,19 @@ import {ollamaBase} from './ollama.mjs';
 import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
-function isTransientFetchFailure(error) {
-  if (error.message !== 'fetch failed') return false;
+function transientConnectCodes(error) {
+  if (error.message !== 'fetch failed') return null;
+  const codes = new Set();
   function isConnectError(cause) {
     if (!cause) return false;
-    if (['ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause.code)) return true;
+    if (['ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause.code)) {
+      codes.add(cause.code);
+      return true;
+    }
     if (Array.isArray(cause.errors) && cause.errors.length) return cause.errors.every(isConnectError);
     return isConnectError(cause.cause);
   }
-  return isConnectError(error.cause);
+  return isConnectError(error.cause) ? [...codes].sort() : null;
 }
 const activeRoutes = new Map();
 // Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
@@ -2046,7 +2050,9 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
         signal.throwIfAborted();
       }
       receipt.error=e.message;
-      receipt.reason=e.reason || (isTransientFetchFailure(e) ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
+      const networkCauseCodes=e.reason ? null : transientConnectCodes(e);
+      if(networkCauseCodes) receipt.networkCauseCodes=networkCauseCodes;
+      receipt.reason=e.reason || (networkCauseCodes ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
       if(receipt.reason==='rate_limited') {
         limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {

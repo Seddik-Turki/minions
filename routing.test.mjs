@@ -938,21 +938,28 @@ test('connect failures remain visible without penalizing the route',async t=>{
   t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
   const worker=await import('./worker.mjs?fixture=connect-failure');
   const args={task:'Reply done',onlyRoute:'groq'};
-  const causes=['ETIMEDOUT','ENETUNREACH'].map(code=>Object.assign(new Error(code),{code}));
-  const failures=[causes[0],new AggregateError(causes)];
+  const causes=['ETIMEDOUT','ENETUNREACH'].map(code=>Object.assign(new Error('private-address-marker'),{code}));
+  const failures=[causes[0],new AggregateError([...causes,causes[0]]),
+    new Error('nested',{cause:{code:'UND_ERR_CONNECT_TIMEOUT'}})];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(failures.length) throw new TypeError('fetch failed',{cause:failures.shift()});
     return Response.json({model:JSON.parse(opts.body).model,choices:[{message:{role:'assistant',content:'done'}}]});
   });
-  for(let i=0;i<2;i++) {
+  for(const expected of [['ETIMEDOUT'],['ENETUNREACH','ETIMEDOUT'],['UND_ERR_CONNECT_TIMEOUT']]) {
     const result=await worker.delegate(args);
     assert.equal(result.attempts[0].reason,'transient_network');
+    assert.deepEqual(result.attempts[0].networkCauseCodes,expected);
+    assert.ok(!JSON.stringify(result).includes('private-address-marker'));
     const route=(await worker.catalog()).find(r=>r.id==='groq');
     assert.equal(route.cooldownUntil,0);
     assert.equal(route.lastAttempt,undefined);
     assert.equal(route.performance.text.attempts,0);
   }
   assert.equal((await worker.delegate(args)).status,'completed');
+  failures.push(new AggregateError([...causes,{code:'private-address-marker'}]));
+  const mixed=(await worker.delegate(args)).attempts[0];
+  assert.equal(mixed.reason,'worker_error');
+  assert.equal(mixed.networkCauseCodes,undefined);
 });
 test('an exact route never substitutes another worker or hands off to a native agent',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
