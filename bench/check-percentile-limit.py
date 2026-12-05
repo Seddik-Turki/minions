@@ -61,7 +61,8 @@ def location(path, first, last):
     return f"{path}: CSV lines {first}-{last}"
 
 
-def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids):
+def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present):
+    excluded = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
@@ -73,6 +74,9 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
         if any(header.count(col) != 1 for col in id_columns):
             raise ValueError(f"{path}: ID column must appear exactly once in the header")
         id_indices = [header.index(col) for col in id_columns]
+        if where_present is not None and header.count(where_present) != 1:
+            raise ValueError(f"{path}: --where-present column must appear exactly once in the header")
+        selector = header.index(where_present) if where_present is not None else None
         previous_end = reader.line_num
         for row in reader:
             start, end = previous_end + 1, reader.line_num
@@ -88,6 +92,9 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
                     raise ValueError(f"{location(path, start, end)}: repeated observation ID "
                                      f"(first seen at {location(*original)})")
                 ids[record_id] = (path, start, end)
+            if selector is not None and not row[selector].strip():
+                excluded += 1
+                continue
             key = tuple(row[i] for i in indices)
             if key not in groups:
                 groups[key] = Counts()
@@ -98,9 +105,11 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
                 groups[key].add(int(raw), limit)
             else:
                 raise ValueError(f"{location(path, start, end)}: expected an integer or blank measurement")
+    return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None):
+    excluded = 0
     groups = {}
     seen = set()
     id_columns = [id_column] if isinstance(id_column, str) else (id_column or [])
@@ -113,9 +122,11 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         if identity in seen:
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
-        read_groups(path, groups, group_columns, value_column, limit, id_columns, ids)
+        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present)
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit,
             "groups": [{"key": key, **groups[key].report(limit, missing_bounds)} for key in sorted(groups)]}
+    if where_present is not None:
+        report["population"] = {"wherePresent": where_present, "excludedRows": excluded}
     if ids is not None:
         fields = {"column": id_columns[0]} if len(id_columns) == 1 else {"columns": id_columns}
         report["identityCheck"] = {**fields, "uniqueRows": len(ids)}
@@ -131,9 +142,11 @@ if __name__ == "__main__":
     parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key). IDs match exactly, including surrounding whitespace. Whitespace-only IDs are invalid.")
     parser.add_argument("--missing-bounds", action="store_true",
                         help="include all-row nearest-rank decisions under both extreme assignments of missing values")
+    parser.add_argument("--where-present", metavar="COLUMN",
+                        help="include rows with a nonblank value in COLUMN. ID checks still cover every input row.")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

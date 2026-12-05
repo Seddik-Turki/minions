@@ -89,6 +89,23 @@ class LimitTest(unittest.TestCase):
                     self.assertEqual(bounds["passIfAllMissingAbove"], all(outcomes))
                     self.assertEqual(bounds["passIfAllMissingWithin"], any(outcomes))
 
+    def test_population_selection_across_exports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b = (Path(folder) / name for name in ("a.csv", "b.csv"))
+            a.write_text("id,g,v,time\nx,A,9,0\ny,B,7, \n")
+            b.write_text("time,id,g,v\n12,z,A,\n")
+            check = checker["check"]
+            result = check([a, b], ["g"], "v", 5, "id", True, "time")
+            self.assertEqual(result["population"], {"wherePresent": "time", "excludedRows": 1})
+            self.assertEqual(result["identityCheck"]["uniqueRows"], 3)
+            group, = result["groups"]
+            self.assertEqual((group["key"], group["observed"], group["missing"]), (("A",), 1, 1))
+            b.write_text("time,id,g,v\n12,y,A,4\n")
+            with self.assertRaisesRegex(ValueError, "repeated observation ID"):
+                check([a, b], ["g"], "v", 5, "id", where_present="time")
+            with self.assertRaisesRegex(ValueError, "column must appear exactly once"):
+                check(a, ["g"], "v", 5, where_present="unknown")
+
     def test_run_scoped_ids(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "requests.csv"
