@@ -2715,6 +2715,18 @@ FROM ranked WHERE pos <= n - n / 20
 GROUP BY carrier, month ORDER BY minimum_minutes DESC, carrier, month;
 ```
 
+#### Which monthly targets are reachable with at most 15 minutes of improvement per flight?
+
+Across 185 carrier-months, 114 already met the 95-minute nearest-rank p95 target. Allowing up to 15 minutes of reduction per recorded arrival made another 20 reachable; 51 remained out of reach. At caps of 5, 30 and 60 minutes the total reachable was 121, 148 and 170 respectively. For AA in June, MQ in April and 9E in December, the smallest sufficient cap was 16 minutes. These are best-case scenarios assuming every eligible arrival can improve independently.
+
+For an inclusive cap of 15 minutes, an arrival can meet 95 exactly when its recorded delay is at most 110. Ask each worker for the observed count and the count at or below 110 per carrier-month. The host can decide feasibility by checking whether at least 95% qualify, including ties at 110. Keep flights with missing arrival delay outside both counts. To reproduce the 51 unreachable groups, run:
+
+```sh
+python bench/check-percentile-limit.py flights.csv --group carrier --group month --value arr_delay --limit 110 --observed-failures-only
+```
+
+The command reports failures at 110 on the original observations, which correspond to failures at 95 after applying the largest permitted reduction. If the requested output is the minimum sufficient cap itself, compute the group's nearest-rank p95 and subtract 95, with a floor of zero.
+
 #### Which carriers repeatedly missed the monthly delay target?
 
 In the 2013 NYC flights, B6, MQ and WN each missed the 95-minute arrival-delay target in five months. MQ missed it four months running (April through July). The longest runs for B6 and WN were three months each (June through August). EV led on both measures, with nine missed months and an eight-month run from January through August. OO missed three isolated months, so all three tied for its longest run.
