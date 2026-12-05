@@ -1914,6 +1914,8 @@ How many hits changed a retained model's listed limit? Across the 39 comparable 
 
 Use the changed-line search to collect candidates locally, then send the relevant diff to a worker if the change needs interpretation. Formatting edits and model additions can also match. Confirm a quota change by comparing the old and new values for the same provider and model. A value stored on a different line from its key needs a structured comparison of the two revisions.
 
+On the extra commit above, we tested whether the diff included enough context to identify both affected model IDs. Two fresh Gemini 3.5 Flash Lite workers received the same task with four or five context lines. With four, the first object showed a display name but no exact ID. The worker correctly returned unknown for it and cited the second ID and both quota edits. With five, it returned both exact IDs and both correct quota edits, but cited only the changed values. The identifying lines were 6 and 15 in that input. Each run used two requests, with 942 input and 163 output tokens for four lines and 974 input and 164 output tokens for five. For attribution, include the enclosing record ID and verify a citation for the ID as well as its edited value. The context width required depends on the record layout. [Exact diffs, answers and usage](bench/receipts/quota-diff-context.json)
+
 ### Interpret Git rename counts in a release review
 
 We built two synthetic Git trees with 512 unchanged entries, 32 uniquely identifiable identical-content moves, ten modifications, five additions and seven deletions. One move used a literal tab in the old path and a newline in the new one. The replay creates tree objects directly, so those pathnames also work on hosts whose filesystems prohibit them.

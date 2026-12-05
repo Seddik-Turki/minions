@@ -161,6 +161,7 @@
     "bench/receipts/contrast-triage.json",
     "bench/receipts/flight-visibility-sql.json",
     "bench/receipts/weather-publication-cutoff.json",
+    "bench/receipts/quota-diff-context.json",
     "bench/receipts/weather-joint-maxima.json",
     "bench/receipts/weather-joint-station-reports.json",
     "bench/receipts/weather-field-layouts.json",

@@ -1,0 +1,47 @@
+{
+  "repo": "mnfst/awesome-free-llm-apis",
+  "revision": "534997a433148fded3a9c9ad0a0935907a7a7ce5",
+  "task": "For each changed rateLimit in order, give its model ID exactly as printed in that same JSON object, then the old and new RPM and RPD. If the ID is outside the excerpt write unknown. Cite the diff lines you used.",
+  "runs": [
+    {
+      "contextLines": 4,
+      "input": "diff --git a/data.json b/data.json\nindex cafd992..fe8f0fc 100644\n--- a/data.json\n+++ b/data.json\n@@ -192,17 +192,17 @@\n           \"name\": \"Gemini 3.5 Flash-Lite\",\n           \"context\": \"1M\",\n           \"maxOutput\": \"65K\",\n           \"modality\": \"Text + Image + Audio + Video\",\n-          \"rateLimit\": \"30 RPM, 1,500 RPD\"\n+          \"rateLimit\": \"15 RPM, 500 RPD\"\n         },\n         {\n           \"id\": \"gemini-3.1-flash-lite\",\n           \"name\": \"Gemini 3.1 Flash-Lite\",\n           \"context\": \"1M\",\n           \"maxOutput\": \"65K\",\n           \"modality\": \"Text + Image + Audio + Video\",\n-          \"rateLimit\": \"30 RPM, 1,500 RPD\"\n+          \"rateLimit\": \"15 RPM, 500 RPD\"\n         },\n         {\n           \"id\": \"gemini-2.5-flash\",\n           \"name\": \"Gemini 2.5 Flash\",",
+      "answer": "Based on the provided diff:\n\n1. **Model ID:** unknown\n   - **Old Rate Limit:** 30 RPM, 1,500 RPD\n   - **New Rate Limit:** 15 RPM, 500 RPD\n   - **Diff lines:** Lines 10–11\n\n2. **Model ID:** `gemini-3.1-flash-lite`\n   - **Old Rate Limit:** 30 RPM, 1,500 RPD\n   - **New Rate Limit:** 15 RPM, 500 RPD\n   - **Diff lines:** Lines 14 and 19–20",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "requests": 2,
+      "inputTokens": 942,
+      "outputTokens": 163,
+      "route": "sidekick-gemini-lite",
+      "tools": [
+        "read_file"
+      ],
+      "visibleChangedIds": 1,
+      "citedChangedIdLines": [
+        14
+      ],
+      "quotaCitationsCorrect": true
+    },
+    {
+      "contextLines": 5,
+      "input": "diff --git a/data.json b/data.json\nindex cafd992..fe8f0fc 100644\n--- a/data.json\n+++ b/data.json\n@@ -191,19 +191,19 @@\n           \"id\": \"gemini-3.5-flash-lite\",\n           \"name\": \"Gemini 3.5 Flash-Lite\",\n           \"context\": \"1M\",\n           \"maxOutput\": \"65K\",\n           \"modality\": \"Text + Image + Audio + Video\",\n-          \"rateLimit\": \"30 RPM, 1,500 RPD\"\n+          \"rateLimit\": \"15 RPM, 500 RPD\"\n         },\n         {\n           \"id\": \"gemini-3.1-flash-lite\",\n           \"name\": \"Gemini 3.1 Flash-Lite\",\n           \"context\": \"1M\",\n           \"maxOutput\": \"65K\",\n           \"modality\": \"Text + Image + Audio + Video\",\n-          \"rateLimit\": \"30 RPM, 1,500 RPD\"\n+          \"rateLimit\": \"15 RPM, 500 RPD\"\n         },\n         {\n           \"id\": \"gemini-2.5-flash\",\n           \"name\": \"Gemini 2.5 Flash\",\n           \"context\": \"1M\",",
+      "answer": "Based on the provided diff:\n\n1. Model ID: `gemini-3.5-flash-lite`\n   - Old rateLimit: 30 RPM, 1,500 RPD\n   - New rateLimit: 15 RPM, 500 RPD\n   - Cited diff lines: Lines 11-12\n\n2. Model ID: `gemini-3.1-flash-lite`\n   - Old rateLimit: 30 RPM, 1,500 RPD\n   - New rateLimit: 15 RPM, 500 RPD\n   - Cited diff lines: Lines 20-21",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "requests": 2,
+      "inputTokens": 974,
+      "outputTokens": 164,
+      "route": "sidekick-gemini-lite",
+      "tools": [
+        "read_file"
+      ],
+      "visibleChangedIds": 2,
+      "citedChangedIdLines": [],
+      "quotaCitationsCorrect": true
+    }
+  ]
+}
