@@ -2357,6 +2357,26 @@ ORDER BY a.carrier, b.carrier;
 
 Given only the B6 and 9E rows, a Groq GPT-OSS 120B worker cited both supporting lines and selected both winners. It rounded three of four rates correctly. It gave B6 at 15 minutes as 26.9%, although 14,567 / 54,049 is 26.95147% and rounds to 27.0%. The parent marked the answer incorrect. For a report with specified precision, compute and round locally before asking a worker to explain the comparison. The counts establish the reversal. Its operational cause needs additional evidence. The trial used three requests, 1,762 input tokens and 986 output tokens. [Input, answer and review](bench/receipts/carrier-delay-thresholds.json)
 
+When a worker returns only whole percentages, a strict difference can look like a tie. Rounding hid seven carrier-pair differences at 15 minutes and ten at 60 minutes. Six of the 18 exact reversals then appeared tied at one or both thresholds. For example, AA and VX both display 19% at 15 minutes (6,203/31,947 and 956/5,116), concealing AA's higher rate. At one decimal place all 18 reversals remained visible in this dataset. Request the numerator and denominator when ties affect a decision.
+
+The SQLite query below lists strict pairs that display as equal at whole-percent precision. Set the precision in both comparisons and the output to 1 to check the one-decimal result. A separate exact-fraction scan reproduced the same pairs.
+
+```sql
+WITH thresholds(minutes) AS (VALUES (15), (60)),
+rates AS (
+  SELECT minutes, carrier, COUNT(*) AS n,
+         SUM(CAST(arr_delay AS INTEGER) >= minutes) AS late
+  FROM flights CROSS JOIN thresholds
+  WHERE NULLIF(arr_delay, '') IS NOT NULL GROUP BY minutes, carrier
+)
+SELECT a.minutes, a.carrier, b.carrier, a.late, a.n, b.late, b.n,
+       ROUND(100.0 * a.late / a.n, 0) AS displayed_pct
+FROM rates a JOIN rates b ON a.minutes = b.minutes
+WHERE a.late * b.n > b.late * a.n
+  AND ROUND(100.0 * a.late / a.n, 0) = ROUND(100.0 * b.late / b.n, 0)
+ORDER BY a.minutes, a.carrier, b.carrier;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
