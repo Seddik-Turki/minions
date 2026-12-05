@@ -2468,6 +2468,21 @@ WHERE (nearest <= 95) <> ((100-remainder)*lower_d + remainder*upper_d <= 9500)
 ORDER BY CAST(month AS INTEGER), carrier;
 ```
 
+**Which groups need a follow-up?** For the same interpolated target, start with the observed count n and the count k at or below 95 minutes. Use one-based ranks. The lower and upper ranks are one plus the floor and ceiling of 0.95 times (n - 1). If k reaches the upper rank, both observations meet the limit. If k is below the lower rank, both exceed it. This comparison decided 174 of the 185 observed carrier-months immediately (112 passes and 62 failures).
+
+The query selects the remaining 11 groups. For each, the lower observation is the largest delay at or below the limit and the upper observation is the smallest delay above it. Workers can return those two extrema from their assigned rows. Ignore an absent side on an individual shard when taking the pooled maximum or minimum. Interpolating between the pooled values gave four more passes and seven failures. All 185 decisions agreed with sorting the recorded delays directly. This measures the number of groups requiring a second lookup, with no estimate of provider calls or latency.
+
+```sql
+WITH counts AS (
+  SELECT carrier, month, COUNT(*) AS n,
+         SUM(CAST(arr_delay AS INTEGER) <= 95) AS k
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL GROUP BY carrier, month
+)
+SELECT carrier, month, n, k FROM counts
+WHERE k >= 1 + 95*(n-1)/100 AND k < 1 + (95*(n-1)+99)/100
+ORDER BY carrier, month;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
