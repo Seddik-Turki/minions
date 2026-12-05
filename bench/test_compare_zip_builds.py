@@ -71,3 +71,16 @@ class ZipComparisonTest(unittest.TestCase):
         self.assertEqual(same_size["changedCompressedSizes"], 0)
         identical = compare(low, low)
         self.assertEqual(identical["beforeSha256"], identical["afterSha256"])
+
+    def test_bounded_same_size_evidence_preserves_occurrence_and_archive_order(self):
+        old = archive([("z", "same"), ("z", "old"), ("a", "yes")], ZIP_STORED)
+        new = archive([("a", "new"), ("z", "same"), ("z", "now")], ZIP_STORED)
+        for limit in (0, 1, 2, 9):
+            report = compare(old, new, same_size_examples=limit)
+            rows = report["sameSizeExamples"]
+            self.assertEqual([(r["member"], r["occurrence"]) for r in rows], [("z", 2), ("a", 1)][:limit])
+            self.assertEqual(report["omittedSameSizeExamples"], 2 - len(rows))
+            if rows:
+                self.assertEqual(rows[0]["compressedBytes"], 3)
+                self.assertEqual(rows[0]["beforeSha256"], sha256(b"old").hexdigest())
+                self.assertEqual(rows[0]["afterSha256"], sha256(b"now").hexdigest())

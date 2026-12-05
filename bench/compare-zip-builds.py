@@ -46,11 +46,12 @@ def archive_evidence(source):
     return checksum, entries, comment
 
 
-def compare(before, after):
+def compare(before, after, same_size_examples=None):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
-    return {"beforeSha256": old_sha, "afterSha256": new_sha,
+    same_size_changes = [key for key in old if key in shared and old[key][0] != new[key][0] and old[key][6] == new[key][6]]
+    report = {"beforeSha256": old_sha, "afterSha256": new_sha,
             "beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
             "removedEntries": len(old) - len(shared), "addedEntries": len(new) - len(shared),
             "sharedOrderChanged": [key for key in old if key in shared] != [key for key in new if key in shared],
@@ -59,22 +60,34 @@ def compare(before, after):
             "changedExternalAttributes": sum(old[key][2] != new[key][2] for key in shared),
             "changedCompressionMethods": sum(old[key][3] != new[key][3] for key in shared),
             "changedCompressedSizes": sum(old[key][6] != new[key][6] for key in shared),
-            "changedPayloadsAtSameCompressedSize": sum(old[key][0] != new[key][0] and old[key][6] == new[key][6]
-                                                      for key in shared),
+            "changedPayloadsAtSameCompressedSize": len(same_size_changes),
             "archiveCommentChanged": old_comment != new_comment,
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
+
+    if same_size_examples is not None:
+        if same_size_examples < 0:
+            raise ValueError("example limit must be nonnegative")
+        sample = same_size_changes[:same_size_examples]
+        report["sameSizeExamples"] = [{"member": key[0], "occurrence": key[1], "compressedBytes": old[key][6],
+                                       "beforeSha256": old[key][0].hex(), "afterSha256": new[key][0].hex()}
+                                      for key in sample]
+        report["omittedSameSizeExamples"] = len(same_size_changes) - len(sample)
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compare ZIP members by exact name and occurrence, or replay the built-in fixture.")
     parser.add_argument("archives", nargs="*", metavar="ZIP")
+    parser.add_argument("--same-size-examples", type=int, metavar="N", help="show up to N changed members whose compressed size stayed equal")
     args = parser.parse_args()
+    if args.same_size_examples is not None and (len(args.archives) != 2 or args.same_size_examples < 0):
+        parser.error("--same-size-examples requires two archives and a nonnegative limit")
     if args.archives:
         if len(args.archives) != 2:
             parser.error("supply a before ZIP and an after ZIP")
         try:
-            print(json.dumps(compare(*args.archives), indent=2))
+            print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples), indent=2))
         except (OSError, BadZipFile, RuntimeError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit
