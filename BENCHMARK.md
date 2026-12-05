@@ -2334,6 +2334,31 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+### Can monthly top routes identify the five busiest routes for the year?
+
+In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
+
+Summing only the monthly top-five lists gave the first four annual routes correctly but placed EWR–ORD fifth with 3,729 retained rows. The actual fifth route, LGA–CLT, had 6,168 flights. Only 1,724 of those appeared in the monthly top-five lists. A missing monthly entry can represent substantial traffic.
+
+A two-pass audit can certify the ranking. Ask each monthly worker for its seven busiest routes and counts. The union contained 11 candidates. Then get the full-year totals for those candidates by querying all months, including months where a candidate missed the list. A route absent from every list can have at most the seventh-place count in each month. Those 12 cutoffs summed to 5,897, strictly below the fifth candidate's 6,168. No unseen route could tie or displace it. At depths five and six the bounds were 6,524 and 6,173, both too high to certify fifth place. An inconclusive bound calls for a deeper list or a full aggregation.
+
+After importing the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights`, this SQLite replay returns the five candidates with exact totals and the unseen-route bound. It assumes each monthly list reaches the requested depth, as all twelve do here. This measures ranking correctness. The replay uses local queries and measures no worker or host token usage.
+
+```sql
+WITH monthly AS (
+  SELECT month, origin, dest, COUNT(*) AS n FROM flights GROUP BY month, origin, dest
+), ranked AS (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY month ORDER BY n DESC, origin, dest) AS pos
+  FROM monthly
+), candidates AS (
+  SELECT DISTINCT origin, dest FROM ranked WHERE pos <= 7
+)
+SELECT origin, dest, SUM(n) AS annual,
+       (SELECT SUM(n) FROM ranked WHERE pos = 7) AS unseen_bound
+FROM monthly JOIN candidates USING (origin, dest)
+GROUP BY origin, dest ORDER BY annual DESC, origin, dest LIMIT 5;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
