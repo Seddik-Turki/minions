@@ -269,7 +269,7 @@ For a short pair the parent can resolve from the source, read it directly. When 
 
 ## Checking cited line ranges
 
-If `sourceLinesTruncated` is true, the receipt budget omitted additional matched rows. In a six-row receipt, explicit citation starts take priority over extra rows from short ranges. Check the rows returned before treating a whole range as verified. On a long citation, `line` and `citedEndLine` identify the span and `text` quotes the starting row. A `leadingRange` on the first supplied row gives the cited and supplied bounds when a citation starts before the excerpt. Other citations crossing the same start appear in `additionalLeadingRanges` and share the supplied bounds. A true `leadingRangesTruncated` means more distinct ranges were cited. Check any omitted range needed to verify the claim.
+If `sourceLinesTruncated` is true, the receipt budget omitted matched excerpts. When present, `sourceRowsOmitted` counts distinct matched file/line pairs with no returned excerpt. Multiple citations of the same omitted row count once. In a six-row receipt, explicit citation starts take priority over extra rows from short ranges. Check the rows returned before treating a whole range as verified. On a long citation, `line` and `citedEndLine` identify the span and `text` quotes the starting row. A `leadingRange` on the first supplied row gives the cited and supplied bounds when a citation starts before the excerpt. Other citations crossing the same start appear in `additionalLeadingRanges` and share the supplied bounds. A true `leadingRangesTruncated` means more distinct ranges were cited. Check any omitted range needed to verify the claim.
 
 ## Receipts and status
 

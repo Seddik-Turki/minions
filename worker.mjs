@@ -951,6 +951,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   const expandedExcerpts=new Set();
+  const matchedRows=new Set();
   let sourceLinesTruncated=false;
   const maxExcerpts=multipleLogs?12:6;
   let extraSpace=1800; // JSON characters, including filenames and escaping.
@@ -961,6 +962,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const record=lines[index];
     if(column!==undefined && (!Number.isSafeInteger(column) || column<1 || column>record.length)) {
       outOfRangeColumnCitations++;
+      continue;
+    }
+    matchedRows.add(JSON.stringify([file,line]));
+    if(excerpts.length===maxExcerpts && (multipleLogs || !expandedExcerpts.size) &&
+       !excerpts.some(e=>e.file===file && e.line===line)) {
+      sourceLinesTruncated=true;
       continue;
     }
     const entry={file,line,...citationPreview(record,column)};
@@ -984,7 +991,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(excerpts.length===maxExcerpts || (excerpts.length>=6 && extraSpace<=0)) {
       sourceLinesTruncated=true;
       // Keep explicit starts ahead of optional range context in a six-row receipt.
-      if(multipleLogs || !expandedExcerpts.size) break;
+      if(multipleLogs || !expandedExcerpts.size) continue;
       if(expanded) continue;
       const displaced=excerpts.findLastIndex(e=>expandedExcerpts.has(e));
       expandedExcerpts.delete(excerpts[displaced]);
@@ -998,8 +1005,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(expanded) expandedExcerpts.add(entry);
     extraSpace-=size;
   }
+  if(sourceLinesTruncated) {
+    for(const {file,line} of excerpts) matchedRows.delete(JSON.stringify([file,line]));
+  }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
-    ...(sourceLinesTruncated?{sourceLinesTruncated:true}:{}),
+    ...(sourceLinesTruncated?{sourceLinesTruncated:true,sourceRowsOmitted:matchedRows.size}:{}),
     ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
