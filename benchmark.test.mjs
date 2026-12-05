@@ -541,5 +541,11 @@ test('paired vision checks attachment identity separately from the JSON wrapper'
   for(const text of ['Answer: '+json,'{"a/figure.png":"000000",'+json.slice(1)]) {
     assert.deepEqual(scoreVisionPair(text,expected),{format:'unscorable',attributionCorrect:null});
   }
+  assert.deepEqual(scoreVisionPair(' \r\n'+json+'\t',expected),{format:'rawJson',attributionCorrect:true});
+  for(const padding of ['\uFEFF','\u00A0','\u2028']) {
+    for(const reply of [padding+json,json+padding]) {
+      assert.deepEqual(scoreVisionPair(reply,expected),{format:'unscorable',attributionCorrect:null});
+    }
+  }
   assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null});
 });

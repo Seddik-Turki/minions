@@ -85,8 +85,10 @@ export function visionPng(code) {
 
 
 export function scoreVisionPair(answer, expected) {
-  if (typeof answer !== 'string' || !answer.trim()) return {format: null, attributionCorrect: null};
-  const text = answer.trim();
+  if (typeof answer !== 'string') return {format: null, attributionCorrect: null};
+  // Only space, tab, CR and LF may surround a JSON value.
+  const text = answer.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (!text) return {format: null, attributionCorrect: null};
   const fence = /^```(?:json)?[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
   let mapping;
   try {
