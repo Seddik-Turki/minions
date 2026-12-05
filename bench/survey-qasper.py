@@ -173,6 +173,44 @@ def caption_search(papers, question_id=None):
     return dict(counts) if question_id is None else None
 
 
+def repeated_citations(papers):
+    coordinates = {}
+    questions = {}
+    for pid, paper in papers.items():
+        body = {(s, p): text for s, section in enumerate(paper["full_text"], 1)
+                for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
+        coordinates[pid] = body
+        positions = {}
+        for location, text in body.items():
+            positions.setdefault(text, []).append(location)
+        for question in paper["qas"]:
+            citations = set()
+            for row in question["answers"]:
+                answer = row["answer"]
+                if not answer["unanswerable"]:
+                    for text in answer["evidence"]:
+                        matches = positions.get(text, [])
+                        if len(matches) == 1:
+                            citations.add(matches[0])
+            questions.setdefault(question["question"], []).append((pid, citations))
+    counts = Counter(transfers=0, missingCoordinate=0, differentText=0, identicalText=0)
+    for entries in questions.values():
+        for source, citations in entries:
+            for target, _ in entries:
+                if source == target:
+                    continue
+                for location in citations:
+                    counts["transfers"] += 1
+                    target_text = coordinates[target].get(location)
+                    if target_text is None:
+                        counts["missingCoordinate"] += 1
+                    elif target_text == coordinates[source][location]:
+                        counts["identicalText"] += 1
+                    else:
+                        counts["differentText"] += 1
+    return dict(counts)
+
+
 def repeated_questions(papers):
     groups = {}
     for paper_id, paper in papers.items():
@@ -795,10 +833,11 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
+    parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
-    modes = [args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -813,7 +852,9 @@ if __name__ == "__main__":
                     sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
                     sys.exit(0)
         parser.error("unknown Qasper question ID")
-    if args.title_prefix is not None:
+    if args.repeated_citations:
+        result = repeated_citations(papers)
+    elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
     elif args.caption_retrieval or args.caption_search is not None:
         result = caption_search(papers, args.caption_search)
