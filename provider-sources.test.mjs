@@ -1297,4 +1297,14 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   assert.deepEqual(await ends(),[['https://example.org/a','2026-12-04',true],['https://example.org/b','2026-12-09',false]]);
   await note('a','2026-12-05',{offer:'paused_or_ended'});
   assert.deepEqual(await ends(),[['https://example.org/b','2026-12-09',false]]);
+  const trial={offer:'trial',scheduledEnd:'2026-12-09'};
+  assert.equal((await note('b','2026-12-02',{...trial,offerId:'winter'})).saved,true);
+  assert.equal((await note('b','2026-12-02',{...trial,offerId:'summer'})).saved,true);
+  assert.equal((await note('b','2026-12-02',{...trial,offerId:'winter'})).saved,false);
+  await note('b','2026-12-06',{offer:'paused_or_ended',offerId:'winter'});
+  const {searchBrief}=await providerScout({summary:true});
+  assert.deepEqual(searchBrief.scheduledOfferEnds.filter(row=>row.provider==='fixture-offers')
+    .map(row=>row.offerId ?? 'unlabelled').sort(),['summer','unlabelled']);
+  await assert.rejects(note('b','2026-12-06',{...trial,offerId:'Invalid ID'}),/offer ID/);
+  await assert.rejects(note('b','2026-12-06',{offerId:'winter'}),/offer type/);
 });

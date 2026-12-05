@@ -430,7 +430,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const localLeads=await recordedProviderLeads();
   for(const lead of localLeads) {
     for(const finding of lead.deadlines ?? []) {
-      scheduledOfferEnds.push({provider:lead.provider,scheduledEnd:finding.scheduledEnd,
+      scheduledOfferEnds.push({provider:lead.provider,...(finding.offerId && {offerId:finding.offerId}),scheduledEnd:finding.scheduledEnd,
         checkedAt:finding.checkedAt,source:finding.source,recheckDue:today>=finding.scheduledEnd,origin:'local_note'});
     }
   }
@@ -458,7 +458,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
       'For Free Inferencing, filter its index locally by model and freeKind. Open the matching provider record by its exact directory ID and verify the linked primary sources. Check the record date as well as the index asOf.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
-      'When official terms give a scheduled end date, include --scheduled-end YYYY-MM-DD on the offer note. Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
+      'When official terms give a scheduled end date, include --scheduled-end YYYY-MM-DD on the offer note. For multiple promotions on one source page, reuse a distinct --offer-id for each promotion across updates. Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
       'For scheduledOfferEnds, recheck the cited official page when recheckDue is true. Record the observed outcome and check whether a successor endpoint has different pricing.',
       'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
       'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors. Use recordedOfferCounts for saved research. Inspect the dated sources before describing an offer as confirmed.',

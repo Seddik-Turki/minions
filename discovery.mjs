@@ -488,9 +488,9 @@ export function researchSource(value) {
 }
 const validClaim=value=>typeof value==='string' && value.trim()!=='' && value.length<=500 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(value);
 const offerTypes=new Set(['renewable','trial','paused_or_ended','paid','unknown']);
-const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim,...(finding.discoverySource ? [finding.discoverySource] : []),...(finding.offer ? [{offer:finding.offer}] : []),...(finding.scheduledEnd ? [{scheduledEnd:finding.scheduledEnd}] : [])])).digest('hex');
+const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim,...(finding.discoverySource ? [finding.discoverySource] : []),...(finding.offer ? [{offer:finding.offer}] : []),...(finding.scheduledEnd ? [{scheduledEnd:finding.scheduledEnd}] : []),...(finding.offerId ? [{offerId:finding.offerId}] : [])])).digest('hex');
 
-export async function saveProviderFinding(id,{source,discoverySource,checkedAt,claim,offer,scheduledEnd}={}) {
+export async function saveProviderFinding(id,{source,discoverySource,checkedAt,claim,offer,scheduledEnd,offerId}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const href=researchSource(source);
   if(!href) throw Error('source must be an https URL without credentials, query or fragment');
@@ -499,8 +499,9 @@ export async function saveProviderFinding(id,{source,discoverySource,checkedAt,c
   const discoveryHref=researchSource(discoverySource);
   if(discoverySource!==undefined && !discoveryHref) throw Error('discovery source must be an https URL without credentials, query or fragment');
   if(offer!==undefined && !offerTypes.has(offer)) throw Error('offer must be one of '+[...offerTypes].join(', '));
+  if(offerId!==undefined && (!offer || !validProviderId(offerId))) throw Error('offer ID requires an offer type and a lowercase ID of up to 64 characters');
   if(scheduledEnd!==undefined && (!offer || !realDate(scheduledEnd))) throw Error('scheduled end requires an offer type and a real date in YYYY-MM-DD form');
-  const finding={...(offer && {offer}),...(scheduledEnd && {scheduledEnd}),source:href,checkedAt,claim:claim.trim(),...(discoveryHref && {discoverySource:discoveryHref})};
+  const finding={...(offer && {offer}),...(offerId && {offerId}),...(scheduledEnd && {scheduledEnd}),source:href,checkedAt,claim:claim.trim(),...(discoveryHref && {discoverySource:discoveryHref})};
   const dir=researchDir(id);
   const file=join(dir,findingHash(id,finding)+'.json');
   await mkdir(dir,{recursive:true});
@@ -534,6 +535,10 @@ async function localResearch(dir,expectedId) {
         if(!offerTypes.has(row.offer)) continue;
         finding.offer=row.offer;
       }
+      if(Object.hasOwn(row,'offerId')) {
+        if(!finding.offer || !validProviderId(row.offerId)) continue;
+        finding.offerId=row.offerId;
+      }
       if(Object.hasOwn(row,'scheduledEnd')) {
         if(!finding.offer || !realDate(row.scheduledEnd)) continue;
         finding.scheduledEnd=row.scheduledEnd;
@@ -553,13 +558,14 @@ async function localResearch(dir,expectedId) {
   const offerDate=findings.find(finding=>finding.offer)?.checkedAt;
   const datedOffers=offerDate ? {latestOfferEvidence:{checkedAt:offerDate,
     findings:findings.filter(finding=>finding.offer && finding.checkedAt===offerDate)}} : {};
-  const latestDateBySource=new Map();
+  const latestDateByOffer=new Map();
   const deadlines=[];
   for(const finding of findings) {
     if(!finding.offer) continue;
-    if(!latestDateBySource.has(finding.source)) latestDateBySource.set(finding.source,finding.checkedAt);
-    if(finding.scheduledEnd && latestDateBySource.get(finding.source)===finding.checkedAt)
-      deadlines.push({source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
+    const key=JSON.stringify([finding.source,finding.offerId ?? null]);
+    if(!latestDateByOffer.has(key)) latestDateByOffer.set(key,finding.checkedAt);
+    if(finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt)
+      deadlines.push({...(finding.offerId && {offerId:finding.offerId}),source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
   }
   return {provider,...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
