@@ -892,9 +892,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
       }
     }
     // Require whitespace after commas so "(lines 1,234)" cannot be read as two references.
-    const lineList=/\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)/gi;
+    // Workers also use "(terminal:3,5)". Reject groups of three adjacent digits
+    // after a comma because they could be thousands separators.
+    const lineList=/\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)|\(terminal:([1-9]\d*(?:,(?!\d{3}[,)])[1-9]\d*)+)\)/gi;
     for(const match of answer.matchAll(lineList)) {
-      for(const digits of match[1].matchAll(/\d+/g)) {
+      for(const digits of (match[1] ?? match[2]).matchAll(/\d+/g)) {
         const line=Number(digits[0]);
         if(Number.isSafeInteger(line)) addStart('<terminal>',line,undefined,match.index);
       }

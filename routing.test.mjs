@@ -2155,6 +2155,10 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const args={task:'Review the rename',terminalOutput:'removed\ncandidates\nselected',onlyRoute:'groq'};
   const result=await delegate(args);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:3,text:'selected'},{file:'<terminal>',line:2,text:'candidates'}]);
+  answer='Check (terminal:3,1), then (terminal:2,3).';
+  assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[3,1,2]);
+  answer='Ignore (terminal:1,234), (terminal:2,3,456), (terminal:1,000) and (terminal:2,3-extra).';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Ledger (terminal\u202f1), exit (terminal\u202f3).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[1,3]);
   answer='See (terminal: lines 2\u20113). Ignore (terminal: lines 3-1), (terminal 1,000) and (terminal 1.txt).';
