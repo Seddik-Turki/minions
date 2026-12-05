@@ -361,6 +361,7 @@
     "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
     "bench/receipts/numpy-submodule-inventory.json",
+    "bench/receipts/pip-download-migration.json",
     "bench/receipts/numpy-shared-paths-paired.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/openrouter-endpoint-limits.json",

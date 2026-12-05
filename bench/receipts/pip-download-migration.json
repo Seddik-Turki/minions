@@ -1,0 +1,95 @@
+{
+  "raw": {
+    "task": "Pair the two interpreter runs by pip release. How many previously successful downloads were lost to startup failure versus failure in the download command? Name the releases in each group. Identify the previously unsuccessful release and how its stage changed. Cite terminal line numbers for the exceptional release on both interpreters.",
+    "terminalOutput": "Columns: interpreter pip_release startup_exit download_exit (unrun means download did not execute).\n3.11.18 20.0 0 1\n3.11.18 20.1 0 0\n3.11.18 20.2 0 0\n3.11.18 20.3 0 0\n3.11.18 21.0 0 0\n3.11.18 21.1 0 0\n3.11.18 21.2 0 0\n3.11.18 21.3 0 0\n3.11.18 22.0 0 0\n3.11.18 22.1 0 0\n3.11.18 22.2 0 0\n3.11.18 22.3 0 0\n3.11.18 23.0 0 0\n3.11.18 23.1 0 0\n3.11.18 23.2 0 0\n3.11.18 23.3 0 0\n3.11.18 24.0 0 0\n3.11.18 24.1 0 0\n3.11.18 24.2 0 0\n3.11.18 24.3 0 0\n3.11.18 25.0 0 0\n3.11.18 25.1 0 0\n3.11.18 25.2 0 0\n3.11.18 25.3 0 0\n3.11.18 26.0 0 0\n3.11.18 26.1 0 0\n3.11.18 26.2 0 0\n3.12.16 26.2 0 0\n3.12.16 26.1 0 0\n3.12.16 26.0 0 0\n3.12.16 25.3 0 0\n3.12.16 25.2 0 0\n3.12.16 25.1 0 0\n3.12.16 25.0 0 0\n3.12.16 24.3 0 0\n3.12.16 24.2 0 0\n3.12.16 24.1 0 0\n3.12.16 24.0 0 0\n3.12.16 23.3 0 0\n3.12.16 23.2 0 0\n3.12.16 23.1 0 0\n3.12.16 23.0 0 2\n3.12.16 22.3 0 2\n3.12.16 22.2 0 2\n3.12.16 22.1 1 unrun\n3.12.16 22.0 1 unrun\n3.12.16 21.3 1 unrun\n3.12.16 21.2 1 unrun\n3.12.16 21.1 1 unrun\n3.12.16 21.0 1 unrun\n3.12.16 20.3 1 unrun\n3.12.16 20.2 1 unrun\n3.12.16 20.1 1 unrun\n3.12.16 20.0 1 unrun",
+    "runs": [
+      {
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "answer": "Based on the terminal data:\n\n- **Previously successful downloads lost to startup failure:** 11 releases.\n  - **Releases:** 20.0, 20.1, 20.2, 20.3, 21.0, 21.1, 21.2, 21.3, 22.0, 22.1\n- **Previously successful downloads lost to failure in the download command:** 3 releases.\n  - **Releases:** 23.0, 22.3, 22.2\n- **Previously unsuccessful release and its stage change:** \n  - Release **20.0** changed from a failure in the download command (exit code 1) on Python 3.11.18 to a startup failure (`1 unrun`) on Python 3.12.16.\n- **Terminal line numbers for the exceptional release (20.0):**\n  - Python 3.11.18 interpreter: Line 2\n  - Python 3.12.16 interpreter: Line 55",
+        "sourceLines": [
+          {
+            "file": "<terminal>",
+            "line": 2,
+            "text": "3.11.18 20.0 0 1"
+          },
+          {
+            "file": "<terminal>",
+            "line": 55,
+            "text": "3.12.16 20.0 1 unrun"
+          }
+        ],
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1739,
+            "outputTokens": 266,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ]
+      }
+    ],
+    "review": "incorrect"
+  },
+  "grouped": {
+    "task": "Pair the two interpreter runs by pip release. How many previously successful downloads were lost to startup failure versus failure in the download command? Name the releases in each group. Identify the previously unsuccessful release and how its stage changed. Cite terminal line numbers for the exceptional release showing both interpreter outcomes.",
+    "terminalOutput": "Python 3.11.18 outcome | Python 3.12.16 outcome | count | pip releases\ndownload_failed | startup_failed | 1 | 20.0\npassed | startup_failed | 9 | 20.1, 20.2, 20.3, 21.0, 21.1, 21.2, 21.3, 22.0, 22.1\npassed | download_failed | 3 | 22.2, 22.3, 23.0\npassed | passed | 14 | 23.1, 23.2, 23.3, 24.0, 24.1, 24.2, 24.3, 25.0, 25.1, 25.2, 25.3, 26.0, 26.1, 26.2",
+    "runs": [
+      {
+        "status": "unavailable",
+        "reasonCode": "retry_after_reset",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 1,
+            "inputTokens": 163,
+            "outputTokens": 18,
+            "usageComplete": false,
+            "tools": [
+              "read_file"
+            ],
+            "reason": "upstream_error"
+          }
+        ]
+      },
+      {
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "answer": "Based on the terminal output, here are the findings:\n\n* **Downloads lost to startup failure:** 9 releases (20.1, 20.2, 20.3, 21.0, 21.1, 21.2, 21.3, 22.0, 22.1).\n* **Downloads lost to failure in the download command:** 3 releases (22.2, 22.3, 23.0).\n* **Previously unsuccessful release and stage change:** Pip release **20.0** was previously unsuccessful with a `download_failed` outcome, and its stage changed to a `startup_failed` outcome.\n* **Terminal line numbers for the exceptional release:** Line 2 shows both interpreter outcomes for release 20.0 (`download_failed | startup_failed`).",
+        "sourceLines": [
+          {
+            "file": "<terminal>",
+            "line": 2,
+            "text": "download_failed | startup_failed | 1 | 20.0"
+          }
+        ],
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 827,
+            "outputTokens": 205,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ]
+      }
+    ],
+    "review": "accepted on retry"
+  }
+}
