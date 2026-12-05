@@ -2489,6 +2489,12 @@ WHERE k >= 1 + 95*(n-1)/100 AND k < 1 + (95*(n-1)+99)/100
 ORDER BY carrier, month;
 ```
 
+#### Did the arrival-delay target hold on 95% of operating days?
+
+Nine of the 16 carriers had at least 95% of recorded annual arrivals within 95 minutes of schedule. Only AS and HA also met that target on at least 95% of their measured days. For B6, 51,357 of 54,049 recorded arrivals met the limit, but only 274 of 365 days did. AS narrowly passed the daily test with 347 of 365 days. A day with one measured arrival carries the same weight as a day with hundreds in this second calculation.
+
+Import the pinned flights CSV into a SQLite table named `flights` and run the [service-level replay](bench/compare-flight-service-levels.sql). It returns both numerators, both denominators and the two inclusive decisions per carrier. A measured day has at least one recorded arrival delay. F9, OO and YV had respectively 1, 3 and 9 scheduled days with no measured arrival. Keep these days visible when interpreting coverage. These are observed-data results.
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
