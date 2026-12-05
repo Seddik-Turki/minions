@@ -355,6 +355,10 @@ Two fresh Gemini Lite delegations both retrieved and quoted row 950. Both answer
 
 Groq served the same two prompts on `openai/gpt-oss-120b` with native fallback disabled. Both completed answers used `search_text` and cited row 950. The original prompt produced **no**, incorrectly naming `conclusion` as decisive (2 requests, 1,812 input and 403 output tokens). With the explicit missing-field rule, the first delegation stopped on a provider tool-call error before returning an answer (HTTP 400, partial usage of 759 input and 155 output tokens). A fresh retry returned **unknown**, named `outcome`, and cited the exact row (2 requests, 1,766 input and 422 output tokens). The two completed answers received incorrect and accepted reviews respectively. Across both models, only one of four completed answers interpreted the missing outcome correctly, although all four cited the correct row. This is a single constructed case with repeated prompts.
 
+How often did lint fail across these 400 green jobs? Grouping the exact `lint` rows in the replay gives 199 recorded failures, 200 successes, and one missing pre-policy outcome. The possible failure count is 199 through 200. A claim that **at least half** failed is unresolved. A claim that **more than half** failed is false for either possible outcome of the missing record.
+
+Given just those counts and the policy, a Groq worker answered no to both questions and claimed exactly 199 failures. Its second verdict was correct, but it dropped the missing outcome from its interval. The run used two requests, 766 input tokens and 341 output tokens. For a threshold decision, compare both ends of the interval with the exact inequality in the question. [Aggregate, prompt and worker answer](bench/receipts/green-ci-failure-rate.json)
+
 The synthetic fixture gives lint an explicit step ID. How often was that assumption usable in three public release snapshots?
 
 | Pinned workflow directory | Workflow files | Declared jobs | Declared steps | Job-level policy | Step-level policy |

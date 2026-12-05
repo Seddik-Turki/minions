@@ -81,6 +81,7 @@
     "bench/survey-junit-duplicates.py",
     "bench/survey-loghub-levels.py",
     "bench/survey-ci-job-order.py",
+    "bench/receipts/green-ci-failure-rate.json",
     "bench/replay-green-ci.py",
     "bench/survey-workflow-error-policy.py",
     "bench/survey-junit-timings.py",

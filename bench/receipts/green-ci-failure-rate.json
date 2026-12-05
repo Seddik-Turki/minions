@@ -1,0 +1,16 @@
+{
+  "terminalOutput": "Exact step lint, one row per run; 400 runs.\r\nPre-policy outcome failure 199\r\nPre-policy outcome missing 1\r\nPre-policy outcome success 200\r\nAll 400 lint conclusions: success; continue-on-error enabled.",
+  "task": "For the 400 runs, does lint fail before policy in at least half? In strictly more than half? Give each verdict and the tight count interval. Cite the rows.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "- **Lint fails before policy in at least half of the runs?** **No** – the data show 199 failures, which is below the 200‑run (½ of 400) threshold.  \n- **Lint fails before policy in strictly more than half of the runs?** **No** – 199 < 200, so it is not over half.  \n\n**Tight count interval for lint‑before‑policy failures:** **[199, 199]** (exactly 199 failures)【\\u003cterminal\\u003e:2】.",
+  "tools": [
+    "read_file"
+  ],
+  "requests": 2,
+  "inputTokens": 766,
+  "outputTokens": 341,
+  "verdict": "incorrect"
+}
