@@ -67,6 +67,20 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    def test_saved_packet_encoding_preserves_passage_text(self):
+        text = "caf\u00e9 \U0001f4ca"
+        packet = {"paper": "p", "questions": [{"id": "q", "passages": {"S1P1": text}}]}
+        doc = json.dumps(packet, ensure_ascii=False)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "packet.json"
+            for enc, bom in [("utf-8", b""), ("utf-8-sig", b""), ("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff")]:
+                with self.subTest(encoding=enc):
+                    path.write_bytes(bom + doc.encode(enc))
+                    self.assertEqual(survey["cited_packet_passage"](path, "q", "S1P1")["text"], text)
+            path.write_bytes(b"\xff\xfe{")
+            with self.assertRaises(UnicodeDecodeError):
+                survey["cited_packet_passage"](path, "q", "S1P1")
+
     def test_saved_batch_citation_checks_question_and_unique_text(self):
         packet = {"paper": "p", "questions": [{"questionId": "q", "allowedPassages": ["S1P1"]}],
                   "passages": [{"id": "S1P1", "text": " saved text "}, {"id": "S1P2", "text": "neighbor"}]}

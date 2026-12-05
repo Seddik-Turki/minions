@@ -937,7 +937,9 @@ def cited_packet_passage(path, question_id, passage_id):
             result[key] = value
         return result
 
-    packet = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    raw = Path(path).read_bytes()
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    packet = json.loads(raw.decode(encoding), object_pairs_hook=unique_fields)
     if not isinstance(packet, dict) or not isinstance(packet.get("paper"), str) or not isinstance(packet.get("questions"), list):
         raise ValueError("invalid review packet")
     if isinstance(packet.get("passages"), list):
