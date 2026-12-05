@@ -207,6 +207,7 @@ parser.add_argument("--tokens", action="store_true", help="also count batch, hou
 parser.add_argument("--bgl-alerts", action="store_true", help="compare raw BGL alert tags against ERROR/FATAL severity")
 parser.add_argument("--bgl-full", action="store_true", help="pass the pinned BGL.zip instead of a checkout to count full-archive alert tags")
 parser.add_argument("--event-recurrence", action="store_true", help="measure exact first-message recall within dataset-scoped EventIds")
+parser.add_argument("--stderr-receipts", action="store_true", help="Check first and last earlier diagnostics and omitted counts on each 2k sample")
 parser.add_argument("--event-severity", action="store_true", help="check which ERROR/FATAL event IDs also occur at other levels")
 lookup = parser.add_mutually_exclusive_group()
 lookup.add_argument("--top-events", type=int, metavar="N", help="rank event IDs in one structured CSV by occurrence count")
@@ -957,7 +958,9 @@ if args.event_severity:
     print(json.dumps(report, indent=2))
     raise SystemExit(0)
 
-if args.batches:
+if args.stderr_receipts:
+    print("sample earlier_rows labeled_earlier matched_earlier first_line last_line omitted")
+elif args.batches:
     header = "sample batches captured captured_with_error visible_error original_bytes replacement_bytes"
     if args.tokens:
         header += " original_tokens replacement_tokens dashboard_estimate"
@@ -974,6 +977,35 @@ for sample in samples:
     rows = [raw[int(r['LineId'])-1].rstrip('\r') for r in records]
     labels = [r['Level'].strip().upper() for r in records]
     expected = [level in {'ERROR','FATAL'} for level in labels]
+    if args.stderr_receipts:
+        probe = """
+import {stderrExcerpt,tail} from './bin/capture-output.mjs';
+import {readFileSync} from 'node:fs';
+const text=JSON.parse(readFileSync(0,'utf8')).join('\\n')+'\\n';
+const ending=tail(text);
+const count=text.slice(0,text.length-ending.length).split('\\n').length-1;
+console.log(JSON.stringify({count, receipt:stderrExcerpt(text,'sample.stderr'),ending}));
+"""
+        command = ['node', '--input-type=module', '-e']
+        data = json.dumps(rows).encode()
+        observed = json.loads(subprocess.check_output(command + [probe], input=data))
+        count = observed['count']
+        found = json.loads(subprocess.check_output(command + [detector], input=data))
+        matches = [i + 1 for i, hit in enumerate(found[:count]) if hit]
+        excerpt = '[saved to sample.stderr]\n'
+        if matches:
+            def diagnostic(n):
+                return f'--- earlier stderr line {n} ---\n{rows[n-1]}\n'
+            excerpt += diagnostic(matches[0])
+            if len(matches) > 2:
+                excerpt += f'--- omitted matching stderr lines: {len(matches)-2} ---\n'
+            if len(matches) > 1:
+                excerpt += diagnostic(matches[-1])
+        if observed['receipt'] != excerpt + '--- stderr tail ---\n' + observed['ending']:
+            raise ValueError(f'{sample}: receipt differs from the per-record replay')
+        print(sample, count, sum(expected[:count]), len(matches), matches[0] if matches else '-',
+              matches[-1] if matches else '-', max(0,len(matches)-2))
+        continue
     if args.batches:
         print(sample, len(rows) // 250, *measure_batches(rows, expected))
         continue
