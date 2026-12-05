@@ -505,6 +505,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(JSON.parse(suggested.result.contents[0].text),suggestions);
     assert.equal(suggestions[0].title,'Which component made a wheel download grow?');
     assert.ok(suggestions[0].matched.includes('download'));
+    for (const suggestion of suggestions) {
+      const body=readBenchmark(suggestion.uri).result.contents[0].text;
+      assert.equal(suggestion.resourceBytes,Buffer.byteLength(body));
+    }
     assert.deepEqual(JSON.parse(benchmarkCli('suggest','why did it')),[]);
     assert.equal(readBenchmark('sidekick://benchmarks/suggest/%ZZ').error.code,-32602);
     const literalPage=JSON.parse(benchmarkCli('find','--page','2','--','worker'));
