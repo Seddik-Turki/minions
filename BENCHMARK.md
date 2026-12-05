@@ -3054,6 +3054,12 @@ The 16 UTC hours absent at all three airports in the pinned nycflights13 weather
 
 For shared gaps, take the union of distinct observed timestamps across stations, sort it, and inspect adjacent timestamps more than one reporting interval apart. At an hourly cadence, a six-hour separation contains five missing hourly slots between its observed endpoints. This gives a reviewer the intervals directly without generating a grid. A contract that starts before the first record or continues past the last requires explicit outer bounds. The second query in the [SQLite coverage replay](bench/compare-weather-hour-coverage.sql) returns every shared gap and both inclusive endpoints.
 
+### How many scheduled flights fell inside a weather reporting gap?
+
+An exact origin and scheduled-hour join on the pinned nycflights13 CSVs found a weather record for 335,220 of 336,776 flights. Of the remaining 1,556 flights, 932 were outside the weather archive's observed interval, 361 were inside an hour absent at all three stations, and 263 had an absent origin record while another station reported. Classify the observation window before counting gaps. The outside rows have no evidence of an interruption between weather observations.
+
+The two longest shared gaps each covered five hours. The October 26 gap contained 95 scheduled flights and the November 3 gap contained 43. A single missing hour on August 19 contained 74, more than the second five-hour gap. The February 21 gap contained zero. Keep the gaps on the left of the join so a zero-flight interval remains visible. The figures measure coverage of scheduled-flight rows; they do not establish flight delays or cancellations caused by weather. [Run the two SQLite queries on the flights and weather tables](bench/compare-flight-weather-gaps.sql).
+
 ### Does the nearest weather reading occur after scheduled departure?
 
 A same-airport nearest-time join selects a later weather timestamp for **125,110 of 336,776 flights (37.1%)**, even when ties go to the earlier reading. Another 33,745 flights fall exactly halfway between a prior and a later reading. Choosing the later reading on ties raises the count to 158,855. Every flight has a same-airport reading at or before its scheduled departure, and 60,447 match a weather timestamp exactly.

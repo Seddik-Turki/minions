@@ -293,6 +293,7 @@
     "bench/compare-flight-service-levels.sql",
     "bench/compare-flight-ranking-cutoffs.sql",
     "bench/compare-weather-hour-coverage.sql",
+    "bench/compare-flight-weather-gaps.sql",
     "bench/survey-python-exports.py",
     "bench/replay-warning-prefixes.py",
     "bench/survey-workflow-needs.py",
