@@ -4939,6 +4939,34 @@ At Minions commit `63818a6` on Windows with npm 11.17.0, the package contained 3
 
 To reproduce, run `npm pack --dry-run --json --ignore-scripts` in that checkout. Copy exactly the listed files to an empty directory, preserving relative paths. Run the same command there and verify its integrity digest matches the original. Omit the selected directory in the disposable copy and repeat. Compare the two top-level `size` values for the download difference and `unpackedSize` for file contents. The measured difference applies to that particular group and compressor. Compute these figures locally before delegating an investigation of which files a feature needs. The shipped package retains the receipts for offline access.
 
+### Can the same Git commit and package file list produce different installed bytes?
+
+A tester comparing two Minions installations saw different runtime fingerprints at the same revision. We packed an existing Windows worktree and a fresh clone at commit `58df9d5` with npm 11.17.0 and lifecycle scripts disabled. Both tarballs contained the same 438 regular-file paths. Their contents differed at 68 paths. Every differing pair was byte-identical after replacing CRLF with LF. The existing worktree contributed 4,269 extra unpacked bytes. Its tarball was 1,338,453 bytes versus 1,335,755 for the fresh clone. The existing worktree's line endings are local state, so a new pair of clones may agree.
+
+For a release comparison, pack each checkout into a separate output directory and compare the actual archives. Use exact bytes for the verdict. Classify the differences afterward to explain them. This Python example checks regular-file payloads without extracting them. Archive headers, links, permissions and compression require separate checks when they matter to the release.
+
+```python
+import tarfile
+
+def payloads(path):
+    result = {}
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            if member.isfile():
+                if member.name in result:
+                    raise ValueError(f"Duplicate file path: {member.name}")
+                result[member.name] = archive.extractfile(member).read()
+    return result
+
+before, after = payloads("before.tgz"), payloads("after.tgz")
+changed = sorted(p for p in before.keys() & after.keys() if before[p] != after[p])
+print("Removed:", sorted(before.keys() - after.keys()))
+print("Added:", sorted(after.keys() - before.keys()))
+for p in changed:
+    same_text = before[p].replace(b"\r\n", b"\n") == after[p].replace(b"\r\n", b"\n")
+    print(p, "CRLF/LF only" if same_text else "other byte differences")
+```
+
 ### How many download bytes does removing two files together save from an npm tarball?
 
 Can two individually measured removals meet a download-size target together? We extracted a Git ZIP archive of Minions commit `b20c2bd` into a temporary directory and ran npm 11.17.0 on Windows with `npm pack --offline --ignore-scripts --json --pack-destination` pointing outside the tree. We checked the package file list for each variant and measured the resulting tarball on disk. The baseline and its repeat were both 1,194,279 bytes. Omitting the SQLite foreign-key receipt alone saved 2,671 bytes. Omitting the provider handoff receipt alone saved 898. Their sum was 3,569 bytes. Omitting both produced a 1,190,709-byte tarball and saved exactly **3,570 bytes**, meeting the trial threshold by equality. The one-byte difference matters at this cutoff; its magnitude is specific to this artifact and compressor.
