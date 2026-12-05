@@ -1645,6 +1645,53 @@ def compare_cache_command(wheels):
     return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
 
 
+def compare_inspect_dependencies(wheels):
+    """Compare inventory and dependency validation on the same offline environment."""
+    rows = []
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PIP_", "PYTHON"))}
+    env["PIP_CONFIG_FILE"] = os.devnull
+    prefix = [sys.executable, "-B", "-S", "-m", "pip", "--isolated", "--disable-pip-version-check"]
+    for wheel in wheels:
+        release = wheel.name.split("-")[1]
+        with ZipFile(wheel) as archive, TemporaryDirectory() as scratch:
+            if "inspect" not in pip_command_registry(archive):
+                rows.append({"release": release, "declared": False})
+                continue
+            archive.extractall(scratch)
+            root = Path(scratch)
+            site = root / "fixture-site"
+            site.mkdir()
+            env["PYTHONPATH"] = str(site)
+            parent = site / "sample_parent-1.dist-info"
+            parent.mkdir()
+            (parent / "METADATA").write_text("Metadata-Version: 2.1\nName: sample-parent\n"
+                                             "Version: 1\nRequires-Dist: sample-child>=2\n")
+            results = []
+            for version in (None, "1", "2"):
+                if version:
+                    child = site / f"sample_child-{version}.dist-info"
+                    child.mkdir()
+                    (child / "METADATA").write_text(f"Metadata-Version: 2.1\nName: sample-child\nVersion: {version}\n")
+                inspect = subprocess.run(prefix + ["inspect", "--path", str(site)], cwd=scratch, env=env,
+                                         text=True, capture_output=True, timeout=30)
+                check = subprocess.run(prefix + ["check"], cwd=scratch, env=env,
+                                       text=True, capture_output=True, timeout=30)
+                result = {"fixtureChild": version, "inspectExit": inspect.returncode, "checkExit": check.returncode,
+                          "checkMessage": ((check.stdout + check.stderr).strip().splitlines() or [None])[-1]}
+                if inspect.returncode == 0:
+                    metadata = {row["metadata"]["name"]: row["metadata"] for row in json.loads(inspect.stdout)["installed"]}
+                    result.update(requiresDist=metadata["sample-parent"]["requires_dist"],
+                                  observedChild=metadata.get("sample-child", {}).get("version"))
+                else:
+                    result["inspectDiagnostic"] = (inspect.stderr.strip().splitlines() or [None])[-1]
+                results.append(result)
+                if version:
+                    (child / "METADATA").unlink()
+                    child.rmdir()
+            rows.append({"release": release, "declared": True, "cases": results})
+    return {"python": sys.version.split()[0], "platform": sys.platform, "runs": rows}
+
+
 def compare_subcommand_help(wheels, command):
     rows = []
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "PIP_"))}
@@ -1836,6 +1883,7 @@ if __name__ == "__main__":
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-pe-subsystems", lambda wheels: compare_pe_machines(wheels, include_subsystem=True),
          "identify bundled Windows executables by architecture and subsystem"),
+        ("--compare-inspect-dependencies", compare_inspect_dependencies, "compare inventory and dependency checks on missing, too-old and compatible fixture packages"),
         ("--compare-pip-main", compare_pip_main, "compare pip console aliases, target module bytes and the main function syntax tree"),
         ("--compare-pe-machines", compare_pe_machines, "read the COFF machine type of each bundled .exe"),
         ("--compare-executable-members", compare_executable_members, "compare ZIP execute bits with declared console scripts"),

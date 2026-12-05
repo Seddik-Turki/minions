@@ -5053,6 +5053,12 @@ Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --comp
 
 On Windows with CPython 3.11.18, all ten sampled releases before 22.2 showed top-level help and returned an explicit unknown-command error for `inspect --help`. With CPython 3.12.16, those same ten exited 1 even for top-level help. Seven reported a missing `distutils`, two a missing `pkgutil.ImpImporter`, and one a missing `pip._vendor.six.moves`. The source registry independently confirms that all ten lacked the declaration. For all 17 sampled releases from 22.2 onward, both interpreters showed the top-level listing and the requested command usage. This probe checks help rendering; running `pip inspect` on an environment is a separate operation.
 
+#### Does a successful package inventory establish that dependencies are satisfied?
+
+A synthetic installed distribution declared `sample-child>=2`. The replay created three environments: the child absent, installed at version 1, and installed at version 2. On Windows CPython 3.12.16, 14 pinned pip releases from 23.1 through 26.2 returned a successful `pip inspect` inventory in all 42 cases, preserving both the requirement and the observed child version or absence. On the same environments, `pip check` failed all 28 missing or too-old cases and passed all 14 compatible cases.
+
+Three earlier releases (22.2, 22.3 and 23.0) displayed command-specific help but both operations exited 2 with a missing `pkgutil.ImpImporter` on this interpreter. Ten earlier wheels lacked the command declaration and were skipped. Run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-inspect-dependencies`. It places the synthetic metadata on the checker process's Python search path and passes the same directory to `inspect --path`. When interpreting someone else's report, verify which environment each command examined before comparing exit codes.
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
