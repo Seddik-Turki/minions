@@ -19,6 +19,28 @@ const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_
 const openCodeHelp = "if (process.argv.includes('--help')) { console.log(" +
   JSON.stringify('Usage: opencode run [message..]\n  --standalone\n  --model, -m\n  --agent\n  --format\n  --archived') + "); process.exit(0); }\n";
 
+test('provider discovery applies the address selection timeout before its first request', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-network-test-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const preload = path.join(dir, 'fetch.mjs');
+  await writeFile(preload, [
+    "import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';",
+    "setDefaultAutoSelectFamilyAttemptTimeout(Number(process.env.TEST_CONNECT_MS));",
+    "globalThis.fetch = async () => {",
+    "  console.error('connect-ms=' + getDefaultAutoSelectFamilyAttemptTimeout());",
+    "  return Response.json({data:[]});",
+    "};"
+  ].join('\n'));
+  for (const [initial, override, expected] of [[250, '', 5000], [8000, 'invalid', 8000], [8000, '1200', 1200]]) {
+    const result = spawnSync(process.execPath, [
+      '--import', pathToFileURL(preload).href,
+      bin, 'discover', 'openrouter'
+    ], {env:{...env, TEST_CONNECT_MS:String(initial), SIDEKICK_CONNECT_ATTEMPT_MS:override}, encoding:'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, new RegExp('^connect-ms=' + expected + '$', 'm'));
+  }
+});
+
 // The last stdin write error per child. Writing to a server that has exited raises EPIPE (or similar)
 // asynchronously; one listener per child keeps it from becoming an uncaught exception and keeps it as a diagnostic.
 const stdinErrors = new WeakMap();

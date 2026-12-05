@@ -18,6 +18,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import './network-defaults.mjs';
 import {historyPath} from './history.mjs';
 import {parseEnv} from 'node:util';
 import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';

@@ -14,6 +14,7 @@
     "bin/delegation-reminder.mjs",
     "bin/free-sidekick.mjs",
     "bin/grok-account.mjs",
+    "bin/network-defaults.mjs",
     "bin/history.mjs",
     "bin/openrouter-auth.mjs",
     "skills/free-sidekick/MODELS.md",

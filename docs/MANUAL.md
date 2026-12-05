@@ -302,7 +302,7 @@ Use the same workspace root for the hook and the Minions server. The hook takes 
 
 ## Provider connection attempts on slow networks
 
-When Node tries multiple network addresses, the Minions MCP server gives each address at least five seconds by default. It preserves longer Node defaults. To choose a different interval, set `SIDEKICK_CONNECT_ATTEMPT_MS` in the server environment to a whole number of milliseconds from 10 through 2147483647 and restart the server. This setting controls address selection during connection setup. The worker request has its own timeout.
+When Node tries multiple network addresses, the Minions CLI and MCP server give each address at least five seconds by default, including during provider discovery. Both preserve longer Node defaults. To choose a different interval, set `SIDEKICK_CONNECT_ATTEMPT_MS` in the process environment to a whole number of milliseconds from 10 through 2147483647. Restart an already running server to apply it. This setting controls address selection during connection setup. The worker request has its own timeout.
 
 A failed fetch whose underlying errors are connection timeouts or unreachable networks is recorded as `transient_network`. The attempt remains visible in the receipt. Route performance history excludes it, and that failure alone leaves the route available for the next delegation.
 
