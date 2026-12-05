@@ -2359,6 +2359,10 @@ FROM monthly JOIN candidates USING (origin, dest)
 GROUP BY origin, dest ORDER BY annual DESC, origin, dest LIMIT 5;
 ```
 
+**Can one follow-up settle fifth place?** Each monthly worker can also return the count of its busiest omitted route, or zero if its list is exhausted. This bounds a route absent from every list without sending its identity. Starting with five named routes per month and these twelve counts gives eight distinct candidates and an unseen upper bound of 6,173. After recounting the candidates across all months, fifth place has 6,168 flights. That leaves a five-flight gap in the proof.
+
+Expanding just January, the first month in calendar order, reveals JFK–BOS with 486 flights and lowers January's largest omitted count to 456. The unseen upper bound falls by 30 to 6,143. Recounting the ninth candidate preserves LGA–CLT in fifth with 6,168, now strictly above the bound. In the SQL above, use `pos <= CASE WHEN month = 1 THEN 6 ELSE 5 END` for candidate selection and `pos = CASE WHEN month = 1 THEN 7 ELSE 6 END` for the bound when importing month as an integer. This replay needs 61 named monthly counts, 12 initial omitted counts and one updated omitted count, plus the candidate recounts. It does not establish which plan costs fewer tokens or takes less time.
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
