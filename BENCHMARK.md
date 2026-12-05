@@ -2669,6 +2669,32 @@ HAVING 20 * SUM(within_limit) >= 19 * SUM(observed)
 ORDER BY carrier;
 ```
 
+#### Which carriers repeatedly missed the monthly delay target?
+
+In the 2013 NYC flights, B6, MQ and WN each missed the 95-minute arrival-delay target in five months. MQ missed it four months running (April through July). The longest runs for B6 and WN were three months each (June through August). EV led on both measures, with nine missed months and an eight-month run from January through August. OO missed three isolated months, so all three tied for its longest run.
+
+For a service review, ask for the carrier and calendar month with each failed verdict. Merge the months across worker assignments before counting consecutive misses. A month with no recorded arrivals interrupts a confirmed run because its verdict is unknown. The replay below uses month numbers for this single calendar year. For a multi-year export, use a continuous year-month index so December and the following January remain adjacent.
+
+```sql
+WITH missed AS (
+  SELECT carrier, CAST(month AS INTEGER) AS m
+  FROM flights
+  WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY carrier, CAST(month AS INTEGER)
+  HAVING 20 * SUM(CASE WHEN CAST(arr_delay AS INTEGER) <= 95 THEN 1 ELSE 0 END)
+         < 19 * COUNT(*)
+), numbered AS (
+  SELECT carrier, m, m - ROW_NUMBER() OVER (PARTITION BY carrier ORDER BY m) AS run_id
+  FROM missed
+), runs AS (
+  SELECT carrier, MIN(m) AS first_month, MAX(m) AS last_month, COUNT(*) AS months
+  FROM numbered GROUP BY carrier, run_id
+)
+SELECT carrier, first_month, last_month, months
+FROM runs WHERE months = (SELECT MAX(r.months) FROM runs r WHERE r.carrier = runs.carrier)
+ORDER BY carrier, first_month;
+```
+
 #### Did the arrival-delay target hold on 95% of operating days?
 
 Nine of the 16 carriers had at least 95% of recorded annual arrivals within 95 minutes of schedule. Only AS and HA also met that target on at least 95% of their measured days. For B6, 51,357 of 54,049 recorded arrivals met the limit, but only 274 of 365 days did. AS narrowly passed the daily test with 347 of 365 days. A day with one measured arrival carries the same weight as a day with hundreds in this second calculation.
