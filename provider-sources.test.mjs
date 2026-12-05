@@ -662,6 +662,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   const {savedCreditTerms}=await adapter();
   const credits=await savedCreditTerms();
   assert.equal(credits.providerCount,catalog.provider_count);
+  const sailCredit=credits.claims.find(row=>row.provider==='sail-research');
+  assert.equal(sailCredit.curatedTermsSource,'https://docs.sailresearch.com/pricing');
+  assert.equal(sailCredit.listedProviderUrl,'https://docs.sailresearch.com/pricing');
+  const siliconCredit=credits.claims.find(row=>row.provider==='siliconflow');
+  assert.equal(siliconCredit.curatedTermsSource,'https://cloud.siliconflow.cn/open/models?types=chat');
+  assert.equal(siliconCredit.listedProviderUrl,new URL(catalog.providers.find(row=>row.slug==='siliconflow').website).href);
   assert.equal(credits.sourceUpdatedAt,catalog.updated_at.slice(0,10));
   assert.deepEqual(Object.fromEntries(credits.claims.map(c=>[c.provider,c.listedFreeTier])),
     Object.fromEntries(catalog.providers.filter(p=>p.credits).map(p=>[p.slug,p.free_tier])));

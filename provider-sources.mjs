@@ -927,7 +927,11 @@ export async function providerLeadChanges(id,sourceId) {
 export async function savedCreditTerms() {
   const {rows,observedAt,stale,lastFailure}=await savedProviderLeads('free-llm-com');
   const claims=rows.filter(row=>typeof row.listedCredits==='string' && row.listedCredits.trim())
-    .map(row=>({provider:row.provider,listedFreeTier:row.listedFreeTier ?? null,creditTerms:row.listedCredits}));
+    .map(row=>{
+      const known=knownProvider(row.provider);
+      return {provider:row.provider,listedFreeTier:row.listedFreeTier ?? null,creditTerms:row.listedCredits,
+        listedProviderUrl:row.listedProviderUrl ?? null,curatedTermsSource:known?.termsSource ?? null};
+    });
   return {source:'free-llm-com',observedAt:observedAt ?? null,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,
     stale,lastFailure,providerCount:observedAt ? rows.length : null,claims:observedAt ? claims : null};
 }
