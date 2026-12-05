@@ -346,6 +346,8 @@ The JSON reports added and removed lines with occurrence counts. Even if both ch
 
 ## Finding a benchmark from a question
 
+In an offline CLI replay at `94d545f`, the intended study ranked first for six of the 12 frozen held-out questions and appeared in the first five for nine. All nine returned topic URIs opened with `benchmarks read`. For the three misses, separate keyword searches for `scheduler`, `rename counts` and `translation fallback` each returned the intended study first among eight, seven and three results respectively. These keywords were chosen after inspecting the misses. They illustrate how a tester can recover a topic, and do not measure automatic query rewriting.
+
 If the five suggestions miss the operation you need, try a short title search before loading the full index. For example, the frozen Git question asks how much to trust counts of renamed files between tags. At commit `909cdaf`, its suggestions returned 1,143 UTF-8 bytes and included a related rename-threshold guide in fifth place. Reading `sidekick://benchmarks/search/rename%20counts` returned one matching title and URI (146 bytes). Reading that topic returned 1,574 bytes, including an exact-rename replay and the limits of what a rename record establishes. The three reads totaled 2,863 bytes; the full index alone returned 57,210 bytes. The follow-up terms were chosen after inspecting this miss. These figures measure returned resource text for one question.
 
 Read `sidekick://benchmarks/suggest/{question}` with a percent-encoded question. The response gives up to five topics and their matching words. Open a topic to check that its evidence answers your question. When the suggestions miss, search for a specific term with `sidekick://benchmarks/find/{literal}`.

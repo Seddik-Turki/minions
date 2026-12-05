@@ -31,7 +31,7 @@ node bin/free-sidekick.mjs benchmarks suggest "Why does my wheel fail to unpack 
 node bin/free-sidekick.mjs benchmarks read sidekick://benchmarks/topics/will-a-wheel-fit-the-path-budget-of-a-staging-directory
 ```
 
-For a different question, use a topic URI returned by `suggest`. Its `matched` words explain why a study appeared. Open the study to check whether it answers the question. Use `benchmarks search format checker registry` for related studies, or `benchmarks find -- --compare-launchers` to find a literal flag. Run both with the same `node bin/free-sidekick.mjs` prefix. Search returns ten studies per page and supplies `nextPage` when more are available.
+For a different question, use a topic URI returned by `suggest`. Its `matched` words explain why a study appeared. Open the study to check whether it answers the question. Use `benchmarks search format checker registry` for related studies, or `benchmarks find -- --compare-launchers` to find a literal flag. Run both with the same `node bin/free-sidekick.mjs` prefix. From a project-local npm installation, use `node node_modules/free-sidekick/bin/free-sidekick.mjs` as the prefix for all four commands. Search returns ten studies per page and supplies `nextPage` when more are available.
 
 The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
