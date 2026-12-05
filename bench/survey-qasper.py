@@ -1723,7 +1723,7 @@ if __name__ == "__main__":
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
     parser.add_argument("--also-contains", metavar="QUOTE",
-                        help="with --quote-locations, require both excerpts in the same paragraph in any order")
+                        help="with --quote-locations or --locate-quote, require both excerpts in the same paragraph in any order")
     parser.add_argument("--archive-scope", action="store_true",
                         help="with --quote-prefix-words, recheck locally unique quotes across every paper")
     parser.add_argument("--quote-prefix-words", type=int, metavar="N",
@@ -1762,8 +1762,9 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
-    if args.also_contains is not None and (args.quote_locations is None or not args.also_contains.strip()):
-        parser.error("--also-contains requires --quote-locations and a nonblank second excerpt")
+    second_words = (args.also_contains or "").split()
+    if args.also_contains is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
+        parser.error("--also-contains requires a nonblank excerpt and --quote-locations or --locate-quote")
     if args.archive_scope and args.quote_prefix_words is None:
         parser.error("--archive-scope requires --quote-prefix-words")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
@@ -1904,7 +1905,7 @@ if __name__ == "__main__":
             parser.error(f"unknown paper in --locate-quote: {unknown}")
         scope = dict.fromkeys(selected) if selected else papers
         matches = [f"{pid}/{position}" for pid in scope
-                   for position in quote_locations(quote_body(papers[pid]), words)]
+                   for position in quote_locations(quote_body(papers[pid]), words, second_words)]
         result = {"papersChecked": len(scope), "matchingParagraphs": matches}
     elif args.citation_prefix is not None:
         pid, position = args.citation_prefix
@@ -1922,8 +1923,7 @@ if __name__ == "__main__":
         pid, quote = args.quote_locations
         if pid not in papers or not quote.split():
             parser.error("--quote-locations requires a known paper and a nonblank quote")
-        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(),
-                                                                  (args.also_contains or "").split())}
+        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words)}
     elif args.quote_prefix_words is not None:
         result = quote_prefix_survey(papers, args.quote_prefix_words, args.archive_scope)
     elif args.repeated_evidence_locations:
