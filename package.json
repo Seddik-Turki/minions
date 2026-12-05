@@ -80,6 +80,7 @@
     "bench/survey-cpython-email.py",
     "bench/survey-junit-duplicates.py",
     "bench/survey-loghub-levels.py",
+    "bench/survey-pooled-fdr.py",
     "bench/survey-ci-job-order.py",
     "bench/receipts/green-ci-failure-rate.json",
     "bench/replay-green-ci.py",
