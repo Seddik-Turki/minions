@@ -351,7 +351,7 @@ test('large stderr exposes a numbered earlier error and keeps the complete strea
   assert.match(visible, /\b182\b/);
   assert.ok(visible.includes(decisive));
   assert.ok(visible.endsWith('shutdown done\r\n'));
-  assert.ok(!visible.includes('later symptom'));
+  assert.ok(visible.includes('--- earlier stderr line 183 ---\nFATAL later symptom\n'));
   assert.ok(!visible.includes('東'));
   assert.ok(Buffer.byteLength(visible) < 4096);
   const dir = path.join(workspace, 'minions-captures');
@@ -378,6 +378,16 @@ test('stderr tail keeps a full first line at the byte boundary', async () => {
     assert.equal(tail(stderr,limit),suffix);
     assert.equal(tail(stderr,limit-1),'last');
   }
+});
+
+test('large stderr keeps the first and last earlier diagnostics and leaves the tail intact', async () => {
+  const {stderrExcerpt}=await import('./bin/capture-output.mjs');
+  const tail='progress\n'.repeat(2500)+'ERROR cleanup failed\n';
+  const result=stderrExcerpt('ERROR retrying\r\nERROR transient\rFATAL build failed\n'+tail,'build.stderr');
+  assert.ok(result.includes('--- earlier stderr line 1 ---\nERROR retrying\n--- earlier stderr line 3 ---\nFATAL build failed\n'));
+  assert.ok(!result.includes('ERROR transient'));
+  assert.equal(result.split('ERROR cleanup failed').length,2);
+  assert.equal(stderrExcerpt('ERROR one\n'+tail,'build.stderr').split('--- earlier stderr line').length,2);
 });
 
 test('a carriage-return progress stream keeps its earlier error and original record number', async t => {

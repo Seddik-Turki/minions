@@ -56,9 +56,9 @@ const DATED_LEVEL = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:[,.]\d+)? - (?:ERROR|FATA
 // npm writes its log level before the diagnostic; empty separator records carry no detail.
 const NPM_ERROR = /^npm (?:error|ERR!)\s+\S/;
 
-// The first complete severe line that ends before `before` (a string index), with its 1-based line number, or null.
+// Complete severe lines ending before the supplied string index, with original 1-based record numbers.
 // Scans line by line without splitting the whole text, so extra memory stays bounded by SEVERE_LINE_MAX.
-export function firstSevereLine(text, before = text.length) {
+function* severeLines(text, before) {
   const breaks = /\r\n|[\r\n]/g;
   let start = 0, number = 1;
   while (start < before) {
@@ -69,20 +69,28 @@ export function firstSevereLine(text, before = text.length) {
       const line = text.slice(start, boundary.index);
       // Match the visible severity label but keep its original text for exact source comparison.
       const visible = line.includes('\x1b') ? line.replace(/\x1b\[[0-9;:]*m/g, '').replace(/^(?:\x1b\[[0-9;]*[A-HJK]|\x1b\[\?25[hl]|\x1b\][012];[^\x07\x1b]*(?:\x07|\x1b\\))+/, '') : line;
-      if ((SEVERE.test(visible) || APACHE_ERROR.test(visible) || DATED_LEVEL.test(visible) || NPM_ERROR.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) return {number, line};
+      if ((SEVERE.test(visible) || APACHE_ERROR.test(visible) || DATED_LEVEL.test(visible) || NPM_ERROR.test(visible)) && bytesOf(line) <= SEVERE_LINE_MAX) yield {number, line};
     }
     start = breaks.lastIndex;
     number++;
   }
-  return null;
 }
 
-// Receipt stderr for a large stream: the saved path, at most one earlier severe line outside the tail, then the tail.
+export function firstSevereLine(text, before = text.length) {
+  return severeLines(text, before).next().value ?? null;
+}
+
+// Preserve the endpoints of the matching records outside the tail.
 export function stderrExcerpt(stderr, stderrPath) {
   const ending = tail(stderr);
-  const severe = firstSevereLine(stderr, stderr.length - ending.length);
+  let first, last;
+  for (const record of severeLines(stderr, stderr.length - ending.length)) {
+    first ??= record;
+    last = record;
+  }
+  const excerpt = record => `--- earlier stderr line ${record.number} ---\n${record.line}\n`;
   return '[saved to ' + stderrPath + ']\n' +
-    (severe ? `--- earlier stderr line ${severe.number} ---\n${severe.line}\n` : '') +
+    (first ? excerpt(first) : '') + (last && last !== first ? excerpt(last) : '') +
     '--- stderr tail ---\n' + ending;
 }
 
