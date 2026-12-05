@@ -1,7 +1,10 @@
 """Verify distinct-row bounds from a complete per-constraint violation histogram."""
-from collections import defaultdict
+import argparse
+from collections import Counter, defaultdict
+from contextlib import closing
 from itertools import product
 import json
+from pathlib import Path
 import sqlite3
 
 
@@ -40,5 +43,32 @@ def survey():
             "possibleImpactForCounts222": sorted(observed[2, 2, 2])}
 
 
+def table_report(path, table):
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("BEGIN")
+        if not any(row[:3] == ("main", table, "table") for row in db.execute("PRAGMA main.table_list")):
+            raise ValueError("expected the exact name of an ordinary table in the main database")
+        identifier = '"' + table.replace('"', '""') + '"'
+        size, = db.execute(f"SELECT count(*) FROM main.{identifier}").fetchone()
+        counts = Counter(row[3] for row in db.execute(f"PRAGMA main.foreign_key_check({identifier})"))
+    violations = sum(counts.values())
+    return {"tableRows": size, "violations": violations,
+            "byFailedConstraint": [{"id": key, "count": counts[key]} for key in sorted(counts)],
+            "distinctAffectedRows": {"minimum": max(counts.values(), default=0),
+                                     "maximum": min(size, violations)}}
+
+
 if __name__ == "__main__":
-    print(json.dumps(survey(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", type=Path, help="existing SQLite database to scan read-only")
+    parser.add_argument("--table", help="exact child table name (main schema)")
+    args = parser.parse_args()
+    if (args.database is None) != (args.table is None):
+        parser.error("--database and --table must be supplied together")
+    try:
+        result = table_report(args.database, args.table) if args.database is not None else survey()
+    except (sqlite3.Error, OSError, ValueError) as error:
+        parser.exit(1, f"Could not produce an impact report: {error}\n")
+    print(json.dumps(result, indent=2))
