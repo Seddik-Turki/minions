@@ -2366,6 +2366,46 @@ FROM leaders GROUP BY carrier, month, missing, flights
 ORDER BY first_minimum, carrier, month;
 ```
 
+### Can a rounded percentage create a tie for first place?
+
+With a minimum of 4,932 scheduled flights, UA in June had 65 missing departure times out of 4,975, slightly above UA in July at 66 out of 5,066. Both display as 1.3%. A table that sorts on the displayed rate and then breaks ties by the larger missing count would put July first. Rank with exact counts and round only the displayed result.
+
+The 5,124 integer minimum sizes produced 158 distinct sets of eligible carrier-months. Rounding percentages to the nearest whole point (half up) added an apparent co-leader in 12 sets covering 264 minimum sizes. At one decimal place, four sets covering 44 minima had an extra co-leader. Two decimal places preserved every first-place set in this dataset. These counts concern first place only.
+
+Run this query in SQLite on the pinned flights CSV. Each scale is the number of display units per unit fraction. The interval width counts how many integer minima produce the same eligible set.
+
+```sql
+WITH counts AS (
+  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS flights,
+         SUM(CASE WHEN NULLIF(TRIM(dep_time), '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, CAST(month AS INTEGER)
+), cutoffs(minimum) AS (
+  SELECT 1 UNION SELECT flights + 1 FROM counts
+), slices AS (
+  SELECT minimum, LEAD(minimum) OVER (ORDER BY minimum) - minimum AS width
+  FROM cutoffs
+), eligible AS (
+  SELECT s.minimum, s.width, c.*, p.scale,
+         (2 * p.scale * c.missing + c.flights) / (2 * c.flights) AS displayed
+  FROM slices s JOIN counts c ON c.flights >= s.minimum
+  CROSS JOIN (SELECT 100 AS scale UNION ALL SELECT 1000 UNION ALL SELECT 10000) p
+), ranked AS (
+  SELECT *, MAX(displayed) OVER (PARTITION BY minimum, scale) AS best
+  FROM eligible
+), ties AS (
+  SELECT minimum, scale, width FROM ranked r
+  WHERE displayed = best AND EXISTS (
+    SELECT 1 FROM counts d WHERE d.flights >= r.minimum
+      AND d.missing * r.flights > r.missing * d.flights
+  )
+  GROUP BY minimum, scale, width
+)
+SELECT p.scale, COUNT(t.minimum) AS affected_sets,
+       COALESCE(SUM(t.width), 0) AS affected_integer_minima
+FROM (SELECT DISTINCT scale FROM eligible) p LEFT JOIN ties t USING (scale)
+GROUP BY p.scale ORDER BY p.scale;
+```
+
 ### Which carrier has the higher share of late arrivals?
 
 On the same 336,776 flights, 327,346 had a recorded arrival delay. Counting a flight as late at 15 minutes or more, averaging each carrier's daily percentages reversed two of the 120 pairwise comparisons among 16 carriers. Both reversals involved carriers with observations on all 365 days.
