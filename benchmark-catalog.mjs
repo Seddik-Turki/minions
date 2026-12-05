@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 const {files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const benchmarkUri='sidekick://benchmarks';
 const receiptPrefix=benchmarkUri+'/receipts/';
+const readmePrefix=benchmarkUri+'/readme/';
 const pilotReceipts=new Set(['pilot.json','build-log-pilot.json','codex-retry-edit-pilot.json','retry-delay-pilot.json','retry-edit-pilot.json']);
 const receiptFiles=new Map(packageFiles.filter(file=>pilotReceipts.has(file) || /^bench\/receipts\/[\w.-]+\.json$/.test(file))
   .map(file=>[receiptPrefix+file.split('/').pop(),file]));
@@ -61,6 +62,7 @@ async function benchmarkSections() {
   }
   const sections=topics.map(({title,markdown,uri,subtopics=[]})=>{
     let text=markdown
+      .replace(/\]\(README\.md#([a-z0-9-]+)\)/g,(_,id)=>']('+readmePrefix+id+')')
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
       .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
     const artifactLinks=new Set();
@@ -123,7 +125,7 @@ export function matchingBenchmarks(sections,query,related) {
   return matches;
 }
 
-export {benchmarkUri, receiptPrefix, receiptFiles, replayPrefix, replayFiles, sourcePrefix, sourceFiles, markdownSections, topicId, benchmarkSections};
+export {benchmarkUri, readmePrefix, receiptPrefix, receiptFiles, replayPrefix, replayFiles, sourcePrefix, sourceFiles, markdownSections, topicId, benchmarkSections};
 
 export async function referenceSections() {
   const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');

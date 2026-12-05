@@ -499,6 +499,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(readBenchmark(guide).result.contents[0].text.includes(']('+child+')'));
     assert.ok(benchmarkCli('read',guide).includes(']('+child+')'));
     assert.match(readBenchmark(child).result.contents[0].text,/Africa\/Casablanca/);
+    const onboardingTopic=readBenchmark('sidekick://benchmarks/topics/can-the-first-project-prompt-distinguish-a-failed-stage-from-its-cause');
+    const promptUri='sidekick://benchmarks/readme/pick-a-first-task-in-your-project';
+    assert.ok(onboardingTopic.result.contents[0].text.includes(']('+promptUri+')'));
+    const firstTask=readBenchmark(promptUri).result.contents[0];
+    assert.match(firstTask.text,/Investigate the failed job/);
+    assert.equal(firstTask.mimeType,'text/markdown');
+    assert.doesNotMatch(firstTask.text,/^## Check your Minions usage/m);
+    assert.equal(readBenchmark('sidekick://benchmarks/readme/missing-section').error.code,-32002);
     const question='why did the Python wheel download grow';
     const suggestions=JSON.parse(benchmarkCli('suggest',question));
     const suggested=readBenchmark('sidekick://benchmarks/suggest/'+encodeURIComponent(question));
