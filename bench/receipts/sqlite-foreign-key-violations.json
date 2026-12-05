@@ -21,5 +21,38 @@
   "tools": [
     "read_file"
   ],
-  "verdict": "incorrect"
+  "verdict": "incorrect",
+  "withColumnLegend": {
+    "appendedLine": "SQLite column legend: foreign_key_check returns (child table, child rowid, parent table, constraint ID). Its constraint ID joins to the first column of foreign_key_list. A WITHOUT ROWID child has no rowid to report.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "**Can we sign off on referential integrity? – No.**  \nThe integrity check itself reports “ok” (line 2), but the foreign‑key check for table **ticket** returns two violations (line 3).  \n\n### Offending columns  \nThe foreign‑key list for **ticket** (line 4) maps the two constraint IDs back to the columns:\n\n| Constraint ID | Column in *ticket* |\n|---------------|-------------------|\n| 0 | **assignee** |\n| 1 | **reporter** |\n\nThus the violations involve the **assignee** and **reporter** columns of the *ticket* table.\n\n### How many distinct ticket rows are affected?  \n`PRAGMA foreign_key_check(ticket)` normally returns one row per offending child row, including its `rowid`. Because *ticket* is declared **WITHOUT ROWID**, the child rows have no `rowid`, so the tool reports `None` for the row identifier (line 3).  \n\nConsequences:\n\n* We cannot tell whether the two violations come from the same ticket row or from two different rows.  \n* The tightest possible numeric range for the number of distinct offending rows is therefore **1 – 2**.  \n\n### Why the `NULL` (or `None`) rowids?  \nThe output shows `None` for the child‑row identifier (line 3). This is not a data‑null; it is the placeholder the SQLite diagnostic uses when a table has **no rowid** (the table was created `WITHOUT ROWID`). Consequently the foreign‑key check cannot report a concrete row identifier.\n\n### Summary  \n* Referential integrity is **not** satisfied – two foreign‑key violations are reported.  \n* The offending columns are **ticket.assignee** (constraint 0) and **ticket.reporter** (constraint 1) – see line 4.  \n* Because the table lacks a rowid, the exact offending rows cannot be enumerated; the number of distinct rows involved lies in the range **1 to 2**.  \n* The `None` values in line 3 are a consequence of the `WITHOUT ROWID` definition, not ordinary NULLs in the data.   (see lines 3‑4).",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "PRAGMA integrity_check [('ok',)]"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "PRAGMA foreign_key_check(ticket) [('ticket', None, 'person', 0), ('ticket', None, 'person', 1)]"
+      },
+      {
+        "file": "<terminal>",
+        "line": 4,
+        "text": "PRAGMA foreign_key_list(ticket) [(0, 0, 'person', 'assignee', None, 'NO ACTION', 'NO ACTION', 'NONE'), (1, 0, 'person', 'reporter', None, 'NO ACTION', 'NO ACTION', 'NONE')]"
+      }
+    ],
+    "requests": 2,
+    "inputTokens": 881,
+    "outputTokens": 836,
+    "tools": [
+      "read_file"
+    ],
+    "verdict": "incorrect",
+    "review": "Correct columns, bounds, null interpretation and sign-off. Incorrect description of check output as one row per offending child row. Each failed constraint contributes a violation."
+  }
 }

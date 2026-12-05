@@ -1270,6 +1270,8 @@ Two synthetic ticket databases returned identical diagnostics. Both passed `inte
 
 A Groq worker running `openai/gpt-oss-120b` correctly rejected sign-off and identified the assignee and reporter columns. It then treated constraint IDs 0 and 1 as missing parent keys and claimed two distinct tickets. We scored the answer incorrect. The worker read the supplied diagnostic, using two requests, 840 input tokens and 1,246 output tokens. [Both database fixtures, prompt and worker answer](bench/receipts/sqlite-foreign-key-violations.json)
 
+A second run on the same route used the same question and diagnostic with one added line defining the columns. The answer correctly bounded the impact at one or two tickets and cited the matching constraints. It also described the output as one row per offending child row. The one-ticket fixture disproves that explanation: one ticket can violate two constraints. We marked the explanation incorrect. The run used two requests, 881 input tokens and 836 output tokens. One run per input leaves the effect of the legend on average accuracy unknown.
+
 ## Reviewing SQLite query plans
 
 A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)

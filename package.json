@@ -398,6 +398,7 @@
     "bench/receipts/paws-meaning-replication.json",
     "bench/receipts/directory-notice-verification.json",
     "bench/receipts/directory-notice-scope.json",
+    "bench/receipts/sqlite-foreign-key-violations.json",
     "bench/receipts/paws-second-review.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/LONG-SESSION.md",
