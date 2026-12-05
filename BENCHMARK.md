@@ -2481,6 +2481,42 @@ SELECT SUM(airports=2) AS shared_tails,
 FROM unknowns CROSS JOIN known CROSS JOIN totals;
 ```
 
+#### Which missing aircraft years are worth checking first?
+
+Suppose a reviewer can resolve one recorded tail number per lookup and wants to halve the uncertainty in the JFK minus LaGuardia comparison. Resolving a tail fixes its class across both airports. Its contribution to interval width, in percentage points, is `100 * abs(JFK flights for tail / all JFK flights - LGA flights for tail / all LGA flights)`. The width shrinks by that amount whichever year the lookup reveals. At equal cost per successful lookup, sorting by this quantity gives the largest guaranteed width reduction for every fixed lookup budget.
+
+On the [pinned flight and plane tables](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year), 764 recorded tails lack a known year among flights from these two airports. Ranking by contribution takes **91 successful lookups** to halve the initial 31.6551-point width. Ranking by combined flight count takes **102**, breaking ties by tail number in both rankings. At 100 lookups, the respective remaining widths are 15.2284 and 15.9374 points. Even after resolving all 764, flights without a tail number leave 1.7695 points. These figures model successful lookups at equal cost. They do not measure actual research time or the probability of finding a missing year.
+
+Ask workers handling disjoint flight shards for the two airport totals and each unknown tail's counts by airport. Combine counts across shards before ranking lookup candidates. The query replays the stopping point using integer comparisons and keeps unidentified flights in the initial width.
+
+```sql
+WITH by_tail AS (
+  SELECT NULLIF(f.tailnum,'') AS tail, NULLIF(p.year,'') AS yr,
+         SUM(f.origin='JFK') AS j, SUM(f.origin='LGA') AS l
+  FROM flights f LEFT JOIN planes p ON f.tailnum=p.tailnum
+  WHERE f.origin IN ('JFK','LGA')
+  GROUP BY NULLIF(f.tailnum,''), NULLIF(p.year,'')
+), totals AS (
+  SELECT SUM(j) AS nj, SUM(l) AS nl FROM by_tail
+), weights AS (
+  SELECT tail, j+l AS flights,
+         CASE WHEN tail IS NULL THEN j*nl+l*nj ELSE ABS(j*nl-l*nj) END AS w
+  FROM by_tail CROSS JOIN totals WHERE yr IS NULL
+), candidates AS (
+  SELECT tail, w, ROW_NUMBER() OVER (ORDER BY w DESC, tail) AS impact_rank,
+         ROW_NUMBER() OVER (ORDER BY flights DESC, tail) AS frequency_rank
+  FROM weights WHERE tail IS NOT NULL
+), reductions AS (
+  SELECT impact_rank, frequency_rank,
+         SUM(w) OVER (ORDER BY impact_rank) AS impact_gain,
+         SUM(w) OVER (ORDER BY frequency_rank) AS frequency_gain
+  FROM candidates
+)
+SELECT MIN(CASE WHEN 2*impact_gain >= width THEN impact_rank END) AS by_impact,
+       MIN(CASE WHEN 2*frequency_gain >= width THEN frequency_rank END) AS by_frequency
+FROM reductions CROSS JOIN (SELECT SUM(w) AS width FROM weights);
+```
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
