@@ -1898,6 +1898,20 @@ A free UnoRouter GPT-OSS-120B worker chose NFC, distinguished differing outputs 
 
 For lookup reviews, ask which distinctions the caller must preserve and which representation its offsets index. Retain original positions or a verified mapping when citations refer to the original source. Run `node bench/survey-normalized-labels.mjs NormalizationTest.txt` with a Unicode 17-compatible runtime. [Digest-checked replay](bench/survey-normalized-labels.mjs)
 
+### Find changes to a field whose name stayed the same
+
+When reviewing provider history, a search for commits that changed the number of occurrences of a field name can miss a quota edit. In the public mnfst directory, 42 first-parent revisions touched `data.json` through `96fcf4a2f93050b545eb35cca4d568cebf80d1e2`. Searching for a change in the occurrence count of `"rateLimit"` returned 30 revisions. Searching changed lines for the same quoted key returned 31. The extra commit replaced two limits of 30 RPM and 1,500 RPD with 15 RPM and 500 RPD, preserving both field names. [First-parent diff](https://github.com/mnfst/awesome-free-llm-apis/commit/534997a433148fded3a9c9ad0a0935907a7a7ce5)
+
+Run these commands in a clone of the directory (Bash or PowerShell with native argument passing):
+
+```sh
+git log --first-parent --format=%H --no-patch '-S"rateLimit"' 96fcf4a2f93050b545eb35cca4d568cebf80d1e2 -- data.json
+git log --first-parent --format=%H --no-patch '-G"rateLimit"' 96fcf4a2f93050b545eb35cca4d568cebf80d1e2 -- data.json
+git diff 534997a^1 534997a -- data.json
+```
+
+Use the changed-line search to collect candidates locally, then send the relevant diff to a worker if the change needs interpretation. Formatting edits and model additions can also match. Confirm a quota change by comparing the old and new values for the same provider and model. A value stored on a different line from its key needs a structured comparison of the two revisions.
+
 ### Interpret Git rename counts in a release review
 
 We built two synthetic Git trees with 512 unchanged entries, 32 uniquely identifiable identical-content moves, ten modifications, five additions and seven deletions. One move used a literal tab in the old path and a newline in the new one. The replay creates tree objects directly, so those pathnames also work on hosts whose filesystems prohibit them.
