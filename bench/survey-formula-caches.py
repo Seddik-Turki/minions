@@ -290,7 +290,7 @@ def resolve_worksheet(book, sheet_name):
 CLASSIC_ERROR_CODES = frozenset(("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"))
 
 
-def scan_sheet_errors(book, ns, member, sheet_name):
+def scan_sheet_errors(book, ns, member, sheet_name, error_code=None):
     with_formula = 0
     without_formula = 0
     code_counts = Counter()
@@ -299,12 +299,14 @@ def scan_sheet_errors(book, ns, member, sheet_name):
         for address, cell in worksheet_cells(stream, ns):
             if cell.get("t") != "e":
                 continue
+            value = cell.findtext(ns + "v")
+            if error_code is not None and value != error_code:
+                continue
             has_formula = cell.find(ns + "f") is not None
             if has_formula:
                 with_formula += 1
             else:
                 without_formula += 1
-            value = cell.findtext(ns + "v")
             if value in CLASSIC_ERROR_CODES:
                 code_counts[value] += 1
             elif value:
@@ -319,10 +321,13 @@ def scan_sheet_errors(book, ns, member, sheet_name):
             "omittedExamples": with_formula + without_formula - len(examples)}
 
 
-def worksheet_errors(path, sheet_name):
+def worksheet_errors(path, sheet_name, error_code=None):
     with ZipFile(path) as book:
         ns, _, _, member = resolve_worksheet(book, sheet_name)
-        return scan_sheet_errors(book, ns, member, sheet_name)
+        report = scan_sheet_errors(book, ns, member, sheet_name, error_code)
+        if error_code is not None:
+            report["errorCodeFilter"] = error_code
+        return report
 
 
 def workbook_errors(path):
@@ -406,12 +411,15 @@ if __name__ == "__main__":
     modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     modes.add_argument("--errors", metavar="SHEET", help="count stored error cells in one worksheet and show the first five")
     modes.add_argument("--error-sheets", action="store_true", help="locate worksheets containing stored error cells")
+    parser.add_argument("--error-code", metavar="CODE", help="restrict --errors counts and examples to an exact stored code")
     args = parser.parse_args()
+    if args.error_code is not None and (args.errors is None or not args.error_code):
+        parser.error("--error-code requires --errors SHEET and a nonempty code")
     try:
         if args.error_sheets:
             report = workbook_errors(args.archive)
         elif args.errors is not None:
-            report = worksheet_errors(args.archive, args.errors)
+            report = worksheet_errors(args.archive, args.errors, args.error_code)
         elif args.cells:
             report = lookup(args.archive, args.cells[0], args.cells[1:])
         else:

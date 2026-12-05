@@ -51,6 +51,13 @@ class FormulaLookupTest(unittest.TestCase):
         self.assertEqual(result["errorCodeCounts"], {"#N/A": 5, "#REF!": 1, "other": 1, "missingValue": 2})
         self.assertEqual([item["cell"] for item in result["examples"]], ["B1", "C1", "D1", "E1", "F1"])
         self.assertEqual(result["omittedExamples"], 4)
+        filtered = module.worksheet_errors(stream, "Q", "#REF!")
+        self.assertEqual(filtered["errorCodeFilter"], "#REF!")
+        self.assertEqual(filtered["examples"], [{"cell": "G1", "hasFormula": True, "rawValue": "#REF!"}])
+        self.assertEqual(filtered["errorCodeCounts"], {"#REF!": 1})
+        self.assertEqual((filtered["withFormulaElement"], filtered["withoutFormulaElement"], filtered["omittedExamples"]), (1, 0, 0))
+        self.assertEqual(module.worksheet_errors(stream, "Q", "#SPILL!")["examples"][0]["cell"], "H1")
+        self.assertEqual(module.worksheet_errors(stream, "Q", "#REF")["examples"], [])
 
     def test_extension_rows_do_not_count_or_shift_implicit_addresses(self):
         from io import BytesIO
