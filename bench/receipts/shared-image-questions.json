@@ -1,0 +1,65 @@
+{
+  "fixture": "visionPng('739182') as figure.png",
+  "route": "groq-vision",
+  "served": "groq/qwen/qwen3.8-27b",
+  "promptPrefix": "Inspect the figure. Answer each question with its three digits. Return a JSON object keyed by question ID. ",
+  "questions": {
+    "left": "What are the leftmost three digits?",
+    "right": "What are the rightmost three digits?"
+  },
+  "expected": {
+    "left": "739",
+    "right": "182"
+  },
+  "runs": [
+    {
+      "questionIds": [
+        "left"
+      ],
+      "answer": "```json\n{\"left\": \"739\"}\n```",
+      "attempts": [
+        {
+          "requests": 1,
+          "inputTokens": 1425,
+          "outputTokens": 14,
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "questionIds": [
+        "left",
+        "right"
+      ],
+      "answer": "```json\n{\"left\": \"739\", \"right\": \"182\"}\n```",
+      "attempts": [
+        {
+          "requests": 1,
+          "inputTokens": 1436,
+          "outputTokens": 22,
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "questionIds": [
+        "right"
+      ],
+      "answer": "{\"right\":\"182\"}",
+      "attempts": [
+        {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageComplete": false
+        },
+        {
+          "requests": 1,
+          "inputTokens": 1425,
+          "outputTokens": 8,
+          "usageComplete": true
+        }
+      ]
+    }
+  ]
+}
