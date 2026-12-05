@@ -61,6 +61,7 @@
     "bench/check-percentile-limit.py",
     "bench/check-wheel-records.py",
     "bench/survey-wheel-payload-memory.py",
+    "bench/survey-topic-discovery.mjs",
     "bench/compare-django-distributions.py",
     "bench/compare-django-catalogs.py",
     "bench/compare-numpy-reshape.py",
