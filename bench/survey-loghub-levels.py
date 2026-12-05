@@ -64,6 +64,45 @@ def capture_read_budget(records):
     return result
 
 
+def capture_context_coverage(records):
+    # Prefix sums are local to each saved stream. A context window cannot cross its boundary.
+    fits = [0] * 4
+    widest = [0] * 4
+    captures = alerts = 0
+    offsets = [0]
+    alert_indexes = []
+
+    def score_chunk():
+        for index in alert_indexes:
+            for radius in range(4):
+                left = max(0, index - radius)
+                right = min(len(offsets) - 1, index + radius + 1)
+                width = offsets[right] - offsets[left]
+                fits[radius] += width <= 4096
+                widest[radius] = max(widest[radius], width)
+
+    size = 0
+    for record in records:
+        if size + len(record) > 16 * 1024 * 1024:
+            score_chunk()
+            captures += 1
+            offsets = [0]
+            alert_indexes = []
+            size = 0
+        text = record.removesuffix(b"\n").removesuffix(b"\r")
+        if b"\r" in text:
+            raise ValueError("Unexpected embedded CR in the pinned record")
+        if not record.startswith(b"- "):
+            alerts += 1
+            alert_indexes.append(len(offsets) - 1)
+        offsets.append(offsets[-1] + len(text.decode("utf-8", "replace").encode("utf-8")))
+        size += len(record)
+    if size:
+        score_chunk()
+        captures += 1
+    return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest)
+
+
 def encoded_lengths(rows):
     script = """
 const {getEncoding}=require('js-tiktoken');
@@ -283,11 +322,14 @@ full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--capture-context-coverage", action="store_true", help="count alert windows fitting the MCP text limit")
 full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.capture_context_coverage and not args.bgl_full:
+    parser.error("--capture-context-coverage requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
     parser.error("--capture-read-budget requires --bgl-full")
 if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or args.event_id is not None
@@ -463,6 +505,10 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.capture_context_coverage:
+        with ZipFile(root) as archive, archive.open("BGL.log") as records:
+            print(json.dumps(capture_context_coverage(records)))
+        raise SystemExit(0)
     if args.capture_read_budget:
         with ZipFile(root) as archive, archive.open("BGL.log") as records:
             print(json.dumps(capture_read_budget(records)))
