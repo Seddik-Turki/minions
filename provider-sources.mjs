@@ -337,7 +337,13 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       await recordObservation(id,{entries,...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
-  const {lastFailure,snapshots}=await latestObservations(id);
+  let history;
+  try { history=await latestObservations(id); }
+  catch(error) {
+    if(!(error instanceof InvalidSnapshotError)) throw error;
+    history={snapshots:[],lastFailure:null,readError:error.message};
+  }
+  const {lastFailure,snapshots,readError}=history;
   const latest=snapshots.at(-1),previous=snapshots.at(-2);
   const oldIds=new Set(previous?.entries.map(row=>row.id));
   const entries=(latest?.entries ?? []).map(entry=>{
@@ -374,7 +380,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     }
     promotionComparison.requestCoefficientChanges=previous ? changes : null;
   }
-  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure),lastFailure,
+  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
     entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
@@ -399,7 +405,7 @@ function recentFeedEntries(feed,now) {
 export async function savedAnnouncements(type,now=new Date()) {
   if(!announcementTypes.includes(type)) throw Error('Expected announcement type: '+announcementTypes.join(', '));
   const feed=await scoutEvidence('directory-feed',feedUrl,false,false,now);
-  return {type,...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,
+  return {type,...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,...(feed.readError && {readError:feed.readError}),
     entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type)
       .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : null};
 }

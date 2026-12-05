@@ -1286,6 +1286,19 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
   assert.equal(recovered.stale,false);
   assert.equal(recovered.lastFailure,null);
   assert.deepEqual(recovered.entries,baseline.entries);
+  const folder=join(home,'.free-sidekick','provider-sources','directory-feed');
+  const latest=readdirSync(folder).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  await writeFile(join(folder,latest),'{private-corrupt-fixture');
+  const summary=await providerScout({summary:true,now});
+  const announcements=await savedAnnouncements('provider_removed',now);
+  for(const result of [summary.changelog,announcements]) {
+    assert.equal(result.stale,true);
+    assert.equal(result.observedAt,null);
+    assert.equal(result.readError,'Invalid JSON in saved provider snapshot directory-feed/'+latest);
+  }
+  assert.equal(summary.changelog.recentEventCounts,null);
+  assert.equal(announcements.entries,null);
+  assert.ok(summary.searchBrief.queries.length);
 });
 
 test('offer notes supersede deadlines only on the same source page', async t=>{
