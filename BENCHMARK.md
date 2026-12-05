@@ -425,6 +425,8 @@ We tested the earlier-error matcher on the four Loghub 2k samples whose structur
 
 The full pinned Blue Gene/L archive exposed a header variant absent from the 2k sample. The ninth-field matcher missed 306 FATAL records with a short RAS KERNEL header. The first is row 885,024, where severity follows the component in field eight. With both header forms, the hook matched all 967,856 ERROR/FATAL records among 4,747,963 rows and matched zero other rows. Reproduce with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --capture-severity`. This checks recognition of individual records; receipt size limits still govern what the parent sees.
 
+Can an operator count fatal records from saved captures with a literal search? Across 45 captures split at whole records under a 16 MiB limit, the CLI counted 855,501 lines containing uppercase `FATAL` in 4,747,963 records. Each matching line contained the literal once, and every match had FATAL in the severity field. For each capture, the scanned-line count, matching-line count, occurrence count and first and last matching positions agreed with an independent byte scan. This equivalence was observed on the pinned BGL archive. Replay with Python 3.11+ and Node using `python bench/survey-bgl-capture-counts.py BGL.zip`.
+
 With `--stderr-receipts`, the same replay passes each 2,000-row sample to the stderr excerpt function as one LF-delimited stream. It checks the resulting excerpt against per-record matches before the visible tail, including both original line numbers, verbatim text, and the count of intervening matches.
 
 | Sample | ERROR/FATAL labels before tail | Matches before tail | First and last matching line | Matches omitted between them |

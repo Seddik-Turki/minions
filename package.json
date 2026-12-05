@@ -84,6 +84,7 @@
     "bench/survey-cpython-email.py",
     "bench/survey-junit-duplicates.py",
     "bench/survey-loghub-levels.py",
+    "bench/survey-bgl-capture-counts.py",
     "bench/survey-pooled-fdr.py",
     "bench/survey-har-overlap.py",
     "bench/survey-ci-job-order.py",
