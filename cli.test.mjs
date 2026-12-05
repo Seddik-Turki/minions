@@ -3171,9 +3171,13 @@ test('local capture count distinguishes matching records and non-overlapping occ
   const folder=path.join(dir,'minions-captures'),id='2026-01-02T03-04-05-000Z-0123456789ab';
   await mkdir(folder);
   await writeFile(path.join(folder,id+'.stderr'),'aaaaa\r\nAA\raa\n\n');
-  const run=text=>JSON.parse(execFileSync(process.execPath,[bin,'captures','count',id,'stderr','--workspace',dir,'--text='+text],{encoding:'utf8'}));
+  const run=(text,...flags)=>JSON.parse(execFileSync(process.execPath,[bin,'captures','count',id,'stderr','--workspace',dir,'--text='+text,...flags],{encoding:'utf8'}));
   assert.deepEqual(run('aa'),{scannedLines:4,matchingLines:2,occurrences:3});
   assert.deepEqual(run('--flag'),{scannedLines:4,matchingLines:0,occurrences:0});
+  assert.deepEqual(run('aa','--locations'),{...run('aa'),firstMatchingLine:1,lastMatchingLine:3});
+  assert.deepEqual(run('AA','--locations'),{...run('AA'),firstMatchingLine:2,lastMatchingLine:2});
+  assert.deepEqual(run('absent','--locations'),{...run('absent'),firstMatchingLine:null,lastMatchingLine:null});
+  assert.throws(()=>run('aa','--locations=false'),/Usage:/);
   assert.throws(()=>run(''),/nonempty single-line literal/);
 });
 

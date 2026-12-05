@@ -181,23 +181,26 @@ export async function readCaptureStream(workspace, id, stream) {
   return readSavedStream(workspace, id, stream);
 }
 
-export async function countCaptureText(workspace, id, stream, text) {
+export async function countCaptureText(workspace, id, stream, text, {locations = false} = {}) {
   if (typeof text !== 'string' || !text.length || /[\r\n]/.test(text))
     throw new CaptureError('expected a nonempty single-line literal');
   const bytes = await readSavedStream(workspace, id, stream);
   let scannedLines = 0, matchingLines = 0, occurrences = 0;
+  let firstMatchingLine = null, lastMatchingLine = null;
   for (const record of captureRecords(bytes, 1, Infinity)) {
     scannedLines++;
     const line = record.bytes.toString('utf8');
     let index = line.indexOf(text);
     if (index < 0) continue;
     matchingLines++;
+    firstMatchingLine ??= record.line;
+    lastMatchingLine = record.line;
     while (index >= 0) {
       occurrences++;
       index = line.indexOf(text, index + text.length);
     }
   }
-  return {scannedLines, matchingLines, occurrences};
+  return {scannedLines, matchingLines, occurrences, ...(locations ? {firstMatchingLine, lastMatchingLine} : {})};
 }
 
 export async function readCaptureRecord(workspace, id, stream, line) {
