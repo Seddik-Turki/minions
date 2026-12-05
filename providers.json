@@ -399,6 +399,7 @@
   {
     "id": "hetzner",
     "label": "Hetzner",
+    "scheduledOfferEnd": "2026-12-08",
     "researchOnly": true,
     "termsSource": "https://docs.hetzner.com/general/company-and-policy/experiments/inference/",
     "additionalSources": ["https://www.hetzner.com/ai/inference-api/"],

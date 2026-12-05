@@ -603,6 +603,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.repositorySearch.observedAt,null);
   assert.equal(cold.searchBrief.modelNameSource,'bundled_routes');
   assert.equal(cold.searchBrief.modelNames.length,3);
+  for(const [date,due] of [['2026-12-07',false],['2026-12-08',true],['2026-12-09',true]]) {
+    const report=await providerScout({now:new Date(date+'T00:00:00Z'),summary:true});
+    const end=report.searchBrief.scheduledOfferEnds.find(row=>row.provider==='hetzner');
+    assert.equal(end.scheduledEnd,'2026-12-08');
+    assert.equal(end.recheckDue,due);
+    assert.match(end.source,/^https:\/\/docs\.hetzner\.com\//);
+  }
   for(const name of cold.searchBrief.modelNames) assert.ok(cold.searchBrief.queries.includes('free '+name+' API '+cold.searchBrief.month));
   assert.ok(cold.searchBrief.queries.some(q=>q.includes('rate limits') && q.includes('tool calling') && !q.includes(cold.searchBrief.month)));
   const coldSummary=await providerScout({summary:true});

@@ -395,7 +395,12 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     } catch(error) { return {source:source.id,error:error.message}; }
   })) : [];
   const leads=await uncataloguedProviderLeads();
-  const month=now.toISOString().slice(0,7);
+  const today=now.toISOString().slice(0,10);
+  const month=today.slice(0,7);
+  const scheduledOfferEnds=catalog.filter(provider=>provider.scheduledOfferEnd).map(provider=>({
+    provider:provider.id,scheduledEnd:provider.scheduledOfferEnd,checkedAt:provider.termsCheckedAt,
+    source:provider.termsSource,recheckDue:today>=provider.scheduledOfferEnd
+  }));
   const [changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
@@ -439,7 +444,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
-  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
@@ -447,6 +452,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'For Free Inferencing, filter its index locally by model and freeKind. Open the matching provider record by its exact directory ID and verify the linked primary sources. Check the record date as well as the index asOf.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',
+      'For scheduledOfferEnds, recheck the cited official page when recheckDue is true. Record the observed outcome and check whether a successor endpoint has different pricing.',
       'For a renewable offer, identify the free allowance, who receives it and when it resets. A key expiry date describes credential renewal. A signup credit or a daily cap on shared model supply alone leaves recurring account credit unverified. Check whether the first API request requires buying credits.',
       'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors. Use recordedOfferCounts for saved research. Inspect the dated sources before describing an offer as confirmed.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
