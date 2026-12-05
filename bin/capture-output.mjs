@@ -248,7 +248,7 @@ async function readCaptureFile(workspace, id, stream, maxBytes, line) {
     if (opened.size > BigInt(maxBytes)) throw limitError();
     const size = Number(opened.size);
     const fullLength = size + 1;
-    const probePrefix = line !== undefined && size > 64 * KIB;
+    const probePrefix = line !== undefined && fullLength > 64 * KIB;
     let buffer = Buffer.alloc(probePrefix ? 64 * KIB : fullLength);
     let length = 0;
     let completePrefix;
@@ -256,7 +256,7 @@ async function readCaptureFile(workspace, id, stream, maxBytes, line) {
       const {bytesRead} = await handle.read(buffer, length, buffer.length - length, length);
       if (!bytesRead) break;
       length += bytesRead;
-      if (probePrefix && length === 64 * KIB && buffer.length === length) {
+      if (length === buffer.length && length < fullLength) {
         // A line ending at the prefix boundary is complete even if LF follows CR.
         const end = Math.max(buffer.lastIndexOf(10), buffer.lastIndexOf(13)) + 1;
         const prefix = buffer.subarray(0, end);
@@ -264,9 +264,10 @@ async function readCaptureFile(workspace, id, stream, maxBytes, line) {
           completePrefix = prefix;
           break;
         }
-        const full = Buffer.alloc(fullLength);
-        buffer.copy(full);
-        buffer = full;
+        // Doubling bounds total rescanning and copying, including for very late lines.
+        const next = Buffer.alloc(Math.min(2 * length, fullLength));
+        buffer.copy(next);
+        buffer = next;
       }
     }
     if (completePrefix === undefined && length !== size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);

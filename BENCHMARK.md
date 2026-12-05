@@ -1,5 +1,11 @@
 # Minions benchmarks
 
+### Retrieving a known alert line from a retained capture
+
+The pinned BGL.log (archive MD5 `4452953c470f2d95fcb32d5f6e733f7a`) was split in file order into 45 captures of at most 16 MiB, ending each capture on a whole record. For each of the 37 captures containing a labeled alert (first field other than `-`), the parent requested its first alert by the already-known line number. Across these lookups, reading the whole capture would consume 608,967,964 bytes. Trying a 64 KiB prefix then reading the remainder on a miss would consume 508,698,253 bytes. Only six requested lines ended within that prefix.
+
+Starting at 64 KiB and doubling the prefix until the requested record is complete read **136,314,509 bytes** across the same lookups. The measurement counted bytes returned by the Node file handle. All 37 retrieved records matched the original source-line SHA-256. Finding the alert positions was a separate offline scan. The result measures application reads for known positions and does not measure disk traffic, elapsed time or agent tokens.
+
 ## Choosing a benchmark
 
 | What are you deciding? | Evidence to start with |
