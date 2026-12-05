@@ -59,6 +59,8 @@ def compare(before, after):
             "changedExternalAttributes": sum(old[key][2] != new[key][2] for key in shared),
             "changedCompressionMethods": sum(old[key][3] != new[key][3] for key in shared),
             "changedCompressedSizes": sum(old[key][6] != new[key][6] for key in shared),
+            "changedPayloadsAtSameCompressedSize": sum(old[key][0] != new[key][0] and old[key][6] == new[key][6]
+                                                      for key in shared),
             "archiveCommentChanged": old_comment != new_comment,
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}

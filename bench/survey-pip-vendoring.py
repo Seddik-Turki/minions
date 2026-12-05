@@ -936,6 +936,19 @@ def compare_metadata_paths(wheels):
     return rows
 
 
+def compare_compressed_size_changes(wheels):
+    import runpy
+    compare = runpy.run_path(str(Path(__file__).with_name("compare-zip-builds.py")))["compare"]
+    rows = []
+    for before, after in zip(wheels, wheels[1:]):
+        report = compare(before, after)
+        rows.append({"before": before.name, "after": after.name,
+                     "pairedEntries": report["pairedByNameAndOccurrence"],
+                     "changedPayloads": report["changedPayloads"],
+                     "changedPayloadsAtSameCompressedSize": report["changedPayloadsAtSameCompressedSize"]})
+    return rows
+
+
 def compare_path_case_changes(wheels):
     """Report unambiguous spelling changes between successive file inventories."""
     previous = None
@@ -1470,6 +1483,7 @@ if __name__ == "__main__":
         ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
         ("--compare-metadata-paths", compare_metadata_paths, "compare paths and bytes relative to versioned metadata directories"),
+        ("--compare-compressed-size-changes", compare_compressed_size_changes, "count content changes hidden by equal compressed sizes across adjacent releases"),
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-duplicate-content", compare_duplicate_content, "measure repeated nonempty wheel payloads"),
