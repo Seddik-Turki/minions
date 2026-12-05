@@ -1,7 +1,7 @@
 import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
-import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
+import {formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
@@ -99,6 +99,7 @@ async function savedChangesResource() {
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
 const usagePeriodPrefix='sidekick://usage/summary/';
+const usageReviewsPrefix='sidekick://usage/reviews/';
 const usageReasonsPrefix='sidekick://usage/reasons/';
 const providerUsagePrefix='sidekick://usage/models/';
 const usagePanelPrefix='sidekick://usage/panel/';
@@ -157,6 +158,8 @@ const resourceTemplates=[
     description:'Model attempt, token and answer review counts from the selected period. A null models list means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usagePeriodPrefix+'{period}',name:'usage-summary-period',title:'Usage detail for one period',
     description:'Measured and estimated usage, including every model, for session, today, 7d, 30d, or all.',mimeType:'application/json'},
+  {uriTemplate:usageReviewsPrefix+'{period}',name:'usage-answer-reviews',title:'Review coverage of completed turns',
+    description:'Completed, accepted, incorrect and unreviewed counts for one period. Null means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usageReasonsPrefix+'{period}',name:'usage-failure-reasons',title:'Unsuccessful attempts by reason',
     description:'All recorded unsuccessful-attempt reason counts for one period. Null means session attribution is unavailable.',mimeType:'application/json'},
   {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
@@ -427,12 +430,13 @@ async function respond(msg){
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report)}]};
         break;
       }
-      const usagePrefix = [usagePeriodPrefix,usagePanelPrefix,usageReasonsPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
+      const usagePrefix = [usagePeriodPrefix,usagePanelPrefix,usageReasonsPrefix,usageReviewsPrefix].find(prefix => typeof uri === 'string' && uri.startsWith(prefix));
       if (usagePrefix) {
         const since=uri.slice(usagePrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};
         const options={memory:workerHistoryPath,since,selectedOnly:true};
-        const detail=usagePrefix === usageReasonsPrefix ? await readFailureReasons(options) : await usageSummary(options);
+        const readUsage = {[usageReasonsPrefix]:readFailureReasons,[usageReviewsPrefix]:readAnswerReviews};
+        const detail=await (readUsage[usagePrefix] ?? usageSummary)(options);
         const panel = usagePrefix === usagePanelPrefix;
         result={contents:[{uri,mimeType:panel ? 'text/plain' : 'application/json',
           text:panel ? formatUsage(detail) : JSON.stringify(detail)}]};

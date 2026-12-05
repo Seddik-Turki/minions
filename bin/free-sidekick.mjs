@@ -971,7 +971,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
   benchmarks read <topic-uri> [--receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
-  usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
+  usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -1135,16 +1135,19 @@ else switch (command) {
   }
   case 'usage': {
     const jsonPeriod = options['json-period'];
-    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider','reasons'].includes(key)) ||
-        options.workspace === true || [options.json,jsonPeriod,options.reasons].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
+    if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider','reasons','reviews'].includes(key)) ||
+        options.workspace === true || [options.json,jsonPeriod,options.reasons,options.reviews].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
     if (options.json && jsonPeriod) fail('Choose either --json or --json-period');
     const workspace = workspaceFrom(options);
     if (options.provider !== undefined && options.json) fail('--provider selects one period. Use --since to choose it.');
+    if (options.reviews && (options.provider !== undefined || options.json || jsonPeriod || options.reasons)) fail('--reviews returns one period of answer reviews. Use --since to choose it.');
     if (options.reasons && (options.provider !== undefined || options.json || jsonPeriod)) fail('--reasons returns one period of failure counts. Use --since to choose it.');
-    const {usageSummary,formatUsage,readFailureReasons,readProviderModelUsage} = await import('../usage.mjs');
+    const {usageSummary,formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage} = await import('../usage.mjs');
     try {
       const since=options.since ?? '7d';
-      if (options.reasons) {
+      if (options.reviews) {
+        console.log(JSON.stringify(await readAnswerReviews({workspace,since})));
+      } else if (options.reasons) {
         console.log(JSON.stringify(await readFailureReasons({workspace,since})));
       } else if (options.provider !== undefined) {
         console.log(JSON.stringify(await readProviderModelUsage(options.provider,{workspace,since})));

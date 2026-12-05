@@ -187,7 +187,7 @@ Each model’s `answerReviews` counts completed turns served by that provider an
 
 The usage panel reports the number of inference HTTP calls attempted by the worker and how many route attempts supplied that counter. One tool-backed delegation can make several calls. The JSON field `inferenceHttpAttempts` includes the subtotal, the number of attempts with valid counters, and the number that explicitly recorded zero. Missing counters from CLI workers or older receipts stay unknown. Counts cover the inference loop; discovery traffic, provider receipt of a request, and provider quota deductions require separate evidence.
 
-The usage panel shows how many completed turns received a review in the selected period. Its JSON summary exposes `measured.answerReviews` with accepted, incorrect and unreviewed counts. Each completed turn counts once under its latest review in that period.
+For the review totals alone, run `free-sidekick usage --since 7d --reviews` or read `sidekick://usage/reviews/7d`. An empty period has zero counts. An unattributable session returns null. The usage panel shows how many completed turns received a review in the selected period. Its JSON summary exposes `measured.answerReviews` with accepted, incorrect and unreviewed counts. Each completed turn counts once under its latest review in that period.
 
 For the complete failure counts alone, read `sidekick://usage/reasons/7d` with the desired period, or run `free-sidekick usage --since 7d --reasons`. An empty object means zero recorded unsuccessful attempts. A null count map means session attribution is unavailable.
 

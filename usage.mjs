@@ -205,6 +205,13 @@ export function usageSummary(options) {
   return readSummary(options,true);
 }
 
+export async function readAnswerReviews(options) {
+  const report=await readSummary({...options,selectedOnly:true},false);
+  const period=report.defaultPeriod;
+  const measured=report.periods[period]?.measured;
+  return {period,completed:measured?.completed ?? null,answerReviews:measured?.answerReviews ?? null};
+}
+
 export async function readFailureReasons(options) {
   const report=await readSummary({...options,selectedOnly:true},false);
   const period=report.defaultPeriod;

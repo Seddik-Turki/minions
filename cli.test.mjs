@@ -2171,7 +2171,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reviews/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -3701,6 +3701,24 @@ test('CLI and standalone MCP usage select the same history without merging sourc
     assert.deepEqual(mcp.periods.all.measured.models.map(item=>item.model),[model]);
     assert.deepEqual(mcp,cli);
   }
+});
+
+test('review counts match the full period across CLI and MCP',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-review-counts-');
+  const memory=path.join(dir,'history.ndjson');
+  const time=new Date().toISOString();
+  const turn={time,delegationId:'a',turn:1};
+  await writeFile(memory,[{...turn,requests:1},{...turn,kind:'answer_review',verdict:'accepted'},
+    {...turn,delegationId:'b',requests:1}].map(row=>JSON.stringify(row)).join('\n'));
+  const options={env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'};
+  const usage=(flag)=>JSON.parse(execFileSync(process.execPath,[bin,'usage','--since','all',flag],options));
+  const {completed,answerReviews}=usage('--json-period').periods.all.measured;
+  const compact=usage('--reviews');
+  assert.deepEqual(compact,{period:'all',completed,answerReviews});
+  assert.deepEqual(answerReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
+  const request={jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://usage/reviews/all'}};
+  const response=JSON.parse(execFileSync(process.execPath,[bin,'serve'],{...options,input:JSON.stringify(request)+'\n'}));
+  assert.deepEqual(JSON.parse(response.result.contents[0].text),compact);
 });
 
 test('MCP failure reason counts distinguish no failures from unavailable session attribution',async t=>{
