@@ -734,6 +734,11 @@ def cited_packet_passage(path, question_id, passage_id):
     return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": source[passage_id]}
 
 
+def exclude_writer_answer(question):
+    writer = question.get("question_writer")
+    return {**question, "answers": [a for a in question["answers"] if not writer or a.get("worker_id") != writer]}
+
+
 def annotation_attribution(papers, *, changes_only=False):
     def review_ids(dataset):
         assignments = abstention_votes(dataset, group_for_review=True)["papers"]
@@ -775,8 +780,7 @@ def annotation_attribution(papers, *, changes_only=False):
             repeats += len(known) > len(set(known))
             writer = question.get("question_writer")
             writer_answered += writer in known
-            retained = [a for a in answers if not writer or a.get("worker_id") != writer]
-            filtered.append({**question, "answers": retained})
+            filtered.append(exclude_writer_answer(question))
         without_writer_answers[pid] = {"qas": filtered}
     baseline = {key for key, count in baseline_counts.items() if count}
     filtered_queue = review_ids(without_writer_answers)
@@ -1201,6 +1205,7 @@ if __name__ == "__main__":
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
+    parser.add_argument("--exclude-writer-answers", action="store_true", help="Remove each question writer's answers before building its review assignment or passage packet")
     parser.add_argument("--writer-review-changes", action="store_true", help="List question IDs entering or leaving review after removing writer answers, grouped by paper")
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
     parser.add_argument("--repeated-evidence-locations", action="store_true", help="Find annotated evidence matching multiple body paragraph positions in the same paper")
@@ -1214,6 +1219,8 @@ if __name__ == "__main__":
         parser.error("--title-prefix requires a positive length")
     if args.packet_output is not None and args.review_passage_packet is None:
         parser.error("--packet-output requires --review-passage-packet")
+    if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or args.review_passage_packet is not None):
+        parser.error("--exclude-writer-answers requires --review-by-paper, --shared-review-passages or --review-passage-packet")
     if args.review_question and args.review_passage_packet is None:
         parser.error("--review-question requires --review-passage-packet")
     if args.review_depth is not None and (args.review_depth < 1 or
@@ -1236,6 +1243,9 @@ if __name__ == "__main__":
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
+    if args.exclude_writer_answers:
+        papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
+                  for pid, paper in papers.items()}
     if args.reference_packet is not None:
         for paper in papers.values():
             for question in paper["qas"]:
