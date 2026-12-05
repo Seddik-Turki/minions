@@ -2409,6 +2409,39 @@ SELECT SUM(copies-1) AS extra_tied_rows, COUNT(prev_mon) AS distinct_time_pairs,
 FROM transitions;
 ```
 
+#### Does the next scheduled departure match the next recorded departure?
+
+Use the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv). Restrict **both orderings** to the 328,521 departures with a tail number, recorded departure time and departure delay. For each of 4,037 tails, reconstruct the actual UTC departure minute by adding the signed departure delay to the scheduled UTC minute. Sorting the local clock field alone would discard the date. The question concerns the next departure present in this NYC export.
+
+On 324,484 rows with a successor, **324,445 next-row IDs agree and 39 differ** between the two orderings. All 4,037 terminal rows agree. Numeric row ID breaks scheduled ties for this comparison. The 39 changes span 13 aircraft and persist under every ordering of equal scheduled minutes: their actual successor falls outside both the current and the next distinct scheduled minute for the tail. No two actual departure minutes coincide within a tail in this subset.
+
+For example, after row 268,916 for N3EMAA, row 269,755 is scheduled next. It departed 580 minutes late. Row 269,298, scheduled 70 minutes after it, departed three minutes early and comes next in the actual sequence. For a worker comparison, have both sides return the stable row ID of the successor for each starting ID. Equal counts of transitions under the two orders cannot detect these substitutions.
+
+```sql
+WITH departures AS (
+  SELECT CAST(rownames AS INTEGER) AS id, tailnum,
+         unixepoch(time_hour)/60 + CAST(minute AS INTEGER) AS scheduled,
+         CAST(dep_delay AS INTEGER) AS delay
+  FROM flights
+  WHERE NULLIF(tailnum,'') IS NOT NULL AND NULLIF(dep_time,'') IS NOT NULL
+    AND NULLIF(dep_delay,'') IS NOT NULL
+), ranked AS (
+  SELECT *, DENSE_RANK() OVER (PARTITION BY tailnum ORDER BY scheduled) AS slot
+  FROM departures
+), successors AS (
+  SELECT *, LEAD(id) OVER sched AS scheduled_next, LEAD(id) OVER actual AS actual_next,
+         LEAD(slot) OVER actual AS actual_next_slot
+  FROM ranked
+  WINDOW sched AS (PARTITION BY tailnum ORDER BY scheduled,id),
+         actual AS (PARTITION BY tailnum ORDER BY scheduled+delay,id)
+)
+SELECT SUM(scheduled_next=actual_next) AS same_successor,
+       SUM(scheduled_next IS NOT actual_next) AS changed,
+       SUM(scheduled_next IS NULL AND actual_next IS NULL) AS both_last,
+       SUM(actual_next_slot<slot OR actual_next_slot>slot+1) AS outside_scheduled_slots
+FROM successors;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
