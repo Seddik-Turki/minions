@@ -101,6 +101,42 @@ def evidence_locations(papers):
             "duplicateLocations": duplicate_locations}
 
 
+def capture_window_coverage(papers):
+    counts = Counter()
+    radii = Counter()
+    for paper in papers.values():
+        rows = [text for section in paper["full_text"] for text in section["paragraphs"] if text.strip()]
+        sizes = [len(re.sub(r"\r\n|\r|\n", " ", text).encode("utf-8")) for text in rows]
+        bounds = []
+        for center in range(len(rows)):
+            for radius in range(3, -1, -1):
+                start, stop = max(0, center - radius), min(len(rows), center + radius + 1)
+                if sum(sizes[start:stop]) <= 4096:
+                    break
+            else:
+                radius, start, stop = -1, center, center
+            radii[radius] += 1
+            bounds.append((start, stop))
+        body = set(rows)
+        vocabulary = [Counter(tokens(text)) for text in rows]
+        frequency = Counter(word for terms in vocabulary for word in terms)
+        lengths = [sum(terms.values()) for terms in vocabulary]
+        for question in paper["qas"]:
+            counts["questions"] += 1
+            refs = [set(a["answer"]["evidence"]) for a in question["answers"]
+                    if not a["answer"]["unanswerable"] and a["answer"]["evidence"]]
+            refs = [ref for ref in refs if ref <= body]
+            if not refs:
+                continue
+            counts["evaluable"] += 1
+            center = rank_paragraphs(question, vocabulary, frequency, lengths, "bm25")[0]
+            start, stop = bounds[center]
+            window = set(rows[start:stop])
+            counts["centerComplete"] += start < stop and any(ref <= {rows[center]} for ref in refs)
+            counts["windowComplete"] += any(ref <= window for ref in refs)
+    return {"largestFittingRadius": dict(sorted(radii.items())), **counts}
+
+
 def preview_coverage(papers):
     counts = Counter()
     for paper in papers.values():
@@ -1347,6 +1383,7 @@ if __name__ == "__main__":
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
+    parser.add_argument("--capture-windows", action="store_true", help="Compare bounded BM25 capture windows with complete body evidence sets")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
     parser.add_argument("--repeated-questions", action="store_true", help="Compare answerability for identical question wording across papers")
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
@@ -1420,7 +1457,7 @@ if __name__ == "__main__":
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     modes = [args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
-             args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
+             args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
@@ -1520,6 +1557,8 @@ if __name__ == "__main__":
         result = formula_marker_coverage(papers)
     elif args.evidence_locations:
         result = evidence_locations(papers)
+    elif args.capture_windows:
+        result = capture_window_coverage(papers)
     elif args.preview_coverage:
         result = preview_coverage(papers)
     else:
