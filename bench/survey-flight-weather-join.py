@@ -36,9 +36,11 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
             calendar_ids[key(row, calendar_columns)].append(row_number)
 
     matched = missing = different = 0
+    departure_coverage = Counter()
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             by_timestamp = timestamp_ids.get(key(row, timestamp_columns), ())
+            departure_coverage[bool(row["dep_time"]), bool(by_timestamp)] += 1
             by_calendar = calendar_ids.get(key(row, calendar_columns), ())
             if by_timestamp != by_calendar:
                 different += 1
@@ -48,6 +50,9 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
                 missing += 1
     print(f"Matched row IDs: {matched} flights agree, {missing} unmatched under both, "
           f"{different} differ.")
+    for recorded, label in ((True, "recorded"), (False, "missing")):
+        print(f"Departure time {label}: {departure_coverage[recorded, True]} with weather at the scheduled hour, "
+              f"{departure_coverage[recorded, False]} without.")
 
 
 def audit(flights, weather):
