@@ -2426,6 +2426,57 @@ WITH daily AS (
 SELECT * FROM rates ORDER BY median_daily DESC, carrier;
 ```
 
+### Can monthly workers reconstruct the median daily missing share?
+
+On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
+
+For a task asking only about the distribution of daily shares, each monthly worker can reduce every day's missing/scheduled fraction to lowest terms and send the number of days at each fraction. The parent adds frequencies across months. Across 185 carrier-months, this reduced 5,432 daily count pairs to 1,418 frequency entries. Compact JSON fell from 41,727 to 16,982 bytes (59.3% smaller), including the same carrier, year and month keys in both packets. Expanding the merged frequencies reproduced the full distribution and median for every carrier. A reviewer who also needs flight-weighted rates should request total missing and scheduled flights alongside the histogram. Identifying specific dates requires retaining their labels.
+
+Run this Python 3.10+ replay with the pinned flights CSV as its argument. Both packet sizes exclude a trailing newline.
+
+```python
+from collections import Counter, defaultdict
+from fractions import Fraction
+from statistics import median
+import csv, json, sys
+
+days = defaultdict(Counter)
+with open(sys.argv[1], newline="") as source:
+    for row in csv.DictReader(source):
+        key = row["carrier"], row["year"], row["month"], row["day"]
+        days[key][row["dep_time"] == ""] += 1
+
+monthly = defaultdict(list)
+for (carrier, year, month, day), counts in sorted(days.items()):
+    monthly[carrier, year, month].append((counts[True], counts.total()))
+
+direct, monthly_medians = defaultdict(list), defaultdict(list)
+daily_packet, histogram_packet = [], []
+for key, pairs in monthly.items():
+    carrier = key[0]
+    rates = [Fraction(missing, total) for missing, total in pairs]
+    histogram = Counter(rates)
+    direct[carrier].extend(rates)
+    monthly_medians[carrier].append(median(rates))
+    daily_packet.append([*key, pairs])
+    histogram_packet.append([*key, [[r.numerator, r.denominator, n]
+                                    for r, n in sorted(histogram.items())]])
+
+merged = defaultdict(Counter)
+for carrier, year, month, bins in json.loads(json.dumps(histogram_packet)):
+    for numerator, denominator, frequency in bins:
+        merged[carrier][Fraction(numerator, denominator)] += frequency
+for carrier, rates in sorted(direct.items()):
+    assert merged[carrier] == Counter(rates)
+    assert median(list(merged[carrier].elements())) == median(rates)
+    shortcut = median(monthly_medians[carrier])
+    if shortcut != median(rates):
+        print(carrier, "monthly shortcut", shortcut, "annual", median(rates))
+for packet in (daily_packet, histogram_packet):
+    print(len(packet), sum(len(row[-1]) for row in packet),
+          len(json.dumps(packet, separators=(",", ":")).encode()))
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
