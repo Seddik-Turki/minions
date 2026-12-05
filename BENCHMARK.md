@@ -4699,7 +4699,7 @@ Run the [pooled BH replay](bench/survey-pooled-fdr.py) with `python bench/survey
 
 ### Selecting a classifier across evaluation batches
 
-Two models scored the same 2,000 synthetic examples in two disjoint, equally sized batches. The intended metric was binary macro-F1 over all examples with both classes included. The four cells below are sufficient to reproduce the comparison.
+Two models scored the same 2,000 synthetic examples in two disjoint, equally sized batches. The intended metric was binary macro-F1 over all examples with both classes included. To combine confusion matrices across disjoint evaluation folds, align class labels and add corresponding cells for each model. The four cells below are sufficient to reproduce the comparison.
 
 | Batch | Model | True negatives | False positives | False negatives | True positives |
 |---|---|---:|---:|---:|---:|
