@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import json
 import math
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -1012,6 +1013,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
+    parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
@@ -1021,6 +1023,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
+    if args.packet_output is not None and args.review_passage_packet is None:
+        parser.error("--packet-output requires --review-passage-packet")
     if args.review_question and args.review_passage_packet is None:
         parser.error("--review-question requires --review-passage-packet")
     if args.review_depth is not None and (args.review_depth < 1 or
@@ -1074,7 +1078,21 @@ if __name__ == "__main__":
         if packet is None:
             parser.error("paper or question ID has no matching review assignment")
         text, metadata = packet
-        sys.stdout.buffer.write(text.encode("utf-8"))
+        encoded = text.encode("utf-8")
+        if args.packet_output is None:
+            sys.stdout.buffer.write(encoded)
+        else:
+            try:
+                with args.packet_output.open("xb") as out:
+                    try:
+                        out.write(encoded)
+                        out.flush()
+                    except OSError:
+                        out.close()
+                        args.packet_output.unlink()
+                        raise
+            except OSError as error:
+                parser.error(f"cannot write review packet: {error}")
         print(json.dumps(metadata), file=sys.stderr)
         sys.exit(0)
     elif args.shared_review_passages:
