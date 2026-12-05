@@ -387,6 +387,12 @@ export async function savedAnnouncements(type,now=new Date()) {
 // The host supplies its own web search. Offline callers only read saved observations.
 function offerDeadlines(today,localLeads) {
   const rechecked=new Set(localLeads.filter(lead=>lead.bundledDeadlineRecheckedAt).map(lead=>lead.provider));
+  // An equal-date local confirmation supplies the same reminder as the bundled schedule.
+  for(const lead of localLeads) {
+    const bundled=knownProvider(lead.provider);
+    if(lead.deadlines?.some(d=>!d.offerId && d.source===bundled?.termsSource &&
+      d.checkedAt===bundled.termsCheckedAt && d.scheduledEnd===bundled.scheduledOfferEnd)) rechecked.add(lead.provider);
+  }
   const scheduledOfferEnds=catalog.filter(provider=>provider.scheduledOfferEnd && provider.termsCheckedAt<=today && !rechecked.has(provider.id)).map(provider=>({
     provider:provider.id,scheduledEnd:provider.scheduledOfferEnd,checkedAt:provider.termsCheckedAt,
     source:provider.termsSource,recheckDue:today>=provider.scheduledOfferEnd

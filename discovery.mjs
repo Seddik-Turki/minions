@@ -580,18 +580,15 @@ async function localResearch(dir,expectedId,asOf) {
     if(latestDateByOffer.get(key)!==finding.checkedAt) continue;
     if(!latestNotesByOffer.has(key)) latestNotesByOffer.set(key,[]);
     latestNotesByOffer.get(key).push(finding);
-    if(finding.scheduledEnd)
-      deadlines.push({...(finding.offerId && {offerId:finding.offerId}),source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
-    else if(scheduledSince.get(key)<finding.checkedAt)
-      closureNotes.push(finding);
+    if(!finding.scheduledEnd && scheduledSince.get(key)<finding.checkedAt) closureNotes.push(finding);
   }
-  const conflicts=new Map();
-  for(const [key,notes] of latestNotesByOffer) {
-    if(new Set(notes.map(note=>note.scheduledEnd ?? null)).size>1) conflicts.set(key,notes);
-  }
-  for(const deadline of deadlines) {
-    const evidence=conflicts.get(offerKey(deadline));
-    if(evidence) deadline.conflictingFindings=evidence;
+  for(const notes of latestNotesByOffer.values()) {
+    const {source,offerId,checkedAt}=notes[0];
+    const ends=new Set(notes.map(note=>note.scheduledEnd ?? null));
+    for(const scheduledEnd of ends) {
+      if(scheduledEnd) deadlines.push({...(offerId && {offerId}),source,checkedAt,scheduledEnd,
+        ...(ends.size>1 && {conflictingFindings:notes})});
+    }
   }
   const openKeys=new Set(deadlines.map(offerKey));
   const closedDeadlines=closureNotes.filter(row=>!openKeys.has(offerKey(row)) &&
