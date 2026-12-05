@@ -1947,6 +1947,17 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   assert.equal(reply.result,undefined);
   assert.ok(reply.error.message.includes(diagnostic));
   assert.ok(!reply.error.message.includes(privateText));
+  const siblingDir=path.join(home,'.free-sidekick','provider-sources','free-llm-api-hub');
+  await mkdir(siblingDir,{recursive:true});
+  await writeFile(path.join(siblingDir,'1700000000000-ab.json'),JSON.stringify({
+    observedAt:'2023-11-14T22:13:20Z',rows:[{provider:'fixture-healthy',models:[],modelLimits:[]}]
+  }));
+  const scout=JSON.parse(execFileSync(process.execPath,[bin,'providers','scout','--summary'],options));
+  assert.deepEqual(scout.candidates,['fixture-healthy']);
+  assert.equal(scout.catalogCoverage.unreadableCatalogs,1);
+  assert.equal(scout.catalogCoverage.withSnapshot,1);
+  assert.equal(scout.sources.find(row=>row.source==='mnfst').readError,diagnostic);
+  assert.ok(!JSON.stringify(scout).includes(privateText));
   const observedAt=new Date(1700000000012).toISOString();
   for(const rows of [undefined,{},[null],[{provider:'groq'}],[{provider:'groq',models:model}]]) {
     await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows}));

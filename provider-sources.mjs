@@ -53,7 +53,13 @@ function changedSourceFields(changes,trackedFields) {
 }
 
 export async function uncataloguedProviderLeads() {
-  const snapshots=await Promise.all(communitySources.map(source=>savedProviderLeads(source.id)));
+  const snapshots=await Promise.all(communitySources.map(async source=>{
+    try { return await savedProviderLeads(source.id); }
+    catch(error) {
+      if(!(error instanceof InvalidSnapshotError)) throw error;
+      return {source,rows:[],stale:true,lastFailure:null,readError:error.message};
+    }
+  }));
   const staleIds=new Set(snapshots.filter(snapshot=>snapshot.stale).map(snapshot=>snapshot.source.id));
   const candidates=new Map();
   for(const snapshot of snapshots) {
@@ -67,7 +73,8 @@ export async function uncataloguedProviderLeads() {
     }
   }
   return {
-    sources:snapshots.map(({source,rows,observedAt,previousObservedAt,stale,lastFailure,changes})=>({
+    sources:snapshots.map(({source,rows,observedAt,previousObservedAt,stale,lastFailure,changes,readError})=>({
+      ...(readError && {readError}),
       source:source.id,sourceUpdatedAt:rows[0]?.sourceUpdatedAt ?? null,observedAt:observedAt ?? null,stale,lastFailure,
       previousObservedAt:previousObservedAt ?? null,
       signupChanges:changedSourceFields(changes,['listedSignupRequirement','cardRequired']),
@@ -468,8 +475,10 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   }
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
   const snapshots=leads.sources.filter(source=>source.observedAt);
+  const unreadableCatalogs=leads.sources.filter(source=>source.readError).length;
   const catalogCoverage={
     catalogs:leads.sources.length,
+    ...(unreadableCatalogs && {unreadableCatalogs}),
     withSnapshot:snapshots.length,
     failedWithoutSnapshot:leads.sources.filter(source=>!source.observedAt && source.lastFailure).length,
     staleSnapshots:snapshots.filter(source=>source.stale).length,
@@ -878,20 +887,22 @@ async function observationFiles(id) {
   return files;
 }
 
+class InvalidSnapshotError extends Error {}
+
 async function readObservation(id,name) {
   const text=await readFile(join(directory(id),name),'utf8');
   let observation;
   try { observation=JSON.parse(text); }
-  catch { throw Error('Invalid JSON in saved provider snapshot '+id+'/'+name); }
+  catch { throw new InvalidSnapshotError('Invalid JSON in saved provider snapshot '+id+'/'+name); }
   if(typeof observation?.observedAt!=='string' || !Number.isFinite(Date.parse(observation.observedAt)))
-    throw Error('Missing or invalid observation time in saved provider snapshot '+id+'/'+name);
+    throw new InvalidSnapshotError('Missing or invalid observation time in saved provider snapshot '+id+'/'+name);
   if(!name.endsWith('.failed.json') && communitySources.some(source=>source.id===id)) {
     const rows=observation.rows;
     if(!Array.isArray(rows) || !rows.every(row=>validProviderId(row?.provider) &&
         Array.isArray(row.models) && row.models.every(model=>typeof model==='string') &&
         (row.modelLimits==null || (Array.isArray(row.modelLimits) && row.modelLimits.every(limit=>
           typeof limit?.model==='string' && (limit.rateLimit==null || typeof limit.rateLimit==='string'))))))
-      throw Error('Invalid provider listings in saved provider snapshot '+id+'/'+name);
+      throw new InvalidSnapshotError('Invalid provider listings in saved provider snapshot '+id+'/'+name);
   }
   return observation;
 }
