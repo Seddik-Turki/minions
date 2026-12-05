@@ -20,8 +20,8 @@ const cases=[
 
 const sections=await benchmarkSections();
 const args=process.argv.slice(2);
-if(args.some(arg=>!['--heldout','--candidates','--compare-keywords','--worker-rewrites'].includes(arg)) || new Set(args).size!==args.length) {
-  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords] [--worker-rewrites]');
+if(args.some(arg=>!['--heldout','--candidates','--compare-keywords','--worker-rewrites','--read-bytes'].includes(arg)) || new Set(args).size!==args.length) {
+  throw Error('Usage: node bench/score-benchmark-discovery.mjs [--heldout] [--candidates] [--compare-keywords] [--worker-rewrites] [--read-bytes]');
 }
 const questions=args.includes('--heldout')
   ? JSON.parse(await readFile(new URL('./fixtures/benchmark-discovery-heldout.json',import.meta.url),'utf8'))
@@ -49,6 +49,16 @@ const results=questions.map(({question,title,expectedUri},i)=>{
   const suggestions=suggestBenchmarks(sections,question);
   const index=suggestions.findIndex(section=>section.uri===expected.uri);
   const result={question,expected:expected.title,first:suggestions[0]?.title ?? null,rank:index<0 ? null : index+1};
+  if(args.includes('--read-bytes')) {
+    const byUri=new Map(sections.map(section=>[section.uri,section]));
+    const opened=index<0 ? suggestions : suggestions.slice(0,index+1);
+    result.readBytes={
+      suggestions:Buffer.byteLength(JSON.stringify(suggestions)),
+      openedTopics:opened.length,
+      topics:opened.reduce((sum,hit)=>sum+Buffer.byteLength(byUri.get(hit.uri).text),0),
+      intendedTopic:Buffer.byteLength(expected.text),
+    };
+  }
   if(rewrites) {
     const query=rewrites.get(i+1);
     const rewritten=suggestBenchmarks(sections,query);
@@ -73,5 +83,7 @@ const results=questions.map(({question,title,expectedUri},i)=>{
   if(args.includes('--candidates')) result.candidates=suggestions.map(({title,uri})=>({title,uri}));
   return result;
 });
-console.log(JSON.stringify({topics:sections.length,first:results.filter(row=>row.rank===1).length,
+const indexBytes=args.includes('--read-bytes')
+  ? Buffer.byteLength(JSON.stringify(sections.map(({uri,title})=>({uri,title})))) : undefined;
+console.log(JSON.stringify({topics:sections.length,indexBytes,first:results.filter(row=>row.rank===1).length,
   topFive:results.filter(row=>row.rank!==null).length,results},null,2));
