@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {refreshProviderLeads, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
+import {findModelLeads, refreshProviderLeads, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
@@ -107,6 +107,32 @@ const idRules=[
   ['key', id=>id.toLowerCase(), result.modelIdNormalization.lowercase],
   ['key', id=>id.replace(/:free$/, ''), result.modelIdNormalization.withoutFreeSuffix],
 ];
+async function auditRemovedModels(previous, current, totals) {
+  const expected=new Map();
+  for(const row of previous) {
+    const next=current.get(row.provider);
+    for(const model of row.models) {
+      if(next?.models.includes(model)) continue;
+      const removals=expected.get(model) ?? [];
+      removals.push({provider:row.provider,change:next?'model_removed_from_listing':'provider_removed_from_source'});
+      expected.set(model,removals);
+    }
+  }
+  for(const [model,removals] of expected) {
+    const source=(await findModelLeads(model)).sources.find(row=>row.source==='mnfst');
+    const providers=[...current.values()].filter(row=>row.models.includes(model)).map(row=>row.provider).sort();
+    const byProvider=(a,b)=>a.provider.localeCompare(b.provider);
+    assert.deepEqual(source.removals.slice().sort(byProvider),removals.sort(byProvider),model);
+    assert.deepEqual(source.claims.map(row=>row.provider).sort(),providers,model);
+    assert.equal(source.listing,providers.length?'listed':'absent_from_snapshot',model);
+    totals.lookups++;
+    totals.providerModelRemovals+=removals.length;
+    if(providers.length) totals.stillListed++;
+    if(removals.length>1) totals.removedAtMultipleProviders++;
+  }
+}
+if(process.argv.includes('--audit-removals'))
+  result.removalLookupAudit={lookups:0,providerModelRemovals:0,stillListed:0,removedAtMultipleProviders:0};
 const replacementReports=[];
 let comparisonBytes=0;
 const cliTokens={changes:0,replacements:0};
@@ -248,6 +274,7 @@ try {
     previousModels=models;
     if(previous) {
       const current=new Map(full.rows.map(row=>[row.provider,row]));
+      if(result.removalLookupAudit) await auditRemovedModels(previous,current,result.removalLookupAudit);
       for(const prior of previous) {
         const next=current.get(prior.provider);
         if(!next) continue;
