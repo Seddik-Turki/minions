@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import subprocess
+import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -106,18 +107,58 @@ def compare(before, after, group_size, tokens=False):
     return result
 
 
+def read_order_file(path):
+    def unique_groups(pairs):
+        groups = dict(pairs)
+        if len(groups) != len(pairs):
+            raise ValueError("duplicate group name")
+        return groups
+
+    groups = json.loads(path.read_bytes(), object_pairs_hook=unique_groups)
+    if not isinstance(groups, dict):
+        raise ValueError("expected an object mapping group names to ordered row IDs")
+    for name, ids in groups.items():
+        name.encode("utf-8")
+        if (not isinstance(ids, list) or any(type(row) is not int for row in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError("each group must contain an array of unique integer row IDs")
+    return groups
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("flights", type=Path)
-    parser.add_argument("--group-size", type=int, default=32)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("flights", type=Path, nargs="?", help="pinned flights CSV")
+    source.add_argument("--orders", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                        help="local JSON objects mapping group names to ordered arrays of unique integer IDs")
+    parser.add_argument("--swaps", action="store_true", help="emit just the adjacent swap triples as compact JSON")
+    parser.add_argument("--group-size", type=int, default=None)
     parser.add_argument("--tokens", action="store_true", help="also measure each reply with js-tiktoken o200k_base")
     args = parser.parse_args()
-    if args.group_size < 1:
+    if args.orders and not args.swaps:
+        parser.error("--orders requires --swaps")
+    if args.swaps and (args.tokens or args.group_size is not None):
+        parser.error("--swaps prints the local answer; omit --tokens and --group-size")
+    if args.group_size is not None and args.group_size < 1:
         parser.error("--group-size must be positive")
-    if hashlib.sha256(args.flights.read_bytes()).hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
-        parser.error("Expected the pinned flights CSV")
-    before, after = load_orders(args.flights)
-    print(json.dumps(compare(before, after, args.group_size, args.tokens), indent=2))
+    try:
+        if args.orders:
+            before, after = map(read_order_file, args.orders)
+            if before.keys() != after.keys():
+                parser.error("the two reports must contain the same group names")
+        else:
+            if hashlib.sha256(args.flights.read_bytes()).hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
+                parser.error("expected the pinned flights CSV")
+            before, after = load_orders(args.flights)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
+    if args.swaps:
+        swaps = local_swap_rows(before, after)
+        if swaps is None:
+            parser.error("the complete change cannot be expressed as disjoint adjacent swaps")
+        sys.stdout.buffer.write(encode(swaps) + b"\n")
+    else:
+        print(json.dumps(compare(before, after, args.group_size or 32, args.tokens), indent=2))
 
 
 if __name__ == "__main__":
