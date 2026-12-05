@@ -8,6 +8,10 @@ from itertools import combinations
 from pathlib import Path
 
 
+def recovery_bounds(total, late_departures, late_arrivals):
+    return max(0, late_departures - late_arrivals), min(late_departures, total - late_arrivals)
+
+
 def replay(path, transitions=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
@@ -15,12 +19,19 @@ def replay(path, transitions=False):
     daily = {}
     totals = Counter()
     paired = Counter()
+    daily_margins = {}
     with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
             if transitions:
                 dep, arr = row["dep_delay"], row["arr_delay"]
                 if dep and arr:
-                    paired[int(dep) >= 15, int(arr) >= 15] += 1
+                    late_dep, late_arr = int(dep) >= 15, int(arr) >= 15
+                    paired[late_dep, late_arr] += 1
+                    date = row["year"], row["month"], row["day"]
+                    margins = daily_margins.setdefault(date, [0, 0, 0])
+                    margins[0] += 1
+                    margins[1] += late_dep
+                    margins[2] += late_arr
                 else:
                     paired[None] += 1
                 continue
@@ -41,6 +52,12 @@ def replay(path, transitions=False):
         print(f"Late to on time: {recovered}, on time to late: {became_late}, "
               f"late both times: {both_late}, on time both times: {both_on_time}")
         print(f"Net increase in late flights: {became_late - recovered}")
+        total = recovered + became_late + both_late + both_on_time
+        low, high = recovery_bounds(total, recovered + both_late, became_late + both_late)
+        print(f"Possible recoveries from annual margins: {low} to {high}")
+        intervals = [recovery_bounds(*values) for values in daily_margins.values()]
+        print(f"Possible recoveries from {len(intervals)} daily margins: "
+              f"{sum(lo for lo, _ in intervals)} to {sum(hi for _, hi in intervals)}")
         return
     rates = {}
     bounds = {}

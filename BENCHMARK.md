@@ -2357,6 +2357,8 @@ Ask workers for integer counts when the parent must certify a ranking. EV's mini
 
 Ask each worker for the paired outcomes in its own rows. With a 15-minute threshold and both delays recorded, 14,543 flights crossed from late to on time and 22,223 crossed the other way. Another 57,877 stayed late and 232,703 stayed on time. Subtracting the departure and arrival totals gives a net increase of 7,680 late flights and hides both flows. The paired cohort contains 327,346 flights and excludes 9,430 incomplete records.
 
+If workers kept only separate counts, a threshold question can sometimes be answered without rescanning. For a shard with N complete pairs, D late departures and A late arrivals, the number that improved ranges from max(0, D - A) to min(D, N - A). Both endpoints are attainable by pairing the same margins differently. Add the bounds across disjoint shards. The annual totals alone allow 0 to 72,420 improvements. The 365 daily summaries tighten that to 3,650 to 70,897. Those summaries establish that at least 3,000 flights improved. A threshold of 15,000 still needs paired evidence.
+
 Download the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv). From a checkout, run `python bench/survey-flight-delay-rates.py flights.csv --transitions`. From the project root after a local npm install, run `python node_modules/free-sidekick/bench/survey-flight-delay-rates.py flights.csv --transitions`. Both commands require Python 3.11 or later and verify the file digest before counting.
 
 ### Can a retry be removed by flight number and date?
