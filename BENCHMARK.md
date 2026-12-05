@@ -4134,7 +4134,9 @@ Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on 
 
 ### Which package notices need a fresh content review?
 
-Across the 27 pinned pip wheels, the 139 declared members plus six earlier project notices yielded 145 release/path occurrences. Comparing complete payloads left 43 distinct texts. Sending each text once would reduce the notice bodies from 497,293 to 225,844 bytes before adding paths or prompts. This is a byte count. Worker tokens, cost and review quality were unmeasured.
+Across the 27 pinned pip wheels, the 139 declared members plus six earlier project notices yielded 145 release/path occurrences. Comparing complete payloads left 43 distinct texts. Sending each text once would reduce the notice bodies from 497,293 to 225,844 bytes before adding paths or prompts. These byte counts cover the unwrapped notice bodies.
+
+A compact JSON packet with one [release, path, text] row per occurrence used 134,673 o200k_base tokens. Grouping identical text as [text, [[release, path], ...]] used 74,263 tokens (44.9% fewer), including every occurrence and its location. The replay expands the groups and checks every triple with multiplicity. Both complete packets exceed an 8,192-token input allowance. The largest grouped row used 4,379 tokens, so individual rows fit before adding instructions and tool overhead. Run `python bench/survey-pip-vendoring.py DIRECTORY --notice-packet-tokens` with js-tiktoken 1.0.21 available to Node. These are serialized input measurements. No worker was invoked or scored.
 
 Grouping by filename would miss changes. The same relative path for the vendored idna notice had three distinct contents, and the urllib3 notice had two. Run `python bench/survey-pip-vendoring.py DIRECTORY --group-notice-reviews` to get each SHA-256 digest with every matching release and full archive path. A worker can quote a passage once per distinct text. Keep the release/path mapping when reporting where that passage occurred. The inventory covers declarations and the pip project notice.
 

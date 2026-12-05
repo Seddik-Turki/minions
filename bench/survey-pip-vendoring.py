@@ -1203,6 +1203,36 @@ def group_notice_reviews(wheels):
             "distinctNoticeBytes": sum(group["bytes"] for group in groups.values()), "bySha256": groups}
 
 
+def notice_packet_sizes(wheels):
+    """Tokenize complete flat and grouped notice packets, including every source location."""
+    flat = []
+    grouped = {}
+    for wheel, inventory in zip(wheels, compare_license_files(wheels), strict=True):
+        with ZipFile(wheel) as archive:
+            for member in inventory["members"]:
+                path = member["path"]
+                text = archive.read(path).decode("utf-8")
+                location = [inventory["release"], path]
+                flat.append([*location, text])
+                grouped.setdefault(text, []).append(location)
+    shared = [[text, locations] for text, locations in grouped.items()]
+    expanded = [(release, path, text) for text, locations in shared for release, path in locations]
+    assert Counter(expanded) == Counter(map(tuple, flat))
+    script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
+              "const packets=JSON.parse(require('node:fs').readFileSync(0,'utf8'));"
+              "console.log(JSON.stringify(packets.map(text=>({"
+              "tokens:enc.encode(text).length,"
+              "rowTokens:JSON.parse(text).map(row=>enc.encode(JSON.stringify(row)).length)}))))")
+    packets = [json.dumps(rows, ensure_ascii=False, separators=(",", ":")) for rows in (flat, shared)]
+    tokens = json.loads(subprocess.check_output(["node", "-e", script],
+                        input=json.dumps(packets).encode("utf-8")))
+    return {name: {"rows": len(rows), "utf8Bytes": len(packet.encode("utf-8")), "tokens": count["tokens"],
+                   "largestRowTokens": max(count["rowTokens"]),
+                   "rowsOver8192Tokens": sum(n > 8192 for n in count["rowTokens"])}
+            for name, rows, packet, count in zip(("flat", "grouped"), (flat, shared), packets, tokens,
+                                                 strict=True)}
+
+
 def compare_launcher_epochs(wheels):
     """Exercise each wheel's bundled Windows script generator at two UTC epochs."""
     if sys.platform != "win32":
@@ -1567,6 +1597,7 @@ if __name__ == "__main__":
         ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
         ("--compare-entry-positions", compare_entry_positions, "compare archive position and content on shared file paths"),
         ("--compare-file-growth", compare_file_growth, "compare largest pip/ files with the largest unpacked byte increases"),
+        ("--notice-packet-tokens", notice_packet_sizes, "measure complete notice packets with js-tiktoken o200k_base"),
         ("--group-notice-reviews", group_notice_reviews, "group declared and project notices by digest for content review"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
