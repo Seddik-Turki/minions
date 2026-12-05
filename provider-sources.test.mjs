@@ -1294,6 +1294,7 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   await note('a','2026-12-01',{offer:'trial',scheduledEnd:'2026-12-04'});
   await note('b','2026-12-02',{offer:'trial',scheduledEnd:'2026-12-09'});
   await note('a','2026-12-03',{});
+  await note('b','2026-12-04',{offer:'unknown'});
   assert.deepEqual(await ends(),[['https://example.org/a','2026-12-04',true],['https://example.org/b','2026-12-09',false]]);
   await note('a','2026-12-05',{offer:'paused_or_ended'});
   assert.deepEqual(await ends(),[['https://example.org/b','2026-12-09',false]]);
@@ -1319,7 +1320,9 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   await update('2026-12-08',{offer:'unknown'});
   assert.deepEqual(await scheduled(),[bundled]);
   await update('2026-12-09',{offer:'trial',scheduledEnd:'2026-12-12'});
+  await update('2026-12-10',{offer:'unknown'});
   assert.deepEqual((await scheduled()).map(row=>row.scheduledEnd),['2026-12-12']);
   await update('2026-12-12',{offer:'paused_or_ended'});
+  await update('2026-12-13',{offer:'unknown'});
   assert.deepEqual(await scheduled(),[]);
 });

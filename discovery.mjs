@@ -558,10 +558,11 @@ async function localResearch(dir,expectedId) {
   const offerDate=findings.find(finding=>finding.offer)?.checkedAt;
   const datedOffers=offerDate ? {latestOfferEvidence:{checkedAt:offerDate,
     findings:findings.filter(finding=>finding.offer && finding.checkedAt===offerDate)}} : {};
+  const updatesDeadline=row=>row.scheduledEnd || ['paid','paused_or_ended'].includes(row.offer);
   const latestDateByOffer=new Map();
   const deadlines=[];
   for(const finding of findings) {
-    if(!finding.offer) continue;
+    if(!updatesDeadline(finding)) continue;
     const key=JSON.stringify([finding.source,finding.offerId ?? null]);
     if(!latestDateByOffer.has(key)) latestDateByOffer.set(key,finding.checkedAt);
     if(finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt)
@@ -569,7 +570,7 @@ async function localResearch(dir,expectedId) {
   }
   const bundled=curatedProviders.find(row=>row.id===provider && row.scheduledOfferEnd);
   const bundledUpdate=bundled && findings.find(row=>row.source===bundled.termsSource && !row.offerId &&
-    row.checkedAt>bundled.termsCheckedAt && (row.scheduledEnd || ['paid','paused_or_ended'].includes(row.offer)) &&
+    row.checkedAt>bundled.termsCheckedAt && updatesDeadline(row) &&
     row.checkedAt===latestDateByOffer.get(JSON.stringify([row.source,null])));
   return {provider,...(bundledUpdate && {bundledDeadlineRecheckedAt:bundledUpdate.checkedAt}),...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
