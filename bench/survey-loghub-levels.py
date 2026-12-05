@@ -71,6 +71,8 @@ def capture_context_coverage(records):
     captures = alerts = 0
     nodes = []
     by_radius = {radius: Counter() for radius in (1, 3)}
+    same_label_pairs = Counter()
+    previous_label = None
     offsets = [0]
     alert_indexes = []
 
@@ -113,14 +115,23 @@ def capture_context_coverage(records):
             alerts += 1
             alert_indexes.append(len(offsets) - 1)
         offsets.append(offsets[-1] + len(text.decode("utf-8", "replace").encode("utf-8")))
-        node = record.split(None, 4)[3]
-        nodes.append(None if node in (b"-", b"NULL") else node)
+        label, _, _, node = record.split(None, 4)[:4]
+        node = None if node in (b"-", b"NULL") else node
+        if nodes and label != b"-" and label == previous_label:
+            if node is None or nodes[-1] is None:
+                same_label_pairs["unknown"] += 1
+            elif node == nodes[-1]:
+                same_label_pairs["same"] += 1
+            else:
+                same_label_pairs["different"] += 1
+        previous_label = label
+        nodes.append(node)
         size += len(record)
     if size:
         score_chunk()
         captures += 1
     return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest,
-                neighboringNodeIdentity=by_radius)
+                neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs)
 
 
 def encoded_lengths(rows):
