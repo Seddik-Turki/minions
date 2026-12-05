@@ -1,0 +1,35 @@
+"""Regression checks for quoted CSV and TSV record coordinates."""
+import csv
+import io
+import runpy
+import unittest
+from pathlib import Path
+
+
+locate = runpy.run_path(str(Path(__file__).with_name("locate-csv-records.py")))["locate"]
+
+
+class RecordSpanTest(unittest.TestCase):
+    def test_multiline_decoy_and_quoted_identifier(self):
+        for delimiter in (",", "\t"):
+            for ending in ("\n", "\r\n", "\r"):
+                with self.subTest(delimiter=delimiter, ending=repr(ending)):
+                    stream = io.StringIO(newline="")
+                    rows = [
+                        ["id", "status", "note"],
+                        ["R,1", "done", ending.join(["begin", "X\tfailed\tfake", "end"])],
+                        ["R\t2", "failed", 'a "quote", punctuation' + ending + "more"],
+                        ["R3", "failed", "ok"],
+                    ]
+                    csv.writer(stream, delimiter=delimiter, lineterminator=ending,
+                               quoting=csv.QUOTE_ALL).writerows(rows)
+                    stream.seek(0)
+                    report = locate(stream, "status", "failed", "id", 1, delimiter=delimiter)
+                    self.assertEqual(report, {
+                        "records": 3, "matches": 2, "omitted": 1,
+                        "items": [{"id": "R\t2", "firstLine": 5, "lastLine": 6}],
+                    })
+
+
+if __name__ == "__main__":
+    unittest.main()

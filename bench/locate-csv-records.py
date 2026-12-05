@@ -1,12 +1,12 @@
-"""Find exact field matches and physical record spans in a UTF-8 CSV export."""
+"""Find exact field matches and physical record spans in a UTF-8 CSV or quoted TSV export."""
 import argparse
 import csv
 import json
 from pathlib import Path
 
 
-def locate(stream, field, value, id_field, limit):
-    reader = csv.reader(stream, strict=True)
+def locate(stream, field, value, id_field, limit, *, delimiter=","):
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
     for name in (field, id_field):
         if header.count(name) != 1:
@@ -36,12 +36,14 @@ if __name__ == "__main__":
     parser.add_argument("--equals", required=True)
     parser.add_argument("--id-field", required=True)
     parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
     if args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
-            result = locate(stream, args.field, args.equals, args.id_field, args.limit)
+            result = locate(stream, args.field, args.equals, args.id_field, args.limit,
+                            delimiter="\t" if args.tsv else ",")
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
     print(json.dumps(result, ensure_ascii=True))
