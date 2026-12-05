@@ -894,11 +894,17 @@ function citedSourceLines(answer,{items,lineStarts}) {
     // Require whitespace after commas so "(lines 1,234)" cannot be read as two references.
     // Workers also use "(terminal:3,5)". Reject groups of three adjacent digits
     // after a comma because they could be thousands separators.
-    const lineList=/\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)|\(terminal:([1-9]\d*(?:,(?!\d{3}[,)])[1-9]\d*)+)\)/gi;
-    for(const match of answer.matchAll(lineList)) {
-      for(const digits of (match[1] ?? match[2]).matchAll(/\d+/g)) {
-        const line=Number(digits[0]);
-        if(Number.isSafeInteger(line)) addStart('<terminal>',line,undefined,match.index);
+    const lineLists=[
+      /\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)/gi,
+      /\(terminal:([1-9]\d*(?:,(?!\d{3}[,)])[1-9]\d*)+)\)/gi,
+      /\[terminal:([1-9]\d*(?:,(?!\d{3}[,\]])[1-9]\d*)+)\](?![\[(])/gi,
+    ];
+    for(const pattern of lineLists) {
+      for(const match of answer.matchAll(pattern)) {
+        for(const digits of match[1].matchAll(/\d+/g)) {
+          const line=Number(digits[0]);
+          if(Number.isSafeInteger(line)) addStart('<terminal>',line,undefined,match.index);
+        }
       }
     }
     // Count occurrences separately from line-range errors: only source 1 maps to this capture.

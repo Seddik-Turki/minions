@@ -2230,6 +2230,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual((await delegate(args)).sourceLines.map(row=>row.line),[2,3,1]);
   answer='Check (terminal:3,1), then (terminal:2,3).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[3,1,2]);
+  answer='Maximum +9 [terminal:2,4,6]. Minimum -2 [terminal:2,5].';
+  const suppliers=['supplier','A','B','C','D','E'];
+  const bounds=await delegate({...args,terminalOutput:suppliers.join('\n')});
+  assert.deepEqual(bounds.sourceLines,[2,4,6,5].map(line=>({file:'<terminal>',line,text:suppliers[line-1]})));
+  answer='Ignore [terminal:1,234], [terminal:1,2,345], [terminal:1,2)(sic), [terminal:1,2](report.md) and [terminal:1,2][report].';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Ignore (terminal:1,234), (terminal:2,3,456), (terminal:1,000) and (terminal:2,3-extra).';
   assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Ledger (terminal\u202f1), exit (terminal\u202f3).';
