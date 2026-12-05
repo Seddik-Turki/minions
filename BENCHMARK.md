@@ -2477,6 +2477,28 @@ for packet in (daily_packet, histogram_packet):
           len(json.dumps(packet, separators=(",", ":")).encode()))
 ```
 
+### Did 95% of operating days have at least 99% complete departure times?
+
+For this illustrative target, a day qualifies when at least 99% of a carrier's scheduled flights have a recorded departure time. The carrier passes when at least 95% of its operating days qualify. The pinned flights CSV yielded four passes among 16 carriers: AS (363/365 days), F9 (359/362), HA (342/342) and VX (353/365). VX passed over the year even though four of its months fell below 95%. Requiring every month to pass would also exclude AS, which had one month below target.
+
+A monthly worker can return just the qualifying-day count and operating-day count per carrier. Sum each column across months before applying the annual threshold. This works when all rows for a carrier and date go to one worker. If workers split a day, merge its recorded and scheduled flight counts before deciding whether it qualifies. Dates with zero scheduled flights have no weight. The two-count summary answers the fixed threshold question. Changing the 99% cutoff later requires the daily shares or their frequency distribution.
+
+```sql
+WITH daily AS (
+  SELECT carrier, year, month, day, COUNT(*) AS flights,
+         SUM(CASE WHEN dep_time IS NULL OR dep_time = '' THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, year, month, day
+), monthly AS (
+  SELECT carrier, year, month, COUNT(*) AS days,
+         SUM(100 * missing <= flights) AS qualifying
+  FROM daily GROUP BY carrier, year, month
+)
+SELECT carrier, SUM(qualifying) AS qualifying_days, SUM(days) AS operating_days,
+       100 * SUM(qualifying) >= 95 * SUM(days) AS annual_pass,
+       SUM(100 * qualifying < 95 * days) AS months_below_target
+FROM monthly GROUP BY carrier ORDER BY carrier;
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
