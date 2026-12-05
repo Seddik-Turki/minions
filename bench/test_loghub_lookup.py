@@ -69,6 +69,26 @@ class EventLookupTest(unittest.TestCase):
         self.assertEqual(ends(result["missingNodeBounds"]["upperPeriods"]), upper)
         self.assertEqual(result["missingNodeBounds"]["additionalPossibleWindows"], len(upper - lower))
 
+    def test_required_duration_resets_across_one_second_gap(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            alerts = Path(folder) / "alerts"
+            alerts.write_text("A 0 date X\nA 60 date NULL\nA 61 date Y\n")
+            times = Path(folder) / "times"
+            times.write_text("59\n61\n120\n")
+            cmd = [sys.executable, str(script), str(alerts), "--minute-alert-threshold", "1",
+                   "--evaluation-times", str(times), "--missing-node-bounds", "--consecutive-seconds"]
+            report = json.loads(subprocess.check_output(cmd + ["60"]))
+            self.assertEqual([p["firstEnd"] for p in report["periods"]], [59, 120])
+            self.assertEqual(report["recordedPolling"]["qualifyingEvaluationSeconds"], 2)
+            self.assertEqual(report["missingNodeBounds"]["upperPeriods"], [{"firstEnd": 59, "lastEnd": 120}])
+            self.assertEqual(report["missingNodeBounds"]["additionalPossibleWindows"], 60)
+            longer = json.loads(subprocess.check_output(cmd + ["61"]))
+            self.assertEqual(longer["qualifyingWindows"], 0)
+            self.assertEqual(longer["missingNodeBounds"]["upperQualifyingWindows"], 61)
+            invalid = subprocess.run(cmd + ["0"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+
     def test_missing_node_coverage(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

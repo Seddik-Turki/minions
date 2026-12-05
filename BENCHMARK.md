@@ -696,6 +696,12 @@ The full BGL log contains 271 tagged records with an unidentified node. At a thr
 
 Append `--missing-node-bounds` to the [rolling threshold replay](bench/survey-loghub-levels.py) for either the pinned archive or a local export. The lower count credits identified nodes only. The upper counts every unidentified tagged row as one new node for its full 60-second lifetime. Compare end seconds across the two period lists. Adding possible windows can join formerly separate periods, so subtracting the number of periods does not measure additional qualifying seconds.
 
+#### Would the rolling alert still fire after ten consecutive qualifying seconds?
+
+Apply a continuous-duration rule before comparing a monitor's poll times. A qualifying run starting at integer second t first satisfies a ten-sample rule at t+9. On the pinned BGL log, the seven-second 4,120-ID peak never satisfies this rule. At 4,000 IDs the original 55 qualifying seconds yield 46 eligible end seconds, beginning at 16:52:30 UTC on June 14, 2005. At two IDs all 454 periods survive, but the eligible end-second count falls from 49,736 to 45,650.
+
+Run the [log replay](bench/survey-loghub-levels.py) with `BGL.zip --bgl-full --minute-alert-threshold 4000 --consecutive-seconds 10`. A single below-threshold second resets the run. Two positive polls ten seconds apart can be consistent with a dip between them. Supply the underlying alert rows to check continuous qualification. The reported period start is the first eligible evaluation time after the duration requirement is met.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
