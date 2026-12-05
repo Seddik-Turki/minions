@@ -547,6 +547,16 @@ Six fresh Gemini Flash Lite delegations repeated the same witness question, alte
 
 On a held-out fleet alert, workers had to list every possible number of affected nodes and give an assignment for each. Exhaustive enumeration found 24 assignments using three nodes and 24 using four. Both blind reviewers agreed on all nine mathematical scores. The original prompt passed 1/3, replay passed 0/3, and replay with at most two replacements passed 0/3. The sole correct answer exceeded the 159-word maximum. Five additional replay attempts returned no tool-backed answer and used 3,520 input and 91 output tokens before retries. Across these two small trials, the replay instruction did not show a consistent advantage. For small finite fleets, the parent can enumerate assignments locally to check both validity and completeness. [Frozen prompt, answers, scores and attempt usage](bench/receipts/alert-overlap-playbook.json).
 
+The nine completed answers took 14 delegation attempts. Counting every recorded attempt gives the following worker usage for the held-out alert.
+
+| Prompt | Tool-backed answer on first attempt | Total attempts | Worker input tokens | Worker output tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Original prompt | 3/3 | 3 | 1,932 | 666 |
+| Replay instruction | 1/3 | 8 | 6,250 | 932 |
+| Replay with at most two replacements | 3/3 | 3 | 2,196 | 852 |
+
+The replay instruction needed three attempts for slot 4 and four for slot 9. Every slot eventually returned a tool-backed answer. Across all nine slots, zero answers satisfied both the mathematical checks and the word limit. Availability, answer correctness and format compliance therefore give different results on this fixture. The token totals measure worker usage only. Three slots per prompt are insufficient to attribute the retries to the wording.
+
 The missing fact is how many nodes appear in all three categories. For a union of three, one witness is A={a,b}, B={b,c}, C={a,c}. For a union of four, use A={a,b}, B={a,c}, C={a,d}. Both have one node in each pairwise intersection. The following Python replay counts every ordered assignment to the three named categories and prints `{3: 24, 4: 24}`.
 
 ```python
