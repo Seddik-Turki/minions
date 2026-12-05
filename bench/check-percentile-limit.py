@@ -134,7 +134,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False):
     excluded = 0
     groups = {}
     seen = set()
@@ -158,6 +158,13 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
             bounds = row["allRowsNearestRank"]
             if bounds["passIfAllMissingAbove"] == bounds["passIfAllMissingWithin"]:
                 continue
+        if fixed_sample_margins:
+            n, k = row["observed"], row["atOrBelow"]
+            required = n - n // 20
+            row["fixedSampleMargins"] = {
+                "aboveToWithinNeededToPass": max(0, required - k) if n and (not absolute or limit >= 0) else None,
+                "withinToAboveNeededToFail": max(0, k - required + 1) if n else None,
+            }
         rows.append({"key": key, **row})
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit, "groups": rows}
     if absolute:
@@ -195,9 +202,11 @@ if __name__ == "__main__":
                         help="return only groups where assigning missing measurements can change the nearest-rank decision; includes missing bounds")
     parser.add_argument("--observed-failures-only", action="store_true",
                         help="return groups whose nearest-rank p95 exceeds the limit on recorded measurements; count groups with no observations separately")
+    parser.add_argument("--fixed-sample-margins", action="store_true",
+                        help="minimum existing measurements that must cross the limit to pass or fail nearest-rank p95; blanks stay missing")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

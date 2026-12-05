@@ -2675,7 +2675,7 @@ In the pinned NYC flights, B6 in July led all 185 carrier-months on both the cou
 
 The two rankings diverged below first place. B6 in June had more arrivals above the limit than EV in December (433 versus 415), yet EV needed more changes to pass (221 versus 206) because it had fewer recorded arrivals (3,891 versus 4,550). Within each of the 16 carriers, the two measures picked the same worst month or tied months. For a cross-carrier review, ask each worker for both the recorded and above-limit counts per month so the parent can reproduce either ranking.
 
-The SQLite replay uses integer division to count the allowed exceptions. Carrier and month order tied rows for display.
+Run `python bench/check-percentile-limit.py flights.csv --group carrier --group month --value arr_delay --limit 95 --fixed-sample-margins` to get the minimum changes for either verdict. A zero means the recorded sample already has that verdict. A null means the verdict cannot be reached by changing observed values, including when there are none. The SQLite replay uses integer division to count the allowed exceptions. Carrier and month order tied rows for display.
 
 ```sql
 WITH monthly AS (

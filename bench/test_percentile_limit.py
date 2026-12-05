@@ -37,6 +37,19 @@ class LimitTest(unittest.TestCase):
                 self.assertEqual(report["groupsWithoutObservations"], 1)
                 self.assertEqual([list(row["key"]) for row in report["groups"]], [["B"]])
 
+    def test_fixed_sample_margins(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "counts.csv"
+            path.write_text("g,v\n" + "A,0\n" * 19 + "A,1\nB,1\nB,\nC,\n")
+            check = checker["check"]
+            rows = check(path, ["g"], "v", 0, fixed_sample_margins=True)["groups"]
+            for row, (to_pass, to_fail) in zip(rows, [(0, 1), (1, 0), (None, None)], strict=True):
+                self.assertEqual(row["fixedSampleMargins"], {
+                    "aboveToWithinNeededToPass": to_pass, "withinToAboveNeededToFail": to_fail})
+            impossible = check(path, ["g"], "v", -1, absolute=True, fixed_sample_margins=True)["groups"][0]
+            self.assertIsNone(impossible["fixedSampleMargins"]["aboveToWithinNeededToPass"])
+            self.assertNotIn("fixedSampleMargins", check(path, ["g"], "v", 0)["groups"][0])
+
     def test_signed_paired_measurements(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pairs.csv"
