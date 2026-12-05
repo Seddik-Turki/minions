@@ -2588,24 +2588,6 @@ SELECT carrier, SUM(within_limit) AS within_limit, SUM(observed) AS observed,
 FROM monthly GROUP BY carrier ORDER BY carrier;
 ```
 
-**Does an annual pass cover every month?** All nine carriers that met the annual nearest-rank p95 target of 95 minutes missed it in at least one month. B6 met the annual target despite missing it in April, June, July, August and December. US missed it only in June. A worker reviewing a monthly service commitment can return two integers per carrier-month: recorded arrivals and arrivals at or below 95 minutes. The parent can then check both the annual commitment and each monthly commitment from the same counts. Months without observations have no verdict. The query uses the 327,346 recorded arrival delays in the pinned flights CSV. To list each missed month directly, run `python bench/check-percentile-limit.py flights.csv --group carrier --group month --value arr_delay --limit 95 --observed-failures-only`. It returns 71 failing carrier-months across all 16 carriers, from 185 checked groups. Every group had recorded arrivals.
-
-```sql
-WITH monthly AS (
-  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS observed,
-         SUM(CASE WHEN CAST(arr_delay AS INTEGER) <= 95 THEN 1 ELSE 0 END) AS within_limit
-  FROM flights
-  WHERE NULLIF(arr_delay, '') IS NOT NULL
-  GROUP BY carrier, CAST(month AS INTEGER)
-)
-SELECT carrier, COUNT(*) AS observed_months,
-       SUM(CASE WHEN 20 * within_limit < 19 * observed THEN 1 ELSE 0 END) AS missed_months
-FROM monthly
-GROUP BY carrier
-HAVING 20 * SUM(within_limit) >= 19 * SUM(observed)
-ORDER BY carrier;
-```
-
 **Which percentile does the reporting tool use?** Linear interpolation at zero-based position 0.95 times (n minus 1) gave a different annual value from nearest rank for four of the 16 carriers. All annual pass/fail decisions still agreed at 95 minutes. Across the 185 observed carrier-months, 102 percentile values differed and four decisions flipped. YV in January (108 versus 78.3 minutes), HA in February (126 versus 87.15), and VX in May (97 versus 94.75) passed only under interpolation. AS in June (95 versus 96.3) passed only under nearest rank. For an interpolated target, request the two pooled order statistics bracketing the specified position, or derive them from the merged frequencies. The count at or below the target alone does not give their values.
 
 For another UTF-8 CSV of integer measurements, run `python bench/check-percentile-limit.py FILE.csv --group carrier --group month --value arr_delay --limit 95` with your column names. To pool disjoint CSV exports, pass their paths together before the flags. Every row counts once per input, and column positions may vary by file. When exports share a stable row identifier, add `--id rownames` (or your ID column) to check uniqueness across all files, including rows with missing measurements. IDs and group keys are compared as exact text, including surrounding whitespace. For example, with a 95-minute limit, 19 zero delays labelled `A` pass and one 100-minute delay labelled ` A` fails in its own group. Trimming the labels would pool all 20 measurements and give one passing nearest-rank p95. Normalize labels before pooling only if the source defines those spellings as the same group. The check holds one ID per row in memory and stops on a blank or repeated ID. The [local checker](bench/check-percentile-limit.py) streams the file, counts blank measurements separately, and emits both observed-only decisions. A group with only missing measurements returns null for both. Add `--missing-bounds` to test the nearest-rank decision if every blank measurement could fall on either side of the limit. Grouping by carrier alone at 95 minutes gave four passes and seven failures under either extreme assignment. The other five depended on the missing values. For B6, 51,357 arrivals qualified, and 51,904 of all 54,635 rows would have to qualify. Of its 586 missing measurements, 547 confirmed within the limit would establish a pass, while 40 confirmed above it would establish failure. The checker reports both thresholds. Zero means the outcome is already certain, and null means it cannot be established from the remaining blanks. These assignments describe sensitivity to missing outcomes. Some flights may never have arrived. This SQLite replay lists all four changed decisions. It compares the interpolated result before rounding for display.
@@ -2665,6 +2647,26 @@ WITH counts AS (
 SELECT carrier, month, n, k FROM counts
 WHERE k >= 1 + 95*(n-1)/100 AND k < 1 + (95*(n-1)+99)/100
 ORDER BY carrier, month;
+```
+
+#### Which monthly delay failures did the annual target hide?
+
+All nine carriers that met the annual nearest-rank p95 target of 95 minutes missed it in at least one month. B6 met the annual target despite missing it in April, June, July, August and December. US missed it only in June. A worker reviewing a monthly service commitment can return two integers per carrier-month: recorded arrivals and arrivals at or below 95 minutes. The parent can then check both the annual commitment and each monthly commitment from the same counts. Months without observations have no verdict. The query uses the 327,346 recorded arrival delays in the pinned flights CSV. To list each missed month directly, run `python bench/check-percentile-limit.py flights.csv --group carrier --group month --value arr_delay --limit 95 --observed-failures-only`. It returns 71 failing carrier-months across all 16 carriers, from 185 checked groups. Every group had recorded arrivals.
+
+```sql
+WITH monthly AS (
+  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS observed,
+         SUM(CASE WHEN CAST(arr_delay AS INTEGER) <= 95 THEN 1 ELSE 0 END) AS within_limit
+  FROM flights
+  WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY carrier, CAST(month AS INTEGER)
+)
+SELECT carrier, COUNT(*) AS observed_months,
+       SUM(CASE WHEN 20 * within_limit < 19 * observed THEN 1 ELSE 0 END) AS missed_months
+FROM monthly
+GROUP BY carrier
+HAVING 20 * SUM(within_limit) >= 19 * SUM(observed)
+ORDER BY carrier;
 ```
 
 #### Did the arrival-delay target hold on 95% of operating days?
