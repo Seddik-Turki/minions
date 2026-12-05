@@ -2875,6 +2875,34 @@ Both sides sort tail numbers identically and partition them into consecutive gro
 
 Run `python bench/survey-flight-order-digests.py flights.csv --group-size 32` with the pinned CSV. Add `--tokens` with `js-tiktoken@1.0.21` available to Node to reproduce the token column. The replay checks that both sides contain the same tail keys and compares the identified tails against direct sequence equality. If the two populations may differ, reconcile their keys before choosing group boundaries.
 
+### Did a carrier route launch or reappear in the monthly inventory?
+
+Across the 336,776 NYC flights in the 2013 extract, 439 distinct carrier, origin and destination triples appeared. January established a baseline of 307 triples. From February through December there were 213 appearances absent from the preceding month. Only 132 were first observations in this archive. The other 81 were reappearances after a gap. For example, Delta's Newark-to-Detroit route appeared in January, disappeared from the February records and reappeared in March.
+
+In September, 36 of 332 triples were absent in August. Eighteen had already appeared earlier in the year. Calling all 36 launches conflates a monthly change with a service history. Even the 18 first observations require evidence about service before the archive or an independent launch record to establish when service began.
+
+The August inventory contained 313 triples. Seventeen dropped out in September, leaving a net increase of 19 (36 additions minus 17 removals). In a three-line probe, Groq's `openai/gpt-oss-120b` read the overlap of 296 as the entire August inventory, called 36 a net increase, and missed the supplied count of 18 earlier appearances. The parent marked the answer incorrect. Two requests used 754 input and 606 output tokens.
+
+A worker assigned one month can return its distinct route keys. The parent compares the current set with both the preceding month and the union of all earlier observed months. This replay partitions the annual extract into twelve observed months. For an inventory with a failed or missing snapshot, mark the gap before interpreting an apparent reappearance.
+
+Import the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights` in SQLite. The default includes every row. Adding `WHERE dep_time <> ''` to the first SELECT restricts the inventory to recorded departures. This gives 438 distinct triples, 131 first observations after January, and 80 reappearances.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT CAST(month AS INTEGER) AS m, carrier, origin, dest
+  FROM flights
+), history AS (
+  SELECT *, lag(m) OVER (PARTITION BY carrier, origin, dest ORDER BY m) AS prior
+  FROM active
+)
+SELECT m, count(*) AS active,
+       sum(m = 1) AS baseline,
+       sum(m > 1 AND prior IS NULL) AS first_seen,
+       sum(CASE WHEN prior < m - 1 THEN 1 ELSE 0 END) AS reappeared,
+       sum(CASE WHEN prior = m - 1 THEN 1 ELSE 0 END) AS continuing
+FROM history GROUP BY m ORDER BY m;
+```
+
 ### How often did flights depart in the opposite order from their schedule?
 
 Compare two flights scheduled to leave the same NYC airport in the same dated departure hour. Across 328,521 flights with a recorded departure clock and delay, 19,434 airport-hour groups produced 3,140,198 distinct flight pairs. Of these, 259,859 pairs had the same scheduled minute. Another 26,171 had distinct scheduled times but the same actual departure minute. Among the remaining 2,854,168 comparable pairs, 466,711 reversed order (16.35%) and 2,387,457 kept their scheduled order. Each pair counts once, so a busy hour contributes more pairs than a quiet one. These are departure records at minute resolution. They do not identify runway takeoff sequence.
