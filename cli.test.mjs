@@ -1951,6 +1951,7 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   const empty=read();
   assert.deepEqual(empty.transitions,[]);
   assert.equal(empty.latestListingCheck,null);
+  assert.deepEqual(empty.listingHistory,{firstListedAt:null,reappearances:0,latestReappearance:null});
   const dir=path.join(home,'.free-sidekick','provider-sources','mnfst');
   await mkdir(dir,{recursive:true});
   const inputs=['30 RPM','15 RPM','30 RPM','30 RPM','failed','30 RPM','missing','Not published'];
@@ -1977,6 +1978,9 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   for(const suffix of ['mnfst','unknown/groq','mnfst/..','mnfst/groq/extra'])
     assert.equal(resource(suffix).error.code,-32602);
   assert.equal(result.observations,8);
+  assert.deepEqual(result.listingHistory,{firstListedAt:new Date(1700000000000).toISOString(),reappearances:1,
+    latestReappearance:{lastNotListedAt:new Date(1700000000006).toISOString(),
+      nextListedAt:new Date(1700000000007).toISOString(),interveningUnverifiedObservations:0}});
   assert.deepEqual(result.transitions.map(t=>[t.status,t.rateLimit,t.observations]),[
     ['listed','30 RPM',1],['listed','15 RPM',1],['listed','30 RPM',2],['refresh_failed',null,1],
     ['listed','30 RPM',1],['not_listed',null,1],['listed',null,1]]);
