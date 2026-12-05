@@ -403,6 +403,26 @@ def extractive_reuse(papers):
             "disjointReferences": pairs - shared}
 
 
+def retrieval_cache_keys(papers):
+    global_terms = set()
+    global_wordings = set()
+    local_groups = {}
+    local_wordings = set()
+    for paper_id, paper in papers.items():
+        for question in paper["qas"]:
+            wording = question["question"]
+            terms = tuple(sorted(set(tokens(wording))))
+            global_terms.add(terms)
+            global_wordings.add(wording)
+            local_wordings.add((paper_id, wording))
+            local_groups.setdefault((paper_id, terms), []).append(question["question_id"])
+    return {"questionInstances": sum(map(len, local_groups.values())),
+            "globalWordings": len(global_wordings), "globalTermSets": len(global_terms),
+            "paperScopedWordings": len(local_wordings), "paperScopedTermSets": len(local_groups),
+            "reusableRankings": [{"paperId": paper_id, "questionIds": ids}
+                                 for (paper_id, _), ids in local_groups.items() if len(ids) > 1]}
+
+
 def repeated_questions(papers):
     groups = {}
     for paper_id, paper in papers.items():
@@ -1524,6 +1544,7 @@ if __name__ == "__main__":
     parser.add_argument("--include-caption-ties", action="store_true", help="Include every caption tied with the third candidate in a caption search")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
+    parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
@@ -1585,7 +1606,7 @@ if __name__ == "__main__":
         parser.error("--archive-scope requires --quote-prefix-words")
     if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
         parser.error("--quote-prefix-words must be positive")
-    modes = [args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1609,7 +1630,9 @@ if __name__ == "__main__":
                     sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
                     sys.exit(0)
         parser.error("unknown Qasper question ID")
-    if args.repeated_citations:
+    if args.retrieval_cache_keys:
+        result = retrieval_cache_keys(papers)
+    elif args.repeated_citations:
         result = repeated_citations(papers)
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
