@@ -567,7 +567,11 @@ async function localResearch(dir,expectedId) {
     if(finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt)
       deadlines.push({...(finding.offerId && {offerId:finding.offerId}),source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
   }
-  return {provider,...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+  const bundled=curatedProviders.find(row=>row.id===provider && row.scheduledOfferEnd);
+  const bundledUpdate=bundled && findings.find(row=>row.source===bundled.termsSource && !row.offerId &&
+    row.checkedAt>bundled.termsCheckedAt && (row.scheduledEnd || ['paid','paused_or_ended'].includes(row.offer)) &&
+    row.checkedAt===latestDateByOffer.get(JSON.stringify([row.source,null])));
+  return {provider,...(bundledUpdate && {bundledDeadlineRecheckedAt:bundledUpdate.checkedAt}),...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
@@ -584,6 +588,7 @@ export async function recordedProviderLeads() {
     leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
       ...(research.latestOfferEvidence && {latestOfferEvidence:research.latestOfferEvidence}),
       ...(research.deadlines && {deadlines:research.deadlines}),
+      ...(research.bundledDeadlineRecheckedAt && {bundledDeadlineRecheckedAt:research.bundledDeadlineRecheckedAt}),
       dossierUri:'sidekick://providers/research/'+research.provider});
   }
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));

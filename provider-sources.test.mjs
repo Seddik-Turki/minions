@@ -1307,4 +1307,19 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
     .map(row=>row.offerId ?? 'unlabelled').sort(),['summer','unlabelled']);
   await assert.rejects(note('b','2026-12-06',{...trial,offerId:'Invalid ID'}),/offer ID/);
   await assert.rejects(note('b','2026-12-06',{offerId:'winter'}),/offer type/);
+  const {providerDeadlines}=await adapter();
+  const scheduled=async()=>{
+    const {due,upcoming}=await providerDeadlines(new Date('2026-12-09T00:00:00Z'));
+    return [...due,...upcoming].filter(row=>row.provider==='hetzner');
+  };
+  const [bundled]=await scheduled();
+  const update=(checkedAt,extra)=>saveProviderFinding('hetzner',{source:bundled.source,checkedAt,claim:'Synthetic recheck',...extra});
+  await update('2026-12-04',{offer:'trial',scheduledEnd:'2026-12-06'});
+  assert.deepEqual(await scheduled(),[bundled]);
+  await update('2026-12-08',{offer:'unknown'});
+  assert.deepEqual(await scheduled(),[bundled]);
+  await update('2026-12-09',{offer:'trial',scheduledEnd:'2026-12-12'});
+  assert.deepEqual((await scheduled()).map(row=>row.scheduledEnd),['2026-12-12']);
+  await update('2026-12-12',{offer:'paused_or_ended'});
+  assert.deepEqual(await scheduled(),[]);
 });
