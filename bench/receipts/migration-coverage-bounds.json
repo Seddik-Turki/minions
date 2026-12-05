@@ -23,5 +23,28 @@
   ],
   "requests": 2,
   "inputTokens": 1027,
-  "outputTokens": 1265
+  "outputTokens": 1265,
+  "guided": {
+    "appendedGuidance": "Quote the minimum and maximum in `lostBaselinePasses` directly. The maximum already includes confirmed losses. Rerun the IDs in `lostBaselinePasses.missingAfter` to settle the count for the originally passing cohort.",
+    "answer": "**Release‑note**\n\n- **Confirmed regressions:** `lostBaselinePasses.minimum = 1` – one formerly‑passing release is known to have regressed (the “A” transition from *passed* to *download_failed*).【24-30】\n\n- **Possible total regressions:** `lostBaselinePasses.maximum = 3` – up to three formerly‑passing releases may have regressed once the uncertain cases are resolved【7-9】.\n\n- **Runs needed to settle the total:** Rerun the releases listed in `lostBaselinePasses.missingAfter` – **B** and **E**【10-12】. Their results will tell whether the total loss is the minimum (1) or the maximum (3).\n\n- **How D and F affect the count**\n\n  * **D** appears in `beforeOnly` (present only before the change)【14-18】. It is already known to be missing after the change, so it is counted as a loss outside the “missingAfter” uncertainty set; it does **not** change the “possible total” figure of 3, which already includes all confirmed and uncertain losses.\n\n  * **F** appears in `afterOnly` (present only after the change)【19-21】. As a new release it never belonged to the baseline passing set, so it does **not** contribute to either the confirmed or possible regression counts.\n\n**Summary:** At least one formerly‑passing release has definitely regressed; up to three may have. To resolve the uncertainty, rerun releases **B** and **E**. D’s known disappearance is already accounted for, and F’s appearance is irrelevant to the baseline‑pass regression tally.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "requests": 2,
+    "inputTokens": 1118,
+    "outputTokens": 1098,
+    "tools": [
+      "read_file"
+    ],
+    "verdict": "incorrect",
+    "score": {
+      "confirmed": true,
+      "bounds": true,
+      "rerunIds": true,
+      "explainsD": false,
+      "explainsF": true,
+      "includesIntermediateTotal": false
+    }
+  }
 }
