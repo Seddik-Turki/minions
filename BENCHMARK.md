@@ -2525,6 +2525,58 @@ FROM carrier_day GROUP BY all_pass, any_pass, pooled_pass
 ORDER BY all_pass, any_pass, pooled_pass;
 ```
 
+### Can one signed count settle a pooled completeness threshold?
+
+For a fixed target of at least 99% recorded departures, ask each airport worker for scheduled flights minus 100 times missing departures per carrier-day. Add the signed integers from every operating airport. A sum of zero meets the target exactly. A positive sum passes and a negative sum fails. This works because the threshold inequality is linear in both counts. The parent still needs complete reporting from the expected airports. For a different target or the actual completeness percentage, retain the original counts.
+
+On the pinned CSV, this single-round handoff reproduced every one of the 5,432 pooled daily verdicts, including 4,074 passes. The 11,864 airport rows used identical carrier, year, month, day and origin keys in each encoding:
+
+| Worker responses | Compact JSON bytes |
+| --- | ---: |
+| Scheduled and missing counts for every airport row | 329,022 |
+| One signed integer for every airport row | 308,600 |
+| One 0/1 verdict per row, then counts for 3,512 mixed-day rows | 296,109 + 97,657 = 393,766 |
+
+The follow-up repeats the keys for each returned row. Although it requests detailed counts for fewer rows, it sends more response bytes than either single-round option under this encoding. These sizes exclude request bodies, transport overhead and model tokenization. Run this Python 3.10+ replay with the pinned flights CSV as its argument.
+
+```python
+from collections import Counter, defaultdict
+import csv, json, sys
+
+counts = defaultdict(Counter)
+direct = defaultdict(Counter)
+with open(sys.argv[1], newline="") as source:
+    for r in csv.DictReader(source):
+        day = (r["carrier"], int(r["year"]), int(r["month"]), int(r["day"]))
+        missing = r["dep_time"] == ""
+        counts[(*day, r["origin"])][missing] += 1
+        direct[day][missing] += 1
+
+pairs, margins = [], []
+for key, tally in sorted(counts.items()):
+    flights, missing = tally.total(), tally[True]
+    pairs.append([*key, flights, missing])
+    margins.append([*key, flights - 100 * missing])
+
+def encode(rows):
+    return json.dumps(rows, separators=(",", ":")).encode()
+
+pooled = Counter()
+for carrier, year, month, day, origin, margin in json.loads(encode(margins)):
+    pooled[carrier, year, month, day] += margin
+assert pooled.keys() == direct.keys()
+for day, tally in direct.items():
+    assert (pooled[day] >= 0) == (100 * tally[False] >= 99 * tally.total())
+print(len(pairs), len(pooled), sum(v >= 0 for v in pooled.values()))
+print(len(encode(pairs)), len(encode(margins)))
+flags = [[*row[:-1], int(row[-1] >= 0)] for row in margins]
+seen = defaultdict(set)
+for *key, flag in flags:
+    seen[tuple(key[:-1])].add(flag)
+followup = [row for row in pairs if len(seen[tuple(row[:4])]) == 2]
+print(len(followup), len(encode(flags)), len(encode(followup)))
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
