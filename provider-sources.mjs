@@ -387,14 +387,14 @@ export async function savedAnnouncements(type,now=new Date()) {
 // The host supplies its own web search. Offline callers only read saved observations.
 function offerDeadlines(today,localLeads) {
   const rechecked=new Set(localLeads.filter(lead=>lead.bundledDeadlineRecheckedAt).map(lead=>lead.provider));
-  const scheduledOfferEnds=catalog.filter(provider=>provider.scheduledOfferEnd && !rechecked.has(provider.id)).map(provider=>({
+  const scheduledOfferEnds=catalog.filter(provider=>provider.scheduledOfferEnd && provider.termsCheckedAt<=today && !rechecked.has(provider.id)).map(provider=>({
     provider:provider.id,scheduledEnd:provider.scheduledOfferEnd,checkedAt:provider.termsCheckedAt,
     source:provider.termsSource,recheckDue:today>=provider.scheduledOfferEnd
   }));
   for(const lead of localLeads) {
     for(const finding of lead.deadlines ?? []) {
       const bundled=knownProvider(lead.provider);
-      if(!finding.offerId && bundled?.scheduledOfferEnd && finding.source===bundled.termsSource && finding.checkedAt<bundled.termsCheckedAt) continue;
+      if(!finding.offerId && bundled?.scheduledOfferEnd && finding.source===bundled.termsSource && bundled.termsCheckedAt<=today && finding.checkedAt<bundled.termsCheckedAt) continue;
       scheduledOfferEnds.push({provider:lead.provider,...(finding.offerId && {offerId:finding.offerId}),scheduledEnd:finding.scheduledEnd,
         checkedAt:finding.checkedAt,source:finding.source,recheckDue:today>=finding.scheduledEnd,origin:'local_note'});
     }
@@ -404,7 +404,7 @@ function offerDeadlines(today,localLeads) {
 
 export async function providerDeadlines(now=new Date()) {
   const asOf=now.toISOString().slice(0,10);
-  const deadlines=offerDeadlines(asOf,await recordedProviderLeads());
+  const deadlines=offerDeadlines(asOf,await recordedProviderLeads(asOf));
   return {asOf,due:deadlines.filter(row=>row.recheckDue),upcoming:deadlines.filter(row=>!row.recheckDue)};
 }
 
@@ -446,7 +446,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:status.observedAt ? entries.length : null,
       distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};
-  const localLeads=await recordedProviderLeads();
+  const localLeads=await recordedProviderLeads(today);
   const scheduledOfferEnds=offerDeadlines(today,localLeads);
   const recordedLeads=localLeads.filter(row=>!knownProvider(row.provider));
   const recordedOfferCounts={renewable:0,trial:0,paused_or_ended:0,paid:0,unknown:0,multiple:0,unclassified:0};

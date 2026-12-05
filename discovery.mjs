@@ -520,7 +520,7 @@ export async function saveProviderFinding(id,{source,discoverySource,checkedAt,c
 }
 
 // Newest first by checkedAt. Unreadable, partial, foreign or tampered files are skipped.
-async function localResearch(dir,expectedId) {
+async function localResearch(dir,expectedId,asOf) {
   let provider=expectedId;
   let names;
   try { names=await readdir(dir); } catch { return null; }
@@ -531,6 +531,7 @@ async function localResearch(dir,expectedId) {
       const row=JSON.parse(await readFile(join(dir,name),'utf8'));
       const finding={source:row?.source,checkedAt:row?.checkedAt,claim:row?.claim};
       if(!validProviderId(row?.provider) || (provider && row.provider!==provider) || researchDir(row.provider)!==dir || researchSource(finding.source)!==finding.source || !realDate(finding.checkedAt) || !validClaim(finding.claim)) continue;
+      if(asOf && finding.checkedAt>asOf) continue;
       if(Object.hasOwn(row,'offer')) {
         if(!offerTypes.has(row.offer)) continue;
         finding.offer=row.offer;
@@ -576,7 +577,7 @@ async function localResearch(dir,expectedId) {
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
-export async function recordedProviderLeads() {
+export async function recordedProviderLeads(asOf) {
   const root=researchRoot();
   let directories;
   try { directories=await readdir(root,{withFileTypes:true}); }
@@ -584,7 +585,7 @@ export async function recordedProviderLeads() {
   const leads=[];
   for(const entry of directories) {
     if(!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name)) continue;
-    const research=await localResearch(join(root,entry.name));
+    const research=await localResearch(join(root,entry.name),undefined,asOf);
     if(!research) continue;
     leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
       ...(research.latestOfferEvidence && {latestOfferEvidence:research.latestOfferEvidence}),
