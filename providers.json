@@ -48,6 +48,16 @@
     }
   },
   {
+    "id": "baseten",
+    "label": "Baseten",
+    "researchOnly": true,
+    "freeTier": "Basic has a zero monthly platform fee and metered inference. Published Model API prices include input and output charges for Kimi K3, DeepSeek V4.1 Flash and GLM-5.3-Flash. The pricing FAQ describes introductory deployment credits for new accounts. Eligibility for Model API credits depends on the offer; the startup program requires admission. A recurring free tool-capable Model API allowance and a hard zero-spend limit remain unverified.",
+    "termsSource": "https://www.baseten.co/pricing/",
+    "additionalSources": ["https://www.baseten.co/startup-program/"],
+    "termsCheckedAt": "2026-12-05",
+    "trainsOnData": null
+  },
+  {
     "id": "ai-horde",
     "label": "AI Horde",
     "researchOnly": true,
