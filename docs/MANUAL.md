@@ -224,7 +224,7 @@ Run `free-sidekick usage` for the last seven days. The panel shows how many comp
 
 `--since today` starts at midnight in the reporting laptop's local time zone. The `7d` and `30d` periods cover the previous 168 and 720 hours. All periods include records exactly at the start or at the report time. Records timestamped later become eligible once the local clock reaches them. Two laptops reading the same history at the same instant can show different totals for today when their local dates start at different instants.
 
-The usage panel counts accepted and incorrect follow-ups when two consecutive turns of the same delegation both received reviews in the selected period and the earlier verdict was incorrect. A revised verdict replaces the previous review of that turn. Unreviewed answers leave the outcome unknown.
+The usage panel counts accepted and incorrect follow-ups when two consecutive turns of the same delegation both received reviews in the selected period and the earlier verdict was incorrect. A revised verdict replaces the previous review of that turn. Unreviewed answers leave the outcome unknown. The next line counts the subset with completion records for both turns in the same period. A missing or out-of-period completion can leave a reviewed pair outside this subset.
 
 If Codex lists the skill but cannot find the resource, check the startup message. “Untrusted project-local configuration is disabled” means Codex skipped the MCP server in the project config. The user controls folder trust. The CLI panel can also be read from the Minions checkout in a regular terminal with `node bin/free-sidekick.mjs usage --workspace "<project>" --since all`.
 

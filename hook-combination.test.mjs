@@ -618,7 +618,7 @@ test('usage summary contract: measured figures from history and capture metadata
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
       'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'answerReviews', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'inferenceHttpAttempts', 'models',
-      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulAttemptsByTurnOutcome', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
+      'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'reviewedFollowUpsWithBothCompletions', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulAttemptsByTurnOutcome', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
 
@@ -689,6 +689,19 @@ test('usage pairs only consecutive reviewed turns from one delegation in the sel
   assert.deepEqual(report.periods['7d'].measured.reviewedFollowUps,{acceptedAfterIncorrect:1,incorrectAfterIncorrect:1});
   assert.deepEqual(report.periods.all.measured.reviewedFollowUps,{acceptedAfterIncorrect:2,incorrectAfterIncorrect:1});
   assert.equal(report.periods.all.measured.attempts,0);
+  assert.deepEqual(report.periods.all.measured.reviewedFollowUpsWithBothCompletions,
+    {acceptedAfterIncorrect:0,incorrectAfterIncorrect:0});
+  const attempts = [
+    ['a',1,today,1], ['a',2,today,0], ['b',1,today,1], ['b',2,today,1],
+    ['c',1,older,1], ['c',2,today,1]
+  ].map(([delegationId,turn,time,requests])=>({delegationId,turn,time,requests,platform:'test',model:'fixture'}));
+  await writeFile(memory,[...events,...attempts].map(e=>JSON.stringify(e)).join('\n'));
+  const backed = await usageSummary({workspace,memory,now});
+  assert.deepEqual(backed.periods['7d'].measured.reviewedFollowUpsWithBothCompletions,
+    {acceptedAfterIncorrect:0,incorrectAfterIncorrect:1});
+  assert.deepEqual(backed.periods.all.measured.reviewedFollowUpsWithBothCompletions,
+    {acceptedAfterIncorrect:1,incorrectAfterIncorrect:1});
+  assert.match(formatUsage(backed),/Both turns recorded as completed in period: 0 accepted, 1 incorrect/);
   assert.match(formatUsage(report),/after an incorrect answer: 1 accepted, 1 incorrect/);
 });
 

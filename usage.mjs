@@ -146,14 +146,18 @@ function summarize(events, captures, price) {
     }
   }
   const pairs = {acceptedAfterIncorrect:0,incorrectAfterIncorrect:0};
-  for (const verdicts of reviews.values()) {
+  const completedPairs = {...pairs};
+  for (const [id,verdicts] of reviews) {
     for (const [turn,verdict] of verdicts) {
       if (verdicts.get(turn - 1) !== 'incorrect') continue;
-      if (verdict === 'accepted') pairs.acceptedAfterIncorrect++;
-      else pairs.incorrectAfterIncorrect++;
+      const field = verdict === 'accepted' ? 'acceptedAfterIncorrect' : 'incorrectAfterIncorrect';
+      pairs[field]++;
+      if (turns.get(JSON.stringify([id,turn - 1])) === 'completed' &&
+          turns.get(JSON.stringify([id,turn])) === 'completed') completedPairs[field]++;
     }
   }
   measured.reviewedFollowUps = pairs;
+  measured.reviewedFollowUpsWithBothCompletions = completedPairs;
   measured.delegations = turns.size;
   for (const [key,reason] of turnFailureReasons) {
     if (turns.get(key) !== 'failed') continue;
@@ -284,6 +288,9 @@ export function formatUsage(report) {
       `Reviews in period: ${m.answerReviews.accepted + m.answerReviews.incorrect}/${m.completed} completed turns reviewed · ${m.answerReviews.accepted} accepted · ${m.answerReviews.incorrect} incorrect · ${m.answerReviews.withoutReviewInPeriod} unreviewed`
     ] : []),
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
+    ...(pairCount && m.reviewedFollowUpsWithBothCompletions ? [
+      `  Both turns recorded as completed in period: ${m.reviewedFollowUpsWithBothCompletions.acceptedAfterIncorrect} accepted, ${m.reviewedFollowUpsWithBothCompletions.incorrectAfterIncorrect} incorrect`
+    ] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     ...(m.completedAfterOtherProviderFailed ? [`Turns completed on a different provider after a recorded failure: ${m.completedAfterOtherProviderFailed}`,
       `  Reviews of those turns: ${m.crossProviderRecoveryReviews.accepted} accepted, ${m.crossProviderRecoveryReviews.incorrect} incorrect, ${m.crossProviderRecoveryReviews.withoutReviewInPeriod} without a review in this period`] : []),
