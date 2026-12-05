@@ -964,7 +964,7 @@ Commands:
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri>                   Print a study from the installed catalog
+  benchmarks read <topic-uri> [--receipts]      Print a study or its packaged receipt paths
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -1098,10 +1098,20 @@ else switch (command) {
       catch (error) { fail(error.message); }
       break;
     }
-    if (action === 'read' && words.length === 1 && Object.keys(options).length === 1) {
+    if (action === 'read') {
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','receipts'].includes(key)) ||
+          (options.receipts !== undefined && options.receipts !== true))
+        fail('Use benchmarks read <topic-uri> [--receipts]');
       const topic = sections.find(section => section.uri === words[0]);
       if (!topic) fail('Unknown benchmark topic URI');
-      console.log(topic.markdown+topic.navigation);
+      if (options.receipts) {
+        const paths = new Set();
+        for (const [,uri] of topic.text.matchAll(/\]\(([^)]+)\)/g)) {
+          const file = receiptFiles.get(uri);
+          if (file) paths.add(file);
+        }
+        console.log(JSON.stringify([...paths]));
+      } else console.log(topic.markdown+topic.navigation);
       break;
     }
     if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))

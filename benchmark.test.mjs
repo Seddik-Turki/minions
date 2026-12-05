@@ -12,6 +12,17 @@ test('saved provider offer judgments replay against their cited notes and deadli
   assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
 });
 
+test('a topic can return just its packaged evidence paths',()=>{
+  const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
+  const read=(topic,...flags)=>execFileSync(process.execPath,[cli,'benchmarks','read',
+    'sidekick://benchmarks/topics/'+topic,...flags],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  assert.deepEqual(JSON.parse(read('which-application-log-severity-labels-does-the-capture-hook-recognize','--receipts')),
+    ['bench/receipts/stderr-omitted-code.json','bench/receipts/loghub-recovery-prompt.json']);
+  assert.deepEqual(JSON.parse(read('would-every-carrier-pass-an-aircraft-data-coverage-requirement','--receipts')),[]);
+  assert.throws(()=>read('missing-topic','--receipts'),/Unknown benchmark topic/);
+  assert.throws(()=>read('missing-topic','--receipts','false'),/Use benchmarks read/);
+});
+
 test('offline receipt lookup preserves the full file and projects a field without reading arbitrary paths',async()=>{
   const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
   const file='bench/receipts/notice-attribution-layouts.json';
