@@ -35,9 +35,17 @@ def audit(path, pin=None):
         record = records[0]
         with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
             rows = list(csv.reader(stream, strict=True))
-        names = [name for name, _, _ in rows]
-        if len(set(names)) != len(names) or Counter(files) != Counter(names):
-            raise ValueError("Archive and manifest paths differ or repeat")
+        manifest_counts = Counter()
+        for index, row in enumerate(rows, 1):
+            if len(row) != 3 or not row[0]:
+                raise ValueError(f"{path.name}: RECORD row {index} needs a path, hash field and size field")
+            manifest_counts[row[0]] += 1
+        archive_counts = Counter(files)
+        for name in sorted(archive_counts.keys() | manifest_counts.keys()):
+            members, declarations = archive_counts[name], manifest_counts[name]
+            if members != 1 or declarations != 1:
+                raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
+                                 f"(ZIP {members}, RECORD {declarations})")
         mutations = []
         for name, checksum, size in rows:
             if name == record:

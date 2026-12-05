@@ -54,8 +54,11 @@ class PinnedWheelTest(unittest.TestCase):
         for label, rows, data, extra, reason in [
             ("same-size edit", self.rows, b"abd", None, "Original payload differs"),
             ("wrong size", [(PAYLOAD, self.row[1], "4"), self.rows[1]], b"abc", None, "Original payload differs"),
-            ("duplicate manifest path", self.rows + [self.row], b"abc", None, "paths differ or repeat"),
-            ("unlisted payload", self.rows, b"abc", "extra.txt", "paths differ or repeat"),
+            ("duplicate manifest path", self.rows + [self.row], b"abc", None, f"{PAYLOAD!r} (ZIP 1, RECORD 2)"),
+            ("unlisted payload", self.rows, b"abc", "extra.txt", "'extra.txt' (ZIP 1, RECORD 0)"),
+            ("missing member", self.rows + [("gone", "", "")], b"abc", None, "'gone' (ZIP 0, RECORD 1)"),
+            ("blank row", self.rows + [[]], b"abc", None, "RECORD row 3 needs a path"),
+            ("four fields", [(*self.row, "extra"), self.rows[1]], b"abc", None, "RECORD row 1 needs a path"),
             ("second manifest", self.rows, b"abc", "other.dist-info/RECORD", "one top-level"),
             ("missing checksum", [(PAYLOAD, "", "3"), self.rows[1]], b"abc", None, "unsupported SHA-256"),
         ]:
