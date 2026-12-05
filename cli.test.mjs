@@ -3370,6 +3370,36 @@ test('batch scoring distinguishes wrong labels from malformed replies and keys',
   assert.match(invalid.stderr,/Missing source IDs/);
 });
 
+test('selective batch scoring separates abstentions and requires a labeled reference',async t=>{
+  const {dir:cwd}=await ownedTempDir(t,'minions-selective-score-');
+  const script=fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const write=(name,value)=>writeFile(path.join(cwd,name),JSON.stringify(value));
+  const run=()=>spawnSync(process.execPath,[script,'--score-selective','spec','key','reply'],{cwd,encoding:'utf8'});
+  const spec={ids:['x','y','z'],labels:[false,0,'0'],abstainLabel:false};
+  await write('spec',spec);
+  await write('key',[['x',0],['y','0'],['z',0]]);
+  await write('reply',[['z',false],['y',0],['x',0]]);
+  const partial=run();
+  assert.equal(partial.status,2,partial.stderr);
+  assert.deepEqual(JSON.parse(partial.stdout),{total:3,answered:2,correct:1,incorrect:1,abstained:1,
+    coverage:2/3,accuracyAmongAnswered:0.5,abstainedIds:['z'],mismatches:[{id:'y',expected:'0',actual:0}]});
+  await write('reply',spec.ids.map(id=>[id,false]));
+  const all=JSON.parse(run().stdout);
+  assert.equal(all.coverage,0);
+  assert.equal(all.accuracyAmongAnswered,null);
+  await write('key',spec.ids.map(id=>[id,false]));
+  const invalid=run();
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
+  assert.match(invalid.stderr,/key contains the abstention label/);
+  await write('spec',{...spec,ids:[]});
+  await write('key',[]);
+  await write('reply',[]);
+  const empty=run();
+  assert.equal(empty.status,0);
+  assert.equal(JSON.parse(empty.stdout).coverage,null);
+});
+
 test('batch labels retain their decimal value through JSON parsing and output', async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'minions-decimal-label-'));
   t.after(() => rm(cwd, {recursive: true, force: true}));

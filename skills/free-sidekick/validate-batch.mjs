@@ -33,14 +33,15 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--check-spec', '--merge', '--score'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--check-spec', '--merge', '--score', '--score-selective'].includes(args[0]) ? args.shift() : 'validate';
+  const scoring = mode === '--score' || mode === '--score-selective';
   const specFile = args.shift();
-  const keyFile = mode === '--score' ? args.shift() : undefined;
+  const keyFile = scoring ? args.shift() : undefined;
   const replyFiles = args;
   if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
-      (mode === '--score' && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
+      (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (mode === 'validate' && replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or --score-selective SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -53,7 +54,7 @@ try {
     return new TextDecoder(encoding, {fatal: true}).decode(bytes);
   };
   const specText = read(specFile);
-  const { ids, labels } = parseLabels(specText);
+  const { ids, labels, abstainLabel } = parseLabels(specText);
   // JSON.parse has checked syntax but retains only the last value for repeated keys.
   let depth = 0;
   const ruleNames = new Set();
@@ -61,7 +62,7 @@ try {
     if (bracket) depth += bracket === '{' || bracket === '[' ? 1 : -1;
     else if (depth === 1 && colon) {
       const key = JSON.parse(quoted);
-      if (key !== 'ids' && key !== 'labels') continue;
+      if (key !== 'ids' && key !== 'labels' && !(mode === '--score-selective' && key === 'abstainLabel')) continue;
       if (ruleNames.has(key)) throw Error('Duplicate batch specification field: ' + key);
       ruleNames.add(key);
     }
@@ -100,12 +101,24 @@ try {
   }
   if (mode === '--check-spec') {
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
-  } else if (mode === '--score') {
+  } else if (scoring) {
     const result = validatedLabels(replyInputs);
     const key = validatedLabels([keyFile]);
     const mismatches = ids.filter(id => result.get(id) !== key.get(id))
       .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
-    console.log(JSON.stringify({total: ids.length, correct: ids.length - mismatches.length, mismatches}));
+    const correct = ids.length - mismatches.length;
+    if (mode === '--score-selective') {
+      if (!allowed.has(abstainLabel)) throw Error('Expected abstainLabel to be an allowed label in the spec.');
+      if (ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
+      const abstainedIds = ids.filter(id => result.get(id) === abstainLabel);
+      const answered = ids.length - abstainedIds.length;
+      const wrong = mismatches.filter(row => row.actual !== abstainLabel);
+      console.log(JSON.stringify({total: ids.length, answered, correct, incorrect: wrong.length,
+        abstained: abstainedIds.length, coverage: ids.length ? answered / ids.length : null,
+        accuracyAmongAnswered: answered ? correct / answered : null, abstainedIds, mismatches: wrong}));
+    } else {
+      console.log(JSON.stringify({total: ids.length, correct, mismatches}));
+    }
     if (mismatches.length) process.exitCode = 2;
   } else {
     const result = validatedLabels(replyInputs);
