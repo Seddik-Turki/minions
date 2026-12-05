@@ -246,7 +246,11 @@ export function formatUsage(report) {
   const reasons = Object.entries(m.unsuccessfulReasons ?? {}).sort(([a,x],[b,y])=>y-x || a.localeCompare(b));
   const namedReasons = reasons.length <= 4 ? reasons : reasons.slice(0,3);
   const reasonLabels = namedReasons.map(([reason,n])=>reason+' '+n);
-  if (reasons.length > 4) reasonLabels.push('other '+reasons.slice(3).reduce((sum,[,n])=>sum+n,0));
+  const remainingReasons = reasons.slice(namedReasons.length);
+  if (remainingReasons.length) {
+    const attempts = remainingReasons.reduce((sum,[,n])=>sum+n,0);
+    reasonLabels.push(`other ${attempts} across ${remainingReasons.length} reasons`);
+  }
   const totalCoverage = coverage(m);
   const unsuccessfulCoverage = unsuccessful && coverage(unsuccessful);
   const openCodeAttempts = m.models.reduce((total, model) => total + (model.provider === 'opencode' ? model.attempts : 0), 0);
@@ -278,6 +282,7 @@ export function formatUsage(report) {
     ...(unsuccessful?.attempts ? [`Of those tokens, unsuccessful attempts reported ${input(unsuccessful)} input / ${output(unsuccessful)} output (${unsuccessful.attempts} attempts, ${unsuccessful.attemptsWithIncompleteUsage} with incomplete usage)`] : []),
     ...(unsuccessful?.attempts && byOutcome ? [`Unsuccessful attempts by turn outcome in this period: ${byOutcome.completed} on completed turns, ${byOutcome.failed} on failed turns, ${byOutcome.cancelled} on cancelled turns, ${byOutcome.unknownOutcome} without a recorded outcome`] : []),
     ...(reasonLabels.length ? ['Unsuccessful attempts by reason: '+reasonLabels.join(', ')+(m.turnsWithUnsuccessfulAttempts === undefined ? '' : ` (across ${m.turnsWithUnsuccessfulAttempts} delegation turns)`)] : []),
+    ...(remainingReasons.length ? [`Full reason counts: sidekick://usage/summary/${report.defaultPeriod} (/periods/${report.defaultPeriod}/measured/unsuccessfulReasons)`] : []),
     ...(unsuccessfulCoverage && unsuccessful.attempts < m.attempts
       ? ['Unsuccessful attempt token coverage: '+unsuccessfulCoverage] : []),
     ...(m.openRouterMismatchedUsage ? [

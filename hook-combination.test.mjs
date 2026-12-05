@@ -936,7 +936,9 @@ test('usage distinguishes a generic fetch failure without inferring a timeout or
   await appendFile(memory,'\n'+JSON.stringify({reason:'rate_limited',time:new Date().toISOString(),
     delegationId:'attempt-extra',platform:'fixture',model:'example'}));
   const panel=formatUsage(await usageSummary({workspace,memory}));
-  assert.match(panel,/by reason: fetch_failed 1, rate_limited 1, route_cancelled 1, other 2/);
+  assert.match(panel,/by reason: fetch_failed 1, rate_limited 1, route_cancelled 1, other 2 across 2 reasons/);
+  assert.ok(panel.includes('sidekick://usage/summary/7d (/periods/7d/measured/unsuccessfulReasons)'));
+  assert.ok(!formatUsage(report).includes('Full reason counts:'));
 });
 
 test('usage panel distinguishes reported zero from absent and null token counts', async t => {
