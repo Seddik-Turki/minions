@@ -81,7 +81,8 @@ def capture_context_coverage(records):
     offsets = [0]
     alert_indexes = []
 
-    repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0, laterCapture=0)
+    repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0, laterCapture=0,
+                   noRepeatThroughDeadline=0, noRepeatBeforeCaptureEnd=0)
     last_alert_group = {}
 
     def score_chunk():
@@ -108,6 +109,11 @@ def capture_context_coverage(records):
                 if next_pos < len(times) and times[next_pos] - epoch <= 60:
                     scope = "withinNextThreeRows" if indexes[next_pos] - index <= 3 else "laterInCapture"
                     repeats[scope] += 1
+                elif seconds[-1] > epoch + 60:
+                    repeats["noRepeatThroughDeadline"] += 1
+                else:
+                    # More records at the final second can appear in the next capture.
+                    repeats["noRepeatBeforeCaptureEnd"] += 1
 
         for index in alert_indexes:
             target = nodes[index]
