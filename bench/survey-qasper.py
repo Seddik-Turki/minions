@@ -868,7 +868,7 @@ def repeated_evidence_locations(papers, normalize=False):
             "affectedQuestions": affected_questions, "locationContext": context_counts}
 
 
-def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
+def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, packet_budget=None):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
     assignments = abstention_votes(papers, group_for_review=True)["papers"]
@@ -878,6 +878,7 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     coverage = dict.fromkeys(("noAnswerableReferenceWithEvidence", "noCompleteBodyReference",
                               "complete" + suffix, "partial" + suffix, "none" + suffix), 0)
     normalized_coverage = coverage.copy()
+    coverage_by_paper = []
 
     def collapse(text):
         return " ".join(text.split())
@@ -910,6 +911,7 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
         lengths = [sum(row.values()) for row in words]
         frequency = Counter(word for row in words for word in row)
         inline, linked, passages = [], [], {}
+        paper_coverage = Counter()
         for question in paper["qas"]:
             if question["question_id"] not in wanted:
                 continue
@@ -919,7 +921,9 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
                 refs = [set(answer["evidence"]) for annotation in question["answers"]
                         if not (answer := annotation["answer"])["unanswerable"] and answer["evidence"]]
                 retrieved = set(selected.values())
-                coverage[coverage_state(refs, body_texts, retrieved)] += 1
+                state = coverage_state(refs, body_texts, retrieved)
+                coverage[state] += 1
+                paper_coverage[state] += 1
                 normalized_refs = [{collapse(text) for text in ref} for ref in refs]
                 normalized_coverage[coverage_state(normalized_refs, normalized_body,
                                                    {collapse(text) for text in retrieved})] += 1
@@ -931,6 +935,7 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
             assert list(original["passages"].items()) == [(key, passages[key]) for key in mapped["passages"]]
         for packet in ({"paper": pid, "questions": inline}, {"paper": pid, "questions": linked, "passages": passages}):
             payloads.append(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+        coverage_by_paper.append(paper_coverage)
         comparisons.append((len(inline), sum(len(q["passages"]) for q in inline), len(passages)))
     if packet_for is not None:
         if not payloads:
@@ -955,6 +960,12 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     units = list(map(utf16_units, chosen_packets))
     results["terminalOutput"] = {"limitUtf16Units": TERMINAL_OUTPUT_LIMIT, "largestUtf16Units": max(units, default=0),
                                  "overLimitPapers": sum(length > TERMINAL_OUTPUT_LIMIT for length in units)}
+    if packet_budget is not None:
+        fitting = [i for i in range(len(comparisons)) if min(sizes[2*i:2*i+2]) <= packet_budget]
+        results["packetBudget"] = {"tokens": packet_budget, "fittingPapers": len(fitting),
+                                   "fittingQuestions": sum(comparisons[i][0] for i in fitting),
+                                   "referenceCoverage": {state: sum(coverage_by_paper[i][state] for i in fitting)
+                                                         for state in coverage}}
     results["retrievalDepth"] = depth
     results["referenceCoverage"] = coverage
     results["whitespaceNormalizedReferenceCoverage"] = normalized_coverage
@@ -1202,7 +1213,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Resolve one question-scoped citation in a local review packet")
-    parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Reject a review passage packet exceeding this o200k_base payload allowance before writing it")
+    parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
@@ -1218,8 +1229,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
-    if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or args.review_passage_packet is None):
-        parser.error("--max-packet-tokens requires --review-passage-packet and a nonnegative allowance")
+    if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or (args.review_passage_packet is None and not args.shared_review_passages)):
+        parser.error("--max-packet-tokens requires a nonnegative allowance and --review-passage-packet or --shared-review-passages")
     if args.packet_output is not None and args.review_passage_packet is None:
         parser.error("--packet-output requires --review-passage-packet")
     if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or
@@ -1310,7 +1321,7 @@ if __name__ == "__main__":
         print(json.dumps(metadata), file=sys.stderr)
         sys.exit(0)
     elif args.shared_review_passages:
-        result = shared_review_passages(papers, depth=args.review_depth or 3)
+        result = shared_review_passages(papers, depth=args.review_depth or 3, packet_budget=args.max_packet_tokens)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
     elif args.repeated_evidence_locations:
