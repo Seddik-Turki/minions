@@ -23,6 +23,19 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 self.assertEqual(report["priorFreshness"], {"maxAgeMinutes": limit, "within": within, "tooOld": too_old})
                 self.assertEqual(within + too_old + report["noPrior"], report["flights"])
 
+    def test_field_coverage_counts_zero_and_respects_age(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
+        with tempfile.TemporaryDirectory() as name:
+            flights, weather = (Path(name) / filename for filename in ("flights.csv", "weather.csv"))
+            flights.write_text("origin,time_hour,minute\n" + "".join(
+                f"A,2013-01-01T05:00:00Z,{minute}\n" for minute in (0, 10, 11)))
+            weather.write_text("origin,time_hour,gust\nA,2013-01-01T05:00:00Z,0\nA,2013-01-01T05:10:00Z, \n")
+            report = compare(flights, weather, 10, "gust")
+            self.assertEqual(report["fieldCoverage"],
+                             dict(field="gust", latestPopulated=1, earlierPopulatedOnly=1, noEligibleValue=1))
+            with self.assertRaisesRegex(ValueError, "Unknown weather field"):
+                compare(flights, weather, 10, "absent")
+
     def test_publication_cutoff_receipt(self):
         path = Path(__file__).parent / "receipts" / "weather-publication-cutoff.json"
         fixture = json.loads(path.read_text(encoding="utf-8"))

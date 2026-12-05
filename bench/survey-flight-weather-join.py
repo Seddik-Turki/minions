@@ -65,20 +65,32 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None):
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
 
     by_origin = defaultdict(list)
+    populated = defaultdict(list)
     with weather.open(encoding="utf-8", newline="") as stream:
-        for row in csv.DictReader(stream):
-            by_origin[row["origin"]].append(utc_second(row["time_hour"]))
+        reader = csv.DictReader(stream)
+        if field is not None and field not in (reader.fieldnames or []):
+            raise ValueError(f"Unknown weather field: {field}")
+        for row in reader:
+            stamp = utc_second(row["time_hour"])
+            by_origin[row["origin"]].append(stamp)
+            if field is not None and row[field].strip():
+                populated[row["origin"]].append(stamp)
+    for times in populated.values():
+        times.sort()
     for times in by_origin.values():
         times.sort()
 
     counts = dict.fromkeys(("flights", "nearestFuture", "pastFutureTies", "noPrior",
                             "noWeather", "exactMatches"), 0)
+    if field is not None:
+        field_counts = {"field": field, "latestPopulated": 0, "earlierPopulatedOnly": 0, "noEligibleValue": 0}
+        counts["fieldCoverage"] = field_counts
     if max_age_minutes is not None:
         counts["priorFreshness"] = {"maxAgeMinutes": max_age_minutes, "within": 0, "tooOld": 0}
     with flights.open(encoding="utf-8", newline="") as stream:
@@ -95,6 +107,16 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None):
             if prior is not None and max_age_minutes is not None:
                 within = when - prior <= 60 * max_age_minutes
                 counts["priorFreshness"]["within" if within else "tooOld"] += 1
+            if field is not None:
+                values = populated[row["origin"]]
+                position = bisect_right(values, when)
+                latest_value = values[position - 1] if position else None
+                if latest_value is None or (max_age_minutes is not None and when - latest_value > 60 * max_age_minutes):
+                    field_counts["noEligibleValue"] += 1
+                elif latest_value == prior:
+                    field_counts["latestPopulated"] += 1
+                else:
+                    field_counts["earlierPopulatedOnly"] += 1
             if later is not None:
                 if prior is None or later - when < when - prior:
                     counts["nearestFuture"] += 1
@@ -152,12 +174,14 @@ if __name__ == "__main__":
                         help="Compare nearest and prior same-airport readings at scheduled departure, preferring past on ties")
     parser.add_argument("--max-weather-age-minutes", type=int, metavar="N",
                         help="Also count prior observations at most N minutes old at scheduled departure")
+    parser.add_argument("--weather-field", metavar="COLUMN",
+                        help="Count flights with a nonblank value at the latest prior timestamp or only earlier, honoring the age limit")
     args = parser.parse_args()
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
-    if args.nearest_weather or args.max_weather_age_minutes is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes)))
+    if args.nearest_weather or args.max_weather_age_minutes is not None or args.weather_field is not None:
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
