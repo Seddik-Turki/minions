@@ -24,7 +24,7 @@ class Counts:
         elif self.smallest_above is None or value < self.smallest_above:
             self.smallest_above = value
 
-    def report(self, limit):
+    def report(self, limit, missing_bounds=False):
         nearest = linear = None
         if self.observed:
             nearest = 100 * self.qualifying >= 95 * self.observed
@@ -36,9 +36,18 @@ class Counts:
             else:
                 linear = ((100 - remainder) * self.largest_within
                           + remainder * self.smallest_above <= 100 * limit)
-        return {"observed": self.observed, "missing": self.missing, "atOrBelow": self.qualifying,
+        report = {"observed": self.observed, "missing": self.missing, "atOrBelow": self.qualifying,
                 "largestAtOrBelow": self.largest_within, "smallestAbove": self.smallest_above,
                 "nearestRankPass": nearest, "linearPass": linear}
+        if missing_bounds:
+            total = self.observed + self.missing
+            required = (95 * total + 99) // 100
+            report["allRowsNearestRank"] = {
+                "rows": total, "requiredAtOrBelow": required,
+                "passIfAllMissingAbove": self.qualifying >= required if total else None,
+                "passIfAllMissingWithin": self.qualifying + self.missing >= required if total else None,
+            }
+        return report
 
 
 def read_groups(path, groups, group_columns, value_column, limit, id_column, ids):
@@ -75,7 +84,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_column, ids
                 raise ValueError(f"{path}: CSV line {reader.line_num}: expected an integer or blank measurement")
 
 
-def check(paths, group_columns, value_column, limit, id_column=None):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False):
     groups = {}
     seen = set()
     ids = set() if id_column is not None else None
@@ -87,7 +96,7 @@ def check(paths, group_columns, value_column, limit, id_column=None):
         seen.add(identity)
         read_groups(path, groups, group_columns, value_column, limit, id_column, ids)
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit,
-            "groups": [{"key": key, **groups[key].report(limit)} for key in sorted(groups)]}
+            "groups": [{"key": key, **groups[key].report(limit, missing_bounds)} for key in sorted(groups)]}
     if ids is not None:
         report["identityCheck"] = {"column": id_column, "uniqueRows": len(ids)}
     return report
@@ -100,9 +109,11 @@ if __name__ == "__main__":
     parser.add_argument("--value", required=True, help="integer measurement column")
     parser.add_argument("--limit", required=True, type=int)
     parser.add_argument("--id", help="column containing a globally unique observation ID")
+    parser.add_argument("--missing-bounds", action="store_true",
+                        help="include all-row nearest-rank decisions under both extreme assignments of missing values")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

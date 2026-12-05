@@ -56,3 +56,19 @@ class LimitTest(unittest.TestCase):
                 b.write_text(f"g,v,id\ny,3,{key}\n")
                 with self.assertRaisesRegex(ValueError, reason):
                     check([a, b], ["g"], "v", 4, "id")
+
+    def test_all_row_bounds_include_every_completion(self):
+        for observed in (0, 1, 18, 19, 20, 21):
+            for qualifying in range(observed + 1):
+                for missing in (1, 2, 4):
+                    counts = Counts()
+                    for v in [0] * qualifying + [1] * (observed - qualifying):
+                        counts.add(v, 0)
+                    counts.missing = missing
+                    bounds = counts.report(0, missing_bounds=True)["allRowsNearestRank"]
+                    outcomes = []
+                    for k in range(missing + 1):
+                        sample = sorted([0] * (qualifying + k) + [1] * (observed - qualifying + missing - k))
+                        outcomes.append(sample[(95 * len(sample) - 1) // 100] <= 0)
+                    self.assertEqual(bounds["passIfAllMissingAbove"], all(outcomes))
+                    self.assertEqual(bounds["passIfAllMissingWithin"], any(outcomes))
