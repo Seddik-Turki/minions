@@ -1950,7 +1950,7 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   const siblingDir=path.join(home,'.free-sidekick','provider-sources','free-llm-api-hub');
   await mkdir(siblingDir,{recursive:true});
   await writeFile(path.join(siblingDir,'1700000000000-ab.json'),JSON.stringify({
-    observedAt:'2023-11-14T22:13:20Z',rows:[{provider:'fixture-healthy',models:[],modelLimits:[]}]
+    observedAt:'2023-11-14T22:13:20Z',rows:[{provider:'fixture-healthy',models:[model]}]
   }));
   const scout=JSON.parse(execFileSync(process.execPath,[bin,'providers','scout','--summary'],options));
   assert.deepEqual(scout.candidates,['fixture-healthy']);
@@ -1958,6 +1958,15 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   assert.equal(scout.catalogCoverage.withSnapshot,1);
   assert.equal(scout.sources.find(row=>row.source==='mnfst').readError,diagnostic);
   assert.ok(!JSON.stringify(scout).includes(privateText));
+  for(const selector of [['--provider','fixture-healthy'],['--model',model]]) {
+    const lookup=JSON.parse(execFileSync(process.execPath,[bin,'providers','leads',...selector],options));
+    const broken=lookup.sources.find(row=>row.source==='mnfst');
+    assert.equal(broken.listing,'unreadable_snapshot');
+    assert.equal(broken.readError,diagnostic);
+    const healthy=lookup.sources.find(row=>row.source==='free-llm-api-hub');
+    assert.equal(healthy.listing,'listed');
+    assert.equal(healthy.claims[0].provider,'fixture-healthy');
+  }
   const observedAt=new Date(1700000000012).toISOString();
   for(const rows of [undefined,{},[null],[{provider:'groq'}],[{provider:'groq',models:model}]]) {
     await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows}));

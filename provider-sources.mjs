@@ -52,14 +52,16 @@ function changedSourceFields(changes,trackedFields) {
       .map(field=>({provider,field,before:before[field],after:after[field]})));
 }
 
+async function sourceForComparison(source) {
+  try { return await savedProviderLeads(source.id); }
+  catch(error) {
+    if(!(error instanceof InvalidSnapshotError)) throw error;
+    return {source,comparison:'unreadable_snapshot',rows:[],stale:true,lastFailure:null,readError:error.message};
+  }
+}
+
 export async function uncataloguedProviderLeads() {
-  const snapshots=await Promise.all(communitySources.map(async source=>{
-    try { return await savedProviderLeads(source.id); }
-    catch(error) {
-      if(!(error instanceof InvalidSnapshotError)) throw error;
-      return {source,rows:[],stale:true,lastFailure:null,readError:error.message};
-    }
-  }));
+  const snapshots=await Promise.all(communitySources.map(sourceForComparison));
   const staleIds=new Set(snapshots.filter(snapshot=>snapshot.stale).map(snapshot=>snapshot.source.id));
   const candidates=new Map();
   for(const snapshot of snapshots) {
@@ -541,14 +543,14 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const qualifiedSuffix=model.includes('/') ? null : '/'+model;
   const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
   const sources=await Promise.all(communitySources.map(async source=>{
-    const saved=await savedProviderLeads(source.id);
+    const saved=await sourceForComparison(source);
     const quotaHistoryUri=provider=>'sidekick://providers/leads/model/'+encodeURIComponent(model)+'/quota-history/'+source.id+'/'+provider;
     const claims=saved.rows.filter(row=>row.models.includes(model)).map(row=>({
       provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
       quotaHistoryUri:quotaHistoryUri(row.provider),
       ...(row.catalogId ? {dossierUri:'sidekick://providers/research/'+row.catalogId} : {}),
       sourceCheckedAt:row.sourceCheckedAt ?? null,
-      rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
+      rateLimit:row.modelLimits?.find(limit=>limit.model===model)?.rateLimit ?? null,
       providerRateLimit:normalizedLimitText(row.quota),
       ...(row.listedProtocols?.length || row.listedResponsesApi!=null ? {providerApi:{
         protocols:row.listedProtocols ?? [],responsesApi:row.listedResponsesApi ?? null,
@@ -592,11 +594,12 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     const listedFreeVariant=freeVariant && saved.rows.some(row=>row.models.includes(freeVariant));
     const modelInventory=source.id!=='open-free-llm-api';
     let listing='no_snapshot';
-    if (saved.comparison!=='no_snapshot') {
+    if(saved.readError) listing='unreadable_snapshot';
+    else if (saved.comparison!=='no_snapshot') {
       if (!modelInventory) listing='no_model_inventory';
       else listing=claims.length ? 'listed' : 'absent_from_snapshot';
     }
-    return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,listing,
+    return {source:source.id,observedAt:saved.observedAt ?? null,stale:saved.stale,listing,...(saved.readError && {readError:saved.readError}),
       ...(modelInventory && (listing==='no_snapshot' || saved.stale) ?
         {refreshCommand:'free-sidekick providers sources refresh --source '+source.id} : {}),
       ...(removals.length ? {previousObservedAt:saved.previousObservedAt,removals} : {}),
@@ -667,12 +670,12 @@ export async function compareProviderLeads(id) {
   if(!validProviderId(id)) throw Error('Invalid provider ID');
   const known=knownProvider(id);
   const sources=await Promise.all(communitySources.map(async source=>{
-    const saved=await savedProviderLeads(source.id);
+    const saved=await sourceForComparison(source);
     const claims=saved.rows.filter(row=>row.provider===id || (known && row.catalogId===known.id))
       .map(({curatedTerms,curatedTrainsOnData,...row})=>row);
-    const listing=saved.comparison==='no_snapshot'?'no_snapshot':claims.length?'listed':'absent_from_snapshot';
+    const listing=saved.readError?'unreadable_snapshot':saved.comparison==='no_snapshot'?'no_snapshot':claims.length?'listed':'absent_from_snapshot';
     return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
-      stale:saved.stale,lastFailure:saved.lastFailure,claims};
+      stale:saved.stale,lastFailure:saved.lastFailure,...(saved.readError && {readError:saved.readError}),claims};
   }));
   const listedAddresses=new Map();
   for(const source of sources) {
