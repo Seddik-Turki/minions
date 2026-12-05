@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,20 @@ class PinnedWheelTest(unittest.TestCase):
         if exit_code:
             self.assertEqual(proc.stdout, "")
             self.assertNotIn("Traceback", proc.stderr)
+
+    def test_multichunk_payload_and_mutation(self):
+        class BoundedReader(io.BytesIO):
+            def read(self, size=-1):
+                if not 0 < size <= 1 << 20:
+                    raise AssertionError(f"unbounded read: {size}")
+                return super().read(size)
+
+        data = bytes(range(256)) * 8193
+        digest = runpy.run_path(str(SCRIPT))["payload_digest"]
+        size, original, altered = digest(BoundedReader(data), mutate=True)
+        self.assertEqual(size, len(data))
+        self.assertEqual(original.digest(), hashlib.sha256(data).digest())
+        self.assertEqual(altered.digest(), hashlib.sha256(b"\x01" + data[1:]).digest())
 
     def test_archive_pin(self):
         pin = self.build(self.rows)

@@ -17,8 +17,21 @@ FIXTURES = {
 }
 
 
+def payload_digest(stream, mutate=False):
+    original = hashlib.sha256()
+    altered = hashlib.sha256() if mutate else None
+    size = 0
+    for chunk in iter(lambda: stream.read(1 << 20), b""):
+        original.update(chunk)
+        if altered is not None:
+            altered.update(bytes([chunk[0] ^ 1]) + chunk[1:] if size == 0 else chunk)
+        size += len(chunk)
+    return size, original, altered
+
+
 def audit(path, pin=None):
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open('rb') as stream:
+        digest = payload_digest(stream)[1].hexdigest()
     if pin is None:
         if digest not in FIXTURES:
             raise ValueError("Unknown fixture. Supply --expected-sha256 with the trusted archive digest.")
@@ -57,17 +70,13 @@ def audit(path, pin=None):
                 raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
             if not re.fullmatch(r"[0-9]+", size):
                 raise ValueError(f"Missing or invalid size: {name}")
-            data = archive.read(name)
-
-            def matches(payload):
-                actual = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode().rstrip("=")
-                return len(payload) == int(size) and actual == expected
-
-            if not matches(data):
+            with archive.open(name) as stream:
+                length, original, altered = payload_digest(stream, mutate=name == target)
+            actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
+            if length != int(size) or actual != expected:
                 raise ValueError(f"Original payload differs: {name}")
-            if name == target:
-                altered = bytes([data[0] ^ 1]) + data[1:]
-                if matches(altered):
+            if altered is not None:
+                if not length or altered.digest() == original.digest():
                     raise AssertionError("Same-size mutation went undetected")
                 mutations.append(name)
         if target is None:
