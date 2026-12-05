@@ -7,6 +7,7 @@ import json
 import sqlite3
 import subprocess
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from pathlib import Path
 
@@ -89,14 +90,24 @@ def field_packet_sizes(assignments, tokens=False):
     return sizes
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False):
+def finite_decimal(value):
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        raise ValueError(f"Expected a numeric field value, got {value!r}") from None
+    if not number.is_finite():
+        raise ValueError("Expected a finite field value")
+    return number
+
+
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
 
-    if measure_packets:
+    if measure_packets or threshold is not None:
         if field is None:
-            raise ValueError("Measuring field packets requires a weather field")
+            raise ValueError("Field measurements require a weather field")
         field_values = {}
         assignments = []
     by_origin = defaultdict(list)
@@ -110,7 +121,7 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             by_origin[row["origin"]].append(stamp)
             if field is not None and row[field].strip():
                 populated[row["origin"]].append(stamp)
-                if measure_packets:
+                if measure_packets or threshold is not None:
                     key = row["origin"], stamp
                     if key in field_values and field_values[key] != row[field]:
                         raise ValueError(f"Conflicting {field} values for {key}")
@@ -165,6 +176,11 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             "eligibleFlights": uses_by_origin_time.total(),
             "distinctAirportTimestamps": len(uses_by_origin_time),
             "maxFlightsPerAirportTimestamp": max(uses_by_origin_time.values(), default=0)}
+    if threshold is not None:
+        qualifying = [uses for key, uses in uses_by_origin_time.items()
+                      if finite_decimal(field_values[key]) >= threshold]
+        counts["fieldThreshold"] = {"atLeast": str(threshold), "qualifyingFlights": sum(qualifying),
+                                    "qualifyingReadings": len(qualifying)}
     if measure_packets:
         counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens)
     return counts
@@ -225,7 +241,11 @@ if __name__ == "__main__":
                         help="Measure compact JSON bytes for flat and grouped eligible flight assignments")
     parser.add_argument("--tokens", action="store_true",
                         help="Also measure field packets with js-tiktoken o200k_base")
+    parser.add_argument("--field-at-least", type=finite_decimal, metavar="VALUE",
+                        help="Count eligible flights and distinct assigned readings meeting an inclusive threshold")
     args = parser.parse_args()
+    if args.field_at_least is not None and args.weather_field is None:
+        parser.error("--field-at-least requires --weather-field")
     if args.tokens and not args.field_packet_sizes:
         parser.error("--tokens requires --field-packet-sizes")
     if args.field_packet_sizes and args.weather_field is None:
@@ -234,7 +254,7 @@ if __name__ == "__main__":
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
     if args.nearest_weather or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens)))
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]

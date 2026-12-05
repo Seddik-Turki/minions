@@ -41,6 +41,9 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 stream.write("B,2013-01-01T05:00:00Z,0\n")
             self.assertEqual(compare(flights, weather, 10, "gust")["fieldReuse"],
                              dict(eligibleFlights=3, distinctAirportTimestamps=2, maxFlightsPerAirportTimestamp=2))
+            for cutoff, expected in [(0, (3, 2)), (1, (0, 0))]:
+                result = compare(flights, weather, 10, "gust", threshold=cutoff)["fieldThreshold"]
+                self.assertEqual((result["qualifyingFlights"], result["qualifyingReadings"]), expected)
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
