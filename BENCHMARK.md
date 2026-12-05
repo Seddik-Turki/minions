@@ -678,6 +678,12 @@ At 4,120 distinct recorded alert-node IDs in a trailing minute, the pinned BGL a
 
 Run the [log replay](bench/survey-loghub-levels.py) with `BGL.zip --bgl-full --minute-alert-threshold 4120`. Each reporting ID stays active through the 59th second after its latest tagged record. Multiple records from the same ID extend its activity without increasing the distinct count. The output groups consecutive qualifying end seconds, including seconds without new records. These periods describe a threshold rule; the log does not identify how many underlying incidents occurred.
 
+#### Would a 15-second poll have seen the fleet alert?
+
+A monitor evaluating the trailing 60 seconds every 15 seconds has 15 possible integer-second offsets from the Unix epoch. At the 4,120-ID threshold, seven offsets saw the BGL alert period and eight missed it. A poll aligned to the epoch saw it at 16:52:30 UTC. Polling every 60 seconds left only seven successful offsets out of 60; the epoch-aligned poll missed it. At the 4,000-ID threshold, all 15 offsets detected the longer period, as did 55 of the 60 minute offsets.
+
+Add `--evaluation-step 15` or `--evaluation-step 60` to the [rolling alert replay](bench/survey-loghub-levels.py) with `--bgl-full --minute-alert-threshold 4120`. The output counts distinct continuous periods observed per offset; several polls in the same period count once. These are exhaustive results for fixed scheduling offsets on this recorded log. To assess a deployed monitor with irregular polling or missed evaluations, compare its actual evaluation timestamps with the returned end-second ranges.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.

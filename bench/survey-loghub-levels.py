@@ -228,6 +228,37 @@ def streaks_from_week_masks(masks_by_week):
     return longest
 
 
+def polling_coverage(periods, step):
+    """Count continuous periods observed by each possible integer-second polling phase."""
+    changes = Counter({0: 0, step: 0})
+    always_seen = 0
+    for period in periods:
+        first, last = period["firstEnd"], period["lastEnd"]
+        if last - first + 1 >= step:
+            always_seen += 1
+            continue
+        left, right = first % step, last % step
+        if left <= right:
+            changes[left] += 1
+            changes[right + 1] -= 1
+        else:
+            changes[left] += 1
+            changes[step] -= 1
+            changes[0] += 1
+            changes[right + 1] -= 1
+
+    seen = always_seen
+    previous = 0
+    histogram = Counter()
+    for phase, change in sorted(changes.items()):
+        if phase > previous:
+            histogram[seen] += phase - previous
+        seen += change
+        previous = phase
+    return {"stepSeconds": step, "epochAlignedPeriodsSeen": always_seen + changes[0],
+            "phaseCountsByPeriodsSeen": dict(sorted(histogram.items()))}
+
+
 def rolling_alert_periods(events, threshold):
     """Return inclusive ranges of window end seconds meeting the distinct-ID threshold."""
     changes = Counter()
@@ -393,6 +424,8 @@ parser.add_argument("--rank-limit", type=int, metavar="K",
                     help="with --node-partition-ranking, retain K local leaders per owner (default 5)")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
+parser.add_argument("--evaluation-step", type=int, metavar="SECONDS",
+                    help="with --minute-alert-threshold, count periods detected at each integer polling phase")
 full_mode.add_argument("--minute-alert-threshold", type=int, metavar="IDS",
                        help="list consecutive end seconds where the rolling minute meets a distinct alert-node threshold")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
@@ -434,6 +467,8 @@ if args.node_partition_ranking and not args.bgl_full:
     parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
+if args.evaluation_step is not None and (args.minute_alert_threshold is None or args.evaluation_step <= 0):
+    parser.error("--evaluation-step requires --minute-alert-threshold and a positive interval")
 if args.minute_alert_threshold is not None and (not args.bgl_full or args.minute_alert_threshold <= 0):
     parser.error("--minute-alert-threshold requires --bgl-full and a positive distinct-ID count")
 if args.minute_alert_nodes and not args.bgl_full:
@@ -794,7 +829,10 @@ console.log(JSON.stringify(counts));
 
     if args.minute_alert_threshold is not None:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-            print(json.dumps(rolling_alert_periods(identifiable_alerts(stream), args.minute_alert_threshold)))
+            report = rolling_alert_periods(identifiable_alerts(stream), args.minute_alert_threshold)
+        if args.evaluation_step is not None:
+            report["polling"] = polling_coverage(report["periods"], args.evaluation_step)
+        print(json.dumps(report))
         raise SystemExit
     if args.minute_alert_nodes:
         window = deque()
