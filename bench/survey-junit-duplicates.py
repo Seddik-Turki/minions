@@ -15,6 +15,10 @@ from zipfile import ZipFile
 CHECK_ROOT = "{http://check.sourceforge.net/ns}testsuites"
 
 
+class IncompleteCoverage(ValueError):
+    """Some testcase records or requested diagnostics could not be projected."""
+
+
 def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisited=False, require_complete=False):
     if root.tag == CHECK_ROOT:
         raise ValueError("Check XML input requires conversion to JUnit before diagnostic projection")
@@ -74,7 +78,7 @@ def failure_rows(root, include_retries=False, *, skipped_only=False, warn_unvisi
             warnings.append(f"Partial projection: visited {visited_cases} of {total} testcase elements. "
                   "Check suite nesting and XML namespaces before interpreting the result.")
         if warnings and require_complete:
-            raise ValueError(" ".join(warnings))
+            raise IncompleteCoverage(" ".join(warnings))
         for warning in warnings:
             print(warning, file=sys.stderr)
 
@@ -243,7 +247,7 @@ if __name__ == "__main__":
     parser.add_argument("--report", type=Path, help="emit failure and error rows from a local JUnit XML file")
     parser.add_argument("--failure-rows", metavar="PATH", help="emit failure and error rows for one archive-relative report")
     parser.add_argument("--require-complete", action="store_true",
-                        help="with --report, reject partial testcase coverage before emitting rows")
+                        help="with --report, exit 3 before emitting rows for partial traversal; suite counters are unchecked")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
     selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
@@ -269,6 +273,8 @@ if __name__ == "__main__":
                                 skipped_only=args.skipped_only, warn_unvisited=True,
                                 require_complete=args.require_complete)
             emit_rows(list(rows) if args.require_complete else rows, args.index, args.case)
+        except IncompleteCoverage as error:
+            parser.exit(3, f"{error}\n")
         except (ElementTree.ParseError, OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)

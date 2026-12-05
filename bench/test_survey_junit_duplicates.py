@@ -80,12 +80,20 @@ class FailureRowsTest(unittest.TestCase):
             for view in [[], ["--index"], ["--case", "1", "1"]]:
                 result = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report),
                                          "--require-complete", *view], capture_output=True)
-                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.returncode, 3)
                 self.assertEqual(result.stdout, b"")
                 self.assertIn(b"Partial projection", result.stderr)
         for diagnostic in ["", "<error/>"]:
             self.report.write_text(f"<testsuite><testcase>{diagnostic}</testcase></testsuite>", encoding="utf8")
             self.assertEqual(run("--require-complete", report=self.report), run(report=self.report))
+
+        self.report.write_text('<testsuite failures="1"><testcase/></testsuite>', encoding="utf8")
+        self.assertEqual(run("--require-complete", report=self.report), b"")
+        missing = subprocess.run([sys.executable, str(SCRIPT), "--report", str(self.report),
+                                  "--require-complete", "--case", "1", "1"], capture_output=True)
+        self.assertEqual(missing.returncode, 2)
+        self.assertEqual(missing.stdout, b"")
+        self.assertIn(b"no matching diagnostic", missing.stderr)
 
     def test_foreign_diagnostics_warn_even_when_every_case_was_visited(self):
         self.report.write_text('<testsuite xmlns:x="urn:extension"><testcase><x:failure/>'
