@@ -1,5 +1,6 @@
 """Audit top-N population reports against the versioned Natural Earth place table."""
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import sqlite3
@@ -11,7 +12,9 @@ from tempfile import TemporaryDirectory
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("fixture", type=Path)
-parser.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--longitude-spans", action="store_true", help="compare linear and shortest circular spans of place longitudes by ADM0_A3")
+mode.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
 parser.add_argument("--country", help="Restrict the lookup by ADM0_A3")
 parser.add_argument("--region", help="Restrict the lookup by ADM1NAME")
 args = parser.parse_args()
@@ -21,6 +24,23 @@ if args.place is None and (args.country is not None or args.region is not None):
 raw = args.fixture.read_bytes()
 if hashlib.sha256(raw).hexdigest() != "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b":
     sys.exit("Expected Natural Earth v5.1.2 ne_10m_populated_places.geojson")
+if args.longitude_spans:
+    groups = defaultdict(list)
+    for feature in json.loads(raw, parse_float=Decimal)["features"]:
+        assert feature["geometry"]["type"] == "Point"
+        groups[feature["properties"]["ADM0_A3"]].append(feature["geometry"]["coordinates"][0])
+    changed = []
+    for code, longitudes in sorted(groups.items()):
+        values = sorted(set(longitudes))
+        linear = values[-1] - values[0]
+        gaps = [right - left for left, right in zip(values, values[1:] + [values[0] + 360])]
+        circular = 360 - max(gaps)
+        if circular < linear:
+            changed.append({"code": code, "places": len(longitudes), "linearDegrees": float(linear),
+                            "shortestArcDegrees": float(circular)})
+    print(json.dumps({"places": sum(map(len, groups.values())), "groups": len(groups), "shorterAcrossDateline": changed}))
+    sys.exit(0)
+
 places = [f["properties"] for f in json.loads(raw)["features"]]
 if args.place is not None:
     filters = {"NAME": args.place}

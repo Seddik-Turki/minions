@@ -4019,6 +4019,12 @@ For Australia, Sydney led the table at 4,630,000 (record 1159151623), while Canb
 
 A Groq GPT-OSS 120B worker correctly judged that equal totals and deduplication did not prove completeness. It identified the repeated ID, the missing ID, and the run that reproduced the original sequence. It did not spell out how each score change crossed the cursor. The trial used 833 input and 325 output tokens. For a changing research API, record whether its pagination contract provides a fixed snapshot and check ordered stable IDs against that snapshot when available. This experiment used a controlled update, not a live upstream change.
 
+### Why does a map of nearby places span almost the whole world?
+
+For a map viewport, longitude wraps at 180 degrees. Across 7,342 Natural Earth v5.1.2 populated-place points grouped by 225 distinct `ADM0_A3` codes, two groups had a strictly shorter covering arc across the dateline than the ordinary maximum minus minimum longitude. The 52 New Zealand points spanned 355.944493 degrees by subtraction and 15.890788 degrees on the shortest arc. The 585 Russian points spanned 358.896646 and 169.692073 degrees respectively. These extents describe the listed points only. Country boundaries and polygons require separate geometry.
+
+Run `python bench/survey-population-ranks.py ne_10m_populated_places.geojson --longitude-spans` to reproduce the counts from the digest-checked fixture. Sort the unique longitude values, include the gap from the last back to the first around the globe, and subtract the largest gap from 360 degrees. A parent can use the two returned rows directly or supply them to a worker investigating a viewport calculation. [Pinned place data](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_populated_places.geojson)
+
 ### Resolving ambiguous place names in a gazetteer
 
 A country code helps with place-name lookup, but it can still leave several candidate records. Across all 7,342 places in the pinned Natural Earth v5.1.2 table, 188 exact names each matched multiple records (430 records total). Grouping by name and country code left 63 ambiguous keys covering 135 records. Adding the first-level region reduced that to one key covering two records. These counts use the stored strings, with case and accents preserved, and include places without positive population values.
