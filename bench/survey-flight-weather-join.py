@@ -100,7 +100,7 @@ def finite_decimal(value):
     return number
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None):
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
@@ -135,6 +135,10 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
 
     counts = dict.fromkeys(("flights", "nearestFuture", "pastFutureTies", "noPrior",
                             "noWeather", "exactMatches"), 0)
+    if hourly_cutoff:
+        cutoff_counts = dict.fromkeys(("beforeLastIncludedMinute", "atLastIncludedMinute",
+                                       "afterLastIncludedMinute", "noPriorHour"), 0)
+        counts["hourlyAggregateCutoff"] = cutoff_counts
     if field is not None:
         uses_by_origin_time = Counter()
         field_counts = {"field": field, "latestPopulated": 0, "earlierPopulatedOnly": 0, "noEligibleValue": 0}
@@ -151,6 +155,18 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             index = bisect_right(times, when)
             prior = times[index - 1] if index else None
             later = times[index] if index < len(times) else None
+            if hourly_cutoff:
+                if prior is None:
+                    cutoff_counts["noPriorHour"] += 1
+                else:
+                    minutes_since_label = (when - prior) // 60
+                    # nycflights13 includes reports through minute 51 of the labeled hour.
+                    if minutes_since_label < 51:
+                        cutoff_counts["beforeLastIncludedMinute"] += 1
+                    elif minutes_since_label == 51:
+                        cutoff_counts["atLastIncludedMinute"] += 1
+                    else:
+                        cutoff_counts["afterLastIncludedMinute"] += 1
             counts["noWeather"] += not times
             counts["noPrior"] += prior is None
             counts["exactMatches"] += prior == when
@@ -260,6 +276,8 @@ if __name__ == "__main__":
                         help="Also measure field packets with js-tiktoken o200k_base")
     parser.add_argument("--field-at-least", type=finite_decimal, metavar="VALUE",
                         help="Count eligible flights and distinct assigned readings meeting an inclusive threshold")
+    parser.add_argument("--hourly-cutoff", action="store_true",
+                        help="Compare departure minutes with the last included minute of the selected weather hour")
     args = parser.parse_args()
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
@@ -270,8 +288,8 @@ if __name__ == "__main__":
     if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
         parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
-    if args.nearest_weather or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least)))
+    if args.nearest_weather or args.hourly_cutoff or args.max_weather_age_minutes is not None or args.weather_field is not None:
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]

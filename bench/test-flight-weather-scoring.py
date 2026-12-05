@@ -23,6 +23,19 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 self.assertEqual(report["priorFreshness"], {"maxAgeMinutes": limit, "within": within, "tooOld": too_old})
                 self.assertEqual(within + too_old + report["noPrior"], report["flights"])
 
+    def test_aggregate_minute_cutoff(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
+        with tempfile.TemporaryDirectory() as name:
+            flights, weather = (Path(name) / filename for filename in ("flights.csv", "weather.csv"))
+            flights.write_text("origin,time_hour,minute\n" + "".join(
+                f"{origin},2013-01-01T{hour}:00:00Z,{minute}\n"
+                for origin, hour, minute in [("A", "05", 50), ("A", "05", 51), ("A", "05", 52),
+                                             ("A", "06", 0), ("B", "05", 10)]))
+            weather.write_text("origin,time_hour\nA,2013-01-01T05:00:00Z\n")
+            self.assertEqual(compare(flights, weather, hourly_cutoff=True)["hourlyAggregateCutoff"],
+                             dict(beforeLastIncludedMinute=1, atLastIncludedMinute=1,
+                                  afterLastIncludedMinute=2, noPriorHour=1))
+
     def test_field_coverage_counts_zero_and_respects_age(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
         with tempfile.TemporaryDirectory() as name:
