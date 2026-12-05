@@ -2525,6 +2525,8 @@ Instead, seed the top ten by the absolute sum of the reported contributions. Fet
 
 On the [pinned flights and planes data](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year), this verified the same ten tails as a full aggregation with **472 additional month-tail values** across 57 candidates. The initial shortlist and bound costs were identical in both plans. This measures values retrieved; repeated sequential requests could change the latency tradeoff. Run `python bench/survey-flight-lookup-shortlists.py flights.csv planes.csv` to see the exact ranking, cutoff and unseen bound.
 
+**How many follow-ups depend on earlier results?** Recount the initial ten candidates together, then freeze the exact tenth-place cutoff at the start of each batch. With one candidate per later batch, this took 48 sequential recount rounds. Passing `--batch-size 32` to the replay took three rounds and retrieved the same 472 month-tail values. A batch size of 64 took two rounds and retrieved 652 values. All three runs certified the same ten identifiers. A round here lets all monthly shards answer in parallel and counts only batches with outstanding values. The figures exclude the initial monthly shortlist collection and measure neither provider requests nor elapsed time.
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.

@@ -30,7 +30,9 @@ def ranked(weights):
     return sorted(weights, key=lambda tail: (-abs(weights[tail]), tail))
 
 
-def audit(months, depth=20, target=10):
+def audit(months, depth=20, target=10, batch_size=1):
+    if batch_size < 1:
+        raise ValueError("batch size must be positive")
     named, limits = [], []
     for weights in months:
         order = ranked(weights)
@@ -51,26 +53,35 @@ def audit(months, depth=20, target=10):
     exact = {}
     cells = 0
 
-    def recount(tail):
-        nonlocal cells
-        exact[tail] = observed[tail]
-        for weights, report in zip(months, named):
-            if tail not in report:
-                exact[tail] += weights.get(tail, 0)
-                cells += 1
+    rounds = 0
 
-    for tail in ranked(observed)[:target]:
-        recount(tail)
+    def recount(batch):
+        nonlocal cells, rounds
+        before = cells
+        for tail in batch:
+            exact[tail] = observed[tail]
+            for weights, report in zip(months, named):
+                if tail not in report:
+                    exact[tail] += weights.get(tail, 0)
+                    cells += 1
+        if cells > before:
+            rounds += 1
+
+    recount(ranked(observed)[:target])
     if len(exact) < target:
         raise ValueError("Too few named candidates for the requested rank")
-    for tail in sorted(candidates - exact.keys(), key=lambda key: (-upper[key], key)):
-        if upper[tail] < abs(exact[ranked(exact)[target - 1]]):
+    queue = sorted(candidates - exact.keys(), key=lambda key: (-upper[key], key))
+    for start in range(0, len(queue), batch_size):
+        cutoff = abs(exact[ranked(exact)[target - 1]])
+        batch = [tail for tail in queue[start:start + batch_size] if upper[tail] >= cutoff]
+        if not batch:
             break
-        recount(tail)
+        recount(batch)
     winners = ranked(exact)[:target]
     cutoff = abs(exact[winners[-1]])
     return {"namedCounts": sum(map(len, named)), "omissionBounds": 2 * len(named),
             "candidates": len(candidates), "recounted": len(exact), "recountCells": cells,
+            "batchSize": batch_size, "recountRounds": rounds,
             "allCandidateRecountCells": sum(len(candidates - report.keys()) for report in named),
             "unseenBound": unseen, "cutoff": cutoff, "certified": cutoff > unseen,
             "candidateTop": winners}
@@ -80,13 +91,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
     parser.add_argument("planes", type=Path)
+    parser.add_argument("--batch-size", type=int, default=1,
+                        help="maximum candidates per follow-up after the initial top-ten recount")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     for path, digest in [(args.flights, "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"),
                          (args.planes, "95a3cd5a64dc1c4ae0c002e6aec457084455ea5835d73368114285f79a66a65c")]:
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             parser.error(f"Expected the pinned CSV at {path}")
     months = monthly_weights(args.flights, args.planes)
-    result = audit(months)
+    result = audit(months, batch_size=args.batch_size)
     annual = Counter()
     for weights in months:
         annual.update(weights)
