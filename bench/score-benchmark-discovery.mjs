@@ -55,7 +55,7 @@ const results=questions.map(({question,title,expectedUri},i)=>{
     const withoutCounts=suggestions.map(({receiptCount,...rest})=>rest);
     result.receiptFilter={returned:kept.length,rank:position<0 ? null : position+1,
       intendedReceiptCount:expected.receiptCount,
-      intendedLinksReplay:/\]\(sidekick:\/\/benchmarks\/replays\//.test(expected.text),
+      intendedLinksReplay:expected.replayCount>0,
       countFieldBytes:Buffer.byteLength(JSON.stringify(suggestions))-Buffer.byteLength(JSON.stringify(withoutCounts))};
   }
   if(args.includes('--read-bytes')) {

@@ -58,6 +58,8 @@ test('each published benchmark is uniquely addressable and discoverable by its t
     assert.equal(first?.uri,section.uri,section.title);
     const linked=section.text.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/[\w.-]+\.json)\)/g);
     assert.equal(first.receiptCount,new Set(Array.from(linked,match=>match[1])).size,section.title);
+    const replays=section.text.matchAll(/\]\((sidekick:\/\/benchmarks\/replays\/[\w.-]+)\)/g);
+    assert.equal(first.replayCount,new Set(Array.from(replays,match=>match[1])).size,section.title);
   }
 });
 

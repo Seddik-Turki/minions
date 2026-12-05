@@ -14,12 +14,16 @@ const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
-export function topicReceiptUris(topic) {
+function linkedUris(text, files) {
   const uris = new Set();
-  for (const [,uri] of topic.text.matchAll(/\]\(([^)]+)\)/g)) {
-    if (receiptFiles.has(uri)) uris.add(uri);
+  for (const [,uri] of text.matchAll(/\]\(([^)]+)\)/g)) {
+    if (files.has(uri)) uris.add(uri);
   }
   return [...uris];
+}
+
+export function topicReceiptUris(topic) {
+  return linkedUris(topic.text,receiptFiles);
 }
 
 function markdownSections(document,maxDepth=3) {
@@ -84,7 +88,8 @@ async function benchmarkSections() {
     text+=navigation;
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
     const fields=sectionSearchFields(title,markdown);
-    return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:topicReceiptUris({text}).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
+    return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
+      replayCount:linkedUris(text,replayFiles).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
   benchmarkCache={document,sections,fragments};
   return sections;
@@ -136,14 +141,14 @@ export function suggestBenchmarks(sections,question) {
     const weight=Math.log((sections.length+1)/(hits.length+1));
     if(!weight) continue;
     for(const section of hits) {
-      const row=scores.get(section) ?? {uri:section.uri,title:section.title,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,matched:[],score:0};
+      const row=scores.get(section) ?? {uri:section.uri,title:section.title,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,replayCount:section.replayCount,matched:[],score:0};
       row.matched.push(word);
       row.score+=weight*(section.titleWords.has(word)?3:1);
       scores.set(section,row);
     }
   }
   return [...scores.values()].sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
-    .map(({uri,title,matched,resourceBytes,receiptCount})=>({uri,title,matched,resourceBytes,receiptCount}));
+    .map(({uri,title,matched,resourceBytes,receiptCount,replayCount})=>({uri,title,matched,resourceBytes,receiptCount,replayCount}));
 }
 
 export function matchingBenchmarks(sections,query,related) {
