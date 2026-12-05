@@ -9,6 +9,8 @@
 | Can a worker help with a language judgment? | The [translation review](#matched-host-review-of-the-12-abstentions) measures both verdict quality and host tokens for cases a local rule left unresolved. |
 | Can I act on a defect the worker flags? | The [SQL review](#can-a-worker-review-equivalent-sql-week-keys) executes the proposed counterexamples. The [accessibility audit](#auditing-quality-across-the-published-receipts) also counts failures that workers dismissed. |
 
+**Cost of loading the delegation guides.** With `o200k_base`, the checked-in delegation skill measured 2,358 tokens at `e00b85f`, 2,142 at `7a69ca0`, and 2,041 at `48c948a`. At the last revision, a local MCP `resources/read` returned 149 tokens of text for `checking-cited-line-ranges` and 277 for `reviewing-research-papers`. Counting the skill once and each requested guide once gives 2,041 tokens with neither guide, 2,190 with citations only, 2,318 with paper review only, and 2,467 with both. Relative to the original skill, those are reductions of 317, 168 and 40 tokens, then an increase of 109. These counts use the Git file contents and each response's `contents[0].text` encoded separately. Host framing, tool calls, repeated reads, cache behavior and billed usage were outside this measurement.
+
 ## Pilot measurements · 20 November 2026
 
 The controlled pair used Claude Code 2.1.328, the same parent settings, the same four-line JavaScript fixture and the same source question. FreeLLMAPI's request ledger recorded NVIDIA Nemotron 3 Ultra as the actual host model in both arms. A correct answer had to identify microseconds, a multiplier of 1,000 and the return statement on line 2.
