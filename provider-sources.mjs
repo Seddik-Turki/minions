@@ -356,7 +356,11 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
   const recentCutoff=now.getTime()-30*86400000;
-  changelog.recentIds=changelog.entries.filter(row=>Date.parse(row.publishedAt)>=recentCutoff && Date.parse(row.publishedAt)<=now.getTime()).map(row=>row.id);
+  const recentAnnouncements=changelog.entries.filter(row=>{
+    const published=Date.parse(row.publishedAt);
+    return published>=recentCutoff && published<=now.getTime();
+  });
+  changelog.recentIds=recentAnnouncements.map(row=>row.id);
   const hits=new Map();
   for(const search of searches) for(const entry of search.entries) {
     const previous=hits.get(entry.id);
@@ -404,7 +408,9 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:summarizeInventory(huggingFacePromotions),
     electronHubTools:summarizeInventory(electronHubTools),
-    changelog:summarizeInventory(changelog),
+    changelog:{...summarizeInventory(changelog),latestAnnouncements:changelog.observedAt
+      ? recentAnnouncements.toSorted((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,3)
+      : null},
     repositorySearch:{...repositoryStatus,count:repositoryStatus.observedAt ? repositories.length : null,
       searches:queryReports.map(({newIds,...status})=>({...status,newCount:newIds?.length ?? null}))}};
 
