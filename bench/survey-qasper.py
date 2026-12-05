@@ -49,6 +49,28 @@ def rank_paragraphs(question, vocabulary, frequency, lengths, method):
     return sorted(range(len(scores)), key=lambda i: -scores[i])
 
 
+def formula_marker_coverage(papers):
+    marker = re.compile(r"\b(?:INLINEFORM|DISPLAYFORM)[0-9]+\b")
+    counts = dict.fromkeys(("noEligibleReference", "noMarkedReference", "mixedReferences",
+                            "everyReferenceMarked"), 0)
+    for paper in papers.values():
+        for question in paper["qas"]:
+            marked = [any(marker.search(text) for text in answer["evidence"])
+                      for annotation in question["answers"]
+                      if not (answer := annotation["answer"])["unanswerable"]
+                      and any(text.strip() for text in answer["evidence"])]
+            if not marked:
+                state = "noEligibleReference"
+            elif all(marked):
+                state = "everyReferenceMarked"
+            elif any(marked):
+                state = "mixedReferences"
+            else:
+                state = "noMarkedReference"
+            counts[state] += 1
+    return counts
+
+
 def evidence_locations(papers):
     widths = (8, 16, 32, 64, 128)
     ambiguous = Counter({width: 0 for width in widths})
@@ -975,6 +997,7 @@ if __name__ == "__main__":
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
+    parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
@@ -991,7 +1014,7 @@ if __name__ == "__main__":
         parser.error("--review-depth needs a positive count and a review passage mode")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
-    modes = [args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1050,6 +1073,8 @@ if __name__ == "__main__":
         result = reference_packet_sizes(papers, tokenize=args.reference_packet_tokens)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)
+    elif args.formula_marker_coverage:
+        result = formula_marker_coverage(papers)
     elif args.evidence_locations:
         result = evidence_locations(papers)
     elif args.preview_coverage:

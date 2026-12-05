@@ -3261,6 +3261,12 @@ Two fresh Groq `openai/gpt-oss-120b` assignments received the same question, an 
 
 For this question, retrieving the complete annotated set still did not expose the numerical answer. Before widening retrieval again, a reviewer can check the formula-bearing original or request a figure or equation excerpt. The two workers saw only the archived text. A subsequent parent check recovered the answer from page 2 of the authors' PDF: the introductory paragraph gives the filter shape as 1×3, and section 2 defines the filter with those dimensions. Figure 1 on page 3 also distinguishes filter shape from the number of filters in the illustration. [CapsE, arXiv v3, page 2](https://arxiv.org/pdf/1808.04122v3#page=2)
 
+### How often do formula placeholders appear in selected evidence?
+
+Run `python bench/survey-qasper.py PATH_TO_TGZ --formula-marker-coverage` on the pinned test archive. Of 1,451 questions, 1,352 had at least one answerable annotation with nonblank selected evidence. In 118 of those questions every eligible annotation selected at least one passage containing a numbered `INLINEFORM` or `DISPLAYFORM` placeholder. Another 82 had both marked and marker-free reference sets, and 1,152 had only marker-free sets. The remaining 99 questions had no eligible reference. An independent word-token scan reproduced all four counts.
+
+These counts measure placeholder presence anywhere in an annotator's selected passages. A marker may replace an unrelated equation. Whether the requested value is missing requires checking the question and the passage, as in the CapsE example above.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
