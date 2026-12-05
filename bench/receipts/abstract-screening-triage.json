@@ -1,0 +1,48 @@
+{
+  "task": "Screen each abstract for a review requiring actual galaxy observations and measurements in at least two bands. Include when both are explicit. Exclude when the text explicitly rules out either requirement. Otherwise abstain. Output only JSON pairs [ID,label] for every abstract, using labels include, exclude, abstain.",
+  "abstracts": [
+    "A: We model fictional galaxy light curves generated entirely by simulation. Three observing bands are represented.",
+    "B: We obtained telescope observations of 14 galaxies. For each, we report measurements in both g and r bands.",
+    "C: We observed nine galaxies with a telescope and measured their brightness. The abstract does not state the bands.",
+    "D: This catalog reports observed galaxies in the g band only. A second band is planned for next year.",
+    "E: We observed a galaxy sample in g and r. We also used synthetic galaxies to check the reduction.",
+    "F: We present two-band galaxy measurements. Whether these came from observations or simulations is not stated."
+  ],
+  "key": [
+    [
+      "A",
+      "exclude"
+    ],
+    [
+      "B",
+      "include"
+    ],
+    [
+      "C",
+      "abstain"
+    ],
+    [
+      "D",
+      "exclude"
+    ],
+    [
+      "E",
+      "include"
+    ],
+    [
+      "F",
+      "abstain"
+    ]
+  ],
+  "answer": "[[\"A\",\"exclude\"],[\"B\",\"include\"],[\"C\",\"abstain\"],[\"D\",\"exclude\"],[\"E\",\"include\"],[\"F\",\"abstain\"]]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "verifiedTools": [
+    "read_file"
+  ],
+  "requests": 2,
+  "inputTokens": 916,
+  "outputTokens": 561
+}

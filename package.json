@@ -385,6 +385,7 @@
     "bench/receipts/loghub-recovery-prompt.json",
     "bench/receipts/ci-retry-coverage.json",
     "bench/receipts/lookup-coverage-report.json",
+    "bench/receipts/abstract-screening-triage.json",
     "bench/receipts/cross-stream-sequence.json",
     "bench/receipts/python-identifier-renames.json",
     "bench/receipts/reordered-python-lines.json",
