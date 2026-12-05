@@ -617,7 +617,7 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.deepEqual(Object.keys(report.periods).sort(), ['30d', '7d', 'all', 'session', 'today']);
   for (const period of Object.values(report.periods)) {
     assert.deepEqual(Object.keys(period.measured).sort(), ['attempts', 'attemptsWithInputTokens', 'attemptsWithOutputTokens', 'attemptsWithIncompleteUsage', 'cancelled', 'captureBytesRemoved',
-      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'inferenceHttpAttempts', 'models',
+      'captureOriginalBytes', 'captureReplacementBytes', 'captures', 'completed', 'completedWithUnsuccessfulAttempts', 'completedAfterOtherProviderFailed', 'answerReviews', 'crossProviderRecoveryReviews', 'delegations', 'failed', 'failedTurnsWithoutKnownReason', 'inferenceHttpAttempts', 'models',
       'openRouterReportedCostCredits', 'openRouterResponsesWithCost', 'openCodeReportedCostUsd', 'openCodeAttemptsWithoutCost', 'reviewedFollowUps', 'unknownOutcome', 'turnsWithUnsuccessfulAttempts', 'unsuccessfulAttempts', 'unsuccessfulAttemptsByTurnOutcome', 'unsuccessfulReasons', 'workerInputTokens', 'workerOutputTokens'].sort());
     assert.deepEqual(Object.keys(period.estimated).sort(), ['parentInputCostEquivalentUsd', 'parentInputTokensEquivalent']);
   }
@@ -749,6 +749,8 @@ test('usage counts cross-provider recovery once, within the same turn and period
   await writeFile(memory,'\n'+[review('a',1,'incorrect'),review('a',1,'accepted'),review('a',2,'incorrect')].join('\n'),{flag:'a'});
   const report=await usageSummary({workspace,memory});
   const models=report.periods['7d'].measured.models;
+  assert.deepEqual(report.periods['7d'].measured.answerReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:5});
+  assert.match(formatUsage(report),/1\/6 completed turns reviewed · 1 accepted · 0 incorrect · 5 unreviewed/);
   assert.deepEqual(models.find(row=>row.provider==='third').answerReviews,{accepted:1,incorrect:0,withoutReviewInPeriod:1});
   assert.deepEqual(models.find(row=>row.provider==='first').answerReviews,{accepted:0,incorrect:0,withoutReviewInPeriod:2});
   assert.match(formatUsage(report),/third\/unknown .*served answers: 1 accepted, 0 incorrect, 1 unreviewed in period/);

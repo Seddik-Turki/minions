@@ -36,7 +36,7 @@ function summarize(events, captures, price) {
   const failedProviders = new Map(), crossProviderRecoveries = new Set();
   const reviews = new Map(), servingModels = new Map();
   const measured = {delegations:0, completed:0, completedWithUnsuccessfulAttempts:0, completedAfterOtherProviderFailed:0, failed:0, failedTurnsWithoutKnownReason:0, cancelled:0, unknownOutcome:0,
-    crossProviderRecoveryReviews:reviewCounts(),
+    answerReviews:reviewCounts(), crossProviderRecoveryReviews:reviewCounts(),
     ...tokenTotals(), inferenceHttpAttempts:httpAttemptCounts(), unsuccessfulAttempts:tokenTotals(), unsuccessfulReasons:{},
     unsuccessfulAttemptsByTurnOutcome:{completed:0,failed:0,cancelled:0,unknownOutcome:0},
     openRouterReportedCostCredits:null, openRouterResponsesWithCost:0,
@@ -174,6 +174,7 @@ function summarize(events, captures, price) {
     if (outcome !== 'completed') continue;
     const [id, turn] = JSON.parse(key);
     const verdict = reviews.get(id)?.get(turn) ?? 'withoutReviewInPeriod';
+    measured.answerReviews[verdict]++;
     servingModels.get(key).answerReviews[verdict]++;
     if (unsuccessfulCount) measured.completedWithUnsuccessfulAttempts++;
     if (crossProviderRecoveries.has(key)) {
@@ -279,6 +280,9 @@ export function formatUsage(report) {
     ...(m.allModelsExcludedTurns ? [`Turns that excluded every enabled model: ${m.allModelsExcludedTurns}. Review the assignment's model exclusions.`] : []),
     ...(m.capabilityMismatchTurns ? [`Turns with no eligible worker for the required capabilities: ${m.capabilityMismatchTurns}. Check the worker roster before retrying.`] : []),
     ...(m.noRoutesConfiguredTurns ? [`Turns with no free route configured: ${m.noRoutesConfiguredTurns}. Run free-sidekick connect to set up a worker.`] : []),
+    ...(m.completed && m.answerReviews ? [
+      `Reviews in period: ${m.answerReviews.accepted + m.answerReviews.incorrect}/${m.completed} completed turns reviewed · ${m.answerReviews.accepted} accepted · ${m.answerReviews.incorrect} incorrect · ${m.answerReviews.withoutReviewInPeriod} unreviewed`
+    ] : []),
     ...(pairCount ? [`Consecutive turns reviewed in this period after an incorrect answer: ${pairs.acceptedAfterIncorrect} accepted, ${pairs.incorrectAfterIncorrect} incorrect`] : []),
     ...(m.completedWithUnsuccessfulAttempts ? [`Completed turns with an unsuccessful attempt in this period: ${m.completedWithUnsuccessfulAttempts} of ${m.completed}`] : []),
     ...(m.completedAfterOtherProviderFailed ? [`Turns completed on a different provider after a recorded failure: ${m.completedAfterOtherProviderFailed}`,
