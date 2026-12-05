@@ -2265,8 +2265,10 @@ test('OpenRouter comparison preserves confirmed endpoints during a directory out
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const mock=path.join(dir,'catalog.mjs');
   await writeFile(mock,`
+    import {writeFileSync} from 'node:fs';
     const row={id:'fixture/tool:free',pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
     globalThis.fetch=async url=>{
+      writeFileSync(new URL('./fetch-used',import.meta.url),'1');
       if(url==='https://models.dev/api.json') return new Response(null,{status:503});
       if(url==='https://openrouter.ai/api/v1/models') return Response.json({data:[row]});
       if(url.endsWith('/fixture/tool:free/endpoints')) return Response.json({data:{endpoints:[row]}});
@@ -2288,8 +2290,24 @@ test('OpenRouter comparison preserves confirmed endpoints during a directory out
     assert.equal(invalid.stdout,'');
     assert.equal(invalid.stderr.trim(),'free-sidekick: '+message);
   }
+  const badBudgets=[{promptTokens:100},{outputTokens:100},{promptTokens:0,outputTokens:1},
+    {promptTokens:1,outputTokens:1.5},{promptTokens:'1',outputTokens:1},{promptTokens:1,outputTokens:2**53}];
+  const requests=badBudgets.map((args,id)=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',
+    params:{name:'discover_openrouter',arguments:args}}));
+  const invalidCalls=spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve'],{
+    env,encoding:'utf8',timeout:10000,input:requests.join('\n')+'\n'});
+  assert.equal(invalidCalls.status,0,invalidCalls.stderr);
+  const replies=invalidCalls.stdout.trim().split(/\r?\n/).map(line=>JSON.parse(line));
+  assert.deepEqual(replies.map(reply=>reply.id).sort((a,b)=>a-b),badBudgets.map((_,id)=>id));
+  for(const {result} of replies) {
+    assert.equal(result.isError,true);
+    assert.match(result.content[0].text,/Supply both promptTokens and outputTokens as positive safe integers/);
+  }
+  const fetchMarker=path.join(dir,'fetch-used');
+  assert.equal(existsSync(fetchMarker),false,'Rejected discovery requests must stop before a catalog fetch');
   const boundary=run(['--prompt-tokens',String(Number.MAX_SAFE_INTEGER),'--output-tokens','1']);
   assert.equal(boundary.status,0,boundary.stderr);
+  assert.equal(existsSync(fetchMarker),true);
   assert.deepEqual(JSON.parse(boundary.stdout).requestBudget,{promptTokens:Number.MAX_SAFE_INTEGER,outputTokens:1});
   const partial=run(['--compare']);
   assert.equal(partial.status,1);
