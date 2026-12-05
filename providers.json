@@ -400,10 +400,11 @@
     "label": "Sail Research",
     "researchOnly": true,
     "termsSource": "https://docs.sailresearch.com/pricing",
-    "termsCheckedAt": "2026-12-03",
-    "freeTier": "The Free plan grants $5 each month after attaching a payment method. Inference is metered against prepaid credits. A hard stop at the free-credit boundary, account billing defaults and a tool-backed Minions call remain unverified.",
+    "additionalSources": ["https://docs.sailresearch.com/security", "https://docs.sailresearch.com/dpa"],
+    "termsCheckedAt": "2026-12-05",
+    "freeTier": "The Free plan grants $5 each month after attaching a payment method. Inference is metered against prepaid credits. A hard stop at the free-credit boundary, account billing defaults and a tool-backed Minions call remain unverified. Sail documents ephemeral processing for inference prompts and outputs and requires written consent for training. Files API uploads, Sailbox state and audit records have separate retention rules.",
     "documentedModels": ["moonshotai/Kimi-K3.1-Pro", "zai-org/GLM-5.3", "zai-org/GLM-5.3-Flash", "deepseek-ai/DeepSeek-V4.1-Flash-1017", "deepseek-ai/DeepSeek-V4-Flash-0731", "google/gemma-4-31B-it", "nvidia/Gemma-4-31B-IT-NVFP4", "google/gemma-4-12B-it", "Qwen/Qwen3.6-35B-A3B"],
-    "trainsOnData": null
+    "trainsOnData": false
   },
   {
     "id": "bytez",
