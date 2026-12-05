@@ -1928,6 +1928,15 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     ['listed','30 RPM',1],['not_listed',null,1],['listed',null,1]]);
   assert.equal(result.transitions[2].firstObservedAt,new Date(1700000000002).toISOString());
   assert.equal(result.transitions[2].lastObservedAt,new Date(1700000000003).toISOString());
+  for(const [index,quota] of ['200K TPD','200K TPD','100K TPD','Not published'].entries()) {
+    const time=1700000000008+index;
+    const rows=[{provider:'groq',models:[model],modelLimits:[],quota}];
+    await writeFile(path.join(dir,time+'-abc.json'),JSON.stringify({observedAt:new Date(time).toISOString(),rows}));
+  }
+  const updated=read();
+  assert.deepEqual(updated.transitions.slice(-4).map(t=>[t.rateLimit,t.providerRateLimit,t.observations]),[
+    [null,null,1],[null,'200K TPD',2],[null,'100K TPD',1],[null,null,1]]);
+  assert.deepEqual(JSON.parse(resource('mnfst/groq').result.contents[0].text),updated);
 });
 
 test('CLI and MCP replay deadlines at the requested UTC date',async t=>{

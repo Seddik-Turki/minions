@@ -902,12 +902,13 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
     else if(!row?.models?.includes(model)) status='not_listed';
     else status='listed';
     const rateLimit=normalizedLimitText(row?.modelLimits?.find(item=>item.model===model)?.rateLimit);
+    const providerRateLimit=status==='listed' ? normalizedLimitText(row.quota) : null;
     const last=transitions.at(-1);
-    if(last && last.status===status && last.rateLimit===rateLimit) {
+    if(last && last.status===status && last.rateLimit===rateLimit && last.providerRateLimit===providerRateLimit) {
       last.lastObservedAt=observation.observedAt;
       last.observations++;
     } else {
-      transitions.push({status,rateLimit,firstObservedAt:observation.observedAt,
+      transitions.push({status,rateLimit,providerRateLimit,firstObservedAt:observation.observedAt,
         lastObservedAt:observation.observedAt,observations:1});
     }
   }
