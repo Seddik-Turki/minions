@@ -224,6 +224,12 @@ For an as-of join, give the worker the entity key, prediction cutoff, observatio
 
 Check the returned record IDs locally. Include a reading published after cutoff, one with unknown publication time, an exact cutoff match, and two eligible readings with the same timestamp. A query can return every flight exactly once and still attach information unavailable at departure. To replay the five-flight example, run `python bench/test-flight-weather-scoring.py` from the Minions checkout or installed package directory. [Measured nearest-weather joins](sidekick://benchmarks/topics/does-the-nearest-weather-reading-occur-after-scheduled-departure)
 
+## Checking whether two peaks occurred together
+
+When a question asks whether two thresholds were reached in the same observation, check how the summary was built. A maximum for each column can come from a different row. Screen groups locally. A known maximum below its threshold rules out a joint event among the contributing rows when that maximum covers all relevant values. Keep groups with both maxima high and groups with missing maxima separate.
+
+For each candidate, use its entity ID and time window to retrieve the original observations. Give the worker the thresholds, units and coverage of those rows. Ask it to cite one row containing both qualifying values for each confirmed event. Count distinct qualifying groups separately from qualifying rows. A missing value or incomplete archive can leave a candidate unresolved. For the measured airport example, run the flight-weather replay with `--joint-maxima-candidates`. [Candidate screening and station reports](sidekick://benchmarks/topics/does-the-nearest-weather-reading-occur-after-scheduled-departure)
+
 ## Investigating CSV imports
 
 For an exact field match in a UTF-8 comma-separated export, use the [CSV record locator](sidekick://benchmarks/replays/locate-csv-records.py) locally. For counts alone, pass the field name, exact value and `--limit 0`. For citation spans also specify the identifier column with `--id-field` and a positive limit. For tab-separated exports with CSV-style quoting, also pass `--tsv`. Use its first and last physical lines when checking a worker citation. Quoted notes may contain whole lines that resemble other records.
