@@ -27,6 +27,20 @@ def replay(path):
                     "year,month,day,carrier,flight,origin,dest,sched_dep_time", "rownames"):
             query = f"select count(*) from (select {key} from {table} group by {key})"
             print(key, db.execute(query).fetchone()[0])
+    # Binary membership for a single carrier, one outcome per source row.
+    for carrier in ("HA", "OO", "B6"):
+        first, second, shared, total = db.execute("""
+            select sum(id <= 101000), sum(id >= 100001),
+                   sum(id between 100001 and 101000), count(*)
+            from (select cast(rownames as integer) as id from flights where carrier = ?)
+        """, (carrier,)).fetchone()
+        # From the two counts alone, overlap hits must fit both exclusive regions.
+        min_shared = max(0, first - 100000, second - 235776)
+        max_shared = min(1000, first, second)
+        print(f"{carrier}: batch counts {first} and {second}, "
+              f"union bounds {first + second - max_shared}..{first + second - min_shared}, "
+              f"shared hits {shared}, actual union {total}")
+        assert first + second - shared == total
     db.close()
 
 
