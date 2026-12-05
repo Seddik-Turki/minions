@@ -3036,6 +3036,18 @@ Two fresh Claude Code 2.1.332 sessions (Sonnet 5.5) received the identical two-t
 
 The direct arm called no tools. The delegated arm loaded the tool and called it once. Groq used two requests (971 input and 279 output tokens). The large dataset was used only for scoring; the generation prompt was short in both arms. One pair in fixed order gives no estimate of run-to-run variance. The cost figures are CLI estimates, and subscription usage was unmeasured. Run the flight/weather replay with `--verify-host-sql` to validate both saved queries. [Host answers, tool calls and usage](bench/receipts/flight-weather-host-sql.json)
 
+### Is an hourly weather record absent or is one measurement blank?
+
+A telemetry reviewer needs an expected reporting interval to find hours that disappeared at every station. The pinned nycflights13 weather CSV has 26,115 unique airport and UTC-hour pairs. From its earliest recorded hour (2013-01-01 06:00 UTC) through its latest (2013-12-30 23:00 UTC), the three airports span 8,730 hourly slots each. Building a grid from the distinct timestamps in the file would omit 16 hours missing at all three airports, hiding 48 of the 75 absent airport-hour records.
+
+| Airport | Absent records | Blank temperatures on present rows | Blank gusts on present rows | Blank pressures on present rows |
+|---|---:|---:|---:|---:|
+| EWR | 27 | 1 | 6,901 | 935 |
+| JFK | 24 | 0 | 7,199 | 831 |
+| LGA | 24 | 0 | 6,678 | 963 |
+
+For a temperature review, 76 airport-hour slots therefore lacked a value. Only one of them had a weather row with a blank temperature. For a gust review, 20,778 present rows had a blank gust. The archive gives no cause for an absence or a blank. These counts use the shared observed interval; a full-year reporting contract would require explicit start and end times. [Run the SQLite coverage replay on the weather table](bench/compare-weather-hour-coverage.sql).
+
 ### Does the nearest weather reading occur after scheduled departure?
 
 A same-airport nearest-time join selects a later weather timestamp for **125,110 of 336,776 flights (37.1%)**, even when ties go to the earlier reading. Another 33,745 flights fall exactly halfway between a prior and a later reading. Choosing the later reading on ties raises the count to 158,855. Every flight has a same-airport reading at or before its scheduled departure, and 60,447 match a weather timestamp exactly.
