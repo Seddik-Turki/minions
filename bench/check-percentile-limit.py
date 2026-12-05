@@ -42,7 +42,12 @@ class Counts:
         if missing_bounds:
             total = self.observed + self.missing
             required = (95 * total + 99) // 100
+            # Smallest number of newly classified blanks that settles each outcome.
+            within_needed = max(0, required - self.qualifying)
+            above_needed = max(0, self.qualifying + self.missing - required + 1)
             report["allRowsNearestRank"] = {
+                "missingWithinNeededToPass": within_needed if total and within_needed <= self.missing else None,
+                "missingAboveNeededToFail": above_needed if total and above_needed <= self.missing else None,
                 "rows": total, "requiredAtOrBelow": required,
                 "passIfAllMissingAbove": self.qualifying >= required if total else None,
                 "passIfAllMissingWithin": self.qualifying + self.missing >= required if total else None,

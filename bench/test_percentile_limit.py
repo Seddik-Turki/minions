@@ -60,16 +60,22 @@ class LimitTest(unittest.TestCase):
     def test_all_row_bounds_include_every_completion(self):
         for observed in (0, 1, 18, 19, 20, 21):
             for qualifying in range(observed + 1):
-                for missing in (1, 2, 4):
+                for missing in (0, 1, 2, 4):
                     counts = Counts()
                     for v in [0] * qualifying + [1] * (observed - qualifying):
                         counts.add(v, 0)
                     counts.missing = missing
                     bounds = counts.report(0, missing_bounds=True)["allRowsNearestRank"]
+                    if not (observed or missing):
+                        self.assertIsNone(bounds["missingWithinNeededToPass"])
+                        self.assertIsNone(bounds["missingAboveNeededToFail"])
+                        continue
                     outcomes = []
                     for k in range(missing + 1):
                         sample = sorted([0] * (qualifying + k) + [1] * (observed - qualifying + missing - k))
                         outcomes.append(sample[(95 * len(sample) - 1) // 100] <= 0)
+                    self.assertEqual(bounds["missingWithinNeededToPass"], next((k for k, ok in enumerate(outcomes) if ok), None))
+                    self.assertEqual(bounds["missingAboveNeededToFail"], next((k for k, ok in enumerate(reversed(outcomes)) if not ok), None))
                     self.assertEqual(bounds["passIfAllMissingAbove"], all(outcomes))
                     self.assertEqual(bounds["passIfAllMissingWithin"], any(outcomes))
 
