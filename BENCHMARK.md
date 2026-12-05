@@ -3259,7 +3259,7 @@ From the flagged review questions in archive order, we selected the first whose 
 
 Two fresh Groq `openai/gpt-oss-120b` assignments received the same question, an instruction to give dimensions only when established, and one terminal row per retrieved passage. Both used tools and disabled native fallback. At depth three the worker said numerical dimensions were missing (two requests, 1,137 input and 206 output tokens). At depth six it still withheld the dimensions and correctly identified the shape placeholder on row six (three requests, 3,575 input and 294 output tokens). Neither returned the requested passage IDs in a directly usable form. Manual inspection confirmed the deeper answer's row-six observation.
 
-For this question, retrieving the complete annotated set still did not expose the numerical answer. Before widening retrieval again, a reviewer can check the formula-bearing original or request a figure or equation excerpt. This trial used the archived text only.
+For this question, retrieving the complete annotated set still did not expose the numerical answer. Before widening retrieval again, a reviewer can check the formula-bearing original or request a figure or equation excerpt. The two workers saw only the archived text. A subsequent parent check recovered the answer from page 2 of the authors' PDF: the introductory paragraph gives the filter shape as 1×3, and section 2 defines the filter with those dimensions. Figure 1 on page 3 also distinguishes filter shape from the number of filters in the illustration. [CapsE, arXiv v3, page 2](https://arxiv.org/pdf/1808.04122v3#page=2)
 
 ### Does grouping preserve an unknown answer?
 
