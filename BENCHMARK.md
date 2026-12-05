@@ -2377,6 +2377,26 @@ WHERE a.late * b.n > b.late * a.n
 ORDER BY a.minutes, a.carrier, b.carrier;
 ```
 
+#### Can monthly summaries answer a new delay threshold?
+
+A reviewer who has counts at 15 and 60 minutes may later ask how many flights arrived at least 45 minutes late. Those two counts leave the distribution between the thresholds unknown. If the reviewer expects many such questions, each monthly worker can return one row per observed (carrier, delay in minutes) with its frequency. The parent sums frequencies with matching keys. A carrier's denominator is the sum of its frequencies, and any threshold count is the sum at or above that threshold.
+
+On the pinned flights CSV, 327,346 recorded delays produced 27,622 nonempty monthly bins and 4,668 annual carrier-delay bins. The annual bins gave 37,868 arrivals at least 45 minutes late. As a cross-check, sorting the original delays within each carrier and locating the first qualifying row agreed with the histogram at every integer threshold from −86 through 1,273 minutes for all 16 carriers (21,760 comparisons). This packet retains the carrier and delay distribution. Questions involving the route or the order of flights need other fields. For a single known threshold, two counts per carrier and shard suffice. The replay counts rows. Token use was unmeasured.
+
+```sql
+WITH bins AS (
+  SELECT month, carrier, CAST(arr_delay AS INTEGER) AS delay, COUNT(*) AS n
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+  GROUP BY month, carrier, CAST(arr_delay AS INTEGER)
+), annual AS (
+  SELECT carrier, delay, SUM(n) AS n FROM bins GROUP BY carrier, delay
+)
+SELECT (SELECT COUNT(*) FROM bins) AS monthly_bins,
+       COUNT(*) AS annual_bins, SUM(n) AS recorded,
+       SUM(CASE WHEN delay >= 45 THEN n ELSE 0 END) AS late45
+FROM annual;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
