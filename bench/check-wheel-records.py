@@ -7,7 +7,8 @@ import hashlib
 import io
 from pathlib import Path
 import runpy
-from zipfile import ZipFile
+import re
+from zipfile import BadZipFile, ZipFile
 
 # Archive digests published on PyPI. The mutation is applied only in memory.
 FIXTURES = {
@@ -19,16 +20,21 @@ FIXTURES = {
 def audit(path, pin=None):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if pin is None:
+        if digest not in FIXTURES:
+            raise ValueError("Unknown fixture. Supply --expected-sha256 with the trusted archive digest.")
         target = FIXTURES[digest]
     else:
         expected_digest, target = pin
         if digest != expected_digest:
-            raise ValueError(f"Published digest mismatch: {path.name}")
+            raise ValueError(f"Expected archive digest mismatch: {path.name}")
     with ZipFile(path) as archive:
         files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
-        record, = (name for name in files if name.endswith(".dist-info/RECORD"))
+        records = [name for name in files if name.count("/") == 1 and name.endswith(".dist-info/RECORD")]
+        if len(records) != 1:
+            raise ValueError("Expected one top-level .dist-info/RECORD")
+        record = records[0]
         with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
-            rows = list(csv.reader(stream))
+            rows = list(csv.reader(stream, strict=True))
         names = [name for name, _, _ in rows]
         if len(set(names)) != len(names) or Counter(files) != Counter(names):
             raise ValueError("Archive and manifest paths differ or repeat")
@@ -38,9 +44,11 @@ def audit(path, pin=None):
                 if checksum or size:
                     raise ValueError("Unexpected self-record in pinned fixture")
                 continue
-            algorithm, expected = checksum.split("=", 1)
-            if algorithm != "sha256":
-                raise ValueError("Unexpected algorithm in pinned fixture")
+            algorithm, _, expected = checksum.partition("=")
+            if algorithm != "sha256" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected):
+                raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
+            if not re.fullmatch(r"[0-9]+", size):
+                raise ValueError(f"Missing or invalid size: {name}")
             data = archive.read(name)
 
             def matches(payload):
@@ -54,6 +62,9 @@ def audit(path, pin=None):
                 if matches(altered):
                     raise AssertionError("Same-size mutation went undetected")
                 mutations.append(name)
+        if target is None:
+            print(f"{path.name}: archive SHA-256 matched, {len(rows)-1} size/hash matches, one unhashed RECORD")
+            return len(rows) - 1
         if mutations != [target]:
             raise AssertionError("Mutation control did not run")
         label = f"{path.name} {target}" if pin else target
@@ -65,7 +76,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheels", type=Path, nargs="*")
     parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels")
+    parser.add_argument("--expected-sha256", help="check one local wheel against a trusted archive digest")
     args = parser.parse_args()
+    if args.expected_sha256 is not None:
+        if len(args.wheels) != 1 or args.pip_directory or not re.fullmatch(r"[A-Fa-f0-9]{64}", args.expected_sha256):
+            parser.error("--expected-sha256 requires one wheel and a 64-digit hexadecimal digest")
     if bool(args.wheels) == bool(args.pip_directory):
         parser.error("supply wheel paths or --pip-directory DIRECTORY")
     if args.pip_directory:
@@ -75,4 +90,7 @@ if __name__ == "__main__":
         print(f"{len(pins)} pinned wheels, {total} verified payloads")
     else:
         for wheel in args.wheels:
-            audit(wheel)
+            try:
+                audit(wheel, (args.expected_sha256.lower(), None) if args.expected_sha256 else None)
+            except (OSError, BadZipFile, ValueError, csv.Error) as error:
+                parser.error(str(error))
