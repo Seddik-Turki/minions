@@ -67,13 +67,20 @@ def replay(path, transitions=False, threshold_packets=False):
     daily = {}
     totals = Counter()
     paired = Counter()
+    strict_pairs = Counter()
+    boundary = Counter()
     daily_margins = {}
     with path.open(newline="", encoding="utf-8") as stream:
         for row in csv.DictReader(stream):
             if transitions:
                 dep, arr = row["dep_delay"], row["arr_delay"]
                 if dep and arr:
-                    late_dep, late_arr = int(dep) >= 15, int(arr) >= 15
+                    dep, arr = int(dep), int(arr)
+                    late_dep, late_arr = dep >= 15, arr >= 15
+                    strict_pairs[dep > 15, arr > 15] += 1
+                    boundary["changed"] += dep == 15 or arr == 15
+                    boundary["left_recovery"] += dep == 15 and arr < 15
+                    boundary["entered_recovery"] += dep > 15 and arr == 15
                     paired[late_dep, late_arr] += 1
                     date = row["year"], row["month"], row["day"]
                     margins = daily_margins.setdefault(date, [0, 0, 0])
@@ -106,6 +113,11 @@ def replay(path, transitions=False, threshold_packets=False):
         intervals = [recovery_bounds(*values) for values in daily_margins.values()]
         print(f"Possible recoveries from {len(intervals)} daily margins: "
               f"{sum(lo for lo, _ in intervals)} to {sum(hi for _, hi in intervals)}")
+        print(f"Strictly over 15 minutes: late to on time {strict_pairs[True, False]}, "
+              f"on time to late {strict_pairs[False, True]}, late both {strict_pairs[True, True]}, "
+              f"on time both {strict_pairs[False, False]}")
+        print(f"Pairs changing category: {boundary['changed']}; "
+              f"left recovery: {boundary['left_recovery']}; entered recovery: {boundary['entered_recovery']}")
         return
     rates = {}
     bounds = {}
