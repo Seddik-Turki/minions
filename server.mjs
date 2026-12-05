@@ -422,9 +422,10 @@ async function respond(msg){
           if(record===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record outside the saved stream'}};
           // Check the slice before decoding: the original record may span the entire stream.
           const text=record.length<=4096 ? record.toString('utf8') : undefined;
-          if(text===undefined || Buffer.byteLength(text)>4096)
-            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record exceeds 4096 bytes; use captures line locally',
-              data:{line:Number(number),recordBytes:record.length,maxTextBytes:4096}}};
+          const textBytes=text===undefined ? undefined : Buffer.byteLength(text);
+          if(text===undefined || textBytes>4096)
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:(text===undefined?'Record':'Decoded record text')+' exceeds 4096 bytes; use captures line locally',
+              data:{line:Number(number),recordBytes:record.length,textBytes,maxTextBytes:4096}}};
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({line:Number(number),text})}]};
           break;
         }

@@ -3150,6 +3150,18 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.deepEqual(tooLong.data,{line:5,recordBytes:4098,maxTextBytes:4096});
   assert.ok(!JSON.stringify(tooLong).includes('é'));
   assert.equal(readPage(prefix+'6').code,-32002);
+  const malformed=Buffer.alloc(4095,0x61);
+  malformed[4094]=0xc3;
+  await writeFile(path.join(captures,newer+'.stderr'),malformed);
+  const expanded=readPage(prefix+'1');
+  assert.equal(expanded.code,-32002);
+  assert.match(expanded.message,/Decoded record text exceeds 4096/);
+  assert.deepEqual(expanded.data,{line:1,recordBytes:4095,textBytes:4097,maxTextBytes:4096});
+  await writeFile(path.join(captures,newer+'.stderr'),malformed.subarray(1));
+  const atLimit=readPage(prefix+'1');
+  assert.equal(atLimit.text,malformed.subarray(1).toString('utf8'));
+  assert.equal(Buffer.byteLength(atLimit.text),4096);
+
   assert.equal(readPage(prefix+'0').code,-32602);
   assert.equal(readPage(uri+'/id/'+decoyId+'/stdout/line/1').code,-32002);
 
