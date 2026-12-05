@@ -1528,7 +1528,8 @@ else switch (command) {
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
-        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
+        ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
+        '\nTo research other providers, run free-sidekick providers scout --due --summary (from a checkout: node bin/free-sidekick.mjs providers scout --due --summary). Verify each lead against the official terms before proposing setup.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(isLocalRuntime(receipt.served.provider) && local?.id===receipt.served.provider) {

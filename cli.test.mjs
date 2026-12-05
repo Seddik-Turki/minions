@@ -2288,6 +2288,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
     const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
     assert.ok(missing.stderr.includes(groqSignup));
+    assert.ok(missing.stderr.includes("node bin/free-sidekick.mjs providers scout --due --summary"));
     assert.match(missing.stderr,/enter the key privately.*keys set groq.*repeat your original connect command/s);
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
       await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
