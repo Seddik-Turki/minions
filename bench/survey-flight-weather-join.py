@@ -83,18 +83,30 @@ def field_packets(assignments):
     return flat, grouped, len(groups)
 
 
-def packet_token_totals(payloads):
+def packet_token_totals(payloads, budget=None):
     # Compact JSON escapes embedded newlines, so each line is exactly one worker input.
     script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
               "const lines=require('node:fs').readFileSync(0,'utf8').split('\\n');"
-              "const totals=[0,0];"
-              "for(let i=0;i<lines.length;i++) if(lines[i]) totals[i%2]+=enc.encode(lines[i]).length;"
-              "console.log(JSON.stringify(totals))")
+              "console.log(JSON.stringify(lines.filter(Boolean).map(line=>enc.encode(line).length)))")
     counts = json.loads(subprocess.check_output(["node", "-e", script], input=b"\n".join(payloads)))
-    return dict(zip(("flatTokens", "groupedTokens"), counts))
+    return summarize_packet_tokens(counts, budget)
 
 
-def field_packet_sizes(assignments, tokens=False, batch_size=None):
+def summarize_packet_tokens(counts, budget):
+    flat, grouped = counts[::2], counts[1::2]
+    result = {"flatTokens": sum(flat), "groupedTokens": sum(grouped)}
+    if budget is not None:
+        result["payloadBudget"] = {"tokens": budget}
+        for name, values in (("flat", flat), ("grouped", grouped)):
+            result["payloadBudget"][name] = {
+                "largestPacketTokens": max(values, default=None),
+                "packetsOverBudget": sum(value > budget for value in values),
+            }
+    return result
+
+
+
+def field_packet_sizes(assignments, tokens=False, batch_size=None, budget=None):
     flat, grouped, group_count = field_packets(assignments)
     sizes = {"flatBytes": len(flat), "groupedBytes": len(grouped)}
     if tokens:
@@ -113,7 +125,7 @@ def field_packet_sizes(assignments, tokens=False, batch_size=None):
                 payloads.extend((flat_packet, grouped_packet))
         batches["repeatedReadingGroups"] = batches["readingGroups"] - group_count
         if tokens:
-            batches.update(packet_token_totals(payloads))
+            batches.update(packet_token_totals(payloads, budget))
         sizes["batches"] = batches
     return sizes
 
@@ -207,7 +219,7 @@ def joint_archive_coverage(weather, reports):
     return {"qualifyingReports": qualifying_rows, "qualifyingHours": len(hours), "hourlyScreen": totals}
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False, batch_size=None):
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False, batch_size=None, budget=None):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
@@ -322,7 +334,7 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
         counts["fieldThreshold"] = {"atLeast": str(threshold), "qualifyingFlights": qualifying.total(),
                                     "qualifyingReadings": qualifying_readings, "byOrigin": by_airport}
     if measure_packets:
-        counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens, batch_size)
+        counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens, batch_size, budget)
     return counts
 
 
@@ -381,6 +393,8 @@ if __name__ == "__main__":
                         help="Measure compact JSON bytes for flat and grouped eligible flight assignments")
     parser.add_argument("--field-batch-size", type=int, metavar="N",
                         help="Also measure grouped bytes within consecutive batches of N eligible flights")
+    parser.add_argument("--field-payload-budget", type=int, metavar="TOKENS",
+                        help="Count serialized flat and grouped packets above this inclusive token allowance")
     parser.add_argument("--tokens", action="store_true",
                         help="Also measure field packets with js-tiktoken o200k_base")
     parser.add_argument("--field-at-least", type=finite_decimal, metavar="VALUE",
@@ -398,6 +412,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
+    if args.field_payload_budget is not None and (args.field_payload_budget < 0 or not args.tokens or args.field_batch_size is None):
+        parser.error("--field-payload-budget requires a nonnegative allowance, --tokens and --field-batch-size")
     if args.field_batch_size is not None and (args.field_batch_size < 1 or not args.field_packet_sizes):
         parser.error("--field-batch-size requires a positive size and --field-packet-sizes")
     if args.tokens and not args.field_packet_sizes:
@@ -414,7 +430,7 @@ if __name__ == "__main__":
     if args.joint_maxima or args.joint_maxima_candidates:
         print(json.dumps(joint_weather_maxima(args.weather, args.joint_maxima_candidates)))
     if args.nearest_weather or args.hourly_cutoff or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff, args.field_batch_size)))
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff, args.field_batch_size, args.field_payload_budget)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]

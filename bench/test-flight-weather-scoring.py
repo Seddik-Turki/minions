@@ -123,6 +123,16 @@ class FlightWeatherScoringTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
+    def test_packet_budget_counts_each_layout_at_the_inclusive_boundary(self):
+        summarize = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["summarize_packet_tokens"]
+        result = summarize([9, 6, 7, 7, 6, 8], 7)
+        self.assertEqual(result["flatTokens"], 22)
+        self.assertEqual(result["groupedTokens"], 21)
+        self.assertEqual(result["payloadBudget"], {"tokens": 7,
+            "flat": {"largestPacketTokens": 9, "packetsOverBudget": 1},
+            "grouped": {"largestPacketTokens": 8, "packetsOverBudget": 1}})
+        self.assertEqual(summarize([], 0)["payloadBudget"]["flat"], {"largestPacketTokens": None, "packetsOverBudget": 0})
+
     def test_grouped_field_packet_sizes(self):
         measure = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["field_packet_sizes"]
         rows = [(2, "A", 0, "0"), (3, "B", 0, "0"), (4, "A", 0, "0")]
