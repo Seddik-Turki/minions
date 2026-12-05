@@ -915,6 +915,7 @@ def token_counts(streams):
 
 def measure_batches(rows, expected):
     captured = labeled = visible = 0
+    labeled_texts = visible_texts = 0
     original_bytes = replacement_bytes = 0
     streams = []
     with TemporaryDirectory() as workspace:
@@ -938,7 +939,10 @@ def measure_batches(rows, expected):
             captured += 1
             errors = {row for row, severe in zip(batch, expected[start:start + 250]) if severe}
             labeled += bool(errors)
-            visible += bool(errors.intersection(result["stderr"].split("\n")))
+            shown = errors.intersection(result["stderr"].split("\n"))
+            visible += bool(shown)
+            labeled_texts += len(errors)
+            visible_texts += len(shown)
         report = json.loads(subprocess.check_output(
             ["node", "bin/free-sidekick.mjs", "usage", "--workspace", workspace, "--since", "all", "--json-period"],
             env={**os.environ, "SIDEKICK_MEMORY": str(Path(workspace) / "empty-history.ndjson")}))
@@ -951,7 +955,7 @@ def measure_batches(rows, expected):
     if args.tokens:
         counts.extend(token_counts(streams))
         counts.append(report["periods"]["all"]["estimated"]["parentInputTokensEquivalent"])
-    return counts
+    return counts + [labeled_texts, visible_texts]
 
 detector = """
 import {firstSevereLine} from './bin/capture-output.mjs';
@@ -995,7 +999,7 @@ elif args.batches:
     header = "sample batches captured captured_with_error visible_error original_bytes replacement_bytes"
     if args.tokens:
         header += " original_tokens replacement_tokens dashboard_estimate"
-    print(header)
+    print(header + " batch_distinct_labeled_texts batch_distinct_visible_texts")
 else:
     print("sample rows labeled matched other_matches")
 for sample in samples:
