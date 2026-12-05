@@ -48,6 +48,8 @@ Open your own project in Codex or Claude Code. If the host asks you to sign in, 
 
 > Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
 
+For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If Git needs credentials, have the tester accept their read invitation and sign in privately through Git on that laptop, then retry. An existing checkout can have its own credentials. Keep its remote URL private.
+
 If you received a tester `.bundle` file, give the agent its local path in this message instead:
 
 > Use Minions in this project from the Git bundle at "<full path to the bundle>". Clone its `codex/batch-reply-validator` branch into a separate folder I can keep. Compare the installed commit with the branch in the bundle and tell me the commit. Follow that checkout's README for FreeOnly setup and the cited-line check.
