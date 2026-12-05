@@ -877,11 +877,16 @@ async function observationFiles(id) {
   return files;
 }
 
+async function readObservation(id,name) {
+  const text=await readFile(join(directory(id),name),'utf8');
+  try { return JSON.parse(text); }
+  catch { throw Error('Invalid JSON in saved provider snapshot '+id+'/'+name); }
+}
+
 async function latestObservations(id) {
-  const dir=directory(id);
   const files=await observationFiles(id);
   const latest=files.at(-1);
-  const read=name=>readFile(join(dir,name),'utf8').then(JSON.parse);
+  const read=name=>readObservation(id,name);
   const lastFailure=latest?.endsWith('.failed.json') ? await read(latest) : null;
   const good=files.filter(name=>!name.endsWith('.failed.json')).slice(-2);
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
@@ -894,7 +899,7 @@ export async function savedModelQuotaHistory(sourceId, provider, model) {
   const files=await observationFiles(sourceId);
   const transitions=[];
   for(const file of files) {
-    const observation=JSON.parse(await readFile(join(directory(sourceId),file),'utf8'));
+    const observation=await readObservation(sourceId,file);
     const row=observation.rows?.find(item=>item.provider===provider);
     let status;
     if(file.endsWith('.failed.json')) status='refresh_failed';

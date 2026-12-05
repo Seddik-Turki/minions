@@ -1937,6 +1937,15 @@ test('quota history keeps reversals, listing gaps and failures in source order',
   assert.deepEqual(updated.transitions.slice(-4).map(t=>[t.rateLimit,t.providerRateLimit,t.observations]),[
     [null,null,1],[null,'200K TPD',2],[null,'100K TPD',1],[null,null,1]]);
   assert.deepEqual(JSON.parse(resource('mnfst/groq').result.contents[0].text),updated);
+  const corrupt='1700000000012-abc.json';
+  const privateText='SYNTHETIC_PRIVATE_TEXT';
+  await writeFile(path.join(dir,corrupt),privateText);
+  const diagnostic='Invalid JSON in saved provider snapshot mnfst/'+corrupt;
+  assert.throws(read,error=>error.status===1 && error.stderr.includes(diagnostic) && !error.stderr.includes(privateText));
+  const reply=resource('mnfst/groq');
+  assert.equal(reply.result,undefined);
+  assert.ok(reply.error.message.includes(diagnostic));
+  assert.ok(!reply.error.message.includes(privateText));
 });
 
 test('CLI and MCP replay deadlines at the requested UTC date',async t=>{
