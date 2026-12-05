@@ -48,6 +48,15 @@
     }
   },
   {
+    "id": "ai-horde",
+    "label": "AI Horde",
+    "researchOnly": true,
+    "freeTier": "AI Horde describes generation as free of charge. Volunteer workers serve queued text generation. Kudos affect queue priority. The REST API at https://aihorde.net/api/ documents asynchronous text requests and status polling. A specific model's tool-call round trip, prompt handling by the serving worker and suitable capacity for Minions remain unverified.",
+    "termsSource": "https://aihorde.net/register",
+    "termsCheckedAt": "2026-12-05",
+    "trainsOnData": null
+  },
+  {
     "id": "agnes-ai",
     "label": "Agnes AI",
     "researchOnly": true,
