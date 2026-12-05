@@ -10,7 +10,7 @@ import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,ca
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -110,6 +110,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
   {uriTemplate:announcementPrefix+'{type}',name:'directory-announcements',description:'Read saved announcements from the last 30 days by type: '+announcementTypes.join(', '),mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}',name:'saved-model-quota-history',description:'Read chronological quota observations for one exact model and provider from a saved community catalog. Encode the model as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
@@ -429,15 +430,22 @@ async function respond(msg){
       if(typeof uri==='string' && uri.startsWith(leadModelPrefix)) {
         const parts=uri.slice(leadModelPrefix.length).split('/');
         const [part,view,prompt,output]=parts;
+        let model;
+        try { if(!/[/?#]/.test(part)) model=decodeURIComponent(part); } catch {}
+        if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
+        if(view==='quota-history') {
+          const [, , source,provider]=parts;
+          if(parts.length!==4 || !communitySources.some(item=>item.id===source) || !validProviderId(provider))
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected quota-history/{source}/{provider}'}};
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedModelQuotaHistory(source,provider,model))}]};
+          break;
+        }
         let budget;
         if(parts.length>1) {
           if(parts.length!==4 || view!=='budget' || ![prompt,output].every(n=>/^[1-9]\d*$/.test(n) && Number.isSafeInteger(Number(n))))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected budget/{promptTokens}/{outputTokens} with positive safe integers'}};
           budget={promptTokens:Number(prompt),outputTokens:Number(output)};
         }
-        let model;
-        try { if(!/[/?#]/.test(part)) model=decodeURIComponent(part); } catch {}
-        if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await findModelLeads(model,budget))}]};
         break;
       }

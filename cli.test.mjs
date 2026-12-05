@@ -1916,6 +1916,12 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     await writeFile(path.join(dir,time+'-abc'+(value==='failed'?'.failed':'')+'.json'),JSON.stringify(observation));
   }
   const result=read();
+  const resource=suffix=>JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{
+    ...options,input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{
+      uri:'sidekick://providers/leads/model/fx%2Fmodel/quota-history/'+suffix}})+'\n'}));
+  assert.deepEqual(JSON.parse(resource('mnfst/groq').result.contents[0].text),result);
+  for(const suffix of ['mnfst','unknown/groq','mnfst/..','mnfst/groq/extra'])
+    assert.equal(resource(suffix).error.code,-32602);
   assert.equal(result.observations,8);
   assert.deepEqual(result.transitions.map(t=>[t.status,t.rateLimit,t.observations]),[
     ['listed','30 RPM',1],['listed','15 RPM',1],['listed','30 RPM',2],['refresh_failed',null,1],
@@ -2062,6 +2068,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}','application/json'],
     ['sidekick://providers/announcements/{type}','application/json'],
     ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
+    ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}','application/json'],
     ['sidekick://providers/leads/model/{model}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
