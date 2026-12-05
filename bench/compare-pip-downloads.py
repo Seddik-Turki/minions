@@ -5,6 +5,18 @@ from collections import defaultdict
 from pathlib import Path
 
 
+def read_report(path):
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"{path.name}: duplicate JSON field {key!r}")
+            result[key] = value
+        return result
+
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
+
+
 def outcomes(report, side):
     if not isinstance(report, dict) or not isinstance(report.get("runs"), list):
         raise ValueError(f"{side} report: expected a runs array")
@@ -112,7 +124,7 @@ if __name__ == "__main__":
     if args.max_losses is not None and args.max_losses < 0:
         parser.error("--max-losses must be nonnegative")
     try:
-        result = compare(*(json.loads(path.read_bytes()) for path in (args.before, args.after)))
+        result = compare(*(read_report(path) for path in (args.before, args.after)))
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f"Could not compare reports: {error}\n")
     if args.max_losses is not None:

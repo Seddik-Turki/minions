@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import runpy
 import unittest
+from tempfile import TemporaryDirectory
 from collections import Counter
 
 
@@ -11,6 +12,17 @@ compare = module["compare"]
 
 
 class MigrationCoverageTest(unittest.TestCase):
+    def test_duplicate_fields_cannot_replace_a_failed_download(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "after.json"
+            for outcomes in ("1,0", "0,1"):
+                first, second = outcomes.split(",")
+                row = ('{"release":"A","exitCode":0,"download":{"exitCode":'
+                       + first + ',"exitCode":' + second + '}}')
+                path.write_text('{"python":"3.12","runs":[' + row + ']}', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "duplicate JSON field 'exitCode'"):
+                    module["read_report"](path)
+
     def test_note_for_partial_complete_and_empty_reports(self):
         receipt = json.loads((BENCH / "receipts/migration-coverage-bounds.json").read_text(encoding="utf-8"))
         partial = module["release_note"](json.loads(receipt["terminalOutput"]))
