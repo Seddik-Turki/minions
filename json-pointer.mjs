@@ -131,3 +131,18 @@ export function jsonKeyPage(value,start) {
   const end=start+keys.length;
   return {type:'object',fields:names.length,keys,nextKeyStart:end<names.length ? end : null};
 }
+
+export function receiptKeyCounts(value) {
+  if (!Array.isArray(value)) throw new TypeError('Key counts require an array of objects');
+  const keys = Object.create(null);
+  for (const row of value) {
+    if (row === null || typeof row !== 'object' || Array.isArray(row) || JSON.isRawJSON(row))
+      throw new TypeError('Key counts require an array of objects');
+    for (const [key,item] of Object.entries(row)) {
+      const counts = keys[key] ??= {present:0,nulls:0};
+      counts.present++;
+      if (item === null) counts.nulls++;
+    }
+  }
+  return {rows:value.length,keys};
+}

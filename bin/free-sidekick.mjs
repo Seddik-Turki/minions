@@ -1079,24 +1079,13 @@ else switch (command) {
       const bytes = readFileSync(path.join(packageRoot,file));
       if (options.field === undefined && !options.outline && !keyCounts) process.stdout.write(bytes);
       else {
-        const {readJsonPointer,receiptOutline,validJsonPointer} = await import('../json-pointer.mjs');
+        const {readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} = await import('../json-pointer.mjs');
         if (options.field !== undefined && (typeof options.field !== 'string' || !validJsonPointer(options.field))) fail('Expected a slash-prefixed JSON Pointer');
         try {
           const value = readJsonPointer(new TextDecoder('utf-8',{fatal:true}).decode(bytes),options.field ?? '',{outline:options.outline});
           if (value === undefined) fail('Unknown receipt field');
           if (keyCounts) {
-            if (!Array.isArray(value)) fail('Key counts require an array of objects');
-            const keys = Object.create(null);
-            for (const row of value) {
-              if (row === null || typeof row !== 'object' || Array.isArray(row) || JSON.isRawJSON(row))
-                fail('Key counts require an array of objects');
-              for (const [key,item] of Object.entries(row)) {
-                const counts = keys[key] ??= {present:0,nulls:0};
-                counts.present++;
-                if (item === null) counts.nulls++;
-              }
-            }
-            console.log(JSON.stringify({rows:value.length,keys}));
+            console.log(JSON.stringify(receiptKeyCounts(value)));
           } else console.log(JSON.stringify(options.outline ? receiptOutline(value,options.field === undefined ? bytes.length : undefined) : value));
         } catch (error) { fail(error.message); }
       }

@@ -664,6 +664,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(readBenchmark(receiptUri+'/value/%2Fexpected%2FB%2Flength').error.code,-32002);
     assert.equal(readBenchmark(receiptUri+'/value/%ZZ').error.code,-32602);
     assert.equal(readBenchmark('sidekick://benchmarks/receipts/../../package.json').error.code,-32002);
+    const countsUri='sidekick://benchmarks/receipts/qasper-cross-paper-order.json/key-counts/%2Fruns';
+    const counts=JSON.parse(readBenchmark(countsUri).result.contents[0].text);
+    assert.equal(counts.rows,4);
+    assert.deepEqual(counts.keys.answer,{present:2,nulls:0});
+    assert.equal(readBenchmark(receiptUri+'/key-counts').error.code,-32602);
     const numericReceipt='{"rows":[9007199254740993,-0,1e400,1.234567890123456789],"rawJSON":7}';
     await writeFile(path.join(installed,'bench','receipts','dataset-card-review.json'),numericReceipt);
     const fieldOutline=pointer=>JSON.parse(readBenchmark(receiptUri+'/outline/'+encodeURIComponent(pointer)).result.contents[0].text);

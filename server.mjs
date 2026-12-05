@@ -1,6 +1,6 @@
 import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
-import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptOutline,validJsonPointer} from './json-pointer.mjs';
+import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
@@ -122,6 +122,8 @@ const resourceTemplates=[
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/records-by-path/{start}/{pointer}/{fieldPointer}/{literal}',name:'benchmark-receipt-nested-record-search',description:'Find row indices by a nested scalar. Percent-encode the array pointer, row-relative JSON Pointer and JSON scalar separately. Start at zero.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/records/{start}/{pointer}/{field}/{literal}',name:'benchmark-receipt-record-search',description:'Find matching row indices in a receipt array. Start at zero. Percent-encode each segment, including the JSON scalar literal. Empty pointer selects the root. Continue at nextStart.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{file}/key-counts',name:'benchmark-receipt-key-counts',description:'Count rows, key presence and explicit nulls in an array of objects.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{file}/key-counts/{pointer}',name:'benchmark-receipt-field-key-counts',description:'Count rows, key presence and explicit nulls in an array of objects. Percent-encode the JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline',name:'benchmark-receipt-outline',description:'Receipt byte size and top-level object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
@@ -279,7 +281,7 @@ async function respond(msg){
           mimeType='text/plain';
           text=await readFile(new URL('./'+file,import.meta.url),'utf8');
         } else if(uri.startsWith(receiptPrefix)) {
-          const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|(?:outline|value)\/([^/]+))$/);
+          const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|key-counts|(?:outline|key-counts|value)\/([^/]+))$/);
           const search=uri.slice(receiptPrefix.length).match(/^([\w.-]+\.json)\/(records|records-by-path)\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)$/);
           const selector=search ?? projection;
           const file=receiptFiles.get(selector ? receiptPrefix+selector[1] : uri);
@@ -304,7 +306,7 @@ async function respond(msg){
             const rootOutline=projection[2]==='outline';
             const outline=rootOutline || projection[2].startsWith('outline/');
             let pointer='';
-            if(!rootOutline) {
+            if(projection[3]!==undefined) {
               try { pointer=decodeURIComponent(projection[3]); } catch { /* invalid pointer */ }
               if(!validJsonPointer(pointer)) {
                 return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
@@ -317,6 +319,10 @@ async function respond(msg){
               throw error;
             }
             if(value===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
+            if(projection[2].split('/')[0]==='key-counts') {
+              try { value=receiptKeyCounts(value); }
+              catch(error) { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}}; }
+            }
             if(outline) value=receiptOutline(value,rootOutline ? bytes.length : undefined);
             result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
             break;
