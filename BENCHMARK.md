@@ -1272,6 +1272,10 @@ A Groq worker running `openai/gpt-oss-120b` correctly rejected sign-off and iden
 
 A second run on the same route used the same question and diagnostic with one added line defining the columns. The answer correctly bounded the impact at one or two tickets and cited the matching constraints. It also described the output as one row per offending child row. The one-ticket fixture disproves that explanation: one ticket can violate two constraints. We marked the explanation incorrect. The run used two requests, 881 input tokens and 836 output tokens. One run per input leaves the effect of the legend on average accuracy unknown.
 
+For a complete scan of one child table, the largest per-constraint violation count gives a lower bound on affected rows. The smaller of the table size and the sum of the counts gives an upper bound. We enumerated all 4,096 assignments of three independently breakable constraints to four tickets. SQLite produced 125 distinct count triples. Exactly 71 determined a single impact count. For every triple, every integer between the two bounds occurred. With counts of 2, 2 and 2, the six violations could affect two, three or four tickets. [Offline SQLite replay](bench/survey-sqlite-fk-impact.py)
+
+Given just those three counts, the table size and the counting rule, a Groq worker supplied a valid assignment for each of the three possible totals. We checked the set sizes and unions and accepted the answer. The run took two requests, 759 input tokens and 933 output tokens. These examples explain possible overlap. Determining which overlap occurred in a real migration requires local row evidence. [Prompt and worker answer](bench/receipts/sqlite-foreign-key-violations.json)
+
 ## Reviewing SQLite query plans
 
 A free worker compared three plans for one synthetic query on SQLite 3.53.3. The database contained 10,000 rows. Run the following in an empty SQLite database to reproduce the plans and results. SQLite describes plan output as an interactive diagnostic whose format can change across releases. [SQLite query plan reference](https://sqlite.org/eqp.html)

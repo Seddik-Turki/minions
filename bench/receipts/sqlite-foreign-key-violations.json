@@ -54,5 +54,21 @@
     ],
     "verdict": "incorrect",
     "review": "Correct columns, bounds, null interpretation and sign-off. Incorrect description of check output as one row per offending child row. Each failed constraint contributes a violation."
+  },
+  "groupedCounts": {
+    "terminalOutput": "Audit covers one child table with 4 distinct tickets, all rows checked.\nComplete foreign-key violation counts grouped by constraint ID: 0=2, 1=2, 2=2.\nOne ticket can violate each constraint at most once. No ticket IDs available.",
+    "task": "Which distinct affected ticket counts are possible? Exhibit sets of ticket letters per constraint for each possible count so a reviewer can check. Cite the capture.",
+    "answer": "**Possible distinct numbers of tickets that can be affected overall**\n\n| Distinct‑ticket count | Example ticket‑letter sets per constraint (each constraint must have 2 tickets) |\n|-----------------------|-----------------------------------------------------------------------------------|\n| **2** | • Constraint 0 : A B  <br>• Constraint 1 : A B  <br>• Constraint 2 : A B |\n| **3** | • Constraint 0 : A B  <br>• Constraint 1 : A C  <br>• Constraint 2 : A B |\n| **4** | • Constraint 0 : A B  <br>• Constraint 1 : C D  <br>• Constraint 2 : A C |\n\n**Why these are the only possibilities**\n\n* The audit states there are **four distinct tickets** in the child table【1†L1】.  \n* Each foreign‑key constraint has **exactly two tickets** violating it (counts 0 = 2, 1 = 2, 2 = 2)【1†L2】.  \n* A ticket can violate a given constraint at most once, but the same ticket may appear in the violation sets of different constraints.\n\nGiven three constraints each covering two tickets, the total number of **unique** tickets that can appear across all three sets can be:\n\n* **2** – if every constraint picks the same two tickets.  \n* **3** – if the three sets overlap so that exactly three different tickets appear (e.g., two tickets shared, one ticket unique to a single constraint).  \n* **4** – if the three sets together use all four tickets (the maximum allowed by the table).\n\nNo other distinct totals are possible because you cannot have fewer than the two tickets required per constraint, and you cannot exceed the four distinct tickets that exist in the table.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "requests": 2,
+    "inputTokens": 759,
+    "outputTokens": 933,
+    "tools": [
+      "read_file"
+    ],
+    "verdict": "accepted"
   }
 }
