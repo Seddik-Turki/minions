@@ -868,7 +868,7 @@ def repeated_evidence_locations(papers, normalize=False):
             "affectedQuestions": affected_questions, "locationContext": context_counts}
 
 
-def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, packet_budget=None):
+def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, packet_budget=None, list_oversized=False):
     if packet_for is not None:
         papers = {packet_for: papers[packet_for]} if packet_for in papers else {}
     assignments = abstention_votes(papers, group_for_review=True)["papers"]
@@ -970,25 +970,39 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None, 
                                    "referenceCoverage": {state: sum(coverage_by_paper[i][state] for i in fitting)
                                                          for state in coverage}}
         # Re-encode the same two export layouts with just one of the assigned questions.
-        single_payloads, single_states = [], []
+        single_payloads, single_ids = [], []
+        oversized = []
         for i, (num_questions, _, _) in enumerate(comparisons):
-            if num_questions < 2 or min(sizes[2*i:2*i+2]) <= packet_budget:
+            paper_size = min(sizes[2*i:2*i+2])
+            if paper_size <= packet_budget:
                 continue
             packet = json.loads(payloads[2*i])
             pid = packet["paper"]
+            if num_questions == 1:
+                if list_oversized:
+                    oversized.append({"paperId": pid, "questionId": packet["questions"][0]["id"], "tokens": paper_size})
+                continue
             for row in packet["questions"]:
                 mapped = {**row, "passages": list(row["passages"])}
                 for single in ({"paper": pid, "questions": [row]},
                                {"paper": pid, "questions": [mapped], "passages": row["passages"]}):
                     single_payloads.append(json.dumps(single, ensure_ascii=False, separators=(",", ":")))
-                single_states.append(question_states[pid, row["id"]])
+                single_ids.append((pid, row["id"]))
         single_sizes = payload_token_counts(single_payloads) if single_payloads else []
-        recovered = Counter(state for i, state in enumerate(single_states)
-                            if min(single_sizes[2*i:2*i+2]) <= packet_budget)
+        recovered = Counter()
+        for i, (pid, qid) in enumerate(single_ids):
+            size = min(single_sizes[2*i:2*i+2])
+            if size <= packet_budget:
+                recovered[question_states[pid, qid]] += 1
+            elif list_oversized:
+                oversized.append({"paperId": pid, "questionId": qid, "tokens": size})
         recovered_count = sum(recovered.values())
         results["packetBudget"]["splitOversizedByQuestion"] = {
             "additionalFittingQuestions": recovered_count, "packetsToSend": len(fitting) + recovered_count,
             "additionalReferenceCoverage": {state: recovered[state] for state in coverage}}
+        if list_oversized:
+            results["packetBudget"]["splitOversizedByQuestion"]["oversizedQuestions"] = sorted(
+                oversized, key=lambda row: (row["paperId"], row["questionId"]))
     results["retrievalDepth"] = depth
     results["referenceCoverage"] = coverage
     results["whitespaceNormalizedReferenceCoverage"] = normalized_coverage
@@ -1236,6 +1250,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Resolve one question-scoped citation in a local review packet")
+    parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
@@ -1252,6 +1267,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
+    if args.list_oversized_questions and (not args.shared_review_passages or args.max_packet_tokens is None):
+        parser.error("--list-oversized-questions requires --shared-review-passages and --max-packet-tokens")
     if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or (args.review_passage_packet is None and not args.shared_review_passages)):
         parser.error("--max-packet-tokens requires a nonnegative allowance and --review-passage-packet or --shared-review-passages")
     if args.packet_output is not None and args.review_passage_packet is None:
@@ -1344,7 +1361,8 @@ if __name__ == "__main__":
         print(json.dumps(metadata), file=sys.stderr)
         sys.exit(0)
     elif args.shared_review_passages:
-        result = shared_review_passages(papers, depth=args.review_depth or 3, packet_budget=args.max_packet_tokens)
+        result = shared_review_passages(papers, depth=args.review_depth or 3, packet_budget=args.max_packet_tokens,
+                                        list_oversized=args.list_oversized_questions)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
     elif args.repeated_evidence_locations:
