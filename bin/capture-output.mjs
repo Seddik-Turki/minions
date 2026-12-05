@@ -183,6 +183,19 @@ export async function readCaptureStream(workspace, id, stream) {
   return readCaptureFile(workspace, id, stream, STREAM_MAX_BYTES);
 }
 
+// Treat CRLF as one separator. A final separator terminates the last record.
+export function captureLine(bytes, target) {
+  let start = 0, number = 1;
+  for (let i = 0; i < bytes.length; i++) {
+    if (bytes[i] !== 10 && bytes[i] !== 13) continue;
+    if (number === target) return bytes.toString('utf8', start, i);
+    if (bytes[i] === 13 && bytes[i+1] === 10) i++;
+    start = i + 1;
+    number++;
+  }
+  if (number === target && start < bytes.length) return bytes.toString('utf8', start);
+}
+
 async function readCaptureFile(workspace, id, stream, maxBytes) {
   const relative = `${DIR_NAME}/${id}.${stream}`;
   const dir = await existingCapturesDirectory(workspace, 'read');

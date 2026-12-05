@@ -255,7 +255,7 @@ test('captures raw writes exact stream bytes and leaves stdout empty on errors',
   const ws = await tempDir(t, 'minions raw workspace ');
   const state = await tempDir(t, 'minions raw state ');
   const stdout = bigOutput('🌱').replaceAll('\n','\r\n') + 'final record';
-  const stderr = 'é\r\n東\n';
+  const stderr = 'é\r\n東\r\rfinal\n';
   const {output} = await runHook(bashEvent('raw', ws, stdout, stderr), {
     MINIONS_CAPTURE_ROOT: ws, FREE_SIDEKICK_REMINDER_STATE_DIR: state
   });
@@ -269,6 +269,17 @@ test('captures raw writes exact stream bytes and leaves stdout empty on errors',
     const result = raw(ws, id, stream);
     assert.equal(result.status, 0, result.stderr.toString());
     assert.deepEqual(result.stdout, Buffer.from(expected));
+  }
+  const numbered = n => spawnSync(process.execPath,[CLI,'captures','line',id,'stderr',n,'--workspace',ws]);
+  for (const [i,text] of ['é','東','','final'].entries()) {
+    const result = numbered(String(i+1));
+    assert.equal(result.status,0,result.stderr.toString());
+    assert.deepEqual(JSON.parse(result.stdout),{line:i+1,text});
+  }
+  for (const n of ['5','0','1.2','9007199254740992']) {
+    const result = numbered(n);
+    assert.notEqual(result.status,0);
+    assert.equal(result.stdout.length,0);
   }
   const empty = await tempDir(t, 'minions raw empty ');
   for (const [workspace, capture, stream] of [[empty,id,'stdout'],[ws,'../'+id,'stdout'],[ws,id,'other']]) {

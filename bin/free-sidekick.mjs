@@ -950,6 +950,7 @@ Commands:
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
+  captures line <id> <stdout|stderr> <number> [--workspace DIR]  Read a numbered record as JSON
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
@@ -1134,19 +1135,26 @@ else switch (command) {
       console.log(JSON.stringify(metadata, null, 2));
       break;
     }
-    if (sub === 'raw') {
-      // Exact saved bytes on stdout, nothing added; every error goes to stderr and names only relative identifiers.
+    if (sub === 'raw' || sub === 'line') {
+      const numbered = sub === 'line';
       const unknown = Object.keys(options).filter(key => !['_', 'workspace'].includes(key));
-      if (options._.length !== 3 || unknown.length || options.workspace === true) fail('Usage: free-sidekick captures raw <id> <stdout|stderr> [--workspace DIR]');
+      if (options._.length !== (numbered ? 4 : 3) || unknown.length || options.workspace === true)
+        fail(`Usage: free-sidekick captures ${sub} <id> <stdout|stderr>${numbered ? ' <number>' : ''} [--workspace DIR]`);
+      const number = Number(options._[3]);
+      if (numbered && (!/^[1-9]\d*$/.test(options._[3]) || !Number.isSafeInteger(number))) fail('Expected a positive safe record number');
       const [, id, stream] = options._;
-      const {readCaptureStream, CaptureError} = await import('./capture-output.mjs');
+      const {readCaptureStream, captureLine, CaptureError} = await import('./capture-output.mjs');
       const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT}, 'Capture workspace not found');
       let bytes;
       try { bytes = await readCaptureStream(workspace, id, stream); }
       catch (error) {
-        fail(`captures raw: ${error instanceof CaptureError ? error.message : `could not read the capture${error?.code ? ` (${error.code})` : ''}`}`);
+        fail(`captures ${sub}: ${error instanceof CaptureError ? error.message : `could not read the capture${error?.code ? ` (${error.code})` : ''}`}`);
       }
-      process.stdout.write(bytes);
+      if (numbered) {
+        const text = captureLine(bytes, number);
+        if (text === undefined) fail(`captures line: record ${number} is outside the saved stream`);
+        console.log(JSON.stringify({line:number, text}));
+      } else process.stdout.write(bytes);
       break;
     }
     const usage = 'Usage: free-sidekick captures list [--workspace DIR] [--limit N] [--before ID]';
