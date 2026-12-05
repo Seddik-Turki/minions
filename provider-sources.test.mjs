@@ -953,7 +953,7 @@ test('model removal lookup preserves destination history through a failed refres
   providers=[provider('Continuing',model),provider('Expanded',model),provider('New directory entry',model)];
   await refreshProviderLeads('mnfst');
   const fresh=await lookup();
-  assert.deepEqual(fresh.source.removals,[{provider:'old',change:'provider_removed_from_source'}]);
+  assert.deepEqual(fresh.source.removals,[{provider:'old',quotaHistoryUri:'sidekick://providers/leads/model/fixture%2Fmodel/quota-history/mnfst/old',change:'provider_removed_from_source'}]);
   assert.deepEqual(Object.fromEntries(fresh.source.claims.map(row=>[row.provider,row.listedInPreviousSnapshot])),
     {continuing:true,expanded:false,'new-directory-entry':false});
   assert.match(fresh.guidance,/current provider evidence/);
@@ -1065,7 +1065,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.deepEqual(groqSource.changes,(await savedLeadChanges('mnfst')).changes);
   const modelLookup=async id=>(await (await adapter()).findModelLeads(id)).sources.find(row=>row.source==='mnfst');
   const disappeared=await modelLookup(groqSource.changes.removedProviderModels[0].models[0]);
-  assert.deepEqual(disappeared.removals,[{provider:'groq',change:'provider_removed_from_source'}]);
+  assert.deepEqual(disappeared.removals,[{provider:'groq',quotaHistoryUri:'sidekick://providers/leads/model/'+encodeURIComponent(groqSource.changes.removedProviderModels[0].models[0])+'/quota-history/mnfst/groq',change:'provider_removed_from_source'}]);
   assert.equal(disappeared.previousObservedAt,groqSource.previousObservedAt);
   assert.ok(groqSource.changes.removedProviderModels[0].models.length>0);
   assert.deepEqual(await providerLeadChanges('groq','mnfst'),{provider:'groq',sources:[groqSource]});
@@ -1080,7 +1080,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   await refreshProviderLeads('mnfst');
   const compact=await savedLeadChanges('mnfst');
   assert.deepEqual((await modelLookup('retired')).removals,
-    [{provider:compact.changes.changed[0].provider,change:'model_removed_from_listing'}]);
+    [{provider:compact.changes.changed[0].provider,quotaHistoryUri:'sidekick://providers/leads/model/retired/quota-history/mnfst/'+compact.changes.changed[0].provider,change:'model_removed_from_listing'}]);
   assert.equal((await modelLookup('stable')).removals,undefined);
   assert.equal('rows' in compact,false);
   assert.equal(compact.changes.changed.length,1);
@@ -1150,6 +1150,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   ]);
   assert.equal(groqClaim.listedLimitsUrl,'https://console.groq.com/docs/rate-limits');
   assert.equal(groqClaim.cardRequired,null);
+  assert.equal(groqClaim.quotaHistoryUri,'sidekick://providers/leads/model/openai%2Fgpt-oss-120b/quota-history/free-llm-api-hub/groq');
   assert.equal(groqClaim.dossierUri,'sidekick://providers/research/groq');
   for(const [provider,expected] of [['cerebras',true],['google-ai-studio',false]]) {
     const model=doc.providers.find(row=>row.id===provider).models[0].id;

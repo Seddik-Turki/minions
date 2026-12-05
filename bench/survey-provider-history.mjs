@@ -119,7 +119,7 @@ async function auditRemovedModels(previous, current, totals) {
     for(const model of row.models) {
       if(next?.models.includes(model)) continue;
       const removals=expected.get(model) ?? [];
-      removals.push({provider:row.provider,change:next?'model_removed_from_listing':'provider_removed_from_source'});
+      removals.push({provider:row.provider,quotaHistoryUri:'sidekick://providers/leads/model/'+encodeURIComponent(model)+'/quota-history/mnfst/'+row.provider,change:next?'model_removed_from_listing':'provider_removed_from_source'});
       expected.set(model,removals);
     }
   }

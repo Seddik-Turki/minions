@@ -532,8 +532,10 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const claimFor=map=>map && Object.hasOwn(map,model) ? map[model] : null;
   const sources=await Promise.all(communitySources.map(async source=>{
     const saved=await savedProviderLeads(source.id);
+    const quotaHistoryUri=provider=>'sidekick://providers/leads/model/'+encodeURIComponent(model)+'/quota-history/'+source.id+'/'+provider;
     const claims=saved.rows.filter(row=>row.models.includes(model)).map(row=>({
       provider:row.provider,comparisonUri:'sidekick://providers/leads/provider/'+row.provider,
+      quotaHistoryUri:quotaHistoryUri(row.provider),
       ...(row.catalogId ? {dossierUri:'sidekick://providers/research/'+row.catalogId} : {}),
       sourceCheckedAt:row.sourceCheckedAt ?? null,
       rateLimit:row.modelLimits.find(limit=>limit.model===model)?.rateLimit ?? null,
@@ -563,10 +565,10 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     if(saved.changes) {
       for(const row of saved.changes.changed) {
         if(row.before.models?.includes(model) && !row.after.models.includes(model))
-          removals.push({provider:row.provider,change:'model_removed_from_listing'});
+          removals.push({provider:row.provider,quotaHistoryUri:quotaHistoryUri(row.provider),change:'model_removed_from_listing'});
       }
       for(const row of saved.changes.removedProviderModels ?? []) {
-        if(row.models.includes(model)) removals.push({provider:row.provider,change:'provider_removed_from_source'});
+        if(row.models.includes(model)) removals.push({provider:row.provider,quotaHistoryUri:quotaHistoryUri(row.provider),change:'provider_removed_from_source'});
       }
     }
     if(removals.length) {
