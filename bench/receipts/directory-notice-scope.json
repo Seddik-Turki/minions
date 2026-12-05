@@ -1,0 +1,20 @@
+{
+  "source": "bench/fixtures/free-llm-com.changelog.xml",
+  "terminalOutput": "Kimi K3 is no longer free | Removed from Novita AI's free tier.\nMistral (La Plateforme) is no longer free | Marked no longer free by an admin after community reports.\nArli AI is no longer free | The pricing page now starts at $15/month with no free plan.",
+  "task": "A host is reviewing three past directory notices. For each, report exactly what the directory claims and its stated basis. Does any row alone justify disabling all routes for that model or provider? Give one brief sentence per row with terminal:N citations.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "requests": 2,
+  "inputTokens": 806,
+  "outputTokens": 564,
+  "tools": [
+    "read_file"
+  ],
+  "answer": "Kimi K3 is listed as “no longer free,” with the basis that it was removed from Novita AI’s free tier; this alone does not justify disabling all routes for that model (terminal:1).  \nMistral (La Plateforme) is listed as “no longer free,” based on an admin marking it so after community reports; this alone does not justify disabling all routes for that provider (terminal:2).  \nArli AI is listed as “no longer free,” citing that the pricing page now starts at $15/month with no free plan; this alone does not justify disabling all routes for that model (terminal:3).",
+  "review": {
+    "verdict": "incorrect",
+    "reason": "All three citations support the stated bases. The third answer calls Arli AI a model although the notice concerns the provider."
+  }
+}
