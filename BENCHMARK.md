@@ -4867,6 +4867,35 @@ for pid, paper in papers.items():
 print(counts)
 ```
 
+#### Can a word-bounded quote verify a decimal value?
+
+In a cited paragraph of Qasper paper `1911.10742`, the fractional digits `43` pass a word-boundary check inside `10.43`. The dot separates word characters, so this check alone would accept the shortened quote as evidence for 43.
+
+To test the failure mode, we generated shortened quotes from simple decimal spellings in answerable annotations' cited body paragraphs. Each distinct decimal counted once per distinct paragraph text per paper. For all 603 paragraph/decimal pairs, the fractional digits alone passed the word-boundary check. In 572 pairs, every bounded occurrence of those digits touched a decimal point with a digit on its other side. In the other 31, the same digits also occurred elsewhere without that adjacency. These are deliberately shortened quotes, so the counts measure checker behavior under this test rather than the frequency of worker mistakes. When verifying a numeric claim, compare the full value and unit in context. The replay checks ASCII digits beside a decimal point and does not parse signs, units or scientific notation.
+
+```python
+import json, re, sys, tarfile
+from collections import Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for pid, paper in papers.items():
+    body = {p for s in paper["full_text"] for p in s["paragraphs"] if p.strip()}
+    cited = {e for q in paper["qas"] for a in q["answers"]
+             if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
+    for text in sorted(cited & body):
+        # Use simple unsigned decimals and exclude dot-separated version chains.
+        decimals = set(re.findall(r"(?<!\w)(?<![0-9]\.)([0-9]+\.[0-9]+)(?!\w)(?!\.[0-9])", text))
+        for decimal in decimals:
+            fragment = decimal.split(".")[1]
+            bounded = r"(?<!\w)" + fragment + r"(?!\w)"
+            assert re.search(bounded, text)
+            standalone = re.search(r"(?<![0-9]\.)" + bounded + r"(?!\.[0-9])", text)
+            counts["standalone_elsewhere" if standalone else "decimal_only"] += 1
+print(counts)
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
