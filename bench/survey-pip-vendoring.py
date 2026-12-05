@@ -1188,6 +1188,21 @@ def compare_license_files(wheels):
     return rows
 
 
+def group_notice_reviews(wheels):
+    """Group inventory members by exact content, retaining release and archive path."""
+    groups = {}
+    all_bytes = 0
+    occurrences = 0
+    for row in compare_license_files(wheels):
+        for member in row["members"]:
+            group = groups.setdefault(member["sha256"], {"bytes": member["bytes"], "members": []})
+            group["members"].append({"release": row["release"], "path": member["path"]})
+            all_bytes += member["bytes"]
+            occurrences += 1
+    return {"occurrences": occurrences, "distinctContents": len(groups), "allNoticeBytes": all_bytes,
+            "distinctNoticeBytes": sum(group["bytes"] for group in groups.values()), "bySha256": groups}
+
+
 def compare_launcher_epochs(wheels):
     """Exercise each wheel's bundled Windows script generator at two UTC epochs."""
     if sys.platform != "win32":
@@ -1552,6 +1567,7 @@ if __name__ == "__main__":
         ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
         ("--compare-entry-positions", compare_entry_positions, "compare archive position and content on shared file paths"),
         ("--compare-file-growth", compare_file_growth, "compare largest pip/ files with the largest unpacked byte increases"),
+        ("--group-notice-reviews", group_notice_reviews, "group declared and project notices by digest for content review"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:

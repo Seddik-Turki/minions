@@ -4132,6 +4132,12 @@ For a large inventory, match the declared paths to archive members locally first
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-license-files` on the pinned corpus for the per-release declarations, resolved and missing paths, member sizes and SHA-256 digests. The output lists empty members and counts distinct digests for repeated basenames. [Replay script](bench/survey-pip-vendoring.py)
 
+### Which package notices need a fresh content review?
+
+Across the 27 pinned pip wheels, the 139 declared members plus six earlier project notices yielded 145 release/path occurrences. Comparing complete payloads left 43 distinct texts. Sending each text once would reduce the notice bodies from 497,293 to 225,844 bytes before adding paths or prompts. This is a byte count. Worker tokens, cost and review quality were unmeasured.
+
+Grouping by filename would miss changes. The same relative path for the vendored idna notice had three distinct contents, and the urllib3 notice had two. Run `python bench/survey-pip-vendoring.py DIRECTORY --group-notice-reviews` to get each SHA-256 digest with every matching release and full archive path. A worker can quote a passage once per distinct text. Keep the release/path mapping when reporting where that passage occurred. The inventory covers declarations and the pip project notice.
+
 ### Which copy of a file changed between two wheels?
 
 Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` to compare each matching path. If a full path occurs multiple times on either side of a shared path, inspect the individual archive entries in the ambiguous result.

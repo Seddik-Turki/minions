@@ -491,6 +491,8 @@ Count lockfile locations, distinct package names and name/version pairs locally 
 
 For a case-collision review, scan the ZIP member index locally, including directory prefixes. Give the worker the full candidate paths, their original spellings and their member positions. Identical basenames in different directories can be legitimate. When the claim concerns surviving file contents, inspect the original payloads and verify extraction order on the target volume. [Wheel inventory and extraction replay](sidekick://benchmarks/topics/can-a-wheel-s-file-listing-hide-case-only-path-differences)
 
+For repeated package notices, group identical file bytes locally before asking a worker to locate or quote text. Retain every release and full archive path. Verify the quote against a member in its digest group. A shared filename alone cannot carry a finding across releases. [Pip notice replay](sidekick://benchmarks/topics/which-package-notices-need-a-fresh-content-review)
+
 ### Verifying npm package versions
 
 For a release inventory, read the version at the exact manifest path in the tarball. For a CommonJS runtime question, resolve the installed specifier from the actual caller and check the returned path. If a manifest subpath is blocked, walking up from the entry point can stop at a nested build manifest. Compare its path with the package root before using its version. A declared name can resolve to a different installed copy, and package exports can block a manifest lookup even when the file shipped. If a worker reviews an ambiguous case, include the caller, installed name, expected path and observed resolution or error. [Archive-wide lookup results](sidekick://benchmarks/search/commonjs%20lookup)
