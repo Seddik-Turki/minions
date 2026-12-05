@@ -57,6 +57,49 @@ def survey(path):
     return {"counts": dict(totals), "examples": examples}
 
 
+def label_text(container):
+    # The plain text and formatted runs are cell content. Phonetic annotations are separate.
+    parts = []
+    for child in container:
+        if child.tag == NS + "t":
+            parts.append(child.text or "")
+        elif child.tag == NS + "r":
+            parts.extend(node.text or "" for node in child.findall(NS + "t"))
+    return "".join(parts)
+
+
+def resolve_shared_labels(book, rels, cells):
+    pending = {}
+    for cell in cells:
+        if cell and cell["type"] == "s":
+            raw = cell["rawValue"]
+            if not raw or not re.fullmatch("[0-9]+", raw):
+                raise ValueError("invalid shared-string index in selected cell")
+            pending.setdefault(int(raw), []).append(cell)
+    if not pending:
+        return
+    tables = [r for r in rels if r.get("Type", "").endswith("/sharedStrings")
+              and r.get("TargetMode", "Internal") == "Internal"]
+    if len(tables) != 1:
+        raise ValueError("expected one internal shared-string table")
+    member = posixpath.normpath(posixpath.join("xl", tables[0].attrib["Target"])).lstrip("/")
+    with book.open(member) as stream:
+        events = ElementTree.iterparse(stream, events=("start", "end"))
+        _, root = next(events)
+        if root.tag != NS + "sst":
+            raise ValueError("expected a shared-string table")
+        index = 0
+        for event, elem in events:
+            if event == "end" and elem.tag == NS + "si":
+                for cell in pending.pop(index, []):
+                    cell["text"] = label_text(elem)
+                if not pending:
+                    return
+                index += 1
+                root.clear()
+    raise ValueError("selected shared-string index is outside the table")
+
+
 def lookup(path, sheet_name, addresses):
     """Read selected worksheet cell records without evaluating formulas."""
     wanted = {address.upper(): None for address in addresses}
@@ -91,9 +134,13 @@ def lookup(path, sheet_name, addresses):
                                            "formula": formula.text if formula is not None else None,
                                            "hasValueElement": value is not None,
                                            "rawValue": value.text if value is not None else None}
+                        if elem.get("t") == "inlineStr":
+                            inline = elem.find(NS + "is")
+                            wanted[address]["text"] = label_text(inline) if inline is not None else None
                     elem.clear()
                 elif elem.tag == NS + "row":
                     elem.clear()
+        resolve_shared_labels(book, rels, wanted.values())
     return {"sheet": sheet_name, "member": member,
             "cells": {a: record or {"present": False} for a, record in wanted.items()}}
 
