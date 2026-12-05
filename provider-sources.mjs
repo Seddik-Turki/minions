@@ -116,9 +116,12 @@ export function parseDiscoveryFeed(xml) {
   const markup=xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,literal)=>
     literal===undefined ? '' : '\0'+(literals.push(literal)-1)+'\0');
   if(!markup.includes('<rss ') || !markup.trimEnd().endsWith('</rss>')) throw Error('Invalid discovery feed');
-  const textValue=(item,tag)=>{
+  const textValue=(item,tag,optional=false)=>{
     const value=new RegExp('<'+tag+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+tag+'>').exec(item)?.[1]?.trim();
-    if(!value || value.includes('<')) throw Error('Invalid feed '+tag);
+    if(!value || value.includes('<')) {
+      if(optional) return null;
+      throw Error('Invalid feed '+tag);
+    }
     return value.replace(/\x00(\d+)\x00|&(amp|quot|apos|lt|gt|#39);/g,(_,index,key)=>
       index===undefined ? {amp:'&',quot:'"',apos:"'",lt:'<',gt:'>','#39':"'"}[key] : literals[Number(index)]);
   };
@@ -129,7 +132,11 @@ export function parseDiscoveryFeed(xml) {
     const publishedAt=feedTimestamp(textValue(item,'pubDate'));
     if(ids.has(id) || !title.trim() || !id.trim() || url.origin!=='https://free-llm.com' || url.username || url.password) throw Error('Invalid discovery feed entry');
     ids.add(id);
-    entries.push({id,title,url:url.href,publishedAt});
+    const description=textValue(item,'description',true)?.trim();
+    const chars=description ? Array.from(description) : [];
+    entries.push({id,title,url:url.href,publishedAt,
+      ...(chars.length && {directoryDescription:chars.slice(0,512).join('')}),
+      ...(chars.length>512 && {descriptionTruncated:true})});
   }
   if(!entries.length || entries.length!==[...markup.matchAll(/<item(?=[\s>])/g)].length) throw Error('Empty or incomplete discovery feed');
   return entries;

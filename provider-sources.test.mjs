@@ -470,6 +470,16 @@ test('public changelog distinguishes additions and ended offers and rejects inco
   assert.equal(entries.length,50);
   assert.ok(entries.some(e=>e.title.includes('added to the directory')));
   assert.ok(entries.some(e=>e.title.includes('no longer free')));
+  assert.match(entries.find(row=>row.title==='Kimi K3 is no longer free').directoryDescription,/Novita AI/);
+  assert.match(entries.find(row=>row.title==='Mistral (La Plateforme) is no longer free').directoryDescription,/community reports/);
+  const firstItem=xml.indexOf('<item>');
+  const changeDescription=value=>xml.slice(0,firstItem)+xml.slice(firstItem).replace(/<description>[\s\S]*?<\/description>/,value);
+  for(const replacement of ['', '<description><b>Nested</b></description>']) {
+    assert.equal(parseDiscoveryFeed(changeDescription(replacement))[0].directoryDescription,undefined);
+  }
+  const long=parseDiscoveryFeed(changeDescription('<description>'+String.fromCodePoint(0x1f600).repeat(513)+'</description>'))[0];
+  assert.equal([...long.directoryDescription].length,512);
+  assert.equal(long.descriptionTruncated,true);
   assert.throws(()=>parseDiscoveryFeed(xml.replace('</item>','')));
   assert.throws(()=>parseDiscoveryFeed('<rss></rss>'));
   const item=xml.replace('<item>','<item class="addition">').replace(entries[0].title,'<![CDATA[A &amp; B </item> <item>]]>');
