@@ -314,11 +314,16 @@ def polarity_agreement(papers):
             "sameEvidenceQuestions": examples, "sameVoteFirstReference": same_vote}
 
 
-def abstention_votes(papers):
+VOTE_STATES = ("unreviewed", "tied", "sole", "can-tie", "stable")
+
+
+def abstention_votes(papers, select=None):
+    states = dict.fromkeys(VOTE_STATES, 0)
+    selected = []
     groups = Counter()
     evidence = {label: {"withSelectedEvidence": 0, "withoutSelectedEvidence": 0}
                 for label in ("answerable", "unanswerable")}
-    for paper in papers.values():
+    for paper_id, paper in papers.items():
         for question in paper["qas"]:
             votes = [annotation["answer"]["unanswerable"] for annotation in question["answers"]]
             if any(type(vote) is not bool for vote in votes):
@@ -328,7 +333,24 @@ def abstention_votes(papers):
                 label = "unanswerable" if vote else "answerable"
                 evidence[label]["withSelectedEvidence" if selected else "withoutSelectedEvidence"] += 1
             abstain = sum(votes)
-            groups[(len(votes) - abstain, abstain)] += 1
+            answerable = len(votes) - abstain
+            groups[(answerable, abstain)] += 1
+            if not votes:
+                state = "unreviewed"
+            elif answerable == abstain:
+                state = "tied"
+            elif len(votes) == 1:
+                state = "sole"
+            elif abs(answerable - abstain) == 1:
+                state = "can-tie"
+            else:
+                state = "stable"
+            states[state] += 1
+            if state == select:
+                selected.append({"paperId": paper_id, "questionId": question["question_id"]})
+    if select is not None:
+        return {"state": select, "count": len(selected), "items": selected}
+
     paired_questions = matching_pairs = total_pairs = 0
     question_rates = []
     for (answerable, unanswerable), count in groups.items():
@@ -342,6 +364,7 @@ def abstention_votes(papers):
     return {
         "questions": sum(groups.values()),
         "noVotes": groups[0, 0],
+        "singleRemovalStates": states,
         "pairAgreement": {
             "eligibleQuestions": paired_questions, "agreeingPairs": matching_pairs,
             "totalPairs": total_pairs, "pooledRate": matching_pairs / total_pairs if total_pairs else None,
@@ -849,10 +872,11 @@ if __name__ == "__main__":
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
-    modes = [args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -893,8 +917,8 @@ if __name__ == "__main__":
         result = abstract_coverage(papers)
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
-    elif args.abstention_votes:
-        result = abstention_votes(papers)
+    elif args.abstention_votes or args.vote_cases is not None:
+        result = abstention_votes(papers, args.vote_cases)
     elif args.reference_packet_sizes or args.reference_packet_tokens:
         result = reference_packet_sizes(papers, tokenize=args.reference_packet_tokens)
     elif args.evidence_agreement:
