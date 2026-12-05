@@ -3747,3 +3747,16 @@ test('image limit reports how to recover for explicit and inferred attachments',
   await assert.rejects(delegate({task:'Compare figures',images:[null]}),/array of workspace-relative PNG or JPEG paths/);
   await assert.rejects(delegate({task:'Inspect log',terminalOutput:'x'.repeat(250001)}),/pass a log path in files/);
 });
+test('BGL worker reply cites capture positions independently of archive row IDs',async t=>{
+  const fixture=JSON.parse(await readFile(new URL('./bench/receipts/bgl-tag-coincidence.json',import.meta.url),'utf8'));
+  const trial=fixture.explicitCitationTrial;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:trial.answer} :
+      {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:trial.task,terminalOutput:fixture.terminalOutput,onlyRoute:'groq'});
+  const rows=fixture.terminalOutput.split('\n');
+  assert.deepEqual(result.sourceLines,[4,5,2,3].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+});
