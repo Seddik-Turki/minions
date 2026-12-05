@@ -2310,6 +2310,14 @@ Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of
 
 Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
 
+### Can a retry be removed by flight number and date?
+
+Two simulated worker batches read rows 1–101,000 and 100,001–336,776 of the pinned flights CSV. The parent received 337,776 row occurrences, including 1,000 redeliveries. Deduplicating on date, carrier and flight number returned 336,752 distinct keys. It merged 24 additional pairs of original records. For example, on June 8, WN 2269 appears at source row ID 228756 (LGA to STL, scheduled 06:00) and 229231 (EWR to DEN, scheduled 15:40).
+
+The CSV's `rownames` field preserved all 336,776 original rows. Adding origin, destination and scheduled departure time to the flight key also distinguished every row in this export. When work can be retried, pass the source revision or file digest and its original row IDs through the workers. Use that pair to recognize redelivery before adding totals. A new export can assign different row IDs. If workers return only aggregate counts, the parent needs disjoint batch assignments or a way to replace a batch's earlier result.
+
+Run `python bench/survey-flight-retry-keys.py flights.csv` with the pinned file linked below (Python 3.11+). The replay measures row identity within one export.
+
 ## Auditing a join before enriching flight records
 
 We compared three join keys across 336,776 flight rows and 26,115 hourly weather rows. Joining on time alone produced 1,006,987 left-join rows. There were 335,362 flights with multiple weather matches. Adding the origin airport to the timestamp produced one output row per flight under a left join, including 1,556 flights without a weather match. An inner join on the same key dropped those flights. Using airport and local calendar-hour fields produced the same aggregate counts in this snapshot. Matching counts alone cannot verify the identity of each linked record.
