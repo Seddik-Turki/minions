@@ -3253,6 +3253,14 @@ For paper `1901.05389`, the selected question `b03249984c26baffb67e7736458b32014
 
 S11P1 explicitly names both algorithms as benchmarks for the study method. A parent could verify that passage after the first answer. The forced retry consumed another 2,427 worker tokens and added no correct baseline or new cited support. This is a single successful first answer with one reference annotation. The retry ran as a new assignment, and the trial did not measure parent usage, a follow-up turn, or whether retries help when the first answer lacks support.
 
+### Can retrieval recover the cited paragraph while its formula is missing?
+
+From the flagged review questions in archive order, we selected the first whose top six contained a complete annotated evidence set absent from its top three. On paper `1808.04122`, question `1acfbdc34669cf19a778aceca941543f11b9a861` asks for convolution filter dimensions. Two annotators answered 1×3 and selected S1P5. A third marked the question unanswerable. S1P5 entered at rank six, but its extracted text represents the shape as `INLINEFORM10`.
+
+Two fresh Groq `openai/gpt-oss-120b` assignments received the same question, an instruction to give dimensions only when established, and one terminal row per retrieved passage. Both used tools and disabled native fallback. At depth three the worker said numerical dimensions were missing (two requests, 1,137 input and 206 output tokens). At depth six it still withheld the dimensions and correctly identified the shape placeholder on row six (three requests, 3,575 input and 294 output tokens). Neither returned the requested passage IDs in a directly usable form. Manual inspection confirmed the deeper answer's row-six observation.
+
+For this question, retrieving the complete annotated set still did not expose the numerical answer. Before widening retrieval again, a reviewer can check the formula-bearing original or request a figure or equation excerpt. This trial used the archived text only.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
