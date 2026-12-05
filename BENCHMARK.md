@@ -2334,6 +2334,24 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+### How many flight records have a reported aircraft manufacturing year?
+
+A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
+
+Both CSVs contain a column named `year`. In the flights file it dates the flight. In the planes file it dates manufacture. Adding `year` to the join key retained just 4,630 matches. A natural join of the unmodified CSV tables also used their unrelated `rownames` columns and returned zero rows. For a parallel audit, have each worker return the four mutually exclusive flight counts for its shard and add them across disjoint shards. Check lookup-key uniqueness once before splitting the flights.
+
+Import the CSVs as `flights` and `planes` in SQLite, preserving their column names. This query returns the four coverage counts. [Pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) · [Pinned planes CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/planes.csv) · [Plane field definitions](https://nycflights13.tidyverse.org/reference/planes.html)
+
+```sql
+SELECT CASE WHEN NULLIF(f.tailnum, '') IS NULL THEN 'missing flight tail number'
+            WHEN p.tailnum IS NULL THEN 'tail number absent from lookup'
+            WHEN NULLIF(p.year, '') IS NULL THEN 'matched without year'
+            ELSE 'matched with year' END AS coverage,
+       COUNT(*) AS flights
+FROM flights f LEFT JOIN planes p ON p.tailnum = f.tailnum
+GROUP BY coverage ORDER BY coverage;
+```
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
