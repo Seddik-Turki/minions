@@ -2545,6 +2545,22 @@ SELECT sum(n), sum(departures_late), sum(arrivals_late), sum(recovered), sum(new
 FROM monthly;
 ```
 
+**Did at least one in five late departures recover?** Among flights with both delays observed, 14,543 of 72,420 late departures recovered (20.08%). Including every recorded late departure changes the denominator to 72,914. Of the 1,175 departures missing an arrival delay, only 494 were late at departure and could add a recovery. The other 681 fall outside this question.
+
+The all-eligible recovery rate ranges from 14,543/72,914 (19.95%) to 15,037/72,914 (20.62%). The 20% decision is unresolved. Confirming 40 of the 494 as recoveries would establish a pass even if the rest failed to recover. Confirming 455 as nonrecoveries would establish a miss even if the rest recovered. These are bounds on an outcome defined for every eligible departure; if diverted flights are to be excluded, their eligibility must be determined separately.
+
+```sql
+WITH late_departures AS (
+  SELECT NULLIF(arr_delay, '') AS arrival
+  FROM flights
+  WHERE NULLIF(dep_delay, '') IS NOT NULL AND CAST(dep_delay AS INTEGER) >= 15
+)
+SELECT count(*) AS eligible, count(arrival) AS paired,
+       count(CASE WHEN CAST(arrival AS INTEGER) < 15 THEN 1 END) AS recovered,
+       count(*) - count(arrival) AS unknown
+FROM late_departures;
+```
+
 ### Can a displayed 95% establish that a service target was met?
 
 For each carrier and month, the target was at least 95% of recorded arrivals delayed by 95 minutes or less. Of 185 groups with an observed delay, 20 displayed exactly 95% when rounded to the nearest whole percent. Twelve met the target and eight fell short. Even a display of 95.0% admitted one false pass: in May, VX had 471 qualifying arrivals out of 496 and needed 472. Two decimal places gave the correct decision in all 185 groups on this dataset. To verify a threshold from worker output, request both counts and check `100 * within_limit >= 95 * observed` before rounding.
