@@ -11,6 +11,21 @@ Counts = checker["Counts"]
 
 
 class LimitTest(unittest.TestCase):
+    def test_absolute_tolerance_applies_after_subtraction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pairs.csv"
+            path.write_text("g,end,start\nA,-16,0\nA,-15,0\nA,20,4\nA,1,20\nA,,5\n")
+            check = checker["check"]
+            for baseline, expected in [(None, (2, 15, 16)), ("start", (1, 15, 16))]:
+                result = check(path, ["g"], "end", 15, subtract=baseline, absolute=True)
+                group = result["groups"][0]
+                self.assertTrue(result["absolute"])
+                self.assertEqual(group["missing"], 1)
+                self.assertEqual((group["atOrBelow"], group["largestAtOrBelow"], group["smallestAbove"]), expected)
+            signed = check(path, ["g"], "end", 15, subtract="start")
+            self.assertNotIn("absolute", signed)
+            self.assertEqual(signed["groups"][0]["atOrBelow"], 3)
+
     def test_signed_paired_measurements(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pairs.csv"

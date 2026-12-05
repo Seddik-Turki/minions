@@ -83,7 +83,7 @@ def integer_cell(raw, column, path, start, end):
     return int(raw)
 
 
-def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None):
+def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None, absolute=False):
     excluded = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -130,11 +130,11 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
             if value is None:
                 groups[key].missing += 1
             else:
-                groups[key].add(value, limit)
+                groups[key].add(abs(value) if absolute else value, limit)
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False):
     excluded = 0
     groups = {}
     seen = set()
@@ -148,7 +148,7 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         if identity in seen:
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
-        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract)
+        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute)
     rows = []
     for key in sorted(groups):
         row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins)
@@ -158,6 +158,8 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
                 continue
         rows.append({"key": key, **row})
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit, "groups": rows}
+    if absolute:
+        report["absolute"] = True
     if subtract is not None:
         report["subtractColumn"] = subtract
     if unresolved_only:
@@ -175,6 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("csv", type=Path, nargs="+", help="one or more disjoint CSV exports")
     parser.add_argument("--group", action="append", required=True, help="group column (repeatable; values retain surrounding whitespace)")
     parser.add_argument("--value", required=True, help="integer measurement column")
+    parser.add_argument("--absolute", action="store_true", help="compare the absolute measurement with the limit; applied after --subtract")
     parser.add_argument("--subtract", metavar="COLUMN", help="subtract this integer column from --value on each row; either operand blank counts as one missing measurement")
     parser.add_argument("--limit", required=True, type=int)
     parser.add_argument("--id", action="append", help="observation ID column (repeat for a composite key). IDs match exactly, including surrounding whitespace. Whitespace-only IDs are invalid.")
@@ -188,7 +191,7 @@ if __name__ == "__main__":
                         help="return only groups where assigning missing measurements can change the nearest-rank decision; includes missing bounds")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

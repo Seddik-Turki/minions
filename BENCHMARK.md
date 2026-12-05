@@ -2439,6 +2439,12 @@ SELECT (SELECT COUNT(*) FROM bins) AS monthly_bins,
 FROM annual;
 ```
 
+#### Which carrier arrived closest to its scheduled times?
+
+Define the tolerance before ranking carriers. Of 327,346 flights with a recorded arrival delay, 249,716 arrived at most 15 minutes late. Only 159,216 arrived within 15 minutes of schedule in either direction, including both endpoints. The difference is exactly the 90,500 flights that arrived more than 15 minutes early. Another 77,630 arrived more than 15 minutes late. Both rates exclude the same 9,430 missing measurements.
+
+Ranking the 16 carriers by the fraction of their recorded arrivals meeting each criterion reversed 74 of 120 carrier pairs. HA led the one-sided measure (299 of 342); US led the two-sided measure (11,459 of 19,831). For a replay on the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), run the [CSV checker](bench/check-percentile-limit.py) with `flights.csv --group carrier --value arr_delay --limit 15`, then add `--absolute`. Compare `atOrBelow / observed` across carriers using the integer counts. The two-sided result measures schedule adherence in recorded minutes; passenger preference for early arrivals is a different question.
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
