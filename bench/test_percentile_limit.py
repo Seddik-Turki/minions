@@ -33,6 +33,20 @@ class LimitTest(unittest.TestCase):
                 first_fail = next(x for x in range(n + 2) if n+x and 100*k < 95*(n+x))
                 self.assertEqual(margins, {"newWithinNeededToPass": first_pass, "newAboveNeededToFail": first_fail})
 
+    def test_unresolved_groups_keep_bounds_and_population(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "data.csv"
+            path.write_text("g,v,present\npass,0,y\nfail,1,y\nopen,,y\nexcluded,,\n")
+            check = checker["check"]
+            result = check(path, ["g"], "v", 0, where_present="present", unresolved_only=True)
+            full = check(path, ["g"], "v", 0, where_present="present", missing_bounds=True)
+            self.assertEqual(result["groupsChecked"], 3)
+            self.assertEqual(result["population"], full["population"])
+            self.assertEqual(result["groups"], [r for r in full["groups"] if r["key"] == ("open",)])
+            path.write_text("g,v,present\npass,0,y\n")
+            settled = check(path, ["g"], "v", 0, unresolved_only=True)
+            self.assertEqual((settled["groupsChecked"], settled["groups"]), (1, []))
+
     def test_missing_group(self):
         result = Counts(missing=2).report(0)
         self.assertEqual(result["missing"], 2)

@@ -116,7 +116,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False):
     excluded = 0
     groups = {}
     seen = set()
@@ -131,8 +131,17 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
         excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present)
-    report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit,
-            "groups": [{"key": key, **groups[key].report(limit, missing_bounds, append_margins)} for key in sorted(groups)]}
+    rows = []
+    for key in sorted(groups):
+        row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins)
+        if unresolved_only:
+            bounds = row["allRowsNearestRank"]
+            if bounds["passIfAllMissingAbove"] == bounds["passIfAllMissingWithin"]:
+                continue
+        rows.append({"key": key, **row})
+    report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit, "groups": rows}
+    if unresolved_only:
+        report["groupsChecked"] = len(groups)
     if where_present is not None:
         report["population"] = {"wherePresent": where_present, "excludedRows": excluded}
     if ids is not None:
@@ -154,9 +163,11 @@ if __name__ == "__main__":
                         help="include rows with a nonblank value in COLUMN. ID checks still cover every input row.")
     parser.add_argument("--append-margins", action="store_true",
                         help="count new within-limit or over-limit observations needed to pass or fail nearest-rank p95; existing blanks stay missing")
+    parser.add_argument("--unresolved-only", action="store_true",
+                        help="return only groups where assigning missing measurements can change the nearest-rank decision; includes missing bounds")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 
