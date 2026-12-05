@@ -2523,6 +2523,28 @@ Including every scheduled flight changes what the evidence establishes. The repl
 
 In a [three-carrier worker check](bench/receipts/flight-service-level-interpretation.json), Groq `openai/gpt-oss-120b` read the counts, cited all three rows correctly, classified all six decisions correctly and identified F9's one unmeasured day. Four of its six decimal ratios were wrong at the four places shown. Most importantly, it printed 0.9499 for B6 while calling it a pass. The exact fraction is 51,357/54,049, or 0.9502 rounded. The answer was marked incorrect for arithmetic. The single delegation used 821 input and 1,153 output worker tokens across two requests.
 
+### How many late departures recovered by arrival?
+
+Define late as at least 15 minutes behind schedule and recovery as a late departure arriving less than 15 minutes late. Among 327,346 flights with both delays recorded, 72,420 departed late and 80,100 arrived late. That net increase of 7,680 concealed changes in both directions: 14,543 recovered and 22,223 became late. Source row 42 departed 24 minutes late and arrived 12 minutes late. Row 2 went from four minutes late to 20.
+
+A monthly worker can answer the recovery question by counting paired transitions before discarding the individual rows. If it returns only the two late counts and the number of paired flights, the recovery count can range from max(0, late departures minus late arrivals) to min(late departures, arrivals below the threshold). Summing those bounds across the 12 months gives 377 to 72,420 possible recoveries. Requesting one additional count per month, late at both departure and arrival, suffices to recover both directional totals by subtraction.
+
+```sql
+WITH paired AS (
+  SELECT month, CAST(dep_delay AS INTEGER) >= 15 AS d,
+         CAST(arr_delay AS INTEGER) >= 15 AS a
+  FROM flights WHERE NULLIF(dep_delay, '') IS NOT NULL AND NULLIF(arr_delay, '') IS NOT NULL
+), monthly AS (
+  SELECT month, count(*) AS n, sum(d) AS departures_late, sum(a) AS arrivals_late,
+         sum(d AND NOT a) AS recovered, sum(a AND NOT d) AS newly_late
+  FROM paired GROUP BY month
+)
+SELECT sum(n), sum(departures_late), sum(arrivals_late), sum(recovered), sum(newly_late),
+       sum(max(0, departures_late - arrivals_late)) AS monthly_lower_bound,
+       sum(min(departures_late, n - arrivals_late)) AS monthly_upper_bound
+FROM monthly;
+```
+
 ### Can a displayed 95% establish that a service target was met?
 
 For each carrier and month, the target was at least 95% of recorded arrivals delayed by 95 minutes or less. Of 185 groups with an observed delay, 20 displayed exactly 95% when rounded to the nearest whole percent. Twelve met the target and eight fell short. Even a display of 95.0% admitted one false pass: in May, VX had 471 qualifying arrivals out of 496 and needed 472. Two decimal places gave the correct decision in all 185 groups on this dataset. To verify a threshold from worker output, request both counts and check `100 * within_limit >= 95 * observed` before rounding.
