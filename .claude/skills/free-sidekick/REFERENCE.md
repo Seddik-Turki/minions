@@ -159,6 +159,10 @@ For meaning changes in sentence edits, use worker flags to prioritize editorial 
 
 For chart questions, look for a source table linked by chart ID. Use its values for local counts and arithmetic. Check the image legend when the question identifies a series by color. For image-only inputs, request labeled values and units, verify the operands, and compute differences locally.
 
+## Checking spreadsheet formula results
+
+For a disputed spreadsheet value, extract the workbook, sheet, cell address, formula and stored result locally. Include the referenced input cells when they are needed to verify the calculation. If the worker lacks a referenced value, ask it to identify that dependency and leave the result open. Check its citations against the source cells. For a current calculated value, recalculate in the intended spreadsheet application. [Formula-cache trial](sidekick://benchmarks/topics/does-a-spreadsheet-formula-really-evaluate-to-the-stored-zero)
+
 ## Reviewing a dependency upgrade
 
 Identify the versions actually loaded and the command that fails. For an argument mismatch across packages, give the worker the caller and the method reached at runtime, including any downstream override. Label each excerpt with its package, version and source line. Ask which package owns the incompatible call and which exact version pair the evidence supports. Check the proposed pair against the declared dependency ranges and run the affected command. A passing version pair supports that pair; broader version recommendations need their own evidence.

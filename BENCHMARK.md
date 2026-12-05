@@ -1135,6 +1135,8 @@ Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/Xlsx
 
 For a concrete check, cell B8 in `optimize03.xlsx` stores 0 for `SIN(PI()/4)`, whose mathematical value is approximately 0.7071. Cell A1 in `autofit11.xlsx` stores 10000 for `9999+1`. A worker reviewing a discrepancy needs the cell address, formula text and stored result separately. For a live value that depends on workbook inputs, verify it in a recalculating engine. XlsxWriter documents that its default formula result is zero and that the caller can supply a value. [XlsxWriter formula FAQ](https://xlsxwriter.readthedocs.io/faq.html#q-why-do-my-formulas-show-a-zero-result-in-some-non-excel-applications)
 
+We supplied a Groq GPT-OSS 120B worker with those two cells and a third from `ignore_error06.xlsx`. The third formula references B1, whose value the excerpt omitted. The worker correctly identified agreement, disagreement and insufficient evidence, citing the correct input row for each. It used the file-read tool in two requests (811 input and 308 output tokens). This three-cell trial tested interpretation. We did not measure parent token savings. [Input, answer and usage](bench/receipts/formula-cache-review.json)
+
 Replay with Python 3.11 or newer: `python bench/survey-formula-caches.py SOURCE.zip`. The script verifies the [pinned source archive](https://codeload.github.com/jmcnamara/XlsxWriter/zip/f5f7ecdb62c1b26bfb5d92f438557c54a635188c) and reads worksheet XML directly. [Replay script](bench/survey-formula-caches.py)
 
 ## Which published benchmarks identify the model that served the task?
