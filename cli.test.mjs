@@ -3379,6 +3379,9 @@ test('provider findings survive CLI retries and concurrent saves and are visible
       source:'https://example.org/docs',checkedAt:'2026-11-'+String(i+1).padStart(2,'0'),claim:'Finding '+i
     })));`;
   execFileSync(process.execPath,['--input-type=module','-e',script],opts);
+  const futureNote=[...note];
+  futureNote[4]='9999-12-31';
+  run(...futureNote);
   const dossier=run('providers','inspect',id,'--offline');
   assert.equal(dossier.localResearch.total,12);
   assert.equal(dossier.localResearch.findings.length,10);

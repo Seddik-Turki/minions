@@ -657,7 +657,8 @@ export async function providerSetup(id) {
 
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
-  const notes=await localResearch(researchDir(id),id);
+  const today=new Date().toISOString().slice(0,10);
+  const notes=await localResearch(researchDir(id),id,today);
   const curated=curatedProvider(id);
   const platform=curated?.id??id;
   const catalogId=curated?.catalogId??platform;
