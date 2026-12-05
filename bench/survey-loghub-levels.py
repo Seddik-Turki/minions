@@ -920,6 +920,7 @@ def measure_batches(rows, expected):
     captured = labeled = visible = 0
     labeled_texts = visible_texts = 0
     verified = hidden = lookup_bytes = verified_stream_bytes = 0
+    repeated_text_batches = ambiguous_error_rows = same_text_pairs = 0
     original_bytes = replacement_bytes = 0
     streams = []
     with TemporaryDirectory() as workspace:
@@ -950,6 +951,12 @@ def measure_batches(rows, expected):
             if args.verify_cited_lines and errors:
                 # Simulate an exact citation using the source labels. Prefer text absent from the receipt.
                 positions = [i for i, severe in enumerate(expected[start:start + len(batch)]) if severe]
+                # A verbatim quote could refer to any identical line in this capture.
+                frequencies = Counter(batch)
+                ambiguous_error_rows += sum(frequencies[batch[i]] > 1 for i in positions)
+                repeated_text_batches += any(frequencies[batch[i]] > 1 for i in positions)
+                severe_counts = Counter(batch[i] for i in positions)
+                same_text_pairs += sum(n * (n - 1) // 2 for n in severe_counts.values())
                 index = next((i for i in positions if batch[i] not in shown), positions[0])
                 saved = re.match(r'^\[saved to ([^\n]+)\]\n', result["stderr"])
                 if not saved:
@@ -977,7 +984,8 @@ def measure_batches(rows, expected):
         counts.append(report["periods"]["all"]["estimated"]["parentInputTokensEquivalent"])
     counts.extend([labeled_texts, visible_texts])
     if args.verify_cited_lines:
-        counts.extend([verified, hidden, lookup_bytes, verified_stream_bytes])
+        counts.extend([verified, hidden, lookup_bytes, verified_stream_bytes, repeated_text_batches,
+                       ambiguous_error_rows, same_text_pairs])
     return counts
 
 detector = """
@@ -1024,7 +1032,7 @@ elif args.batches:
         header += " original_tokens replacement_tokens dashboard_estimate"
     header += " batch_distinct_labeled_texts batch_distinct_visible_texts"
     if args.verify_cited_lines:
-        header += " verified previously_hidden lookup_stdout_bytes verified_stream_bytes"
+        header += " verified previously_hidden lookup_stdout_bytes verified_stream_bytes repeated_text_batches ambiguous_error_rows identical_error_pairs"
     print(header)
 else:
     print("sample rows labeled matched other_matches")
