@@ -2628,6 +2628,8 @@ On the [pinned flights and planes data](#how-many-flight-records-have-a-reported
 
 With both input files available locally, pass `--batch-frontier` to compare every distinct fixed batch size. On these flights, 47 was the only size that attained both minima together: two rounds and 472 requested values. The replay checks sizes 1 through 68 because the first round resolves ten of the 78 candidates. Any larger size puts the remaining 68 in one batch. This is a retrospective result for this corpus. The best batch size for another dataset depends on how its candidate bounds change after each recount.
 
+Omitting one monthly report at a time tests how sensitive that choice is to the available shards. Run the same replay with `--omit-month`. Keep the annual airport denominators fixed. Among sizes that certify the eleven-month ranking, minimize rounds, then values, then batch size. April, May and October omissions left the shortlist uncertified, so those three subsets supplied no choice. Of the nine selected sizes, five used three rounds and 472 values on the full year. The other four used two rounds and 514 to 598 values. All nine certified the annual top ten, and none attained both annual minima. These are overlapping subsets of one year.
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.

@@ -105,11 +105,30 @@ def batch_frontier(months, baseline):
     return {"maxDistinctBatchSize": max_batch, "frontier": frontier}
 
 
+def omission_sensitivity(months):
+    rows = []
+    for index in range(len(months)):
+        subset = months[:index] + months[index + 1:]
+        baseline = audit(subset)
+        row = {"omittedMonth": index + 1, "subsetCertified": baseline["certified"]}
+        if baseline["certified"]:
+            # The frontier is ordered by rounds, then by values.
+            fastest = batch_frontier(subset, baseline)["frontier"][0]
+            batch = min(fastest["batchSizes"])
+            full = audit(months, batch_size=batch)
+            row.update(batchSize=batch, fullYearRounds=full["recountRounds"],
+                       fullYearValues=full["recountCells"], fullYearCertified=full["certified"])
+        rows.append(row)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
     parser.add_argument("planes", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--omit-month", action="store_true",
+                      help="select batch sizes on eleven monthly reports and replay on all twelve")
     mode.add_argument("--batch-frontier", action="store_true",
                       help="compare round and value counts for every distinct fixed batch size")
     mode.add_argument("--batch-size", type=int, default=1,
@@ -127,7 +146,11 @@ def main():
     for weights in months:
         annual.update(weights)
     assert result["certified"] and result["candidateTop"] == ranked(annual)[:10]
-    print(json.dumps(batch_frontier(months, result) if args.batch_frontier else result, indent=2))
+    if args.batch_frontier:
+        result = batch_frontier(months, result)
+    elif args.omit_month:
+        result = omission_sensitivity(months)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
