@@ -1,0 +1,136 @@
+{
+  "task": "Read the supplied schema and policy. Return a single SQLite SELECT producing flight_id and weather_id, sorted by flight_id. SQL only.",
+  "terminalOutput": "flights(flight_id INTEGER PRIMARY KEY, airport TEXT, cutoff INTEGER)\nweather(weather_id INTEGER PRIMARY KEY, airport TEXT, observed INTEGER, published INTEGER)\nAll times are integer minutes on one clock. Keep every flight. Choose only same-airport rows observed and published by cutoff (inclusive). NULL publication time is unknown. Prefer most recent observation, then most recent publication, then smallest weather_id. If no row qualifies, return NULL.",
+  "flights": [
+    [
+      1,
+      "A",
+      10
+    ],
+    [
+      2,
+      "A",
+      12
+    ],
+    [
+      3,
+      "B",
+      11
+    ],
+    [
+      4,
+      "C",
+      12
+    ],
+    [
+      5,
+      "A",
+      8
+    ]
+  ],
+  "weather": [
+    [
+      9,
+      "A",
+      8,
+      9
+    ],
+    [
+      8,
+      "A",
+      8,
+      9
+    ],
+    [
+      7,
+      "A",
+      8,
+      8
+    ],
+    [
+      5,
+      "A",
+      10,
+      12
+    ],
+    [
+      4,
+      "A",
+      11,
+      null
+    ],
+    [
+      3,
+      "B",
+      11,
+      null
+    ],
+    [
+      2,
+      "C",
+      13,
+      10
+    ]
+  ],
+  "expected": [
+    [
+      1,
+      8
+    ],
+    [
+      2,
+      5
+    ],
+    [
+      3,
+      null
+    ],
+    [
+      4,
+      null
+    ],
+    [
+      5,
+      7
+    ]
+  ],
+  "runs": [
+    {
+      "turn": 1,
+      "answer": "```sql\nSELECT\n    f.flight_id,\n    (\n        SELECT w.weather_id\n        FROM weather w\n        WHERE w.airport = f.airport\n          AND w.observed <= f.cutoff\n          AND (w.published IS NULL OR w.published <= f.cutoff)\n        ORDER BY\n            w.observed DESC,          -- most recent observation\n            w.published DESC,         -- most recent publication (NULLs sort last)\n            w.weather_id ASC          -- smallest weather_id as tie‑breaker\n        LIMIT 1\n    ) AS weather_id\nFROM flights f\nORDER BY f.flight_id;\n```",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 822,
+          "outputTokens": 678,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "task": "A flight with only a reading whose publication time is NULL received that reading. Its availability by cutoff cannot be established. Correct the query. Return raw SQL without a Markdown fence.",
+      "usage": [
+        {
+          "requests": 2,
+          "inputTokens": 1217,
+          "outputTokens": 547,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "answer": "SELECT\n    f.flight_id,\n    (\n        SELECT w.weather_id\n        FROM weather w\n        WHERE w.airport = f.airport\n          AND w.observed <= f.cutoff\n          AND w.published IS NOT NULL\n          AND w.published <= f.cutoff\n        ORDER BY\n            w.observed DESC,\n            w.published DESC,\n            w.weather_id ASC\n        LIMIT 1\n    ) AS weather_id\nFROM flights f\nORDER BY f.flight_id;",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      }
+    }
+  ]
+}

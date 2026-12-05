@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import runpy
+import sqlite3
 import tempfile
 import unittest
 
@@ -17,6 +18,24 @@ class FlightWeatherScoringTest(unittest.TestCase):
             weather.write_text("origin,time_hour\nA,2013-01-01T06:00:00Z\nA,2013-01-01T05:00:00Z\nB,2013-01-01T06:00:00Z\n")
             self.assertEqual(compare(flights, weather), dict(flights=5, nearestFuture=2, pastFutureTies=1,
                                                              noPrior=2, noWeather=1, exactMatches=1))
+
+    def test_publication_cutoff_receipt(self):
+        path = Path(__file__).parent / "receipts" / "weather-publication-cutoff.json"
+        fixture = json.loads(path.read_text(encoding="utf-8"))
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        for table, schema in zip(("flights", "weather"), fixture["terminalOutput"].splitlines()):
+            db.execute("CREATE TABLE " + schema)
+            rows = fixture[table]
+            placeholders = ",".join("?" for _ in rows[0])
+            db.executemany(f"INSERT INTO {table} VALUES ({placeholders})", rows)
+        db.execute("PRAGMA query_only = ON")
+        for run, expected_errors in zip(fixture["runs"], ([2, 3], []), strict=True):
+            sql = run["answer"].removeprefix("```sql\n").removesuffix("\n```")
+            rows = list(db.execute(sql))
+            errors = [expected[0] for row, expected in zip(rows, fixture["expected"], strict=True)
+                      if list(row) != expected]
+            self.assertEqual(errors, expected_errors)
 
     def test_visibility_receipt(self):
         bench = Path(__file__).parent
