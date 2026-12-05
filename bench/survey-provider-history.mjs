@@ -462,6 +462,13 @@ try {
         removedIdListed:models?.has(removed) ?? null,addedIdListed:models?.has(added) ?? null};
     });
   }
+  for(const change of inventoryCounts.changedAtEqualSize) {
+    const candidates=result.sameNameIdChanges.filter(candidate=>
+      candidate.revision===change.revision && candidate.provider===change.provider);
+    change.sameNameCandidates=candidates.length;
+    change.unpairedRemoved=change.removed.filter(id=>!candidates.some(candidate=>candidate.removed===id));
+    change.unpairedAdded=change.added.filter(id=>!candidates.some(candidate=>candidate.added===id));
+  }
   leafStudy.distinctAmbiguousLeaves=ambiguousModelLeaves.size;
   result.displayNames={providerNamePairs:idsByDisplayName.size,
     multipleIds:[...idsByDisplayName].filter(([,ids])=>ids.size>1).map(([key,ids])=>{
