@@ -34,7 +34,7 @@ export function compareRuntimeIdentity(host, checkout) {
   if(typeof host?.version!=='string' || !host.version.trim() || !hashes || typeof hashes!=='object' ||
      Array.isArray(hashes) || !Object.keys(hashes).length ||
      Object.values(hashes).some(value=>typeof value!=='string' || !/^[0-9a-f]{64}$/.test(value))) {
-    throw Error('Expected a host runtime report with a version and SHA-256 hashes');
+    throw Error('Expected a host runtime report with a version and SHA-256 hashes. If the receipt lacks servingRuntime, compare the JSON from sidekick://session/runtime.');
   }
   const changed=[], hostOnly=[], checkoutOnly=[];
   for(const file of [...new Set([...Object.keys(hashes),...Object.keys(checkout.sha256)])].sort()) {
