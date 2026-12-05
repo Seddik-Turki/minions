@@ -1,0 +1,200 @@
+{
+  "source": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=EWR&station=JFK&station=LGA&data=tmpf&data=gust&year1=2013&month1=4&day1=9&year2=2013&month2=10&day2=8&tz=Etc%2FUTC&format=onlycomma&latlon=no&elev=no&missing=M&trace=T&direct=no&report_type=3&report_type=4",
+  "columns": [
+    "validUtc",
+    "tempF",
+    "gustKnots"
+  ],
+  "latestIncludedMinute": 51,
+  "cases": [
+    {
+      "origin": "EWR",
+      "hourUtc": "2013-04-09T15:00:00Z",
+      "hourlyTempF": "80.06",
+      "hourlyGustMph": "34.523399999999995",
+      "reports": [
+        [
+          "2013-04-09 15:51",
+          "80.00",
+          "30.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-04-09 15:51"
+      ]
+    },
+    {
+      "origin": "EWR",
+      "hourUtc": "2013-05-23T16:00:00Z",
+      "hourlyTempF": "82.4",
+      "hourlyGustMph": "33.37262",
+      "reports": [
+        [
+          "2013-05-23 16:25",
+          "80.60",
+          "29.00"
+        ],
+        [
+          "2013-05-23 16:39",
+          "82.40",
+          "26.00"
+        ],
+        [
+          "2013-05-23 16:51",
+          "81.00",
+          "28.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-05-23 16:25",
+        "2013-05-23 16:51"
+      ]
+    },
+    {
+      "origin": "EWR",
+      "hourUtc": "2013-06-11T21:00:00Z",
+      "hourlyTempF": "80.06",
+      "hourlyGustMph": "32.22184",
+      "reports": [
+        [
+          "2013-06-11 21:51",
+          "80.00",
+          "28.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-06-11 21:51"
+      ]
+    },
+    {
+      "origin": "EWR",
+      "hourUtc": "2013-06-11T22:00:00Z",
+      "hourlyTempF": "80.06",
+      "hourlyGustMph": "33.37262",
+      "reports": [
+        [
+          "2013-06-11 22:51",
+          "80.00",
+          "29.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-06-11 22:51"
+      ]
+    },
+    {
+      "origin": "EWR",
+      "hourUtc": "2013-10-07T19:00:00Z",
+      "hourlyTempF": "80.6",
+      "hourlyGustMph": "40.2773",
+      "reports": [
+        [
+          "2013-10-07 19:14",
+          "80.60",
+          "30.00"
+        ],
+        [
+          "2013-10-07 19:24",
+          "71.60",
+          "35.00"
+        ],
+        [
+          "2013-10-07 19:39",
+          "68.00",
+          "30.00"
+        ],
+        [
+          "2013-10-07 19:51",
+          "66.00",
+          "20.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-10-07 19:14"
+      ]
+    },
+    {
+      "origin": "JFK",
+      "hourUtc": "2013-06-16T22:00:00Z",
+      "hourlyTempF": "80.06",
+      "hourlyGustMph": "31.07106",
+      "reports": [
+        [
+          "2013-06-16 22:51",
+          "80.00",
+          "27.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-06-16 22:51"
+      ]
+    },
+    {
+      "origin": "JFK",
+      "hourUtc": "2013-07-20T23:00:00Z",
+      "hourlyTempF": "84.2",
+      "hourlyGustMph": "32.22184",
+      "reports": [
+        [
+          "2013-07-20 23:07",
+          "84.20",
+          "28.00"
+        ],
+        [
+          "2013-07-20 23:51",
+          "81.00",
+          "20.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-07-20 23:07"
+      ]
+    },
+    {
+      "origin": "JFK",
+      "hourUtc": "2013-07-23T22:00:00Z",
+      "hourlyTempF": "82.04",
+      "hourlyGustMph": "66.74524",
+      "reports": [
+        [
+          "2013-07-23 22:51",
+          "82.00",
+          "M"
+        ]
+      ],
+      "qualifyingTimesUtc": []
+    },
+    {
+      "origin": "LGA",
+      "hourUtc": "2013-06-11T21:00:00Z",
+      "hourlyTempF": "80.96",
+      "hourlyGustMph": "32.22184",
+      "reports": [
+        [
+          "2013-06-11 21:51",
+          "81.00",
+          "28.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-06-11 21:51"
+      ]
+    },
+    {
+      "origin": "LGA",
+      "hourUtc": "2013-06-16T22:00:00Z",
+      "hourlyTempF": "80.96",
+      "hourlyGustMph": "31.07106",
+      "reports": [
+        [
+          "2013-06-16 22:51",
+          "81.00",
+          "27.00"
+        ]
+      ],
+      "qualifyingTimesUtc": [
+        "2013-06-16 22:51"
+      ]
+    }
+  ]
+}

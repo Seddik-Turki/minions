@@ -23,6 +23,24 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 self.assertEqual(report["priorFreshness"], {"maxAgeMinutes": limit, "within": within, "tooOld": too_old})
                 self.assertEqual(within + too_old + report["noPrior"], report["flights"])
 
+    def test_archived_joint_weather_witnesses(self):
+        from decimal import Decimal
+        path = Path(__file__).with_name("receipts") / "weather-joint-station-reports.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))["cases"]
+        self.assertEqual(len({(c["origin"], c["hourUtc"]) for c in cases}), 10)
+        counts = []
+        for case in cases:
+            witnesses = []
+            for stamp, temp, gust in case["reports"]:
+                self.assertEqual(stamp[:13].replace(" ", "T"), case["hourUtc"][:13])
+                self.assertLessEqual(int(stamp[-2:]), 51)
+                if temp != "M" and gust != "M" and Decimal(temp) >= 80 and Decimal(gust) * Decimal("1.15078") >= 30:
+                    witnesses.append(stamp)
+            self.assertEqual(witnesses, case["qualifyingTimesUtc"])
+            counts.append(len(witnesses))
+        self.assertEqual((sum(counts), counts.count(0)), (10, 1))
+        self.assertEqual(sum(len(c["reports"]) for c in cases), 16)
+
     def test_aggregate_minute_cutoff(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
         with tempfile.TemporaryDirectory() as name:
