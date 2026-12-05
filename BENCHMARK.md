@@ -2340,6 +2340,32 @@ Download the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/R
 
 The observed-delay result depends on which rows count toward the target. As a sensitivity check, suppose every row must be scored and each missing delay could fall on either side of 60 minutes. November still passes even when all 233 missing rows miss the target. Nine months still fail even when every missing row meets it. September needs at least 404 of its 452 missing rows to meet the target, and October needs 136 of 236. Both verdicts are therefore undetermined under this policy. The replay prints each month's missing count, required rank and bounded verdict. These bounds assign no delay to a canceled flight and estimate no missing value.
 
+### Which carrier-month leads when a minimum flight count applies?
+
+Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
+
+A reviewer can ask for every minimum at which the leader changes. Only one plus an observed group size can remove a candidate. On this corpus there were 11 distinct leaders over integer minima from 1 through 5,124, with no ties for first. The 9E group led from 82 through 1,437 inclusive. At 1,438, EV in December took over (398/4,307). Beyond 5,124 no group qualified. This SQLite replay uses integer cross-products to compare shares and retains equal leaders. Once a group leads, raising the minimum can only remove competitors until the group itself becomes ineligible.
+
+```sql
+WITH counts AS (
+  SELECT carrier, CAST(month AS INTEGER) AS month, COUNT(*) AS flights,
+         SUM(CASE WHEN NULLIF(TRIM(dep_time), '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, CAST(month AS INTEGER)
+), cutoffs(minimum) AS (
+  SELECT 1 UNION SELECT flights + 1 FROM counts
+), leaders AS (
+  SELECT minimum, c.* FROM cutoffs JOIN counts AS c ON c.flights >= minimum
+  WHERE NOT EXISTS (
+    SELECT 1 FROM counts AS d WHERE d.flights >= minimum
+      AND d.missing * c.flights > c.missing * d.flights
+  )
+)
+SELECT carrier, month, missing, flights, MIN(minimum) AS first_minimum,
+       flights AS last_minimum
+FROM leaders GROUP BY carrier, month, missing, flights
+ORDER BY first_minimum, carrier, month;
+```
+
 ### Which carrier has the higher share of late arrivals?
 
 On the same 336,776 flights, 327,346 had a recorded arrival delay. Counting a flight as late at 15 minutes or more, averaging each carrier's daily percentages reversed two of the 120 pairwise comparisons among 16 carriers. Both reversals involved carriers with observations on all 365 days.
