@@ -48,13 +48,15 @@ Open your own project in Codex or Claude Code. If the host asks you to sign in, 
 
 > Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
 
-For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If Git needs credentials, have the tester accept their read invitation and sign in privately through Git on that laptop, then retry. An existing checkout can have its own credentials. Keep its remote URL private.
+For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If the tester already has repository access, have them sign in privately through Git on that laptop and retry. For read-only testing of this private, personal-account repository, use the [Git bundle setup](#testing-from-a-git-bundle) below. Inviting a personal-repository collaborator grants write access. [GitHub repository permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) An existing checkout can have its own credentials. Keep its remote URL private.
 
 If you received a tester `.tgz` package, open your project in Codex or Claude Code and paste:
 
 > Use Minions from the local npm package at "<full path to the .tgz>". Install it in a separate folder I can keep. Connect this project to the current host with FreeOnly fallback, then run the build-log demo and verify its cited lines.
 
 For this package path, run `npm install --offline --ignore-scripts --no-audit --no-fund --prefix "<stable-install-folder>" "<absolute-path-to-tgz>"`. Use a fresh install folder outside the project. The Minions installation is now `<stable-install-folder>/node_modules/free-sidekick`. From that directory, run `node bin/free-sidekick.mjs connect --workspace "<absolute-project-path>" --host codex --fallback FreeOnly` (use `--host claude` for Claude Code). Follow the connection receipt and the [build-log demo](#try-a-build-log-investigation). The package installation works offline. A hosted demo requires provider access.
+
+<a id="testing-from-a-git-bundle"></a>
 
 If you received a tester `.bundle` file, give the agent its local path in this message instead:
 
