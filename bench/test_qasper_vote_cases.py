@@ -87,6 +87,16 @@ class CombinedHandoffTest(unittest.TestCase):
                                               str(path), "--cited-passage", "q", "S1P1"])
             self.assertEqual(json.loads(result)["text"], text)
 
+    def test_word_bounded_quote(self):
+        check = survey["word_bounded_quote"]
+        for text, quote, expected in [
+            ("ACUTE-EVAL", "ACUTE-EVA", False), ("BiLSTM and LSTM.", "LSTM", True),
+            ("model_id", "id", False), ("\u00e9RNN", "RNN", False),
+            ("Use [v1.2]+next", "[v1.2]+", True), ("[v1x2]", "[v1.2]", False),
+        ]:
+            with self.subTest(text=text, quote=quote):
+                self.assertEqual(check(text, quote), expected)
+
     def test_quote_check_respects_saved_assignment(self):
         packet = {"paper": "p", "questions": [{"questionId": "q", "allowedPassages": ["S1P1"]}],
                   "passages": [{"id": "S1P1", "text": "Alpha  beta."}, {"id": "S1P2", "text": "neighbor"}]}
