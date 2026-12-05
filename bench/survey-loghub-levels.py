@@ -13,6 +13,45 @@ import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+def capture_alert_positions(records, capacity):
+    size = 0
+    first_alert_end = None
+    for record in records:
+        if len(record) > capacity:
+            raise ValueError("A record exceeds the capture capacity")
+        if size + len(record) > capacity:
+            yield size, first_alert_end
+            size = 0
+            first_alert_end = None
+        size += len(record)
+        if first_alert_end is None and not record.startswith(b"- "):
+            first_alert_end = size
+    if size:
+        yield size, first_alert_end
+
+
+def capture_read_budget(records):
+    prefix = 64 * 1024
+    result = dict(captures=0, lookups=0, firstPrefixHits=0, improvedOverSingleProbe=0,
+                  fullBytes=0, singleProbeBytes=0, doublingBytes=0)
+    for size, end in capture_alert_positions(records, 16 * 1024 * 1024):
+        result["captures"] += 1
+        if end is None:
+            continue
+        result["lookups"] += 1
+        result["firstPrefixHits"] += end <= prefix
+        single = min(size, prefix) if end <= prefix else size
+        progressive = prefix
+        while progressive < end:
+            progressive *= 2
+        progressive = min(size, progressive)
+        result["improvedOverSingleProbe"] += progressive < single
+        result["fullBytes"] += size
+        result["singleProbeBytes"] += single
+        result["doublingBytes"] += progressive
+    return result
+
+
 def encoded_lengths(rows):
     script = """
 const {getEncoding}=require('js-tiktoken');
@@ -232,10 +271,13 @@ full_mode.add_argument("--local-winners", type=int, metavar="ROWS",
 full_mode.add_argument("--compact-peak", type=int, metavar="ROWS",
                        help="with --bgl-full, recover the earliest peak from compact summaries of sorted row chunks")
 full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count recorded seconds split across fixed row chunks")
+full_mode.add_argument("--capture-read-budget", action="store_true", help="model file reads for known first-alert positions")
 full_mode.add_argument("--capture-severity", action="store_true", help="with --bgl-full, check the hook against each record's severity")
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.capture_read_budget and not args.bgl_full:
+    parser.error("--capture-read-budget requires --bgl-full")
 if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or args.event_id is not None
                               or args.top_events is not None or args.batches or args.bgl_alerts or args.tokens or args.by_level):
     parser.error("--tag-cooccurrence is a separate replay")
@@ -409,6 +451,10 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.capture_read_budget:
+        with ZipFile(root) as archive, archive.open("BGL.log") as records:
+            print(json.dumps(capture_read_budget(records)))
+        raise SystemExit(0)
     if args.capture_severity:
         probe = r"""
 import {createInterface} from 'node:readline';
