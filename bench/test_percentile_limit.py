@@ -24,6 +24,15 @@ class LimitTest(unittest.TestCase):
                     delta = sample[min(pos + 1, size - 1)] - sample[pos]
                     self.assertEqual(result["linearPass"], 100 * sample[pos] + rem * delta <= 100 * limit)
 
+    def test_appended_observations_change_the_denominator(self):
+        for n in (0, 1, 17, 19, 20, 21, 40):
+            for k in range(n + 1):
+                counts = Counts(observed=n, qualifying=k, missing=3, largest_within=0, smallest_above=1)
+                margins = counts.report(0, append_margins=True)["observedAppendMargins"]
+                first_pass = next(x for x in range(20*n + 2) if n+x and 100*(k+x) >= 95*(n+x))
+                first_fail = next(x for x in range(n + 2) if n+x and 100*k < 95*(n+x))
+                self.assertEqual(margins, {"newWithinNeededToPass": first_pass, "newAboveNeededToFail": first_fail})
+
     def test_missing_group(self):
         result = Counts(missing=2).report(0)
         self.assertEqual(result["missing"], 2)
