@@ -783,16 +783,27 @@ def compare_executable_members(wheels):
             executable = [name for name, mode in current.items() if mode & 0o111]
             changed = sorted(name for name in previous.keys() & current.keys()
                              if (previous[name] ^ current[name]) & 0o111)
+            shared = previous.keys() & current.keys()
+            rw_changed = sorted(name for name in shared if (previous[name] ^ current[name]) & 0o666)
+            rw_counts = {}
             changes = []
-            if changed:
+            if changed or rw_changed:
                 with ZipFile(previous_wheel) as before:
+                    for name in rw_changed:
+                        modes = (previous[name] & 0o777, current[name] & 0o777)
+                        counts = rw_counts.setdefault(modes, {"samePayload": 0, "changedPayload": 0})
+                        same = before.read(name) == archive.read(name)
+                        counts["samePayload" if same else "changedPayload"] += 1
                     for name in changed:
                         changes.append({"path": name, "beforeMode": oct(previous[name]), "afterMode": oct(current[name]),
                                         "beforeSha256": hashlib.sha256(before.read(name)).hexdigest(),
                                         "afterSha256": hashlib.sha256(archive.read(name)).hexdigest()})
             rows.append({"wheel": wheel.name, "files": len(files), "unixFiles": len(unix_files),
                          "unixExecutableMembers": executable, "consoleScripts": declared_console_scripts(archive),
-                         "sharedExecuteBitChanges": changes})
+                         "sharedExecuteBitChanges": changes,
+                         "sharedUnixPaths": len(shared) if previous_wheel else None,
+                         "readWriteChanges": [{"beforeMode": oct(old), "afterMode": oct(new), **counts}
+                                              for (old, new), counts in sorted(rw_counts.items())]})
             previous = current
             previous_wheel = wheel
     return rows
