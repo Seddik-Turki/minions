@@ -2177,12 +2177,18 @@ test('receipts flag additional matched citation rows excluded by the excerpt bud
   assert.deepEqual(full.sourceLines.map(row=>row.line),[3,4,5,6,8,9]);
   assert.equal(full.sourceLinesTruncated,undefined);
   assert.equal(full.sourceRowsOmitted,undefined);
+  assert.equal(full.firstOmittedSourceRow,undefined);
   answer='<terminal>:7-9 <terminal>:16-18 <terminal>:28-30 <terminal>:28-30 <terminal>:99';
   const rows=Array.from({length:30},(_,i)=>'record '+(i+1));
   const replay=await delegate({...task,terminalOutput:rows.join('\n')});
   assert.deepEqual(replay.sourceLines.map(row=>row.line),[7,8,9,16,17,28]);
   assert.equal(replay.sourceLinesTruncated,true);
   assert.equal(replay.sourceRowsOmitted,3);
+  assert.deepEqual(replay.firstOmittedSourceRow,{file:'<terminal>',line:18});
+  answer='terminal:10 terminal:9 terminal:8 terminal:7 terminal:6 terminal:5 terminal:4 terminal:3';
+  const descending=await delegate({...task,terminalOutput:rows.join('\n')});
+  assert.equal(descending.sourceRowsOmitted,2);
+  assert.deepEqual(descending.firstOmittedSourceRow,{file:'<terminal>',line:4});
 });
 
 test('a collected follow-up quotes Unicode-escaped terminal citations in answer order',async t=>{

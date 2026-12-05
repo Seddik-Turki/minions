@@ -964,7 +964,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       outOfRangeColumnCitations++;
       continue;
     }
-    matchedRows.add(JSON.stringify([file,line]));
+    matchedRows.add(JSON.stringify({file,line}));
     if(excerpts.length===maxExcerpts && (multipleLogs || !expandedExcerpts.size) &&
        !excerpts.some(e=>e.file===file && e.line===line)) {
       sourceLinesTruncated=true;
@@ -1006,10 +1006,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
     extraSpace-=size;
   }
   if(sourceLinesTruncated) {
-    for(const {file,line} of excerpts) matchedRows.delete(JSON.stringify([file,line]));
+    for(const {file,line} of excerpts) matchedRows.delete(JSON.stringify({file,line}));
   }
   return {...(excerpts.length?{sourceLines:excerpts}:{}),
     ...(sourceLinesTruncated?{sourceLinesTruncated:true,sourceRowsOmitted:matchedRows.size}:{}),
+    ...(sourceLinesTruncated && matchedRows.size?{firstOmittedSourceRow:JSON.parse(matchedRows.values().next().value)}:{}),
     ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
