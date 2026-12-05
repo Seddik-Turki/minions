@@ -1628,7 +1628,8 @@ else switch (command) {
       const model = options.model || 'gemini-3.8-flash-low';
       const run = await runAccountWorker({model,task:'Read mission.txt. Return the reference code exactly and cite mission.txt:2.',
         items:new Map([['mission.txt','Synthetic mission\nReference code: '+marker+'\n']])});
-      const verified = run.answer.includes(marker) && run.answer.includes('mission.txt:2');
+      const {verifiedMissionAnswer} = await import('../worker.mjs');
+      const verified = verifiedMissionAnswer(run.answer,marker);
       console.log(JSON.stringify({provider,requestedModel:model,verified,tools:run.tools,inputTokens:run.inputTokens,outputTokens:run.outputTokens},null,2));
       if (!verified) process.exitCode=1;
       else if (action === 'enable') {

@@ -225,10 +225,17 @@ const probeReads={
   antigravity:['view_file','read_file'],
   codex:['read_input']
 };
+function hasProbeMarker(answer,code) {
+  return typeof answer==='string' && (answer.match(/[\p{L}\p{N}_-]+/gu)??[]).includes(code);
+}
+
+export function verifiedMissionAnswer(answer,code) {
+  return hasProbeMarker(answer,code) && /(?:^|[\s(`"'*\[【])mission\.txt:2(?=$|[\s)`"'*\]】,;!?]|\.(?=\s|$))/u.test(answer);
+}
+
 export function verifiedProbe(result,code) {
   const last=result.attempts?.at(-1);
-  if(result.status!=='completed' || typeof result.answer!=='string' || !last || last.unexpectedTools) return false;
-  if(!result.answer.match(/[\p{L}\p{N}_-]+/gu)?.includes(code)) return false;
+  if(result.status!=='completed' || !hasProbeMarker(result.answer,code) || !last || last.unexpectedTools) return false;
   const provider=result.served?.provider;
   if(last.platform!==provider || last.model!==result.served?.model) return false;
   const reads=probeReads[provider]??['read_file','search_text'];

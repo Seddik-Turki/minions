@@ -110,6 +110,15 @@ test('probe proof requires a matching answer and a read from the worker that ser
   assert.equal(verifiedProbe({...served,answer:'Read result: **marker-42**.'},'marker-42'),true);
 });
 
+test('account probe requires the full mission marker and its exact cited line',async()=>{
+  const {verifiedMissionAnswer}=await import('./worker.mjs');
+  for(const answer of ['marker-42 (mission.txt:2)', 'marker-42 **mission.txt:2**.', 'marker-42 【mission.txt:2】'])
+    assert.equal(verifiedMissionAnswer(answer,'marker-42'),true);
+  for(const answer of ['marker-420 mission.txt:2','marker-42 mission.txt:20','marker-42 submission.txt:2',
+    'marker-42 other/mission.txt:2','marker-42 mission.txt:2.5',null])
+    assert.equal(verifiedMissionAnswer(answer,'marker-42'),false);
+});
+
 test('workspace discovery pages every eligible report in the selected directory',async()=>{
   const {mkdir}=await import('node:fs/promises');
   const reports=path.join(dir,'reports');
