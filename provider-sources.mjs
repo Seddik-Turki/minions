@@ -502,6 +502,14 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
         if(row.models.includes(model)) removals.push({provider:row.provider,change:'provider_removed_from_source'});
       }
     }
+    if(removals.length) {
+      for(const claim of claims) {
+        const change=saved.changes.changed.find(row=>row.provider===claim.provider);
+        const added=saved.changes.added.includes(claim.provider) ||
+          (change?.before.models && !change.before.models.includes(model));
+        claim.listedInPreviousSnapshot=!added;
+      }
+    }
     const listedFreeVariant=freeVariant && saved.rows.some(row=>row.models.includes(freeVariant));
     const modelInventory=source.id!=='open-free-llm-api';
     let listing='no_snapshot';
@@ -563,6 +571,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
       budgetCheck:checkEndpointBudget(null,offer,promptTokens,outputTokens)}));
   }
   return {model,sources,huggingFacePromotions,electronHubTools,
+    ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 

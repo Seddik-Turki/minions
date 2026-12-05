@@ -125,6 +125,10 @@ async function auditRemovedModels(previous, current, totals) {
     assert.deepEqual(source.removals.slice().sort(byProvider),removals.sort(byProvider),model);
     assert.deepEqual(source.claims.map(row=>row.provider).sort(),providers,model);
     assert.equal(source.listing,providers.length?'listed':'absent_from_snapshot',model);
+    for(const claim of source.claims) {
+      const earlier=previous.find(row=>row.provider===claim.provider);
+      assert.equal(claim.listedInPreviousSnapshot,earlier?.models.includes(model) ?? false,model);
+    }
     totals.lookups++;
     totals.providerModelRemovals+=removals.length;
     if(providers.length) totals.stillListed++;

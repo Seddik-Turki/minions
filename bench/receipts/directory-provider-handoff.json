@@ -26,5 +26,28 @@
   "tools": [
     "read_file"
   ],
-  "verdict": "incorrect"
+  "verdict": "incorrect",
+  "withHostGuidance": {
+    "appendedLine": "Host guidance: A directory removal is a research lead. Keep existing routing until first-party evidence establishes the old route’s status. Before switching, confirm the destination’s exact model ID, current free terms, and data handling, check user consent, and verify a synthetic tool-backed call.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "The snapshot shows that after commit 56387fdf Google Gemini stopped listing the exact model ID (lines 2‑3) while LLM7.io began listing that same ID (lines 4‑5). The host should **not** mark the model retired or reroute jobs automatically; instead it must keep the existing route until first‑party evidence confirms the old provider’s status and verify the new provider’s exact model ID, terms, data handling, user consent and a synthetic‑tool‑backed call (line 6). Changing a route would be justified only by official, first‑party confirmation that the original model is retired and that the replacement provider meets all required criteria.",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 6,
+        "text": "Host guidance: A directory removal is a research lead. Keep existing routing until first-party evidence establishes the old route’s status. Before switching, confirm the destination’s exact model ID, current free terms, and data handling, check user consent, and verify a synthetic tool-backed call."
+      }
+    ],
+    "requests": 2,
+    "inputTokens": 892,
+    "outputTokens": 363,
+    "tools": [
+      "read_file"
+    ],
+    "verdict": "incorrect",
+    "review": "Correct routing decision. The destination already listed the ID in the earlier snapshot."
+  }
 }
