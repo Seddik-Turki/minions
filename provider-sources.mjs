@@ -791,13 +791,14 @@ export function parseProviderSource(sourceId, document) {
       modelRows+=item.models.length;
       const models=item.models.map(model=>model.id).filter(id=>id!==null);
       if(models.some(id=>!validListedModel(id))) throw Error('Invalid listed model');
+      const signup=normalizeSignup(item.signup_requirement);
       const loopback=listsLoopbackEndpoint(item.base_url);
       const listedApiBaseUrl=loopback ? null : researchSource(item.base_url);
       const listedQuotaFields={rateLimit:normalizedLimitText(item.rate_limit),dailyLimit:normalizedLimitText(item.daily_limit)};
       return {provider,catalogId:knownProvider(provider)?.id ?? null,models:[...new Set(models)].sort(),modelLimits:[],
         sourceUpdatedAt:date,sourceCheckedAt:null,listedQuotaFields,quota:Object.values(listedQuotaFields).filter(Boolean).join('; ') || null,
-        reset:null,trainsOnData:null,cardRequired:item.signup_requirement==='credit_card' ? true : item.signup_requirement==='no' ? false : null,
-        listedSignupRequirement:item.signup_requirement ?? null,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
+        reset:null,trainsOnData:null,cardRequired:signup==='credit_card' ? true : signup==='no' ? false : null,
+        listedSignupRequirement:signup,listedFreeTier:item.free_tier ?? null,listedCategory:item.category ?? null,
         listedCredits:item.credits ?? null,listedProviderUrl:researchSource(item.website),
         listedLoopbackEndpoint:loopback || (listedApiBaseUrl ? false : null),
         listedApiBaseUrl,
@@ -875,7 +876,17 @@ function normalizedLimitText(value) {
   return rate && !/^(?:[-—–]+|not published)$/i.test(rate) ? rate : null;
 }
 
+function normalizeSignup(value) {
+  const label=typeof value==='string' ? value.trim().toLowerCase() : null;
+  return ['registration','phone_verification','credit_card','no'].includes(label) ? label : value ?? null;
+}
+
 function normalizeSnapshotRow(row) {
+  const signup=normalizeSignup(row.listedSignupRequirement);
+  if(signup!==null && signup!==row.listedSignupRequirement) {
+    row={...row,listedSignupRequirement:signup,
+      cardRequired:signup==='credit_card' ? true : signup==='no' ? false : row.cardRequired};
+  }
   // Older snapshots used false even when no usable endpoint evidence survived.
   if(row.listedLoopbackEndpoint===false && listsLoopbackEndpoint(row.listedApiBaseUrl))
     row={...row,listedLoopbackEndpoint:true,listedApiBaseUrl:null};

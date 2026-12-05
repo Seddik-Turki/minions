@@ -444,6 +444,25 @@ test('first signup observation after upgrade preserves genuine card and signup c
   });
 });
 
+test('directory signup labels preserve the same requirement across spelling-only refreshes', async () => {
+  const {parseProviderSource,diffProviderSources}=await adapter();
+  const parse=signup=>parseProviderSource('free-llm-com',{
+    schema_version:2,updated_at:'2026-12-03',provider_count:1,model_count:0,
+    providers:[{slug:'example',models:[],signup_requirement:signup}]
+  })[0];
+  for(const [label,card] of [['credit_card',true],['no',false],['registration',null],['phone_verification',null]]) {
+    const variant=' '+label.toUpperCase()+' ';
+    const row=parse(variant);
+    assert.equal(row.listedSignupRequirement,label);
+    assert.equal(row.cardRequired,card);
+    const legacy={...row,listedSignupRequirement:variant,cardRequired:null};
+    assert.deepEqual(diffProviderSources([legacy],[parse(label)]).changed,[]);
+  }
+  assert.equal(parse('Check with provider').listedSignupRequirement,'Check with provider');
+  assert.deepEqual(diffProviderSources([parse(' no ')],[parse(' CREDIT_CARD ')]).changed[0].fields.sort(),
+    ['cardRequired','listedSignupRequirement']);
+});
+
 test('credit-only changes survive saving and reloading the catalog snapshots', async () => {
   const {parseProviderSource,diffProviderSources}=await adapter();
   const snapshot=extra=>JSON.parse(JSON.stringify(parseProviderSource('free-llm-com',{
