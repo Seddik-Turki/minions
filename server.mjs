@@ -23,6 +23,7 @@ let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 // Keep the startup snapshot even if the checkout changes under this server.
 const runtimeIdentity = await readRuntimeIdentity();
 const {version} = runtimeIdentity;
+const servingRuntime=runtimeFingerprint(runtimeIdentity);
 const referenceUri='sidekick://reference';
 const resources=[
   {uri:referenceUri,name:'Index of delegation reference sections',mimeType:'application/json'},
@@ -500,7 +501,7 @@ async function respond(msg){
       if(!resource) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown resource'}};
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary({memory:workerHistoryPath}))
-        : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(runtimeFingerprint(runtimeIdentity))
+        : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(servingRuntime)
         : resource.uri==='sidekick://session/runtime' ? JSON.stringify(runtimeIdentity)
         : resource.uri==='sidekick://session/capabilities' ? JSON.stringify(await capabilityReport({view:'summary'}))
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
@@ -559,6 +560,10 @@ async function respond(msg){
         else if(msg.params.name==='discover_docs') value=await discoverDocs(msg.params.arguments);
         else if(msg.params.name==='list_workspace') value=await listWorkspace(msg.params.arguments);
         else throw Error('Unknown tool');
+        if(msg.params.arguments?.compact===false &&
+            ['delegate','spawn','follow_up','wait','wait_many'].includes(msg.params.name)) {
+          value={...value,servingRuntime};
+        }
         result={content:[{type:'text',text:JSON.stringify(await applyFallbackPolicy(value))}]};
       }catch(e){result={isError:true,content:[{type:'text',text:e.message}]};}
       break;

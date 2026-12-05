@@ -331,6 +331,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const pairs=fingerprinted.slice().sort().map(file=>[file,runtime.sha256[file]]);
     const expectedFingerprint={version:manifest.version,runtimeSha256:createHash('sha256').update(JSON.stringify(pairs)).digest('hex')};
     assert.deepEqual(JSON.parse(readBenchmark('sidekick://session/runtime/fingerprint').result.contents[0].text),expectedFingerprint);
+    assert.equal(refused.servingRuntime,undefined);
+    const fullWire=execFileSync(claudeRegistration.command,claudeRegistration.args,{...offlineOptions,
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',
+        arguments:{task:'Offline runtime check',nativeFallback:false,compact:false}}})+'\n'});
+    const fullReceipt=JSON.parse(JSON.parse(fullWire).result.content[0].text);
+    assert.equal(fullReceipt.reasonCode,'no_routes_configured');
+    assert.deepEqual(fullReceipt.servingRuntime,expectedFingerprint);
     assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'runtime','--fingerprint'],{env:isolated,cwd:dir})),expectedFingerprint);
     const compareHost=host=>JSON.parse(execFileSync(process.execPath,[cli,'runtime','--compare','-'],
       {env:isolated,cwd:dir,input:JSON.stringify(host)}));
