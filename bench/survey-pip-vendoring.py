@@ -184,6 +184,18 @@ def type_ignore_rows(directory, version, member):
                            for item in ignores]}
 
 
+def python_copies(directory, before, after, member):
+    new = python_payloads(pinned_wheel(directory, after))
+    if member not in new:
+        raise ValueError(f"no such Python member in pip {after}: {member}")
+    old = python_payloads(pinned_wheel(directory, before))
+    signature = new[member]
+    return {"before": before, "after": after, "member": member, "recordHash": signature[0],
+            "bytes": signature[1],
+            "beforePaths": sorted(path for path, value in old.items() if value == signature),
+            "afterPaths": sorted(path for path, value in new.items() if value == signature)}
+
+
 def changed_python_paths(directory, versions):
     old, new = (python_payloads(pinned_wheel(directory, version)) for version in versions)
     shared = old.keys() & new.keys()
@@ -1927,6 +1939,8 @@ if __name__ == "__main__":
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
+    comparisons.add_argument("--python-copies", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="list all Python paths in two pinned wheels matching the later member's payload")
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
     parser.add_argument("--release", metavar="VERSION",
@@ -2023,6 +2037,11 @@ if __name__ == "__main__":
         try:
             result = {"path": member, "releases": [type_ignore_rows(args.directory, v, member) for v in (before, after)]}
         except (ValueError, SyntaxError) as error:
+            parser.error(str(error))
+    elif args.python_copies:
+        try:
+            result = python_copies(args.directory, *args.python_copies)
+        except ValueError as error:
             parser.error(str(error))
     elif args.changed_python:
         try:
