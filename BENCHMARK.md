@@ -2320,6 +2320,8 @@ For example, the two workers counted 93 and 250 HA flights. Given only those two
 
 Run `python bench/survey-flight-retry-keys.py flights.csv` with the pinned file linked below (Python 3.11+). The replay measures row identity within one export.
 
+A synthetic worker test also checked whether the reported overlap count was feasible. Batch L counted six hits in rows 1–7 and batch R counted five in rows 3–10, with one binary outcome per row. Only two rows belong exclusively to L, so at least four of its hits must lie in the overlap. Enumerating all 1,024 assignments gave three answers: without an overlap count the union can contain six or seven hits, four shared hits fixes the union at seven, and three shared hits is inconsistent. In one grouped request, a Groq worker got all three answers and the constraint right. It cited the correct row numbers using spaces where the prompt asked for `terminal:N`. The receipt supplied no source-line quotes. The run used two provider requests, 896 input tokens and 1,851 output tokens. [Worker input, answer and separate scores](bench/receipts/batch-overlap-feasibility.json)
+
 ## Auditing a join before enriching flight records
 
 We compared three join keys across 336,776 flight rows and 26,115 hourly weather rows. Joining on time alone produced 1,006,987 left-join rows. There were 335,362 flights with multiple weather matches. Adding the origin airport to the timestamp produced one output row per flight under a left join, including 1,556 flights without a weather match. An inner join on the same key dropped those flights. Using airport and local calendar-hour fields produced the same aggregate counts in this snapshot. Matching counts alone cannot verify the identity of each linked record.
