@@ -35,15 +35,6 @@ jobs:
       - name: Replay the flight-weather SQL scorer offline
         if: runner.os == 'Linux' && matrix.node == '22'
         run: python3 bench/test-flight-weather-scoring.py
-      - name: Verify benchmark receipt accounting offline
+      - name: Run offline benchmark unit tests
         if: runner.os == 'Linux' && matrix.node == '22'
-        run: python3 bench/test_host_measurements.py
-      - name: Verify JUnit diagnostic projection and timing rankings offline
-        if: runner.os == 'Linux' && matrix.node == '22'
-        run: python3 -m unittest discover -s bench -p 'test_survey_junit*.py'
-      - name: Verify redacted log event lookup offline
-        if: runner.os == 'Linux' && matrix.node == '22'
-        run: python3 bench/test_loghub_lookup.py
-      - name: Verify GeoJSON point viewports offline
-        if: runner.os == 'Linux' && matrix.node == '22'
-        run: python3 bench/test_point_viewport.py
+        run: python3 -m unittest discover -s bench -p 'test_*.py'
