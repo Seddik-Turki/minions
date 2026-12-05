@@ -592,9 +592,11 @@ For the same content-only question across many releases, hash the relevant files
 
 When sizing a cache for repeated full-file reviews, use source bytes on hits and state the denominator. If a worker selects the smallest qualifying capacity from a table, report it as the smallest tested value. An exact minimum needs a replay at the boundary and the preceding capacity. [Review cache replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/how-much-source-does-a-bounded-review-cache-cover)
 
-For a package download-size regression, compute signed changes in compressed member bytes by component, including ZIP overhead. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
+For a wheel download-size regression, compute signed changes in compressed member bytes by component and measure ZIP overhead separately. Reconcile their sum to the change in wheel size. Give the worker the largest gains and losses only if the explanation still needs investigation.
 
 For a ZIP directory inventory, include explicit empty directories and all ancestor directories implied by member paths. Deduplicate within each archive and exclude the root. [Directory inventory replay](sidekick://benchmarks/topics/why-can-a-wheel-contain-directories-with-zero-zip-directory-entries)
+
+For an npm download-size target, pack a baseline and the exact proposed combination of files with the same tool settings. Verify the archive member lists and compare the tarball sizes locally. If only individual removal sizes were measured, the combined saving is unknown. [Joint removal replay](sidekick://benchmarks/topics/how-many-download-bytes-does-removing-two-files-together-save-from-an-npm-tarball)
 
 For download growth attributed to duplicate files, compare repeated members’ compressed sizes within each release. Check which paths consumers require before proposing a removal. [Duplicate payload replay](sidekick://benchmarks/topics/measuring-duplicate-file-contents-in-wheel-download-growth)
 
