@@ -898,7 +898,7 @@ async function doctor(options) {
           else {
             line(false, `${invocation} entry file missing: ${usageFile}`);
             console.log(`     To restore it, run: ${reinstall}`);
-            console.log('     Then open a fresh host session. For immediate usage, run free-sidekick usage.');
+            console.log(`     Then open a fresh host session. For immediate usage, run: ${launcher} usage${projectArg}`);
           }
         } catch {
           line(null, `${invocation} entry path could not be checked: ${usageFile}`);
@@ -915,7 +915,8 @@ async function doctor(options) {
   // Quote the path for PowerShell on Windows and a POSIX shell elsewhere.
   const quotePath = value => "'" + (isWindows ? value.replace(/['\u2018-\u201b]/g, ch => ch + ch)
     : value.replaceAll("'", "'\\''")) + "'";
-  const installer = (isWindows ? '& ' : '') + quotePath(process.execPath) + ' ' + quotePath(binPath) + ' install';
+  const launcher = (isWindows ? '& ' : '') + quotePath(process.execPath) + ' ' + quotePath(binPath);
+  const installer = launcher + ' install';
   const projectArg = ' --workspace ' + quotePath(workspace);
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');

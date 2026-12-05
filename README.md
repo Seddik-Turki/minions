@@ -179,7 +179,7 @@ The host can start with `free-sidekick providers scout --due --summary`. On a fi
 
 ## Check your Minions usage
 
-Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
+Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. With a project-local npm install, run `node node_modules/free-sidekick/bin/free-sidekick.mjs usage` from the project root. Reading the dashboard makes no model call.
 
 The panel shows completed delegations, retry attempts, reported worker tokens, OpenCode cost coverage, and bytes removed by output capture. Parent token equivalents are estimates. To see measured comparisons with direct reads and searches, see the [benchmarks](BENCHMARK.md).
 

@@ -2423,7 +2423,8 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   }
   const claude = 'Claude Code project registration (.mcp.json)', codexProject = 'Codex project registration (.codex/config.toml)';
   const codexUser = `Codex user registration (${userToml})`;
-  const installer = (process.platform === 'win32' ? '& ' : '') + `'${process.execPath}' '${bin}' install`;
+  const launcher = (process.platform === 'win32' ? '& ' : '') + `'${process.execPath}' '${bin}'`;
+  const installer = launcher + ' install';
   const staleLine = (what, launcher) => ` !! ${what} points to a Minions launcher that is missing or not a file: ${launcher}`;
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
@@ -2445,7 +2446,7 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   const usageFile=path.join(project,'.agents','skills','sidekick-usage','SKILL.md');
   assert.ok(out.includes('Codex project $sidekick-usage entry file missing: '+usageFile));
   assert.ok(out.includes('Claude project /sidekick-usage entry file missing: '));
-  assert.ok(out.includes('For immediate usage, run free-sidekick usage.'));
+  assert.ok(out.includes(`For immediate usage, run: ${launcher} usage --workspace '${project}'`));
   await mkdir(path.dirname(usageFile),{recursive:true});
   await writeFile(usageFile,'project usage fixture');
   out=await doctor({});
