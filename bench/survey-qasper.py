@@ -994,6 +994,39 @@ def annotation_attribution(papers, *, changes_only=False):
                                  "baselineAlwaysQueued": len(baseline - ever_left)}}
 
 
+def quote_body(paper):
+    # Boundary spaces keep punctuation literal and prevent partial-word matches.
+    return {f"S{s}P{p}": " " + " ".join(text.split()) + " "
+            for s, section in enumerate(paper["full_text"], 1)
+            for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
+
+
+def quote_locations(body, words):
+    needle = " " + " ".join(words) + " "
+    return [position for position, paragraph in body.items() if needle in paragraph]
+
+
+def quote_prefix_survey(papers, width):
+    count = unique = ambiguous_full = 0
+    example = None
+    for pid, paper in papers.items():
+        body = quote_body(paper)
+        body_texts = Counter(text.strip() for text in body.values())
+        cited = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
+                 if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
+        for text in sorted(cited.intersection(body_texts)):
+            words = text.split()[:width]
+            matches = quote_locations(body, words)
+            count += 1
+            unique += len(matches) == 1
+            ambiguous_full += body_texts[text] > 1
+            if example is None and len(matches) > 1 and body_texts[text] == 1:
+                example = {"paper": pid, "quote": " ".join(words), "matchingParagraphs": matches}
+    return {"maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
+            "multipleQuoteLocations": count - unique, "duplicateFullParagraph": ambiguous_full,
+            "example": example}
+
+
 def repeated_evidence_locations(papers, normalize=False):
     def key(text):
         return " ".join(text.split()) if normalize else text
@@ -1436,6 +1469,10 @@ if __name__ == "__main__":
     parser.add_argument("--exclude-writer-answers", action="store_true", help="Remove each question writer's answers before building its review assignment or passage packet")
     parser.add_argument("--writer-review-changes", action="store_true", help="List question IDs entering or leaving review after removing writer answers, grouped by paper")
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
+    parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
+                        help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--quote-prefix-words", type=int, metavar="N",
+                        help="count unique locations of the first N whitespace-delimited words of cited body texts")
     parser.add_argument("--repeated-evidence-locations", action="store_true", help="Find annotated evidence matching multiple body paragraph positions in the same paper")
     parser.add_argument("--review-input-budget", type=int, metavar="TOKENS", help="Check each paper body plus its assigned question IDs and texts against an input allowance")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance (equal fits)")
@@ -1470,7 +1507,9 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
-    modes = [args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    if args.quote_prefix_words is not None and args.quote_prefix_words < 1:
+        parser.error("--quote-prefix-words must be positive")
+    modes = [args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1556,6 +1595,13 @@ if __name__ == "__main__":
                                         list_oversized=args.list_oversized_questions)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
+    elif args.quote_locations is not None:
+        pid, quote = args.quote_locations
+        if pid not in papers or not quote.split():
+            parser.error("--quote-locations requires a known paper and a nonblank quote")
+        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split())}
+    elif args.quote_prefix_words is not None:
+        result = quote_prefix_survey(papers, args.quote_prefix_words)
     elif args.repeated_evidence_locations:
         result = {"exact": repeated_evidence_locations(papers),
                   "whitespaceNormalized": repeated_evidence_locations(papers, normalize=True)}
