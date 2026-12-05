@@ -642,7 +642,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
   assert.match(brief,/identities found and renewable offers confirmed as separate counts/i);
-  assert.match(brief,/providers inspect <id> --offline.*research_only and not_listed/);
+  assert.match(brief,/providers inspect <id> --offline.*supported provider with a suitable route.*catalog_only.*research_only, not_listed and unknown/);
   const offer=id=>fresh.candidates.find(row=>row.provider===id).offerClaims;
   assert.equal(fresh.candidates.some(row=>row.provider==='orcarouter'),false);
   assert.equal(offer('amd-token-lab')[0].tier,'trial_credits');
