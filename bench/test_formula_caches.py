@@ -44,11 +44,13 @@ class FormulaLookupTest(unittest.TestCase):
                           f'Type="{rel}/worksheet" Target="/xl/worksheets/q.xml"/></Relationships>')
             rows = '<c t="inlineStr"><is><t>#N/A</t></is></c>' + '<c t="e"><v>#N/A</v></c>' * 5
             book.writestr("xl/worksheets/q.xml", f'<worksheet xmlns="{ns}"><sheetData><row>{rows}'
-                          '<c t="e"><f>NA()</f><v>#N/A</v></c></row></sheetData></worksheet>')
+                          '<c t="e"><f>NA()</f><v>#REF!</v></c><c t="e"><v>#SPILL!</v></c>'
+                          '<c t="e"/><c t="e"><v/></c></row></sheetData></worksheet>')
         result = module.worksheet_errors(stream, "Q")
-        self.assertEqual((result["withFormulaElement"], result["withoutFormulaElement"]), (1, 5))
+        self.assertEqual((result["withFormulaElement"], result["withoutFormulaElement"]), (1, 8))
+        self.assertEqual(result["errorCodeCounts"], {"#N/A": 5, "#REF!": 1, "other": 1, "missingValue": 2})
         self.assertEqual([item["cell"] for item in result["examples"]], ["B1", "C1", "D1", "E1", "F1"])
-        self.assertEqual(result["omittedExamples"], 1)
+        self.assertEqual(result["omittedExamples"], 4)
 
     def test_extension_rows_do_not_count_or_shift_implicit_addresses(self):
         from io import BytesIO

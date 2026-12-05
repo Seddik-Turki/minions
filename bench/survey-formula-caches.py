@@ -232,9 +232,14 @@ def resolve_worksheet(book, sheet_name):
     return ns, relationships, rels, member
 
 
+# Keep the histogram bounded even when a file has arbitrary strings in error cells.
+CLASSIC_ERROR_CODES = frozenset(("#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"))
+
+
 def worksheet_errors(path, sheet_name):
     with_formula = 0
     without_formula = 0
+    code_counts = Counter()
     examples = []
     with ZipFile(path) as book:
         ns, _, _, member = resolve_worksheet(book, sheet_name)
@@ -247,11 +252,18 @@ def worksheet_errors(path, sheet_name):
                     with_formula += 1
                 else:
                     without_formula += 1
+                value = cell.findtext(ns + "v")
+                if value in CLASSIC_ERROR_CODES:
+                    code_counts[value] += 1
+                elif value:
+                    code_counts["other"] += 1
+                else:
+                    code_counts["missingValue"] += 1
                 if len(examples) < 5:
                     examples.append({"cell": address, "hasFormula": has_formula,
-                                     "rawValue": cell.findtext(ns + "v")})
+                                     "rawValue": value})
     return {"sheet": sheet_name, "member": member, "withFormulaElement": with_formula,
-            "withoutFormulaElement": without_formula, "examples": examples,
+            "withoutFormulaElement": without_formula, "errorCodeCounts": dict(code_counts), "examples": examples,
             "omittedExamples": with_formula + without_formula - len(examples)}
 
 
