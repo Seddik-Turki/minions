@@ -3217,6 +3217,17 @@ For a reviewer who opens the paper for each assignment, grouping these 178 quest
 
 Use `--review-body-budget TOKENS` to list oversized paper IDs, body lengths and affected question counts before assigning work. Reserve room for instructions, questions, tools and output when choosing the body allowance. At 4,096 body tokens, 69 of 146 papers fit, covering 84 of 178 questions. At 8,192 tokens, 142 papers and 174 questions fit. At 16,384 all fit. These thresholds use the same paragraph rendering and tokenizer as the comparison above. They measure text size only.
 
+### When does sharing retrieved passages across questions save input?
+
+For the same 178 flagged questions, BM25 retrieved three body paragraphs per question. The replay builds one compact JSON packet per paper in each layout. One embeds the three cited paragraphs inside each question. The other stores paragraphs once at paper scope and lists their IDs in retrieval order under each question. The replay reconstructs every question’s ordered ID/text pairs and checks equality before counting tokens.
+
+| Scope | Papers | Paragraph appearances / unique within paper | Inline tokens | Shared tokens | Papers smaller with sharing |
+|---|---:|---:|---:|---:|---:|
+| All flagged questions | 146 | 534 / 509 | 84,909 | 84,513 | 14 |
+| Papers with multiple flagged questions | 25 | 171 / 146 | 27,767 | 25,072 | 14 |
+
+Sharing saved 2,695 serialized input tokens (9.7%) across multi-question papers. Applying it to the 121 single-question papers added 2,299 tokens for references and the extra map. Across all 146 papers the net reduction was only 396 tokens (0.47%). A host that already counts tokens can compare the two serialized packets before sending either. The comparison preserves the selected passages. Retrieval completeness and worker answer quality remain unmeasured here. Run `python bench/survey-qasper.py PATH_TO_TGZ --shared-review-passages` with the same tokenizer setup as `--shortlist-budgets`.
+
 ### Does grouping preserve an unknown answer?
 
 A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.

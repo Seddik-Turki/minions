@@ -661,6 +661,46 @@ def review_body_tokens(papers, budget=None):
             "perPaperBodyTokens": grouped, "repeatedBodyTokens": separate - grouped}
 
 
+def shared_review_passages(papers):
+    assignments = abstention_votes(papers, group_for_review=True)["papers"]
+    payloads = []
+    comparisons = []
+    for pid, cases in assignments.items():
+        paper = papers[pid]
+        wanted = {case["questionId"] for case in cases}
+        rows = [(f"S{s}P{p}", text) for s, section in enumerate(paper["full_text"], 1)
+                for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
+        words = [Counter(tokens(text)) for _, text in rows]
+        lengths = [sum(row.values()) for row in words]
+        frequency = Counter(word for row in words for word in row)
+        inline, linked, passages = [], [], {}
+        for question in paper["qas"]:
+            if question["question_id"] not in wanted:
+                continue
+            ranked = rank_paragraphs(question, words, frequency, lengths, "bm25")[:3]
+            selected = dict(rows[i] for i in ranked)
+            common = {"id": question["question_id"], "question": question["question"]}
+            inline.append({**common, "passages": selected})
+            linked.append({**common, "passages": list(selected)})
+            passages.update(selected)
+        for original, mapped in zip(inline, linked, strict=True):
+            assert list(original["passages"].items()) == [(key, passages[key]) for key in mapped["passages"]]
+        for packet in ({"paper": pid, "questions": inline}, {"paper": pid, "questions": linked, "passages": passages}):
+            payloads.append(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+        comparisons.append((len(inline), sum(len(q["passages"]) for q in inline), len(passages)))
+    sizes = payload_token_counts(payloads)
+    results = {}
+    for name, minimum in [("all", 1), ("multipleQuestions", 2)]:
+        indices = [i for i, row in enumerate(comparisons) if row[0] >= minimum]
+        results[name] = {"papers": len(indices), "questions": sum(comparisons[i][0] for i in indices),
+                         "inlinePassages": sum(comparisons[i][1] for i in indices),
+                         "uniquePassages": sum(comparisons[i][2] for i in indices),
+                         "inlineTokens": sum(sizes[2*i] for i in indices),
+                         "linkedTokens": sum(sizes[2*i+1] for i in indices),
+                         "linkedSmaller": sum(sizes[2*i+1] < sizes[2*i] for i in indices)}
+    return results
+
+
 def shortlist_budgets(papers):
     payloads = []
     window_payloads = []
@@ -898,6 +938,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance")
     parser.add_argument("--review-body-tokens", action="store_true", help="Compare paper body tokens for individual and grouped review assignments")
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
@@ -907,7 +948,7 @@ if __name__ == "__main__":
         parser.error("--title-prefix requires a positive length")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
-    modes = [args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -948,6 +989,8 @@ if __name__ == "__main__":
         result = abstract_coverage(papers)
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
+    elif args.shared_review_passages:
+        result = shared_review_passages(papers)
     elif args.review_body_tokens or args.review_body_budget is not None:
         result = review_body_tokens(papers, args.review_body_budget)
     elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
