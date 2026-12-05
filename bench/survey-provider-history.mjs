@@ -149,6 +149,26 @@ const cliGroups=Object.fromEntries(['withCandidates','withoutCandidates'].map(ke
   [key,{comparisons:0,changes:0,replacements:0,smallerReports:0}]));
 const quotaGroups=Object.fromEntries(['withQuotaChanges','withoutQuotaChanges'].map(key=>
   [key,{comparisons:0,changes:0,quotas:0,smallerReports:0}]));
+const studyReversals=process.argv.includes('--quota-reversals');
+const activeListings=new Map();
+const listingRuns=[];
+function recordQuotaSnapshot(revision, rows) {
+  const present=new Set();
+  for(const row of rows) for(const {model,rateLimit} of row.modelLimits) {
+    const key=JSON.stringify([row.provider,model]);
+    present.add(key);
+    if(!activeListings.has(key)) {
+      const run={provider:row.provider,model,transitions:[]};
+      activeListings.set(key,run);
+      listingRuns.push(run);
+    }
+    const run=activeListings.get(key);
+    if(!run.transitions.length || run.transitions.at(-1).rateLimit!==rateLimit) {
+      run.transitions.push({revision,rateLimit});
+    }
+  }
+  for(const key of activeListings.keys()) if(!present.has(key)) activeListings.delete(key);
+}
 let previousRevision;
 let previous;
 try {
@@ -192,12 +212,14 @@ try {
       const report=await savedLeadChanges('mnfst');
       if(report.lastFailure?.reason!=='invalid_catalog') throw error;
       result.rejected.push({revision,reason:error.message,validation:report.lastFailure.validation});
+      activeListings.clear();
       previousModels.clear();
       missingModels.clear();
       previous=undefined;
       absentSince.clear();
       continue;
     }
+    if(studyReversals) recordQuotaSnapshot(revision,full.rows);
     const models=new Map();
     const byId=new Map();
     for(const provider of sourceRows) {
@@ -531,6 +553,11 @@ try {
     console.log(JSON.stringify({source:'mnfst',revision:selectedRevision,
       previousRevision:comparison?.previousRevision ?? null,
       status:comparison ? 'compared' : rejected ? 'invalid_catalog' : 'baseline',changes},null,2));
+  } else if(studyReversals) {
+    const changed=listingRuns.filter(run=>run.transitions.length>1);
+    const endpointEqual=changed.filter(({transitions})=>transitions[0].rateLimit===transitions.at(-1).rateLimit);
+    console.log(JSON.stringify({tip,listingRuns:listingRuns.length,changedRuns:changed.length,
+      endpointEqualRuns:endpointEqual.length,examples:endpointEqual},null,2));
   } else if(process.argv.includes('--quota-history-search')) {
     const compared=new Set(replacementReports.map(row=>row.revision));
     const edited=new Set(result.retainedModelQuotaChanges.map(row=>row.revision));
