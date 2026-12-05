@@ -15,6 +15,7 @@ parser.add_argument("fixture", type=Path)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--viewport", action="store_true", help="compute a bounding box for a local GeoJSON collection of points")
 mode.add_argument("--longitude-spans", action="store_true", help="compare linear and shortest circular spans of place longitudes by ADM0_A3")
+mode.add_argument("--dedup-chunks", type=int, metavar="ROWS", help="Audit keep-first summaries of population-ordered chunks by exact name")
 mode.add_argument("--dedup-order", action="store_true", help="Compare keeping the first or last source record for each place key")
 mode.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
 parser.add_argument("--country", help="Restrict the lookup by ADM0_A3")
@@ -90,6 +91,30 @@ if args.longitude_spans:
     sys.exit(0)
 
 places = [f["properties"] for f in json.loads(raw)["features"]]
+if args.dedup_chunks is not None:
+    if args.dedup_chunks < 1:
+        parser.error("--dedup-chunks requires a positive row count")
+    ordered = sorted(places, key=lambda p: (-p["POP_MAX"], p["NE_ID"]))
+    expected, chunks = {}, []
+    for position, place in enumerate(ordered):
+        if position % args.dedup_chunks == 0:
+            chunks.append({})
+        key = place["NAME"]
+        record = (position, place["NE_ID"])
+        expected.setdefault(key, record)
+        chunks[-1].setdefault(key, record)
+    earliest, arrival_first = {}, {}
+    for chunk in reversed(chunks):
+        for key, record in chunk.items():
+            if key not in earliest or record[0] < earliest[key][0]:
+                earliest[key] = record
+            arrival_first.setdefault(key, record)
+    assert earliest == expected
+    print(json.dumps({"rows": len(ordered), "chunkSize": args.dedup_chunks, "chunks": len(chunks),
+                      "returnedRows": sum(map(len, chunks)), "globalKeys": len(expected),
+                      "reverseArrivalWrongIds": sum(arrival_first[k][1] != v[1] for k, v in expected.items())}))
+    sys.exit(0)
+
 if args.dedup_order:
     results = []
     population_order = sorted(places, key=lambda p: (-p["POP_MAX"], p["NE_ID"]))
