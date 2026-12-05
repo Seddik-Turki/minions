@@ -86,3 +86,15 @@ class LimitTest(unittest.TestCase):
                 path.write_text(header + rows + tail)
                 with self.assertRaisesRegex(ValueError, reason):
                     check(path, ["run"], "v", 4, ["run", "id"])
+
+    def test_multiline_duplicate_record_locations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b = (Path(folder) / name for name in ("a.csv", "b.csv"))
+            for newline in ("\n", "\r\n", "\r"):
+                with self.subTest(newline=newline):
+                    first = 'id,v,"extra\nfield"\nx,7,"first\nrecord"\n'
+                    second = 'id,v,extra\ny,5,ok\nx,9,"repeat\nof original\nrow"\n'
+                    a.write_bytes(first.replace("\n", newline).encode())
+                    b.write_bytes(second.replace("\n", newline).encode())
+                    with self.assertRaisesRegex(ValueError, r"b[.]csv: CSV lines 3-5: repeated .*a[.]csv: CSV lines 3-4"):
+                        checker["check"]([a, b], ["id"], "v", 5, "id")

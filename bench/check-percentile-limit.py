@@ -50,6 +50,12 @@ class Counts:
         return report
 
 
+def location(path, first, last):
+    if first == last:
+        return f"{path}: CSV line {first}"
+    return f"{path}: CSV lines {first}-{last}"
+
+
 def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -62,18 +68,21 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
         if any(header.count(col) != 1 for col in id_columns):
             raise ValueError(f"{path}: ID column must appear exactly once in the header")
         id_indices = [header.index(col) for col in id_columns]
+        previous_end = reader.line_num
         for row in reader:
+            start, end = previous_end + 1, reader.line_num
+            previous_end = end
             if len(row) != len(header):
-                raise ValueError(f"{path}: CSV line {reader.line_num}: unexpected field count")
+                raise ValueError(f"{location(path, start, end)}: unexpected field count")
             if id_indices:
                 record_id = tuple(row[i] for i in id_indices)
                 if any(not part.strip() for part in record_id):
-                    raise ValueError(f"{path}: CSV line {reader.line_num}: blank observation ID")
+                    raise ValueError(f"{location(path, start, end)}: blank observation ID")
                 if record_id in ids:
-                    first_path, first_line = ids[record_id]
-                    raise ValueError(f"{path}: CSV line {reader.line_num}: repeated observation ID "
-                                     f"(first seen at {first_path}: CSV line {first_line})")
-                ids[record_id] = (path, reader.line_num)
+                    original = ids[record_id]
+                    raise ValueError(f"{location(path, start, end)}: repeated observation ID "
+                                     f"(first seen at {location(*original)})")
+                ids[record_id] = (path, start, end)
             key = tuple(row[i] for i in indices)
             if key not in groups:
                 groups[key] = Counts()
@@ -83,7 +92,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
             elif re.fullmatch(r"[+-]?[0-9]+", raw):
                 groups[key].add(int(raw), limit)
             else:
-                raise ValueError(f"{path}: CSV line {reader.line_num}: expected an integer or blank measurement")
+                raise ValueError(f"{location(path, start, end)}: expected an integer or blank measurement")
 
 
 def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False):
