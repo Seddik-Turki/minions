@@ -977,6 +977,7 @@ Commands:
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
+  captures count <id> <stdout|stderr> --text=LITERAL [--workspace DIR]  Count matching records and occurrences locally
   captures line <id> <stdout|stderr> <number> [--context 0..3] [--workspace DIR]  Read a numbered record as JSON
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
@@ -1199,6 +1200,16 @@ else switch (command) {
       catch (error) { fail('captures show: ' + (error instanceof CaptureError ? error.message : 'could not inspect the capture')); }
       if (!metadata) fail('captures show: unknown workspace capture');
       console.log(JSON.stringify(metadata, null, 2));
+      break;
+    }
+    if (sub === 'count') {
+      if (options._.length !== 3 || options.workspace === true || typeof options.text !== 'string' ||
+          Object.keys(options).some(key=>!['_','workspace','text'].includes(key)))
+        fail('Usage: free-sidekick captures count <id> <stdout|stderr> --text=LITERAL [--workspace DIR]');
+      const {countCaptureText, CaptureError} = await import('./capture-output.mjs');
+      const workspace = workspaceFrom({workspace:options.workspace || process.env.MINIONS_CAPTURE_ROOT});
+      try { console.log(JSON.stringify(await countCaptureText(workspace,options._[1],options._[2],options.text))); }
+      catch (error) { fail('captures count: ' + (error instanceof CaptureError ? error.message : 'could not read the capture')); }
       break;
     }
     if (sub === 'raw' || sub === 'line') {

@@ -3166,6 +3166,17 @@ test('MCP delegate names a missing capture or image by its relative path, withou
   assert.ok(!urls.some(u=>u.pathname.endsWith('/chat/completions')),'no chat-completions request was attempted');
 });
 
+test('local capture count distinguishes matching records and non-overlapping occurrences',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-count-');
+  const folder=path.join(dir,'minions-captures'),id='2026-01-02T03-04-05-000Z-0123456789ab';
+  await mkdir(folder);
+  await writeFile(path.join(folder,id+'.stderr'),'aaaaa\r\nAA\raa\n\n');
+  const run=text=>JSON.parse(execFileSync(process.execPath,[bin,'captures','count',id,'stderr','--workspace',dir,'--text='+text],{encoding:'utf8'}));
+  assert.deepEqual(run('aa'),{scannedLines:4,matchingLines:2,occurrences:3});
+  assert.deepEqual(run('--flag'),{scannedLines:4,matchingLines:0,occurrences:0});
+  assert.throws(()=>run(''),/nonempty single-line literal/);
+});
+
 test('sidekick://workspace/captures lists only the served workspace captures by ID, as relative paths, without creating the folder',async t=>{
   const {dir:root}=await ownedTempDir(t,'minions-captures-resource-');
   const empty=path.join(root,'empty'), populated=path.join(root,'populated'), decoy=path.join(root,'decoy'), home=path.join(root,'home');
