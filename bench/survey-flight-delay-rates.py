@@ -21,7 +21,7 @@ def threshold_packet_sizes(path):
             if row["arr_delay"]:
                 months[int(row["month"])][row["carrier"]].append(int(row["arr_delay"]))
 
-    packets = {kind: [] for kind in ("values", "histogram", "threshold45")}
+    packets = {kind: [] for kind in ("values", "histogram", "dense", "runs", "threshold45")}
     for month, carriers in sorted(months.items()):
         rows = {kind: [] for kind in packets}
         for carrier, delays in sorted(carriers.items()):
@@ -30,6 +30,19 @@ def threshold_packet_sizes(path):
             assert qualifying == sum(n for delay, n in frequencies.items() if delay >= 45)
             rows["values"].append([carrier, delays])
             rows["histogram"].append([carrier, sorted(frequencies.items())])
+            first = min(frequencies)
+            dense = [frequencies[d] for d in range(first, max(frequencies) + 1)]
+            assert {first + i: n for i, n in enumerate(dense) if n} == dict(frequencies)
+            rows["dense"].append([carrier, first, dense])
+
+            runs = []
+            for delay, count in sorted(frequencies.items()):
+                if not runs or delay != runs[-1][0] + len(runs[-1][1]):
+                    runs.append([delay, []])
+                runs[-1][1].append(count)
+            assert {start + i: n for start, counts in runs
+                    for i, n in enumerate(counts)} == dict(frequencies)
+            rows["runs"].append([carrier, runs])
             rows["threshold45"].append([carrier, len(delays), qualifying])
         for kind, groups in rows.items():
             packets[kind].append([month, groups])

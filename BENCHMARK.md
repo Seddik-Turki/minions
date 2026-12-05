@@ -2385,6 +2385,8 @@ On the pinned flights CSV, 327,346 recorded delays produced 27,622 nonempty mont
 
 To measure the text sent to the parent, run `python bench/survey-flight-delay-rates.py flights.csv --threshold-packets` with `js-tiktoken` available to Node. Each layout uses 12 compact JSON packets, one per month, with its month number and carrier groups in identifier order. Lists of individual recorded delays used 655,476 o200k_base tokens. Sorted [delay, frequency] pairs used 118,711 tokens and supported arbitrary delay thresholds. For the single 45-minute question, [observed, qualifying] counts used 1,483 tokens. These are payload sizes. Host instructions, worker calls and billing were outside the measurement.
 
+The choice of histogram layout also matters. Sending the first minute and one count per minute through the last observed delay took 157,781 tokens because gaps still needed zeros. Starting a new count list after each gap used 75,695 tokens, 36.2% fewer than explicit [delay, frequency] pairs. Each list carries its starting minute and its consecutive positive counts. The replay reconstructs every carrier-month frequency table from both layouts and checks it against the original counts. Both preserve the same threshold answers.
+
 ```sql
 WITH bins AS (
   SELECT month, carrier, CAST(arr_delay AS INTEGER) AS delay, COUNT(*) AS n
