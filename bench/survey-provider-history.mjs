@@ -171,7 +171,7 @@ try {
         if(model.id!==null) continue;
         coverage.explicitNullId++;
         const limit=model.rateLimit;
-        if(typeof limit!=='string' || !limit.trim() || /^(?:[-—–]+|not published)$/i.test(limit.trim())) continue;
+        if(typeof limit!=='string' || !limit.trim() || /^(?:[-â€”â€“]+|not published)$/i.test(limit.trim())) continue;
         coverage.withLimitText++;
         if(namedLimits.has(limit)) coverage.withMatchingNamedLimit++;
       }
@@ -515,5 +515,23 @@ try {
   if(encoding) result.cliOutputTokens={...cliTokens,groups:cliGroups};
   result.replacementReportBytes={allChanges:comparisonBytes,
     candidatesOnly:replacementReports.reduce((sum,report)=>sum+bytes(report),0)};
-  console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
+  if(process.argv.includes('--quota-history-search')) {
+    const compared=new Set(replacementReports.map(row=>row.revision));
+    const edited=new Set(result.retainedModelQuotaChanges.map(row=>row.revision));
+    const searches={};
+    for(const [name,option] of [['occurrenceCount','-S'],['changedLine','-G']]) {
+      const output=git('log','--first-parent','--format=%H','--no-patch',option+'"rateLimit"',tip,'--','data.json');
+      const hits=new Set(output.trim().split(/\s+/).filter(Boolean));
+      searches[name]={
+        allHits:hits.size,
+        outsideComparison:[...hits].filter(revision=>!compared.has(revision)),
+        confirmed:[...edited].filter(revision=>hits.has(revision)),
+        otherComparableHits:[...hits].filter(revision=>compared.has(revision) && !edited.has(revision)),
+        missed:[...edited].filter(revision=>!hits.has(revision))
+      };
+    }
+    console.log(JSON.stringify({tip,comparisons:compared.size,editedRevisions:edited.size,searches},null,2));
+  } else {
+    console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
+  }
 } finally { await rm(home,{recursive:true,force:true}); }
