@@ -12,6 +12,29 @@ const questions = [
 ];
 
 const sections = await benchmarkSections();
+if (process.argv.includes('--replays')) {
+  const counts = {titles: sections.length, titlesWithReplay: 0, defaultWithReplay: 0,
+    filteredWithReplay: 0, gained: 0, noFilteredMatch: 0};
+  const examples = [];
+  for (const topic of sections) {
+    const ordinary = suggestBenchmarks(sections, topic.title);
+    const filtered = suggestBenchmarks(sections, topic.title, {requireReplays: true});
+    const hasReplay = ordinary.some(row => row.replayCount > 0);
+    assert.ok(filtered.every(row => row.replayCount > 0));
+    assert.ok(!hasReplay || filtered.length > 0);
+    if (topic.replayCount > 0) counts.titlesWithReplay++;
+    if (hasReplay) counts.defaultWithReplay++;
+    if (filtered.length) counts.filteredWithReplay++;
+    else counts.noFilteredMatch++;
+    if (!hasReplay && filtered.length) {
+      counts.gained++;
+      if (examples.length < 3) examples.push({query: topic.title, first: filtered[0].title});
+    }
+  }
+  console.log(JSON.stringify({counts, examples}, null, 2));
+  process.exit(0);
+}
+
 function rank(results, uri) {
   const index = results.findIndex(result => result.uri === uri);
   return index < 0 ? null : index + 1;
