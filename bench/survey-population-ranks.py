@@ -111,10 +111,17 @@ if args.place is not None:
         filters["ADM0_A3"] = args.country
     if args.region is not None:
         filters["ADM1NAME"] = args.region
+    hits = [(index, place) for index, place in enumerate(places)
+            if all(place[field] == value for field, value in filters.items())]
     matches = [{field: place[field] for field in ("NE_ID", "NAME", "ADM0_A3", "ADM1NAME")}
-               for place in places if all(place[field] == value for field, value in filters.items())]
-    matches.sort(key=lambda place: place["NE_ID"])
-    print(json.dumps({"filters": filters, "count": len(matches), "matches": matches}))
+               for _, place in sorted(hits, key=lambda hit: hit[1]["NE_ID"])]
+    report = {"filters": filters, "count": len(matches), "matches": matches}
+    if len(hits) > 1:
+        report["archiveOrder"] = {
+            policy: {"featureIndex": index, "NE_ID": place["NE_ID"], "POP_MAX": place["POP_MAX"]}
+            for policy, (index, place) in (("keepFirst", hits[0]), ("keepLast", hits[-1]))
+        }
+    print(json.dumps(report))
     sys.exit(0)
 
 rows = [(p["NE_ID"], p["POP_MAX"]) for p in places if p["POP_MAX"] > 0]
