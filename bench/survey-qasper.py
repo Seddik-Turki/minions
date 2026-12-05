@@ -5,6 +5,7 @@ import json
 import math
 import re
 import subprocess
+import sys
 import tarfile
 
 
@@ -294,22 +295,27 @@ def abstention_votes(papers):
     }
 
 
-def reference_packet_sizes(papers, tokenize=False):
+def reference_packets(question):
     def render(packet):
         return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
 
+    selections = [annotation["answer"]["evidence"] for annotation in question["answers"]]
+    passages = list(dict.fromkeys(text for selection in selections for text in selection))
+    ids = {text: index for index, text in enumerate(passages)}
+    references = [[ids[text] for text in selection] for selection in selections]
+    assert [[passages[index] for index in row] for row in references] == selections
+    inline_text = render({"references": selections})
+    indexed_text = render({"passages": passages, "references": references})
+    return inline_text, indexed_text
+
+
+def reference_packet_sizes(papers, tokenize=False):
     counts = Counter()
     packets = []
     byte_choices = []
     for paper in papers.values():
         for question in paper["qas"]:
-            selections = [annotation["answer"]["evidence"] for annotation in question["answers"]]
-            passages = list(dict.fromkeys(text for selection in selections for text in selection))
-            ids = {text: index for index, text in enumerate(passages)}
-            references = [[ids[text] for text in selection] for selection in selections]
-            assert [[passages[index] for index in row] for row in references] == selections
-            inline_text = render({"references": selections})
-            indexed_text = render({"passages": passages, "references": references})
+            inline_text, indexed_text = reference_packets(question)
             inline = len(inline_text.encode("utf-8"))
             indexed = len(indexed_text.encode("utf-8"))
             if tokenize:
@@ -760,6 +766,7 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
+    parser.add_argument("--reference-packet", metavar="QUESTION_ID", help="Write the smaller UTF-8 JSON evidence packet for one question")
     parser.add_argument("--reference-packet-tokens", action="store_true", help="Include o200k_base token counts in the reference packet comparison")
     parser.add_argument("--reference-packet-sizes", action="store_true", help="Measure lossless per-question evidence indexing in compact JSON bytes")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
@@ -776,13 +783,21 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     with tarfile.open(args.archive, "r:gz") as archive:
         with archive.extractfile("qasper-test-v0.3.json") as source:
             papers = json.load(source)
+    if args.reference_packet is not None:
+        for paper in papers.values():
+            for question in paper["qas"]:
+                if question["question_id"] == args.reference_packet:
+                    encoded = [packet.encode("utf-8") for packet in reference_packets(question)]
+                    sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
+                    sys.exit(0)
+        parser.error("unknown Qasper question ID")
     if args.caption_retrieval or args.caption_search is not None:
         result = caption_search(papers, args.caption_search)
     elif args.visual_evidence:
