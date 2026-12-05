@@ -81,7 +81,9 @@ def audit(path, pin=None):
                 if length != int(size) or actual != expected:
                     raise ValueError(f"Original payload differs: {name}")
                 if altered is not None:
-                    if not length or altered.digest() == original.digest():
+                    if length == 0:
+                        raise ValueError(f"Same-size mutation requires a nonempty target: {name}")
+                    if altered.digest() == original.digest():
                         raise AssertionError("Same-size mutation went undetected")
                     mutations.append(name)
         if target is None:
@@ -97,22 +99,22 @@ def audit(path, pin=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheels", type=Path, nargs="*")
-    parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels")
-    parser.add_argument("--expected-sha256", help="check one local wheel against a trusted archive digest")
+    parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels and run their same-size mutation controls")
+    parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
     args = parser.parse_args()
     if args.expected_sha256 is not None:
         if len(args.wheels) != 1 or args.pip_directory or not re.fullmatch(r"[A-Fa-f0-9]{64}", args.expected_sha256):
             parser.error("--expected-sha256 requires one wheel and a 64-digit hexadecimal digest")
     if bool(args.wheels) == bool(args.pip_directory):
         parser.error("supply wheel paths or --pip-directory DIRECTORY")
-    if args.pip_directory:
-        pins = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["PUBLISHED"]
-        total = sum(audit(args.pip_directory / name, (digest, "pip/__init__.py"))
-                    for name, digest in pins.items())
-        print(f"{len(pins)} pinned wheels, {total} verified payloads")
-    else:
-        for wheel in args.wheels:
-            try:
+    try:
+        if args.pip_directory:
+            pins = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["PUBLISHED"]
+            total = sum(audit(args.pip_directory / name, (digest, "pip/__init__.py"))
+                        for name, digest in pins.items())
+            print(f"{len(pins)} pinned wheels, {total} verified payloads")
+        else:
+            for wheel in args.wheels:
                 audit(wheel, (args.expected_sha256.lower(), None) if args.expected_sha256 else None)
-            except (OSError, BadZipFile, ValueError, csv.Error) as error:
-                parser.error(str(error))
+    except (OSError, BadZipFile, ValueError, csv.Error) as error:
+        parser.error(str(error))
