@@ -9,7 +9,6 @@ import {findModelLeads, refreshProviderLeads, savedModelQuotaHistory, savedLeadC
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
-const encoding=process.argv.includes('--tokens') ? createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base') : null;
 const cli=fileURLToPath(new URL('../bin/free-sidekick.mjs',import.meta.url));
 function reportTokens(report) {
   // Keep the local refresh clock from changing the token counts on each replay.
@@ -31,7 +30,11 @@ function expectedQuotaSummary({transitions,...common}) {
 // the full history it compresses.
 const summaryCheck=process.argv.indexOf('--check-quota-summary');
 if(summaryCheck>=0) {
-  const [source,provider,model]=process.argv.slice(summaryCheck+1,summaryCheck+4);
+  if(summaryCheck!==2 || process.argv.length!==6) {
+    console.error('Usage: survey-provider-history.mjs --check-quota-summary SOURCE PROVIDER MODEL');
+    process.exit(2);
+  }
+  const [source,provider,model]=process.argv.slice(3);
   const history=await savedModelQuotaHistory(source,provider,model);
   const summary=await savedModelQuotaHistory(source,provider,model,{summary:true});
   assert.deepEqual(summary,expectedQuotaSummary(history));
@@ -39,6 +42,7 @@ if(summaryCheck>=0) {
   process.exit(0);
 }
 
+const encoding=process.argv.includes('--tokens') ? createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base') : null;
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);

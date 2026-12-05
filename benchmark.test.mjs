@@ -675,6 +675,16 @@ test('quota-history audit keeps the last verified listing when a refresh fails l
   const at=i=>new Date(1700000000000+i).toISOString();
   const check=(provider,model)=>JSON.parse(execFileSync(process.execPath,[script,'--check-quota-summary','mnfst',provider,model],
     {env:{...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home},encoding:'utf8'}));
+  const empty=check('groq','fx/listed');
+  assert.equal(empty.observations,0);
+  assert.equal(empty.transitionCount,0);
+  assert.equal(empty.latestTransition,null);
+  assert.equal(empty.latestListingCheck,null);
+  for(const args of [['--check-quota-summary','mnfst','groq'],
+    ['--check-quota-summary','mnfst','groq','fx/listed','--tokens']]) {
+    assert.throws(()=>execFileSync(process.execPath,[script,...args],{stdio:'pipe'}),error=>
+      error.status===2 && error.stdout.length===0 && error.stderr.toString().startsWith('Usage:'));
+  }
   // 15 RPM, then 30 RPM twice, then a failed refresh whose stale rows must be ignored.
   for(const [i,value] of ['15 RPM','30 RPM','30 RPM','failed','failed'].entries()) {
     const failed=value==='failed';
