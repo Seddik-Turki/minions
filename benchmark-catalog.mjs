@@ -84,7 +84,7 @@ async function benchmarkSections() {
     text+=navigation;
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
     const fields=sectionSearchFields(title,markdown);
-    return {title,uri,text,resourceBytes:Buffer.byteLength(text),markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
+    return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:topicReceiptUris({text}).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
   benchmarkCache={document,sections,fragments};
   return sections;
@@ -136,14 +136,14 @@ export function suggestBenchmarks(sections,question) {
     const weight=Math.log((sections.length+1)/(hits.length+1));
     if(!weight) continue;
     for(const section of hits) {
-      const row=scores.get(section) ?? {uri:section.uri,title:section.title,resourceBytes:section.resourceBytes,matched:[],score:0};
+      const row=scores.get(section) ?? {uri:section.uri,title:section.title,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,matched:[],score:0};
       row.matched.push(word);
       row.score+=weight*(section.titleWords.has(word)?3:1);
       scores.set(section,row);
     }
   }
   return [...scores.values()].sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
-    .map(({uri,title,matched,resourceBytes})=>({uri,title,matched,resourceBytes}));
+    .map(({uri,title,matched,resourceBytes,receiptCount})=>({uri,title,matched,resourceBytes,receiptCount}));
 }
 
 export function matchingBenchmarks(sections,query,related) {

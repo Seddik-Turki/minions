@@ -552,6 +552,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for (const suggestion of suggestions) {
       const body=readBenchmark(suggestion.uri).result.contents[0].text;
       assert.equal(suggestion.resourceBytes,Buffer.byteLength(body));
+      const list=readBenchmark(suggestion.uri.replace('/topics/','/topic-receipts/')).result.contents[0];
+      assert.equal(suggestion.receiptCount,JSON.parse(list.text).length);
     }
     assert.deepEqual(JSON.parse(benchmarkCli('suggest','why did it')),[]);
     assert.equal(readBenchmark('sidekick://benchmarks/suggest/%ZZ').error.code,-32602);

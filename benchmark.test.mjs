@@ -54,7 +54,10 @@ test('each published benchmark is uniquely addressable and discoverable by its t
   for(const section of sections) {
     assert.ok(!seen.has(section.uri),'Duplicate benchmark URI: '+section.uri);
     seen.add(section.uri);
-    assert.equal(suggestBenchmarks(sections,section.title)[0]?.uri,section.uri,section.title);
+    const [first]=suggestBenchmarks(sections,section.title);
+    assert.equal(first?.uri,section.uri,section.title);
+    const linked=section.text.matchAll(/\]\((sidekick:\/\/benchmarks\/receipts\/[\w.-]+\.json)\)/g);
+    assert.equal(first.receiptCount,new Set(Array.from(linked,match=>match[1])).size,section.title);
   }
 });
 
