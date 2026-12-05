@@ -134,7 +134,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False):
     excluded = 0
     groups = {}
     seen = set()
@@ -152,6 +152,8 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
     rows = []
     for key in sorted(groups):
         row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins)
+        if observed_failures_only and row["nearestRankPass"] is not False:
+            continue
         if unresolved_only:
             bounds = row["allRowsNearestRank"]
             if bounds["passIfAllMissingAbove"] == bounds["passIfAllMissingWithin"]:
@@ -162,7 +164,9 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         report["absolute"] = True
     if subtract is not None:
         report["subtractColumn"] = subtract
-    if unresolved_only:
+    if observed_failures_only:
+        report["groupsWithoutObservations"] = sum(group.observed == 0 for group in groups.values())
+    if unresolved_only or observed_failures_only:
         report["groupsChecked"] = len(groups)
     if where_present is not None:
         report["population"] = {"wherePresent": where_present, "excludedRows": excluded}
@@ -189,9 +193,11 @@ if __name__ == "__main__":
                         help="count new within-limit or over-limit observations needed to pass or fail nearest-rank p95; existing blanks stay missing")
     parser.add_argument("--unresolved-only", action="store_true",
                         help="return only groups where assigning missing measurements can change the nearest-rank decision; includes missing bounds")
+    parser.add_argument("--observed-failures-only", action="store_true",
+                        help="return groups whose nearest-rank p95 exceeds the limit on recorded measurements; count groups with no observations separately")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

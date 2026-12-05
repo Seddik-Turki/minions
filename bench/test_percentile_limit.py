@@ -26,6 +26,17 @@ class LimitTest(unittest.TestCase):
             self.assertNotIn("absolute", signed)
             self.assertEqual(signed["groups"][0]["atOrBelow"], 3)
 
+    def test_observed_failure_filter_separates_unknowns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.csv"
+            path.write_text("g,v\nA,5\nB,6\nC,\n" + "B,\n" * 19)
+            check = checker["check"]
+            for unresolved in (False, True):
+                report = check(path, ["g"], "v", 5, observed_failures_only=True, unresolved_only=unresolved)
+                self.assertEqual(report["groupsChecked"], 3)
+                self.assertEqual(report["groupsWithoutObservations"], 1)
+                self.assertEqual([list(row["key"]) for row in report["groups"]], [["B"]])
+
     def test_signed_paired_measurements(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pairs.csv"

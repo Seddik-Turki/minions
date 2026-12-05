@@ -2588,7 +2588,7 @@ SELECT carrier, SUM(within_limit) AS within_limit, SUM(observed) AS observed,
 FROM monthly GROUP BY carrier ORDER BY carrier;
 ```
 
-**Does an annual pass cover every month?** All nine carriers that met the annual nearest-rank p95 target of 95 minutes missed it in at least one month. B6 met the annual target despite missing it in April, June, July, August and December. US missed it only in June. A worker reviewing a monthly service commitment can return two integers per carrier-month: recorded arrivals and arrivals at or below 95 minutes. The parent can then check both the annual commitment and each monthly commitment from the same counts. Months without observations have no verdict. The query uses the 327,346 recorded arrival delays in the pinned flights CSV.
+**Does an annual pass cover every month?** All nine carriers that met the annual nearest-rank p95 target of 95 minutes missed it in at least one month. B6 met the annual target despite missing it in April, June, July, August and December. US missed it only in June. A worker reviewing a monthly service commitment can return two integers per carrier-month: recorded arrivals and arrivals at or below 95 minutes. The parent can then check both the annual commitment and each monthly commitment from the same counts. Months without observations have no verdict. The query uses the 327,346 recorded arrival delays in the pinned flights CSV. To list each missed month directly, run `python bench/check-percentile-limit.py flights.csv --group carrier --group month --value arr_delay --limit 95 --observed-failures-only`. It returns 71 failing carrier-months across all 16 carriers, from 185 checked groups. Every group had recorded arrivals.
 
 ```sql
 WITH monthly AS (
