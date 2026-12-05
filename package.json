@@ -58,6 +58,7 @@
     "bench/score-benchmark-discovery.mjs",
     "bench/fixtures/benchmark-discovery-heldout.json",
     "bench/compare-benchmark-discovery.mjs",
+    "bench/check-percentile-limit.py",
     "bench/check-wheel-records.py",
     "bench/compare-django-distributions.py",
     "bench/compare-django-catalogs.py",
