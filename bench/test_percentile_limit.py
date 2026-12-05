@@ -43,3 +43,16 @@ class LimitTest(unittest.TestCase):
             b.write_text("v,id\ninvalid,x\n")
             with self.assertRaisesRegex(ValueError, r"b\.csv: CSV line 2"):
                 check([a, b], ["id"], "v", 4)
+
+    def test_global_observation_ids(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a, b = (Path(folder) / name for name in ("a.csv", "b.csv"))
+            a.write_text("id,g,v\n01,x,\n")
+            b.write_text("g,v,id\ny,3,1\n")
+            check = checker["check"]
+            result = check([a, b], ["g"], "v", 4, "id")
+            self.assertEqual(result["identityCheck"], {"column": "id", "uniqueRows": 2})
+            for key, reason in [("01", "repeated observation ID"), (" ", "blank observation ID")]:
+                b.write_text(f"g,v,id\ny,3,{key}\n")
+                with self.assertRaisesRegex(ValueError, reason):
+                    check([a, b], ["g"], "v", 4, "id")
