@@ -184,7 +184,8 @@ def visual_evidence(papers):
             "questionsPerSharedSingleImage": dict(sorted(questions_per_single_visual.items()))}
 
 
-def caption_search(papers, question_id=None, include_ties=False):
+def caption_search(papers, question_id=None, include_ties=False, packet_tokens=False):
+    payloads = []
     counts = Counter()
     marker = "FLOAT SELECTED: "
     for paper_id, paper in papers.items():
@@ -195,6 +196,7 @@ def caption_search(papers, question_id=None, include_ties=False):
                 continue
         figures = paper["figures_and_tables"]
         top_rows, expanded_rows = set(), set()
+        packet_questions = []
         vocabulary = [Counter(tokens(row["caption"])) for row in figures]
         frequency = Counter(term for terms in vocabulary for term in terms)
         lengths = [sum(terms.values()) for terms in vocabulary]
@@ -227,6 +229,8 @@ def caption_search(papers, question_id=None, include_ties=False):
             counts["top3IncludingTiesHits"] += any(group <= expanded for group in references)
             top_rows.update(ranked[:3])
             expanded_rows.update(ranked[:shortlist_end])
+            if packet_tokens:
+                packet_questions.append((question["question_id"], question["question"], ranked[:shortlist_end]))
             counts["top3CaptionRows"] += min(3, len(ranked))
             counts["top3IncludingTiesRows"] += shortlist_end
             counts["largestExpandedShortlist"] = max(counts["largestExpandedShortlist"], shortlist_end)
@@ -246,6 +250,24 @@ def caption_search(papers, question_id=None, include_ties=False):
                     counts[f"{name}Top{k}"] += any(group <= shortlist for group in references)
         counts["distinctTop3CaptionRowsWithinPapers"] += len(top_rows)
         counts["distinctExpandedCaptionRowsWithinPapers"] += len(expanded_rows)
+        if packet_questions:
+            inline, linked, rows = [], [], {}
+            for qid, text, indices in packet_questions:
+                candidates = [[i, figures[i]["file"], figures[i]["caption"]] for i in indices]
+                inline.append([qid, text, candidates])
+                linked.append([qid, text, indices])
+                rows.update((row[0], row) for row in candidates)
+            for packet in ({"paper": paper_id, "questions": inline},
+                           {"paper": paper_id, "questions": linked, "rows": list(rows.values())}):
+                payloads.append(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+    if packet_tokens:
+        sizes = payload_token_counts(payloads)
+        pairs = list(zip(sizes[::2], sizes[1::2]))
+        counts["expandedCaptionPacketTokens"] = {
+            "encoding": "o200k_base", "papers": len(pairs),
+            "inline": sum(sizes[::2]), "linked": sum(sizes[1::2]),
+            "linkedSmallerPapers": sum(linked < inline for inline, linked in pairs),
+            "smallerLayoutPerPaper": sum(min(pair) for pair in pairs)}
     return dict(counts) if question_id is None else None
 
 
@@ -1296,6 +1318,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch-sizes", action="store_true", help="Compare source bytes and batch sizes over all paper questions")
     parser.add_argument("--visual-evidence", action="store_true", help="Count selected figures and tables and exact caption matches")
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
+    parser.add_argument("--caption-packet-tokens", action="store_true", help="Compare inline and shared expanded caption rows per paper (requires js-tiktoken)")
     parser.add_argument("--include-caption-ties", action="store_true", help="Include every caption tied with the third candidate in a caption search")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
@@ -1340,6 +1363,8 @@ if __name__ == "__main__":
         parser.error("--review-input-budget must be nonnegative")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
+    if args.caption_packet_tokens and not args.caption_retrieval:
+        parser.error("--caption-packet-tokens requires --caption-retrieval")
     if args.include_caption_ties and args.caption_search is None:
         parser.error("--include-caption-ties requires --caption-search")
     modes = [args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
@@ -1371,7 +1396,7 @@ if __name__ == "__main__":
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
     elif args.caption_retrieval or args.caption_search is not None:
-        result = caption_search(papers, args.caption_search, args.include_caption_ties)
+        result = caption_search(papers, args.caption_search, args.include_caption_ties, args.caption_packet_tokens)
     elif args.visual_evidence:
         result = visual_evidence(papers)
     elif args.shortlist_budgets:
