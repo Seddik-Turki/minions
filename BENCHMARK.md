@@ -2288,6 +2288,18 @@ Download the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/R
 
 The observed-delay result depends on which rows count toward the target. As a sensitivity check, suppose every row must be scored and each missing delay could fall on either side of 60 minutes. November still passes even when all 233 missing rows miss the target. Nine months still fail even when every missing row meets it. September needs at least 404 of its 452 missing rows to meet the target, and October needs 136 of 236. Both verdicts are therefore undetermined under this policy. The replay prints each month's missing count, required rank and bounded verdict. These bounds assign no delay to a canceled flight and estimate no missing value.
 
+### Which carrier has the higher share of late arrivals?
+
+On the same 336,776 flights, 327,346 had a recorded arrival delay. Counting a flight as late at 15 minutes or more, averaging each carrier's daily percentages reversed two of the 120 pairwise comparisons among 16 carriers. Both reversals involved carriers with observations on all 365 days.
+
+| Carrier | Late / recorded arrivals | Share of recorded arrivals late | Mean of daily shares |
+| --- | ---: | ---: | ---: |
+| 9E | 4,422 / 17,294 | 25.57% | 26.99% |
+| B6 | 14,567 / 54,049 | 26.95% | 26.65% |
+| WN | 3,094 / 12,044 | 25.69% | 25.29% |
+
+For a flight-level comparison, ask each worker for the late count, count with a recorded delay, and missing count per carrier in its assigned dates. Sum matching columns across workers before dividing. Use the daily mean when the question gives each observed day equal weight. Exclude days with zero recorded delays from that mean. A separate SQLite aggregation of the raw records reproduced both reversals. This replay measures aggregation correctness. Run `python bench/survey-flight-delay-rates.py flights.csv` with the pinned flights file linked below (Python 3.11+).
+
 ## Auditing a join before enriching flight records
 
 We compared three join keys across 336,776 flight rows and 26,115 hourly weather rows. Joining on time alone produced 1,006,987 left-join rows. There were 335,362 flights with multiple weather matches. Adding the origin airport to the timestamp produced one output row per flight under a left join, including 1,556 flights without a weather match. An inner join on the same key dropped those flights. Using airport and local calendar-hour fields produced the same aggregate counts in this snapshot. Matching counts alone cannot verify the identity of each linked record.
