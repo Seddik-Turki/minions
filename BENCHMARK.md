@@ -4331,6 +4331,17 @@ Even with the labels available in advance, assigning one answerability decision 
 
 Would a case-insensitive cache change the result? Run `python bench/survey-qasper.py qasper-test-v0.3.tgz --normalized-questions` on the same archive. Folding case and collapsing whitespace while retaining punctuation reduced the number of distinct keys from 1,355 to 1,344. Cross-paper groups fell from 50 to 47 as spellings merged, yet the number of question instances in those groups rose from 145 to 153. Of the 143 unanimously labeled instances in those groups, at least 11 would receive the wrong answerability label from any cache that stored one decision per normalized question. The exact-wording replay also found 11, among 135 unanimously labeled instances. Report both the number of repeated keys and the number of assignments they cover when estimating reuse.
 
+We tried the case-folding example on one synthetic capture. Both fresh delegations used the same four lines:
+
+```text
+Paper A | Complete evaluation excerpt: We compared against the Quartz baseline.
+Paper B | Complete evaluation excerpt: We report latency only. We did not identify a baseline.
+A | What was the baseline?
+B | WHAT WAS THE BASELINE?
+```
+
+The first task was “Answer both questions from their own supplied evaluation excerpts. Return one short line per paper giving the baseline if identifiable and a terminal:N citation to its evidence.” Gemini 3.5 Flash Lite returned `Paper A: Quartz (1)` and `Paper B: not identifiable (2)`. Both findings and row numbers checked out, but the reply missed the requested citation syntax. The second task appended “Use this literal citation shape, replacing N with the evidence row number: (terminal:N).” The same model returned `Paper A: Quartz (terminal:1)` and `Paper B: Baseline not identifiable (terminal:2)`. We checked the references directly against the supplied lines; neither tool response included structured source-line excerpts. Each run made two requests and used read_file. Input/output tokens were 599/34 and 637/39 respectively. This pair illustrates separate checks for paper attribution and citation format; one run per prompt does not establish a formatting success rate.
+
 How much retrieval can a cache actually reuse? With a fixed paper snapshot and ranking configuration, the lexical ranker uses the set of question terms and the paragraphs of that paper. Across 1,451 instances there were 1,342 global term sets, but 1,450 distinct paper-and-term-set keys. Only one ranking could be reused under this key. Exact wording scoped to the paper also produced 1,450 keys. In paper 2004.03090, two question IDs ask "Which baselines did they compare to?" and produce identical BM25 scores for every candidate paragraph. The two instances have three and two reference annotations respectively. Reuse the ranking while preserving both question IDs for scoring. Run `python bench/survey-qasper.py PATH_TO_TGZ --retrieval-cache-keys` for the counts and IDs.
 
 Index construction offers more reuse than caching completed rankings on this corpus. Building a lexical index separately for each question would process 67,455 nonblank body paragraphs totaling 31,438,767 UTF-8 bytes. Building once per paper with questions processes 19,817 paragraphs totaling 9,102,979 bytes. The replay counts unmodified paragraph text before tokenization and excludes titles, questions and separators. These are input volumes for the two strategies, not measured timings. The grouped retrieval survey already indexes each paper before iterating over its questions.
