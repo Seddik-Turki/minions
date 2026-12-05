@@ -1094,29 +1094,37 @@ def compare_named_members(before, after, basename):
 
 
 def compare_file_growth(wheels):
-    """Rank exact pip/ member paths by unpacked size and signed size change."""
+    """Rank signed member growth in both unpacked and compressed bytes."""
+    def growth(before, after):
+        deltas = {key: after.get(key, 0) - before.get(key, 0)
+                  for key in before.keys() | after.keys()}
+        peak = max(deltas.values())
+        return sum(deltas.values()), peak, sorted(key for key, n in deltas.items() if n == peak)
+
     pairs = []
     previous = None
     for wheel in wheels:
         with ZipFile(wheel) as archive:
-            sizes = {}
+            sizes, compressed = {}, {}
             for member in archive.infolist():
                 if member.is_dir() or not member.filename.startswith("pip/"):
                     continue
                 if member.filename in sizes:
                     raise ValueError(f"duplicate wheel member {member.filename}")
                 sizes[member.filename] = member.file_size
+                compressed[member.filename] = member.compress_size
         if previous is not None:
-            deltas = {key: sizes.get(key, 0) - previous.get(key, 0)
-                      for key in sizes.keys() | previous.keys()}
-            peak = max(deltas.values())
+            net, peak, leaders = growth(previous, sizes)
+            compressed_net, compressed_peak, compressed_leaders = growth(previous_compressed, compressed)
             largest = max(sizes.values())
-            pairs.append({"before": previous_name, "after": wheel.name,
-                          "netBytes": sum(deltas.values()), "largestBytes": largest,
+            pairs.append({"before": previous_wheel.name, "after": wheel.name,
+                          "netBytes": net, "largestBytes": largest,
                           "largestPaths": sorted(key for key, n in sizes.items() if n == largest),
-                          "maxGrowthBytes": peak,
-                          "maxGrowthPaths": sorted(key for key, n in deltas.items() if n == peak)})
-        previous, previous_name = sizes, wheel.name
+                          "maxGrowthBytes": peak, "maxGrowthPaths": leaders,
+                          "compressedNetBytes": compressed_net, "compressedMaxGrowthBytes": compressed_peak,
+                          "compressedMaxGrowthPaths": compressed_leaders,
+                          "wheelDownloadDeltaBytes": wheel.stat().st_size - previous_wheel.stat().st_size})
+        previous, previous_compressed, previous_wheel = sizes, compressed, wheel
     return pairs
 
 
