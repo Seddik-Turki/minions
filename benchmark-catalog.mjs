@@ -93,7 +93,15 @@ export async function readmeSectionText(id) {
       return uri ? ']('+uri+')' : link;
     });
   }
-  return text;
+  if(text.includes('](skills/free-sidekick/REFERENCE.md#')) {
+    const entries=(await referenceSections()).flatMap(section=>[section,...section.subsections]);
+    const byHeading=new Map(entries.map(entry=>[topicId(entry.title),entry.uri]));
+    text=text.replace(/\]\(skills\/free-sidekick\/REFERENCE\.md#([a-z0-9-]+)\)/g,
+      (link,id)=>byHeading.has(id)?']('+byHeading.get(id)+')':link);
+  }
+  return text
+    .replace(/\]\(skills\/free-sidekick\/(SKILL|MODELS|REFERENCE)\.md\)/g,'](skill://free-sidekick/$1.md)')
+    .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
 }
 
 export function findBenchmarks(sections, phrase) {
