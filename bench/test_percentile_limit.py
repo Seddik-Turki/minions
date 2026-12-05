@@ -47,6 +47,24 @@ class LimitTest(unittest.TestCase):
             settled = check(path, ["g"], "v", 0, unresolved_only=True)
             self.assertEqual((settled["groupsChecked"], settled["groups"]), (1, []))
 
+    def test_one_recovered_measurement(self):
+        for missing in range(1, 6):
+            for qualifying in range(21):
+                counts = Counts(missing=missing)
+                for index in range(20):
+                    counts.add(int(index >= qualifying), 0)
+                bounds = counts.report(0, missing_bounds=True)["allRowsNearestRank"]
+                required = (95 * (20 + missing) + 99) // 100
+                if qualifying < required <= qualifying + missing:
+                    expected = []
+                    if qualifying + 1 >= required:
+                        expected.append("pass")
+                    if qualifying + missing - 1 < required:
+                        expected.append("fail")
+                    self.assertEqual(bounds["oneMissingValueCanEstablish"], expected)
+                else:
+                    self.assertNotIn("oneMissingValueCanEstablish", bounds)
+
     def test_missing_group(self):
         result = Counts(missing=2).report(0)
         self.assertEqual(result["missing"], 2)

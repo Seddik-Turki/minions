@@ -52,6 +52,11 @@ class Counts:
                 "passIfAllMissingAbove": self.qualifying >= required if total else None,
                 "passIfAllMissingWithin": self.qualifying + self.missing >= required if total else None,
             }
+            if 0 < within_needed <= self.missing and 0 < above_needed <= self.missing:
+                report["allRowsNearestRank"]["oneMissingValueCanEstablish"] = [
+                    outcome for outcome, needed in (("pass", within_needed), ("fail", above_needed))
+                    if needed == 1
+                ]
         if append_margins:
             # 20*k >= 19*n passes. A new qualifying row adds one to the
             # difference; a new over-limit row subtracts nineteen.
