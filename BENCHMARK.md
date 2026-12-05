@@ -4926,3 +4926,18 @@ Run the [QASPER replay](bench/survey-qasper.py) with the pinned test archive and
 An offline synthetic screening replay used the shipped `--score-selective-summary` command on two disjoint batches and again on their union. All 10,000 reference labels were yes. The first batch answered all 100 rows correctly. The second answered 900 of 9,900 rows incorrectly and abstained on 9,000. Giving each batch equal weight yields 54.55% mean coverage and 50% mean accuracy among answered rows. For a reviewer asking about all screened records, the pooled run gives **10% coverage** (1,000/10,000) and **10% accuracy among answered rows** (100/1,000).
 
 For a parallel screening job, the parent can reconstruct both population metrics from the three integer counts in each summary once it verifies that the batches cover distinct source IDs. Repeated IDs across retries require reconciliation first. This replay measures aggregation behavior on constructed labels.
+
+## How many log rows contain either of two markers?
+
+A synthetic terminal capture contained 120 numbered rows. Reproduce it with the JavaScript expression below. An independent scan of the original rows found ALPHA on 11 lines, BETA on 8, both on line 1, and either on 18 distinct lines. Summing the two individual search counts gives 19 because line 1 is counted twice.
+
+```js
+Array.from({length: 120}, (_, i) =>
+  (i + 1) + ' ' + (i % 11 === 0 ? 'ALPHA ' : '') +
+  (i % 17 === 0 ? 'BETA ' : '') + 'end'
+).join('\n')
+```
+
+The task asked for counts for ALPHA, BETA, both, and either, plus citations for overlap. Gemini 3.5 Flash Lite on `gemini-lite` returned **10 ALPHA only, 7 BETA only, 1 both, 18 either** and cited `terminal:1`, which reads `1 ALPHA BETA end`. The partition and union were correct. The worker omitted the requested inclusive marker counts, so it received an incorrect review for the full task. Its six requests reported 6,346 input and 518 output tokens. An earlier pinned Groq GPT-OSS 120B attempt ended with HTTP 400 after overview and returned no answer. Its partial usage was 427 input and 87 output tokens. This trial had one completed answer and no matched cost baseline.
+
+For large captures with known literals, count the union directly in one local pass. With ripgrep, `rg --no-heading -F -c -e ALPHA -e BETA capture.log` counts matching lines once. Compute separate marker counts only if the question asks for them. For multiple files, preserve the per-file scope when combining counts.
