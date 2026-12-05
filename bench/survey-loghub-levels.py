@@ -359,6 +359,8 @@ full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
 full_mode.add_argument("--tag-cooccurrence", action="store_true", help="compare mixed alert tags per second fleet-wide and within the same recorded node")
 full_mode.add_argument("--node-partition-ranking", action="store_true",
                        help="with --bgl-full, compare eight node-keyed top-five reports with the full ranking")
+parser.add_argument("--rank-limit", type=int, metavar="K",
+                    help="with --node-partition-ranking, retain K local leaders per owner (default 5)")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
@@ -393,6 +395,8 @@ if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or ar
     parser.error("--tag-cooccurrence is a separate replay")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
+if args.rank_limit is not None and (not args.node_partition_ranking or args.rank_limit < 1):
+    parser.error("--rank-limit requires --node-partition-ranking and a positive K")
 if args.node_partition_ranking and not args.bgl_full:
     parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
@@ -583,14 +587,29 @@ if args.bgl_full:
                     partitions[bucket][node] += count
                     partials[bucket] += 1
 
-            def leaders(counts):
-                return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:5]
+            limit = args.rank_limit or 5
+            def ranked(counts):
+                return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
 
-            returned = dict(pair for counts in partitions for pair in leaders(counts))
+            returned = {}
+            omitted_maxima = []
+            for partition in partitions:
+                rows = ranked(partition)
+                returned.update(rows[:limit])
+                if len(rows) > limit:
+                    omitted_maxima.append(rows[limit][1])
+            candidates = ranked(returned)
+            leaders = candidates[:limit]
+            cutoff = leaders[-1][1] if leaders else None
+            omitted_max = max(omitted_maxima, default=None)
+            extra_ties = [row for row in candidates[limit:] if row[1] == cutoff]
+            tie_coverage = omitted_max is None or omitted_max < cutoff
             print(json.dumps({"alertRowsByPartition": [c.total() for c in partitions],
                               "monthlyCountPairsByPartition": partials,
-                              "returnedPairs": len(returned), "leaders": leaders(returned),
-                              "agreesWithFullRanking": leaders(returned) == leaders(full)}))
+                              "returnedPairs": len(returned), "leaders": leaders,
+                              "agreesWithFullRanking": leaders == ranked(full)[:limit],
+                              "cutoff": cutoff, "largestOmittedCount": omitted_max,
+                              "additionalReturnedTies": extra_ties, "allTiesCertified": tie_coverage}))
             raise SystemExit(0)
         depth = args.monthly_node_shortlist
         candidates = set()

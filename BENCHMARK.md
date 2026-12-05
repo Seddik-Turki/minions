@@ -2379,6 +2379,8 @@ We partitioned the pinned Blue Gene/L alerts by CRC32 of the recorded ASCII node
 
 Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-partition-ranking`. The replay compares the merged lists with a direct full-period ranking. The packet counts measure data movement in the proposed partitioning. Worker timing and token use were unmeasured.
 
+**What if everyone tied at rank 100 must be included?** Use `--node-partition-ranking --rank-limit 100`. In the full BGL count, 96 IDs had more than 105 alerts and 29 had exactly 105. The fixed-size list keeps four of those 29 using the ID tie-break. The tie-inclusive report contains 125 IDs. All 25 additional IDs were already present in the 800 returned pairs. The largest count omitted by any owner was 89, so the parent can verify it has every 105-alert ID. When an owner's omitted count equals the global cutoff, ask that owner for its remaining IDs at that count. An exhausted partition has no omitted count.
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
