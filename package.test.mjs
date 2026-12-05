@@ -52,7 +52,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
-    for(const doc of ['README.md','BENCHMARK.md','docs/MANUAL.md']) {
+    for(const doc of ['README.md','BENCHMARK.md','docs/MANUAL.md','skills/free-sidekick/SKILL.md','skills/free-sidekick/REFERENCE.md']) {
       const location=path.join(installed,doc);
       const contents=await readFile(location,'utf8');
       for(const [,src] of contents.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["']/gi)) {
@@ -62,7 +62,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
         const target=link.split('#')[0];
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
       }
-      for(const [,script] of contents.matchAll(/\b(?:node|python) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
+      for(const [,script] of contents.matchAll(/\b(?:node|python3?) ((?:bench|scripts)\/[\w./-]+\.(?:mjs|py))\b/g)) {
         await access(path.join(installed,script));
       }
     }
