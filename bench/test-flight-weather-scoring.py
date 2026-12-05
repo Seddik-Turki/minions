@@ -130,6 +130,12 @@ class FlightWeatherScoringTest(unittest.TestCase):
         grouped = b'[["A",0,"0",[2,4]],["B",0,"0",[3]]]'
         self.assertEqual(measure(rows), {"flatBytes": len(flat), "groupedBytes": len(grouped)})
         self.assertEqual(measure([]), {"flatBytes": 2, "groupedBytes": 2})
+        split = measure(rows, batch_size=2)["batches"]
+        self.assertEqual((split["packets"], split["readingGroups"], split["repeatedReadingGroups"]), (2, 3, 1))
+        expected = [b'[["A",0,"0",[2]],["B",0,"0",[3]]]', b'[["A",0,"0",[4]]]']
+        self.assertEqual(split["groupedBytes"], sum(map(len, expected)))
+        self.assertEqual(measure(rows, batch_size=3)["batches"]["groupedBytes"], len(grouped))
+        self.assertEqual(measure([], batch_size=2)["batches"]["packets"], 0)
 
     def test_worker_field_layouts(self):
         path = Path(__file__).parent / "receipts" / "weather-field-layouts.json"

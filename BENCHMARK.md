@@ -2312,6 +2312,16 @@ Which airport had the highest share? Among flights with eligible gust readings, 
 
 Keeping each eligible flight ID, compact JSON rows of [flight ID, airport, observation epoch, original gust string] occupied 3,587,295 bytes and 1,588,122 o200k_base tokens. Grouping the same rows as [airport, epoch, gust, list of flight IDs] used 735,458 bytes and 324,996 tokens (79.5% fewer input tokens). Both layouts omit ineligible flights. The replay decodes both and checks equality of the unordered assignments, including multiplicities. Add `--field-packet-sizes --tokens` to the wind-gust command with js-tiktoken 1.0.21 available to Node. These are serialized input sizes. Worker accuracy, request overhead and billing were unmeasured.
 
+How much of that reduction survives when workers receive separate batches? In CSV order, 84,987 eligible flights referenced 4,486 distinct readings. Each packet below carries all the readings its own flights need. A reading used by two packets appears in both.
+
+| Eligible flights per packet | Packets | Extra copies of readings across packets | Flat JSON bytes | Grouped JSON bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 3,400 | 12,882 | 3,590,694 | 1,222,406 |
+| 250 | 340 | 1,994 | 3,587,634 | 810,520 |
+| 1,000 | 85 | 586 | 3,587,379 | 757,604 |
+
+At 250 flights per packet, grouping used 77.4% fewer payload bytes than flat rows. At 25 flights the reduction was 66.0% because more readings crossed packet boundaries. Add `--field-batch-size 250` to the byte replay above to reproduce the middle row. Each packet is decoded and checked against its original assignments. Request framing, worker tokens and answer quality were outside this measurement.
+
 In a paired synthetic trial, Groq GPT-OSS-120B received the same 23 flight assignments once per layout. Both replies identified all 14 qualifying flights and four distinct qualifying readings, including their exact flight IDs in ascending order. Both appended a citation after the array, so neither full reply passed the requested raw JSON format. Each worker used two requests. The flat run used 917 input and 882 output tokens, and the grouped run used 867 input and 632 output tokens. One pair measures these two replies only. [Inputs, replies and measured worker usage](bench/receipts/weather-field-layouts.json).
 
 In a synthetic five-flight test with separate observation and publication timestamps, Groq GPT-OSS-120B returned five rows but chose weather records with unknown publication times for two flights. After seeing one failing case, the worker revised its SQL and matched all five expected rows, including the observation and publication tie-breaks. Both turns used two requests. The first used 822 input and 678 output tokens, and the follow-up used 1,217 input and 547 output tokens. Replay both SQL answers with `python bench/test-flight-weather-scoring.py`. [Fixture, worker replies and usage](bench/receipts/weather-publication-cutoff.json).

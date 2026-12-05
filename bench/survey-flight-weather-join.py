@@ -67,7 +67,7 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def field_packet_sizes(assignments, tokens=False):
+def field_packet_sizes(assignments, tokens=False, batch_size=None):
     """Measure two compact JSON arrays encoding the same unordered assignment rows."""
     groups = defaultdict(list)
     for flight_id, airport, stamp, value in assignments:
@@ -87,6 +87,17 @@ def field_packet_sizes(assignments, tokens=False):
                   "console.log(enc.encode(require('node:fs').readFileSync(0,'utf8')).length)")
         for name, payload in (("flatTokens", flat), ("groupedTokens", grouped)):
             sizes[name] = int(subprocess.check_output(["node", "-e", script], input=payload))
+    if batch_size is not None:
+        batches = {"maxFlights": batch_size, "packets": 0, "readingGroups": 0, "flatBytes": 0, "groupedBytes": 0}
+        for start in range(0, len(assignments), batch_size):
+            rows = assignments[start:start + batch_size]
+            packet = field_packet_sizes(rows)
+            batches["packets"] += 1
+            batches["readingGroups"] += len({tuple(row[1:]) for row in rows})
+            for key in ("flatBytes", "groupedBytes"):
+                batches[key] += packet[key]
+        batches["repeatedReadingGroups"] = batches["readingGroups"] - len(groups)
+        sizes["batches"] = batches
     return sizes
 
 
@@ -179,7 +190,7 @@ def joint_archive_coverage(weather, reports):
     return {"qualifyingReports": qualifying_rows, "qualifyingHours": len(hours), "hourlyScreen": totals}
 
 
-def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False):
+def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, measure_packets=False, tokens=False, threshold=None, hourly_cutoff=False, batch_size=None):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
@@ -294,7 +305,7 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
         counts["fieldThreshold"] = {"atLeast": str(threshold), "qualifyingFlights": qualifying.total(),
                                     "qualifyingReadings": qualifying_readings, "byOrigin": by_airport}
     if measure_packets:
-        counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens)
+        counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens, batch_size)
     return counts
 
 
@@ -351,6 +362,8 @@ if __name__ == "__main__":
                         help="Count flights with a nonblank value at the latest prior timestamp or only earlier, honoring the age limit")
     parser.add_argument("--field-packet-sizes", action="store_true",
                         help="Measure compact JSON bytes for flat and grouped eligible flight assignments")
+    parser.add_argument("--field-batch-size", type=int, metavar="N",
+                        help="Also measure grouped bytes within consecutive batches of N eligible flights")
     parser.add_argument("--tokens", action="store_true",
                         help="Also measure field packets with js-tiktoken o200k_base")
     parser.add_argument("--field-at-least", type=finite_decimal, metavar="VALUE",
@@ -368,6 +381,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.field_at_least is not None and args.weather_field is None:
         parser.error("--field-at-least requires --weather-field")
+    if args.field_batch_size is not None and (args.field_batch_size < 1 or not args.field_packet_sizes):
+        parser.error("--field-batch-size requires a positive size and --field-packet-sizes")
     if args.tokens and not args.field_packet_sizes:
         parser.error("--tokens requires --field-packet-sizes")
     if args.field_packet_sizes and args.weather_field is None:
@@ -382,7 +397,7 @@ if __name__ == "__main__":
     if args.joint_maxima or args.joint_maxima_candidates:
         print(json.dumps(joint_weather_maxima(args.weather, args.joint_maxima_candidates)))
     if args.nearest_weather or args.hourly_cutoff or args.max_weather_age_minutes is not None or args.weather_field is not None:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff)))
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes, args.weather_field, args.field_packet_sizes, args.tokens, args.field_at_least, args.hourly_cutoff, args.field_batch_size)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]
