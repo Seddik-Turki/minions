@@ -70,8 +70,10 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
                 if any(not part.strip() for part in record_id):
                     raise ValueError(f"{path}: CSV line {reader.line_num}: blank observation ID")
                 if record_id in ids:
-                    raise ValueError(f"{path}: CSV line {reader.line_num}: repeated observation ID")
-                ids.add(record_id)
+                    first_path, first_line = ids[record_id]
+                    raise ValueError(f"{path}: CSV line {reader.line_num}: repeated observation ID "
+                                     f"(first seen at {first_path}: CSV line {first_line})")
+                ids[record_id] = (path, reader.line_num)
             key = tuple(row[i] for i in indices)
             if key not in groups:
                 groups[key] = Counts()
@@ -90,7 +92,7 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
     id_columns = [id_column] if isinstance(id_column, str) else (id_column or [])
     if len(set(id_columns)) != len(id_columns):
         raise ValueError("Each ID column must be specified once")
-    ids = set() if id_columns else None
+    ids = {} if id_columns else None
     for path in [paths] if isinstance(paths, Path) else paths:
         info = path.stat()
         identity = (info.st_dev, info.st_ino) if info.st_ino else path.resolve()

@@ -52,7 +52,7 @@ class LimitTest(unittest.TestCase):
             check = checker["check"]
             result = check([a, b], ["g"], "v", 4, "id")
             self.assertEqual(result["identityCheck"], {"column": "id", "uniqueRows": 2})
-            for key, reason in [("01", "repeated observation ID"), (" ", "blank observation ID")]:
+            for key, reason in [("01", r"b\.csv: CSV line 2: repeated observation ID .*a\.csv: CSV line 2"), (" ", "blank observation ID")]:
                 b.write_text(f"g,v,id\ny,3,{key}\n")
                 with self.assertRaisesRegex(ValueError, reason):
                     check([a, b], ["g"], "v", 4, "id")
