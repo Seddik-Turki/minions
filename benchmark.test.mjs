@@ -72,14 +72,15 @@ test('each published benchmark is uniquely addressable and discoverable by its t
   }
 });
 
-test('receipt filter considers matches below the default five',async()=>{
+test('artifact filters consider matches below the default five',async()=>{
   const {suggestBenchmarks}=await import('./benchmark-catalog.mjs');
   const sections=Array.from({length:9},(_,i)=>({
-    uri:'topic-'+i,title:'Study '+i,receiptCount:i===6?1:0,replayCount:0,resourceBytes:20,
+    uri:'topic-'+i,title:'Study '+i,receiptCount:i===6?1:0,replayCount:i===7?1:0,resourceBytes:20,
     bodyWords:new Set(i<8?['lookup']:[]),titleWords:new Set(i<6?['lookup']:[])
   }));
   assert.equal(suggestBenchmarks(sections,'lookup').some(row=>row.receiptCount),false);
   assert.deepEqual(suggestBenchmarks(sections,'lookup',{requireReceipts:true}).map(row=>row.uri),['topic-6']);
+  assert.deepEqual(suggestBenchmarks(sections,'lookup',{requireReplays:true}).map(row=>row.uri),['topic-7']);
 });
 
 test('reference search finds every published guide title and keeps exact matches above the cutoff',async()=>{

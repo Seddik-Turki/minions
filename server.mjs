@@ -111,6 +111,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related-page/{page}/{query}',name:'benchmark-related-topics-page',description:'Page through ranked related topics, ten per page starting at page 1.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/suggest-replays/{question}',name:'benchmark-question-with-replays',description:'Suggest up to five matching studies with linked packaged replay scripts.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/suggest-receipts/{question}',name:'benchmark-question-with-receipts',description:'Suggest up to five matching studies with linked packaged receipts.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/suggest/{question}',name:'benchmark-question',description:'Suggest up to five benchmark topics from words in a question. Each result shows the matched terms.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
@@ -368,13 +369,14 @@ async function respond(msg){
             const items=(paged ? matches.slice(start,start+10) : matches).map(({uri,title})=>({uri,title}));
             text=JSON.stringify(paged ? {total:matches.length,items,next:start+10<matches.length ? prefix+(page+1)+'/'+encoded : null} : items);
           }
-          else if(uri.startsWith(benchmarkUri+'/suggest/') || uri.startsWith(benchmarkUri+'/suggest-receipts/')) {
+          else if(uri.startsWith(benchmarkUri+'/suggest/') || uri.startsWith(benchmarkUri+'/suggest-receipts/') || uri.startsWith(benchmarkUri+'/suggest-replays/')) {
             const requireReceipts=uri.startsWith(benchmarkUri+'/suggest-receipts/');
-            const prefix=benchmarkUri+(requireReceipts ? '/suggest-receipts/' : '/suggest/');
+            const requireReplays=uri.startsWith(benchmarkUri+'/suggest-replays/');
+            const prefix=uri.slice(0,uri.indexOf('/',benchmarkUri.length+1)+1);
             const encoded=uri.slice(prefix.length);
             try {
               if(encoded.includes('/')) throw Error('Expected one question segment');
-              text=JSON.stringify(suggestBenchmarks(sections,decodeURIComponent(encoded),{requireReceipts}));
+              text=JSON.stringify(suggestBenchmarks(sections,decodeURIComponent(encoded),{requireReceipts,requireReplays}));
             } catch {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one percent-encoded question of up to 512 characters.'}};
             }
