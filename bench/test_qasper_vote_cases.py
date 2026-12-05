@@ -21,6 +21,19 @@ class BoundedBatchesTest(unittest.TestCase):
         self.assertEqual(plan(papers, len(wire) - 1, include_framing=True)["oversized"],
                          [{"paper": "p", "questionId": "q", "packetBytes": len(wire)}])
 
+    def test_compact_budget_matches_compact_export(self):
+        papers = {"p": {"qas": [{"question_id": "q", "question": "A B?"}],
+                        "full_text": [{"paragraphs": ["A  B\nC"]}]}}
+        packet = survey["combined_handoff"](papers, ["q"], selected_paper="p")
+        compact = survey["packet_bytes"](packet, compact=True)
+        self.assertEqual(json.loads(compact), packet)
+        self.assertEqual(compact.count(b"\n"), 1)
+        limit = len(compact)
+        plan = survey["bounded_batches"]
+        self.assertEqual(plan(papers, limit, include_framing=True)["assignedQuestions"], 0)
+        self.assertEqual(plan(papers, limit, include_framing=True, compact=True)["batches"],
+                         [{"paper": "p", "questionIds": ["q"], "packetBytes": limit}])
+
     def test_limit_ties_oversized_barrier_and_paper_local_coordinates(self):
         rows = {"one": [("A", {1: 6}), ("B", {1: 6, 2: 4}), ("C", {3: 1}),
                         ("D", {4: 11}), ("E", {1: 6})], "two": [("F", {1: 6})]}

@@ -1430,16 +1430,17 @@ def paper_handoffs(paper_id, paper):
         yield indexed_handoff(paper_id, question, index, "bm25")
 
 
-def packet_bytes(packet):
-    return (json.dumps(packet, indent=2) + "\n").encode("utf-8")
+def packet_bytes(packet, *, compact=False):
+    text = json.dumps(packet, separators=(",", ":")) if compact else json.dumps(packet, indent=2)
+    return (text + "\n").encode("utf-8")
 
 
-def bounded_batches(papers, limit, *, include_framing=False):
+def bounded_batches(papers, limit, *, include_framing=False, compact=False):
     size_field = "packetBytes" if include_framing else "sourceBytes"
     def size_of(group):
         packet = merge_handoffs(group)
         if include_framing:
-            return len(packet_bytes(packet))
+            return len(packet_bytes(packet, compact=compact))
         return sum(len(row["text"].encode("utf-8")) for row in packet["passages"])
 
     batches, oversized = [], []
@@ -1622,6 +1623,7 @@ if __name__ == "__main__":
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
+    parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
     parser.add_argument("--batch-packet", nargs="+", metavar="ID",
@@ -1698,6 +1700,8 @@ if __name__ == "__main__":
         parser.error("--quote-prefix-words must be positive")
     if args.batch_byte_limit is not None and args.batch_byte_limit < 0:
         parser.error("--batch-byte-limit must be nonnegative")
+    if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
+        parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
     modes = [args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
@@ -1746,14 +1750,16 @@ if __name__ == "__main__":
         paper_id, *ids = args.batch_packet
         try:
             result = combined_handoff(papers, ids, selected_paper=paper_id)
-            sys.stdout.buffer.write(packet_bytes(result))
+            sys.stdout.buffer.write(packet_bytes(result, compact=args.compact_packet))
             sys.exit(0)
         except ValueError as error:
             parser.error(str(error))
     elif args.batch_sizes or args.batch_byte_limit is not None or args.batch_json_byte_limit is not None:
         try:
             if args.batch_json_byte_limit is not None:
-                result = bounded_batches(papers, args.batch_json_byte_limit, include_framing=True)
+                result = bounded_batches(papers, args.batch_json_byte_limit, include_framing=True, compact=args.compact_packet)
+                if args.compact_packet:
+                    result["packetFormat"] = "compact"
             else:
                 result = batch_sizes(papers) if args.batch_sizes else bounded_batches(papers, args.batch_byte_limit)
         except ValueError as error:
