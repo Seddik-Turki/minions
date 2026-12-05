@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("fixture", type=Path)
 mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--viewport", action="store_true", help="compute a bounding box for a local GeoJSON collection of points")
 mode.add_argument("--longitude-spans", action="store_true", help="compare linear and shortest circular spans of place longitudes by ADM0_A3")
 mode.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
 parser.add_argument("--country", help="Restrict the lookup by ADM0_A3")
@@ -21,7 +22,54 @@ args = parser.parse_args()
 if args.place is None and (args.country is not None or args.region is not None):
     parser.error("--country and --region require --place")
 
-raw = args.fixture.read_bytes()
+def viewport(points):
+    if not points:
+        return None
+    values = sorted({lon for lon, lat in points})
+    west, east = values[0], values[-1]
+    linear = east - west
+    gaps = [right - left for left, right in zip(values, values[1:] + [west + 360])]
+    largest = max(gaps)
+    circular = 360 - largest
+    if circular < linear:
+        gap = gaps.index(largest)
+        west, east = values[(gap + 1) % len(values)], values[gap]
+    latitudes = [lat for lon, lat in points]
+    return {"linearDegrees": float(linear), "shortestArcDegrees": float(circular),
+            "bbox": list(map(float, [west, min(latitudes), east, max(latitudes)]))}
+
+
+def point_positions(document):
+    if not isinstance(document, dict) or document.get("type") != "FeatureCollection" or not isinstance(document.get("features"), list):
+        raise ValueError("expected a GeoJSON FeatureCollection with a features array")
+    positions = []
+    for index, feature in enumerate(document["features"]):
+        geometry = feature.get("geometry") if isinstance(feature, dict) and feature.get("type") == "Feature" else None
+        if not isinstance(geometry, dict) or geometry.get("type") != "Point":
+            raise ValueError(f"feature {index}: expected a Point geometry")
+        coords = geometry.get("coordinates")
+        if not isinstance(coords, list) or len(coords) < 2 or any(
+            type(v) not in (int, Decimal) or not Decimal(v).is_finite() for v in coords
+        ):
+            raise ValueError(f"feature {index}: expected finite numeric coordinates")
+        lon, lat = coords[:2]
+        if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            raise ValueError(f"feature {index}: longitude or latitude out of range")
+        positions.append((lon, lat))
+    return positions
+
+
+try:
+    raw = args.fixture.read_bytes()
+except OSError as error:
+    parser.error(str(error))
+if args.viewport:
+    try:
+        positions = point_positions(json.loads(raw, parse_float=Decimal))
+    except (ValueError, UnicodeError) as error:
+        parser.error(str(error))
+    print(json.dumps({"points": len(positions), "viewport": viewport(positions)}))
+    sys.exit(0)
 if hashlib.sha256(raw).hexdigest() != "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b":
     sys.exit("Expected Natural Earth v5.1.2 ne_10m_populated_places.geojson")
 if args.longitude_spans:
@@ -31,17 +79,9 @@ if args.longitude_spans:
         groups[feature["properties"]["ADM0_A3"]].append(feature["geometry"]["coordinates"])
     changed = []
     for code, points in sorted(groups.items()):
-        values = sorted({lon for lon, lat in points})
-        linear = values[-1] - values[0]
-        gaps = [right - left for left, right in zip(values, values[1:] + [values[0] + 360])]
-        circular = 360 - max(gaps)
-        if circular < linear:
-            gap = gaps.index(max(gaps))
-            west, east = values[(gap + 1) % len(values)], values[gap]
-            latitudes = [lat for lon, lat in points]
-            changed.append({"code": code, "places": len(points), "linearDegrees": float(linear),
-                            "shortestArcDegrees": float(circular),
-                            "bbox": list(map(float, [west, min(latitudes), east, max(latitudes)]))})
+        bounds = viewport(points)
+        if bounds["shortestArcDegrees"] < bounds["linearDegrees"]:
+            changed.append({"code": code, "places": len(points), **bounds})
     print(json.dumps({"places": sum(map(len, groups.values())), "groups": len(groups), "shorterAcrossDateline": changed}))
     sys.exit(0)
 
