@@ -80,7 +80,7 @@ def field_packets(assignments):
                for flight_id in ids)
     if Counter(decoded) != Counter(map(tuple, json.loads(flat))):
         raise ValueError("Grouped packet changed the flight assignments")
-    return flat, grouped, len(groups)
+    return flat, grouped, set(groups)
 
 
 def packet_token_totals(payloads, budget=None):
@@ -107,23 +107,29 @@ def summarize_packet_tokens(counts, budget):
 
 
 def field_packet_sizes(assignments, tokens=False, batch_size=None, budget=None):
-    flat, grouped, group_count = field_packets(assignments)
+    flat, grouped, all_keys = field_packets(assignments)
     sizes = {"flatBytes": len(flat), "groupedBytes": len(grouped)}
     if tokens:
         sizes.update(packet_token_totals([flat, grouped]))
     if batch_size is not None:
         batches = {"maxFlights": batch_size, "packets": 0, "readingGroups": 0, "flatBytes": 0, "groupedBytes": 0}
+        previous_keys = set()
+        adjacent_only_count = 0
         payloads = []
         for start in range(0, len(assignments), batch_size):
             rows = assignments[start:start + batch_size]
-            flat_packet, grouped_packet, count = field_packets(rows)
+            flat_packet, grouped_packet, keys = field_packets(rows)
+            adjacent_only_count += len(keys - previous_keys)
+            previous_keys = keys
             batches["packets"] += 1
-            batches["readingGroups"] += count
+            batches["readingGroups"] += len(keys)
             batches["flatBytes"] += len(flat_packet)
             batches["groupedBytes"] += len(grouped_packet)
             if tokens:
                 payloads.extend((flat_packet, grouped_packet))
-        batches["repeatedReadingGroups"] = batches["readingGroups"] - group_count
+        batches["repeatedReadingGroups"] = batches["readingGroups"] - len(all_keys)
+        batches["adjacentOnlyDistinct"] = adjacent_only_count
+        batches["returnsAfterGap"] = adjacent_only_count - len(all_keys)
         if tokens:
             batches.update(packet_token_totals(payloads, budget))
         sizes["batches"] = batches

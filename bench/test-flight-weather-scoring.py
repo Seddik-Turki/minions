@@ -146,6 +146,10 @@ class FlightWeatherScoringTest(unittest.TestCase):
         self.assertEqual(split["groupedBytes"], sum(map(len, expected)))
         self.assertEqual(measure(rows, batch_size=3)["batches"]["groupedBytes"], len(grouped))
         self.assertEqual(measure([], batch_size=2)["batches"]["packets"], 0)
+        # A, B, A is one return after a gap when each flight is a packet.
+        singles = measure(rows, batch_size=1)["batches"]
+        self.assertEqual((singles["adjacentOnlyDistinct"], singles["returnsAfterGap"]), (3, 1))
+        self.assertEqual((split["adjacentOnlyDistinct"], split["returnsAfterGap"]), (2, 0))
 
     def test_worker_field_layouts(self):
         path = Path(__file__).parent / "receipts" / "weather-field-layouts.json"
