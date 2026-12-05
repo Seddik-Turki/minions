@@ -1898,6 +1898,27 @@ test('known provider setup runs with profile reads, network and subprocesses dis
   }
 });
 
+test('CLI and MCP replay deadlines at the requested UTC date',async t=>{
+  const {dir:home}=await ownedTempDir(t,'minions-deadline-date-');
+  const options={env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,SIDEKICK_ENV_FILE:path.join(home,'empty.env')},encoding:'utf8'};
+  const cli=(...args)=>execFileSync(process.execPath,[bin,...args],options);
+  const read=date=>JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{
+    ...options,input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/deadlines/'+date}})+'\n'}));
+  cli('providers','note','fx-replay','--source','https://example.org/terms','--checked-at','2024-02-29',
+      '--offer','trial','--scheduled-end','2024-03-01','--claim','Synthetic trial observation');
+  for(const date of ['2024-02-28','2024-02-29','2024-03-01']) {
+    const report=JSON.parse(cli('providers','deadlines','--as-of',date));
+    assert.deepEqual(JSON.parse(read(date).result.contents[0].text),report);
+    const fixture=rows=>rows.filter(r=>r.provider==='fx-replay').length;
+    assert.equal(fixture(report.upcoming),Number(date==='2024-02-29'));
+    assert.equal(fixture(report.due),Number(date==='2024-03-01'));
+  }
+  assert.equal(read('2025-02-29').error.code,-32602);
+  const invalid=spawnSync(process.execPath,[bin,'providers','deadlines','--as-of','2025-02-29'],options);
+  assert.equal(invalid.status,1);
+  assert.match(invalid.stderr,/valid UTC calendar date/);
+});
+
 test('MCP lists the provider dossier template and reads supported and unknown IDs, rejecting malformed paths',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-mcp-inspect-');
   const netLog=path.join(home,'network.log');

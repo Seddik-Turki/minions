@@ -9,7 +9,7 @@ import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
-import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -61,6 +61,7 @@ const announcementPrefix='sidekick://providers/announcements/';
 const leadModelPrefix='sidekick://providers/leads/model/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
 const setupPrefix='sidekick://providers/setup/';
+const deadlinePrefix='sidekick://providers/deadlines/';
 const researchPrefix='sidekick://providers/research/';
 const inspectPrefix='sidekick://providers/inspect/';
 // The last saved comparison, from disk only (no refresh, no request). The local snapshot path is left out.
@@ -114,6 +115,7 @@ const resourceTemplates=[
   {uriTemplate:leadProviderPrefix+'{id}/changes',name:'provider-community-changes',description:'Latest listing changes for one provider across saved community sources.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}',name:'provider-community-claims',description:'Compare source-attributed claims for one provider across saved listings, offline.',mimeType:'application/json'},
   {uriTemplate:setupPrefix+'{id}',name:'provider-setup',description:'Read offline signup, terms and private key entry instructions for a supported provider.',mimeType:'application/json'},
+  {uriTemplate:deadlinePrefix+'{date}',name:'provider-deadlines-by-date',description:'Due and upcoming checks using saved evidence dated on or before the given UTC date (YYYY-MM-DD).',mimeType:'application/json'},
   {uriTemplate:researchPrefix+'{id}',name:'offline-provider-dossier',description:'Read bundled research, local findings and the saved catalog for one provider without refreshing.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
@@ -449,6 +451,12 @@ async function respond(msg){
         }
         if(!validProviderId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid provider ID'}};
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(changes ? await providerLeadChanges(id,source) : await compareProviderLeads(id))}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(deadlinePrefix)) {
+        const date=uri.slice(deadlinePrefix.length);
+        if(!realDate(date)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a valid UTC calendar date YYYY-MM-DD'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await providerDeadlines(date))}]};
         break;
       }
       const offlineDossier=typeof uri==='string' && uri.startsWith(researchPrefix);

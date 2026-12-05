@@ -403,7 +403,8 @@ function offerDeadlines(today,localLeads) {
 }
 
 export async function providerDeadlines(now=new Date()) {
-  const asOf=now.toISOString().slice(0,10);
+  const asOf=now instanceof Date ? now.toISOString().slice(0,10) : now;
+  if(!realDate(asOf)) throw Error('Expected a valid UTC calendar date YYYY-MM-DD');
   const deadlines=offerDeadlines(asOf,await recordedProviderLeads(asOf));
   return {asOf,due:deadlines.filter(row=>row.recheckDue),upcoming:deadlines.filter(row=>!row.recheckDue)};
 }
