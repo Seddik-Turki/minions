@@ -980,7 +980,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(cold.huggingFacePromotions.listing,'no_snapshot');
   const bundled=await findModelLeads('Qwen/Qwen2.5-7B-Instruct');
   assert.deepEqual(bundled.documentedLeads,[{provider:'siliconflow',status:'research_only',
-    source:'https://cloud.siliconflow.cn/open/models?types=chat',checkedAt:'2026-12-03',
+    source:'https://cloud.siliconflow.cn/open/models?types=chat',checkedAt:'2026-12-05',
     dossierUri:'sidekick://providers/research/siliconflow'}]);
   assert.ok(bundled.sources.every(source=>source.listing==='no_snapshot'));
   assert.equal((await findModelLeads('qwen/Qwen2.5-7B-Instruct')).documentedLeads,undefined);
