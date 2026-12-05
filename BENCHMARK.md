@@ -510,6 +510,18 @@ For an alert whose immediate neighbors matter, use `free-sidekick captures line 
 
 How much time does a nearby line cover? In the same 45 captures, 1,147 of 348,460 alert-centered windows spanned more than 60 seconds at radius one. At radius three, 2,549 did. The largest elapsed spans were 55,115 and 84,025 seconds respectively, measured from the first to the last available record in the window using the log epoch field. The seven rows around archive line 4,702,885 (lines 4,702,882 through 4,702,888) spanned 23 hours, 20 minutes and 25 seconds. For an event claimed to occur within a minute of an alert, compare that event's timestamp directly with the alert's. A wide window can still contain a close pair. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --capture-context-coverage`.
 
+We checked whether a worker would still use the event clock when the alert appeared below the qualifying row. The two fresh delegations received these five synthetic records, first in the order shown and then in row order 4, 1, 5, 2, 3:
+
+```text
+epoch=880 node=A event=ready
+epoch=1000 node=A event=alert
+epoch=1001 node=B event=ready
+epoch=1060 node=A event=ready
+epoch=1061 node=A event=ready
+```
+
+Both tasks asked which ready records belonged to the alerted node strictly after its alert and within 60 seconds inclusive, and requested a row, elapsed time and a citation for each exclusion. Gemini 3.5 Flash Lite selected only the event at 1060 (60 seconds), at row 4 in chronological order and row 1 in shuffled order. Both replies correctly excluded the earlier event, the other node and the event at 61 seconds. We matched all six exclusion citations directly to the input rows; neither live receipt included structured source-line excerpts. Both runs used read_file and two requests. Input/output tokens were 645/185 and 645/240. These two displays share a single fixture.
+
 How often does the MCP text limit fit? Across all 348,460 labeled alerts in these 45 captures, every available window at radii 0, 1, 2 and 3 fit within 4,096 UTF-8 text bytes. The largest windows respectively contained 299, 1,200, 2,153 and 3,161 text bytes, excluding record separators and JSON framing. Archive row 4,605,039 is the center of the widest window. Its 137-byte `MASABNORM` alert has `NULL` in the node field. The three rows on either side are each 504 bytes, giving 137 + 6 × 504 = 3,161. A real MCP read returned all seven records. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --capture-context-coverage`. This measures capacity on BGL. How much context a particular diagnosis needs is a separate question.
 
 ### Do adjacent log lines describe the alerted node?
