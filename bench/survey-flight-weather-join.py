@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -37,10 +37,27 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
 
     matched = missing = different = 0
     departure_coverage = Counter()
+    hour_matches = Counter()
+    next_day_departures = 0
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             by_timestamp = timestamp_ids.get(key(row, timestamp_columns), ())
             departure_coverage[bool(row["dep_time"]), bool(by_timestamp)] += 1
+            if row["dep_time"]:
+                elapsed_minutes = int(row["minute"]) + int(row["dep_delay"])
+                actual_hour = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00")) + timedelta(hours=elapsed_minutes // 60)
+                actual_stamp = actual_hour.strftime("%Y-%m-%dT%H:00:00Z")
+                actual_ids = timestamp_ids.get((row["origin"], actual_stamp), ())
+                if by_timestamp and actual_ids:
+                    outcome = "same" if by_timestamp == actual_ids else "different"
+                elif by_timestamp:
+                    outcome = "scheduledOnly"
+                elif actual_ids:
+                    outcome = "actualOnly"
+                else:
+                    outcome = "neither"
+                hour_matches[outcome] += 1
+                next_day_departures += int(row["hour"]) * 60 + elapsed_minutes >= 1440
             by_calendar = calendar_ids.get(key(row, calendar_columns), ())
             if by_timestamp != by_calendar:
                 different += 1
@@ -53,6 +70,8 @@ def compare_record_ids(flights, weather, timestamp_columns, calendar_columns):
     for recorded, label in ((True, "recorded"), (False, "missing")):
         print(f"Departure time {label}: {departure_coverage[recorded, True]} with weather at the scheduled hour, "
               f"{departure_coverage[recorded, False]} without.")
+    print("Scheduled versus actual departure hour, weather record IDs:", dict(sorted(hour_matches.items())))
+    print("Departures delayed into a later local date:", next_day_departures)
 
 
 def audit(flights, weather):
