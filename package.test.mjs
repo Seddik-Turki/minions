@@ -342,6 +342,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const compareHost=host=>JSON.parse(execFileSync(process.execPath,[cli,'runtime','--compare','-'],
       {env:isolated,cwd:dir,input:JSON.stringify(host)}));
     assert.equal(compareHost(runtime).match,true);
+    assert.equal(compareHost(fullReceipt).match,true);
+    assert.equal(compareHost({...fullReceipt,servingRuntime:{...fullReceipt.servingRuntime,version:'older'}}).match,false);
     assert.equal(compareHost(expectedFingerprint).match,true);
     const utf16=Buffer.from('\ufeff'+JSON.stringify(expectedFingerprint),'utf16le');
     const reportFile=path.join(dir,'redirected fingerprint.json');

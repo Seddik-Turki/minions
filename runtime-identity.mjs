@@ -19,6 +19,10 @@ export function runtimeFingerprint({version,sha256}) {
 }
 
 export function compareRuntimeIdentity(host, checkout) {
+  if (host && typeof host === 'object' && Object.hasOwn(host, 'servingRuntime') &&
+      !Object.hasOwn(host, 'runtimeSha256') && !Object.hasOwn(host, 'sha256')) {
+    host = host.servingRuntime;
+  }
   if(host && !Object.hasOwn(host,'sha256') && Object.hasOwn(host,'runtimeSha256')) {
     if(typeof host.version!=='string' || !host.version.trim() || typeof host.runtimeSha256!=='string' ||
        !/^[0-9a-f]{64}$/.test(host.runtimeSha256)) throw Error('Expected a host version and a SHA-256 runtime fingerprint');
