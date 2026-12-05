@@ -33,16 +33,18 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--check-spec', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
-  const selective = mode === '--score-selective' || mode === '--score-selective-summary';
-  const scoring = mode === '--score' || selective;
+  const mode = ['--check-spec', '--check-selective-key', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const checkSelectiveKey = mode === '--check-selective-key';
+  const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
+  const scoring = mode === '--score' || (selective && !checkSelectiveKey);
   const specFile = args.shift();
-  const keyFile = scoring ? args.shift() : undefined;
+  const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
   const replyFiles = args;
   if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
+      (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       (mode === 'validate' && replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -79,6 +81,7 @@ try {
     throw Error('Expected allowed string, number or boolean labels.');
   }
   const allowed = new Set(labels);
+  if (selective && !allowed.has(abstainLabel)) throw Error('Expected abstainLabel to be an allowed label in the spec.');
   function validatedLabels(files) {
     const result = new Map();
     for (const replyFile of files) {
@@ -100,16 +103,22 @@ try {
     if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
     return result;
   }
+  function validatedKey() {
+    const key = validatedLabels([keyFile]);
+    if (selective && ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
+    return key;
+  }
   if (mode === '--check-spec') {
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
+  } else if (checkSelectiveKey) {
+    const key = validatedKey();
+    console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size, keyedIds: key.size}));
   } else if (scoring) {
     const result = validatedLabels(replyInputs);
-    const key = validatedLabels([keyFile]);
+    const key = validatedKey();
     let correct = 0;
     for (const id of ids) if (result.get(id) === key.get(id)) correct++;
     if (selective) {
-      if (!allowed.has(abstainLabel)) throw Error('Expected abstainLabel to be an allowed label in the spec.');
-      if (ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
       let abstained = 0;
       for (const label of result.values()) if (label === abstainLabel) abstained++;
       const answered = ids.length - abstained;

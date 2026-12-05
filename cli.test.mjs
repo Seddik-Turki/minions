@@ -3379,6 +3379,13 @@ test('selective batch scoring separates abstentions and requires a labeled refer
   await write('spec',spec);
   await write('key',[['x',0],['y','0'],['z',0]]);
   await write('reply',[['z',false],['y',0],['x',0]]);
+  const check=()=>spawnSync(process.execPath,[script,'--check-selective-key','spec','key'],{cwd,encoding:'utf8'});
+  assert.deepEqual(JSON.parse(check().stdout),{sourceIds:3,allowedLabels:3,keyedIds:3});
+  await write('spec',{...spec,abstainLabel:'false'});
+  const badSpec=check();
+  assert.equal(badSpec.status,1);
+  assert.match(badSpec.stderr,/allowed label/);
+  await write('spec',spec);
   const partial=run();
   assert.equal(partial.status,2,partial.stderr);
   assert.deepEqual(JSON.parse(partial.stdout),{total:3,answered:2,correct:1,incorrect:1,abstained:1,
@@ -3397,6 +3404,9 @@ test('selective batch scoring separates abstentions and requires a labeled refer
   assert.equal(invalid.stdout,'');
   assert.match(invalid.stderr,/key contains the abstention label/);
   assert.equal(run('--score-selective-summary').status,1);
+  assert.equal(check().status,1);
+  await write('key',[['x',0]]);
+  assert.match(check().stderr,/Missing source IDs/);
   await write('spec',{...spec,ids:[]});
   await write('key',[]);
   await write('reply',[]);
