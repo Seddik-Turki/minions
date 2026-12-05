@@ -6,6 +6,19 @@ survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
 votes = survey["abstention_votes"]
 
 
+class CombinedHandoffTest(unittest.TestCase):
+    def test_repeated_wording_keeps_both_ids_and_shares_the_passage(self):
+        questions = [{"question_id": qid, "question": "Which model?", "answers": []} for qid in ("q1", "q2")]
+        papers = {"paper": {"full_text": [{"paragraphs": ["One model.", "   "]}], "qas": questions}}
+        report = survey["combined_handoff"](papers, ["q2", "q1"])
+        self.assertEqual([row["questionId"] for row in report["questions"]], ["q2", "q1"])
+        self.assertEqual([row["allowedPassages"] for row in report["questions"]], [["S1P1"], ["S1P1"]])
+        self.assertEqual(report["passages"], [{"id": "S1P1", "text": "One model."}])
+        self.assertEqual(survey["retrieval_cache_keys"](papers)["bodyIndexInput"], {
+            "builtPerQuestion": {"paragraphs": 2, "utf8Bytes": 20},
+            "builtPerPaper": {"paragraphs": 1, "utf8Bytes": 10}})
+
+
 class QuoteScopeTest(unittest.TestCase):
     def test_overlapping_quotes_and_repeated_occurrences(self):
         def paper(*paragraphs):

@@ -408,7 +408,14 @@ def retrieval_cache_keys(papers):
     global_wordings = set()
     local_groups = {}
     local_wordings = set()
+    per_question = Counter(paragraphs=0, utf8Bytes=0)
+    per_paper = per_question.copy()
     for paper_id, paper in papers.items():
+        if paper["qas"]:
+            body = [text for section in paper["full_text"] for text in section["paragraphs"] if text.strip()]
+            for field, value in (("paragraphs", len(body)), ("utf8Bytes", sum(len(text.encode("utf8")) for text in body))):
+                per_paper[field] += value
+                per_question[field] += value * len(paper["qas"])
         for question in paper["qas"]:
             wording = question["question"]
             terms = tuple(sorted(set(tokens(wording))))
@@ -417,6 +424,7 @@ def retrieval_cache_keys(papers):
             local_wordings.add((paper_id, wording))
             local_groups.setdefault((paper_id, terms), []).append(question["question_id"])
     return {"questionInstances": sum(map(len, local_groups.values())),
+            "bodyIndexInput": {"builtPerQuestion": dict(per_question), "builtPerPaper": dict(per_paper)},
             "globalWordings": len(global_wordings), "globalTermSets": len(global_terms),
             "paperScopedWordings": len(local_wordings), "paperScopedTermSets": len(local_groups),
             "reusableRankings": [{"paperId": paper_id, "questionIds": ids}
@@ -1460,7 +1468,7 @@ def combined_handoff(papers, question_ids):
             location = f"S{position[0]}P{position[1]}"
             allowed.append(location)
             passages[position] = {"id": location, "text": passage["text"]}
-        questions.append({"question": handoff["question"], "allowedPassages": allowed})
+        questions.append({"questionId": question_id, "question": handoff["question"], "allowedPassages": allowed})
     return {"paper": paper_id, "questions": questions,
             "passages": [passages[position] for position in sorted(passages)]}
 
