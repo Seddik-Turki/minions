@@ -1669,8 +1669,8 @@ if __name__ == "__main__":
     parser.add_argument("--combine", nargs=2, metavar=("QUESTION_A", "QUESTION_B"),
                         help="Emit one BM25 handoff with separate passage lists for two same-paper questions")
     parser.add_argument("--shortlist-budgets", action="store_true", help="Measure three-passage BM25 payloads with js-tiktoken")
-    parser.add_argument("--check-citation", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"),
-                        help="classify a citation within the selected --batch-packet")
+    parser.add_argument("--check-citation", action="append", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"),
+                        help="classify a citation within the selected --batch-packet; repeat for an ordered list of results")
     parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
     parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
@@ -1804,7 +1804,8 @@ if __name__ == "__main__":
         try:
             result = combined_handoff(papers, ids, selected_paper=paper_id)
             if args.check_citation:
-                result = batch_citation_scope(result, *args.check_citation)
+                checks = [batch_citation_scope(result, question, passage) for question, passage in args.check_citation]
+                result = checks[0] if len(checks) == 1 else checks
             sys.stdout.buffer.write(packet_bytes(result, compact=args.compact_packet))
             sys.exit(0)
         except ValueError as error:
