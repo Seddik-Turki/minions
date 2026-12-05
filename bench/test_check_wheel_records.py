@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from zipfile import ZipFile
 
 
@@ -64,6 +65,14 @@ class PinnedWheelTest(unittest.TestCase):
         self.check(pin.upper(), 0, "1 size/hash matches")
         self.check("0" * 64, 2, "archive digest mismatch")
         self.check("bad", 2, "64-digit hexadecimal digest")
+
+    def test_repeated_path_in_both_inventories(self):
+        self.build(self.rows + [self.row])
+        with ZipFile(self.wheel, "a") as archive, warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="Duplicate name:", category=UserWarning)
+            archive.writestr(PAYLOAD, b"abc")
+        pin = hashlib.sha256(self.wheel.read_bytes()).hexdigest()
+        self.check(pin, 2, f"{PAYLOAD!r} (ZIP 2, RECORD 2)")
 
     def test_matching_pin_with_invalid_contents(self):
         for label, rows, data, extra, reason in [

@@ -29,6 +29,22 @@ def payload_digest(stream, mutate=False):
     return size, original, altered
 
 
+def verify_inventory(archive, record, path):
+    members = Counter(entry.filename for entry in archive.infolist() if not entry.is_dir())
+    declarations = Counter()
+    with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
+        for index, row in enumerate(csv.reader(stream, strict=True), 1):
+            if len(row) != 3 or not row[0]:
+                raise ValueError(f"{path.name}: RECORD row {index} needs a path, hash field and size field")
+            declarations[row[0]] += 1
+    if members != declarations or any(count != 1 for count in members.values()):
+        for name in sorted(members.keys() | declarations.keys()):
+            if members[name] != 1 or declarations[name] != 1:
+                raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
+                                 f"(ZIP {members[name]}, RECORD {declarations[name]})")
+    return len(members) - 1
+
+
 def audit(path, pin=None):
     with path.open('rb') as stream:
         digest = payload_digest(stream)[1].hexdigest()
@@ -41,52 +57,41 @@ def audit(path, pin=None):
         if digest != expected_digest:
             raise ValueError(f"Expected archive digest mismatch: {path.name}")
     with ZipFile(path) as archive:
-        files = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
-        records = [name for name in files if name.count("/") == 1 and name.endswith(".dist-info/RECORD")]
+        records = [entry.filename for entry in archive.infolist()
+                   if entry.filename.count("/") == 1 and entry.filename.endswith(".dist-info/RECORD")]
         if len(records) != 1:
             raise ValueError("Expected one top-level .dist-info/RECORD")
         record = records[0]
-        with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
-            rows = list(csv.reader(stream, strict=True))
-        manifest_counts = Counter()
-        for index, row in enumerate(rows, 1):
-            if len(row) != 3 or not row[0]:
-                raise ValueError(f"{path.name}: RECORD row {index} needs a path, hash field and size field")
-            manifest_counts[row[0]] += 1
-        archive_counts = Counter(files)
-        for name in sorted(archive_counts.keys() | manifest_counts.keys()):
-            members, declarations = archive_counts[name], manifest_counts[name]
-            if members != 1 or declarations != 1:
-                raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
-                                 f"(ZIP {members}, RECORD {declarations})")
+        payload_count = verify_inventory(archive, record, path)
         mutations = []
-        for name, checksum, size in rows:
-            if name == record:
-                if checksum or size:
-                    raise ValueError("Unexpected self-record in pinned fixture")
-                continue
-            algorithm, _, expected = checksum.partition("=")
-            if algorithm != "sha256" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected):
-                raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
-            if not re.fullmatch(r"[0-9]+", size):
-                raise ValueError(f"Missing or invalid size: {name}")
-            with archive.open(name) as stream:
-                length, original, altered = payload_digest(stream, mutate=name == target)
-            actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
-            if length != int(size) or actual != expected:
-                raise ValueError(f"Original payload differs: {name}")
-            if altered is not None:
-                if not length or altered.digest() == original.digest():
-                    raise AssertionError("Same-size mutation went undetected")
-                mutations.append(name)
+        with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as manifest:
+            for name, checksum, size in csv.reader(manifest, strict=True):
+                if name == record:
+                    if checksum or size:
+                        raise ValueError("Unexpected self-record in pinned fixture")
+                    continue
+                algorithm, _, expected = checksum.partition("=")
+                if algorithm != "sha256" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected):
+                    raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
+                if not re.fullmatch(r"[0-9]+", size):
+                    raise ValueError(f"Missing or invalid size: {name}")
+                with archive.open(name) as stream:
+                    length, original, altered = payload_digest(stream, mutate=name == target)
+                actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
+                if length != int(size) or actual != expected:
+                    raise ValueError(f"Original payload differs: {name}")
+                if altered is not None:
+                    if not length or altered.digest() == original.digest():
+                        raise AssertionError("Same-size mutation went undetected")
+                    mutations.append(name)
         if target is None:
-            print(f"{path.name}: archive SHA-256 matched, {len(rows)-1} size/hash matches, one unhashed RECORD")
-            return len(rows) - 1
+            print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD")
+            return payload_count
         if mutations != [target]:
             raise AssertionError("Mutation control did not run")
         label = f"{path.name} {target}" if pin else target
-        print(f"{label}: {len(rows)-1} size/hash matches, one unhashed RECORD, same-size mutation detected")
-        return len(rows) - 1
+        print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected")
+        return payload_count
 
 
 if __name__ == "__main__":
