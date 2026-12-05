@@ -10,6 +10,28 @@ spec.loader.exec_module(module)
 
 
 class FormulaLookupTest(unittest.TestCase):
+    def test_error_type_and_formula_presence_are_independent(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from unittest.mock import patch
+
+        workbook = BytesIO()
+        with ZipFile(workbook, "w") as book:
+            book.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{module.NS[1:-1]}"><sheetData><row>'
+                          '<c r="A1" t="e"><f>NA()</f><v>#N/A</v></c>'
+                          '<c r="B1" t="e"><v>#N/A</v></c>'
+                          '<c r="C1" t="inlineStr"><is><t>#N/A</t></is></c>'
+                          '</row></sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as scratch:
+            archive = Path(scratch) / "fixtures.zip"
+            with ZipFile(archive, "w") as corpus:
+                corpus.writestr("source/sample.xlsx", workbook.getvalue())
+            with patch.object(module, "SHA256", sha256(archive.read_bytes()).hexdigest()):
+                counts = module.survey(archive)["counts"]
+        self.assertEqual(counts["workbooksWithStoredErrors"], 1)
+        self.assertEqual(counts["storedErrorsWithFormulaElement"], 1)
+        self.assertEqual(counts["storedErrorsWithoutFormulaElement"], 1)
+
     def test_missing_coordinates_follow_the_previous_row_and_column(self):
         from io import BytesIO
         ns = module.NS

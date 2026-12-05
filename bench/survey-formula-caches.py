@@ -36,6 +36,7 @@ def survey(path, measure=False):
                 workbook_data = corpus.read(name)
                 with ZipFile(BytesIO(workbook_data)) as book:
                     has_formula = False
+                    has_error = False
                     for sheet in book.namelist():
                         if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", sheet):
                             continue
@@ -48,6 +49,12 @@ def survey(path, measure=False):
                             continue
                         for cell in cells:
                             formula = cell.find(NS + "f")
+                            if cell.get("t") == "e":
+                                has_error = True
+                                field = "storedErrorsWithFormulaElement" if formula is not None else "storedErrorsWithoutFormulaElement"
+                                totals[field] += 1
+                                examples.setdefault(field, {"workbook": name.split("/", 1)[1], "sheet": sheet,
+                                                            "cell": cell.get("r"), "value": cell.findtext(NS + "v")})
                             if formula is None:
                                 continue
                             has_formula = True
@@ -68,6 +75,7 @@ def survey(path, measure=False):
                                                   "value": result.text if result is not None else None}
                     if not measure:
                         totals["workbooksWithFormulaCells"] += has_formula
+                        totals["workbooksWithStoredErrors"] += has_error
     return {"counts": dict(totals), "examples": examples}
 
 
