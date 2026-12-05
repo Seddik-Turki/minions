@@ -2,7 +2,8 @@ import runpy
 import unittest
 from pathlib import Path
 
-votes = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))["abstention_votes"]
+survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
+votes = survey["abstention_votes"]
 
 
 class VoteCasesTest(unittest.TestCase):
@@ -21,3 +22,15 @@ class VoteCasesTest(unittest.TestCase):
                 self.assertEqual(votes(papers, state), {"state": state, "count": 1, "items": [
                     {"paperId": state, "questionId": "shared-id"}]})
         self.assertEqual(votes({"sole": papers["sole"]}, "stable")["items"], [])
+
+    def test_reuse_compares_complete_alternative_answers_across_papers(self):
+        def question(*annotations):
+            answers = [{"answer": {"unanswerable": False, "yes_no": None,
+                                   "free_form_answer": "", "extractive_spans": spans}}
+                       for spans in annotations]
+            return {"question": "Which?", "answers": answers}
+
+        papers = {"a": {"qas": [question(["B", " A "], ["C"]), question(["A", "A", "B"])]},
+                  "b": {"qas": [question(["A", "B"]), question(["C"], []), question()]}}
+        self.assertEqual(survey["extractive_reuse"](papers), {
+            "wordings": 1, "pairs": 2, "sharedReference": 1, "disjointReferences": 1})

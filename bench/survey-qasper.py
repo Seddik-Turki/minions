@@ -1,6 +1,7 @@
 """Measure top-three lexical retrieval of annotated body evidence in Qasper v0.3."""
 import argparse
 from collections import Counter
+from itertools import combinations
 import json
 import math
 from pathlib import Path
@@ -322,6 +323,34 @@ def repeated_citations(papers):
                     else:
                         counts["differentText"] += 1
     return dict(counts)
+
+
+def extractive_reuse(papers):
+    groups = {}
+    for paper_id, paper in papers.items():
+        for question in paper["qas"]:
+            references = set()
+            for row in question["answers"]:
+                answer = row["answer"]
+                spans = tuple(sorted(span.strip() for span in answer["extractive_spans"]))
+                if (answer["unanswerable"] or answer["yes_no"] is not None
+                        or answer["free_form_answer"].strip() or not spans or not all(spans)):
+                    break
+                references.add(spans)
+            else:
+                if references:
+                    groups.setdefault(question["question"], []).append((paper_id, references))
+
+    pairs = shared = wordings = 0
+    for entries in groups.values():
+        previous_pairs = pairs
+        for (first_id, first_refs), (second_id, second_refs) in combinations(entries, 2):
+            if first_id != second_id:
+                pairs += 1
+                shared += bool(first_refs & second_refs)
+        wordings += pairs > previous_pairs
+    return {"wordings": wordings, "pairs": pairs, "sharedReference": shared,
+            "disjointReferences": pairs - shared}
 
 
 def repeated_questions(papers):
@@ -1437,6 +1466,7 @@ if __name__ == "__main__":
         result = paired_index(papers, args.paired_overlap)
     elif args.repeated_questions:
         result = repeated_questions(papers)
+        result["extractiveReuse"] = extractive_reuse(papers)
     elif args.abstract_coverage:
         result = abstract_coverage(papers)
     elif args.polarity_agreement:
