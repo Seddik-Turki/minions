@@ -145,6 +145,8 @@ A failing command can skip the hook entirely. If you need its full output, redir
 
 ## Validating a classification batch
 
+When comparing classifiers across disjoint evaluation batches, confirm whether the study asks for a pooled score or a mean across batches. For pooled macro-F1, collect per-class true positives, false positives and false negatives for each model and batch. Verify the evaluated IDs cover the same examples once per model. Sum counts by class before computing F1 locally, then average over the specified label set using the study's zero-denominator policy. Even equal batch sizes can give different model winners under the two metrics. [Worked classifier comparison](sidekick://benchmarks/topics/selecting-a-classifier-across-evaluation-batches)
+
 For a file batch, use repository-relative paths as IDs. Include the repository or revision when the same path appears in multiple inputs. A basename such as `composer.json` can identify dozens of different files. Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Numeric labels must preserve their decimal value through JSON output. Use strings for higher-precision labels. Save the worker's answer text in a separate file.
 
 Before sending a generated batch, run `node <path-to-validate-batch.mjs> --check-spec spec.json` locally (substitute the installed script path below). It checks the same ID and label rules as reply validation and prints counts of unique source IDs and allowed labels. An invalid spec exits with status 1.

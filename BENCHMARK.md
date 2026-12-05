@@ -4696,3 +4696,18 @@ Workers can prepare an exact smaller input for the parent. For disjoint batches 
 A live worker check used one synthetic batch of 12 hypotheses numbered H1 through H12. Raw p-values in millionths were 50001, 15, 800000, 49000, 50000, 50002, 750001, 35000, 300000, 1, 999999 and 75000 in that order. Asked for the batch size and every candidate as an ID, raw value and original line number, Groq's `openai/gpt-oss-120b` used `read_file` and returned valid JSON. A local filter reproduced all five triples exactly, including H5 at the threshold and excluding H1 one unit above it. The completed receipt recorded two requests, 868 input tokens and 441 output tokens. This single small batch tests extraction fidelity. Use a local filter for machine-readable batches when available. Host token savings and worker accuracy on larger batches remain unmeasured.
 
 Run the [pooled BH replay](bench/survey-pooled-fdr.py) with `python bench/survey-pooled-fdr.py` from the checkout to reproduce the comparison. [R statistics documentation for multiple-comparison adjustments](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/p.adjust.html)
+
+### Selecting a classifier across evaluation batches
+
+Two models scored the same 2,000 synthetic examples in two disjoint, equally sized batches. The intended metric was binary macro-F1 over all examples with both classes included. The four cells below are sufficient to reproduce the comparison.
+
+| Batch | Model | True negatives | False positives | False negatives | True positives |
+|---|---|---:|---:|---:|---:|
+| 1 | A | 900 | 0 | 100 | 0 |
+| 2 | A | 0 | 100 | 0 | 900 |
+| 1 | B | 700 | 200 | 0 | 100 |
+| 2 | B | 100 | 0 | 200 | 700 |
+
+Averaging the two batch scores selected B (11/16 versus A's 9/19). Weighting by batch size gives exactly the same result here. Pooling counts by model first selected A (0.90 versus B's 0.80). To reproduce the pooled result, sum each column across batches, calculate each class's F1 as twice its correct predictions divided by its actual count plus its predicted count, and average across classes. A separate check expanded the cells into actual/predicted pairs and reproduced both pooled scores.
+
+In one live trial, Groq's `openai/gpt-oss-120b` read the four count rows and gave both winners and all four scores correctly to four decimal places or better. Its answer identified the correct input rows, which were checked directly. The receipt contained no structured `sourceLines`. The trial used two requests, 819 input tokens and 2,047 output tokens. Use a local calculation when the counts are already available. This trial measured neither host savings nor performance across other datasets.
