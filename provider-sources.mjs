@@ -431,6 +431,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const catalogCoverage={
     catalogs:leads.sources.length,
     withSnapshot:snapshots.length,
+    failedWithoutSnapshot:leads.sources.filter(source=>!source.observedAt && source.lastFailure).length,
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
