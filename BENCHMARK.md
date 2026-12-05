@@ -3244,6 +3244,18 @@ The first Groq attempt was asked to read the field, follow the cursor, and retur
 
 A subsequent live Groq trial used the same direct two-page prompt with a fresh ticket. Its full attempt receipt recorded successful pages starting at offsets 0 and 256, each 256 UTF-16 units long. Together those pages covered the complete ticket. That attempt then hit a rate limit (4 requests, 6,561 input / 556 output tokens). The returned second attempt also hit a rate limit (1 request, 2,047 input / 106 output tokens) and recorded no JSON page read. No final answer was available. The numeric page records were absent from routing history. These diagnostics establish which spans were returned by the tool; they do not establish that the model correctly joined them.
 
+### Can a different worker return only the value it reconstructs?
+
+Three fresh assignments pinned the NVIDIA Build route serving `poolside/laguna-xs-2.1`. They used synthetic tickets, disabled native fallback, and scored the final answer against the exact ten hex digits generated locally. A separate containment check looked for the ticket anywhere in the answer.
+
+| Ticket offset | Prompt | Page reads | Final result | Model requests | Worker input / output tokens |
+|---:|---|---:|---|---:|---:|
+| 255 | Direct two-page instruction from the Groq trial | 2 | Completed, ticket absent | 3 | 4,294 / 123 |
+| 200 | Read the next page if needed | 7 | Unavailable, `text_tool_call` | 8 | 14,697 / 466 |
+| 255 | Same conditional instruction | 4 | Correct ticket embedded in an overlong, truncated answer | 5 | 8,019 / 1,274 |
+
+The last run reconstructed the ticket across offsets 255 and 256 but echoed surrounding data. It failed the exact-output contract. In the control, the entire ticket was on page one and the worker continued through seven pages without delivering an answer. These three runs distinguish page delivery, recovery of the value, and compliance with a bounded output request. They do not establish a success rate for either prompt or a provider ranking.
+
 ### How much evidence does widening a paper review recover?
 
 Append `--review-depth N` to either `--shared-review-passages` or `--review-passage-packet PAPER_ID` to take up to N ranked body paragraphs per question. The default is three. The same 139 questions had at least one complete annotator evidence set available in the body at every depth. Packet token totals cover all 178 flagged questions, including the 39 outside that coverage denominator.
