@@ -44,5 +44,71 @@
   ],
   "requests": 2,
   "inputTokens": 916,
-  "outputTokens": 561
+  "outputTokens": 561,
+  "passageTrial": {
+    "sourceUrls": [
+      "https://arxiv.org/abs/astro-ph/0012085",
+      "https://arxiv.org/abs/2605.13843"
+    ],
+    "inputKind": "Parent-written paraphrases of selected abstract passages",
+    "task": "Use only the supplied passage about each paper. Include a paper when its own galaxy sample is explicitly observational and it reports measurements in two or more bands. Exclude a catalog explicitly generated from simulated galaxies. A reference to an observed survey for calibration alone is insufficient. If the supplied passage leaves either requirement unresolved, label it review. Return plain JSON pairs [ID,label] for P and Q.",
+    "runs": [
+      {
+        "scope": "short",
+        "input": [
+          "P: During commissioning, SDSS supplied observations of 11,275 galaxies. The authors estimated the galaxy luminosity function in the r band.",
+          "Q: A new galaxy catalog reports predicted optical luminosity functions across six Rubin filters. Its dust model is calibrated against SDSS luminosity functions."
+        ],
+        "key": [
+          [
+            "P",
+            "review"
+          ],
+          [
+            "Q",
+            "review"
+          ]
+        ],
+        "answer": "[[\"P\",\"review\"],[\"Q\",\"exclude\"]]",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "requests": 2,
+        "tools": [
+          "read_file"
+        ],
+        "inputTokens": 976,
+        "outputTokens": 583
+      },
+      {
+        "scope": "extended",
+        "input": [
+          "P: During commissioning, SDSS supplied observations of 11,275 galaxies. The authors estimated the galaxy luminosity function in the r band. They also measured luminosity functions in u, g, i and z.",
+          "Q: A new galaxy catalog reports predicted optical luminosity functions across six Rubin filters. Its dust model is calibrated against SDSS luminosity functions. The catalog is generated from the ASTRID hydrodynamical simulation; the galaxy magnitudes are computed from stellar population models."
+        ],
+        "key": [
+          [
+            "P",
+            "include"
+          ],
+          [
+            "Q",
+            "exclude"
+          ]
+        ],
+        "answer": "[[\"P\",\"include\"],[\"Q\",\"exclude\"]]",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "requests": 2,
+        "tools": [
+          "read_file"
+        ],
+        "inputTokens": 1167,
+        "outputTokens": 445
+      }
+    ]
+  }
 }

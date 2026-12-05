@@ -16,7 +16,7 @@ For a research question spanning multiple passages, ask the worker to cite the e
 
 ### Screening abstracts for a literature review
 
-Give the worker explicit inclusion and exclusion criteria, stable record IDs and a full-text-review label for missing evidence. An abstract that omits a required detail may still describe an eligible study. When the reference key grades screening actions, score full-text review as a normal label with `--score`. Use selective accuracy only when the key independently establishes the underlying answer for every scored item and a worker may decline to predict it. Keep the key local. [Six-abstract screening trial](sidekick://benchmarks/topics/screening-abstracts-when-the-evidence-is-insufficient)
+Give the worker explicit inclusion and exclusion criteria, stable record IDs and a full-text-review label for missing evidence. An abstract that omits a required detail may still describe an eligible study. When screening an excerpt, expand it before final exclusion if the sample origin or measured bands remain unresolved. Distinguish the study sample from data cited for calibration. When the reference key grades screening actions, score full-text review as a normal label with `--score`. Use selective accuracy only when the key independently establishes the underlying answer for every scored item and a worker may decline to predict it. Keep the key local. [Six-abstract screening trial](sidekick://benchmarks/topics/screening-abstracts-when-the-evidence-is-insufficient)
 
 ## Pooling multiple tests across research batches
 
