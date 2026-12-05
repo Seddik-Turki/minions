@@ -748,6 +748,32 @@ def console_script_targets(archive):
     return dict(config.items("console_scripts")) if config.has_section("console_scripts") else {}
 
 
+def compare_pip_main(wheels):
+    member = "pip/_internal/cli/main.py"
+    target = "pip._internal.cli.main:main"
+    rows = []
+    previous = None
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            aliases = sorted(name for name, value in console_script_targets(archive).items() if value == target)
+            source = archive.read(member)
+        functions = [node for node in ast.parse(source).body
+                     if isinstance(node, ast.FunctionDef) and node.name == "main"]
+        if len(functions) != 1:
+            raise ValueError(f"{wheel.name}: expected one top-level main function in {member}")
+        tree = ast.dump(functions[0], include_attributes=False)
+        body = [ast.dump(statement, include_attributes=False) for statement in functions[0].body]
+        row = {"release": wheel.name.split("-")[1], "aliases": aliases}
+        if previous is not None:
+            old_source, old_tree, old_body, old_aliases = previous
+            row.update(sharedAliases=sorted(set(aliases).intersection(old_aliases)),
+                       moduleBytesChanged=source != old_source, functionTreeChanged=tree != old_tree,
+                       functionBodyChanged=body != old_body)
+        rows.append(row)
+        previous = source, tree, body, aliases
+    return rows
+
+
 def compare_pe_machines(wheels, include_subsystem=False):
     machines = {0x014c: "x86", 0x8664: "x64", 0xaa64: "arm64"}
     rows = []
@@ -1743,6 +1769,7 @@ if __name__ == "__main__":
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-pe-subsystems", lambda wheels: compare_pe_machines(wheels, include_subsystem=True),
          "identify bundled Windows executables by architecture and subsystem"),
+        ("--compare-pip-main", compare_pip_main, "compare pip console aliases, target module bytes and the main function syntax tree"),
         ("--compare-pe-machines", compare_pe_machines, "read the COFF machine type of each bundled .exe"),
         ("--compare-executable-members", compare_executable_members, "compare ZIP execute bits with declared console scripts"),
         ("--compare-launchers", compare_launchers, "compare declared and installed command names with pip 24.1"),

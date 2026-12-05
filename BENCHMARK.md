@@ -5035,6 +5035,12 @@ The same command also compares read and write bits for exact paths with Unix hea
 
 In a seven-line synthetic incident, a Gemini Flash-Lite worker correctly traced a failed command lookup to PATH omitting the directory where the installer wrote the launcher. It left runtime success unknown and proposed invoking the launcher by absolute path. All six cited lines matched the fixture. The worker used two requests and 641 input / 256 output tokens. This short trace is also suitable for direct inspection. [Input, answer and worker usage](bench/receipts/wheel-launcher-path.json)
 
+#### Did a stable console command keep the same implementation?
+
+Across 26 successive pairs of the pinned pip wheels, 60 command-name comparisons retained the target `pip._internal.cli.main:main`. The target module's bytes changed on ten transitions (24 shared command names), the top-level function's syntax tree on six (15 names), and its ordered body statements on four (10 names). Each transition can cover several aliases of the same function. Grouping by the target avoids sending identical implementation reviews to separate workers.
+
+For example, pip 25.0 to 25.1 only reformatted the module docstring. From 25.1 to 25.2 the function's parameter annotation changed from `Optional[List[str]]` to `list[str] | None` and the module enabled postponed annotations. The function body statements stayed identical. To reproduce the three comparisons, run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-pip-main`. It parses the wheel source without importing pip. Changes in imports, called functions and runtime configuration can affect behavior even when the entry function's own tree stays identical.
+
 #### Distinguishing a missing pip option from the wrong subcommand
 
 Across the 27 digest-pinned wheels, the replay requested both `pip install --help` and `pip download --help` on the same Windows Python 3.11 interpreter. Of the 52 help pages that rendered, all advertised `--no-deps`. For the nine sampled releases from 20.1 through 22.1, neither page advertised `--dry-run` or `--report`. From 22.2 through 26.2, all 17 install pages advertised both flags. None of the 26 download pages advertised either. Both commands in 20.0 failed during import; their flag coverage is unknown.
