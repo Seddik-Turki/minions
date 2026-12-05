@@ -529,3 +529,17 @@ test('Playwright report projection retains nested project evidence and flags inc
   await writeFile(file,JSON.stringify(doc));
   assert.throws(read,/Incomplete case inventory/);
 });
+
+
+test('paired vision checks attachment identity separately from the JSON wrapper', async () => {
+  const {scoreVisionPair}=await import('./bench/vision-fixture.mjs');
+  const expected={'a/figure.png':'123456','b/figure.png':'654321'};
+  const json=JSON.stringify(expected);
+  assert.deepEqual(scoreVisionPair(json,expected),{format:'rawJson',attributionCorrect:true});
+  assert.deepEqual(scoreVisionPair('```json\n'+json+'\n```',expected),{format:'fencedJson',attributionCorrect:true});
+  assert.deepEqual(scoreVisionPair('{"a/figure.png":"654321","b/figure.png":"123456"}',expected),{format:'rawJson',attributionCorrect:false});
+  for(const text of ['Answer: '+json,'{"a/figure.png":"000000",'+json.slice(1)]) {
+    assert.deepEqual(scoreVisionPair(text,expected),{format:'unscorable',attributionCorrect:null});
+  }
+  assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null});
+});

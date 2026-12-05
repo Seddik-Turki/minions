@@ -1,6 +1,7 @@
 // Synthetic visual probe image: a six-digit code drawn in a scaled 5x7 bitmap font on a white canvas.
 // visionPng('') returns a blank control with the same dimensions. Pure Node stdlib; nothing is written to
 // disk, and the PNG carries only IHDR, IDAT and IEND, so the code exists only as pixels.
+import {readJsonPointer} from '../json-pointer.mjs';
 import {deflateSync} from 'node:zlib';
 
 // PNG chunk CRC (ISO 3309, reflected polynomial 0xEDB88320). zlib.crc32 only exists from Node 22.2,
@@ -80,4 +81,21 @@ export function visionPng(code) {
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+
+export function scoreVisionPair(answer, expected) {
+  if (typeof answer !== 'string' || !answer.trim()) return {format: null, attributionCorrect: null};
+  const text = answer.trim();
+  const fence = /^```(?:json)?[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+  let mapping;
+  try {
+    mapping = readJsonPointer(fence ? fence[1] : text, '');
+  } catch {
+    return {format: 'unscorable', attributionCorrect: null};
+  }
+  const names = Object.keys(expected);
+  const correct = mapping !== null && typeof mapping === 'object' && !Array.isArray(mapping)
+    && Object.keys(mapping).length === names.length && names.every(name => mapping[name] === expected[name]);
+  return {format: fence ? 'fencedJson' : 'rawJson', attributionCorrect: correct};
 }

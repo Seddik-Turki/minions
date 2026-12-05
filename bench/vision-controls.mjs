@@ -4,7 +4,7 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {visionPng} from './vision-fixture.mjs';
+import {scoreVisionPair, visionPng} from './vision-fixture.mjs';
 
 const routes = JSON.parse(await readFile(new URL('../routes.json', import.meta.url), 'utf8'));
 const route = routes.find(candidate => candidate.id === process.argv[2] && candidate.capabilities?.includes('vision'));
@@ -52,17 +52,11 @@ try {
     const attempts = result.attempts ?? [];
     const pinned = attempts.length === 1 && [route.id, route.profile].includes(attempts[0].route) &&
       result.served?.model === route.model && result.served?.provider === route.platform;
-    let exact = result.answer?.trim() === expected;
-    if (paired) {
-      exact = false;
-      try {
-        const mapping = JSON.parse(result.answer);
-        exact = Object.keys(mapping).length === names.length && names.every(file => mapping[file] === expectedMap[file]);
-      } catch { /* An absent answer or fenced JSON fails the strict format check. */ }
-    }
+    const pairScore = paired ? scoreVisionPair(result.answer, expectedMap) : null;
+    const exact = paired ? pairScore.format === 'rawJson' && pairScore.attributionCorrect === true : result.answer?.trim() === expected;
     const passed = result.status === 'completed' && pinned && exact;
     console.log(JSON.stringify({fixture, expected: paired ? expectedMap : expected, onlyRoute: route.id,
-      ...(paired ? {images, answer: result.answer ?? null, usage: attempts.map(({requests, inputTokens, outputTokens}) => ({requests, inputTokens, outputTokens}))} : {}),
+      ...(paired ? {...pairScore, images, answer: result.answer ?? null, usage: attempts.map(({requests, inputTokens, outputTokens}) => ({requests, inputTokens, outputTokens}))} : {}),
       served: result.served ?? null, status: result.status, attemptCount: attempts.length, pinned, exact, passed,
       reason: result.reasonCode ?? null, retryAt: result.retryAt ?? null}));
     if (!passed) process.exitCode = 1;
