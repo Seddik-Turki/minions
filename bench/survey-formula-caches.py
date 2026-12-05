@@ -6,8 +6,9 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import posixpath
 from xml.etree import ElementTree
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 SHA256 = "40e8962e3a492b6507f1f897d26b0e60df95cc102c6aac776285a9c24b8d0bcf"
@@ -56,8 +57,54 @@ def survey(path):
     return {"counts": dict(totals), "examples": examples}
 
 
+def lookup(path, sheet_name, addresses):
+    """Read selected worksheet cell records without evaluating formulas."""
+    wanted = {address.upper(): None for address in addresses}
+    if not wanted or any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", a) for a in wanted):
+        raise ValueError("supply at least one A1-style cell address")
+    for address in wanted:
+        column, row = re.fullmatch(r"([A-Z]+)([0-9]+)", address).groups()
+        if (len(column) == 3 and column > "XFD") or int(row) > 1048576:
+            raise ValueError(f"address outside worksheet bounds: {address}")
+    with ZipFile(path) as book:
+        workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
+        sheets = [s for s in workbook.findall(f"{NS}sheets/{NS}sheet") if s.get("name") == sheet_name]
+        if len(sheets) != 1:
+            raise ValueError(f"expected one sheet named {sheet_name!r}, found {len(sheets)}")
+        relation_id = sheets[0].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        rels = ElementTree.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+        matches = [r for r in rels if r.get("Id") == relation_id and r.get("Type", "").endswith("/worksheet")
+                   and r.get("TargetMode", "Internal") == "Internal"]
+        if len(matches) != 1:
+            raise ValueError("sheet has no unique internal worksheet relationship")
+        member = posixpath.normpath(posixpath.join("xl", matches[0].attrib["Target"])).lstrip("/")
+        with book.open(member) as stream:
+            for _, elem in ElementTree.iterparse(stream, events=("end",)):
+                if elem.tag == NS + "c":
+                    address = elem.get("r")
+                    if address in wanted:
+                        if wanted[address] is not None:
+                            raise ValueError(f"duplicate worksheet cell {address}")
+                        formula, value = elem.find(NS + "f"), elem.find(NS + "v")
+                        wanted[address] = {"present": True, "type": elem.get("t", "n"),
+                                           "hasFormula": formula is not None,
+                                           "formula": formula.text if formula is not None else None,
+                                           "hasValueElement": value is not None,
+                                           "rawValue": value.text if value is not None else None}
+                    elem.clear()
+                elif elem.tag == NS + "row":
+                    elem.clear()
+    return {"sheet": sheet_name, "member": member,
+            "cells": {a: record or {"present": False} for a, record in wanted.items()}}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     args = parser.parse_args()
-    print(json.dumps(survey(args.archive), indent=2))
+    try:
+        report = lookup(args.archive, args.cells[0], args.cells[1:]) if args.cells else survey(args.archive)
+    except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as error:
+        parser.exit(1, f"Cannot inspect archive: {error}\n")
+    print(json.dumps(report, indent=2))

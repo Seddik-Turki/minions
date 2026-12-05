@@ -161,7 +161,7 @@ For chart questions, look for a source table linked by chart ID. Use its values 
 
 ## Checking spreadsheet formula results
 
-For a disputed spreadsheet value, extract the workbook, sheet, cell address, formula and stored result locally. Include the referenced input cells when they are needed to verify the calculation. If the worker lacks a referenced value, ask it to identify that dependency and leave the result open. Check its citations against the source cells. For a current calculated value, recalculate in the intended spreadsheet application. [Formula-cache trial](sidekick://benchmarks/topics/does-a-spreadsheet-formula-really-evaluate-to-the-stored-zero)
+For a disputed spreadsheet value, extract the workbook, sheet, cell address, formula and stored result locally. From a Minions checkout, `python bench/survey-formula-caches.py REPORT.xlsx --cells "Sheet Name" A1 B1` returns only the requested cell records from a standard XLSX worksheet. The raw value of a shared-string cell is an index; inline strings and display formatting require a separate lookup. Include the referenced input cells when they are needed to verify the calculation. If the worker lacks a referenced value, ask it to identify that dependency and leave the result open. Check its citations against the source cells. For a current calculated value, recalculate in the intended spreadsheet application. [Formula-cache trial](sidekick://benchmarks/topics/does-a-spreadsheet-formula-really-evaluate-to-the-stored-zero)
 
 ## Reviewing a dependency upgrade
 
