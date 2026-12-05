@@ -2340,8 +2340,6 @@ An analyst can also ask how sensitive a ranking is to the 9,430 flight records w
 
 The choice of denominator starts with the field used to identify an observed outcome. Among the 9,430 rows missing arrival delay, 717 retained both departure and arrival clock times, 458 retained only departure time, and 8,255 had neither. For example, row ID 472 records departure 1525 and arrival 1934 with a blank arrival delay. Filtering on arrival time therefore admits 328,063 records for a metric observed on only 327,346. A worker auditing the 15-minute late rate should return the late count (80,100), the count with a recorded delay, and the count missing it. The clock fields alone cannot establish why a delay is missing.
 
-How many flights that departed late arrived on time? Ask each worker for the paired outcomes in its own rows. With a 15-minute threshold and both delays recorded, 14,543 flights crossed from late to on time and 22,223 crossed the other way. Another 57,877 stayed late and 232,703 stayed on time. Subtracting the departure and arrival totals gives a net increase of 7,680 late flights and hides both flows. The paired cohort contains 327,346 flights and excludes 9,430 incomplete records. Replay with `python bench/survey-flight-delay-rates.py flights.csv --transitions`.
-
 After importing the pinned CSV as `flights`, this SQLite check counts clock fields within the missing-delay group (9,430 / 1,175 / 717):
 
 ```sql
@@ -2354,6 +2352,12 @@ FROM flights WHERE NULLIF(arr_delay, '') IS NULL;
 Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of those outcomes. For each of the other 26 pairs, assignments exist that give either carrier the higher rate. To check a pair, compare one carrier's minimum (recorded late / all flights) to the other's maximum ((recorded late + missing) / all flights), then reverse the comparison.
 
 Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
+
+### How many flights that departed late arrived on time?
+
+Ask each worker for the paired outcomes in its own rows. With a 15-minute threshold and both delays recorded, 14,543 flights crossed from late to on time and 22,223 crossed the other way. Another 57,877 stayed late and 232,703 stayed on time. Subtracting the departure and arrival totals gives a net increase of 7,680 late flights and hides both flows. The paired cohort contains 327,346 flights and excludes 9,430 incomplete records.
+
+Download the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv). From a checkout, run `python bench/survey-flight-delay-rates.py flights.csv --transitions`. From the project root after a local npm install, run `python node_modules/free-sidekick/bench/survey-flight-delay-rates.py flights.csv --transitions`. Both commands require Python 3.11 or later and verify the file digest before counting.
 
 ### Can a retry be removed by flight number and date?
 
