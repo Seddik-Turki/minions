@@ -1,4 +1,4 @@
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter, deque
 from itertools import groupby, islice
 from datetime import date, datetime
@@ -81,15 +81,27 @@ def capture_context_coverage(records):
     offsets = [0]
     alert_indexes = []
 
-    repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0)
+    repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0, laterCapture=0)
+    last_alert_group = {}
 
     def score_chunk():
         by_node = {}
         for index in alert_indexes:
             if nodes[index] is not None:
                 by_node.setdefault(nodes[index], []).append(index)
-        for indexes in by_node.values():
+        for node, indexes in by_node.items():
             times = [seconds[i] for i in indexes]
+            # Only the latest second for each node can still be awaiting a later alert.
+            trailing_count = len(times) - bisect_left(times, times[-1])
+            previous = last_alert_group.get(node)
+            if previous is not None:
+                epoch, count = previous
+                first_later = bisect_right(times, epoch)
+                if first_later < len(times) and times[first_later] - epoch <= 60:
+                    repeats["laterCapture"] += count
+                if epoch == times[-1]:
+                    trailing_count += count
+            last_alert_group[node] = (times[-1], trailing_count)
             repeats["knownNodeAlerts"] += len(indexes)
             for index, epoch in zip(indexes, times):
                 next_pos = bisect_right(times, epoch)
