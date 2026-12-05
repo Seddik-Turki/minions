@@ -488,6 +488,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'Report provider identities found and renewable offers confirmed as separate counts. Count each provider once across repeated pages and mirrors. Use recordedOfferCounts for saved research. Inspect the dated sources before describing an offer as confirmed.',
       'Verify exact model IDs, tool support, quotas, reset, payment or phone requirements and paid overflow on official pages.',
       'Check gateway capture and upstream training separately. For comparative worker trials, check whether the provider permits competitive benchmarking and which inputs its terms allow. For ad-supported models, verify the exact model price and whether an advertising partner receives prompts, tool calls or responses even with zero data retention enabled. Record dated evidence using providers note.',
+      'Before proposing account setup, run free-sidekick providers inspect <id> --offline. Check status and the listed routes for the required model and capabilities. Keep research_only and not_listed providers as leads.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
   const recentEventCounts=Object.fromEntries(announcementTypes.map(type=>[type,0]));
