@@ -36,6 +36,16 @@ test('reference search finds every published guide title and keeps exact matches
   assert.deepEqual(searchReference(crowded,'imports',true).map(hit=>hit.title),titles.slice(0,10));
 });
 
+test('README onboarding and demo sections link to the resources a host can read',async()=>{
+  const {readmeSectionText}=await import('./benchmark-catalog.mjs');
+  const demo=await readmeSectionText('try-a-build-log-investigation');
+  assert.ok(demo.includes('](sidekick://benchmarks/sources/demo%2Fasset-build.log)'));
+  const setup=await readmeSectionText('more-free-workers-on-this-laptop');
+  assert.ok(setup.includes('](sidekick://reference/provider-research-and-integration)'));
+  const index=await readmeSectionText('explore-the-repo');
+  for(const file of ['SKILL.md','MODELS.md']) assert.ok(index.includes('](skill://free-sidekick/'+file+')'));
+});
+
 test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();
