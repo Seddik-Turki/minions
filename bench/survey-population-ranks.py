@@ -28,12 +28,15 @@ def viewport(points):
     values = sorted({lon for lon, lat in points})
     west, east = values[0], values[-1]
     linear = east - west
-    gaps = [right - left for left, right in zip(values, values[1:] + [west + 360])]
-    largest = max(gaps)
-    circular = 360 - largest
-    if circular < linear:
-        gap = gaps.index(largest)
-        west, east = values[(gap + 1) % len(values)], values[gap]
+    circular = linear
+    if len(values) > 1:
+        # The best crossing box omits the largest interior gap. Sum its two
+        # dateline-side segments to avoid subtracting a near-full turn from 360.
+        left, right = max(zip(values, values[1:]), key=lambda gap: gap[1] - gap[0])
+        crossing = (180 - right) + (left + 180)
+        if crossing < linear:
+            west, east = right, left
+            circular = crossing
     latitudes = [lat for lon, lat in points]
     return {"linearDegrees": float(linear), "shortestArcDegrees": float(circular),
             "bbox": list(map(float, [west, min(latitudes), east, max(latitudes)]))}
