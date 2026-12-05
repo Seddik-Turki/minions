@@ -1,0 +1,81 @@
+{
+  "task": "Read the supplied notice inventory. List every [release,path] pair whose text contains the exact marker AMBER-29. Return only a JSON array of pairs in release then path order. Preserve spelling.",
+  "packets": {
+    "flat": "[[\"1.0\",\"vendor/a/LICENSE\",\"Archive notice, revision R7. The attribution marker is AMBER-29.\"],[\"1.0\",\"vendor/b/LICENSE\",\"Archive notice, revision R7. The attribution marker is AMBER-29.\"],[\"2.0\",\"vendor/a/LICENSE\",\"Archive notice, revision R8. The attribution marker is AMBER-92.\"],[\"2.0\",\"vendor/b/LICENSE\",\"Archive notice, revision R7. The attribution marker is AMBER-29.\"],[\"2.0\",\"vendor/c/LICENSE\",\"Archive notice, revision R8. The attribution marker is AMBER-92.\"]]",
+    "grouped": "[[\"Archive notice, revision R7. The attribution marker is AMBER-29.\",[[\"1.0\",\"vendor/a/LICENSE\"],[\"1.0\",\"vendor/b/LICENSE\"],[\"2.0\",\"vendor/b/LICENSE\"]]],[\"Archive notice, revision R8. The attribution marker is AMBER-92.\",[[\"2.0\",\"vendor/a/LICENSE\"],[\"2.0\",\"vendor/c/LICENSE\"]]]]"
+  },
+  "expected": [
+    [
+      "1.0",
+      "vendor/a/LICENSE"
+    ],
+    [
+      "1.0",
+      "vendor/b/LICENSE"
+    ],
+    [
+      "2.0",
+      "vendor/b/LICENSE"
+    ]
+  ],
+  "runs": [
+    {
+      "layout": "flat",
+      "status": "completed",
+      "model": "openai/gpt-oss-120b",
+      "answer": "```json\n[\n  [\"1.0\", \"vendor/a/LICENSE\"],\n  [\"1.0\", \"vendor/b/LICENSE\"],\n  [\"2.0\", \"vendor/b/LICENSE\"]\n]\n```\nSource: <terminal> line\u202f1.",
+      "requests": 2,
+      "inputTokens": 860,
+      "outputTokens": 431,
+      "tools": [
+        "read_file"
+      ],
+      "exactMatch": false,
+      "pairsCorrect": true
+    },
+    {
+      "layout": "grouped",
+      "status": "completed",
+      "model": "openai/gpt-oss-120b",
+      "answer": "```json\n[\n  [\"1.0\",\"vendor/a/LICENSE\"],\n  [\"1.0\",\"vendor/b/LICENSE\"],\n  [\"2.0\",\"vendor/b/LICENSE\"]\n]\n```\n(Source: <terminal>, line\u202f1)",
+      "requests": 2,
+      "inputTokens": 815,
+      "outputTokens": 387,
+      "tools": [
+        "read_file"
+      ],
+      "exactMatch": false,
+      "pairsCorrect": true
+    },
+    {
+      "layout": "grouped",
+      "status": "completed",
+      "model": "openai/gpt-oss-120b",
+      "answer": "```json\n[[\"1.0\",\"vendor/a/LICENSE\"],[\"1.0\",\"vendor/b/LICENSE\"],[\"2.0\",\"vendor/b/LICENSE\"]]\n```\n*Source: `<terminal>` line\u202f1*",
+      "requests": 2,
+      "inputTokens": 814,
+      "outputTokens": 381,
+      "tools": [
+        "read_file"
+      ],
+      "exactMatch": false,
+      "pairsCorrect": true
+    },
+    {
+      "layout": "flat",
+      "status": "completed",
+      "model": "openai/gpt-oss-120b",
+      "answer": "```json\n[\n  [\"1.0\", \"vendor/a/LICENSE\"],\n  [\"1.0\", \"vendor/b/LICENSE\"],\n  [\"2.0\", \"vendor/b/LICENSE\"]\n]\n```",
+      "requests": 2,
+      "inputTokens": 863,
+      "outputTokens": 383,
+      "tools": [
+        "read_file"
+      ],
+      "exactMatch": false,
+      "pairsCorrect": true
+    }
+  ],
+  "onlyRoute": "groq",
+  "nativeFallback": false
+}

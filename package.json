@@ -410,6 +410,7 @@
     "bench/receipts/python-identifier-renames.json",
     "bench/receipts/reordered-python-lines.json",
     "bench/receipts/qasper-cross-paper-order.json",
+    "bench/receipts/notice-attribution-layouts.json",
     "bench/receipts/qasper-two-datasets.json",
     "bench/receipts/python-method-index.json",
     "bench/receipts/benchmark-query-rewrites.json",
