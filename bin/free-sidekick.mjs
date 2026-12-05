@@ -710,6 +710,12 @@ async function install(options) {
     if(scope === 'project') lines.push('  project:  ' + workspaceFrom(options),
       '  command:  node bin/free-sidekick.mjs doctor --workspace <project>', '(Quote the project path as your shell requires.)');
     else lines.push('  command:  node bin/free-sidekick.mjs doctor');
+    const shortcuts = [];
+    if (registeredHosts.includes('claude')) shortcuts.push('/sidekick-usage in Claude Code');
+    if (registeredHosts.includes('codex')) shortcuts.push('$sidekick-usage in Codex');
+    lines.push('Usage dashboard after restart: ' + shortcuts.join(' or ') + '.',
+      'To view it now, run from the Minions checkout:',
+      '  node bin/free-sidekick.mjs usage --since 7d --workspace <project>');
     console.log(lines.join('\n'));
   }
   return registeredHosts;

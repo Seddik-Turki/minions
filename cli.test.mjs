@@ -723,11 +723,17 @@ test('install restart hint names the hosts registered in this scope', async t =>
   const {dir} = await ownedTempDir(t, 'sidekick-restart-');
   const isolated = {...env, HOME:dir, USERPROFILE:dir, CODEX_HOME:path.join(dir,'.codex')};
   for (const [scope, host, expected] of [
-    ['project','claude','Claude Code'], ['project','codex','Codex'], ['user','both','Codex'],
+    ['project','claude','Claude Code'], ['project','codex','Codex'], ['project','both','Claude Code and Codex'],
+    ['user','both','Codex'],
   ]) {
     const flags = scope === 'user' ? ['--scope','user'] : ['--workspace',dir];
     const output = execFileSync(process.execPath,[bin,'install',...flags,'--host',host],{env:isolated,encoding:'utf8'});
     assert.equal(output.match(/^Restart (.+?)\. To check providers/m)?.[1], expected);
+    const dashboard = output.split('\n').find(line => line.startsWith('Usage dashboard after restart:'));
+    assert.ok(dashboard);
+    assert.equal(dashboard.includes('/sidekick-usage in Claude Code'), expected.includes('Claude Code'));
+    assert.equal(dashboard.includes('$sidekick-usage in Codex'), expected.includes('Codex'));
+    assert.ok(output.includes('node bin/free-sidekick.mjs usage --since 7d --workspace <project>'));
   }
 });
 
