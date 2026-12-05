@@ -488,9 +488,9 @@ export function researchSource(value) {
 }
 const validClaim=value=>typeof value==='string' && value.trim()!=='' && value.length<=500 && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(value);
 const offerTypes=new Set(['renewable','trial','paused_or_ended','paid','unknown']);
-const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim,...(finding.discoverySource ? [finding.discoverySource] : []),...(finding.offer ? [{offer:finding.offer}] : [])])).digest('hex');
+const findingHash=(id,finding)=>createHash('sha256').update(JSON.stringify([id,finding.source,finding.checkedAt,finding.claim,...(finding.discoverySource ? [finding.discoverySource] : []),...(finding.offer ? [{offer:finding.offer}] : []),...(finding.scheduledEnd ? [{scheduledEnd:finding.scheduledEnd}] : [])])).digest('hex');
 
-export async function saveProviderFinding(id,{source,discoverySource,checkedAt,claim,offer}={}) {
+export async function saveProviderFinding(id,{source,discoverySource,checkedAt,claim,offer,scheduledEnd}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const href=researchSource(source);
   if(!href) throw Error('source must be an https URL without credentials, query or fragment');
@@ -499,7 +499,8 @@ export async function saveProviderFinding(id,{source,discoverySource,checkedAt,c
   const discoveryHref=researchSource(discoverySource);
   if(discoverySource!==undefined && !discoveryHref) throw Error('discovery source must be an https URL without credentials, query or fragment');
   if(offer!==undefined && !offerTypes.has(offer)) throw Error('offer must be one of '+[...offerTypes].join(', '));
-  const finding={...(offer && {offer}),source:href,checkedAt,claim:claim.trim(),...(discoveryHref && {discoverySource:discoveryHref})};
+  if(scheduledEnd!==undefined && (!offer || !realDate(scheduledEnd))) throw Error('scheduled end requires an offer type and a real date in YYYY-MM-DD form');
+  const finding={...(offer && {offer}),...(scheduledEnd && {scheduledEnd}),source:href,checkedAt,claim:claim.trim(),...(discoveryHref && {discoverySource:discoveryHref})};
   const dir=researchDir(id);
   const file=join(dir,findingHash(id,finding)+'.json');
   await mkdir(dir,{recursive:true});
@@ -532,6 +533,10 @@ async function localResearch(dir,expectedId) {
       if(Object.hasOwn(row,'offer')) {
         if(!offerTypes.has(row.offer)) continue;
         finding.offer=row.offer;
+      }
+      if(Object.hasOwn(row,'scheduledEnd')) {
+        if(!finding.offer || !realDate(row.scheduledEnd)) continue;
+        finding.scheduledEnd=row.scheduledEnd;
       }
       if(Object.hasOwn(row,'discoverySource')) {
         const href=researchSource(row.discoverySource);
