@@ -1369,6 +1369,12 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   await assert.rejects(note('b','2026-12-06',{...trial,offerId:'Invalid ID'}),/offer ID/);
   await assert.rejects(note('b','2026-12-06',{offerId:'winter'}),/offer type/);
   const {providerDeadlines}=await adapter();
+  const {recordedProviderLeads}=await import('./discovery.mjs');
+  await note('future-only','9999-12-31',{offer:'paid'});
+  const latest=leads=>leads.find(row=>row.provider==='fixture-offers')?.latestFinding;
+  assert.notEqual(latest(await recordedProviderLeads())?.checkedAt,'9999-12-31');
+  assert.equal(latest(await recordedProviderLeads('9999-12-31')).checkedAt,'9999-12-31');
+  await assert.rejects(recordedProviderLeads('2099-02-30'),/valid UTC calendar date/);
   const closures=async day=>(await providerDeadlines(day)).closed
     .filter(row=>row.provider==='fixture-offers').map(row=>row.offerId ?? row.source).sort();
   assert.deepEqual(await closures('2026-12-04'),[]);

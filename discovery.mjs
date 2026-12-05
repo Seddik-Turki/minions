@@ -604,7 +604,8 @@ async function localResearch(dir,expectedId,asOf) {
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
-export async function recordedProviderLeads(asOf) {
+export async function recordedProviderLeads(asOf=new Date().toISOString().slice(0,10)) {
+  if(!realDate(asOf)) throw Error('Expected a valid UTC calendar date YYYY-MM-DD');
   const root=researchRoot();
   let directories;
   try { directories=await readdir(root,{withFileTypes:true}); }
