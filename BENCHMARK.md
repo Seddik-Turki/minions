@@ -421,18 +421,18 @@ In a synthetic worker check, a shared write sequence placed WARN first in one ca
 
 ### Which application log severity labels does the capture hook recognize?
 
-We tested the earlier-error matcher on the four Loghub 2k samples whose structured Level column contained a literal ERROR or FATAL (case-insensitive). We aligned each CSV LineId to its raw record and tested that record individually. Across 8,000 records, 1,148 had either label. At commit 4317f1f the hook matched 152, all from Hadoop. Recognizing Apache's bracketed timestamp and severity adds all 595 Apache errors, bringing the total to 747 with zero matches on other labels in these four samples. Recognizing the severity field after a timestamp and spaced hyphen adds the 13 ZooKeeper errors. The combined matcher found 760 of 1,148 with zero matches on other labels. The remaining 388 were BGL records. These figures measure recognition of individual records. A severity label alone does not establish the cause of a failed job.
+We tested the earlier-error matcher on the four Loghub 2k samples whose structured Level column contained a literal ERROR or FATAL (case-insensitive). We aligned each CSV LineId to its raw record and tested that record individually. Across 8,000 records, 1,148 had either label. At commit 4317f1f the hook matched 152, all from Hadoop. Recognizing Apache's bracketed timestamp and severity adds all 595 Apache errors, bringing the total to 747 with zero matches on other labels in these four samples. Recognizing the severity field after a timestamp and spaced hyphen adds the 13 ZooKeeper errors. The combined matcher found 760 of 1,148 with zero matches on other labels. The remaining 388 were BGL records. Matching ERROR or FATAL in the ninth field after the Blue Gene/L header recovered all 388. Across these four pinned samples, the updated hook matched all 1,148 labeled records and none of the other 6,852. These figures measure recognition of individual records. A severity label alone does not establish the cause of a failed job.
 
 With `--stderr-receipts`, the same replay passes each 2,000-row sample to the stderr excerpt function as one LF-delimited stream. It checks the resulting excerpt against per-record matches before the visible tail, including both original line numbers, verbatim text, and the count of intervening matches.
 
 | Sample | ERROR/FATAL labels before tail | Matches before tail | First and last matching line | Matches omitted between them |
 | --- | ---: | ---: | --- | ---: |
 | Apache | 586 | 586 | 2 and 1,977 | 584 |
-| BGL | 385 | 0 | none | 0 |
+| BGL | 385 | 385 | 9 and 1,982 | 383 |
 | Hadoop | 150 | 150 | 668 and 1,985 | 148 |
 | ZooKeeper | 13 | 13 | 506 and 784 | 11 |
 
-The BGL stream illustrates why an empty diagnostic excerpt cannot establish that the command had no errors. Its severity field occurs later in the record than the hook recognizes. The complete saved stream remains available.
+Before the BGL header was recognized, the same stream yielded an empty earlier diagnostic excerpt despite 385 labeled records before the tail. An unfamiliar format can still yield an empty excerpt. The complete saved stream remains available.
 
 Replay from the Minions root with `python bench/survey-loghub-levels.py LOGHUB_CHECKOUT`. Use Loghub revision `dd61d0952749ee7963bde24220d1be5ede023033`. The replay reads local files and emits aggregate counts. [Loghub data and research citations](https://github.com/logpai/loghub/tree/dd61d0952749ee7963bde24220d1be5ede023033)
 

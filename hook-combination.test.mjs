@@ -393,6 +393,16 @@ test('large stderr keeps the first and last earlier diagnostics and leaves the t
   assert.equal(stderrExcerpt('ERROR one\n'+tail,'build.stderr').split('--- earlier stderr line').length,2);
 });
 
+test('Blue Gene/L diagnostics use the severity field, including when the message mentions another level', async () => {
+  const {firstSevereLine}=await import('./bin/capture-output.mjs');
+  const header='- 1117838570 2005.06.03 R02 2005-06-03-15.42.50.675872 R02 RAS KERNEL ';
+  const log=header+'INFO ERROR in previous run\n'+header+'ERROR_WARNING still running\n';
+  for(const level of ['ERROR','FATAL']) {
+    const line=header+level+' synthetic failure';
+    assert.deepEqual(firstSevereLine(log+line+'\n'),{number:3,line});
+  }
+});
+
 test('a carriage-return progress stream keeps its earlier error and original record number', async t => {
   const workspace = await tempDir(t, 'minions-progress-');
   const stderr = 'start\r\nworking\rERROR cache digest mismatch\r' + 'working\r'.repeat(3000);
