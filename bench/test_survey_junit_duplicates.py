@@ -168,6 +168,18 @@ class FailureRowsTest(unittest.TestCase):
                           for r in rows], [("1", None, 0), ("2", "0", 2)])
         self.assertEqual([r["suiteIndex"] for r in report["differences"]], [2])
 
+    def test_zero_counter_coverage_counts_each_leaf_once(self):
+        self.report.write_text('<testsuites xmlns="urn:j"><testsuite failures="0" errors="0">'
+                               '<testsuite failures="00" errors="0"><testcase><failure/><error/></testcase></testsuite>'
+                               '<testsuite failures="0"/><testsuite failures="" errors="0"/>'
+                               '<testsuite failures="0" errors="0"/></testsuite></testsuites>')
+        output = subprocess.check_output([sys.executable, str(SCRIPT.with_name("check-junit-counters.py")),
+                                          str(self.report)])
+        audit = json.loads(output)
+        self.assertEqual((audit["leafSuites"], audit["bothZeroLeafSuites"],
+                          audit["bothZeroLeafSuitesWithDiagnostics"]), (4, 2, 1))
+        self.assertEqual([row["field"] for row in audit["differences"]], ["failures", "errors"])
+
     def test_check_xml_requires_conversion(self):
         root = ElementTree.fromstring('<testsuites xmlns="http://check.sourceforge.net/ns"><suite/></testsuites>')
         with self.assertRaisesRegex(ValueError, "Check XML"):

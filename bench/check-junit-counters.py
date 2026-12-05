@@ -13,6 +13,7 @@ def compare(root, skips=False):
     prefix = namespace + "}" if namespace else ""
     suite_tag = prefix + "testsuite"
     suites = [root] if name == "testsuite" else list(reversed(root.findall(suite_tag)))
+    leaf_suites = both_zero = both_zero_with_diagnostics = 0
     compared = 0
     differences = []
     unreported = 0
@@ -26,6 +27,9 @@ def compare(root, skips=False):
         if children:
             suites.extend(reversed(children))
             continue
+        leaf_suites += 1
+        zero_fields = 0
+        has_diagnostics = False
         cases = suite.findall(prefix + "testcase")
         for field, kind in fields:
             value = (suite.get(field) or "").strip()
@@ -39,13 +43,21 @@ def compare(root, skips=False):
                                               "casesWithSkippedElement": affected})
             if numeric:
                 compared += 1
+                zero_fields += int(value) == 0
+                has_diagnostics |= affected > 0
             elif skips:
                 unreported += 1
             if (numeric and int(value) != affected) or (skips and not numeric and affected):
                 differences.append({"suiteIndex": suite_index, "suite": suite.get("name"),
                                     "field": field, "declared": int(value) if numeric else None,
                                     "affectedCases": affected, "diagnostics": sum(counts)})
+        if zero_fields == 2:
+            both_zero += 1
+            both_zero_with_diagnostics += has_diagnostics
     result = {"comparedFields": compared, "differences": differences}
+    if not skips:
+        result.update(leafSuites=leaf_suites, bothZeroLeafSuites=both_zero,
+                      bothZeroLeafSuitesWithDiagnostics=both_zero_with_diagnostics)
     if skips:
         result["withoutNumericCounter"] = unreported
         if disabled_declarations:
