@@ -134,6 +134,7 @@ def preview_coverage(papers):
 def visual_evidence(papers):
     counts = Counter()
     visual_minimum = Counter()
+    questions_per_single_visual = Counter()
     marker = "FLOAT SELECTED: "
     filename_papers = {}
     for paper_id, paper in papers.items():
@@ -142,6 +143,7 @@ def visual_evidence(papers):
     counts["distinctVisualFilenames"] = len(filename_papers)
     counts["filenamesSharedAcrossPapers"] = sum(len(ids) > 1 for ids in filename_papers.values())
     for paper in papers.values():
+        single_visual_questions = Counter()
         caption_files = {item["caption"]: item["file"] for item in paper["figures_and_tables"]}
         body = {text for section in paper["full_text"] for text in section["paragraphs"] if text.strip()}
         captions = Counter(item["caption"] for item in paper["figures_and_tables"])
@@ -154,7 +156,12 @@ def visual_evidence(papers):
             counts["questionsWithVisualEvidence"] += 1
             visual_choices = [{e for e in group if e.startswith(marker)} for group in evidence_sets]
             visual_minimum[min(map(len, visual_choices))] += 1
-            counts["questionsWithMoreThanThreePooledVisuals"] += len(set.union(*visual_choices)) > 3
+            pooled_visuals = set.union(*visual_choices)
+            counts["questionsWithMoreThanThreePooledVisuals"] += len(pooled_visuals) > 3
+            if len(pooled_visuals) == 1:
+                caption = next(iter(pooled_visuals))[len(marker):]
+                if captions[caption] == 1:
+                    single_visual_questions[caption_files[caption]] += 1
             counts["allEvidenceSetsIncludeVisual"] += len(visual_sets) == len(evidence_sets)
             counts["exactBodyOnlyAlternative"] += any(group <= body for group in evidence_sets
                                                        if group not in visual_sets)
@@ -167,7 +174,9 @@ def visual_evidence(papers):
                             counts["uniqueCaptionWithCrossPaperFilename"] += 1
                         counts["uniqueCaption" if matches == 1 else
                                "ambiguousCaption" if matches else "missingCaption"] += 1
-    return {**counts, "minimumVisualsPerReference": dict(sorted(visual_minimum.items()))}
+        questions_per_single_visual.update(single_visual_questions.values())
+    return {**counts, "minimumVisualsPerReference": dict(sorted(visual_minimum.items())),
+            "questionsPerSharedSingleImage": dict(sorted(questions_per_single_visual.items()))}
 
 
 def caption_search(papers, question_id=None):
