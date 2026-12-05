@@ -1093,6 +1093,33 @@ def compare_named_members(before, after, basename):
             "paths": [grouped[path] for path in sorted(grouped)]}
 
 
+def compare_file_growth(wheels):
+    """Rank exact pip/ member paths by unpacked size and signed size change."""
+    pairs = []
+    previous = None
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            sizes = {}
+            for member in archive.infolist():
+                if member.is_dir() or not member.filename.startswith("pip/"):
+                    continue
+                if member.filename in sizes:
+                    raise ValueError(f"duplicate wheel member {member.filename}")
+                sizes[member.filename] = member.file_size
+        if previous is not None:
+            deltas = {key: sizes.get(key, 0) - previous.get(key, 0)
+                      for key in sizes.keys() | previous.keys()}
+            peak = max(deltas.values())
+            largest = max(sizes.values())
+            pairs.append({"before": previous_name, "after": wheel.name,
+                          "netBytes": sum(deltas.values()), "largestBytes": largest,
+                          "largestPaths": sorted(key for key, n in sizes.items() if n == largest),
+                          "maxGrowthBytes": peak,
+                          "maxGrowthPaths": sorted(key for key, n in deltas.items() if n == peak)})
+        previous, previous_name = sizes, wheel.name
+    return pairs
+
+
 def compare_license_files(wheels):
     """Locate each declared License-File at its exact archive path in the pinned corpus."""
     rows = []
@@ -1510,6 +1537,7 @@ if __name__ == "__main__":
         ("--compare-duplicate-content", compare_duplicate_content, "measure repeated nonempty wheel payloads"),
         ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
         ("--compare-entry-positions", compare_entry_positions, "compare archive position and content on shared file paths"),
+        ("--compare-file-growth", compare_file_growth, "compare largest pip/ files with the largest unpacked byte increases"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:

@@ -3547,6 +3547,10 @@ To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY -
 
 #### Which changed file replaced the most lines of source?
 
+Does the largest file explain why a release grew? Across 26 adjacent pairs of the 27 pinned pip wheels, the total uncompressed size of files under `pip/` increased in 19 pairs. In just one of those 19 did a largest file in the later wheel also have the largest positive byte change. For 20.1 to 20.2 the package tree grew by 41,800 bytes. The largest final file was `pip/_vendor/certifi/cacert.pem` at 282,394 bytes. The largest increase belonged to `pip/_internal/resolution/resolvelib/factory.py` at 9,595 bytes.
+
+Run `python bench/survey-pip-vendoring.py WHEEL_DIR --compare-file-growth` for both sets of leaders and their sizes on every pair. The replay matches exact member paths, treating a missing side as zero and retaining tied leaders. A rename can therefore appear as a removal and addition. The denominator excludes wheel metadata outside `pip/`; compressed download growth is a separate question. The parent independently checked the rankings against the lengths of the decompressed members.
+
 A reviewer with time to inspect one file may want the largest change in line content. We checked the shortcut of selecting the largest absolute change in uncompressed file size. Across 27 pinned pip wheels, 1,626 comparisons of byte-changed, same-path Python files under `pip/_internal/` qualified. In 16 of the 26 adjacent release pairs the size shortcut selected the file with the most line turnover. In the other ten it selected a different file. Both rankings had a unique leader in every pair.
 
 From pip 21.0 to 21.1, `resolution/resolvelib/factory.py` had the largest size delta, 5,631 bytes, with turnover of 380 lines. The actual turnover leader was `cli/cmdoptions.py` at 647 lines despite a size delta of only 548 bytes. The paths here are relative to `pip/_internal/`.
