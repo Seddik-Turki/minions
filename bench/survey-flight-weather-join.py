@@ -65,7 +65,7 @@ def audit(flights, weather):
     compare_record_ids(flights, weather, keys[1], keys[2])
 
 
-def compare_nearest_weather(flights, weather):
+def compare_nearest_weather(flights, weather, max_age_minutes=None):
     """Compare nearest and latest-at-or-before at the scheduled departure minute."""
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
@@ -79,6 +79,8 @@ def compare_nearest_weather(flights, weather):
 
     counts = dict.fromkeys(("flights", "nearestFuture", "pastFutureTies", "noPrior",
                             "noWeather", "exactMatches"), 0)
+    if max_age_minutes is not None:
+        counts["priorFreshness"] = {"maxAgeMinutes": max_age_minutes, "within": 0, "tooOld": 0}
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             counts["flights"] += 1
@@ -90,6 +92,9 @@ def compare_nearest_weather(flights, weather):
             counts["noWeather"] += not times
             counts["noPrior"] += prior is None
             counts["exactMatches"] += prior == when
+            if prior is not None and max_age_minutes is not None:
+                within = when - prior <= 60 * max_age_minutes
+                counts["priorFreshness"]["within" if within else "tooOld"] += 1
             if later is not None:
                 if prior is None or later - when < when - prior:
                     counts["nearestFuture"] += 1
@@ -145,10 +150,14 @@ if __name__ == "__main__":
     parser.add_argument("--verify-visibility-sql", action="store_true", help="Check the low-visibility enrichment query")
     parser.add_argument("--nearest-weather", action="store_true",
                         help="Compare nearest and prior same-airport readings at scheduled departure, preferring past on ties")
+    parser.add_argument("--max-weather-age-minutes", type=int, metavar="N",
+                        help="Also count prior observations at most N minutes old at scheduled departure")
     args = parser.parse_args()
+    if args.max_weather_age_minutes is not None and args.max_weather_age_minutes < 0:
+        parser.error("--max-weather-age-minutes must be nonnegative")
     audit(args.flights, args.weather)
-    if args.nearest_weather:
-        print(json.dumps(compare_nearest_weather(args.flights, args.weather)))
+    if args.nearest_weather or args.max_weather_age_minutes is not None:
+        print(json.dumps(compare_nearest_weather(args.flights, args.weather, args.max_weather_age_minutes)))
     if args.verify_sql:
         report = Path(__file__).with_name("receipts") / "flight-weather-sql.json"
         sql = json.loads(report.read_text(encoding="utf-8"))["answer"]

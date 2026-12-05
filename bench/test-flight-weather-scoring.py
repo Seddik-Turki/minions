@@ -18,6 +18,10 @@ class FlightWeatherScoringTest(unittest.TestCase):
             weather.write_text("origin,time_hour\nA,2013-01-01T06:00:00Z\nA,2013-01-01T05:00:00Z\nB,2013-01-01T06:00:00Z\n")
             self.assertEqual(compare(flights, weather), dict(flights=5, nearestFuture=2, pastFutureTies=1,
                                                              noPrior=2, noWeather=1, exactMatches=1))
+            for limit, within, too_old in [(0, 1, 2), (30, 2, 1), (31, 3, 0)]:
+                report = compare(flights, weather, max_age_minutes=limit)
+                self.assertEqual(report["priorFreshness"], {"maxAgeMinutes": limit, "within": within, "tooOld": too_old})
+                self.assertEqual(within + too_old + report["noPrior"], report["flights"])
 
     def test_publication_cutoff_receipt(self):
         path = Path(__file__).parent / "receipts" / "weather-publication-cutoff.json"
