@@ -169,6 +169,14 @@ Choose a read-only investigation you would normally give a native subagent. A CI
 
 This lets the host choose the cheaper first step. In the matched late-evidence benchmark, targeted search used fewer host tokens in all five equally correct comparisons with delegation. If the host delegates, its receipt identifies the serving model and worker usage. To measure savings on your own workload, compare equally correct runs of the same task against the workflow you would otherwise use. [Choosing a workflow by task](#choosing-a-workflow-by-task)
 
+## Find new free providers
+
+Ask Codex or Claude Code in a Minions project:
+
+> Find a new free tool-calling provider for this project. Run the Minions provider scout, follow its web-search brief, and check the most promising offer against the provider's own terms. Tell me the quota, whether it renews, and whether signup requires a card. Ask me before connecting it.
+
+The host can start with `free-sidekick providers scout --due --summary`. On a first scan, the report shows recent directory announcements and labels their source. Its `newIds` field stays null until Minions has two snapshots to compare. To see individual provider additions, run `free-sidekick providers announcements provider_added` after the scan. A directory listing is a lead. Confirm tool support, pricing and data handling for the intended model before trying a worker. [Provider discovery details](docs/MANUAL.md)
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
