@@ -1008,6 +1008,7 @@ def compare_license_files(wheels):
             declared_paths = {f"{directory}/{prefix}{name}" for prefix in ("", "licenses/") for name in declared}
             candidates = declared_paths | {f"{directory}/LICENSE.txt", f"{directory}/licenses/LICENSE.txt"}
             members = []
+            project_notices = []
             by_basename = {}
             for entry in archive.infolist():
                 if entry.filename not in candidates or entry.is_dir():
@@ -1018,8 +1019,15 @@ def compare_license_files(wheels):
                 if entry.filename in declared_paths:
                     by_basename.setdefault(basename, set()).add(digest)
                 members.append({"path": entry.filename, "bytes": len(payload), "sha256": digest})
+                if entry.filename in (f"{directory}/LICENSE.txt", f"{directory}/licenses/LICENSE.txt"):
+                    first_line, _, remainder = payload.replace(b"\r\n", b"\n").partition(b"\n")
+                    project_notices.append({
+                        "path": entry.filename, "sha256": digest, "firstLine": first_line.decode("utf-8"),
+                        "crlfCount": payload.count(b"\r\n"), "lfCount": payload.count(b"\n"),
+                        "afterFirstLineLfSha256": hashlib.sha256(remainder).hexdigest(),
+                    })
             rows.append({
-                "members": members,
+                "members": members, "projectNotices": project_notices,
                 "distinctDigestsByRepeatedBasename": {name: len(by_basename.get(name, ()))
                                                       for name, count in basename_counts.items() if count > 1},
                 "emptyMembers": [entry["path"] for entry in members if entry["bytes"] == 0],
