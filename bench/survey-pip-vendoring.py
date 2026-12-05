@@ -533,6 +533,28 @@ def compare_newlines(wheels):
     return {"totals": dict(totals), "transitions": transitions}
 
 
+def compare_record_order(wheels):
+    releases = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            members = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+            record, = [path for path in members if path.endswith(".dist-info/RECORD")]
+            with TextIOWrapper(archive.open(record), encoding="utf8", newline="") as source:
+                listed = [row[0] for row in csv.reader(source)]
+        packed, declared = Counter(members), Counter(listed)
+        same_inventory = packed == declared
+        releases.append({
+            "release": wheel.name.split("-")[1], "members": len(members), "recordRows": len(listed),
+            "archiveOnly": dict(packed - declared), "recordOnly": dict(declared - packed),
+            "archiveDuplicateOccurrences": len(members) - len(packed),
+            "recordDuplicateOccurrences": len(listed) - len(declared),
+            "sameOrder": members == listed,
+            "sortedArchivePositionsDifferent": sum(a != b for a, b in zip(sorted(members), listed))
+            if same_inventory else None,
+        })
+    return releases
+
+
 def compare_records(wheels):
     totals = Counter(uniqueAcrossBothInventories=0, oneToOneWithOtherCopies=0)
     previous = None
@@ -1650,6 +1672,7 @@ if __name__ == "__main__":
         ("--compare-review-cache", compare_review_cache, "replay bounded LRU caches for content-only review results"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
+        ("--compare-record-order", compare_record_order, "compare ZIP and RECORD path order and multiplicity"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
         ("--compare-pe-subsystems", lambda wheels: compare_pe_machines(wheels, include_subsystem=True),
