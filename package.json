@@ -350,6 +350,7 @@
     "bench/survey-doc-fragment-scope.py",
     "bench/survey-provider-comparisons.mjs",
     "bench/survey-provider-history.mjs",
+    "bench/survey-usage-reasons.py",
     "bench/survey-receipt-search.py",
     "bench/survey-schema-drafts.mjs",
     "bench/compare-markdown-presets.py",
