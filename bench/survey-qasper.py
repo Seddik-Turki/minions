@@ -294,11 +294,13 @@ def abstention_votes(papers):
     }
 
 
-def reference_packet_sizes(papers):
-    def byte_size(packet):
-        return len(json.dumps(packet, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+def reference_packet_sizes(papers, tokenize=False):
+    def render(packet):
+        return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
 
     counts = Counter()
+    packets = []
+    byte_choices = []
     for paper in papers.values():
         for question in paper["qas"]:
             selections = [annotation["answer"]["evidence"] for annotation in question["answers"]]
@@ -306,8 +308,13 @@ def reference_packet_sizes(papers):
             ids = {text: index for index, text in enumerate(passages)}
             references = [[ids[text] for text in selection] for selection in selections]
             assert [[passages[index] for index in row] for row in references] == selections
-            inline = byte_size({"references": selections})
-            indexed = byte_size({"passages": passages, "references": references})
+            inline_text = render({"references": selections})
+            indexed_text = render({"passages": passages, "references": references})
+            inline = len(inline_text.encode("utf-8"))
+            indexed = len(indexed_text.encode("utf-8"))
+            if tokenize:
+                packets.extend((inline_text, indexed_text))
+                byte_choices.append(indexed < inline)
             counts["questions"] += 1
             counts["inlineBytes"] += inline
             counts["indexedBytes"] += indexed
@@ -315,6 +322,15 @@ def reference_packet_sizes(papers):
             counts["indexedSmaller"] += indexed < inline
             counts["indexedLarger"] += indexed > inline
             counts["equalSize"] += indexed == inline
+    if tokenize:
+        sizes = payload_token_counts(packets)
+        for inline, indexed, use_index in zip(sizes[::2], sizes[1::2], byte_choices, strict=True):
+            chosen = indexed if use_index else inline
+            counts["inlineTokens"] += inline
+            counts["indexedTokens"] += indexed
+            counts["tokensChoosingByBytes"] += chosen
+            counts["tokensChoosingByTokens"] += min(inline, indexed)
+            counts["byteChoiceCostsMoreTokens"] += chosen > min(inline, indexed)
     return dict(counts)
 
 
@@ -744,6 +760,7 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
+    parser.add_argument("--reference-packet-tokens", action="store_true", help="Include o200k_base token counts in the reference packet comparison")
     parser.add_argument("--reference-packet-sizes", action="store_true", help="Measure lossless per-question evidence indexing in compact JSON bytes")
     parser.add_argument("--evidence-agreement", action="store_true", help="Compare extractive annotations citing exactly the same body evidence")
     parser.add_argument("--answerability", action="store_true", help="Compare top paragraph scores for answerable and unanswerable questions in the same paper")
@@ -759,7 +776,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-retrieval", action="store_true", help="Compare BM25 caption ranking with paper order")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     args = parser.parse_args()
-    modes = [args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -790,8 +807,8 @@ if __name__ == "__main__":
         result = polarity_agreement(papers)
     elif args.abstention_votes:
         result = abstention_votes(papers)
-    elif args.reference_packet_sizes:
-        result = reference_packet_sizes(papers)
+    elif args.reference_packet_sizes or args.reference_packet_tokens:
+        result = reference_packet_sizes(papers, tokenize=args.reference_packet_tokens)
     elif args.evidence_agreement:
         result = evidence_agreement(papers)
     elif args.evidence_locations:
