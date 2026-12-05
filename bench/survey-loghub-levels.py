@@ -126,6 +126,54 @@ def compact_peak(seconds, chunk_rows):
     return {**stats, "firstPeakSecond": peak_second, "peakRows": peak_rows}
 
 
+def tag_cooccurrence(stream):
+    def tagged_rows():
+        previous_epoch = None
+        for row, line in enumerate(stream, 1):
+            fields = line.split(None, 4)
+            if len(fields) < 4 or not fields[1].isdigit():
+                raise ValueError(f"row {row}: expected alert tag, integer epoch second, date and node")
+            tag, epoch, _, node = fields[:4]
+            second = int(epoch)
+            if previous_epoch is not None and second < previous_epoch:
+                raise ValueError(f"row {row}: epoch seconds must be nondecreasing")
+            previous_epoch = second
+            if tag != b"-" and node not in (b"-", b"NULL"):
+                yield second, node, tag, row
+
+    first_disjoint = None
+    totals = dict.fromkeys((
+        "seconds", "nodeSeconds", "mixedNodeSeconds", "mixedNodeSecondsWithAdjacentAlerts",
+        "mixedNodeSecondsWithAdjacentArchiveRows", "mixedFleetSeconds", "secondsWithMixedNode"), 0)
+    for epoch, rows in groupby(tagged_rows(), key=lambda row: row[0]):
+        node_tags = {}
+        tag_examples = {}
+        consecutive_alert_nodes = set()
+        consecutive_archive_nodes = set()
+        previous = None
+        for _, node, tag, row in rows:
+            if previous and previous[0] == node and previous[1] != tag:
+                consecutive_alert_nodes.add(node)
+                if row == previous[2] + 1:
+                    consecutive_archive_nodes.add(node)
+            previous = node, tag, row
+            node_tags.setdefault(node, set()).add(tag)
+            tag_examples.setdefault(tag, (node, row))
+        totals["seconds"] += 1
+        totals["nodeSeconds"] += len(node_tags)
+        mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
+        totals["mixedNodeSeconds"] += mixed_nodes
+        totals["mixedNodeSecondsWithAdjacentAlerts"] += len(consecutive_alert_nodes)
+        totals["mixedNodeSecondsWithAdjacentArchiveRows"] += len(consecutive_archive_nodes)
+        totals["mixedFleetSeconds"] += len(tag_examples) > 1
+        totals["secondsWithMixedNode"] += mixed_nodes > 0
+        if len(tag_examples) > 1 and not mixed_nodes and first_disjoint is None:
+            first_disjoint = {"epoch": epoch, "examples": [
+                {"tag": tag.decode(), "node": node.decode(), "row": row}
+                for tag, (node, row) in list(tag_examples.items())[:2]]}
+    return {**totals, "firstFleetOnly": first_disjoint}
+
+
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")
 parser.add_argument("checkout", type=Path)
 parser.add_argument("--batches", action="store_true", help="run the Claude capture hook on consecutive 250-row stderr batches")
@@ -159,8 +207,9 @@ full_mode.add_argument("--chunk-rows", type=int, help="with --bgl-full, count re
 full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-full, compare ERROR searches with the severity field")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
-if args.tag_cooccurrence and not args.bgl_full:
-    parser.error("--tag-cooccurrence requires --bgl-full")
+if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or args.event_id is not None
+                              or args.top_events is not None or args.batches or args.bgl_alerts or args.tokens or args.by_level):
+    parser.error("--tag-cooccurrence is a separate replay")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
 if args.minute_alert_nodes and not args.bgl_full:
@@ -203,6 +252,13 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
+if args.tag_cooccurrence and not args.bgl_full:
+    try:
+        with root.open("rb") as stream:
+            print(json.dumps(tag_cooccurrence(stream)))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    raise SystemExit(0)
 
 
 if local_lookup:
@@ -366,42 +422,8 @@ if args.bgl_full:
         raise SystemExit(0)
 
     if args.tag_cooccurrence:
-        def tagged_rows(stream):
-            for row, line in enumerate(stream, 1):
-                tag, epoch, _, node, _ = line.split(None, 4)
-                if tag != b"-" and node not in (b"-", b"NULL"):
-                    yield int(epoch), node, tag, row
-
-        totals = Counter()
-        first_disjoint = None
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-            for epoch, rows in groupby(tagged_rows(stream), key=lambda row: row[0]):
-                node_tags = {}
-                tag_examples = {}
-                consecutive_alert_nodes = set()
-                consecutive_archive_nodes = set()
-                previous = None
-                for _, node, tag, row in rows:
-                    if previous and previous[0] == node and previous[1] != tag:
-                        consecutive_alert_nodes.add(node)
-                        if row == previous[2] + 1:
-                            consecutive_archive_nodes.add(node)
-                    previous = node, tag, row
-                    node_tags.setdefault(node, set()).add(tag)
-                    tag_examples.setdefault(tag, (node, row))
-                totals["seconds"] += 1
-                totals["nodeSeconds"] += len(node_tags)
-                mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
-                totals["mixedNodeSeconds"] += mixed_nodes
-                totals["mixedNodeSecondsWithAdjacentAlerts"] += len(consecutive_alert_nodes)
-                totals["mixedNodeSecondsWithAdjacentArchiveRows"] += len(consecutive_archive_nodes)
-                totals["mixedFleetSeconds"] += len(tag_examples) > 1
-                totals["secondsWithMixedNode"] += mixed_nodes > 0
-                if len(tag_examples) > 1 and not mixed_nodes and first_disjoint is None:
-                    first_disjoint = {"epoch": epoch, "examples": [
-                        {"tag": tag.decode(), "node": node.decode(), "row": row}
-                        for tag, (node, row) in list(tag_examples.items())[:2]]}
-        print(json.dumps({**totals, "firstFleetOnly": first_disjoint}))
+            print(json.dumps(tag_cooccurrence(stream)))
         raise SystemExit(0)
 
     def identifiable_alerts(stream):
