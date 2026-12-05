@@ -4711,3 +4711,16 @@ Two models scored the same 2,000 synthetic examples in two disjoint, equally siz
 Averaging the two batch scores selected B (11/16 versus A's 9/19). Weighting by batch size gives exactly the same result here. Pooling counts by model first selected A (0.90 versus B's 0.80). To reproduce the pooled result, sum each column across batches, calculate each class's F1 as twice its correct predictions divided by its actual count plus its predicted count, and average across classes. A separate check expanded the cells into actual/predicted pairs and reproduced both pooled scores.
 
 In one live trial, Groq's `openai/gpt-oss-120b` read the four count rows and gave both winners and all four scores correctly to four decimal places or better. Its answer identified the correct input rows, which were checked directly. The receipt contained no structured `sourceLines`. Replaying the same adjacent Unicode-escaped terminal ranges against the release worker at `c58bf47` with a mocked provider recovered all four count rows. The same offline replay through the project-registered checkout returned no rows for those escaped ranges. Both checkouts returned row 2 for a plain `<terminal>:2` control. The open host returned `Unknown resource` for the startup fingerprint, so its exact loaded build could not be confirmed. The registered parser reproduces the live symptom. The trial used two requests, 819 input tokens and 2,047 output tokens. Use a local calculation when the counts are already available. This trial measured neither host savings nor performance across other datasets.
+
+### Can a held-out activity window come from a training participant?
+
+For an evaluation of performance on new people, compare participant IDs across the train and test manifests. Reyes-Ortiz et al. recorded activities from 30 volunteers and divided the volunteers between training and testing. Their sensor windows use 50% overlap. [UCI dataset and split protocol](https://doi.org/10.24432/C54S4K)
+
+| Split | Training windows | Test windows | Participants on both sides | Test windows from a training participant |
+|---|---:|---:|---:|---:|
+| Published participant split | 7,352 | 2,947 | 0 | 0 |
+| Random window split with the same sizes | 7,352 | 2,947 | 30 | 2,947 |
+
+The published training manifest contained 21 participants and the test manifest contained nine. To reproduce the comparison, read the integers from `train/subject_train.txt` and `test/subject_test.txt` in the inner UCI HAR Dataset archive. Concatenate training then test in file order. For the second split, select test indices with Python's `random.Random(42).sample(range(10299), 2947)` and assign the remainder to training. Intersect the unique participant IDs and count test rows whose participant belongs to the training set. SHA-256 of the original subject files starts with `66e1e2fbe9b396fa` (train) and `63b8c577f4a85431` (test).
+
+A worker reviewing only one manifest can report its participant count, but two counts alone cannot establish overlap. Compute the intersection locally before sharing a summary. This replay measured participant overlap. It did not measure raw-sample overlap between windows or any change in prediction accuracy.
