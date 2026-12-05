@@ -1,0 +1,33 @@
+{
+  "task": "Both papers ask 'What datasets are used?'. Read both passages. Give one line per paper with its dataset and exact paper-qualified passage ID.",
+  "source": "Qasper v0.3 test",
+  "inputFormat": "One line per row: passageId, one space, original paragraph. Rows in listed order.",
+  "rows": [
+    {
+      "questionId": "90aba75508aa145475d7cc9a501bbe987c0e8413",
+      "passageId": "2004.02363/S2P2",
+      "reference": "Craigslist Bargaining dataset (CB)"
+    },
+    {
+      "questionId": "47ffc9811b037613c9c4d1ec1e4f13c08396ed1c",
+      "passageId": "1603.03876/S8P1",
+      "reference": "PDTB 2.0"
+    }
+  ],
+  "answer": "- 2004.02363: Craigslist Bargaining dataset (CB) (Passage ID: 2004.02363/S2P2)\n- 1603.03876: PDTB 2.0 (Passage ID: 1603.03876/S8P1)",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "usage": [
+    {
+      "route": "sidekick-gemini-lite",
+      "requests": 2,
+      "inputTokens": 863,
+      "outputTokens": 102,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ]
+}
