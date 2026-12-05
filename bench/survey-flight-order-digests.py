@@ -33,6 +33,31 @@ def load_orders(path):
     ]
 
 
+def local_swap_rows(before, after):
+    """Describe disjoint adjacent swaps of unique row IDs, or decline this format."""
+    swaps = []
+    for tail in sorted(before):
+        source, target = before[tail], after[tail]
+        if source == target:
+            continue
+        if len(source) != len(target) or len(set(source)) != len(source):
+            return None
+        rebuilt = source.copy()
+        index = 0
+        while index < len(source):
+            if rebuilt[index] == target[index]:
+                index += 1
+                continue
+            if index + 1 >= len(source) or rebuilt[index:index + 2][::-1] != target[index:index + 2]:
+                return None
+            left, right = rebuilt[index:index + 2]
+            swaps.append([tail, left, right])
+            rebuilt[index:index + 2] = [right, left]
+            index += 2
+        assert rebuilt == target
+    return swaps
+
+
 def compare(before, after, group_size, tokens=False):
     tails = sorted(before)
     if before.keys() != after.keys():
@@ -56,7 +81,10 @@ def compare(before, after, group_size, tokens=False):
         "openedDigest": [encode(rows(manifest, opened)) for manifest in manifests] if opened else [],
         "detail": [encode(rows(side, changed)) for side in (before, after)] if changed else [],
     }
-    result = {"groupSize": group_size, "aircraft": len(tails), "groups": len(groups),
+    swaps = local_swap_rows(before, after)
+    if swaps is not None:
+        packets["localSwaps"] = [encode(swaps)]
+    result = {"localSwapCount": len(swaps) if swaps is not None else None, "groupSize": group_size, "aircraft": len(tails), "groups": len(groups),
               "changedGroups": len(changed_groups), "openedAircraft": len(opened),
               "changedAircraft": changed}
 
