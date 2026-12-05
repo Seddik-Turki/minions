@@ -8,6 +8,35 @@ import unittest
 
 
 class FlightWeatherScoringTest(unittest.TestCase):
+    def test_freezing_bounds_share_unknowns_by_airport_and_hour(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from itertools import product
+
+        compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_record_ids"]
+        # A and C have no reading at 06:00. B has a row with a blank temperature.
+        flights_by_hour = [("A", 5, 6), ("A", 5, 6), ("B", 6, 7), ("C", 5, 6), ("C", 6, 7)]
+        known = {("A", 5): 40, ("B", 7): 32, ("C", 5): 40, ("C", 7): 40}
+        differences = []
+        for assignment in product((False, True), repeat=3):
+            frozen = {key: temp <= 32 for key, temp in known.items()}
+            frozen.update({(site, 6): value for site, value in zip("ABC", assignment)})
+            differences.append(sum(frozen[site, actual] - frozen[site, scheduled]
+                                   for site, scheduled, actual in flights_by_hour))
+        with tempfile.TemporaryDirectory() as directory:
+            flights, weather = (Path(directory) / name for name in ("flights.csv", "weather.csv"))
+            weather.write_text("origin,time_hour,hour,temp\n" + "".join(
+                f"{site},2013-01-01T{hour:02}:00:00Z,{hour},{temp}\n"
+                for (site, hour), temp in {**known, ("B", 6): ""}.items()))
+            flights.write_text("origin,time_hour,hour,dep_time,minute,dep_delay\n" + "".join(
+                f"{site},2013-01-01T{start:02}:00:00Z,{start},{end * 100},0,{60 * (end - start)}\n"
+                for site, start, end in flights_by_hour))
+            output = StringIO()
+            with redirect_stdout(output):
+                compare(flights, weather, ("origin", "time_hour"), ("origin", "hour"))
+        self.assertIn(f"departures: {min(differences)} to {max(differences)} "
+                      "(3 unknown airport-hours, known contribution 1).", output.getvalue())
+
     def test_nearest_weather_can_use_future_observations(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
         with tempfile.TemporaryDirectory() as name:
