@@ -1803,6 +1803,23 @@ test('syntax checks honor the .js module mode and use the inspected snapshot',as
   assert.equal(commonjs,'Syntax check passed');
   assert.match(module,/Strict mode code may not include a with statement/i);
 });
+test('short local log count requests offer search and preserve exact occurrence evidence',async t=>{
+  const file='short-counts.log';
+  await writeFile(path.join(root,file),'WARN WARN\nOK\nWARN');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,tools,messages}=JSON.parse(opts.body);
+    if(messages.some(m=>m.role==='tool'))
+      return Response.json({model,choices:[{message:{role:'assistant',content:'Three occurrences across two rows.'}}]});
+    assert.match(messages[0].content,/countOccurrences=true/);
+    assert.ok(tools.some(tool=>tool.function.name==='search_text'));
+    const call={id:'count',type:'function',function:{name:'search_text',arguments:JSON.stringify({file,text:'WARN',countOccurrences:true})}};
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[call]}}]});
+  });
+  const result=await delegate({task:'How many occurrences of WARN are in this log?',files:[file],onlyRoute:'groq'});
+  assert.equal(result.status,'completed');
+  assert.deepEqual(result.countEvidence,[{file,text:'WARN',reverse:false,matchingLines:2,scannedLines:3,occurrences:3}]);
+});
+
 test('Groq answers after one complete short local log read',async t=>{
   const file='short-onboarding.log';
   await writeFile(path.join(root,file),'build started\nmissing icon');
