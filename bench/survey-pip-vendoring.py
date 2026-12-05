@@ -1221,6 +1221,20 @@ def find_notice_text(wheels, phrase):
     return matches
 
 
+def find_wrapped_notice_text(wheels, phrase):
+    """Find the first span with literal fragments separated by any whitespace."""
+    pattern = re.compile(r"\s+".join(re.escape(fragment) for fragment in phrase.split()))
+    matches = []
+    for release, path, text in notice_texts(wheels):
+        lines = "\n".join(text.splitlines())
+        match = pattern.search(lines)
+        if match:
+            start = 1 + lines.count("\n", 0, match.start())
+            matches.append({"release": release, "path": path, "firstLine": start,
+                            "lastLine": start + match.group().count("\n")})
+    return matches
+
+
 def notice_packet_sizes(wheels):
     """Tokenize complete flat and grouped notice packets, including every source location."""
     flat = []
@@ -1618,6 +1632,8 @@ if __name__ == "__main__":
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
                              help="compare exact paths for a filename in two local wheel archives")
+    comparisons.add_argument("--find-wrapped-notice-text", metavar="PHRASE",
+                             help="allow variable whitespace in a notice phrase and report its first line span")
     comparisons.add_argument("--find-notice-text", metavar="PHRASE",
                              help="find a case-sensitive literal on one line of a declared or project notice")
     comparisons.add_argument("--find-member", metavar="BASENAME",
@@ -1639,6 +1655,11 @@ if __name__ == "__main__":
             parser.error("relative path budget must be nonnegative")
         from functools import partial
         args.compare = partial(compare_member_paths, budget=args.member_path_budget)
+    if args.find_wrapped_notice_text is not None:
+        if not args.find_wrapped_notice_text.split():
+            parser.error("expected notice wording containing at least one non-whitespace character")
+        from functools import partial
+        args.compare = partial(find_wrapped_notice_text, phrase=args.find_wrapped_notice_text)
     if args.find_notice_text is not None:
         phrase = args.find_notice_text
         if not phrase or phrase.splitlines() != [phrase]:

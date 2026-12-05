@@ -4146,6 +4146,8 @@ In a synthetic attribution trial, five release/path occurrences shared two notic
 
 For a known literal, the local lookup returns each matching notice with its release, archive path and first matching line. Run `python bench/survey-pip-vendoring.py DIRECTORY --find-notice-text "without limitation the rights"`. The exact phrase occurred in 65 of 145 notice occurrences across all 27 wheels. It first appears on line 6 of pip 20.0's project notice. The uppercase query returned zero. An independent scan of the archive bytes agreed on every location. A zero result applies to the case-sensitive, single-line wording in this inventory.
 
+When the question allows line wrapping, use `--find-wrapped-notice-text "without limitation the rights"`. It matches literal, case-sensitive fragments separated by whitespace and returns the first matching start and end lines per notice. This found 70 occurrences across the same inventory. In pip 25.2 the pkg_resources notice splits the phrase between lines 3 and 4. For `the rights to use, copy, modify`, allowing variable whitespace increased coverage from 30 to 70 notice occurrences. Open the original span when quoting it so the source formatting is preserved.
+
 ### Which copy of a file changed between two wheels?
 
 Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` to compare each matching path. If a full path occurs multiple times on either side of a shared path, inspect the individual archive entries in the ambiguous result.
