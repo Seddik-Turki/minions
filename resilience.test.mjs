@@ -313,18 +313,20 @@ test('direct Groq can follow a small-file overview with a read before its final 
   const worker = await freshWorker('groq-small-followup');
   process.env.SIDEKICK_WORKER_ROUNDS = '3';
   t.after(() => { delete process.env.SIDEKICK_WORKER_ROUNDS; });
+  await writeFile(path.join(root, 'diagnostic.md'), 'step 1 ok\nERROR E42 disk full\n');
   const choices = [];
   withFetch(t, async (url, opts) => {
     const body = JSON.parse(opts.body);
     choices.push(body.tool_choice ?? 'auto');
     if (choices.length > 1) assert.equal(body.max_tokens, 2500);
-    if (choices.length === 3) return goodReply(body);
+    if (choices.length === 3) return Response.json({model:body.model, choices:[{message:{role:'assistant',content:'diagnostic.md:2 ERROR E42 disk full'}}]});
     if (body.tool_choice === 'none') return Response.json({error:{code:'tool_use_failed'}}, {status:400});
     const name = choices.length === 1 ? 'overview' : 'read_file';
-    const tool = {id:'c'+choices.length, type:'function', function:{name, arguments:JSON.stringify({file:'build.log'})}};
+    assert.ok(body.tools.some(tool => tool.function.name === name));
+    const tool = {id:'c'+choices.length, type:'function', function:{name, arguments:JSON.stringify({file:'diagnostic.md'})}};
     return Response.json({model:body.model, choices:[{message:{role:'assistant',tool_calls:[tool]}}]});
   });
-  const result = await worker.delegate({task:'First error?', files:['build.log'], onlyRoute:'groq'});
+  const result = await worker.delegate({task:'First error?', files:['diagnostic.md'], onlyRoute:'groq'});
   assert.equal(result.status, 'completed');
   assert.deepEqual(choices, ['auto','auto','none']);
   assert.deepEqual(result.attempts[0].tools, ['overview','read_file']);
