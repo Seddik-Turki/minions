@@ -357,6 +357,8 @@ full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
 full_mode.add_argument("--tag-cooccurrence", action="store_true", help="compare mixed alert tags per second fleet-wide and within the same recorded node")
+full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
+                       help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
 full_mode.add_argument("--minute-alert-nodes", action="store_true",
                        help="compare distinct IDs in UTC clock minutes and rolling 60-second windows")
 full_mode.add_argument("--hourly-alert-nodes", action="store_true",
@@ -389,6 +391,8 @@ if args.tag_cooccurrence and (args.event_recurrence or args.event_severity or ar
     parser.error("--tag-cooccurrence is a separate replay")
 if args.node_alert_gaps and not args.bgl_full:
     parser.error("--node-alert-gaps requires --bgl-full")
+if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
+    parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
 if args.minute_alert_nodes and not args.bgl_full:
     parser.error("--minute-alert-nodes requires --bgl-full")
 if args.hourly_alert_nodes and not args.bgl_full:
@@ -557,6 +561,35 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.monthly_node_shortlist is not None:
+        depth = args.monthly_node_shortlist
+        monthly = {}
+        with ZipFile(root) as archive, archive.open("BGL.log") as records:
+            for raw in records:
+                tag, _, date, node, _ = raw.split(None, 4)
+                if tag != b"-" and node not in (b"NULL", b"-"):
+                    monthly.setdefault(date[:7], Counter())[node.decode("ascii")] += 1
+        candidates = set()
+        bound = named = 0
+        annual = Counter()
+        for counts in monthly.values():
+            ranked = sorted(counts, key=lambda node: (-counts[node], node))
+            candidates.update(ranked[:depth])
+            named += min(depth, len(ranked))
+            if len(ranked) > depth:
+                bound += counts[ranked[depth]]
+            annual.update(counts)
+        def top_five(nodes):
+            return sorted(nodes, key=lambda node: (-annual[node], node))[:5]
+        leaders = top_five(candidates)
+        certified = len(leaders) == 5 and annual[leaders[-1]] > bound
+        report = {"depth": depth, "months": len(monthly), "alertRowsWithNode": annual.total(),
+                  "monthNodePairs": sum(map(len, monthly.values())), "namedMonthlyCounts": named,
+                  "candidates": len(candidates), "unseenUpperBound": bound, "certified": certified,
+                  "agreesWithFullRanking": leaders == top_five(annual),
+                  "recountedLeaders": [[node, annual[node]] for node in leaders]}
+        print(json.dumps(report))
+        raise SystemExit(0)
     if args.repeated_alert_messages:
         counts = Counter()
         first_different = None

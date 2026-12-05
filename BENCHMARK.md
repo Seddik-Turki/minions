@@ -2363,6 +2363,14 @@ GROUP BY origin, dest ORDER BY annual DESC, origin, dest LIMIT 5;
 
 Expanding just January, the first month in calendar order, reveals JFK–BOS with 486 flights and lowers January's largest omitted count to 456. The unseen upper bound falls by 30 to 6,143. Recounting the ninth candidate preserves LGA–CLT in fifth with 6,168, now strictly above the bound. In the SQL above, use `pos <= CASE WHEN month = 1 THEN 6 ELSE 5 END` for candidate selection and `pos = CASE WHEN month = 1 THEN 7 ELSE 6 END` for the bound when importing month as an integer. This replay needs 61 named monthly counts, 12 initial omitted counts and one updated omitted count, plus the candidate recounts. It does not establish which plan costs fewer tokens or takes less time.
 
+### How deep must monthly alert lists go to verify the five busiest node IDs?
+
+The same shortlist rule behaved differently on the pinned Blue Gene/L log. Across eight recorded months, 348,189 alert rows had a node ID, yielding 41,816 distinct month–ID pairs. We counted alert rows per recorded ID, excluding the 271 alert rows with a missing ID. Recounting the 33 candidates from monthly top-five lists recovered the same five leaders as a full scan. But fifth place had 131 alerts and the summed maximum for an unseen ID was 165. Those lists alone could not certify the answer.
+
+At a uniform depth of 127, the unseen bound equaled fifth place (131), leaving a possible tie. At depth 128 the bound fell to 130. This was the first uniform depth that certified the result: 1,024 named monthly counts, eight maximum omitted counts and full-period recounts for 716 candidates. The fifth-place ID was `R00-M0-N0-I:J18-U11`. This is a frequency ranking of IDs over the archive's observed period. The number of affected machines or incidents is a separate question.
+
+Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --monthly-node-shortlist 128`, then change the depth to 5 or 127. The command verifies the archive checksum and reports both agreement with the full ranking and whether the shortlists certify it. When a local full aggregation is available, it gives the answer directly. A distributed recount would add work and communication beyond the named counts. No worker calls were used.
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
