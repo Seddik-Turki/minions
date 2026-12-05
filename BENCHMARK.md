@@ -2626,6 +2626,8 @@ On the [pinned flights and planes data](#how-many-flight-records-have-a-reported
 
 **How many follow-ups depend on earlier results?** Recount the initial ten candidates together, then freeze the exact tenth-place cutoff at the start of each batch. With one candidate per later batch, this took 48 sequential recount rounds. Passing `--batch-size 32` to the replay took three rounds and retrieved the same 472 month-tail values. A batch size of 64 took two rounds and retrieved 652 values. All three runs certified the same ten identifiers. A round here lets all monthly shards answer in parallel and counts only batches with outstanding values. The figures exclude the initial monthly shortlist collection and measure neither provider requests nor elapsed time.
 
+With both input files available locally, pass `--batch-frontier` to compare every distinct fixed batch size. On these flights, 47 was the only size that attained both minima together: two rounds and 472 requested values. The replay checks sizes 1 through 68 because the first round resolves ten of the 78 candidates. Any larger size puts the remaining 68 in one batch. This is a retrospective result for this corpus. The best batch size for another dataset depends on how its candidate bounds change after each recount.
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.

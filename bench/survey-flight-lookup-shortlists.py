@@ -87,11 +87,32 @@ def audit(months, depth=20, target=10, batch_size=1):
             "candidateTop": winners}
 
 
+def batch_frontier(months, baseline):
+    # Once all remaining candidates fit together, larger batches are identical.
+    max_batch = max(1, baseline["candidates"] - len(baseline["candidateTop"]))
+    sizes = defaultdict(list)
+    for batch in range(1, max_batch + 1):
+        result = audit(months, batch_size=batch)
+        if not result["certified"] or result["candidateTop"] != baseline["candidateTop"]:
+            raise ValueError(f"Different or uncertified top ten at batch size {batch}")
+        sizes[result["recountRounds"], result["recountCells"]].append(batch)
+    frontier = []
+    best_cells = None
+    for (rounds, cells), batches in sorted(sizes.items()):
+        if best_cells is None or cells < best_cells:
+            frontier.append({"rounds": rounds, "values": cells, "batchSizes": batches})
+            best_cells = cells
+    return {"maxDistinctBatchSize": max_batch, "frontier": frontier}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights", type=Path)
     parser.add_argument("planes", type=Path)
-    parser.add_argument("--batch-size", type=int, default=1,
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--batch-frontier", action="store_true",
+                      help="compare round and value counts for every distinct fixed batch size")
+    mode.add_argument("--batch-size", type=int, default=1,
                         help="maximum candidates per follow-up after the initial top-ten recount")
     args = parser.parse_args()
     if args.batch_size < 1:
@@ -106,7 +127,7 @@ def main():
     for weights in months:
         annual.update(weights)
     assert result["certified"] and result["candidateTop"] == ranked(annual)[:10]
-    print(json.dumps(result, indent=2))
+    print(json.dumps(batch_frontier(months, result) if args.batch_frontier else result, indent=2))
 
 
 if __name__ == "__main__":
