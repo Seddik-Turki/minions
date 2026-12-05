@@ -3179,6 +3179,8 @@ Within those 46 questions, pairing each yes annotation with each no annotation y
 
 For a yes/no research delegation, ask the worker to identify the subject, the condition that would make the answer yes, and the passage supporting its judgment. A matching citation identifies the referenced passage; assessing whether the passage establishes the answer requires reading it. This survey records disagreement and leaves the correct polarity open. Run `python bench/survey-qasper.py PATH_TO_TGZ --polarity-agreement` for the counts and the four question IDs.
 
+A first-reference-only scorer can reject another annotator's citations for the same answer. Grouping by question and yes/no vote yielded 126 groups with at least two nonempty evidence selections. In 84 groups, at least one later selection differed from the first. An exact-set check against the first selection would reject 110 of 169 later human selections (65.1%). For a worker benchmark with multiple references, compare its citations with every recorded evidence set for its answer. Review unmatched passages for support. These counts measure annotation differences. Worker accuracy and token savings require separate trials.
+
 #### How should a paper-review benchmark score an abstention when its annotators disagree?
 
 Across all 1,451 questions in the Qasper test archive, 79 had only unanswerable votes, 1,208 had only answerable votes, and 164 had both. Of those 164 mixed questions, 56 had an answerable majority, 19 had an unanswerable majority, and 89 tied. Of the ties, 88 were one vote each and one was two votes each. Every question had at least one annotation.

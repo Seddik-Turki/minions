@@ -216,6 +216,7 @@ def abstract_coverage(papers):
 def polarity_agreement(papers):
     counts = Counter()
     relationships = Counter()
+    same_vote = Counter()
     examples = []
     for paper_id, paper in papers.items():
         for question in paper["qas"]:
@@ -225,6 +226,15 @@ def polarity_agreement(papers):
                 vote = answer["yes_no"]
                 if type(vote) is bool and not answer["unanswerable"]:
                     by_vote[vote].append(frozenset(answer["evidence"]))
+            for selections in by_vote.values():
+                nonempty = [selection for selection in selections if selection]
+                if len(nonempty) >= 2:
+                    first, *later = nonempty
+                    differences = sum(selection != first for selection in later)
+                    same_vote["groups"] += 1
+                    same_vote["groupsWithAlternatives"] += differences > 0
+                    same_vote["laterSelections"] += len(later)
+                    same_vote["laterSelectionsDifferentFromFirst"] += differences
             yes, no = by_vote[True], by_vote[False]
             if not (yes or no):
                 continue
@@ -250,7 +260,7 @@ def polarity_agreement(papers):
                 examples.append({"paper": paper_id, "questionId": question["question_id"],
                                  "oppositePairsWithSameEvidence": identical})
     return {"questions": counts, "oppositeAnnotationPairs": relationships,
-            "sameEvidenceQuestions": examples}
+            "sameEvidenceQuestions": examples, "sameVoteFirstReference": same_vote}
 
 
 def abstention_votes(papers):
