@@ -232,6 +232,8 @@ For an as-of join, give the worker the entity key, prediction cutoff, observatio
 
 Check the returned record IDs locally. Include a reading published after cutoff, one with unknown publication time, an exact cutoff match, and two eligible readings with the same timestamp. A query can return every flight exactly once and still attach information unavailable at departure. To replay the five-flight example, run `python bench/test-flight-weather-scoring.py` from the Minions checkout or installed package directory. [Measured nearest-weather joins](sidekick://benchmarks/topics/does-the-nearest-weather-reading-occur-after-scheduled-departure)
 
+When a join reuses one measurement across several events, keep the measurement ID and its assignment count in each group. Compute the mean locally using the denominator the question asks for. For an average per event, weight each measurement by its assignment count. For an average per assigned measurement, count each distinct ID once, even when two IDs have the same numeric value. Report unmatched events separately. With no eligible rows the mean is undefined. Give the worker both denominators when asking it to explain a difference.
+
 ## Checking whether two peaks occurred together
 
 When a question asks whether two thresholds were reached in the same observation, check how the summary was built. A maximum for each column can come from a different row. Screen groups locally. A known maximum below its threshold rules out a joint event among the contributing rows when that maximum covers all relevant values. Keep groups with both maxima high and groups with missing maxima separate.

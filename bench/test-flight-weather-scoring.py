@@ -123,6 +123,23 @@ class FlightWeatherScoringTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
+    def test_field_means_keep_assignment_weights_and_distinct_reading_ids(self):
+        compare = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["compare_nearest_weather"]
+        with tempfile.TemporaryDirectory() as name:
+            flights, weather = (Path(name) / filename for filename in ("flights.csv", "weather.csv"))
+            flights.write_text("origin,time_hour,minute\n" + "".join(
+                f"A,2013-01-01T05:00:00Z,{minute}\n" for minute in (0, 1, 10, 20, 50)))
+            weather.write_text("origin,time_hour,gust\n"
+                               "A,2013-01-01T05:00:00Z,0\n"
+                               "A,2013-01-01T05:10:00Z,12\n"
+                               "A,2013-01-01T05:20:00Z,12\n")
+            report = compare(flights, weather, 1, "gust", means=True)
+            self.assertEqual(report["fieldMeans"], dict(perEligibleFlight="6", perAssignedReading="8"))
+            self.assertEqual(report["fieldCoverage"]["noEligibleValue"], 1)
+            flights.write_text("origin,time_hour,minute\nA,2013-01-01T05:00:00Z,50\n")
+            empty = compare(flights, weather, 1, "gust", means=True)
+            self.assertEqual(empty["fieldMeans"], dict(perEligibleFlight=None, perAssignedReading=None))
+
     def test_packet_budget_counts_each_layout_at_the_inclusive_boundary(self):
         summarize = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["summarize_packet_tokens"]
         result = summarize([9, 6, 7, 7, 6, 8], 7)
