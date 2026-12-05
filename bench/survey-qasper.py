@@ -1466,6 +1466,33 @@ def bounded_batches(papers, limit, *, include_framing=False, compact=False):
             "batches": batches, "oversized": oversized}
 
 
+def batch_evidence_coverage(papers, plan):
+    counts = Counter(noReference=0, completeWithinAllowed=0, completeOnlyInPacket=0, incompleteInPacket=0)
+    extra = []
+    for batch in plan["batches"]:
+        pid = batch["paper"]
+        questions = {q["question_id"]: q for q in papers[pid]["qas"]}
+        packet = combined_handoff(papers, batch["questionIds"], selected_paper=pid)
+        by_id = {row["id"]: row["text"] for row in packet["passages"]}
+        visible = set(by_id.values())
+        for row in packet["questions"]:
+            qid = row["questionId"]
+            refs = [{text for text in a["answer"]["evidence"] if text.strip()}
+                    for a in questions[qid]["answers"] if not a["answer"]["unanswerable"]]
+            refs = [ref for ref in refs if ref]
+            allowed = {by_id[key] for key in row["allowedPassages"]}
+            if not refs:
+                counts["noReference"] += 1
+            elif any(ref <= allowed for ref in refs):
+                counts["completeWithinAllowed"] += 1
+            elif any(ref <= visible for ref in refs):
+                counts["completeOnlyInPacket"] += 1
+                extra.append({"paper": pid, "questionId": qid})
+            else:
+                counts["incompleteInPacket"] += 1
+    return {**counts, "packetOnlyQuestions": extra}
+
+
 def batch_sizes(papers):
     """Compare adjacent question batches in dataset order, without using answer labels."""
     rules = {"single": 1, "pairs": 2, "wholePaper": None}
@@ -1639,6 +1666,7 @@ if __name__ == "__main__":
     parser.add_argument("--check-citation", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"),
                         help="classify a citation within the selected --batch-packet")
     parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
+    parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
     parser.add_argument("--batch-packet", nargs="+", metavar="ID",
@@ -1715,6 +1743,8 @@ if __name__ == "__main__":
         parser.error("--quote-prefix-words must be positive")
     if args.batch_byte_limit is not None and args.batch_byte_limit < 0:
         parser.error("--batch-byte-limit must be nonnegative")
+    if args.batch_evidence_coverage and args.batch_byte_limit is None and args.batch_json_byte_limit is None:
+        parser.error("--batch-evidence-coverage requires a batch byte limit")
     if args.check_citation and not args.batch_packet:
         parser.error("--check-citation requires --batch-packet")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
@@ -1781,6 +1811,8 @@ if __name__ == "__main__":
                     result["packetFormat"] = "compact"
             else:
                 result = batch_sizes(papers) if args.batch_sizes else bounded_batches(papers, args.batch_byte_limit)
+            if args.batch_evidence_coverage:
+                result["evidenceCoverage"] = batch_evidence_coverage(papers, result)
         except ValueError as error:
             parser.error(str(error))
     elif args.combine or args.compare_papers:

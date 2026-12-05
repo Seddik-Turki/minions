@@ -34,6 +34,20 @@ class BoundedBatchesTest(unittest.TestCase):
         self.assertEqual(plan(papers, limit, include_framing=True, compact=True)["batches"],
                          [{"paper": "p", "questionIds": ["q"], "packetBytes": limit}])
 
+    def test_reference_coverage_keeps_annotation_sets_separate(self):
+        evidence = {"a": [["missing"], ["one"]], "b": [["one", "two"]],
+                    "c": [["one", "missing"]], "d": [["  "]]}
+        qs = [{"question_id": qid, "answers": [{"answer": {"unanswerable": False, "evidence": ref}}
+                                               for ref in refs]} for qid, refs in evidence.items()]
+        packet = {"questions": [{"questionId": qid, "allowedPassages": ["S1P1"]} for qid in evidence],
+                  "passages": [{"id": "S1P1", "text": "one"}, {"id": "S1P2", "text": "two"}]}
+        packet["questions"][2]["allowedPassages"].append("S1P2")
+        score = survey["batch_evidence_coverage"]
+        with patch.dict(score.__globals__, combined_handoff=lambda *args, **kwargs: packet):
+            report = score({"p": {"qas": qs}}, {"batches": [{"paper": "p", "questionIds": list(evidence)}]})
+        self.assertEqual(report, {"noReference": 1, "completeWithinAllowed": 1, "completeOnlyInPacket": 1,
+                                  "incompleteInPacket": 1, "packetOnlyQuestions": [{"paper": "p", "questionId": "b"}]})
+
     def test_limit_ties_oversized_barrier_and_paper_local_coordinates(self):
         rows = {"one": [("A", {1: 6}), ("B", {1: 6, 2: 4}), ("C", {3: 1}),
                         ("D", {4: 11}), ("E", {1: 6})], "two": [("F", {1: 6})]}
