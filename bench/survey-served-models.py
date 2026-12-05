@@ -41,12 +41,20 @@ def main():
     paths = sorted(p for p in manifest["files"] if p.startswith("bench/receipts/") and p.endswith(".json"))
     references = defaultdict(lambda: defaultdict(list))
     covered = set()
+    route_answers = []
+    links = report_links() if args.model is not None else {}
     for path in paths:
         document = json.loads((ROOT / path).read_text(encoding="utf-8-sig"))
+        if (args.model is not None and isinstance(document, dict) and document.get("model") == args.model
+                and isinstance(document.get("route"), str) and document["route"].strip()
+                and isinstance(document.get("answer"), str) and document["answer"].strip()
+                and type(document.get("requests")) is int and document["requests"] > 0
+                and document.get("status", "completed") == "completed"):
+            route_answers.append({"receipt": path, "route": document["route"], "answerPointer": "/answer",
+                                  "benchmarkLinkLines": links.get(path, [])})
         for provider, model, pointer in served_objects(document):
             references[provider, model][path].append(pointer)
             covered.add(path)
-    links = report_links() if args.model is not None else {}
     rows = []
     for (provider, model), receipts in sorted(references.items()):
         if args.model is None or args.model == model:
@@ -55,8 +63,10 @@ def main():
                 row["locations"] = receipts
                 row["benchmarkLinkLines"] = {path: links.get(path, []) for path in receipts}
             rows.append(row)
-    print(json.dumps({"filesScanned": len(paths), "filesWithServedObjects": len(covered),
-                      "models": rows}, indent=2))
+    report = {"filesScanned": len(paths), "filesWithServedObjects": len(covered), "models": rows}
+    if args.model is not None:
+        report["recordedRouteAnswers"] = route_answers
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
