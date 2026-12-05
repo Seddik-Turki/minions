@@ -1235,6 +1235,31 @@ def find_wrapped_notice_text(wheels, phrase):
     return matches
 
 
+def notice_wording_changes(wheels, phrase):
+    """Separate inventory changes from wording changes at retained metadata-relative paths."""
+    needle = " ".join(phrase.split())
+    previous = None
+    rows = []
+    for wheel in wheels:
+        release = wheel.name.split("-")[1]
+        current = {}
+        for _, path, text in notice_texts([wheel]):
+            relative = path.split(".dist-info/", 1)[1].removeprefix("licenses/")
+            if relative in current:
+                raise ValueError(f"Ambiguous notice path in {release}: {relative}")
+            current[relative] = needle in " ".join(text.split())
+        row = {"release": release, "inventory": len(current), "matching": sum(current.values())}
+        if previous is not None:
+            retained = current.keys() & previous.keys()
+            row.update(addedMatchingPaths=sorted(k for k in current.keys() - previous.keys() if current[k]),
+                       removedMatchingPaths=sorted(k for k in previous.keys() - current.keys() if previous[k]),
+                       gainedWording=sorted(k for k in retained if current[k] and not previous[k]),
+                       lostWording=sorted(k for k in retained if previous[k] and not current[k]))
+        rows.append(row)
+        previous = current
+    return rows
+
+
 def notice_packet_sizes(wheels):
     """Tokenize complete flat and grouped notice packets, including every source location."""
     flat = []
@@ -1632,6 +1657,8 @@ if __name__ == "__main__":
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
                              help="compare exact paths for a filename in two local wheel archives")
+    comparisons.add_argument("--notice-wording-changes", metavar="PHRASE",
+                             help="explain changes in matching notice counts across adjacent releases")
     comparisons.add_argument("--find-wrapped-notice-text", metavar="PHRASE",
                              help="allow variable whitespace in a notice phrase and report its first line span")
     comparisons.add_argument("--find-notice-text", metavar="PHRASE",
@@ -1655,11 +1682,13 @@ if __name__ == "__main__":
             parser.error("relative path budget must be nonnegative")
         from functools import partial
         args.compare = partial(compare_member_paths, budget=args.member_path_budget)
-    if args.find_wrapped_notice_text is not None:
-        if not args.find_wrapped_notice_text.split():
+    if args.find_wrapped_notice_text is not None or args.notice_wording_changes is not None:
+        compare = notice_wording_changes if args.notice_wording_changes is not None else find_wrapped_notice_text
+        phrase = args.notice_wording_changes if args.notice_wording_changes is not None else args.find_wrapped_notice_text
+        if not phrase.split():
             parser.error("expected notice wording containing at least one non-whitespace character")
         from functools import partial
-        args.compare = partial(find_wrapped_notice_text, phrase=args.find_wrapped_notice_text)
+        args.compare = partial(compare, phrase=phrase)
     if args.find_notice_text is not None:
         phrase = args.find_notice_text
         if not phrase or phrase.splitlines() != [phrase]:

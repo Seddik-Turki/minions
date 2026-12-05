@@ -4148,6 +4148,12 @@ For a known literal, the local lookup returns each matching notice with its rele
 
 When the question allows line wrapping, use `--find-wrapped-notice-text "without limitation the rights"`. It matches literal, case-sensitive fragments separated by whitespace and returns the first matching start and end lines per notice. This found 70 occurrences across the same inventory. In pip 25.2 the pkg_resources notice splits the phrase between lines 3 and 4. For `the rights to use, copy, modify`, allowing variable whitespace increased coverage from 30 to 70 notice occurrences. Open the original span when quoting it so the source formatting is preserved.
 
+### Why did more package notices match the same phrase?
+
+For the phrase `without limitation the rights`, pip 25.1 had one matching notice among two in the inventory. Pip 25.2 had ten among 24. All nine additional matches came from paths newly represented in the declared notice inventory. At 26.1, the count dropped from ten to nine when the dependency_groups notice path left that inventory. Across all 26 adjacent comparisons, zero retained notice paths gained or lost the phrase. This tracks packaged notice membership and wording. It establishes no change in a dependency's licensing terms.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --notice-wording-changes "without limitation the rights"`. The first row gives the baseline. Each subsequent row identifies new and removed matching paths and retained paths whose match changed. Comparison uses the full path relative to the distribution metadata directory and strips its optional `licenses/` prefix so the layout move at 25.1 preserves identity.
+
 ### Which copy of a file changed between two wheels?
 
 Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` to compare each matching path. If a full path occurs multiple times on either side of a shared path, inspect the individual archive entries in the ambiguous result.
