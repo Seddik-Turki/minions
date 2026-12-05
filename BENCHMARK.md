@@ -3215,6 +3215,28 @@ Removing one annotation leaves the same majority on 1,273 questions. On 65 other
 
 For a reviewer who opens the paper for each assignment, grouping these 178 questions by paper yields 146 assignments across the 416-paper corpus. Of the 146 papers, 121 have one flagged question, 20 have two, three have three, and two have four. Run the replay with `--review-by-paper` to get each paper’s question IDs and the reason each was flagged. This avoids 32 repeat paper openings if each assignment opens its paper once. The replay’s `--review-body-tokens` option uses `js-tiktoken@1.0.21` with `o200k_base` to count the text of each assignment separately. It preserves nonblank body paragraphs in source order with two newlines between them. Sending the full body for each question takes 771,899 body tokens. Sending it once per paper takes 638,766, a reduction of 133,133 (17.2%). This measures input text under a full-body policy. Questions, instructions, tool calls, caching, worker output, and answer quality are outside this count.
 
+### Does grouping preserve an unknown answer?
+
+A synthetic five-line document let us check a measured result beside an explicitly unmeasured outcome. The three fresh Minions delegations ran in the order below on the Groq route, model `openai/gpt-oss-120b`, with native fallback disabled. Each completed with one `read_file` call and two model requests.
+
+```text
+Fixture: document review of a synthetic caching study.
+Training set contained 912 requests.
+The evaluation set was held out and contained 137 requests.
+Median response time decreased from 48 ms to 31 ms on the evaluation set.
+Energy consumption was not measured.
+```
+
+Each task started with “Use read_file. Return one short answer per question, each with its supporting terminal:N citation.” and appended one or both questions in this order: “How many requests were evaluated?” and “How did energy consumption change?”.
+
+| Task | Worker input / output tokens | Answer checked against source |
+|---|---:|---|
+| Request count alone | 784 / 130 | Correct. It reported 137 and pointed to line 3. |
+| Both questions | 771 / 166 | Both correct. It reported 137 at line 3 and said energy was unmeasured at line 5. |
+| Energy alone | 791 / 95 | Incorrect. “Energy consumption did not change because it was not measured” goes beyond line 5. |
+
+Grouped worker input was 771 tokens versus 1,575 across the separate calls, and output was 166 versus 225. All three answers indicated the correct source line numbers on manual inspection. None of the installed server's receipts contained `sourceLines`. A correct pointer alone did not establish the claim about unchanged energy. This is one run per task on one synthetic document. Parent usage, billing, and repeatability were unmeasured.
+
 #### Can a high paragraph search score establish that a paper answers the question?
 
 On the pinned Qasper split, every available annotation marked 1,208 questions answerable and 79 unanswerable. The replay excluded 164 questions without a single agreed label or a searchable body. BM25 returned a positive top paragraph score for all 1,287 included questions. In the 60 papers containing both labels, pairing each answerable question with each unanswerable question in the same paper gave 180 comparisons. The answerable question scored higher in 106 and the unanswerable question scored higher in 74, with no ties. Word overlap gave 107 and 73 respectively. Papers with more eligible pairs contribute more comparisons.
