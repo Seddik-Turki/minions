@@ -5815,6 +5815,46 @@ In a synthetic six-note history, two promotions shared a terms page. One receive
 
 For a deadline lookup, the host can run `free-sidekick providers deadlines --as-of YYYY-MM-DD` directly. Replaying the six notes under the same source URL yielded only the overdue spring reminder on April 13 and no reminders on April 16. To explain a closure, check the underlying dated note: an empty reminder list alone does not establish why the reminder is absent. Run `node bench/replay-provider-offer-cutoffs.mjs` to verify the saved JSON, cited notes and deadline reports offline in a temporary profile. This single worker trial used explicit decision rules and synthetic evidence.
 
+### How much exact-model discovery survives a directory outage?
+
+Across the four pinned community fixtures, Minions' adapters exposed 386 distinct, case-sensitive model IDs. Of these, 318 appeared in one source, 60 in two and eight in three. The table counts each ID once within a directory even if several providers list it. The final column measures what a fresh scout could recover from the remaining fixtures with no previous snapshot of the unavailable directory.
+
+| Directory omitted | IDs in its inventory | IDs unique to it | IDs still discoverable |
+| --- | ---: | ---: | ---: |
+| free-llm-com | 375 | 307 | 79 |
+| mnfst | 72 | 8 | 378 |
+| free-llm-api-hub | 15 | 3 | 383 |
+| open-free-llm-api | 0 | 0 | 386 |
+
+The open-free status fixture lists providers and aggregate model counts but supplies no exact IDs. Its omission therefore leaves this particular lookup unchanged. A previously saved inventory can still supply stale leads after a failed refresh. These counts measure discovery from the pinned listings; current access, price and tool support require separate evidence.
+
+To reproduce from the checkout, read the raw fixtures independently of the adapters:
+
+```python
+from collections import Counter
+import json
+from pathlib import Path
+
+root = Path("bench/fixtures")
+files = {
+    "mnfst": "provider-sources/mnfst.data.json",
+    "free-llm-api-hub": "provider-sources/free-llm-api-hub.providers.json",
+    "open-free-llm-api": "provider-sources/open-free-llm-api.status.json",
+    "free-llm-com": "free-llm-com.catalog.json",
+}
+inventories = {}
+for source, filename in files.items():
+    providers = json.loads((root / filename).read_bytes())["providers"]
+    inventories[source] = {model["id"] for provider in providers
+                           for model in provider.get("models", [])
+                           if isinstance(model.get("id"), str) and model["id"]}
+coverage = Counter(model for ids in inventories.values() for model in ids)
+for source, ids in inventories.items():
+    unique = sum(coverage[model] == 1 for model in ids)
+    print(source, len(ids), unique, len(coverage) - unique)
+print("sources per ID", sorted(Counter(coverage.values()).items()))
+```
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
