@@ -552,7 +552,7 @@ const jsonDocument=/\.(?:json|sarif)$/i;
 const jsonRecords=/\.(?:jsonl|ndjson)$/i;
 const isJsonFile=file=>jsonDocument.test(file) || jsonRecords.test(file);
 const checkJsonTool=fn('check_json','Validate a complete supplied JSON file or every nonblank JSONL/NDJSON record locally. Returns the first parser error with its location when available.',{file:str},['file']);
-const readJsonTool=fn('read_json_value','Look up a field in a complete JSON or SARIF document by exact JSON Pointer, e.g. /jobs/317/status. Use ~1 for / and ~0 for ~ in keys. Returns a scalar or container size. To discover object keys, pass keyStart=0 (empty pointer for root); continue at nextKeyStart. A null key slot indicates an oversized name.',{file:str,pointer:str,keyStart:{type:'integer',minimum:0}},['file','pointer']);
+const readJsonTool=fn('read_json_value','Look up a field in a complete JSON or SARIF document by exact JSON Pointer, e.g. /jobs/317/status. Use ~1 for / and ~0 for ~ in keys. Returns a scalar or container size. To discover object keys, pass keyStart=0 (empty pointer for root); continue at nextKeyStart. A null key slot indicates an oversized name. For string text, pass stringStart=0 and continue at nextStringStart (UTF-16 offsets).',{file:str,pointer:str,keyStart:{type:'integer',minimum:0},stringStart:{type:'integer',minimum:0}},['file','pointer']);
 const findJsonTool=fn('find_json_records','Find array indices with an exact scalar field value. Use a JSON Pointer to the array (empty string for root), either a literal field name (field) or a row-relative JSON Pointer (fieldPointer), and a JSON literal as text (e.g. 42 for a number, \"job-42\" including quotes for a string). Numeric spelling must match. Continue at nextStart when present.',{file:str,pointer:str,field:str,fieldPointer:str,literal:str,start:{type:'integer',minimum:0}},['file','pointer','literal']);
 const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
@@ -1186,6 +1186,19 @@ async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
     if(args.pointer!=='' && !validJsonPointer(args.pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
     const value=readJsonPointer(content,args.pointer,{outline:true});
     if(value===undefined) throw Error('JSON field not found');
+    if(args.stringStart!==undefined) {
+      const start=args.stringStart;
+      if(args.keyStart!==undefined || typeof value!=='string') throw Error('stringStart requires a string and cannot be combined with keyStart');
+      if(!Number.isSafeInteger(start) || start<0 || start>value.length) throw Error('stringStart outside string');
+      const splitsPair=offset=>offset>0 && offset<value.length &&
+        value.charCodeAt(offset-1)>=0xd800 && value.charCodeAt(offset-1)<=0xdbff &&
+        value.charCodeAt(offset)>=0xdc00 && value.charCodeAt(offset)<=0xdfff;
+      if(splitsPair(start)) throw Error('stringStart splits a surrogate pair');
+      let end=Math.min(start+256,value.length);
+      if(splitsPair(end)) end--;
+      return JSON.stringify({type:'string',stringStart:start,text:value.slice(start,end),
+        nextStringStart:end<value.length?end:null});
+    }
     if(args.keyStart!==undefined) return JSON.stringify(jsonKeyPage(value,args.keyStart));
     if(Array.isArray(value)) return JSON.stringify({type:'array',length:value.length});
     if(value!==null && typeof value==='object' && !JSON.isRawJSON(value)) {

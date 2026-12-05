@@ -1212,6 +1212,29 @@ test('malformed UTF-8 JSON inputs are rejected before a worker request',async t=
   assert.equal(fetch.mock.callCount(),0);
 });
 
+test('JSON string pages round-trip across an emoji boundary without becoming whole-field evidence',async t=>{
+  const file='string-pages.json';
+  const value='\u0001'.repeat(255)+'😀'+'\u0002'.repeat(260);
+  assert.ok(JSON.stringify(value).length>2048);
+  await writeFile(path.join(root,file),JSON.stringify({value}));
+  const pages=[];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    if(last.role==='tool') pages.push(JSON.parse(last.content));
+    const start=pages.length?pages.at(-1).nextStringStart:0;
+    const message=start===null?{role:'assistant',content:'Read the string.'}:
+      {role:'assistant',tool_calls:[{id:'p'+start,type:'function',function:{name:'read_json_value',
+        arguments:JSON.stringify({file,pointer:'/value',stringStart:start})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Read the complete string in pages',files:[file],onlyRoute:'groq'});
+  assert.equal(result.status,'completed',result.reason);
+  assert.deepEqual(pages.map(page=>page.stringStart),[0,255,511]);
+  assert.equal(pages.map(page=>page.text).join(''),value);
+  assert.equal(result.jsonEvidence,undefined);
+});
+
 test('JSON worker lookup returns exact bounded evidence from a large supplied report',async t=>{
   const file='build-report.json';
   const companion='build-summary.json';
