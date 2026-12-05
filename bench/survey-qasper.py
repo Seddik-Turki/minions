@@ -734,6 +734,40 @@ def cited_packet_passage(path, question_id, passage_id):
     return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": source[passage_id]}
 
 
+def annotation_attribution(papers):
+    def review_ids(dataset):
+        assignments = abstention_votes(dataset, group_for_review=True)["papers"]
+        return {(pid, row["questionId"]) for pid, rows in assignments.items() for row in rows}
+
+    workers = Counter()
+    without_writer_answers = {}
+    question_count = annotations = missing_worker = repeats = writer_answered = 0
+    for pid, paper in papers.items():
+        filtered = []
+        for question in paper["qas"]:
+            question_count += 1
+            answers = question["answers"]
+            annotations += len(answers)
+            ids = [a.get("worker_id") for a in answers]
+            known = [w for w in ids if isinstance(w, str) and w.strip()]
+            workers.update(known)
+            missing_worker += len(ids) - len(known)
+            repeats += len(known) > len(set(known))
+            writer = question.get("question_writer")
+            writer_answered += writer in known
+            retained = [a for a in answers if not writer or a.get("worker_id") != writer]
+            filtered.append({**question, "answers": retained})
+        without_writer_answers[pid] = {"qas": filtered}
+    baseline = review_ids(papers)
+    filtered_queue = review_ids(without_writer_answers)
+    return {"questions": question_count, "annotations": annotations, "distinctWorkerIds": len(workers),
+            "annotationsMissingWorkerId": missing_worker, "questionsWithRepeatedWorkerId": repeats,
+            "annotationsFromFiveMostFrequentIds": sum(n for _, n in workers.most_common(5)),
+            "questionsAnsweredByWriter": writer_answered, "originalQueue": len(baseline),
+            "queueWithoutWriterAnswers": len(filtered_queue), "enteredQueue": len(filtered_queue - baseline),
+            "leftQueue": len(baseline - filtered_queue)}
+
+
 def repeated_evidence_locations(papers, normalize=False):
     def key(text):
         return " ".join(text.split()) if normalize else text
@@ -1119,6 +1153,7 @@ if __name__ == "__main__":
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
     parser.add_argument("--review-depth", type=int, metavar="N", help="Maximum retrieved paragraphs per question for review passage packets (default 3)")
     parser.add_argument("--shared-review-passages", action="store_true", help="Compare inline and shared top-three passage text within paper reviews")
+    parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
     parser.add_argument("--repeated-evidence-locations", action="store_true", help="Find annotated evidence matching multiple body paragraph positions in the same paper")
     parser.add_argument("--review-input-budget", type=int, metavar="TOKENS", help="Check each paper body plus its assigned question IDs and texts against an input allowance")
     parser.add_argument("--review-body-budget", type=int, metavar="TOKENS", help="List review papers whose body exceeds the available body-token allowance (equal fits)")
@@ -1139,7 +1174,7 @@ if __name__ == "__main__":
         parser.error("--review-input-budget must be nonnegative")
     if args.review_body_budget is not None and args.review_body_budget < 0:
         parser.error("--review-body-budget must be nonnegative")
-    modes = [args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1210,6 +1245,8 @@ if __name__ == "__main__":
         sys.exit(0)
     elif args.shared_review_passages:
         result = shared_review_passages(papers, depth=args.review_depth or 3)
+    elif args.annotation_attribution:
+        result = annotation_attribution(papers)
     elif args.repeated_evidence_locations:
         result = {"exact": repeated_evidence_locations(papers),
                   "whitespaceNormalized": repeated_evidence_locations(papers, normalize=True)}
