@@ -79,43 +79,52 @@ def capture_context_coverage(records):
     rack_pattern = re.compile(rb"(R[0-9A-F]{2})-")
     previous_label = None
     offsets = [0]
-    alert_indexes = []
+    alert_tags = {}
 
     repeats = dict(knownNodeAlerts=0, withinNextThreeRows=0, laterInCapture=0, laterCapture=0,
                    noRepeatThroughDeadline=0, noRepeatBeforeCaptureEnd=0)
-    last_alert_group = {}
+    tag_repeats = repeats.copy()
+    last_by_node = {}
+    last_by_node_tag = {}
 
-    def score_chunk():
-        by_node = {}
-        for index in alert_indexes:
-            if nodes[index] is not None:
-                by_node.setdefault(nodes[index], []).append(index)
-        for node, indexes in by_node.items():
+    def score_repeats(groups, counts, last_groups):
+        for key, indexes in groups.items():
             times = [seconds[i] for i in indexes]
-            # Only the latest second for each node can still be awaiting a later alert.
+            # Only the latest second for each group can still be awaiting a later alert.
             trailing_count = len(times) - bisect_left(times, times[-1])
-            previous = last_alert_group.get(node)
+            previous = last_groups.get(key)
             if previous is not None:
                 epoch, count = previous
                 first_later = bisect_right(times, epoch)
                 if first_later < len(times) and times[first_later] - epoch <= 60:
-                    repeats["laterCapture"] += count
+                    counts["laterCapture"] += count
                 if epoch == times[-1]:
                     trailing_count += count
-            last_alert_group[node] = (times[-1], trailing_count)
-            repeats["knownNodeAlerts"] += len(indexes)
+            last_groups[key] = (times[-1], trailing_count)
+            counts["knownNodeAlerts"] += len(indexes)
             for index, epoch in zip(indexes, times):
                 next_pos = bisect_right(times, epoch)
                 if next_pos < len(times) and times[next_pos] - epoch <= 60:
                     scope = "withinNextThreeRows" if indexes[next_pos] - index <= 3 else "laterInCapture"
-                    repeats[scope] += 1
+                    counts[scope] += 1
                 elif seconds[-1] > epoch + 60:
-                    repeats["noRepeatThroughDeadline"] += 1
+                    counts["noRepeatThroughDeadline"] += 1
                 else:
                     # More records at the final second can appear in the next capture.
-                    repeats["noRepeatBeforeCaptureEnd"] += 1
+                    counts["noRepeatBeforeCaptureEnd"] += 1
 
-        for index in alert_indexes:
+    def score_chunk():
+        by_node = {}
+        by_node_tag = {}
+        for index, tag in alert_tags.items():
+            node = nodes[index]
+            if node is not None:
+                by_node.setdefault(node, []).append(index)
+                by_node_tag.setdefault((node, tag), []).append(index)
+        score_repeats(by_node, repeats, last_by_node)
+        score_repeats(by_node_tag, tag_repeats, last_by_node_tag)
+
+        for index in alert_tags:
             target = nodes[index]
             target_rack = rack_pattern.match(target or b"")
             for other_index in (index - 1, index + 1):
@@ -166,14 +175,14 @@ def capture_context_coverage(records):
             seconds = []
             nodes = []
             offsets = [0]
-            alert_indexes = []
+            alert_tags = {}
             size = 0
         text = record.removesuffix(b"\n").removesuffix(b"\r")
         if b"\r" in text:
             raise ValueError(f"row {row}: unexpected embedded CR")
         if label != b"-":
             alerts += 1
-            alert_indexes.append(len(offsets) - 1)
+            alert_tags[len(offsets) - 1] = label
         offsets.append(offsets[-1] + len(text.decode("utf-8", "replace").encode("utf-8")))
         seconds.append(second)
         node = None if node in (b"-", b"NULL") else node
@@ -192,7 +201,8 @@ def capture_context_coverage(records):
         captures += 1
     return dict(captures=captures, alerts=alerts, fitsByRadius=fits, maxTextBytesByRadius=widest,
                 elapsedByRadius=spans, neighboringNodeIdentity=by_radius, adjacentSameAlertLabelPairs=same_label_pairs,
-                immediateAlertNeighborRackPairs=rack_pairs, sameNodeRepeatWithin60Seconds=repeats)
+                immediateAlertNeighborRackPairs=rack_pairs, sameNodeRepeatWithin60Seconds=repeats,
+                sameNodeAndTagRepeatWithin60Seconds=tag_repeats)
 
 
 def encoded_lengths(rows):

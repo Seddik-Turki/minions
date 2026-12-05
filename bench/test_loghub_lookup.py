@@ -18,6 +18,11 @@ class EventLookupTest(unittest.TestCase):
             counts = json.loads(subprocess.check_output(cmd))["sameNodeRepeatWithin60Seconds"]
             self.assertEqual(counts, dict(knownNodeAlerts=2, withinNextThreeRows=1, laterInCapture=0,
                                           laterCapture=0, noRepeatThroughDeadline=0, noRepeatBeforeCaptureEnd=1))
+            path.write_bytes(b"A 100 date X\nB 101 date X\nA 160 date X\n- 221 date Y")
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(report["sameNodeRepeatWithin60Seconds"]["withinNextThreeRows"], 2)
+            self.assertEqual(report["sameNodeAndTagRepeatWithin60Seconds"]["withinNextThreeRows"], 1)
+            self.assertEqual(report["sameNodeAndTagRepeatWithin60Seconds"]["noRepeatThroughDeadline"], 2)
             for bad in (b"A 100 date X\n- 99 date Y", b"A 100 date X\ninvalid"):
                 path.write_bytes(bad)
                 run = subprocess.run(cmd, capture_output=True)
