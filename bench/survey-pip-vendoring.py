@@ -1236,7 +1236,7 @@ def notice_texts(wheels):
 def find_notice_text(wheels, phrase):
     matches = []
     for release, path, text in notice_texts(wheels):
-        for number, line in enumerate(text.splitlines(), start=1):
+        for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
             if phrase in line:
                 matches.append({"release": release, "path": path, "firstLine": number})
                 break
@@ -1248,10 +1248,9 @@ def find_wrapped_notice_text(wheels, phrase):
     pattern = re.compile(r"\s+".join(re.escape(fragment) for fragment in phrase.split()))
     matches = []
     for release, path, text in notice_texts(wheels):
-        lines = "\n".join(text.splitlines())
-        match = pattern.search(lines)
+        match = pattern.search(text)
         if match:
-            start = 1 + lines.count("\n", 0, match.start())
+            start = 1 + text.count("\n", 0, match.start())
             matches.append({"release": release, "path": path, "firstLine": start,
                             "lastLine": start + match.group().count("\n")})
     return matches
@@ -1714,7 +1713,7 @@ if __name__ == "__main__":
         args.compare = partial(compare, phrase=phrase)
     if args.find_notice_text is not None:
         phrase = args.find_notice_text
-        if not phrase or phrase.splitlines() != [phrase]:
+        if not phrase or "\n" in phrase:
             parser.error("expected one nonempty line of notice text")
         from functools import partial
         args.compare = partial(find_notice_text, phrase=phrase)

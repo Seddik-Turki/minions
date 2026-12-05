@@ -7,6 +7,18 @@ from zipfile import ZipFile
 
 
 class NoticeWordingTest(unittest.TestCase):
+    def test_citations_count_lf_records_in_archive_member(self):
+        survey = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))
+        with TemporaryDirectory() as directory:
+            wheel = Path(directory) / "pip-1-py3-none-any.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("pip-1.dist-info/METADATA", "Metadata-Version: 2.4\nLicense-File: NOTICE\n\n")
+                archive.writestr("pip-1.dist-info/NOTICE", "header\r\n\fnext\rmark\u0085row\u2028word\nfoo\u00a0bar\r\n\nend")
+            literal, = survey["find_notice_text"]([wheel], "foo\u00a0bar")
+            wrapped, = survey["find_wrapped_notice_text"]([wheel], "foo bar end")
+            self.assertEqual(literal["firstLine"], 3)
+            self.assertEqual((wrapped["firstLine"], wrapped["lastLine"]), (3, 5))
+
     def test_stable_count_can_hide_four_distinct_changes(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["notice_wording_changes"]
         before = {"gone": "source text", "kept-a": "source text", "kept-b": "other"}
