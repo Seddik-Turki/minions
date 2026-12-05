@@ -317,9 +317,10 @@ def polarity_agreement(papers):
 VOTE_STATES = ("unreviewed", "tied", "sole", "can-tie", "stable")
 
 
-def abstention_votes(papers, select=None):
+def abstention_votes(papers, select=None, *, group_for_review=False):
     states = dict.fromkeys(VOTE_STATES, 0)
     matching_questions = []
+    review_by_paper = {}
     groups = Counter()
     evidence = {label: {"withSelectedEvidence": 0, "withoutSelectedEvidence": 0}
                 for label in ("answerable", "unanswerable")}
@@ -346,8 +347,13 @@ def abstention_votes(papers, select=None):
             else:
                 state = "stable"
             states[state] += 1
+            if group_for_review and state != "stable":
+                review_by_paper.setdefault(paper_id, []).append({"questionId": question["question_id"], "state": state})
             if state == select:
                 matching_questions.append({"paperId": paper_id, "questionId": question["question_id"]})
+    if group_for_review:
+        return {"paperCount": len(review_by_paper), "questionCount": sum(map(len, review_by_paper.values())),
+                "papers": review_by_paper}
     if select is not None:
         return {"state": select, "count": len(matching_questions), "items": matching_questions}
 
@@ -872,11 +878,12 @@ if __name__ == "__main__":
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
-    modes = [args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.review_by_paper, args.vote_cases is not None, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -917,8 +924,8 @@ if __name__ == "__main__":
         result = abstract_coverage(papers)
     elif args.polarity_agreement:
         result = polarity_agreement(papers)
-    elif args.abstention_votes or args.vote_cases is not None:
-        result = abstention_votes(papers, args.vote_cases)
+    elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
+        result = abstention_votes(papers, args.vote_cases, group_for_review=args.review_by_paper)
     elif args.reference_packet_sizes or args.reference_packet_tokens:
         result = reference_packet_sizes(papers, tokenize=args.reference_packet_tokens)
     elif args.evidence_agreement:
