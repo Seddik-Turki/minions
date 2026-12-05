@@ -26,6 +26,7 @@ try {
     if (status === 'closed') {
       assert.ok(cited.some(note => note.offer === 'paused_or_ended'));
       assert.equal([...report.due, ...report.upcoming].some(matches), false);
+      assert.ok(report.closed.some(row => matches(row) && cited.some(note => note.claim === row.claim && note.checkedAt === row.checkedAt)));
     } else {
       assert.equal(status, 'due');
       const reminders = report.due.filter(matches);

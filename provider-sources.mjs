@@ -405,8 +405,10 @@ function offerDeadlines(today,localLeads) {
 export async function providerDeadlines(now=new Date()) {
   const asOf=now instanceof Date ? now.toISOString().slice(0,10) : now;
   if(!realDate(asOf)) throw Error('Expected a valid UTC calendar date YYYY-MM-DD');
-  const deadlines=offerDeadlines(asOf,await recordedProviderLeads(asOf));
-  return {asOf,due:deadlines.filter(row=>row.recheckDue),upcoming:deadlines.filter(row=>!row.recheckDue)};
+  const leads=await recordedProviderLeads(asOf);
+  const deadlines=offerDeadlines(asOf,leads);
+  const closed=leads.flatMap(lead=>(lead.closedDeadlines ?? []).map(note=>({provider:lead.provider,...note})));
+  return {asOf,due:deadlines.filter(row=>row.recheckDue),upcoming:deadlines.filter(row=>!row.recheckDue),closed};
 }
 
 export async function providerScout({refresh=false,due=false,now=new Date(),models=[],summary=false}={}) {

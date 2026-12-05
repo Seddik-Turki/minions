@@ -1309,6 +1309,15 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   await assert.rejects(note('b','2026-12-06',{...trial,offerId:'Invalid ID'}),/offer ID/);
   await assert.rejects(note('b','2026-12-06',{offerId:'winter'}),/offer type/);
   const {providerDeadlines}=await adapter();
+  const closures=async day=>(await providerDeadlines(day)).closed
+    .filter(row=>row.provider==='fixture-offers').map(row=>row.offerId ?? row.source).sort();
+  assert.deepEqual(await closures('2026-12-04'),[]);
+  await note('never-scheduled','2026-12-06',{offer:'paid'});
+  assert.deepEqual(await closures('2026-12-06'),['https://example.org/a','winter']);
+  await note('b','2026-12-07',{offer:'unknown',offerId:'winter'});
+  assert.deepEqual(await closures('2026-12-07'),['https://example.org/a','winter']);
+  await note('b','2026-12-08',{...trial,offerId:'winter'});
+  assert.deepEqual(await closures('2026-12-08'),['https://example.org/a']);
   const scheduled=async(day='2026-12-09')=>{
     const {due,upcoming}=await providerDeadlines(new Date(day+'T00:00:00Z'));
     return [...due,...upcoming].filter(row=>row.provider==='hetzner');

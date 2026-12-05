@@ -562,18 +562,32 @@ async function localResearch(dir,expectedId,asOf) {
   const updatesDeadline=row=>row.scheduledEnd || ['paid','paused_or_ended'].includes(row.offer);
   const latestDateByOffer=new Map();
   const deadlines=[];
+  const offerKey=row=>JSON.stringify([row.source,row.offerId ?? null]);
+  const scheduledSince=new Map();
+  const bundled=curatedProviders.find(row=>row.id===provider && row.scheduledOfferEnd && (!asOf || row.termsCheckedAt<=asOf));
+  if(bundled) scheduledSince.set(offerKey({source:bundled.termsSource}),bundled.termsCheckedAt);
+  for(const row of findings) {
+    if(!row.scheduledEnd) continue;
+    const key=offerKey(row);
+    if(!scheduledSince.has(key) || row.checkedAt<scheduledSince.get(key)) scheduledSince.set(key,row.checkedAt);
+  }
+  const closureNotes=[];
   for(const finding of findings) {
     if(!updatesDeadline(finding)) continue;
-    const key=JSON.stringify([finding.source,finding.offerId ?? null]);
+    const key=offerKey(finding);
     if(!latestDateByOffer.has(key)) latestDateByOffer.set(key,finding.checkedAt);
     if(finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt)
       deadlines.push({...(finding.offerId && {offerId:finding.offerId}),source:finding.source,checkedAt:finding.checkedAt,scheduledEnd:finding.scheduledEnd});
+    else if(!finding.scheduledEnd && latestDateByOffer.get(key)===finding.checkedAt && scheduledSince.get(key)<finding.checkedAt)
+      closureNotes.push(finding);
   }
-  const bundled=curatedProviders.find(row=>row.id===provider && row.scheduledOfferEnd);
+  const openKeys=new Set(deadlines.map(offerKey));
+  const closedDeadlines=closureNotes.filter(row=>!openKeys.has(offerKey(row)) &&
+    (row.offerId || row.source!==bundled?.termsSource || row.checkedAt>bundled.termsCheckedAt));
   const bundledUpdate=bundled && findings.find(row=>row.source===bundled.termsSource && !row.offerId &&
     row.checkedAt>bundled.termsCheckedAt && updatesDeadline(row) &&
     row.checkedAt===latestDateByOffer.get(JSON.stringify([row.source,null])));
-  return {provider,...(bundledUpdate && {bundledDeadlineRecheckedAt:bundledUpdate.checkedAt}),...datedOffers,...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
+  return {provider,...(bundledUpdate && {bundledDeadlineRecheckedAt:bundledUpdate.checkedAt}),...datedOffers,...(closedDeadlines.length && {closedDeadlines}),...(deadlines.length && {deadlines}),total:findings.length,findings:findings.slice(0,RESEARCH_SHOWN),recordedBy:'operator_or_agent',verified:false,
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
@@ -589,6 +603,7 @@ export async function recordedProviderLeads(asOf) {
     if(!research) continue;
     leads.push({provider:research.provider,latestFinding:research.findings[0],findingCount:research.total,
       ...(research.latestOfferEvidence && {latestOfferEvidence:research.latestOfferEvidence}),
+      ...(research.closedDeadlines && {closedDeadlines:research.closedDeadlines}),
       ...(research.deadlines && {deadlines:research.deadlines}),
       ...(research.bundledDeadlineRecheckedAt && {bundledDeadlineRecheckedAt:research.bundledDeadlineRecheckedAt}),
       dossierUri:'sidekick://providers/research/'+research.provider});
