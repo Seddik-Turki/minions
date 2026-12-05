@@ -147,6 +147,7 @@ def tag_cooccurrence(stream):
                 coverage["taggedRows"] += 1
                 yield second, node, tag, row
 
+    unresolved_seconds = 0
     first_disjoint = None
     first_same_node = None
     totals = dict.fromkeys((
@@ -157,12 +158,12 @@ def tag_cooccurrence(stream):
         tag_examples = {}
         consecutive_alert_nodes = set()
         consecutive_archive_nodes = set()
-        missing_node = False
+        missing_tags = set()
         previous = None
         for _, node, tag, row in rows:
             if node in (b"-", b"NULL"):
                 coverage["missingNodeRows"] += 1
-                missing_node = True
+                missing_tags.add(tag)
                 continue
             if previous and previous[0] == node and previous[1] != tag:
                 consecutive_alert_nodes.add(node)
@@ -176,13 +177,15 @@ def tag_cooccurrence(stream):
                     {"tag": name.decode(), "node": node.decode(), "row": first_row}
                     for name, first_row in tags.items()]}
             tag_examples.setdefault(tag, (node, row))
-        coverage["secondsWithMissingNode"] += missing_node
+        coverage["secondsWithMissingNode"] += bool(missing_tags)
+        mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
+        if missing_tags and not mixed_nodes and len(missing_tags.union(tag_examples)) > 1:
+            unresolved_seconds += 1
         if not node_tags:
             coverage["secondsWithOnlyMissingNodes"] += 1
             continue
         totals["seconds"] += 1
         totals["nodeSeconds"] += len(node_tags)
-        mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
         totals["mixedNodeSeconds"] += mixed_nodes
         totals["mixedNodeSecondsWithAdjacentAlerts"] += len(consecutive_alert_nodes)
         totals["mixedNodeSecondsWithAdjacentArchiveRows"] += len(consecutive_archive_nodes)
@@ -192,7 +195,9 @@ def tag_cooccurrence(stream):
             first_disjoint = {"epoch": epoch, "examples": [
                 {"tag": tag.decode(), "node": node.decode(), "row": row}
                 for tag, (node, row) in list(tag_examples.items())[:2]]}
-    return {**totals, "coverage": coverage, "firstFleetOnly": first_disjoint, "firstSameNode": first_same_node}
+    bounds = {"minimum": totals["secondsWithMixedNode"],
+              "maximum": totals["secondsWithMixedNode"] + unresolved_seconds}
+    return {**totals, "secondsWithMixedNodeBounds": bounds, "coverage": coverage, "firstFleetOnly": first_disjoint, "firstSameNode": first_same_node}
 
 
 parser = argparse.ArgumentParser(description="Compare Minions captures with Loghub severity labels.")

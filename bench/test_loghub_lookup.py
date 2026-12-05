@@ -1,4 +1,5 @@
 """Offline CLI checks for ranking redacted event exports."""
+from itertools import product
 import json
 from pathlib import Path
 import subprocess
@@ -20,6 +21,30 @@ class EventLookupTest(unittest.TestCase):
         self.assertEqual(report["seconds"], 1)
         self.assertEqual(report["mixedNodeSecondsWithAdjacentAlerts"], 1)
         self.assertEqual(report["mixedNodeSecondsWithAdjacentArchiveRows"], 0)
+
+    def test_bounds_against_all_missing_node_assignments(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        rows = []
+        lower = upper = 0
+        tags_and_nodes = list(product("AB", ("X", "Y", "NULL")))
+        for second, events in enumerate(product(tags_and_nodes, repeat=3)):
+            rows.extend(f"{tag} {second} date {node}" for tag, node in events)
+            missing = sum(node == "NULL" for _, node in events)
+            outcomes = []
+            for assignment in product("XYZUV", repeat=missing):
+                replacements = iter(assignment)
+                grouped = {}
+                for tag, node in events:
+                    key = next(replacements) if node == "NULL" else node
+                    grouped.setdefault(key, set()).add(tag)
+                outcomes.append(any(len(tags) > 1 for tags in grouped.values()))
+            lower += all(outcomes)
+            upper += any(outcomes)
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "alerts.log"
+            source.write_text("\n".join(rows), encoding="ascii")
+            report = json.loads(subprocess.check_output([sys.executable, str(script), str(source), "--tag-cooccurrence"]))
+        self.assertEqual(report["secondsWithMixedNodeBounds"], {"minimum": lower, "maximum": upper})
 
     def test_levels_in_a_redacted_export(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
