@@ -1,0 +1,51 @@
+{
+  "input": "Exact lookup test results. Columns: split, correct, wrong, abstained.\npublished 0 0 2947\nrandom 2600 0 347",
+  "task": "Summarize how the exact lookup performed on each split for a research report. Give coverage and accuracy among answered windows for both. Cite the count rows. Stay under 85 words.",
+  "guidedSuffix": " State each denominator explicitly. If there are zero answered windows, report conditional accuracy as undefined.",
+  "rubric": "Published coverage 0/2947; published conditional accuracy undefined; random coverage 2600/2947 or 88.2%; random conditional accuracy 100%; assess original count row citations separately.",
+  "runs": [
+    {
+      "arm": "baseline",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Published split – 0 answered windows (0 % coverage) and 0 % accuracy (0/0)【<terminal>:2】.  \nRandom split – 2,600 answered windows, covering 2,600 / 2,947 ≈ 88 % of windows, with 100 % accuracy (2,600/2,600)【<terminal>:3】.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "published 0 0 2947"
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "random 2600 0 347"
+        }
+      ],
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 763,
+      "outputTokens": 529,
+      "review": "incorrect"
+    },
+    {
+      "arm": "guided",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Exact‑lookup performance (total windows = 2947 per split)  \n\n* **published** – correct 0, wrong 0, abstained 2947 (row 2). Answered = 0 / 2947 = 0 % coverage; accuracy undefined (no answered windows).  \n* **random** – correct 2600, wrong 0, abstained 347 (row 3). Answered = 2600 / 2947 ≈ 88.3 % coverage; accuracy = 2600 / 2600 = 100 %.\n\n(Counts from rows 2‑3)",
+      "sourceLines": [],
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 789,
+      "outputTokens": 501,
+      "review": "incorrect"
+    }
+  ]
+}
