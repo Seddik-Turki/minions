@@ -2690,6 +2690,31 @@ FROM monthly
 ORDER BY minimum_changes DESC, carrier, month;
 ```
 
+#### What is the smallest total delay reduction that would meet every monthly target?
+
+On the 327,346 recorded NYC arrivals, making every carrier-month meet the 95-minute nearest-rank p95 target would require at least 62,627 minutes of reductions across 3,361 arrivals. This is a counterfactual lower bound: it assumes each arrival delay can be reduced independently by whole minutes, with the observed flights held fixed. The records establish neither operational feasibility nor intervention cost.
+
+For a group of n arrivals, the target permits floor(n/20) delays above 95 minutes. Leave the largest delays as the permitted exceptions. For each remaining delay above 95, reduce it to 95. Each change then costs the smallest available excess; exchanging it for a larger excess cannot lower the total. B6 in July required 267 changes totaling 5,334 minutes. In June, EV needed one fewer change than B6 (205 versus 206), yet its minimum reduction was larger (4,458 versus 4,389 minutes). A worker reporting just the number of misses cannot recover that ordering.
+
+This SQLite replay returns the minimum for every observed carrier-month, including zero for a group already meeting the target. Equal delays at the cutoff can change which flight IDs are selected while leaving the minimum minutes unchanged.
+
+```sql
+WITH recorded AS (
+  SELECT carrier, CAST(month AS INTEGER) AS month, CAST(arr_delay AS INTEGER) AS delay
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL
+), ranked AS (
+  SELECT carrier, month, delay,
+         ROW_NUMBER() OVER (PARTITION BY carrier, month ORDER BY delay) AS pos,
+         COUNT(*) OVER (PARTITION BY carrier, month) AS n
+  FROM recorded
+)
+SELECT carrier, month,
+       SUM(CASE WHEN delay > 95 THEN 1 ELSE 0 END) AS arrivals_to_change,
+       SUM(MAX(0, delay - 95)) AS minimum_minutes
+FROM ranked WHERE pos <= n - n / 20
+GROUP BY carrier, month ORDER BY minimum_minutes DESC, carrier, month;
+```
+
 #### Which carriers repeatedly missed the monthly delay target?
 
 In the 2013 NYC flights, B6, MQ and WN each missed the 95-minute arrival-delay target in five months. MQ missed it four months running (April through July). The longest runs for B6 and WN were three months each (June through August). EV led on both measures, with nine missed months and an eight-month run from January through August. OO missed three isolated months, so all three tied for its longest run.
