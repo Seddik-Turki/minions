@@ -963,7 +963,7 @@ Commands:
   benchmarks suggest <question>                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N]          Find studies containing all query words
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
-  benchmarks receipt <path-or-uri> [--field /pointer] [--outline]  Inspect packaged JSON evidence
+  benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
   benchmarks read <topic-uri>                   Print a study from the installed catalog
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
@@ -1069,20 +1069,35 @@ else switch (command) {
     const [action, ...words] = options._;
     const {benchmarkSections, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles} = await import('../benchmark-catalog.mjs');
     if (action === 'receipt') {
-      if (words.length !== 1 || (options.outline !== undefined && options.outline !== true) ||
-          Object.keys(options).some(key => !['_','field','outline'].includes(key)))
-        fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer] [--outline]');
+      const keyCounts = options['key-counts'];
+      if (words.length !== 1 || (options.outline && keyCounts) ||
+          [options.outline,keyCounts].some(flag => flag !== undefined && flag !== true) ||
+          Object.keys(options).some(key => !['_','field','outline','key-counts'].includes(key)))
+        fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer] [--outline | --key-counts]');
       const file = receiptFiles.get(words[0]) ?? [...receiptFiles.values()].find(value => value === words[0]);
       if (!file) fail('Unknown packaged benchmark receipt');
       const bytes = readFileSync(path.join(packageRoot,file));
-      if (options.field === undefined && !options.outline) process.stdout.write(bytes);
+      if (options.field === undefined && !options.outline && !keyCounts) process.stdout.write(bytes);
       else {
         const {readJsonPointer,receiptOutline,validJsonPointer} = await import('../json-pointer.mjs');
         if (options.field !== undefined && (typeof options.field !== 'string' || !validJsonPointer(options.field))) fail('Expected a slash-prefixed JSON Pointer');
         try {
           const value = readJsonPointer(new TextDecoder('utf-8',{fatal:true}).decode(bytes),options.field ?? '',{outline:options.outline});
           if (value === undefined) fail('Unknown receipt field');
-          console.log(JSON.stringify(options.outline ? receiptOutline(value,options.field === undefined ? bytes.length : undefined) : value));
+          if (keyCounts) {
+            if (!Array.isArray(value)) fail('Key counts require an array of objects');
+            const keys = Object.create(null);
+            for (const row of value) {
+              if (row === null || typeof row !== 'object' || Array.isArray(row) || JSON.isRawJSON(row))
+                fail('Key counts require an array of objects');
+              for (const [key,item] of Object.entries(row)) {
+                const counts = keys[key] ??= {present:0,nulls:0};
+                counts.present++;
+                if (item === null) counts.nulls++;
+              }
+            }
+            console.log(JSON.stringify({rows:value.length,keys}));
+          } else console.log(JSON.stringify(options.outline ? receiptOutline(value,options.field === undefined ? bytes.length : undefined) : value));
         } catch (error) { fail(error.message); }
       }
       break;

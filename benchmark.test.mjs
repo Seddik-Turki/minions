@@ -26,6 +26,12 @@ test('offline receipt lookup preserves the full file and projects a field withou
   assert.throws(()=>lookup(uri,'--outline','false'),/Use benchmarks receipt/);
   assert.equal(lookup(uri,'--field','/runs/0/exactMatch').toString().trim(),'false');
   assert.throws(()=>lookup(uri,'--field','/missing'),/Unknown receipt field/);
+  const coverage=JSON.parse(lookup('bench/receipts/qasper-cross-paper-order.json','--field','/runs','--key-counts'));
+  assert.equal(coverage.rows,4);
+  assert.deepEqual(coverage.keys.answer,{present:2,nulls:0});
+  assert.deepEqual(coverage.keys.status,{present:4,nulls:0});
+  assert.throws(()=>lookup(file,'--key-counts'),/array of objects/);
+  assert.throws(()=>lookup(file,'--outline','--key-counts'),/Use benchmarks receipt/);
   assert.throws(()=>lookup(file,'--field','bad'),/JSON Pointer/);
   assert.throws(()=>lookup('package.json'),/Unknown packaged benchmark receipt/);
 });
