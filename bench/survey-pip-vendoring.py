@@ -991,6 +991,32 @@ def compare_path_case(wheels):
     return rows
 
 
+def compare_entry_positions(wheels):
+    previous = {}
+    previous_name = None
+    reports = []
+    for wheel in wheels:
+        current = {}
+        with ZipFile(wheel) as archive:
+            for index, entry in enumerate(archive.infolist()):
+                if entry.is_dir():
+                    continue
+                if entry.filename in current:
+                    raise ValueError(f"ambiguous member in {wheel.name}: {entry.filename}")
+                current[entry.filename] = (index, hashlib.sha256(archive.read(entry)).digest())
+        if previous_name is not None:
+            counts = {"movedChanged": 0, "movedUnchanged": 0, "stationaryChanged": 0, "stationaryUnchanged": 0}
+            for name in previous.keys() & current.keys():
+                old_index, old_digest = previous[name]
+                index, digest = current[name]
+                position = "moved" if index != old_index else "stationary"
+                content = "Changed" if digest != old_digest else "Unchanged"
+                counts[position + content] += 1
+            reports.append({"before": previous_name, "after": wheel.name, **counts})
+        previous, previous_name = current, wheel.name
+    return reports
+
+
 def find_members(wheels, basename):
     reports = []
     for wheel in wheels:
@@ -1423,6 +1449,7 @@ if __name__ == "__main__":
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
         ("--compare-duplicate-content", compare_duplicate_content, "measure repeated nonempty wheel payloads"),
         ("--compare-directories", compare_directories, "count explicit and implicit wheel directories"),
+        ("--compare-entry-positions", compare_entry_positions, "compare archive position and content on shared file paths"),
         ("--compare-license-files", compare_license_files, "locate declared license files inside each wheel"),
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
