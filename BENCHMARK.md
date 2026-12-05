@@ -2429,6 +2429,21 @@ SELECT carrier, MAX(CASE WHEN month IS NULL THEN p95 END) AS annual_p95,
 FROM quantiles GROUP BY carrier ORDER BY carrier;
 ```
 
+For a fixed service target, the parent can often request much less data. To decide whether each carrier's annual nearest-rank 95th percentile is at most 95 minutes, each observed carrier-month needs just two counts: recorded delays and delays at or below 95. Sum the counts across months. The carrier passes exactly when 100 times the qualifying count is at least 95 times the observed count.
+
+Across 185 observed carrier-months, this decision matched the percentile from sorting individual delays for all 16 carriers. Nine passed. B6 shows why the boundary matters: 51,357 of its 54,049 recorded arrivals were at or below 95 minutes, but only 51,305 were strictly below. The required rank was 51,347. Changing the comparison to strictly below would have flipped B6 alone. Report the observed denominator alongside the decision. A carrier with zero observations has an undefined percentile.
+
+```sql
+WITH monthly AS (
+  SELECT month, carrier, COUNT(*) AS observed,
+         SUM(CAST(arr_delay AS INTEGER) <= 95) AS within_limit
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL GROUP BY month, carrier
+)
+SELECT carrier, SUM(within_limit) AS within_limit, SUM(observed) AS observed,
+       100 * SUM(within_limit) >= 95 * SUM(observed) AS meets_target
+FROM monthly GROUP BY carrier ORDER BY carrier;
+```
+
 ### Can monthly top routes identify the five busiest routes for the year?
 
 In the pinned 2013 NYC flights CSV, all 336,776 scheduled rows count toward traffic, including flights with missing outcome fields. A route is an ordered origin and destination. Across 12 months there were 224 routes and 2,313 nonempty month-route counts. We ranked by count descending, breaking ties by origin then destination ascending.
