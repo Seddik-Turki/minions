@@ -2442,6 +2442,30 @@ SELECT SUM(scheduled_next=actual_next) AS same_successor,
 FROM successors;
 ```
 
+**How many changes should a reviewer inspect?** On these same 328,521 rows, the 39 changed successor links come from **13 adjacent swaps on 13 different tails**. Exactly 26 departures change position, each by one place. For a segment ordered P, A, B, Q that becomes P, B, A, Q, the successors of P, A and B all change. A reviewer can inspect one pair of stable IDs per swap. For N3EMAA the pair is 269,755 and 269,298.
+
+The query below returns those 13 pairs. It selects the row that moved one place earlier and checks that its new neighbor moved one place later from the immediately preceding scheduled position. As a coverage check, compare twice the number of returned pairs with the count of rows where the two positions differ (26 here). A deficit means longer moves also need review. Scheduled ties use numeric row ID; all six tied pairs in this subset happen to agree with actual order under that rule. Reversing their arbitrary order could add up to six apparent inversions. The 13 reported swaps all reverse strictly different scheduled minutes.
+
+```sql
+WITH departures AS (
+  SELECT tailnum, CAST(rownames AS INTEGER) AS id,
+         unixepoch(time_hour)/60 + CAST(minute AS INTEGER) AS scheduled,
+         CAST(dep_delay AS INTEGER) AS delay
+  FROM flights
+  WHERE NULLIF(tailnum,'') IS NOT NULL AND NULLIF(dep_time,'') IS NOT NULL
+    AND NULLIF(dep_delay,'') IS NOT NULL
+), positions AS (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY tailnum ORDER BY scheduled,id) AS s,
+         ROW_NUMBER() OVER (PARTITION BY tailnum ORDER BY scheduled+delay,id) AS a
+  FROM departures
+), neighbors AS (
+  SELECT *, LEAD(id) OVER seq AS next_id, LEAD(s) OVER seq AS next_s
+  FROM positions WINDOW seq AS (PARTITION BY tailnum ORDER BY a)
+)
+SELECT tailnum, next_id AS scheduled_first, id AS actual_first
+FROM neighbors WHERE s=a+1 AND next_s=a ORDER BY tailnum;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
