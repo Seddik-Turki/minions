@@ -34,3 +34,13 @@ class VoteCasesTest(unittest.TestCase):
                   "b": {"qas": [question(["A", "B"]), question(["C"], []), question()]}}
         self.assertEqual(survey["extractive_reuse"](papers), {
             "wordings": 1, "pairs": 2, "sharedReference": 1, "disjointReferences": 1})
+
+    def test_packet_lookup_requires_one_record_for_the_question_id(self):
+        question = {"question_id": "q", "question": "Which?"}
+        paper = {"qas": [question], "full_text": [{"paragraphs": ["Evidence"]}]}
+        lookup = survey["measure"]
+        self.assertEqual(lookup({"a": paper}, question_id="q")["paper"], "a")
+        self.assertIsNone(lookup({"a": paper}, question_id="missing"))
+        for papers in ({"a": paper, "b": paper}, {"a": {**paper, "qas": [question, question]}}):
+            with self.assertRaisesRegex(ValueError, "ambiguous Qasper question ID"):
+                lookup(papers, question_id="q")

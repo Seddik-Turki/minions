@@ -608,14 +608,19 @@ def neighboring_positions(top, length):
 
 
 def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None, answerability=False):
+    if question_id is not None:
+        matches = [(paper_id, question) for paper_id, paper in papers.items()
+                   for question in paper["qas"] if question["question_id"] == question_id]
+        if not matches:
+            return None
+        if len(matches) > 1:
+            raise ValueError(f"ambiguous Qasper question ID: {question_id} ({len(matches)} records)")
+        selected_paper, selected_question = matches[0]
+        papers = {selected_paper: papers[selected_paper]}
     counts = Counter(papers=len(papers))
     cases = []
     for paper_id, paper in papers.items():
-        questions = paper["qas"]
-        if question_id is not None:
-            questions = [q for q in questions if q["question_id"] == question_id]
-            if not questions:
-                continue
+        questions = paper["qas"] if question_id is None else [selected_question]
         rows = [(section_no, paragraph_no, text)
                 for section_no, section in enumerate(paper["full_text"], 1)
                 for paragraph_no, text in enumerate(section["paragraphs"], 1) if text.strip()]
@@ -1518,8 +1523,11 @@ if __name__ == "__main__":
     elif args.preview_coverage:
         result = preview_coverage(papers)
     else:
-        result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
-                         args.method, args.neighbors, args.question_id, args.answerability)
+        try:
+            result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
+                             args.method, args.neighbors, args.question_id, args.answerability)
+        except ValueError as error:
+            parser.error(str(error))
     if result is None:
         parser.error("unknown Qasper question ID")
     print(json.dumps(result, indent=2))
