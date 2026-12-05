@@ -397,6 +397,16 @@
     "trainsOnData": null
   },
   {
+    "id": "hetzner",
+    "label": "Hetzner",
+    "researchOnly": true,
+    "termsSource": "https://docs.hetzner.com/general/company-and-policy/experiments/inference/",
+    "additionalSources": ["https://www.hetzner.com/ai/inference-api/"],
+    "termsCheckedAt": "2026-12-05",
+    "freeTier": "Hetzner scheduled its free Inference experiment to end on 2026-12-08. The experiment endpoint https://inference.hetzner.com/v1 has per-key limits of 10 requests, 4 million input tokens and 100,000 output tokens per 60 seconds. Hetzner says the experiment does not store prompts or outputs. Its separate production Inference API is usage-priced and advertises no free trial. Check the experiment status before considering a synthetic test. Minions has no verified tool-backed delegation on this endpoint.",
+    "trainsOnData": null
+  },
+  {
     "id": "sail-research",
     "label": "Sail Research",
     "researchOnly": true,
