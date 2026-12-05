@@ -378,13 +378,23 @@ if args.bgl_full:
             for epoch, rows in groupby(tagged_rows(stream), key=lambda row: row[0]):
                 node_tags = {}
                 tag_examples = {}
+                consecutive_alert_nodes = set()
+                consecutive_archive_nodes = set()
+                previous = None
                 for _, node, tag, row in rows:
+                    if previous and previous[0] == node and previous[1] != tag:
+                        consecutive_alert_nodes.add(node)
+                        if row == previous[2] + 1:
+                            consecutive_archive_nodes.add(node)
+                    previous = node, tag, row
                     node_tags.setdefault(node, set()).add(tag)
                     tag_examples.setdefault(tag, (node, row))
                 totals["seconds"] += 1
                 totals["nodeSeconds"] += len(node_tags)
                 mixed_nodes = sum(len(tags) > 1 for tags in node_tags.values())
                 totals["mixedNodeSeconds"] += mixed_nodes
+                totals["mixedNodeSecondsWithAdjacentAlerts"] += len(consecutive_alert_nodes)
+                totals["mixedNodeSecondsWithAdjacentArchiveRows"] += len(consecutive_archive_nodes)
                 totals["mixedFleetSeconds"] += len(tag_examples) > 1
                 totals["secondsWithMixedNode"] += mixed_nodes > 0
                 if len(tag_examples) > 1 and not mixed_nodes and first_disjoint is None:
