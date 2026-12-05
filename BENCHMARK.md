@@ -2352,6 +2352,23 @@ FROM flights f LEFT JOIN planes p ON p.tailnum = f.tailnum
 GROUP BY coverage ORDER BY coverage;
 ```
 
+### Would every carrier pass an aircraft data coverage requirement?
+
+Suppose the requirement is a recorded aircraft manufacturing year for at least 80% of **all flight records for each carrier**. The pooled result passes (278,864 of 336,776), yet two of the 16 carriers fail. For AA, 9,979 of 32,729 flight records have a year (30.49%). For MQ, 1,000 of 26,397 have one (3.79%). If workers discard unmatched rows before calculating coverage, AA appears to reach 98.11% (9,979 of 10,171) and MQ reaches 100% (1,000 of 1,000). All 16 then pass the wrong test.
+
+Use the same pinned flights and planes tables as above. Have each worker return three counts per carrier: total flights, lookup matches and flights with a manufacturing year. Sum the counts per carrier before applying the threshold. This SQLite query returns AA and MQ with all three counts. The 80% cutoff is an illustrative acceptance criterion.
+
+```sql
+WITH coverage AS (
+  SELECT f.carrier, COUNT(*) AS flights, COUNT(p.tailnum) AS matched,
+         COUNT(NULLIF(p.year, '')) AS with_year
+  FROM flights f LEFT JOIN planes p ON p.tailnum = f.tailnum
+  GROUP BY f.carrier
+)
+SELECT carrier, flights, matched, with_year FROM coverage
+WHERE 5 * with_year < 4 * flights ORDER BY carrier;
+```
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
