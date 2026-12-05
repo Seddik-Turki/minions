@@ -3056,6 +3056,12 @@ Save the pinned [weather.csv](https://raw.githubusercontent.com/vincentarelbundo
 .read "/path/to/minions/bench/compare-weather-hour-coverage.sql"
 ```
 
+### Which airports were missing weather records together?
+
+JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
+
+For a compact handoff, group the hourly grid by its three missing-station flags. Eight rows preserve all pair counts and distinguish “both absent” from “only these two absent.” They discard time order, so use timestamps for a question about consecutive gaps. Import the pinned [weather.csv](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/weather.csv) into an empty SQLite database with `.import --csv weather.csv weather` and run the [station overlap replay](bench/compare-weather-station-overlaps.sql).
+
 ### How long did every station stop reporting at the same time?
 
 The 16 UTC hours absent at all three airports in the pinned nycflights13 weather archive formed seven separate gaps. Four lasted one hour, one lasted two hours, and two tied at five hours. Both longest gaps ran from 00:00 through 04:00 UTC inclusive, on October 26 and November 3, 2013. The archive establishes gaps in the records. It supplies no common cause.
