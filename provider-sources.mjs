@@ -888,7 +888,9 @@ async function readObservation(id,name) {
   if(!name.endsWith('.failed.json') && communitySources.some(source=>source.id===id)) {
     const rows=observation.rows;
     if(!Array.isArray(rows) || !rows.every(row=>validProviderId(row?.provider) &&
-        Array.isArray(row.models) && row.models.every(model=>typeof model==='string')))
+        Array.isArray(row.models) && row.models.every(model=>typeof model==='string') &&
+        (row.modelLimits==null || (Array.isArray(row.modelLimits) && row.modelLimits.every(limit=>
+          typeof limit?.model==='string' && (limit.rateLimit==null || typeof limit.rateLimit==='string'))))))
       throw Error('Invalid provider listings in saved provider snapshot '+id+'/'+name);
   }
   return observation;
