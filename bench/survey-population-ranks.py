@@ -15,6 +15,8 @@ parser.add_argument("fixture", type=Path)
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--viewport", action="store_true", help="compute a bounding box for a local GeoJSON collection of points")
 mode.add_argument("--longitude-spans", action="store_true", help="compare linear and shortest circular spans of place longitudes by ADM0_A3")
+mode.add_argument("--ambiguous-rows", choices=["name", "country", "region"],
+                  help="Emit JSON Lines for records sharing a name, name-country, or name-country-region key")
 mode.add_argument("--dedup-chunks", type=int, metavar="ROWS", help="Audit keep-first summaries of population-ordered chunks by exact name")
 mode.add_argument("--dedup-order", action="store_true", help="Compare keeping the first or last source record for each place key")
 mode.add_argument("--place", help="Return matching NAME records as JSON (exact, case-sensitive)")
@@ -91,6 +93,17 @@ if args.longitude_spans:
     sys.exit(0)
 
 places = [f["properties"] for f in json.loads(raw)["features"]]
+if args.ambiguous_rows:
+    key_fields = {"name": ("NAME",), "country": ("NAME", "ADM0_A3"),
+                  "region": ("NAME", "ADM0_A3", "ADM1NAME")}[args.ambiguous_rows]
+    keys = [tuple(place[field] for field in key_fields) for place in places]
+    frequencies = Counter(keys)
+    for index, (key, place) in enumerate(zip(keys, places)):
+        if frequencies[key] > 1:
+            row = {"featureIndex": index, **{f: place[f] for f in ("NE_ID", "NAME", "ADM0_A3", "ADM1NAME", "POP_MAX")}}
+            sys.stdout.buffer.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
+    sys.exit(0)
+
 if args.dedup_chunks is not None:
     if args.dedup_chunks < 1:
         parser.error("--dedup-chunks requires a positive row count")
