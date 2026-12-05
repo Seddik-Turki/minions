@@ -2577,6 +2577,32 @@ followup = [row for row in pairs if len(seen[tuple(row[:4])]) == 2]
 print(len(followup), len(encode(flags)), len(encode(followup)))
 ```
 
+### Does a missing airport report require a retry?
+
+If a worker times out, the host may still know how many flights it assigned to that worker. To test the 99% departure-record completeness target, take the missing count from the reporting airports and the scheduled count from the full assignment manifest. The omitted airport can add anywhere from zero to its entire assignment to the missing count. Both extremes are attainable given just this information.
+
+Hiding one operating airport at a time produced 11,864 omission scenarios over 5,432 carrier-days. In 2,846 scenarios the known blanks already forced failure. For example, on January 1, AA's other airports had two blanks among 54 flights. Even if JFK returned 40 complete records, 92/94 would fall short. The remaining 9,018 scenarios needed more evidence: revealing the omitted report gave 8,088 passes and 930 failures. No omission guaranteed a pass on this dataset. A host asked only for the verdict can skip a retry for the 2,846 settled failures. A request for the exact rate still needs the missing report.
+
+This SQLite replay simulates each omission by subtracting its actual missing count from the full count. Only the final audit column uses the hidden outcomes to score the decisions. Multiple omissions can correspond to the same carrier-day.
+
+```sql
+WITH shard AS (
+  SELECT carrier, year, month, day, origin, COUNT(*) AS assigned,
+         SUM(CASE WHEN dep_time IS NULL OR dep_time = '' THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY carrier, year, month, day, origin
+), day_counts AS (
+  SELECT *, SUM(assigned) OVER d AS flights, SUM(missing) OVER d AS all_missing
+  FROM shard WINDOW d AS (PARTITION BY carrier, year, month, day)
+), omissions AS (
+  SELECT *, all_missing - missing AS known_missing FROM day_counts
+)
+SELECT CASE WHEN 100 * known_missing > flights THEN 'fail'
+            WHEN 100 * (known_missing + assigned) <= flights THEN 'pass'
+            ELSE 'unresolved' END AS verdict,
+       COUNT(*) AS scenarios, SUM(100 * all_missing <= flights) AS actual_passes
+FROM omissions GROUP BY verdict ORDER BY verdict;
+```
+
 ### Which carrier-month leads when a minimum flight count applies?
 
 Of 336,776 scheduled flights in the pinned nycflights13 CSV, 8,255 lacked a departure time. Across all 185 carrier-months, YV in June had the largest missing share (10/49, 20.4%). At a minimum of 50 scheduled flights, YV in July led (12/81, 14.8%). At a minimum of 100, June's 9E group led (161/1,437, 11.2%). The number of eligible groups fell from 185 to 159 to 132. These rates measure missing departure times. The field alone gives no reason for an individual blank.
