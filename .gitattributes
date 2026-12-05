@@ -7,5 +7,6 @@
 *.sql text eol=lf
 *.svg text eol=lf
 *.html text eol=lf
+/bench/fixtures/free-llm-com.changelog.xml text eol=lf
 /bench/fixtures/request-trace.txt text eol=lf
 /demo/asset-build.log text eol=lf
