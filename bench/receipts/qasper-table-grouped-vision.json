@@ -1,0 +1,113 @@
+{
+  "source": "https://arxiv.org/pdf/1603.00957",
+  "pdfSha256": "bf59b97e20923f926dec365057a0fc388c1790f459c1123b864b1a4bff4caa98",
+  "pdfPage": 6,
+  "cropPointsTopLeft": [
+    302,
+    60,
+    535,
+    289
+  ],
+  "renderScale": 2,
+  "pngSha256": "2f082b01cfc6005bee670157b78a08bd9ded459f73c8365dee41a56111272403",
+  "promptPrefix": "Use only Table 1. Answer each question concisely under its ID. ",
+  "questions": {
+    "baselines": "Which prior systems appear in this table? List each author and year.",
+    "best": "Which previous system scored highest and what was its average F1?",
+    "gain": "How many average F1 points did the best new system gain over the previous best?"
+  },
+  "runs": [
+    {
+      "ids": [
+        "baselines"
+      ],
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "answer": "```json\n[\n  {\n    \"task_id\": \"baselines\",\n    \"answer\": \"Berant et al. (2013); Yao and Van Durme (2014); Xu et al. (2014); Berant and Liang (2014); Bao et al. (2014); Bordes et al. (2014); Dong et al. (2015); Yao (2015); Bast and Haussmann (2015); Berant and Liang (2015); Reddy et al. (2016); Yih et al. (2015)\"\n  }\n]\n```",
+      "attempts": [
+        {
+          "requests": 1,
+          "input": 1426,
+          "output": 156,
+          "complete": true
+        }
+      ]
+    },
+    {
+      "ids": [
+        "baselines",
+        "best",
+        "gain"
+      ],
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "answer": "{\"baselines\":\"Berant et al. (2013), Yao and Van Durme (2014), Xu et al. (2014), Berant and Liang (2014), Bao et al. (2014), Bordes et al. (2014), Dong et al. (2015), Yao (2015), Bast and Haussmann (2015), Berant and Liang (2015), Reddy et al. (2016), Yih et al. (2015)\",\"best\":\"Yih et al. (2015) with an average F1 of 52.5\",\"gain\":\"0.8\"}",
+      "attempts": [
+        {
+          "requests": 1,
+          "input": 1464,
+          "output": 161,
+          "complete": true
+        }
+      ]
+    },
+    {
+      "ids": [
+        "best"
+      ],
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "answer": "{\n\"best\": \"Yih et al. (2015), with an average F1 of 52.5.\"\n}",
+      "attempts": [
+        {
+          "reason": "rate_limited",
+          "requests": 0,
+          "input": 0,
+          "output": 0,
+          "complete": false
+        },
+        {
+          "requests": 1,
+          "input": 1425,
+          "output": 32,
+          "complete": true
+        }
+      ]
+    },
+    {
+      "ids": [
+        "gain"
+      ],
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "answer": "{\"gain\": \"1.0\"}",
+      "attempts": [
+        {
+          "reason": "rate_limited",
+          "requests": 0,
+          "input": 0,
+          "output": 0,
+          "complete": false
+        },
+        {
+          "requests": 1,
+          "input": 1429,
+          "output": 9,
+          "complete": true
+        }
+      ]
+    }
+  ]
+}

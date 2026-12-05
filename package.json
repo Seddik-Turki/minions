@@ -411,6 +411,7 @@
     "bench/receipts/directory-notice-scope.json",
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
+    "bench/receipts/qasper-table-grouped-vision.json",
     "bench/receipts/shared-image-questions.json",
     "bench/receipts/paws-second-review.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
