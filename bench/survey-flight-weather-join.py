@@ -105,6 +105,8 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
     def utc_second(stamp):
         return int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp())
 
+    if threshold is not None:
+        flights_by_origin = Counter()
     if measure_packets or threshold is not None:
         if field is None:
             raise ValueError("Field measurements require a weather field")
@@ -142,6 +144,8 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
     with flights.open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             counts["flights"] += 1
+            if threshold is not None:
+                flights_by_origin[row["origin"]] += 1
             when = utc_second(row["time_hour"]) + 60 * int(row["minute"])
             times = by_origin[row["origin"]]
             index = bisect_right(times, when)
@@ -177,10 +181,23 @@ def compare_nearest_weather(flights, weather, max_age_minutes=None, field=None, 
             "distinctAirportTimestamps": len(uses_by_origin_time),
             "maxFlightsPerAirportTimestamp": max(uses_by_origin_time.values(), default=0)}
     if threshold is not None:
-        qualifying = [uses for key, uses in uses_by_origin_time.items()
-                      if finite_decimal(field_values[key]) >= threshold]
-        counts["fieldThreshold"] = {"atLeast": str(threshold), "qualifyingFlights": sum(qualifying),
-                                    "qualifyingReadings": len(qualifying)}
+        eligible = Counter()
+        qualifying = Counter()
+        qualifying_readings = 0
+        for key, uses in uses_by_origin_time.items():
+            origin, _ = key
+            eligible[origin] += uses
+            if finite_decimal(field_values[key]) >= threshold:
+                qualifying[origin] += uses
+                qualifying_readings += 1
+        by_airport = {}
+        for origin, total in sorted(flights_by_origin.items()):
+            unknown = total - eligible[origin]
+            by_airport[origin] = {"flights": total, "eligible": eligible[origin], "unknown": unknown,
+                                  "minimumQualifying": qualifying[origin],
+                                  "maximumQualifying": qualifying[origin] + unknown}
+        counts["fieldThreshold"] = {"atLeast": str(threshold), "qualifyingFlights": qualifying.total(),
+                                    "qualifyingReadings": qualifying_readings, "byOrigin": by_airport}
     if measure_packets:
         counts["fieldPacketSizes"] = field_packet_sizes(assignments, tokens)
     return counts

@@ -44,6 +44,13 @@ class FlightWeatherScoringTest(unittest.TestCase):
             for cutoff, expected in [(0, (3, 2)), (1, (0, 0))]:
                 result = compare(flights, weather, 10, "gust", threshold=cutoff)["fieldThreshold"]
                 self.assertEqual((result["qualifyingFlights"], result["qualifyingReadings"]), expected)
+            with flights.open("a") as stream:
+                stream.write("C,2013-01-01T05:00:00Z,0\n")
+            airports = compare(flights, weather, 10, "gust", threshold=0)["fieldThreshold"]["byOrigin"]
+            self.assertEqual(airports, {
+                "A": dict(flights=3, eligible=2, unknown=1, minimumQualifying=2, maximumQualifying=3),
+                "B": dict(flights=1, eligible=1, unknown=0, minimumQualifying=1, maximumQualifying=1),
+                "C": dict(flights=1, eligible=0, unknown=1, minimumQualifying=0, maximumQualifying=1)})
             with self.assertRaisesRegex(ValueError, "Unknown weather field"):
                 compare(flights, weather, 10, "absent")
 
