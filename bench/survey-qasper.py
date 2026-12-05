@@ -743,6 +743,23 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
     suffix = "InTopThree" if depth == 3 else "WithinDepth"
     coverage = dict.fromkeys(("noAnswerableReferenceWithEvidence", "noCompleteBodyReference",
                               "complete" + suffix, "partial" + suffix, "none" + suffix), 0)
+    normalized_coverage = coverage.copy()
+
+    def collapse(text):
+        return " ".join(text.split())
+
+    def coverage_state(refs, body, retrieved):
+        if not refs:
+            return "noAnswerableReferenceWithEvidence"
+        body_refs = [ref for ref in refs if ref <= body]
+        if not body_refs:
+            return "noCompleteBodyReference"
+        if any(ref <= retrieved for ref in body_refs):
+            return "complete" + suffix
+        if any(ref & retrieved for ref in body_refs):
+            return "partial" + suffix
+        return "none" + suffix
+
     for pid, cases in assignments.items():
         paper = papers[pid]
         wanted = {case["questionId"] for case in cases}
@@ -753,6 +770,8 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
         rows = [(f"S{s}P{p}", text) for s, section in enumerate(paper["full_text"], 1)
                 for p, text in enumerate(section["paragraphs"], 1) if text.strip()]
         body_texts = {text for _, text in rows}
+        if packet_for is None:
+            normalized_body = {collapse(text) for text in body_texts}
         words = [Counter(tokens(text)) for _, text in rows]
         lengths = [sum(row.values()) for row in words]
         frequency = Counter(word for row in words for word in row)
@@ -765,19 +784,11 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
             if packet_for is None:
                 refs = [set(answer["evidence"]) for annotation in question["answers"]
                         if not (answer := annotation["answer"])["unanswerable"] and answer["evidence"]]
-                body_refs = [ref for ref in refs if ref <= body_texts]
                 retrieved = set(selected.values())
-                if not refs:
-                    state = "noAnswerableReferenceWithEvidence"
-                elif not body_refs:
-                    state = "noCompleteBodyReference"
-                elif any(ref <= retrieved for ref in body_refs):
-                    state = "complete" + suffix
-                elif any(ref & retrieved for ref in body_refs):
-                    state = "partial" + suffix
-                else:
-                    state = "none" + suffix
-                coverage[state] += 1
+                coverage[coverage_state(refs, body_texts, retrieved)] += 1
+                normalized_refs = [{collapse(text) for text in ref} for ref in refs]
+                normalized_coverage[coverage_state(normalized_refs, normalized_body,
+                                                   {collapse(text) for text in retrieved})] += 1
             common = {"id": question["question_id"], "question": question["question"]}
             inline.append({**common, "passages": selected})
             linked.append({**common, "passages": list(selected)})
@@ -812,6 +823,7 @@ def shared_review_passages(papers, packet_for=None, depth=3, question_ids=None):
                                  "overLimitPapers": sum(length > TERMINAL_OUTPUT_LIMIT for length in units)}
     results["retrievalDepth"] = depth
     results["referenceCoverage"] = coverage
+    results["whitespaceNormalizedReferenceCoverage"] = normalized_coverage
     return results
 
 
