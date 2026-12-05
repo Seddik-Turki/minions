@@ -1337,6 +1337,35 @@ test('JSON evidence skips repeated and oversized reads and caps distinct short s
     file,pointer:'/'+(i+1),scalarJson
   })));
 });
+test('JSON scalar evidence distinguishes exact limits from the first omitted value',async t=>{
+  const file='exact-scalar.json';
+  const overhead=JSON.stringify({file,pointer:'/0',scalarJson:'""'}).length;
+  const exact='x'.repeat(512-overhead);
+  const six=[null,false,0,'','PKG-INFO','PKG\u2011INFO'];
+  let reads;
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:'Read the values.'} :
+      {role:'assistant',tool_calls:reads.map((index,i)=>({
+        id:'read'+i,type:'function',function:{name:'read_json_value',arguments:JSON.stringify({file,pointer:'/'+index})}
+      }))};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const [values,indices,kept,truncated] of [
+    [[exact],[0],[0],undefined],
+    [[exact+'x'],[0],[],true],
+    [six,[0,1,2,3,4,5,4],[0,1,2,3,4,5],undefined],
+    [[...six,7],[0,1,2,3,4,5,6],[0,1,2,3,4,5],true],
+  ]) {
+    await writeFile(path.join(root,file),JSON.stringify(values));
+    reads=indices;
+    const result=await delegate({task:'Read exact JSON values',files:[file],onlyRoute:'groq'});
+    assert.equal(result.status,'completed',result.reason);
+    assert.equal(result.jsonEvidenceTruncated,truncated);
+    assert.deepEqual(result.jsonEvidence ?? [],kept.map(i=>({file,pointer:'/'+i,scalarJson:JSON.stringify(values[i])})));
+  }
+});
+
 test('JSON validation reports an unsampled syntax error and physical JSONL record lines',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'json-memory');
