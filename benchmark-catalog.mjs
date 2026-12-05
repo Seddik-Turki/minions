@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 const {files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const benchmarkUri='sidekick://benchmarks';
 const receiptPrefix=benchmarkUri+'/receipts/';
+export const manualPrefix=benchmarkUri+'/manual/';
 const readmePrefix=benchmarkUri+'/readme/';
 const pilotReceipts=new Set(['pilot.json','build-log-pilot.json','codex-retry-edit-pilot.json','retry-delay-pilot.json','retry-edit-pilot.json']);
 const receiptFiles=new Map(packageFiles.filter(file=>pilotReceipts.has(file) || /^bench\/receipts\/[\w.-]+\.json$/.test(file))
@@ -81,6 +82,11 @@ async function benchmarkSections() {
   return sections;
 }
 
+export async function manualSectionText(id) {
+  const document=await readFile(new URL('./docs/MANUAL.md',import.meta.url),'utf8');
+  return markdownSections(document,4).find(row=>topicId(row.title)===id)?.markdown ?? null;
+}
+
 export async function readmeSectionText(id) {
   const document=await readFile(new URL('./README.md',import.meta.url),'utf8');
   const section=markdownSections(document,4).find(row=>topicId(row.title)===id);
@@ -100,6 +106,7 @@ export async function readmeSectionText(id) {
       (link,id)=>byHeading.has(id)?']('+byHeading.get(id)+')':link);
   }
   return text
+    .replace(/\]\(docs\/MANUAL\.md#([a-z0-9-]+)\)/g,(_,target)=>']('+manualPrefix+target+')')
     .replace(/\]\(skills\/free-sidekick\/(SKILL|MODELS|REFERENCE)\.md\)/g,'](skill://free-sidekick/$1.md)')
     .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
 }

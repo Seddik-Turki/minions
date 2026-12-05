@@ -46,6 +46,23 @@ test('README onboarding and demo sections link to the resources a host can read'
   for(const file of ['SKILL.md','MODELS.md']) assert.ok(index.includes('](skill://free-sidekick/'+file+')'));
 });
 
+test('each linked README troubleshooting section resolves to the same heading in the offline manual',async()=>{
+  const {manualPrefix,manualSectionText,markdownSections,readmeSectionText,topicId}=await import('./benchmark-catalog.mjs');
+  const document=await readFile(new URL('./README.md',import.meta.url),'utf8');
+  const ids=new Set();
+  for(const section of markdownSections(document,4)) {
+    for(const [,id] of section.markdown.matchAll(/\]\(docs\/MANUAL\.md#([a-z0-9-]+)\)/g)) {
+      assert.ok((await readmeSectionText(topicId(section.title))).includes(']('+manualPrefix+id+')'));
+      const text=await manualSectionText(id);
+      assert.ok(text,id);
+      assert.equal(topicId(markdownSections(text,4)[0].title),id);
+      ids.add(id);
+    }
+  }
+  assert.ok(ids.has('claude-reports-an-invalid-api-key-before-calling-a-worker'));
+  assert.equal(await manualSectionText('missing-section'),null);
+});
+
 test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
   const {benchmarkSections}=await import('./benchmark-catalog.mjs');
   const targets=new Map();

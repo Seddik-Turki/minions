@@ -1,4 +1,4 @@
-import {benchmarkUri,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -116,6 +116,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topics/{id}/{subsection}',name:'benchmark-subsection',description:'Read one nested benchmark study.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
+  {uriTemplate:manualPrefix+'{id}',name:'manual-section',description:'Read one section of the packaged Minions manual offline.',mimeType:'text/markdown'},
   {uriTemplate:readmePrefix+'{id}',name:'benchmark-readme-section',description:'Read a linked section of the packaged README offline.',mimeType:'text/markdown'},
   {uriTemplate:sourcePrefix+'{path}',name:'benchmark-source',description:'Read a packaged benchmark fixture or accounting helper using its percent-encoded package path.',mimeType:'text/plain'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
@@ -264,7 +265,11 @@ async function respond(msg){
       if(uri===benchmarkUri || (typeof uri==='string' && uri.startsWith(benchmarkUri+'/'))) {
         let text;
         let mimeType='application/json';
-        if(uri.startsWith(readmePrefix)) {
+        if(uri.startsWith(manualPrefix)) {
+          text=await manualSectionText(uri.slice(manualPrefix.length));
+          if(text===null) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown manual section'}};
+          mimeType='text/markdown';
+        } else if(uri.startsWith(readmePrefix)) {
           text=await readmeSectionText(uri.slice(readmePrefix.length));
           if(text===null) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown README section'}};
           mimeType='text/markdown';
