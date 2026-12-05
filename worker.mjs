@@ -560,7 +560,7 @@ const readCaptureTool=fn('read_file','Read the complete numbered terminal captur
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Pass a one-based UTF-16 column from search_text to read up to 1024 UTF-16 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set sampleLimit (1-6, one file) to count all matching rows and include the first matching source line numbers in scan order. Set fieldNumber to count rows whose one-based space/tab-delimited field exactly equals text. Rows missing the field are counted separately. Set countOccurrences=true to also count non-overlapping literal occurrences (implies countOnly). Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:{type:'string',minLength:1},file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},sampleLimit:{type:'integer',minimum:1,maximum:6},fieldNumber:{type:'integer',minimum:1},countOccurrences:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find a literal within one line. Set countOnly=true for exact matching and scanned line counts over the selected range, ignoring the hit limit. Set secondText for inclusive counts of each literal, both and either. Set sampleLimit (1-6, one file) to count all matching rows and include the first matching source line numbers in scan order. Set fieldNumber to count rows whose one-based space/tab-delimited field exactly equals text. Rows missing the field are counted separately. Set countOccurrences=true to also count non-overlapping literal occurrences (implies countOnly). Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. A single supplied file is selected automatically. Continue with the same direction at the returned continuation line. Hits start with file:line:column. Pass the one-based UTF-16 column directly to read_file.',{text:{type:'string',minLength:1},secondText:{type:'string',minLength:1},file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},countOnly:{type:'boolean'},sampleLimit:{type:'integer',minimum:1,maximum:6},fieldNumber:{type:'integer',minimum:1},countOccurrences:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
@@ -1076,7 +1076,13 @@ async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
     if(sampleLimit!==undefined && (scope===undefined || !Number.isInteger(sampleLimit) || sampleLimit<1 || sampleLimit>6)) {
       throw Error('Sampling requires a single file and sampleLimit from 1 to 6');
     }
-    const counting=args.countOnly || args.countOccurrences || field!==undefined || sampleLimit!==undefined;
+    const secondText=args.secondText;
+    if(secondText!==undefined) {
+      if(typeof secondText!=='string' || !secondText.length || /[\r\n]/.test(secondText)) throw Error('secondText requires a nonempty single-line literal');
+      if(field!==undefined || args.countOccurrences) throw Error('secondText counts literal rows and cannot be combined with field or occurrence counting');
+    }
+    let secondMatchingLines=0, bothMatchingLines=0;
+    const counting=secondText!==undefined || args.countOnly || args.countOccurrences || field!==undefined || sampleLimit!==undefined;
     const sampleLines=[];
     function recordMatch(lineNumber) {
       matchingLines++;
@@ -1114,6 +1120,10 @@ async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
         const index=line.indexOf(args.text);
         if(counting) {
           scannedLines++;
+          if(secondText!==undefined && line.includes(secondText)) {
+            secondMatchingLines++;
+            if(index>=0) bothMatchingLines++;
+          }
           if(index<0) continue;
           recordMatch(first+i);
           if(args.countOccurrences) {
@@ -1128,6 +1138,7 @@ async function tool(name,args,items,lineStarts,overlappingPublicInputs) {
       }
     }
     if(counting) return JSON.stringify({matchingLines,scannedLines,
+      ...(secondText!==undefined ? {secondText,secondMatchingLines,bothMatchingLines,eitherMatchingLines:matchingLines+secondMatchingLines-bothMatchingLines} : {}),
       ...(sampleLimit!==undefined ? {sampleLines} : {}),
       ...(field!==undefined ? {fieldNumber:field,missingFieldLines} : {}),
       ...(overlappingPublicInputs && scope===undefined ? {overlappingInputs:true} : {}),...(scannedRange ? {scannedRange} : {}),...(args.countOccurrences ? {occurrences} : {})});
@@ -1342,7 +1353,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const captureRows=capture===undefined ? 0 : sourceRecords(capture).length;
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && captureRows<=80;
   const asksForLineCount=/\b(?:how many|count(?: the)?|number of) (?:log )?(?:lines|rows|records|occurrences)\b/i.test(task);
-  const captureSearch=smallCapture && (asksForLineCount || /\b(?:search_text|countOnly|countOccurrences|fieldNumber|sampleLimit)\b/i.test(task));
+  const captureSearch=smallCapture && (asksForLineCount || /\b(?:search_text|countOnly|countOccurrences|fieldNumber|sampleLimit|secondText)\b/i.test(task));
   let allowFollowUpTools=captureSearch || large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
     ? new Set() : null;
@@ -1573,7 +1584,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(supplied) args.file=supplied;
         }
         result=await tool(call.function.name,args,items,input.lineStarts,input.overlappingPublicInputs);
-        if(call.function.name==='search_text' && (args.countOnly===true || args.countOccurrences===true || args.fieldNumber!==undefined || args.sampleLimit!==undefined)) {
+        if(call.function.name==='search_text' && (args.countOnly===true || args.countOccurrences===true || args.fieldNumber!==undefined || args.sampleLimit!==undefined || args.secondText!==undefined)) {
           const entry={text:args.text,file:args.file ?? (items.size===1 ? items.keys().next().value : null),
             ...(args.line!==undefined ? {line:args.line} : {}),reverse:args.reverse===true,...JSON.parse(result)};
           if(countEvidence.length<6 && JSON.stringify(entry).length<=512) countEvidence.push(entry);
@@ -1609,7 +1620,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           const next=/\n\[Continue search_text at line (\d+)\]$/.exec(result);
           const partial=Boolean(next) || result.endsWith('\n'+multiFileSearchNotice);
           const terminal=args.file==='<terminal>' || (args.file===undefined && items.size===1 && items.has('<terminal>'));
-          if(terminal && !args.countOnly && !args.countOccurrences && args.fieldNumber===undefined && args.sampleLimit===undefined) {
+          if(terminal && !args.countOnly && !args.countOccurrences && args.fieldNumber===undefined && args.sampleLimit===undefined && args.secondText===undefined) {
             receipt.terminalSearchPages??=[];
             if(receipt.terminalSearchPages.length<12) {
               if(!terminalQueries.has(args.text)) terminalQueries.set(args.text,terminalQueries.size+1);

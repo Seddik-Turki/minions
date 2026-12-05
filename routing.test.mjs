@@ -3682,3 +3682,33 @@ test('nested record searches validate the selected path through the lookahead ro
     assert.throws(()=>findJsonRecords(source,{pointer:'',literal:'false',...selector}),/exactly one/);
   }
 });
+
+test('two literal counts keep inclusive marker counts and count overlapping rows once',async t=>{
+  const {resetCooldown}=await import('./worker.mjs?fixture=direct');
+  await resetCooldown('groq');
+  const queries=[
+    {text:'ALPHA',secondText:'BETA',sampleLimit:2},
+    {text:'ALPHA',secondText:'ALPHA',reverse:true,line:3},
+    {text:'absent',secondText:'BETA',line:4}
+  ];
+  t.mock.method(globalThis,'fetch',async (_url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    if(messages.at(-1).role!=='tool') assert.ok(tools.find(t=>t.function.name==='search_text').function.parameters.properties.secondText);
+    const message=messages.at(-1).role==='tool' ? {role:'assistant',content:'Counts checked.'}
+      : {role:'assistant',tool_calls:queries.map((args,i)=>({id:String(i),type:'function',
+          function:{name:'search_text',arguments:JSON.stringify(args)}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Count rows matching either literal with search_text.',
+    terminalOutput:'ALPHA BETA BETA\nALPHA\nother\nBETA\nalpha',onlyRoute:'groq'});
+  assert.equal(result.status,'completed',JSON.stringify(result));
+  assert.deepEqual(result.countEvidence,[
+    {text:'ALPHA',file:'<terminal>',reverse:false,matchingLines:2,scannedLines:5,secondText:'BETA',
+      secondMatchingLines:2,bothMatchingLines:1,eitherMatchingLines:3,sampleLines:[1,2]},
+    {text:'ALPHA',file:'<terminal>',reverse:true,line:3,matchingLines:2,scannedLines:3,secondText:'ALPHA',
+      secondMatchingLines:2,bothMatchingLines:2,eitherMatchingLines:2},
+    {text:'absent',file:'<terminal>',reverse:false,line:4,matchingLines:0,scannedLines:2,secondText:'BETA',
+      secondMatchingLines:1,bothMatchingLines:0,eitherMatchingLines:1}
+  ]);
+  assert.equal(result.attempts.at(-1).terminalSearchPages,undefined);
+});
