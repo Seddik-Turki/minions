@@ -398,6 +398,13 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'Check gateway capture and upstream training separately. For comparative worker trials, check whether the provider permits competitive benchmarking and which inputs its terms allow. For ad-supported models, verify the exact model price and whether an advertising partner receives prompts, tool calls or responses even with zero data retention enabled. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
+  const recentEventCounts={provider_added:0,provider_removed:0,model_added:0,model_removed:0,other:0};
+  for(const entry of recentAnnouncements) {
+    const link=new URL(entry.url);
+    const types=link.searchParams.getAll('type');
+    const type=link.origin==='https://free-llm.com' && link.pathname==='/changelog' && types.length===1 ? types[0] : '';
+    recentEventCounts[Object.hasOwn(recentEventCounts,type) ? type : 'other']++;
+  }
   const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',
@@ -408,7 +415,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:summarizeInventory(huggingFacePromotions),
     electronHubTools:summarizeInventory(electronHubTools),
-    changelog:{...summarizeInventory(changelog),latestAnnouncements:changelog.observedAt
+    changelog:{...summarizeInventory(changelog),recentEventCounts:changelog.observedAt ? recentEventCounts : null,
+      latestAnnouncements:changelog.observedAt
       ? recentAnnouncements.toSorted((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,3)
       : null},
     repositorySearch:{...repositoryStatus,count:repositoryStatus.observedAt ? repositories.length : null,

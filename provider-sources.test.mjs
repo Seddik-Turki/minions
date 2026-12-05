@@ -676,11 +676,14 @@ test('scouting reuses recent observations and retains independent search evidenc
   const firstSummary=await providerScout({summary:true,now:new Date('2026-12-03T23:59:59Z')});
   assert.equal(firstSummary.changelog.newIds,null);
   assert.equal(firstSummary.changelog.latestAnnouncements.length,3);
+  assert.deepEqual(firstSummary.changelog.recentEventCounts,
+    {provider_added:15,provider_removed:6,model_added:2,model_removed:27,other:0});
   assert.deepEqual(firstSummary.changelog.latestAnnouncements,cached.changelog.entries
     .filter(row=>cached.changelog.recentIds.includes(row.id))
     .toSorted((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,3));
   const expired=await providerScout({summary:true,now:new Date('2027-03-01T00:00:00Z')});
   assert.deepEqual(expired.changelog.latestAnnouncements,[]);
+  assert.deepEqual(Object.values(expired.changelog.recentEventCounts),[0,0,0,0,0]);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
   assert.equal(requests,13);
