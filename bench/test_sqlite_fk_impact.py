@@ -20,6 +20,8 @@ class TableReportTest(unittest.TestCase):
                 CREATE TABLE p(id INTEGER PRIMARY KEY);
                 CREATE TABLE "odd""ticket"(id TEXT PRIMARY KEY, a REFERENCES p, b REFERENCES p) WITHOUT ROWID;
                 INSERT INTO "odd""ticket" VALUES ('private-ticket', 19283, 92713), ('ok', NULL, NULL);
+                CREATE TABLE ordinary(id INTEGER PRIMARY KEY, a REFERENCES p, b REFERENCES p);
+                INSERT INTO ordinary VALUES (0, 19283, 92713), (-142, 19283, NULL), (300, NULL, NULL);
                 CREATE TABLE empty(id);
                 CREATE VIEW v AS SELECT * FROM empty;
             """)
@@ -34,6 +36,10 @@ class TableReportTest(unittest.TestCase):
                 "tableRows": 2, "violations": 2, "byFailedConstraint": [{"id": 0, "count": 1}, {"id": 1, "count": 1}],
                 "distinctAffectedRows": {"minimum": 1, "maximum": 2}})
             self.assertEqual(json.loads(run("empty").stdout)["distinctAffectedRows"], {"minimum": 0, "maximum": 0})
+            ordinary = json.loads(run("ordinary").stdout)
+            self.assertEqual(ordinary, {"tableRows": 3, "violations": 3,
+                                       "byFailedConstraint": [{"id": 0, "count": 1}, {"id": 1, "count": 2}],
+                                       "distinctAffectedRows": {"minimum": 2, "maximum": 2}})
             for name in ("v", "missing"):
                 failed = run(name)
                 self.assertEqual((failed.returncode, failed.stdout), (1, ""))

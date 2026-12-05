@@ -52,12 +52,23 @@ def table_report(path, table):
             raise ValueError("expected the exact name of an ordinary table in the main database")
         identifier = '"' + table.replace('"', '""') + '"'
         size, = db.execute(f"SELECT count(*) FROM main.{identifier}").fetchone()
-        counts = Counter(row[3] for row in db.execute(f"PRAGMA main.foreign_key_check({identifier})"))
+        counts = Counter()
+        row_ids = set()
+        missing_row_id = False
+        for _, row_id, _, constraint in db.execute(f"PRAGMA main.foreign_key_check({identifier})"):
+            counts[constraint] += 1
+            if row_id is None:
+                missing_row_id = True
+            else:
+                row_ids.add(row_id)
     violations = sum(counts.values())
+    if missing_row_id:
+        minimum, maximum = max(counts.values()), min(size, violations)
+    else:
+        minimum = maximum = len(row_ids)
     return {"tableRows": size, "violations": violations,
             "byFailedConstraint": [{"id": key, "count": counts[key]} for key in sorted(counts)],
-            "distinctAffectedRows": {"minimum": max(counts.values(), default=0),
-                                     "maximum": min(size, violations)}}
+            "distinctAffectedRows": {"minimum": minimum, "maximum": maximum}}
 
 
 if __name__ == "__main__":
