@@ -40,6 +40,15 @@ def replay(path):
     """).fetchone()
     print("Schedule-to-outcome join: all candidate pairs %d, first-match rows %d, "
           "first-match wrong source IDs %d" % pair_counts)
+    # Only groups with repeated base keys can still collide after adding a field.
+    for field in ("origin", "dest", "sched_dep_time"):
+        remaining, = db.execute(f"""
+            select coalesce(sum(rows - distinct_values), 0) from (
+                select count(*) as rows, count(distinct {field}) as distinct_values
+                from flights group by year, month, day, carrier, flight having count(*) > 1
+            )
+        """).fetchone()
+        print(f"Adding {field}: {remaining} source rows still lost by first-match selection")
     # Binary membership for a single carrier, one outcome per source row.
     for carrier in ("HA", "OO", "B6"):
         first, second, shared, total = db.execute("""
