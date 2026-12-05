@@ -2249,6 +2249,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   ]);
   await writeFile(path.join(root,'second-row-source.log'),'removed\ncandidates\nselected');
   assert.equal((await delegate({...args,files:['second-row-source.log']})).sourceLines,undefined);
+  const excerptTrial=JSON.parse(await readFile(new URL('./bench/receipts/stderr-omitted-code.json',import.meta.url),'utf8'));
+  answer=excerptTrial.runs[0].answer;
+  const quoted=await delegate({...args,terminalOutput:excerptTrial.excerpt});
+  assert.deepEqual(quoted.sourceLines,[3,4,5,6].map(line=>({file:'<terminal>',line,text:excerptTrial.excerpt.split('\n')[line-1]})));
+  answer='【read_file line=3-2】【read_file line=2-】【read_file line=0】';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Two exceptions (lines\u202f3, 1, 3). Ignore (lines 1,000), (lines 1, 0) and (lines 1, 2x).';
   assert.deepEqual((await delegate(args)).sourceLines,[
     {file:'<terminal>',line:3,text:'selected'}, {file:'<terminal>',line:1,text:'removed'},
@@ -2311,6 +2317,8 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual((await delegate(args)).sourceLines,[{file:'<terminal>',line:2,text:'candidates',
     partialRange:{citedEndLine:8,suppliedEndLine:3}}]);
   await writeFile(path.join(root,'also-present.log'),'additional evidence');
+  assert.equal((await delegate({...args,files:['also-present.log']})).sourceLines,undefined);
+  answer='【read_file line=1-2】';
   assert.equal((await delegate({...args,files:['also-present.log']})).sourceLines,undefined);
 });
 
