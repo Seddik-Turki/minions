@@ -1370,8 +1370,13 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const capture=items.get('<terminal>');
   const captureRows=capture===undefined ? 0 : sourceRecords(capture).length;
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && captureRows<=80;
+  const singleLocalLog=filenames.length===1 && isLog(filenames[0]) && !pictures.length && !input.lineStarts?.has(filenames[0]);
   const asksForLineCount=/\b(?:how many|count(?: the)?|number of) (?:log )?(?:lines|rows|records|occurrences)\b/i.test(task);
-  const captureSearch=smallCapture && (asksForLineCount || /\b(?:search_text|countOnly|countOccurrences|fieldNumber|sampleLimit|secondText)\b/i.test(task));
+  const asksForSearch=(asksForLineCount || /\b(?:search_text|countOnly|countOccurrences|fieldNumber|sampleLimit|secondText)\b/i.test(task));
+  const captureSearch=smallCapture && asksForSearch;
+  const shortLogTool=singleLocalLog && !input.editFiles && !asksForSearch && route.platform==='groq' &&
+    items.get(filenames[0]).length<=9000 && sourceRecords(items.get(filenames[0])).length<=80
+    ? fn('read_file','Read the complete numbered log.',{file:{type:'string',enum:filenames}},['file']) : null;
   let allowFollowUpTools=captureSearch || large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const excerptReads=!pictures.length && !input.editFiles && filenames.length && filenames.every(file=>input.lineStarts?.has(file))
     ? new Set() : null;
@@ -1416,7 +1421,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   const rounds=Math.min(12,envMs('SIDEKICK_WORKER_ROUNDS',8));
   let forceFinal=false;
   const terminalQueries=new Map();
-  let fullCaptureReads=0;
+  let completeLogReads=0;
   for(let round=0;round<rounds;round++){
     signal?.throwIfAborted();
     const sibling=localCooldowns.get(route.id);
@@ -1434,11 +1439,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     if(isLocalRuntime(route.platform)) await inspectLocalRuntimeModel(route.platform,route.model,signal);
     const finalRound=!input.editFiles && receipt.tools.length>0 && (forceFinal || !allowFollowUpTools || round===rounds-1);
     // Groq rejects the entire response if the model requests a read while tool_choice is none.
-    const answerOnly=finalRound && fullCaptureReads>=2;
+    const answerOnly=finalRound && (completeLogReads>=2 || (shortLogTool && completeLogReads===1));
     const allowGroqRead=!answerOnly && finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && !captureSearch && !receipt.tools.length ? [readCaptureTool] : availableTools;
+    const roundTools=readyForEdit?[editTool]:shortLogTool && !receipt.tools.length ? [shortLogTool] : smallCapture && !captureSearch && !receipt.tools.length ? [readCaptureTool] : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+captureCitation+citationHint+(allowGroqRead?' In prose, cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')+formatHint};
     if(isLocalRuntime(route.platform) && !pictures.length) {
@@ -1653,11 +1658,11 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(partial) allowFollowUpTools=true;
         } else if(/\n\[Continue read_file at line \d+(?:, column \d+)?\]$/.test(result)) {
           allowFollowUpTools=true;
-        } else if(smallCapture && !input.editFiles && direct && route.platform==='groq' &&
-                  call.function.name==='read_file' && args.file==='<terminal>' &&
+        } else if((smallCapture || shortLogTool) && !input.editFiles && direct && route.platform==='groq' &&
+                  call.function.name==='read_file' && args.file===filenames[0] &&
                   (args.line ?? 1)===1 && args.column===undefined) {
-          // The full numbered capture is already in the conversation. A repeated complete read needs only an answer.
-          if(++fullCaptureReads>=2) forceFinal=true;
+          // The worker has the entire log. Omit tools on the answer request to avoid a redundant read.
+          if(++completeLogReads>=2 || shortLogTool) forceFinal=true;
         } else if(excerptReads && call.function.name==='read_file' && args.column===undefined &&
                   (args.line ?? input.lineStarts.get(args.file))===input.lineStarts.get(args.file)) {
           excerptReads.add(args.file);

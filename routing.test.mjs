@@ -1803,6 +1803,30 @@ test('syntax checks honor the .js module mode and use the inspected snapshot',as
   assert.equal(commonjs,'Syntax check passed');
   assert.match(module,/Strict mode code may not include a with statement/i);
 });
+test('Groq answers after one complete short local log read',async t=>{
+  const file='short-onboarding.log';
+  await writeFile(path.join(root,file),'build started\nmissing icon');
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,tools,tool_choice,messages}=JSON.parse(opts.body);
+    requests++;
+    if(requests===2) {
+      assert.equal(tools,undefined);
+      assert.equal(tool_choice,undefined);
+      assert.ok(messages.some(m=>m.role==='tool' && m.content.includes('2: missing icon')));
+      return Response.json({model,choices:[{message:{role:'assistant',content:'Missing icon (short-onboarding.log:2).'}}]});
+    }
+    assert.deepEqual(tools.map(tool=>tool.function.name),['read_file']);
+    assert.deepEqual(tools[0].function.parameters.properties,{file:{type:'string',enum:[file]}});
+    const call={id:'read'+requests,type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}};
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[call]}}]});
+  });
+  const result=await delegate({task:'Explain the build failure',files:[file],onlyRoute:'groq'});
+  assert.equal(result.status,'completed');
+  assert.equal(requests,2);
+  assert.equal(result.sourceLines[0].text,'missing icon');
+});
+
 test('Groq gets an answer-only request after rereading a complete short capture',async t=>{
   let requests=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
