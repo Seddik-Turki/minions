@@ -2517,6 +2517,14 @@ SELECT MIN(CASE WHEN 2*impact_gain >= width THEN impact_rank END) AS by_impact,
 FROM reductions CROSS JOIN (SELECT SUM(w) AS width FROM weights);
 ```
 
+#### Can the parent certify the ten most valuable lookups with fewer recounts?
+
+Use each unknown aircraft's absolute annual contribution to the JFK minus LaGuardia comparison as the lookup priority. Monthly contributions can have opposite signs. Each month returns its 20 largest absolute contributions with their signs, plus lower and upper bounds on omitted contributions (include zero for an absent tail). The parent receives 240 named counts, 24 bounds and 78 distinct candidates. Recounting every candidate in every month where it was omitted would require 696 additional month-tail values.
+
+Instead, seed the top ten by the absolute sum of the reported contributions. Fetch those candidates' missing values to get an exact tenth-place threshold. For each remaining candidate, add the omitted months' lower and upper bounds to its reported sum. The larger absolute endpoint bounds its annual priority. Recount candidates in descending upper-bound order until the next bound is strictly below the exact tenth-place threshold. Also check the bound for a tail omitted by every month. Equality requires further checking because a tied tail could win on its identifier.
+
+On the [pinned flights and planes data](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year), this verified the same ten tails as a full aggregation with **472 additional month-tail values** across 57 candidates. The initial shortlist and bound costs were identical in both plans. This measures values retrieved; repeated sequential requests could change the latency tradeoff. Run `python bench/survey-flight-lookup-shortlists.py flights.csv planes.csv` to see the exact ranking, cutoff and unseen bound.
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.

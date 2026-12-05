@@ -131,6 +131,7 @@
     "bench/receipts/flight-percentiles.json",
     "bench/receipts/supplier-eligibility.json",
     "bench/survey-flight-percentiles.py",
+    "bench/survey-flight-lookup-shortlists.py",
     "bench/survey-flight-delay-rates.py",
     "bench/survey-flight-retry-keys.py",
     "bench/receipts/carrier-delay-rankings.json",
