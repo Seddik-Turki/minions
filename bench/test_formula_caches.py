@@ -1,0 +1,36 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+spec = importlib.util.spec_from_file_location("formula_caches", Path(__file__).with_name("survey-formula-caches.py"))
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class FormulaLookupTest(unittest.TestCase):
+    def test_dependent_cells_return_the_master_with_its_original_address(self):
+        ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "test.xlsx"
+            with ZipFile(path, "w") as book:
+                book.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="S" r:id="s"/></sheets></workbook>')
+                book.writestr("xl/_rels/workbook.xml.rels", f'<Relationships><Relationship Id="s" Target="worksheets/s.xml" Type="{rel}/worksheet"/></Relationships>')
+                book.writestr("xl/worksheets/s.xml", f'<worksheet xmlns="{ns}"><sheetData>'
+                              '<row><c r="A1"><f t="array" ref="A1:A3">B1:B3*2</f></c>'
+                              '<c r="C1"><f t="shared" si="2" ref="C1:C2">B1+1</f></c></row>'
+                              '<row><c r="A2"><v>4</v></c><c r="C2"><f t="shared" si="2"/><v>5</v></c></row>'
+                              '</sheetData></worksheet>')
+            cells = module.lookup(path, "S", ["A2", "A3", "C2", "D2"])["cells"]
+        self.assertEqual(cells["A2"]["arrayFormulaMasters"], [{"cell": "A1", "ref": "A1:A3", "formula": "B1:B3*2"}])
+        self.assertEqual(cells["A3"]["arrayFormulaMasters"], cells["A2"]["arrayFormulaMasters"])
+        self.assertFalse(cells["A3"]["present"])
+        self.assertIsNone(cells["C2"]["formula"])
+        self.assertEqual(cells["C2"]["sharedFormulaMasters"], [{"cell": "C1", "ref": "C1:C2", "formula": "B1+1"}])
+        self.assertEqual(cells["D2"], {"present": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

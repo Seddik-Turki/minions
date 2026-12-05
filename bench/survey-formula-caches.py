@@ -100,15 +100,27 @@ def resolve_shared_labels(book, rels, cells):
     raise ValueError("selected shared-string index is outside the table")
 
 
+def position(address):
+    match = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]{0,6})", address)
+    if match is None:
+        raise ValueError(f"invalid cell address: {address}")
+    letters, row = match.groups()
+    column = 0
+    for letter in letters:
+        column = column * 26 + ord(letter) - ord("A") + 1
+    if column > 16384 or int(row) > 1048576:
+        raise ValueError(f"address outside worksheet bounds: {address}")
+    return column, int(row)
+
+
 def lookup(path, sheet_name, addresses):
     """Read selected worksheet cell records without evaluating formulas."""
     wanted = {address.upper(): None for address in addresses}
-    if not wanted or any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", a) for a in wanted):
+    if not wanted:
         raise ValueError("supply at least one A1-style cell address")
-    for address in wanted:
-        column, row = re.fullmatch(r"([A-Z]+)([0-9]+)", address).groups()
-        if (len(column) == 3 and column > "XFD") or int(row) > 1048576:
-            raise ValueError(f"address outside worksheet bounds: {address}")
+    positions = {address: position(address) for address in wanted}
+    shared_masters = {}
+    arrays = []
     with ZipFile(path) as book:
         workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
         sheets = [s for s in workbook.findall(f"{NS}sheets/{NS}sheet") if s.get("name") == sheet_name]
@@ -125,15 +137,29 @@ def lookup(path, sheet_name, addresses):
             for _, elem in ElementTree.iterparse(stream, events=("end",)):
                 if elem.tag == NS + "c":
                     address = elem.get("r")
+                    formula = elem.find(NS + "f")
+                    if formula is not None and address:
+                        kind = formula.get("t")
+                        if kind == "shared" and formula.text and formula.get("si") is not None:
+                            shared_masters.setdefault(formula.get("si"), []).append(
+                                {"cell": address, "formula": formula.text, "ref": formula.get("ref")})
+                        if kind == "array" and formula.get("ref"):
+                            bounds = formula.get("ref").split(":")
+                            if len(bounds) > 2:
+                                raise ValueError("invalid array formula range")
+                            arrays.append((position(bounds[0]), position(bounds[-1]),
+                                           {"cell": address, "formula": formula.text, "ref": formula.get("ref")}))
                     if address in wanted:
                         if wanted[address] is not None:
                             raise ValueError(f"duplicate worksheet cell {address}")
-                        formula, value = elem.find(NS + "f"), elem.find(NS + "v")
+                        value = elem.find(NS + "v")
                         wanted[address] = {"present": True, "type": elem.get("t", "n"),
                                            "hasFormula": formula is not None,
                                            "formula": formula.text if formula is not None else None,
                                            "hasValueElement": value is not None,
                                            "rawValue": value.text if value is not None else None}
+                        if formula is not None and formula.attrib:
+                            wanted[address]["formulaAttributes"] = dict(formula.attrib)
                         if elem.get("t") == "inlineStr":
                             inline = elem.find(NS + "is")
                             wanted[address]["text"] = label_text(inline) if inline is not None else None
@@ -141,8 +167,17 @@ def lookup(path, sheet_name, addresses):
                 elif elem.tag == NS + "row":
                     elem.clear()
         resolve_shared_labels(book, rels, wanted.values())
+    for address, (col, row) in positions.items():
+        record = wanted[address] or {"present": False}
+        wanted[address] = record
+        attrs = record.get("formulaAttributes", {})
+        if attrs.get("t") == "shared" and record["formula"] is None:
+            record["sharedFormulaMasters"] = shared_masters.get(attrs.get("si"), [])
+        for (left, top), (right, bottom), master in arrays:
+            if left <= col <= right and top <= row <= bottom and master["cell"] != address:
+                record.setdefault("arrayFormulaMasters", []).append(master)
     return {"sheet": sheet_name, "member": member,
-            "cells": {a: record or {"present": False} for a, record in wanted.items()}}
+            "cells": wanted}
 
 
 if __name__ == "__main__":
