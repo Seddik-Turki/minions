@@ -79,8 +79,13 @@ def audit(path, pin=None):
                 with archive.open(name) as stream:
                     length, original, altered = payload_digest(stream, mutate=name == target)
                 actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
-                if length != int(size) or actual != expected:
-                    raise ValueError(f"Original payload differs: {name}")
+                differences = []
+                if length != int(size):
+                    differences.append(f"size (RECORD {size}, ZIP payload {length})")
+                if actual != expected:
+                    differences.append("SHA-256")
+                if differences:
+                    raise ValueError(f"Original payload differs: {name!r}: {', '.join(differences)}")
                 if length == 0:
                     empty_payloads += 1
                 if altered is not None:

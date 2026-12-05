@@ -84,8 +84,11 @@ class PinnedWheelTest(unittest.TestCase):
 
     def test_matching_pin_with_invalid_contents(self):
         for label, rows, data, extra, reason in [
-            ("same-size edit", self.rows, b"abd", None, "Original payload differs"),
-            ("wrong size", [(PAYLOAD, self.row[1], "4"), self.rows[1]], b"abc", None, "Original payload differs"),
+            ("same-size edit", self.rows, b"abd", None, f"{PAYLOAD!r}: SHA-256"),
+            ("wrong size", [(PAYLOAD, self.row[1], "4"), self.rows[1]], b"abc", None,
+             f"{PAYLOAD!r}: size (RECORD 4, ZIP payload 3)"),
+            ("different content and size", self.rows, b"abcd", None,
+             f"{PAYLOAD!r}: size (RECORD 3, ZIP payload 4), SHA-256"),
             ("duplicate manifest path", self.rows + [self.row], b"abc", None, f"{PAYLOAD!r} (ZIP 1, RECORD 2)"),
             ("unlisted payload", self.rows, b"abc", "extra.txt", "'extra.txt' (ZIP 1, RECORD 0)"),
             ("missing member", self.rows + [("gone", "", "")], b"abc", None, "'gone' (ZIP 0, RECORD 1)"),
