@@ -2901,6 +2901,33 @@ SELECT count(*) AS adjacent_pairs,
 FROM pairs WHERE prev_dest IS NOT NULL;
 ```
 
+#### How many connections disappear when workers split the history by month?
+
+Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
+
+A worker can return its local totals and the first and last eligible row for each tail, including row ID, scheduled time, origin, destination and the number of rows tied at that time. Merge months chronologically. Compare each first row with the most recent earlier last row for that tail, carrying the last row through empty months. For the 37,866 nonempty tail-months, this restored all 33,829 boundary pairs. An independent merge matched the full-history set of ordered row IDs and classifications exactly. One boundary pair touched a tied departure time and the other 33,828 had different airports. A tie at either endpoint makes physical ordering uncertain even when a row ID breaks the tie for replay.
+
+In a synthetic two-tail check, Groq's `openai/gpt-oss-120b` recovered both boundary pairs, including one across an empty month. It reported two unambiguous airport matches. Only one qualified because the other tail's last departure time had two records. The trial took two requests and reported 878 input and 725 output tokens.
+
+Replay the boundary counts on the same SQLite table. Gap zero counts within-month pairs. Gap two or greater means at least one intervening month had no eligible record for the tail.
+
+```sql
+WITH eligible AS (
+  SELECT tailnum, CAST(month AS INTEGER) AS m, time_hour,
+         CAST(minute AS INTEGER) AS mins, CAST(rownames AS INTEGER) AS id,
+         count(*) OVER (PARTITION BY tailnum, time_hour, CAST(minute AS INTEGER)) AS peers
+  FROM flights WHERE tailnum <> '' AND dep_time <> '' AND arr_time <> ''
+), ordered AS (
+  SELECT *, lag(m) OVER w AS prior_month, lag(peers) OVER w AS prior_peers
+  FROM eligible
+  WINDOW w AS (PARTITION BY tailnum ORDER BY time_hour, mins, id)
+)
+SELECT m - prior_month AS month_gap, count(*) AS pairs,
+       sum(CASE WHEN peers > 1 OR prior_peers > 1 THEN 1 ELSE 0 END) AS touching_tie
+FROM ordered WHERE prior_month IS NOT NULL
+GROUP BY m - prior_month ORDER BY month_gap;
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
