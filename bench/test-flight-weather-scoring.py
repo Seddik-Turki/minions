@@ -36,6 +36,18 @@ class FlightWeatherScoringTest(unittest.TestCase):
             self.assertEqual(screen(weather, True), {**counts, "candidates": [
                 dict(origin="A", hourUtc="2013-01-01T05:00:00Z", hourlyTempF="80.00", hourlyGustMph="30.0")]})
 
+    def test_missing_maxima_require_a_joint_witness_on_one_eligible_report(self):
+        check = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["missing_maxima_reports"]
+        with tempfile.TemporaryDirectory() as name:
+            weather, raw = (Path(name) / f for f in ("weather.csv", "raw.csv"))
+            weather.write_text("origin,time_hour,temp,wind_gust\n" + "".join(
+                f"{site},2013-01-01T05:00:00Z,81,\n" for site in "ABCD"))
+            raw.write_text("station,valid,tmpf,gust\nA,2013-01-01 05:00,M,M\n"
+                           "A,2013-01-01 05:51,80,27\nB,2013-01-01 05:51,79,M\n"
+                           "C,2013-01-01 05:51,80,M\nD,2013-01-01 05:52,80,27\n")
+            self.assertEqual(check(weather, raw),
+                             dict(confirmed=1, allReturnedRowsBelow=1, incomplete=1, noReports=1))
+
     def test_archived_joint_weather_witnesses(self):
         from decimal import Decimal
         path = Path(__file__).with_name("receipts") / "weather-joint-station-reports.json"
