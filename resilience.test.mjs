@@ -509,7 +509,10 @@ test('OpenCode restores JSON citations without changing numeric literals', async
   });
   const name = 'folder\\source "A".txt';
   const body = '{"citation":"inputs/1.txt:3","count":9007199254740993}';
-  for (const wrap of [s => s, s => ['```json', s, '```'].join('\n')]) {
+  const wrappers = [s => s,
+    ...[['```json','```'],['```','```'],['~~~JSON','~~~'],['````json','`````']]
+      .map(([open,close]) => s => [open,s,close].join('\r\n'))];
+  for (const wrap of wrappers) {
     const events = [{type:'text',part:{text:wrap(body)}},{type:'step_finish',part:{reason:'stop'}}];
     await writeFile(bin, openCodeHelp + 'for (const e of ' + JSON.stringify(events) + ') console.log(JSON.stringify(e));');
     const result = await runCliWorker({model:'fixture',task:'Return JSON',items:[[name,'fixture']]});

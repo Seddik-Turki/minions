@@ -155,8 +155,8 @@ export async function openCodePreflight(bin, {timeoutMs = 15000} = {}) {
 function restoreCitations(answer, inputs) {
   const restore = text => text.replace(/\binputs[\\/](\d+)\.txt(?=:\d+\b)/g,
     (match, number) => inputs.get('inputs/' + number + '.txt') ?? match);
-  const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(answer);
-  const body = fence ? fence[1] : answer;
+  const fence = /^(`{3,}|~{3,})(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n(`{3,}|~{3,})$/i.exec(answer);
+  const body = fence && fence[3].startsWith(fence[1]) ? fence[2] : answer;
   try { JSON.parse(body); }
   catch { return restore(answer); }
   // Rewrite only string tokens. Re-serializing the document can round numeric labels.
