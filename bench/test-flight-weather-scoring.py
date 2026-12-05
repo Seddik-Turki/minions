@@ -23,6 +23,19 @@ class FlightWeatherScoringTest(unittest.TestCase):
                 self.assertEqual(report["priorFreshness"], {"maxAgeMinutes": limit, "within": within, "tooOld": too_old})
                 self.assertEqual(within + too_old + report["noPrior"], report["flights"])
 
+    def test_joint_candidates_keep_station_hour_and_original_precision(self):
+        screen = runpy.run_path(str(Path(__file__).with_name("survey-flight-weather-join.py")))["joint_weather_maxima"]
+        with tempfile.TemporaryDirectory() as name:
+            weather = Path(name) / "weather.csv"
+            weather.write_text("origin,time_hour,temp,wind_gust\n"
+                               "A,2013-01-01T05:00:00Z,80.00,30.0\n"
+                               "B,2013-01-01T05:00:00Z,80,\n"
+                               "C,2013-01-01T05:00:00Z,,29.9\n")
+            counts = dict(ruledOut=1, bothMaximaMeet=1, missingMaximum=1)
+            self.assertEqual(screen(weather), counts)
+            self.assertEqual(screen(weather, True), {**counts, "candidates": [
+                dict(origin="A", hourUtc="2013-01-01T05:00:00Z", hourlyTempF="80.00", hourlyGustMph="30.0")]})
+
     def test_archived_joint_weather_witnesses(self):
         from decimal import Decimal
         path = Path(__file__).with_name("receipts") / "weather-joint-station-reports.json"
