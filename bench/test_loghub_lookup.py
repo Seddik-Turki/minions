@@ -49,6 +49,26 @@ class EventLookupTest(unittest.TestCase):
             times.write_text("")
             self.assertEqual(json.loads(subprocess.check_output(cmd))["recordedPolling"]["periodsWithoutEvaluation"], 3)
 
+    def test_rolling_bounds_against_missing_id_assignments(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alerts"
+            path.write_text("A 0 date X\nA 58 date NULL\nB 58 date -\nA 65 date X\n")
+            result = json.loads(subprocess.check_output([sys.executable, str(script), str(path),
+                                "--minute-alert-threshold", "2", "--missing-node-bounds"]))
+        assignments = []
+        for first, second in product(("X", "Y", "Z"), repeat=2):
+            rows = [(0, "X"), (58, first), (58, second), (65, "X")]
+            assignments.append({t for t in range(125)
+                                if len({node for epoch, node in rows if t - 59 <= epoch <= t}) >= 2})
+        def ends(periods):
+            return {t for p in periods for t in range(p["firstEnd"], p["lastEnd"] + 1)}
+        lower = set.intersection(*assignments)
+        upper = set.union(*assignments)
+        self.assertEqual(ends(result["periods"]), lower)
+        self.assertEqual(ends(result["missingNodeBounds"]["upperPeriods"]), upper)
+        self.assertEqual(result["missingNodeBounds"]["additionalPossibleWindows"], len(upper - lower))
+
     def test_missing_node_coverage(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

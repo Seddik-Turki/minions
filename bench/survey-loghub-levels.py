@@ -259,8 +259,8 @@ def polling_coverage(periods, step):
             "phaseCountsByPeriodsSeen": dict(sorted(histogram.items()))}
 
 
-def rolling_alert_periods(events, threshold):
-    """Return inclusive ranges of window end seconds meeting the distinct-ID threshold."""
+def rolling_alert_changes(events):
+    """Count distinct-ID arrivals and expirations by window end second."""
     changes = Counter()
     expires = {}
     previous = None
@@ -275,7 +275,10 @@ def rolling_alert_periods(events, threshold):
             changes[stop] += 1  # Replace this node's scheduled expiration.
         expires[node] = second + 60
         changes[second + 60] -= 1
+    return changes
 
+
+def threshold_periods(changes, threshold):
     active = 0
     periods = []
     for second, change in sorted(changes.items()):
@@ -372,17 +375,28 @@ def recorded_polling(periods, path):
             "periodsSeen": seen, "periodsWithoutEvaluation": len(periods) - seen}
 
 
-def minute_threshold_report(stream, threshold, step, evaluations):
+def minute_threshold_report(stream, threshold, step, evaluations, missing_bounds):
+    unidentified = Counter()
     coverage = dict.fromkeys(("inputRows", "taggedRows", "missingNodeRows"), 0)
 
     def events():
         for second, node, _, _ in tagged_rows(stream, coverage):
             if node in (b"-", b"NULL"):
                 coverage["missingNodeRows"] += 1
+                if missing_bounds:
+                    unidentified[second] += 1
+                    unidentified[second + 60] -= 1
             else:
                 yield second, node
 
-    report = rolling_alert_periods(events(), threshold)
+    changes = rolling_alert_changes(events())
+    report = threshold_periods(changes, threshold)
+    if missing_bounds:
+        changes.update(unidentified)
+        upper = threshold_periods(changes, threshold)
+        report["missingNodeBounds"] = {"upperPeriods": upper["periods"],
+                                       "upperQualifyingWindows": upper["qualifyingWindows"],
+                                       "additionalPossibleWindows": upper["qualifyingWindows"] - report["qualifyingWindows"]}
     report["coverage"] = coverage
     if step is not None:
         report["polling"] = polling_coverage(report["periods"], step)
@@ -473,6 +487,8 @@ parser.add_argument("--rank-limit", type=int, metavar="K",
                     help="with --node-partition-ranking, retain K local leaders per owner (default 5)")
 full_mode.add_argument("--monthly-node-shortlist", type=int, metavar="DEPTH",
                        help="with --bgl-full, test a monthly shortlist certificate for the five most frequent alert node IDs")
+parser.add_argument("--missing-node-bounds", action="store_true",
+                    help="with --minute-alert-threshold, also count windows if each unidentified tagged row came from a different new node")
 parser.add_argument("--evaluation-times", type=Path, metavar="FILE",
                     help="with --minute-alert-threshold, compare recorded evaluations (sorted epoch seconds, one per line)")
 parser.add_argument("--evaluation-step", type=int, metavar="SECONDS",
@@ -518,6 +534,8 @@ if args.node_partition_ranking and not args.bgl_full:
     parser.error("--node-partition-ranking requires --bgl-full")
 if args.monthly_node_shortlist is not None and (not args.bgl_full or args.monthly_node_shortlist < 1):
     parser.error("--monthly-node-shortlist requires --bgl-full and a positive depth")
+if args.missing_node_bounds and args.minute_alert_threshold is None:
+    parser.error("--missing-node-bounds requires --minute-alert-threshold")
 if args.evaluation_times is not None and args.minute_alert_threshold is None:
     parser.error("--evaluation-times requires --minute-alert-threshold")
 if args.evaluation_step is not None and (args.minute_alert_threshold is None or args.evaluation_step <= 0):
@@ -574,7 +592,7 @@ if (args.tag_cooccurrence or args.minute_alert_threshold is not None) and not ar
     try:
         with root.open("rb") as stream:
             report = (tag_cooccurrence(stream) if args.tag_cooccurrence else
-                      minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times))
+                      minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times, args.missing_node_bounds))
             print(json.dumps(report))
     except (OSError, ValueError) as error:
         parser.error(str(error))
@@ -885,7 +903,7 @@ console.log(JSON.stringify(counts));
     if args.minute_alert_threshold is not None:
         try:
             with ZipFile(root) as archive, archive.open("BGL.log") as stream:
-                report = minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times)
+                report = minute_threshold_report(stream, args.minute_alert_threshold, args.evaluation_step, args.evaluation_times, args.missing_node_bounds)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         print(json.dumps(report))

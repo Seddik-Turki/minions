@@ -690,6 +690,12 @@ To compare an evaluation log with the nominal schedule, append `--evaluation-tim
 
 For example, a synthetic schedule evaluated the pinned BGL log at 16:52:15, 16:52:32 and 16:52:45 UTC on June 14, 2005 (epoch seconds 1118767935, 1118767952 and 1118767965). Delaying the middle evaluation from its nominal :30 slot to :32 put it one second beyond the last qualifying end second at :31. The regular 15-second schedule sees the 4,120-ID period; the three supplied evaluations all miss it. This compares schedules on recorded data. Actual BGL monitor evaluation times were unavailable.
 
+#### Could missing node IDs change when the fleet alert fired?
+
+The full BGL log contains 271 tagged records with an unidentified node. At a threshold of two distinct nodes in a trailing minute, known IDs alone establish 49,736 qualifying window end seconds. Assigning each unidentified record a distinct new node increases that to 50,811: another 1,075 seconds are possible. At the 4,120-node threshold both counts are seven. The missing IDs cannot change which seconds reach that threshold under the one-node-per-record assumption.
+
+Append `--missing-node-bounds` to the [rolling threshold replay](bench/survey-loghub-levels.py) for either the pinned archive or a local export. The lower count credits identified nodes only. The upper counts every unidentified tagged row as one new node for its full 60-second lifetime. Compare end seconds across the two period lists. Adding possible windows can join formerly separate periods, so subtracting the number of periods does not measure additional qualifying seconds.
+
 ### Comparing capture on and off for the request-trace task
 
 Run the same prompt, model, and input file in two fresh sessions of the same host. To exercise the 16 KiB capture threshold while preserving the cited line numbers, append 900 lines of `INFO health probe succeeded` to both copies of the fixture. End each recording at the task answer. Pass the capture-off transcript first.
