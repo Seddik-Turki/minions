@@ -183,7 +183,15 @@ export async function readCaptureStream(workspace, id, stream) {
 
 export async function readCaptureRecord(workspace, id, stream, line) {
   if (!Number.isSafeInteger(line) || line < 1) throw new CaptureError('line must be a positive safe integer');
-  return readSavedStream(workspace, id, stream, line);
+  const bytes = await readSavedStream(workspace, id, stream, line);
+  return captureLineBytes(bytes, line);
+}
+
+export async function readCaptureContext(workspace, id, stream, line, radius) {
+  if (!Number.isSafeInteger(line) || line < 1) throw new CaptureError('line must be a positive safe integer');
+  if (!Number.isInteger(radius) || radius < 0 || radius > 3) throw new CaptureError('context must be 0, 1, 2 or 3');
+  const bytes = await readSavedStream(workspace, id, stream, line + radius);
+  return captureLineContext(bytes, line, radius);
 }
 
 async function readSavedStream(workspace, id, stream, line) {
@@ -243,7 +251,7 @@ async function readCaptureFile(workspace, id, stream, maxBytes, line) {
     const probePrefix = line !== undefined && size > 64 * KIB;
     let buffer = Buffer.alloc(probePrefix ? 64 * KIB : fullLength);
     let length = 0;
-    let record;
+    let completePrefix;
     while (length < buffer.length) {
       const {bytesRead} = await handle.read(buffer, length, buffer.length - length, length);
       if (!bytesRead) break;
@@ -251,19 +259,21 @@ async function readCaptureFile(workspace, id, stream, maxBytes, line) {
       if (probePrefix && length === 64 * KIB && buffer.length === length) {
         // A line ending at the prefix boundary is complete even if LF follows CR.
         const end = Math.max(buffer.lastIndexOf(10), buffer.lastIndexOf(13)) + 1;
-        record = captureLineBytes(buffer.subarray(0, end), line);
-        if (record !== undefined) break;
+        const prefix = buffer.subarray(0, end);
+        if (captureLineBytes(prefix, line) !== undefined) {
+          completePrefix = prefix;
+          break;
+        }
         const full = Buffer.alloc(fullLength);
         buffer.copy(full);
         buffer = full;
       }
     }
-    if (record === undefined && length !== size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
+    if (completePrefix === undefined && length !== size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
     const after = await lstat(file, {bigint: true}).catch(() => null);
     if (!after || !sameFile(opened, after) || await realpath(file) !== file) throw new CaptureError(`${relative} was replaced while reading; refusing to use it`);
     if (after.size !== opened.size) throw new CaptureError(`${relative} changed while reading; refusing to use it`);
-    const bytes = buffer.subarray(0, length);
-    return line === undefined ? bytes : record ?? captureLineBytes(bytes, line);
+    return completePrefix ?? buffer.subarray(0, length);
   } finally {
     await handle.close();
   }

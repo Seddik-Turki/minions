@@ -1145,7 +1145,7 @@ else switch (command) {
       const number = Number(options._[3]);
       if (numbered && (!/^[1-9]\d*$/.test(options._[3]) || !Number.isSafeInteger(number))) fail('Expected a positive safe record number');
       const [, id, stream] = options._;
-      const {readCaptureStream, readCaptureRecord, captureLineContext, CaptureError} = await import('./capture-output.mjs');
+      const {readCaptureStream, readCaptureContext, CaptureError} = await import('./capture-output.mjs');
       const workspace = workspaceFrom({workspace: options.workspace || process.env.MINIONS_CAPTURE_ROOT}, 'Capture workspace not found');
       const radius = Number(options.context ?? 0);
       try {
@@ -1153,14 +1153,7 @@ else switch (command) {
           process.stdout.write(await readCaptureStream(workspace, id, stream));
           break;
         }
-        let context;
-        if (radius === 0) {
-          const record = await readCaptureRecord(workspace, id, stream, number);
-          if (record !== undefined) context = {line:number, rows:[{line:number, text:record.toString('utf8')}]};
-        } else {
-          const bytes = await readCaptureStream(workspace, id, stream);
-          context = captureLineContext(bytes, number, radius);
-        }
+        const context = await readCaptureContext(workspace, id, stream, number, radius);
         if (!context) fail(`captures line: record ${number} is outside the saved stream`);
         console.log(JSON.stringify(options.context === undefined ? context.rows[0] : context));
       } catch (error) {
