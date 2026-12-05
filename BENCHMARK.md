@@ -2403,7 +2403,7 @@ GROUP BY coverage ORDER BY coverage;
 
 Suppose the requirement is a recorded aircraft manufacturing year for at least 80% of **all flight records for each carrier**. The pooled result passes (278,864 of 336,776), yet two of the 16 carriers fail. For AA, 9,979 of 32,729 flight records have a year (30.49%). For MQ, 1,000 of 26,397 have one (3.79%). If workers discard unmatched rows before calculating coverage, AA appears to reach 98.11% (9,979 of 10,171) and MQ reaches 100% (1,000 of 1,000). All 16 then pass the wrong test.
 
-Use the same pinned flights and planes tables as above. Have each worker return three counts per carrier: total flights, lookup matches and flights with a manufacturing year. Sum the counts per carrier before applying the threshold. This SQLite query returns AA and MQ with all three counts. The 80% cutoff is an illustrative acceptance criterion.
+Import both CSVs into SQLite as `flights` and `planes`, preserving empty fields as empty strings or NULL. [Pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) · [Pinned planes CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/planes.csv) Have each worker return three counts per carrier: total flights, lookup matches and flights with a manufacturing year. Sum the counts per carrier before applying the threshold. This SQLite query returns AA and MQ with all three counts. The 80% cutoff is an illustrative acceptance criterion.
 
 ```sql
 WITH coverage AS (
