@@ -7,7 +7,7 @@ import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
-import {readCaptureRecord,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
+import {readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
@@ -122,6 +122,7 @@ const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
+  {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}/context/{radius}',name:'capture-line-context',description:'Read a capture line and up to three neighbors on either side. Combined row text is limited to 4096 UTF-8 bytes.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}',name:'capture-line',description:'Read one original stdout or stderr record up to 4096 UTF-8 bytes, using the capture hook’s line numbering.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}',name:'capture-metadata',description:'Get retained stream paths and sizes for one workspace capture ID.',mimeType:'application/json'},
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
@@ -412,20 +413,24 @@ async function respond(msg){
         const [id,stream,view,number]=parts;
         if(!validCaptureId(id)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid capture ID'}};
         if(parts.length>1) {
-          if(parts.length!==4 || !['stdout','stderr'].includes(stream) || view!=='line' ||
+          const context=parts.length===6 && parts[4]==='context' && /^[0-3]$/.test(parts[5]);
+          if((parts.length!==4 && !context) || !['stdout','stderr'].includes(stream) || view!=='line' ||
               !/^[1-9]\d*$/.test(number) || !Number.isSafeInteger(Number(number)))
-            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected stdout or stderr and a positive safe line number'}};
-          let record;
-          try { record=await readCaptureRecord(process.env.SIDEKICK_ROOT,id,stream,Number(number)); }
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a positive line number and optional /context/0..3'}};
+          const line=Number(number);
+          let records;
+          try { records=await readCaptureRows(process.env.SIDEKICK_ROOT,id,stream,line,context?Number(parts[5]):0); }
           catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
-          if(record===undefined) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record outside the saved stream'}};
-          // Check the slice before decoding: the original record may span the entire stream.
-          const text=record.length<=4096 ? record.toString('utf8') : undefined;
-          const textBytes=text===undefined ? undefined : Buffer.byteLength(text);
-          if(text===undefined || textBytes>4096)
-            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:(text===undefined?'Record':'Decoded record text')+' exceeds 4096 bytes; use captures line locally',
-              data:{line:Number(number),recordBytes:record.length,textBytes,maxTextBytes:4096}}};
-          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({line:Number(number),text})}]};
+          if(!records) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Record outside the saved stream'}};
+          const recordBytes=records.reduce((sum,row)=>sum+row.bytes.length,0);
+          const rows=recordBytes<=4096 ? records.map(row=>({line:row.line,text:row.bytes.toString('utf8')})) : undefined;
+          const textBytes=rows?.reduce((sum,row)=>sum+Buffer.byteLength(row.text),0);
+          if(!rows || textBytes>4096) {
+            const label=context?'Context window':rows?'Decoded record text':'Record';
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:label+' exceeds 4096 bytes; use captures line locally',
+              data:{line,recordBytes,textBytes,maxTextBytes:4096}}};
+          }
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(context?{line,rows}:rows[0])}]};
           break;
         }
         const metadata=await captureMetadata(process.env.SIDEKICK_ROOT,id);

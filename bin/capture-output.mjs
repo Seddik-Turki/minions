@@ -188,10 +188,20 @@ export async function readCaptureRecord(workspace, id, stream, line) {
 }
 
 export async function readCaptureContext(workspace, id, stream, line, radius) {
+  const rows = await readCaptureRows(workspace, id, stream, line, radius);
+  if (rows) return {line, rows:rows.map(row => ({line:row.line, text:row.bytes.toString('utf8')}))};
+}
+
+export async function readCaptureRows(workspace, id, stream, line, radius) {
   if (!Number.isSafeInteger(line) || line < 1) throw new CaptureError('line must be a positive safe integer');
   if (!Number.isInteger(radius) || radius < 0 || radius > 3) throw new CaptureError('context must be 0, 1, 2 or 3');
   const bytes = await readSavedStream(workspace, id, stream, line + radius);
-  return captureLineContext(bytes, line, radius);
+  return captureRows(bytes, line, radius);
+}
+
+function captureRows(bytes, line, radius) {
+  const rows = Array.from(captureRecords(bytes, Math.max(1, line - radius), line + radius));
+  if (rows.some(row => row.line === line)) return rows;
 }
 
 async function readSavedStream(workspace, id, stream, line) {
@@ -219,10 +229,8 @@ export function captureLineBytes(bytes, target) {
 }
 
 export function captureLineContext(bytes, target, radius) {
-  const first = Math.max(1, target - radius);
-  const rows = Array.from(captureRecords(bytes, first, target + radius),
-    record => ({line:record.line, text:record.bytes.toString('utf8')}));
-  if (rows.some(row => row.line === target)) return {line:target, rows};
+  const rows = captureRows(bytes, target, radius);
+  if (rows) return {line:target, rows:rows.map(row => ({line:row.line, text:row.bytes.toString('utf8')}))};
 }
 
 export function captureLine(bytes, target) {

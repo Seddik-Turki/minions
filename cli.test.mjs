@@ -2102,7 +2102,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
-    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -3141,6 +3141,15 @@ test('sidekick://workspace/captures lists only the served workspace captures by 
   assert.equal(readPage(uri+'/id/not-an-id').code,-32602);
   assert.equal(readPage(uri+'/id/'+older).streams.length,1);
   const prefix=uri+'/id/'+newer+'/stderr/line/';
+  await writeFile(path.join(captures,newer+'.stderr'),'a\rb\r\n\nc');
+  assert.deepEqual(readPage(prefix+'2/context/3'),{line:2,rows:['a','b','','c'].map((text,i)=>({line:i+1,text}))});
+  assert.deepEqual(readPage(prefix+'4/context/0'),{line:4,rows:[{line:4,text:'c'}]});
+  assert.equal(readPage(prefix+'5/context/1').code,-32002);
+  assert.equal(readPage(prefix+'1/context/4').code,-32602);
+  await writeFile(path.join(captures,newer+'.stderr'),'a'.repeat(2048)+'\n'+'b'.repeat(2048)+'\nx');
+  assert.equal(readPage(prefix+'1/context/1').rows.length,2);
+  assert.equal(readPage(prefix+'2/context/1').data.recordBytes,4097);
+
   await writeFile(path.join(captures,newer+'.stderr'),'first\rsecond\r\n\n'+'é'.repeat(2048)+'\n'+'é'.repeat(2049));
   assert.deepEqual(readPage(prefix+'2'),{line:2,text:'second'});
   assert.deepEqual(readPage(prefix+'3'),{line:3,text:''});
