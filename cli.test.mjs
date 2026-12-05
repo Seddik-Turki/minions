@@ -1999,6 +1999,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/receipts/{file}/outline/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}/value/{pointer}','application/json'],
     ['sidekick://benchmarks/receipts/{file}','application/json'],
+    ['sidekick://providers/announcements/{type}','application/json'],
     ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
     ['sidekick://providers/leads/model/{model}','application/json'],
     ['sidekick://providers/leads/provider/{id}/changes/{source}','application/json'],

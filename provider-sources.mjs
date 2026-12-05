@@ -335,6 +335,31 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
 
+export const announcementTypes=['provider_added','provider_removed','model_added','model_removed','other'];
+
+function announcementType(entry) {
+  const link=new URL(entry.url);
+  const types=link.searchParams.getAll('type');
+  return link.origin==='https://free-llm.com' && link.pathname==='/changelog' &&
+    types.length===1 && announcementTypes.includes(types[0]) ? types[0] : 'other';
+}
+
+function recentFeedEntries(feed,now) {
+  const end=now.getTime(),start=end-30*86400000;
+  return feed.entries.filter(row=>{
+    const published=Date.parse(row.publishedAt);
+    return published>=start && published<=end;
+  });
+}
+
+export async function savedAnnouncements(type,now=new Date()) {
+  if(!announcementTypes.includes(type)) throw Error('Expected announcement type: '+announcementTypes.join(', '));
+  const feed=await scoutEvidence('directory-feed',feedUrl,false,false,now);
+  return {type,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,
+    entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type)
+      .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)) : null};
+}
+
 // The host supplies its own web search. Offline callers only read saved observations.
 export async function providerScout({refresh=false,due=false,now=new Date(),models=[],summary=false}={}) {
   if(!Array.isArray(models) || models.length>12 || models.some(name=>typeof name!=='string' || !name.trim() || name.length>128 || /[\x00-\x1f\x7f]/.test(name))) throw Error('Expected up to 12 model names');
@@ -355,11 +380,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
-  const recentCutoff=now.getTime()-30*86400000;
-  const recentAnnouncements=changelog.entries.filter(row=>{
-    const published=Date.parse(row.publishedAt);
-    return published>=recentCutoff && published<=now.getTime();
-  });
+  const recentAnnouncements=recentFeedEntries(changelog,now);
   changelog.recentIds=recentAnnouncements.map(row=>row.id);
   const hits=new Map();
   for(const search of searches) for(const entry of search.entries) {
@@ -398,13 +419,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       'Check gateway capture and upstream training separately. For comparative worker trials, check whether the provider permits competitive benchmarking and which inputs its terms allow. For ad-supported models, verify the exact model price and whether an advertising partner receives prompts, tool calls or responses even with zero data retention enabled. Record dated evidence using providers note.',
       'Ask before signup, credentials, settings changes or sending inputs. Use synthetic tool probes after consent.']}};
   if(!summary) return report;
-  const recentEventCounts={provider_added:0,provider_removed:0,model_added:0,model_removed:0,other:0};
-  for(const entry of recentAnnouncements) {
-    const link=new URL(entry.url);
-    const types=link.searchParams.getAll('type');
-    const type=link.origin==='https://free-llm.com' && link.pathname==='/changelog' && types.length===1 ? types[0] : '';
-    recentEventCounts[Object.hasOwn(recentEventCounts,type) ? type : 'other']++;
-  }
+  const recentEventCounts=Object.fromEntries(announcementTypes.map(type=>[type,0]));
+  for(const entry of recentAnnouncements) recentEventCounts[announcementType(entry)]++;
   const summarizeInventory=({entries,...status})=>({...status,count:status.observedAt ? entries.length : null});
   const {entries:repositories,searches:queryReports,...repositoryStatus}=repositorySearch;
   return {...report,fullReportUri:'sidekick://providers/scout',

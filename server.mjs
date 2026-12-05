@@ -10,7 +10,7 @@ import {workerHistoryPath,delegate,workerNamePattern,verifiedProbe,capabilityRep
 import {captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerScout,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
@@ -56,6 +56,7 @@ const resources=[
 // resources/templates/list rather than tools/list, so the tool surface stays lean.
 const captureIdPrefix='sidekick://workspace/captures/id/';
 const captureBeforePrefix='sidekick://workspace/captures/before/';
+const announcementPrefix='sidekick://providers/announcements/';
 const leadModelPrefix='sidekick://providers/leads/model/';
 const leadProviderPrefix='sidekick://providers/leads/provider/';
 const setupPrefix='sidekick://providers/setup/';
@@ -105,6 +106,7 @@ const resourceTemplates=[
   {uriTemplate:receiptPrefix+'{file}/outline/{pointer}',name:'benchmark-receipt-field-outline',description:'Inspect a nested receipt field by encoded JSON Pointer. Returns object keys, array length or scalar type.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}/value/{pointer}',name:'benchmark-receipt-value',description:'Read one value using a percent-encoded JSON Pointer.',mimeType:'application/json'},
   {uriTemplate:receiptPrefix+'{file}',name:'benchmark-receipt',description:'Read packaged JSON evidence linked by a benchmark topic.',mimeType:'application/json'},
+  {uriTemplate:announcementPrefix+'{type}',name:'directory-announcements',description:'Read saved announcements from the last 30 days by type: '+announcementTypes.join(', '),mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadProviderPrefix+'{id}/changes/{source}',name:'provider-changes-in-source',description:'Latest listing changes for one provider in a named saved catalog.',mimeType:'application/json'},
@@ -413,6 +415,12 @@ async function respond(msg){
         const page=await listCaptures(process.env.SIDEKICK_ROOT,{before});
         if(page.truncated) page.next=captureBeforePrefix+page.captures.at(-1).id;
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(page)}]};
+        break;
+      }
+      if(typeof uri==='string' && uri.startsWith(announcementPrefix)) {
+        const type=uri.slice(announcementPrefix.length);
+        if(!announcementTypes.includes(type)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Unknown announcement type'}};
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedAnnouncements(type))}]};
         break;
       }
       if(typeof uri==='string' && uri.startsWith(leadModelPrefix)) {

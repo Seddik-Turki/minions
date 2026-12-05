@@ -958,6 +958,7 @@ Commands:
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
   providers refresh                            Update the free-model candidate list
   providers research                           List bundled provider findings and dossier links offline
+  providers announcements TYPE                     Read recent saved directory announcements by event type
   providers scout [--refresh | --due] [--models names] [--summary]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
@@ -1260,6 +1261,13 @@ else switch (command) {
       const {compareProviderLeads,providerLeadChanges}=await import('../provider-sources.mjs');
       try { console.log(JSON.stringify(changes ? await providerLeadChanges(options.provider,options.source) : await compareProviderLeads(options.provider),null,2)); }
       catch(error) { fail('providers leads: '+error.message); }
+      break;
+    }
+    if(options._[0]==='announcements') {
+      if(options._.length!==2 || Object.keys(options).length!==1) fail('Usage: free-sidekick providers announcements TYPE');
+      const {savedAnnouncements}=await import('../provider-sources.mjs');
+      try { console.log(JSON.stringify(await savedAnnouncements(options._[1]),null,2)); }
+      catch(error) { fail(error.message); }
       break;
     }
     if(options._[0]==='scout') {
