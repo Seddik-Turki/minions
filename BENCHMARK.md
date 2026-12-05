@@ -2444,6 +2444,41 @@ SELECT CASE WHEN low > 0 OR high < 0 THEN 'strict order'
 FROM bounds GROUP BY outcome ORDER BY outcome;
 ```
 
+#### Can JFK lead LaGuardia by five percentage points when aircraft years are missing?
+
+Consider the share of flights on aircraft built before 2000, using JFK minus LaGuardia (LGA). Across 111,279 JFK departures and 104,662 LGA departures, suppose an analyst asks whether a five-percentage-point JFK lead is possible. Treating unknown years independently by airport gives a range of **−36.42 to +9.75 percentage points**. But 364 recorded tail numbers with unknown year appear at both airports. Assigning each recorded tail one manufacturing-year class tightens the attainable range to **−29.16 to +2.50 points**. Either airport can lead, and a five-point JFK lead is ruled out under these assumptions.
+
+Workers can count flights by unknown tail and airport on disjoint shards. The parent must sum each tail's counts across shards before taking its positive or negative contribution. A tail can carry more flights at one airport and still have more weight at the other if the airports have different total departures. Flights with blank tail numbers can take either class independently in this analysis. The two endpoints are attainable by assigning every unknown tail according to the sign of its combined weight, reversing the choices for the opposite endpoint.
+
+Run the query on the [pinned flights and planes tables](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year). It returns the shared-tail count and both pairs of bounds, in percentage points. The separate keys for anonymous flights preserve their unconstrained status.
+
+```sql
+WITH rows AS (
+  SELECT f.origin, NULLIF(f.tailnum, '') AS tail, NULLIF(p.year, '') AS yr,
+         f.rownames AS flight_id
+  FROM flights f LEFT JOIN planes p ON p.tailnum = f.tailnum
+  WHERE f.origin IN ('JFK', 'LGA')
+), totals AS (
+  SELECT SUM(origin='JFK') AS j, SUM(origin='LGA') AS l FROM rows
+), weights AS (
+  SELECT rows.*, CASE WHEN origin='JFK' THEN l ELSE -j END AS w
+  FROM rows CROSS JOIN totals
+), unknowns AS (
+  SELECT SUM(w) AS net, SUM(MIN(w,0)) AS separate_low, SUM(MAX(w,0)) AS separate_high,
+         COUNT(DISTINCT origin) AS airports
+  FROM weights WHERE yr IS NULL
+  GROUP BY tail, CASE WHEN tail IS NULL THEN flight_id END
+), known AS (
+  SELECT SUM(CASE WHEN CAST(yr AS INTEGER)<2000 THEN w ELSE 0 END) AS base FROM weights
+)
+SELECT SUM(airports=2) AS shared_tails,
+       100.0*(base+SUM(separate_low))/(j*l) AS separate_low_pp,
+       100.0*(base+SUM(separate_high))/(j*l) AS separate_high_pp,
+       100.0*(base+SUM(MIN(net,0)))/(j*l) AS consistent_low_pp,
+       100.0*(base+SUM(MAX(net,0)))/(j*l) AS consistent_high_pp
+FROM unknowns CROSS JOIN known CROSS JOIN totals;
+```
+
 ### Comparing carriers with the same airport mix
 
 Suppose a reviewer asks which carrier had fewer late arrivals if JFK, LGA and EWR each receive one third of the weight. A yearly total per carrier loses the origin breakdown needed to answer. Ask each worker for the late and observed counts by carrier **and origin**, sum those counts across shards, then calculate the three rates. Use the observed flight mix for a question about the flights each carrier actually operated.
