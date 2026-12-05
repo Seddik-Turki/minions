@@ -46,11 +46,15 @@ def archive_evidence(source):
     return checksum, entries, comment
 
 
+def same_size_changed_members(old, new):
+    return [key for key in old if key in new and old[key][0] != new[key][0] and old[key][6] == new[key][6]]
+
+
 def compare(before, after, same_size_examples=None):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
-    same_size_changes = [key for key in old if key in shared and old[key][0] != new[key][0] and old[key][6] == new[key][6]]
+    same_size_changes = same_size_changed_members(old, new)
     report = {"beforeSha256": old_sha, "afterSha256": new_sha,
             "beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
             "removedEntries": len(old) - len(shared), "addedEntries": len(new) - len(shared),

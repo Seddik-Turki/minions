@@ -949,6 +949,26 @@ def compare_compressed_size_changes(wheels):
     return rows
 
 
+def recurring_same_size_paths(wheels):
+    import runpy
+    comparator = runpy.run_path(str(Path(__file__).with_name("compare-zip-builds.py")))
+    frequencies = Counter()
+    previous = None
+    for wheel in wheels:
+        current, _ = comparator["inventory"](wheel)
+        if previous is not None:
+            changed = comparator["same_size_changed_members"](previous, current)
+            frequencies.update({name for name, occurrence in changed})
+        previous = current
+    most = max(frequencies.values(), default=0)
+    return {"releasePairs": max(0, len(wheels) - 1), "distinctPaths": len(frequencies),
+            "pathTransitionCount": frequencies.total(),
+            "paths": [{"member": path, "transitions": count} for path, count in
+                      sorted(frequencies.items(), key=lambda item: (-item[1], item[0]))],
+            "pathsByNumberOfTransitions": dict(sorted(Counter(frequencies.values()).items())),
+            "mostTransitions": most, "mostFrequentPaths": sorted(k for k, v in frequencies.items() if v == most)}
+
+
 def compare_path_case_changes(wheels):
     """Report unambiguous spelling changes between successive file inventories."""
     previous = None
@@ -1483,6 +1503,7 @@ if __name__ == "__main__":
         ("--compare-typing-markers", compare_typing_markers, "list typing markers by package path and count stub files"),
         ("--compare-project-urls", compare_project_urls, "show legacy homepage and ordered project URL headers"),
         ("--compare-metadata-paths", compare_metadata_paths, "compare paths and bytes relative to versioned metadata directories"),
+        ("--recurring-same-size-paths", recurring_same_size_paths, "summarize exact paths with equal-size payload changes across release pairs"),
         ("--compare-compressed-size-changes", compare_compressed_size_changes, "count content changes hidden by equal compressed sizes across adjacent releases"),
         ("--compare-path-case-changes", compare_path_case_changes, "compare file spellings across adjacent pinned releases"),
         ("--compare-path-case", compare_path_case, "find case-folded path variants including directory prefixes"),
