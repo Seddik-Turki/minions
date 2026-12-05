@@ -319,7 +319,7 @@ VOTE_STATES = ("unreviewed", "tied", "sole", "can-tie", "stable")
 
 def abstention_votes(papers, select=None):
     states = dict.fromkeys(VOTE_STATES, 0)
-    selected = []
+    matching_questions = []
     groups = Counter()
     evidence = {label: {"withSelectedEvidence": 0, "withoutSelectedEvidence": 0}
                 for label in ("answerable", "unanswerable")}
@@ -347,9 +347,9 @@ def abstention_votes(papers, select=None):
                 state = "stable"
             states[state] += 1
             if state == select:
-                selected.append({"paperId": paper_id, "questionId": question["question_id"]})
+                matching_questions.append({"paperId": paper_id, "questionId": question["question_id"]})
     if select is not None:
-        return {"state": select, "count": len(selected), "items": selected}
+        return {"state": select, "count": len(matching_questions), "items": matching_questions}
 
     paired_questions = matching_pairs = total_pairs = 0
     question_rates = []
