@@ -11809,6 +11809,34 @@ for version in ("24.1", "24.2"):
                                            text=True).strip())
 ```
 
+#### Which shipped callers pick up the new chunk size?
+
+The five direct calls in each wheel split three ways. The hash command and the file hash checker both call `read_chunks` without a size in both releases, so both pick up its new default. The regular downloader changes its call from `response_chunks(resp, CONTENT_CHUNK_SIZE)` in 24.1 to `response_chunks(resp)` in 24.2. A review restricted to call sites that omitted the size in the earlier release would miss this downloader.
+
+Two wrappers keep their own size controls. In both wheels, `network/lazy_wheel.py:209` passes `self._chunk_size`, set from the constructor argument whose default is still 10,240 bytes. The `hash_file` helper in `utils/misc.py` passes its `blocksize` argument, whose default is still 1 MiB. For a worker tracing a default change, send the calls from both versions and the wrapper's parameter declaration when it forwards a value. These observations describe the shipped source and default call paths. Callers can supply other values to the wrappers.
+
+List the direct calls from each pinned wheel:
+
+```python
+import ast, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for version in ("24.1", "24.2"):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/_internal/") and path.endswith(".py")):
+                continue
+            data = archive.read(path)
+            if b"read_chunks" not in data and b"response_chunks" not in data:
+                continue
+            for node in ast.walk(ast.parse(data, filename=path)):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    if node.func.id in ("read_chunks", "response_chunks"):
+                        print(version, path, node.lineno, ast.unparse(node))
+```
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
