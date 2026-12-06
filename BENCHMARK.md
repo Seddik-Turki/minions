@@ -2769,6 +2769,29 @@ diff, key, shortcut, wait = max(results)
 print(key, len(times[key]), round(float(shortcut), 2), round(float(wait), 2))
 ```
 
+#### Would nine out of ten randomly arriving riders wait at most 15 minutes?
+
+Across the 4,688 eligible route-pattern and stop pairs in the preceding replay, **2,219** had a mean scheduled wait of at most 15 minutes. Only **1,438** met a target of at least 90% of arrivals waiting at most 15 minutes. Using the mean as the acceptance test would approve **781 additional pairs**. The remaining 2,469 failed both tests. Each decision covers one pair's own first-to-last departure window.
+
+For a gap of 30 minutes, riders arriving in its first 15 minutes wait over the threshold. More generally, a gap of length *g* seconds contributes max(*g* − 900, 0) seconds of exposure to a wait over 15 minutes. At the East Boston boat stop all nine gaps exceeded 15 minutes, yet the probability of waiting longer than that was **70%**: 18,900 of 27,000 seconds. This assumes a uniform arrival time and access to the next listed departure. The feed provides no observed rider arrival distribution.
+
+Append this to the preceding Python replay. The first Boolean in each count tests the mean and the second tests the 90% target. Equality passes both tests.
+
+```python
+from collections import Counter
+
+threshold = 15 * 60
+decisions = Counter()
+for _, key, _, mean_wait in results:
+    gaps = [b - a for a, b in pairwise(sorted(times[key]))]
+    over = sum(max(gap - threshold, 0) for gap in gaps)
+    span = sum(gaps)
+    decisions[mean_wait <= threshold, 10 * over <= span] += 1
+    if key == ("Boat-EastBoston-0-1", "Boat-Lewis"):
+        print("ferry", over, span)
+print(sorted(decisions.items()))
+```
+
 ### Review a language-tag migration against the IANA registry
 
 The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
