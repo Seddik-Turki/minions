@@ -64,6 +64,7 @@
     "bench/compare-benchmark-discovery.mjs",
     "bench/rank-hourly-alerts.py",
     "bench/check-csv-lookup.py",
+    "bench/compare-csv-windows.py",
     "bench/check-percentile-limit.py",
     "bench/check-wheel-records.py",
     "bench/survey-wheel-payload-memory.py",

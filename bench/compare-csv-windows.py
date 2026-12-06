@@ -1,0 +1,63 @@
+"""Compare distinct CSV keys in two consecutive rolling calendar-month windows."""
+import argparse
+import csv
+import json
+import re
+import sys
+
+
+def compare(path, year_field, month_field, key_field, start, width):
+    year, month = map(int, start.split("-"))
+    first = year * 12 + month - 1
+    periods = [set() for _ in range(width + 1)]
+    with open(path, encoding="utf-8-sig", newline="") as stream:
+        rows = csv.reader(stream, strict=True)
+        header = next(rows, [])
+        for name in (year_field, month_field, key_field):
+            if header.count(name) != 1:
+                raise ValueError(f"Expected exactly one header named {name}")
+        y, m, k = (header.index(name) for name in (year_field, month_field, key_field))
+        for row in rows:
+            if not row:
+                continue
+            if len(row) != len(header):
+                raise ValueError(f"CSV line {rows.line_num}: row width differs from header")
+            if row[y] == "0000" or not re.fullmatch(r"[0-9]{4}", row[y]) or not re.fullmatch(r"0?[1-9]|1[0-2]", row[m]):
+                raise ValueError(f"CSV line {rows.line_num}: invalid year or month")
+            offset = int(row[y]) * 12 + int(row[m]) - 1 - first
+            if 0 <= offset <= width:
+                if not row[k].strip():
+                    raise ValueError(f"CSV line {rows.line_num}: empty {key_field}")
+                periods[offset].add(row[k])
+    def label(offset):
+        y, m = divmod(first + offset, 12)
+        return f"{y:04}-{m+1:02}"
+    missing = [label(i) for i, keys in enumerate(periods) if not keys]
+    if missing:
+        raise ValueError("No observed rows for required months: " + ", ".join(missing))
+    retained = set().union(*periods[1:-1])
+    old = retained | periods[0]
+    new = retained | periods[-1]
+    return {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
+            "oldDistinct": len(old), "newDistinct": len(new),
+            "added": sorted(new-old), "removed": sorted(old-new)}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv_file")
+    for field in ("year", "month", "key"):
+        parser.add_argument("--" + field, required=True, metavar="COLUMN")
+    parser.add_argument("--start", required=True, metavar="YYYY-MM", help="first month of the older window")
+    parser.add_argument("--months", required=True, type=int, help="months in each window")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.start):
+        parser.error("--start must be YYYY-MM")
+    first_year, first_month = map(int, args.start.split("-"))
+    if first_year < 1 or not 1 <= args.months <= (9999-first_year)*12 + 12-first_month:
+        parser.error("expected a positive window length with both windows inside years 0001 through 9999")
+    try:
+        result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months)
+        print(json.dumps(result))
+    except (OSError, ValueError, csv.Error) as error:
+        sys.exit(f"Could not compare windows: {error}")

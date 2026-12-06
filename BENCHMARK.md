@@ -8745,6 +8745,8 @@ for start in range(10):
 
 From January–March to February–April 2013, the number of destinations in the flight records rose from **96 to 97**. ABQ was the only addition and none left. Comparing April directly with January would have reported three additions and four losses, predicting a decrease. The two months retained in both quarters explain the disagreement.
 
+To check your own CSV, run `python bench/compare-csv-windows.py flights.csv --year year --month month --key dest --start 2013-01 --months 3`. The checker compares two windows one calendar month apart and lists the exact added and removed keys. It requires at least one observed row in every requested month. A missing month needs an independent coverage check before treating it as empty. Partial months with some rows still require source verification.
+
 Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
 
 Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
