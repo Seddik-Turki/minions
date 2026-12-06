@@ -11756,6 +11756,52 @@ Across the 27 pinned pip wheels, 49 paired internal function declarations added 
 
 Read `additionsPreservingOldLayout` in the `--compare-function-defaults` report for the paths and names. This condition allows insertion before an existing positional parameter. To assess an actual caller, bind its arguments to the new declaration and check both missing values and positional shifts. A new parameter with an explicit `None` default counts as optional.
 
+#### Why does the resolver caller add one to its mapping size?
+
+In pip 20.2 the resolver calls `get_topological_weights(graph)`. In 20.3 it supplies `expected_node_count=len(self._result.mapping) + 1`. The helper begins its traversal at the synthetic root `None`, records a weight for that root as well as each reachable package, and asserts that the number of weights equals the supplied count. The extra one accounts for the root.
+
+On a synthetic chain from the root to packages A and B, both helper versions returned weights 0, 1 and 2 respectively. With assertions enabled, the 20.3 helper accepted a count of three and rejected two. For a migration review, give the worker the caller's count expression, the traversal entry point and the check that consumes the count. Those lines explain the unit being counted. This replay isolates the helper from the pinned source on a small graph. Full dependency resolution was untested.
+
+Pass the wheel directory to this replay:
+
+```python
+import ast, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+member = "pip/_internal/resolution/resolvelib/resolver.py"
+class Graph:
+    edges = {None: ["a"], "a": ["b"], "b": []}
+    def iter_children(self, node):
+        return iter(self.edges[node])
+    def __len__(self):
+        return len(self.edges)
+
+for version in ("20.2", "20.3"):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        tree = ast.parse(archive.read(member), filename=member)
+    name = "get_topological_weights"
+    function, = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name]
+    call, = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == name]
+    print(version, call.lineno, ast.unparse(call))
+    namespace = {}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), member, "exec", optimize=0), namespace)
+    weights = namespace[name]
+    graph = Graph()
+    result = weights(graph) if version == "20.2" else weights(graph, 3)
+    assert result == {None: 0, "a": 1, "b": 2}
+    print("weights", result)
+    if version == "20.3":
+        try:
+            weights(graph, 2)
+        except AssertionError:
+            print("count excluding root rejected")
+        else:
+            raise ValueError("unexpected acceptance of count 2")
+```
+
 #### Can a caller still pass a formerly named keyword?
 
 In the 27 pinned pip wheels, 62 paired internal function declarations lost a total of 71 named keyword parameters between adjacent releases. For all 62, the new declaration had no `**kwargs` parameter. A call supplying one of those old keywords would fail argument binding against the new declaration. For example, the 20.0 declaration of `warn_deprecated_install_options` accepted `requirement_set` by name. The 20.1 declaration no longer accepts it. These counts describe declarations, and do not establish how many callers used the old keywords.
