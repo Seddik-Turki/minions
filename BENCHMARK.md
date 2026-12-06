@@ -2760,6 +2760,38 @@ GROUP BY st.pickup_type, t.wheelchair_accessible
 ORDER BY st.pickup_type, t.wheelchair_accessible;
 ```
 
+#### Do two stations on the same route and direction share a direct trip?
+
+In the pinned MBTA feed, route `CR-Providence`, direction `0`, had 170 trip templates. Pooling the 23 stations with regular pickup and the 24 with regular drop-off gives 530 distinct ordered origin–destination pairs after excluding same-station journeys. **Only 190 pairs** have a regular pickup followed by a regular drop-off on the same trip. Another 138 have service only in reverse order within this direction, and 202 have neither order. Readville to Fairmount is one of those 202. A rider asking for a direct trip needs a common trip ID and increasing stop sequence. For a travel date, also apply the service calendar. This replay covers single-trip journeys across the published templates and excludes transfers and through-service across trip IDs.
+
+Run this query after importing the three tables as in the pickup audit above. It groups platforms under their parent station and uses the recorded stop ID for stops without a parent.
+
+```sql
+WITH visits AS (
+  SELECT t.trip_id, CAST(st.stop_sequence AS INTEGER) AS seq,
+         COALESCE(NULLIF(s.parent_station, ''), s.stop_id) AS station,
+         st.pickup_type, st.drop_off_type
+  FROM trips t JOIN stop_times st USING (trip_id) JOIN stops s USING (stop_id)
+  WHERE t.route_id = 'CR-Providence' AND t.direction_id = '0'
+), pickups AS (SELECT * FROM visits WHERE pickup_type = '0'),
+dropoffs AS (SELECT * FROM visits WHERE drop_off_type = '0'),
+possible AS (
+  SELECT a.station AS origin, b.station AS dest
+  FROM (SELECT DISTINCT station FROM pickups) a
+  CROSS JOIN (SELECT DISTINCT station FROM dropoffs) b
+  WHERE a.station <> b.station
+), served AS (
+  SELECT DISTINCT a.station AS origin, b.station AS dest
+  FROM pickups a JOIN dropoffs b ON a.trip_id = b.trip_id AND a.seq < b.seq
+  WHERE a.station <> b.station
+)
+SELECT COUNT(*) AS candidate_pairs, COUNT(f.origin) AS forward_pairs,
+       SUM(f.origin IS NULL AND r.origin IS NOT NULL) AS reverse_only,
+       SUM(f.origin IS NULL AND r.origin IS NULL) AS neither_order
+FROM possible p LEFT JOIN served f ON f.origin = p.origin AND f.dest = p.dest
+LEFT JOIN served r ON r.origin = p.dest AND r.dest = p.origin;
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
