@@ -3302,6 +3302,49 @@ console.log({full, compact, smaller, tied, larger: pairs.length - smaller - tied
     subprocess.run(["node", "-e", counter], input=json.dumps(packet_pairs).encode("ascii"), check=True)
 ```
 
+#### When does a service date settle a mixed drop-off rule?
+
+The pinned MBTA feed declares 19 service dates from November 24 through December 12, 2026. Cross those dates with the 159 route/direction/stop groups that mix regular and other drop-off codes somewhere in the feed. Of the 3,021 group-date pairs, 308 had no scheduled visit. Among the 2,713 with service, **686 had a uniform answer about regular drop-off**: every visit allowed it in 499 pairs, and no visit allowed it in 187. The remaining **2,027 still needed the specific visit** to distinguish regular from other drop-off codes. A nonregular code can describe a conditional arrangement; check the code before calling drop-off prohibited.
+
+For a worker answering a rider, establish the service date first. If the active visits still disagree, ask for the trip or departure. The tally weights each group-date once and describes the published timetable. To replay from the checkout root, append the following to the earlier Python block that builds `mixed`, `names` and `trips`. It uses the same calendar helper as the route lookup.
+
+```python
+from datetime import date, timedelta
+from pathlib import Path
+from runpy import run_path
+
+helpers = run_path(str(Path("bench/survey-gtfs-departures.py")))
+wanted = set(mixed)
+with ZipFile(sys.argv[1]) as feed:
+    info, = rows(feed, "feed_info")
+    start = date.fromisoformat(info["feed_start_date"])
+    end = date.fromisoformat(info["feed_end_date"])
+    dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    active = [helpers["active_services"](feed, day) for day in dates]
+    service = {r["trip_id"]: r["service_id"] for r in rows(feed, "trips")}
+    codes = defaultdict(lambda: defaultdict(set))
+    for r in rows(feed, "stop_times"):
+        stop, trip = r["stop_id"], r["trip_id"]
+        group = ((names.get(stop), *trips[trip]), stop)
+        if group in wanted:
+            codes[group][service[trip]].add(r["drop_off_type"] or "0")
+
+totals = Counter()
+for group in mixed:
+    for services in active:
+        observed = set().union(*(v for k, v in codes[group].items() if k in services))
+        if not observed:
+            state = "no scheduled visit"
+        elif observed == {"0"}:
+            state = "all regular"
+        elif "0" in observed:
+            state = "mixed"
+        else:
+            state = "no regular"
+        totals[state] += 1
+print(len(mixed), len(dates), sorted(totals.items()))
+```
+
 #### How much boarding-time ambiguity can remain on a known trip?
 
 In the pinned MBTA timetable, 4,975 of 97,969 scheduled trip templates visited different stop IDs with the same exact stop name. Counting successive occurrences of each name in trip sequence order gave 5,526 transitions between distinct IDs. Stops with other names can intervene. This count gives each trip template one pass, regardless of how many service dates use it.
