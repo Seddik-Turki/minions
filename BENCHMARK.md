@@ -4717,6 +4717,24 @@ FROM bounds AS a JOIN bounds AS b ON a.m=b.m AND a.t=b.t AND a.origin<>b.origin
 GROUP BY a.m,a.t,a.origin,a.lo,a.missing ORDER BY a.m,a.t,a.origin;
 ```
 
+#### Can another field recover the missing departure outcomes?
+
+Before sending an agent to investigate individual flights, check whether the export contains an actual time it could use. In the pinned CSV, all 8,255 rows missing departure delay have both scheduled clock times. None has an actual departure time, actual arrival time, arrival delay, or airborne duration. The same pattern holds for all 940 such rows in July. A tail number is present on 5,743 of the 8,255 rows, so aircraft identification and recorded movement are distinct checks. These fields supply no actual timestamp from which to reconstruct the missing delay. Resolving a particular flight's status would require evidence such as a movement or cancellation record.
+
+This SQLite projection returns a single coverage row. Keeping the missing-delay filter on the query makes every column count refer to the same flights.
+
+```sql
+SELECT count(*) AS missing_delays,
+       count(nullif(dep_time,'')) AS actual_departures,
+       count(nullif(arr_time,'')) AS actual_arrivals,
+       count(nullif(arr_delay,'')) AS arrival_delays,
+       count(nullif(air_time,'')) AS airborne_durations,
+       count(nullif(sched_dep_time,'')) AS scheduled_departures,
+       count(nullif(sched_arr_time,'')) AS scheduled_arrivals,
+       count(nullif(tailnum,'')) AS known_tails
+FROM flights WHERE nullif(dep_delay,'') IS NULL;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
