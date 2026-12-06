@@ -8718,6 +8718,29 @@ Ask workers for integer counts when the parent must certify a ranking. EV's mini
 
 Averaging daily rates also changes which dates contribute. The pinned CSV has 5,432 distinct carrier-days with scheduled flights, but only 5,419 have any recorded arrival delay. The other 13 contain 21 scheduled flights. A report built by filtering blank delays before grouping makes those days disappear. To audit an equal-day average, have each shard return the scheduled count, observed count and late count per carrier and date. Sum matching groups before counting days with zero observations, since a second shard can supply a delay for the same day. The flight delay replay prints both day counts.
 
+#### Which example flights should a worker inspect for missing arrival delays?
+
+To audit missing outcomes across carriers, give the worker one source row for each observed combination of carrier, departure-clock presence and arrival-clock presence. Include the number of rows represented by each example. In the pinned export, 9,430 flights lacked an arrival delay. Of those, 8,255 recorded neither clock, 458 recorded only a departure clock and 717 recorded both. The clock fields alone cannot establish why the delay is missing.
+
+A budget of 40 examples covered all 40 observed carrier/clock combinations when selected this way. Taking the first 40 missing-delay rows in source order covered only 13 combinations. The last new combination first appeared at position 9,044 among the missing-delay rows: flight record 319673 was the only F9 row with a departure clock, an empty arrival clock and no arrival delay. Use the group counts to report prevalence. Each example illustrates only the fields used to select its group.
+
+After importing the pinned flight CSV into SQLite as `flights`, this query returns the 40 counts and example IDs. The numeric source ID preserves the CSV order.
+
+```sql
+WITH missing AS (
+  SELECT CAST(rownames AS INTEGER) AS id, carrier,
+         NULLIF(dep_time, '') IS NOT NULL AS departed,
+         NULLIF(arr_time, '') IS NOT NULL AS arrival_clock
+  FROM flights WHERE NULLIF(arr_delay, '') IS NULL
+), numbered AS (
+  SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS position FROM missing
+)
+SELECT carrier, departed, arrival_clock, COUNT(*) AS records,
+       MIN(id) AS example_id, MIN(position) AS first_position
+FROM numbered GROUP BY carrier, departed, arrival_clock
+ORDER BY first_position;
+```
+
 #### Did any flights depart on days with no arrival-delay scores for a destination?
 
 An operations dashboard built from scored arrivals drops **245 of 31,229 scheduled destination-days** in the pinned 2013 NYC departures export. On 47 of those days, at least one flight had a recorded departure. Those 47 days account for 50 scheduled flights, 47 departure clocks and 27 arrival clocks. The remaining 198 days account for 287 flights with neither clock recorded. Destination-day here groups all three NYC origins by destination and scheduled departure date.
