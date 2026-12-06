@@ -80,14 +80,19 @@ def alert_report(args, width):
             else:
                 outcome = "unresolved"
             counts[outcome] += 1
+            if args.summary:
+                continue
             events.append({"key": key, "lastActive": month_label(first + last),
                            "alert": month_label(first + alert), "deadline": month_label(first + deadline),
                            "nextActive": None if following is None else month_label(first + following),
                            "outcome": outcome})
-    return {"start": args.start, "through": args.through, "keyColumns": args.key,
+    result = {"start": args.start, "through": args.through, "keyColumns": args.key,
             "absentMonths": args.absent_months, "followupMonths": args.followup_months,
-            "alerts": len(events), "returned": counts["returned"], "expired": counts["expired"],
-            "unresolved": counts["unresolved"], "events": events}
+            "alerts": sum(counts.values()), "returned": counts["returned"], "expired": counts["expired"],
+            "unresolved": counts["unresolved"]}
+    if not args.summary:
+        result["events"] = events
+    return result
 
 
 def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False, count_continuing_by=None, member_changes_by=None):
@@ -180,7 +185,7 @@ if __name__ == "__main__":
     detail = parser.add_mutually_exclusive_group()
     detail.add_argument("--member-changes-by", metavar="KEY_COLUMN",
                         help="show added and removed member tuples for changed groups present in both windows")
-    detail.add_argument("--summary", action="store_true", help="return counts of added, removed and continuing keys")
+    detail.add_argument("--summary", action="store_true", help="return aggregate counts without per-key details")
     detail.add_argument("--evidence", action="store_true",
                         help="show the first CSV record end line for each active month of each changed key")
     args = parser.parse_args()
@@ -194,7 +199,7 @@ if __name__ == "__main__":
         width = (year-first_year)*12 + month-first_month
         if first_year < 1 or width < 0 or min(args.absent_months or 0, args.followup_months or 0) < 1:
             parser.error("alert mode needs an ordered month range and positive --absent-months and --followup-months")
-        if (args.summary or args.evidence or args.count_continuing_by or args.member_changes_by
+        if (args.evidence or args.count_continuing_by or args.member_changes_by
                 or args.min_active_months != 1 or len(set(args.key)) != len(args.key)):
             parser.error("alert mode requires distinct keys and does not accept rolling-window report options")
     elif args.absent_months is not None or args.followup_months is not None:

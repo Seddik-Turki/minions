@@ -91,6 +91,8 @@ class RollingWindowEvidenceTest(unittest.TestCase):
                 ("A", "2025-12", "2026-01", "2026-01", "returned"),
                 ("B", "2025-12", "2026-01", None, "expired"),
                 ("C", "2026-01", "2026-02", None, "unresolved")])
+            summary = json.loads(subprocess.check_output(cmd + ["2026-01", "--summary"]))
+            self.assertEqual(summary, {k: v for k, v in jan.items() if k != "events"})
             feb = json.loads(subprocess.check_output(cmd + ["2026-02"]))
             later = next(e for e in feb["events"] if e["key"] == "B")
             self.assertEqual((later["nextActive"], later["outcome"]), ("2026-02", "expired"))

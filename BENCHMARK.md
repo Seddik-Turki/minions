@@ -7298,6 +7298,27 @@ Carrier attribution changed within one shared event. LGA-to-ROC had a September 
 
 Run `python bench/compare-csv-windows.py flights.csv --year year --month month --key origin --key dest --start 2013-01 --through 2013-12 --absent-months 3 --followup-months 3` for the event ledger. Change the cutoff to replay an earlier dashboard. Each event includes the last active month, alert month, inclusive deadline, next active month observed by the cutoff, and outcome. The input must cover every month in the range; use source-level checks to establish that each monthly export is complete.
 
+For aggregate questions add `--summary`. On the pinned BGL system log, we tracked months in which each recorded node ID had at least one alert-tagged row from July through December 2005, using the date field in the log. One absent month triggered a monitoring event. The node could return in either of the next two months. Among 11,580 events, 663 returned within the deadline, 6,209 expired and 4,708 were unresolved at the cutoff. These are changes in observed alert activity. A node can appear in several events, and silence alone cannot establish node health.
+
+The full JSON used 1,662,565 bytes and the summary used 177, excluding the terminal newline. All aggregate fields were identical. The size comparison measures checker output; neither packet was sent to a worker. To replay, prepare the node-month CSV from BGL.zip with the snippet below, then run `python bench/compare-csv-windows.py nodes.csv --year y --month m --key node --start 2005-07 --through 2005-12 --absent-months 1 --followup-months 2 --summary`. Omit `--summary` for individual event dates and keys.
+
+```python
+import csv
+import sys
+from zipfile import ZipFile
+
+active = set()
+with ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        tag, _, date, node = row.split(None, 4)[:4]
+        if tag != b"-" and node not in (b"NULL", b"-") and b"2005.07" <= date[:7] <= b"2005.12":
+            active.add((2005, int(date[5:7]), node.decode()))
+with open("nodes.csv", "w", newline="") as output:
+    writer = csv.writer(output)
+    writer.writerow(["y", "m", "node"])
+    writer.writerows(sorted(active))
+```
+
 Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
 
 Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.
