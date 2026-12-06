@@ -1109,7 +1109,7 @@ def quote_body(paper):
             for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
 
 
-def quote_locations(body, words, also_words=None, *, ordered=False):
+def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_words=None):
     needle = " " + " ".join(words) + " "
     second = " " + " ".join(also_words) + " " if also_words else None
     if ordered:
@@ -1117,8 +1117,18 @@ def quote_locations(body, words, also_words=None, *, ordered=False):
         for position, paragraph in body.items():
             start = paragraph.find(needle)
             # Adjacent excerpts share the boundary space. Their words cannot overlap.
-            if start >= 0 and paragraph.find(second, start + len(needle) - 1) >= 0:
-                matches.append(position)
+            while start >= 0:
+                end = start + len(needle) - 1
+                following = paragraph.find(second, end)
+                if following < 0:
+                    break
+                if max_gap_words is None or paragraph.count(" ", end, following) <= max_gap_words:
+                    matches.append(position)
+                    break
+                # Try the last opening that ends before this closing. If it still
+                # misses the bound, subsequent openings require a later closing.
+                closest = paragraph.rfind(needle, start + 1, following + 1)
+                start = closest if closest >= 0 else paragraph.find(needle, start + 1)
         return matches
     return [position for position, paragraph in body.items()
             if needle in paragraph and (second is None or second in paragraph)]
@@ -1796,6 +1806,8 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
+    parser.add_argument("--max-gap-words", type=int, metavar="N",
+                        help="with --followed-by, allow at most N intervening whitespace-delimited words")
     excerpts = parser.add_mutually_exclusive_group()
     excerpts.add_argument("--followed-by", metavar="QUOTE",
                          help="require a second non-overlapping excerpt later in the same paragraph")
@@ -1848,6 +1860,8 @@ if __name__ == "__main__":
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or args.followed_by or "").split()
+    if args.max_gap_words is not None and (args.followed_by is None or args.max_gap_words < 0):
+        parser.error("--max-gap-words requires --followed-by and a nonnegative integer")
     if args.followed_by is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
         parser.error("--followed-by requires a nonblank excerpt and --quote-locations or --locate-quote")
     if args.also_contains is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
@@ -1998,7 +2012,8 @@ if __name__ == "__main__":
             parser.error(f"unknown paper in --locate-quote: {unknown}")
         scope = dict.fromkeys(selected) if selected else papers
         matches = (f"{pid}/{position}" for pid in scope
-                   for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None))
+                   for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None,
+                                                   max_gap_words=args.max_gap_words))
         result = {"papersChecked": len(scope)}
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
     elif args.citation_prefix is not None:
@@ -2017,7 +2032,8 @@ if __name__ == "__main__":
         pid, quote = args.quote_locations
         if pid not in papers or not quote.split():
             parser.error("--quote-locations requires a known paper and a nonblank quote")
-        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words, ordered=args.followed_by is not None)}
+        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words, ordered=args.followed_by is not None,
+                                                                    max_gap_words=args.max_gap_words)}
     elif args.evidence_folds:
         result = evidence_folds(papers, group_wording=args.group_wording)
     elif args.quote_prefix_words is not None:

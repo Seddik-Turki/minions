@@ -6237,6 +6237,8 @@ The quote “We evaluate our model on three tasks:” occurs at `S7P1` in both `
 
 For a quotation assembled from two excerpts in a stated order, use `--followed-by` in place of `--also-contains`. The lookup requires separate word positions within the same paragraph and allows intervening words. On all 416 papers the two excerpts above match only `1606.02601/S7P1` in the printed order and have zero matches in reverse order. This verifies passage order while leaving the meaning of omitted words for the reviewer to check.
 
+The two excerpts in that paragraph have 46 whitespace-delimited words between them. Add `--max-gap-words 45` to the ordered lookup and no paragraph qualifies. At 46 the single match returns. Use a zero limit to require adjacent excerpts, or request the intervening passage when the omitted wording matters.
+
 Across 2,766 cited body texts counted once per paper, the first eight words (or the full shorter text) uniquely located 2,743 within the originating paper. Removing the paper ID reduced this to 2,733 across the archive. Ten excerpts therefore lost unique attribution when the search broadened. Adding the local paragraph ID resolved eight of those ten excerpts. In the other two, the same quote appeared at the same coordinate in two or three papers. Replay with `--quote-prefix-words 8 --archive-scope` to see the originating paper, quote, total matching paragraphs and matches at that coordinate for each of the ten. These are opening quotes from the annotated corpus; workers may select different words.
 
 #### Do two excerpts identify the paper even when the paragraph is ambiguous?
