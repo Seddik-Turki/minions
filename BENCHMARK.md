@@ -3100,6 +3100,45 @@ For a synthetic Saturday 01:00 lookup on a non-DST day, NVIDIA Nemotron correctl
 
 Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run `python bench/survey-gtfs-departures.py PATH_TO_ZIP`. The [offline replay](bench/survey-gtfs-departures.py) streams the stop-time table and reports the archive digest. The measured archive SHA-256 was `b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af`. The download URL tracks later releases.
 
+#### Would a same-date search find any overnight stop times in this feed?
+
+Across the 18 Boston calendar dates from November 25 through December 12 for which both service dates were covered, **all 305,009 scheduled stop-time records** in the 00:00–02:00 window came from the previous service date. A same-date-only search returned zero on every date. Daily counts ranged from 14,382 on November 30 to 18,653 on December 5. Although the feed contains 2,808 stop-time templates with departure hours below 02, none belonged to an active service on these 18 target dates.
+
+For an audit across many dates, scan stop times once and count each service ID's records in each window. Apply the active service sets for each date to those counts. Start one day after the declared coverage begins so that both service dates can be checked. Counts include repeated stops and pickup restrictions. They describe the published schedule during this period with no clock change.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+read = gtfs["records"]
+with ZipFile(path) as archive:
+    info, = read(archive, "feed_info.txt")
+    start, end = (date.fromisoformat(info[k]) for k in ("feed_start_date", "feed_end_date"))
+    service = {r["trip_id"]: r["service_id"] for r in read(archive, "trips.txt")}
+    early, late = Counter(), Counter()
+    for row in read(archive, "stop_times.txt"):
+        hour = int(row["departure_time"].split(":")[0])
+        assert 0 <= hour < 48
+        if hour < 2 or 24 <= hour < 26:
+            counts = early if hour < 2 else late
+            counts[service[row["trip_id"]]] += 1
+    prev = gtfs["active_services"](archive, start)
+    totals = []
+    for offset in range(1, (end - start).days + 1):
+        day = start + timedelta(days=offset)
+        curr = gtfs["active_services"](archive, day)
+        totals.append((day.isoformat(), sum(late[s] for s in prev), sum(early[s] for s in curr)))
+        prev = curr
+print(totals)
+print(sum(a for _, a, b in totals), sum(b for _, a, b in totals))
+```
+
 #### Can the same trip visit a stop twice with different boarding rules?
 
 A timetable import that keeps one row per trip and stop loses **203 scheduled visits** in the pinned MBTA archive above. Among 2,423,398 stop-time rows there were 2,423,195 distinct trip and stop pairs. Each of the 203 repeated pairs appeared twice, on a different trip from every other repeated pair. In 81 pairs the visits had different pickup rules. Keeping just one row can therefore change the answer to a boarding question.
