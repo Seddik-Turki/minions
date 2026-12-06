@@ -11934,6 +11934,88 @@ for version in ("24.1", "24.2"):
                         print(version, path, node.lineno, ast.unparse(node))
 ```
 
+#### Can a resolver helper return the same sequence but consume its input earlier?
+
+Across 9,883 adjacent-release comparisons of undecorated synchronous module-level functions in `pip/_internal/` with matching parameter layouts and default expressions, one changed its compiled generator flag. Between pip 20.3 and 21.0, `_insert_installed(installed, others)` went from sorting its input and returning an iterator to yielding candidates incrementally. Both declarations accept the same arguments.
+
+With descending index versions 9, 7 and 3 and installed version 8, both helpers produced `[9,8,7,3]`. Pip 20.3 consumed all three index candidates during the call. Pip 21.0 consumed zero during the call and only one by the time the first result was requested. A release reviewer checking final output alone would miss this difference for a caller that stops early. The example measures input consumption on an in-memory fixture. Resolver latency was unmeasured.
+
+Pass the pinned wheel directory to this scan. It pairs declarations by module path and function name, excludes repeated direct definitions, and reads compiled code flags without importing the modules. Parameter annotations are outside the comparison.
+
+```python
+import ast, inspect, runpy, sys
+from collections import Counter
+from pathlib import Path
+from types import CodeType
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+cache, previous = {}, {}
+counts = Counter()
+changes = []
+for filename in sorted(survey["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = filename.split("-")[1]
+    current = {}
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/_internal/") and path.endswith(".py")):
+                continue
+            data = archive.read(path)
+            if data not in cache:
+                signatures = survey["module_function_defaults"](data, path)
+                defs = [n for n in ast.parse(data, filename=path).body if isinstance(n, ast.FunctionDef)]
+                compiled = compile(data, path, "exec", dont_inherit=True)
+                flags = {(c.co_name, c.co_firstlineno): c.co_flags for c in compiled.co_consts if isinstance(c, CodeType)}
+                rows = {}
+                for node in defs:
+                    if node.name not in signatures or node.decorator_list:
+                        continue
+                    generator = bool(flags[node.name, node.lineno] & inspect.CO_GENERATOR)
+                    rows[node.name] = signatures[node.name], generator
+                cache[data] = rows
+            current.update(((path, name), row) for name, row in cache[data].items())
+    for key in sorted(previous.keys() & current.keys()):
+        old, new = previous[key], current[key]
+        if old[0] != new[0]:
+            continue
+        counts["same parameters and defaults"] += 1
+        if old[1] != new[1]:
+            changes.append((prior_version, version, *key, old[1], new[1]))
+    previous, prior_version = current, version
+print(dict(counts))
+for row in changes:
+    print(row)
+```
+
+Run the following isolated helper replay with the same wheel directory to check consumption at call time and after the first result.
+
+```python
+import ast, itertools, operator, runpy, sys
+from pathlib import Path
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+member = "pip/_internal/resolution/resolvelib/found_candidates.py"
+for version in ("20.3", "21.0"):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        tree = ast.parse(archive.read(member), filename=member)
+    fn, = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_insert_installed"]
+    namespace = {"operator": operator, "itertools": itertools}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), member, "exec"), namespace)
+    seen = []
+    def candidates():
+        for value in (9, 7, 3):
+            seen.append(value)
+            yield SimpleNamespace(version=value)
+    result = namespace[fn.name](SimpleNamespace(version=8), candidates())
+    at_call = len(seen)
+    first = next(result).version
+    after_first = len(seen)
+    output = [first] + [c.version for c in result]
+    print(version, at_call, after_first, output)
+```
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
