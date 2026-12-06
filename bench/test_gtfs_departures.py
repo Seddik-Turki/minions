@@ -26,6 +26,9 @@ class ScheduledTripMatchTest(unittest.TestCase):
             self.assertEqual(report["visits"][0]["nextCall"],
                              {"stopSequence": 10, "stopId": "B", "departureTime": None})
             self.assertIsNone(report["visits"][1]["nextCall"])
+            self.assertIsNone(report["visits"][0]["previousCall"])
+            self.assertEqual(report["visits"][1]["previousCall"],
+                             {"stopSequence": 15, "stopId": "A", "departureTime": "25:00:00"})
 
 
 class TripTransferTest(unittest.TestCase):

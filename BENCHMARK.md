@@ -3813,6 +3813,33 @@ print(follow[("10033", "06:36:00", "9", "1")])
 print("end or blank", sum(s is None or t == "" for cand in follow.values() for s,t in cand.values()))
 ```
 
+For the route 9 pair, the preceding call separates the trips: both came from stop 33, but trip `78172089` listed 06:35 there and trip `78180924` listed 06:36. The lookup returns `previousCall` alongside `nextCall` so the reviewer can ask about the call that differs.
+
+Across the 412 ambiguous lookups, 397 had a recorded previous stop and departure time for every candidate. On those 397, the previous stop/time pair alone identified every candidate in 87 lookups, and the next pair alone did so in 89. Their overlap was 43. Asking about both sides resolved 134 lookups, including one where neither side alone resolved every candidate. In the remaining 263 at least two trips still shared both adjacent calls. This comparison requires recorded calls on both sides and uses scheduled times throughout.
+
+Continue the preceding replay to verify that comparison:
+
+```python
+before = defaultdict(dict)
+for trip, schedule in visits.items():
+    for i, (_, stop, clock, pickup) in enumerate(schedule):
+        key = (stop, clock, *trips[trip])
+        if key in collisions and pickup in ("", "0"):
+            before[key][trip] = schedule[i-1][1:3] if i else (None, None)
+eligible = [k for k in follow if all(stop and clock for stop, clock in before[k].values())]
+def identifies(signatures):
+    return len(set(signatures)) == len(signatures)
+counts = Counter()
+for k in eligible:
+    ids = sorted(follow[k])
+    prev = [before[k][t] for t in ids]
+    nxt = [follow[k][t] for t in ids]
+    counts[identifies(prev), identifies(nxt), identifies(list(zip(prev, nxt)))] += 1
+print("eligible", len(eligible), "out of", len(follow))
+for pattern, count in sorted(counts.items()):
+    print(pattern, count)
+```
+
 #### Can the final stop identify the trip headsign?
 
 A reviewer preparing a list of destinations for a route might keep one label per direction and final stop. On the pinned MBTA feed, **69 of 880 route/direction/final-stop keys** have multiple trip headsigns. Those keys cover 12,754 of 97,969 trip IDs. Even choosing the most frequent label for each key would assign the wrong recorded headsign to **1,444 trips**.

@@ -169,12 +169,14 @@ def trip_matches(path, route, direction, stop, clock, service_date):
         for i, seq in enumerate(sequence):
             if seq not in matches[trip]:
                 continue
-            successor = None
-            if i + 1 < len(sequence):
-                next_seq = sequence[i + 1]
-                next_stop, next_clock = schedules[trip][next_seq]
-                successor = dict(stopSequence=next_seq, stopId=next_stop, departureTime=next_clock or None)
-            visits.append(dict(tripId=trip, serviceId=trips[trip], stopSequence=seq, nextCall=successor))
+            def call_at(position):
+                if not 0 <= position < len(sequence):
+                    return None
+                adjacent = sequence[position]
+                stop_id, departure = schedules[trip][adjacent]
+                return dict(stopSequence=adjacent, stopId=stop_id, departureTime=departure or None)
+            visits.append(dict(tripId=trip, serviceId=trips[trip], stopSequence=seq,
+                               previousCall=call_at(i - 1), nextCall=call_at(i + 1)))
     return dict(serviceDate=service_date.isoformat(), declaredCoverage=coverage, routeId=route,
                 directionId=direction, stopId=stop, departureTime=clock, distinctTrips=len(matches), visits=visits)
 
@@ -350,7 +352,7 @@ if __name__ == "__main__":
     mode.add_argument("--station-visits", metavar="STATION_ID",
                       help="Count scheduled records on a station ID and its direct child stops or platforms")
     mode.add_argument("--trip-matches", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_ID", "TIME"),
-                      help="Find regular-pickup calls at the exact recorded time and show each next call")
+                      help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
