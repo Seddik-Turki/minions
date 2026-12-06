@@ -8726,6 +8726,8 @@ Run `python bench/locate-csv-records.py flights.csv --field arr_delay --equals= 
 
 A budget of 40 examples covered all 40 observed carrier/clock combinations when selected this way. Taking the first 40 missing-delay rows in source order covered only 13 combinations. The last new combination first appeared at position 9,044 among the missing-delay rows: flight record 319673 was the only F9 row with a departure clock, an empty arrival clock and no arrival delay. Use the group counts to report prevalence. Each example illustrates only the fields used to select its group.
 
+One live worker received the locator header and its 40 groups as JSON lines. Asked about F9, Gemini `gemini-3.5-flash-lite` counted four missing-delay flights and identified the only one with a departure clock, source ID 319673 on CSV line 319674. It cited both F9 group rows and left the cause unknown. An independent CSV scan verified all four records; the two citations were checked against the supplied capture. The call used the gemini-lite route, two requests, 2,870 input tokens and 129 output tokens. This single grouped run has no live flat-packet baseline. [Prompt, capture, answer and usage](bench/receipts/flight-clock-examples.json)
+
 After importing the pinned flight CSV into SQLite as `flights`, this query returns the 40 counts and example IDs. The numeric source ID preserves the CSV order.
 
 ```sql
