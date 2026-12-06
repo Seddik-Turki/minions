@@ -10219,6 +10219,42 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(sorted(counts.items()))
 ```
 
+#### Did a pip wheel change archived permissions without changing the file?
+
+Across 26 neighboring release pairs in the pinned sample, 17 had shared files under `pip/` whose ZIP entries both declared Unix as the creator system. Among those comparable pairs, five had permission changes on byte-identical files. There were **1,197 path transitions**. Of these, 1,196 toggled the group-write bit between `0644` and `0664`. Only one added execute bits: `pip/_internal/__init__.py` went from `0644` in pip 25.2 to `0755` in 25.3 with identical payload SHA-256.
+
+For a release review, return the path, both modes, and whether the payload hashes agree. A count of permission changes alone would give the hundreds of group-write changes more prominence than the single execute-bit change. The affected path is a package initializer. Establishing a new CLI command or the resulting permissions on an installed system requires separate evidence. The nine release pairs without comparable Unix entries remain unassessed.
+
+Run this from the checkout with the directory of digest-pinned wheels as the argument:
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+prior = {}
+previous = None
+comparable = 0
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as wheel:
+        members = [m for m in wheel.infolist() if not m.is_dir() and m.filename.startswith("pip/")]
+        members = [m for m in members if m.create_system == 3]
+        current = {m.filename: (hashlib.sha256(wheel.read(m)).digest(), (m.external_attr >> 16) & 0o777)
+                   for m in members}
+        assert len(members) == len(current)
+    changed = [(p, prior[p][1], current[p][1]) for p in sorted(prior.keys() & current.keys())
+               if prior[p][0] == current[p][0] and prior[p][1] != current[p][1]]
+    comparable += bool(prior.keys() & current.keys())
+    if changed:
+        print(previous, name.split("-")[1], len(changed), Counter((oct(a), oct(b)) for _,a,b in changed),changed[0][0])
+    previous, prior = name.split("-")[1], current
+print('comparable release pairs:', comparable)
+```
+
 ### Can one Python patch version block a wheel upgrade?
 
 None of the 27 pinned pip wheels declared an exclusion for an individual Python patch release. A synthetic control held the filename tags and Python 3.11 classifier constant. Package version 1.0 declared `>=3.11`, while 1.1 declared `>=3.11,!=3.11.1`. Pip 26.2 resolved six requests offline with exactly these two wheels available.
