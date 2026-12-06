@@ -199,6 +199,20 @@ Save the [pinned public flights CSV](https://raw.githubusercontent.com/vincentar
 
 On this extract, carrier and flight number alone produce **58,527,898 candidate pairs**. Adding the date leaves **48 rows** with multiple matches. Adding origin gives exactly one match for every row and zero incomplete keys. This checks uniqueness within one extract. Matching two independently produced exports also requires checking that both use the same identifiers. The checker counts pairs without writing the joined table or calling a provider. [Replay and commands](BENCHMARK.md#which-flight-identifiers-multiply-rows-in-a-join)
 
+### Audit missing values with a two-row handoff
+
+Using the same `flights.csv`, ask your coding agent:
+
+> Use Minions to review F9 flights with a missing arrival delay. Scan the CSV locally. Give the worker one counted example per combination of departure-clock and arrival-clock presence for F9. Ask how many flights are represented, which example has a departure clock, and whether the data explains the missing delay. Verify the example against the original CSV.
+
+To inspect the handoff yourself, run this from the checkout. For a project-local npm installation, use `node_modules/free-sidekick/bench/locate-csv-records.py` as the script path.
+
+```sh
+python bench/locate-csv-records.py flights.csv --field arr_delay --equals= --where-equals carrier F9 --group-by carrier --group-presence dep_time --group-presence arr_time --id-field rownames --limit 2
+```
+
+The two groups account for four flights. Only source ID 319673, CSV line 319674, has a recorded departure time. The reason for its missing arrival delay is unknown. In one paired run, sending the two F9 groups used 753 worker input tokens versus 2,870 for all 40 carrier groups. Both answers passed the same checks. [Inspect the two worker receipts](bench/receipts/flight-clock-examples.json)
+
 ### Triage failing tests with a free worker
 
 With Python installed, try the bundled report offline from the Minions checkout or the installed `node_modules/free-sidekick` directory:
