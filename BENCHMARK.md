@@ -17370,6 +17370,36 @@ for worst, negative_total, labels in (min(candidates), min(candidates, key=lambd
 print("Minimum worst rate:", min(rate_candidates))
 ```
 
+#### Which activity errors should a reviewer choose with a hard limit on windows?
+
+Suppose a reviewer can inspect at most two whole confusion categories, with one unit of work per misclassified window. For each workload cap, minimize the largest unchecked error rate across the nine test participants. Break ties by covering more errors and then by label order. A category can be left out when it would exceed the cap.
+
+| Window cap | Windows selected | Largest unchecked participant rate | Actual to predicted activity IDs |
+|---:|---:|---:|---|
+| 0 | 0 | 79/354 (22.3%) | None |
+| 50 | 29 | 69/364 (19.0%) | 1 to 2, 2 to 3 |
+| 100 | 86 | 5/28 (17.9%) | 2 to 3, 5 to 4 |
+| 150 through 187 | 136 | 31/182 (17.0%) | 1 to 2, 4 to 5 |
+| 188 | 188 | 26/177 (14.7%) | 3 to 2, 4 to 5 |
+
+At a cap of 187, 51 slots remain unused under the best choice. One extra slot admits the 188-window choice. This conclusion depends on assigning whole categories. A reviewer who may sample individual windows has a different set of options. To reproduce, append this to the two-category review replay above.
+
+```python
+options = []
+for size in range(3):
+    for group in combinations(report["pairs"], size):
+        covered = Counter()
+        for row in group:
+            covered.update(row["participantCounts"])
+        workload = sum(covered.values())
+        rate = max(Fraction(totals[p] - covered[p], windows[p]) for p in windows)
+        labels = sorted((row["actual"], row["predicted"]) for row in group)
+        options.append((rate, -workload, labels))
+for cap in (0, 50, 100, *range(150, 189)):
+    rate, negative_work, labels = min(row for row in options if -row[1] <= cap)
+    print(cap, -negative_work, rate, labels)
+```
+
 #### Do review priorities change when one participant's errors are withheld?
 
 Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
