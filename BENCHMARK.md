@@ -7455,6 +7455,40 @@ for offline in origins:
     assert fixed == truth
 ```
 
+#### Can last week's schedule resolve a missing worker report?
+
+On Saturday, May 4, both JFK and Newark had one scored flight to Louisville (SDF). On Saturday, May 11, only Newark had a scheduled flight to SDF, and its arrival delay was blank. With JFK unavailable for follow-up, its complete May 11 flag list has no SDF entry. Substituting the May 4 schedule makes that absence look like evidence of a scored JFK flight and incorrectly clears a genuine May 11 gap.
+
+Across the three one-airport outage simulations, 736 unresolved airport/candidate cases had a prior-week date inside the export: 247 for Newark, 285 for JFK and 204 for LaGuardia. Reusing the previous week's service membership missed the Louisville gap and introduced zero false gaps. Nine other cases had no in-range comparison date and were excluded. A dated lookup or an unresolved result preserves the distinction between “no service” and “no flag” when service patterns change.
+
+Run this after the early-stopping replay on the pinned flights CSV:
+
+```python
+from datetime import date, timedelta
+schedule = {(date(int(y), int(m), int(d)), dest): set(counts)
+            for (y, m, d, dest), counts in scored.items()}
+first_date = min(day for day, dest in schedule)
+for offline in origins:
+    checked = skipped = 0
+    false_gaps, missed_gaps = [], []
+    for key, known_zero in flags.items():
+        if offline in known_zero or any(scored[key].get(o, 0) for o in origins if o != offline):
+            continue
+        y, m, d, dest = key
+        day = date(int(y), int(m), int(d))
+        prior = day - timedelta(days=7)
+        if prior < first_date:
+            skipped += 1
+            continue
+        checked += 1
+        guessed_gap = offline not in schedule.get((prior, dest), set())
+        if guessed_gap and key not in truth:
+            false_gaps.append((day.isoformat(), dest))
+        if not guessed_gap and key in truth:
+            missed_gaps.append((day.isoformat(), dest))
+    print(offline, checked, skipped, sorted(false_gaps), sorted(missed_gaps))
+```
+
 #### Were arrival delays missing for two consecutive calendar days?
 
 In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
