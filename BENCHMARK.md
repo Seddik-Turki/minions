@@ -3890,6 +3890,39 @@ for primary in range(4):
 print("partition totals", bounds, "combined lower bound", combined)
 ```
 
+A second pass tightened the upper bound to **263 backups**. Starting with the 313 selected flights, try removing copies in ascending delay order, breaking ties by row ID. A deletion costs minutes only for pairs that contain the backup worker and lack the primary. Remove the copy if all affected month and carrier totals still meet their targets, then update those totals before considering another deletion. This removed 50 copies (16.0% of the starting plan). An independent recount below checks all 168 group/pair targets and verifies that removing any one of the remaining copies would break at least one target. Other choices of records may improve on 263. The lower bound remains 215.
+
+```python
+copies = sorted((r for r in flights if r[0] in selected), key=lambda r: (r[1], r[0]))
+kept = selected.copy()
+remaining = short.copy()
+for row_id, delay, month, carrier, primary in copies:
+    backup = (primary + 1) % 4
+    affected = [(pair, g) for pair in pairs if primary not in pair and backup in pair
+                for g in (month, carrier)]
+    if all(remaining[k] + delay <= 0 for k in affected):
+        kept.remove(row_id)
+        for k in affected:
+            remaining[k] += delay
+
+# Recount from surviving primary and backup rows to check every decision.
+slack = {}
+for pair in pairs:
+    retained = Counter()
+    for row_id, delay, month, carrier, primary in flights:
+        if primary in pair or (row_id in kept and (primary + 1) % 4 in pair):
+            retained[month] += delay
+            retained[carrier] += delay
+    for g in target:
+        slack[pair, g] = retained[g] - target[g]
+assert min(slack.values()) >= 0
+for row_id, delay, month, carrier, primary in copies:
+    if row_id in kept:
+        assert any(slack[pair, g] < delay for pair in pairs
+                   if primary not in pair and (primary + 1) % 4 in pair for g in (month, carrier))
+print("removed", len(selected - kept), "kept", len(kept))
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
