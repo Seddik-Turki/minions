@@ -2182,6 +2182,23 @@ A Gemini 3.5 Flash Lite worker read the six monthly rows and correctly identifie
 
 A fresh delegation on the same Gemini route received the same six rows with an added instruction to minimize qualifying_needed and sum late_needed. It returned both failure totals and all six monthly addends correctly. For AA it selected July but paired it with June's value of 33. July's threshold is 16. The receipt reproduced all six source rows accurately, so citation coverage alone would have accepted an incorrect recommendation. This second answer was also reviewed as incorrect (two requests, 764 input tokens, 472 output tokens). Each prompt was tried once.
 
+#### Can an airport reviewer settle the carrier decision with local records?
+
+For the nine-month target, suppose a worker can investigate missing arrivals only for flights originating at its assigned airport. Any one of EWR, JFK or LGA has enough records to establish a pass for either open carrier if the necessary arrivals qualify. Each airport has at least 16 missing AA July arrivals (18, 19 and 76 respectively), and each has at least one missing US December arrival (6, 2 and 58).
+
+A failure decision requires access to **all three airports** for either carrier. For AA, the two airports with the most missing July arrivals together hold 95, below the 98 late arrivals required that month. For US, all 66 missing December arrivals must be late, and every airport holds at least two. Checking all seven nonempty airport subsets against the six monthly thresholds gives the same result. These are limits on what an assignment can establish, assuming that its records can ultimately be resolved.
+
+Run this SQLite query against the pinned flights export. An absent group contributes zero accessible records. Add the counts for a proposed set of airports separately for each carrier and month before comparing with the [monthly thresholds](#did-an-airline-meet-its-on-time-target-in-enough-months).
+
+```sql
+SELECT carrier, cast(month AS INTEGER) AS m, origin, count(*) AS available
+FROM flights
+WHERE nullif(arr_delay,'') IS NULL
+  AND ((carrier='AA' AND cast(month AS INTEGER) IN (6,7,12))
+    OR (carrier='US' AND cast(month AS INTEGER) IN (4,6,12)))
+GROUP BY carrier, cast(month AS INTEGER), origin ORDER BY carrier, m, origin;
+```
+
 #### Which months should reviewers check when two more must pass?
 
 Change the annual policy to require ten passing months. AA and US each have eight certain passes and three unresolved months. A reviewer now needs two monthly passes to prove success, or two monthly failures to rule it out. The cheapest months depend on which outcome the reviewer is trying to establish.
