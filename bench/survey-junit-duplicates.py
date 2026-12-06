@@ -96,7 +96,23 @@ def json_line(row):
     return (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
 
 
-def emit_rows(rows, index=False, case=None):
+def shared_bodies(rows):
+    bodies, occurrences, indexes = [], [], {}
+    for row in rows:
+        body = {key: row[key] for key in ("kind", "attributes", "text", "parts") if key in row}
+        identity = json.dumps(body, sort_keys=True)
+        if identity not in indexes:
+            indexes[identity] = len(bodies)
+            bodies.append(body)
+        occurrence = {key: value for key, value in row.items() if key not in body}
+        occurrences.append({**occurrence, "body": indexes[identity]})
+    return {"bodies": bodies, "occurrences": occurrences}
+
+
+def emit_rows(rows, index=False, case=None, shared=False):
+    if shared:
+        sys.stdout.buffer.write(json_line(shared_bodies(rows)))
+        return
     if index:
         rows = case_index(rows)
     elif case is not None:
@@ -255,11 +271,12 @@ if __name__ == "__main__":
     selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
     selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
     view = parser.add_mutually_exclusive_group()
+    view.add_argument("--shared-bodies", action="store_true", help="emit one JSON object with distinct diagnostic bodies and ordered occurrences")
     view.add_argument("--index", action="store_true", help="list case identities and diagnostic counts")
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
     args = parser.parse_args()
-    if (args.index or args.case) and args.report is None and args.failure_rows is None:
-        parser.error("--index and --case need a local or archive report")
+    if (args.index or args.case or args.shared_bodies) and args.report is None and args.failure_rows is None:
+        parser.error("--index, --case and --shared-bodies need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
     if args.require_complete and args.report is None:
@@ -275,7 +292,7 @@ if __name__ == "__main__":
             rows = failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries,
                                 skipped_only=args.skipped_only, warn_unvisited=True,
                                 require_complete=args.require_complete)
-            emit_rows(list(rows) if args.require_complete else rows, args.index, args.case)
+            emit_rows(list(rows) if args.require_complete else rows, args.index, args.case, args.shared_bodies)
         except IncompleteCoverage as error:
             parser.exit(3, f"{error}\n")
         except (ElementTree.ParseError, OSError, ValueError) as error:
@@ -292,7 +309,7 @@ if __name__ == "__main__":
         if len(matches) != 1:
             parser.error("expected one matching JUnit report")
         try:
-            emit_rows(matches[0]["diagnostics"], args.index, args.case)
+            emit_rows(matches[0]["diagnostics"], args.index, args.case, args.shared_bodies)
         except ValueError as error:
             parser.error(str(error))
     else:

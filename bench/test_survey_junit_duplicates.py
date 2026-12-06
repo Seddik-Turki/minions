@@ -28,6 +28,22 @@ def run(*args, report):
                           capture_output=True, check=True).stdout
 
 
+class SharedBodiesTest(unittest.TestCase):
+    def test_same_message_preserves_different_bodies_and_repeated_cases(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            report.write_text('<testsuite>' + ''.join(
+                f'<testcase name="dup"><failure message="same">{body}</failure></testcase>'
+                for body in ("frame A", "frame B", "frame A")) + '</testsuite>')
+            cmd = [sys.executable, str(SCRIPT), "--report", str(report), "--require-complete"]
+            flat = [json.loads(line) for line in subprocess.check_output(cmd).splitlines()]
+            packet = json.loads(subprocess.check_output(cmd + ["--shared-bodies"]))
+            self.assertEqual([row["body"] for row in packet["occurrences"]], [0, 1, 0])
+            expanded = [{**{k: v for k, v in row.items() if k != "body"},
+                         **packet["bodies"][row["body"]]} for row in packet["occurrences"]]
+            self.assertEqual(expanded, flat)
+
+
 class FailureRowsTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()

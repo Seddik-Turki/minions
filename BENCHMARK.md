@@ -8474,6 +8474,14 @@ A pinned Flint trial then checked whether the connected host could complete an o
 
 A second onboarding check tested workspace access through the active host. The parent wrote a unique temporary filename in the intended project with an independently generated random marker on line 2. It passed the relative filename and withheld the marker from the worker prompt. Cerebras Qwen 3.8 27B called `read_file`, returned the exact marker, and identified the filename and line 2. The parent checked those against the fixture, recorded an accepted review and removed the file. The serving attempt reported 756 input and 264 output tokens. This verifies the host could supply a file from that workspace. Checking the configured branch and persistent fallback policy remains a separate installation step.
 
+### Can repeated JUnit diagnostics share one body in a worker packet?
+
+Run `python bench/survey-junit-duplicates.py --report report.xml --include-retries --require-complete --shared-bodies`. Each ordered occurrence retains its suite and testcase coordinates and references a zero-based entry in `bodies`. The key includes diagnostic kind, all attributes, text and child parts. Two failures with the same exception message can still carry different traces.
+
+In the two pinned JUnit fixture archives, 84 of 169 eligible reports had at least one failure, error or retry diagnostic. The 227 occurrences had 182 distinct projected bodies when deduplicated within each report. In 11 reports, grouping by kind and message alone would have merged different bodies. The CppTest testcase2 result, for example, contained ten distinct bodies for the failure message `Access violation exception [CPPTEST_ACCESS_VIOLATION]`.
+
+Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Compare the serialized outputs locally before sending a packet. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.
