@@ -7400,6 +7400,59 @@ WHERE strftime('%w', b.d) = '1'
 ORDER BY b.d, b.dest;
 ```
 
+#### How much evidence does a worker need to return for a weekly gap count?
+
+On the 336,776-row flights export, two JSON Lines handoffs both reproduce **22 pairs** of consecutive unscored destination-days. Returning all 245 unscored destination-days takes **3,361 bytes**. Returning the within-week count and the two boundary destination lists takes **1,493 bytes**, 55.6% fewer. Each format includes one dated record for every one of the 53 weeks touching the year, including partial and empty weeks. Both use the same compact serialization and include the final newline.
+
+Use the smaller handoff when the parent needs only a count. If the parent must identify every affected destination and date, the detailed packet preserves the evidence for within-week pairs too. The byte comparison covers the serialized results only. Run the replay with the pinned flights CSV as its argument.
+
+```python
+import csv, hashlib, json, sys
+from collections import defaultdict
+from datetime import date, timedelta
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+daily = defaultdict(int)
+with source.open(newline="") as f:
+    for row in csv.DictReader(f):
+        day = date(int(row["year"]), int(row["month"]), int(row["day"]))
+        daily[day, row["dest"]] += bool(row["arr_delay"])
+
+destinations_by_day = defaultdict(list)
+for (day, dest), scored in daily.items():
+    if scored == 0:
+        destinations_by_day[day].append(dest)
+
+week = timedelta(days=7)
+one = timedelta(days=1)
+first, last = min(d for d, _ in daily), max(d for d, _ in daily)
+monday = first - timedelta(days=first.weekday())
+full, compact = [], []
+while monday <= last:
+    rows = sorted((offset, dest) for offset in range(7)
+                  for dest in destinations_by_day.get(monday + offset * one, ()))
+    row_set = set(rows)
+    local = sum((offset - 1, dest) in row_set for offset, dest in rows)
+    full.append([monday.isoformat(), rows])
+    compact.append([monday.isoformat(), local, [s for d, s in rows if d == 0],
+                    [s for d, s in rows if d == 6]])
+    monday += week
+
+def wire_size(packets):
+    return sum(len((json.dumps(p, separators=(",", ":")) + "\n").encode()) for p in packets)
+
+expanded = {(date.fromisoformat(m) + offset * one, dest)
+            for m, rows in full for offset, dest in rows}
+full_count = sum((day - one, dest) in expanded for day, dest in expanded)
+compact_count = sum(local for _, local, _, _ in compact)
+for left, right in zip(compact, compact[1:]):
+    assert date.fromisoformat(right[0]) - date.fromisoformat(left[0]) == week
+    compact_count += len(set(left[3]) & set(right[2]))
+print(len(full), wire_size(full), wire_size(compact), full_count, compact_count)
+```
+
 ### Does every blank date on a reporting calendar need a missing-data alert?
 
 Build a 2013 calendar for each of the 16 carriers appearing in the pinned nycflights13 flights CSV. Of the 5,840 carrier-date slots, 5,419 have a recorded arrival delay, 13 have scheduled flight rows with every delay blank, and 408 have no flight row. A dashboard that labels all 421 empty slots as missing delay reports conflates two questions. Carrier OO illustrates the difference: 333 dates have no flight row and three have flight rows with no recorded delay.
