@@ -262,6 +262,12 @@ Compare the old and new declarations side by side. Record each parameter's name,
 
 Give the worker the calls from both releases alongside the declarations they resolve to. Include a wrapper's parameter declaration when it forwards a value. Ask which callers omit the argument, pass it explicitly or change how they call the function. Verify a behavioral claim with the same input in both versions, once with the default and once with an explicit value. Report the observed effect and the call paths exercised. [Shipped caller comparison](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/which-shipped-callers-pick-up-the-new-chunk-size)
 
+### Checking partial inventories
+
+When comparing two versions of a resolver, exercise three operations separately on a fresh collection: ask whether any candidate exists, request the first candidate, and exhaust the iterator. Record how many source values each operation reads and whether it reaches the end or raises an error. Repeat the existence check on the same collection to measure cache reuse. An early result can be correct even when a later source read fails.
+
+In the pinned pip replay, the first existence check read three index candidates in 20.3 and one in 21.0. Repeating the check read zero in both releases, but iterating afterward read all three again. Record the installed-candidate preference alongside these counts because it can let the resolver answer before reading the index. [Resolver truth-check replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/does-checking-for-any-resolver-candidate-read-the-whole-source)
+
 ### Counting migration regressions
 
 Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
