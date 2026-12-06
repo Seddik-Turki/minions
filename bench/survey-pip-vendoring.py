@@ -1374,13 +1374,15 @@ def compare_entry_positions(wheels):
     return reports
 
 
-def find_members(wheels, basename):
+def find_members(wheels, basename, *, exact_path=None):
     reports = []
     for wheel in wheels:
         matches = []
         with ZipFile(wheel) as archive:
             for index, entry in enumerate(archive.infolist()):
                 if entry.is_dir() or entry.filename.rsplit("/", 1)[-1] != basename:
+                    continue
+                if exact_path is not None and entry.filename != exact_path:
                     continue
                 with archive.open(entry) as stream:
                     digest = hashlib.sha256()
@@ -1390,6 +1392,20 @@ def find_members(wheels, basename):
                                 "sha256": digest.hexdigest()})
         reports.append({"wheel": wheel.name, "matches": matches})
     return reports
+
+
+def member_history(wheels, path):
+    runs = []
+    basename = path.rsplit("/", 1)[-1]
+    for report in find_members(wheels, basename, exact_path=path):
+        version = report["wheel"].split("-")[1]
+        digests = [entry["sha256"] for entry in report["matches"]]
+        if not runs or runs[-1]["digests"] != digests:
+            runs.append({"firstRelease": version, "lastRelease": version, "releases": 1, "digests": digests})
+        else:
+            runs[-1]["lastRelease"] = version
+            runs[-1]["releases"] += 1
+    return {"path": path, "runs": runs}
 
 
 def compare_named_members(before, after, basename):
@@ -2105,6 +2121,8 @@ if __name__ == "__main__":
                              help="allow variable whitespace in a notice phrase and report its first line span")
     comparisons.add_argument("--find-notice-text", metavar="PHRASE",
                              help="find a case-sensitive literal on one line of a declared or project notice")
+    comparisons.add_argument("--member-history", metavar="PATH",
+                             help="group consecutive pinned releases with the same exact member contents")
     comparisons.add_argument("--find-member", metavar="BASENAME",
                              help="list each exact basename match with its archive entry index and content digest")
     comparisons.add_argument("--member-path-budget", type=int, metavar="UNITS",
@@ -2175,6 +2193,11 @@ if __name__ == "__main__":
             parser.error(str(error))
         print(json.dumps(result, indent=2))
         raise SystemExit
+    if args.member_history is not None:
+        if not args.member_history or args.member_history.endswith("/"):
+            parser.error("--member-history requires a file path inside a wheel")
+        from functools import partial
+        args.compare = partial(member_history, path=args.member_history)
     if args.find_member is not None:
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)

@@ -15275,7 +15275,7 @@ Across the 27 sampled pip wheels from 20.0 through 26.2, 676 Python paths appear
 
 For example, `pip/_internal/models/pylock.py` appeared in 25.1, changed in 25.2, and was absent by 26.0. A reviewer comparing an upgrade from 20.0 directly to 26.2 would correctly omit this file from a net diff. A worker investigating what shipped during that interval needs the intervening inventories. The release boundaries here are the sampled wheels; patch releases outside the sample may contain additional changes.
 
-Run the following from the repository root with the pinned wheel directory as the first argument. Missing paths have a distinct state from zero-byte members.
+Run the following from the repository root with the pinned wheel directory as the first argument. Missing paths have a distinct state from zero-byte members. For one exact path, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --member-history pip/_internal/models/pylock.py`. Each run gives its first and last sampled release, count and SHA-256 digests in archive order. An empty digest list means absent; a zero-byte member has its own digest.
 
 ```python
 import runpy
