@@ -109,6 +109,24 @@ def shared_bodies(rows):
     return {"bodies": bodies, "occurrences": occurrences}
 
 
+def compare_bodies(before_rows, after_rows):
+    def inventory(rows):
+        packet = shared_bodies(rows)
+        counts = Counter(row["body"] for row in packet["occurrences"])
+        return {json.dumps(body, sort_keys=True): (index, counts[index])
+                for index, body in enumerate(packet["bodies"])}
+
+    before, after = inventory(before_rows), inventory(after_rows)
+    changes = []
+    for key in dict.fromkeys((*before, *after)):
+        old_index, old_count = before.get(key, (None, 0))
+        new_index, new_count = after.get(key, (None, 0))
+        if old_count != new_count:
+            changes.append({"beforeBody": old_index, "beforeCount": old_count,
+                            "afterBody": new_index, "afterCount": new_count})
+    return {"beforeDistinct": len(before), "afterDistinct": len(after), "changes": changes}
+
+
 def ambiguous_messages(rows):
     packet = shared_bodies(rows)
     counts = Counter(row["body"] for row in packet["occurrences"])
@@ -307,6 +325,8 @@ if __name__ == "__main__":
     view.add_argument("--smallest-bytes", action="store_true", help="emit the smaller UTF-8 output of ordinary rows or shared bodies; ties use ordinary rows")
     view.add_argument("--shared-bodies", action="store_true", help="emit one JSON object with distinct diagnostic bodies and ordered occurrences")
     view.add_argument("--index", action="store_true", help="list case identities and diagnostic counts")
+    view.add_argument("--compare-bodies", type=Path, metavar="AFTER_XML",
+                      help="compare exact diagnostic occurrence counts with another local report")
     view.add_argument("--body", type=int, metavar="INDEX", help="read one zero-based diagnostic body from the same report and selection")
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
     args = parser.parse_args()
@@ -314,6 +334,8 @@ if __name__ == "__main__":
         parser.error("--index, --case, --body, --shared-bodies, --ambiguous-messages and --smallest-bytes need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
+    if args.compare_bodies is not None and args.report is None:
+        parser.error("--compare-bodies requires --report BEFORE_XML")
     if args.require_complete and args.report is None:
         parser.error("--require-complete requires --report")
     if args.skipped_only and args.report is None:
@@ -324,10 +346,16 @@ if __name__ == "__main__":
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            rows = failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries,
-                                skipped_only=args.skipped_only, warn_unvisited=True,
-                                require_complete=args.require_complete)
-            emit_rows(list(rows) if args.require_complete else rows, args)
+            def report_rows(path):
+                return failure_rows(ElementTree.parse(path).getroot(), args.include_retries,
+                                    skipped_only=args.skipped_only, warn_unvisited=True,
+                                    require_complete=args.require_complete)
+
+            rows = report_rows(args.report)
+            if args.compare_bodies is not None:
+                sys.stdout.buffer.write(json_line(compare_bodies(rows, report_rows(args.compare_bodies))))
+            else:
+                emit_rows(list(rows) if args.require_complete else rows, args)
         except IncompleteCoverage as error:
             parser.exit(3, f"{error}\n")
         except (ElementTree.ParseError, OSError, ValueError) as error:

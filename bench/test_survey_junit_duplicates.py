@@ -29,6 +29,28 @@ def run(*args, report):
 
 
 class SharedBodiesTest(unittest.TestCase):
+    def test_compare_bodies_uses_content_and_multiplicity_across_reports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            before, after = (Path(folder) / name for name in ("before.xml", "after.xml"))
+            def write(path, traces):
+                path.write_text('<testsuite>' + ''.join(
+                    f'<testcase><error message="same">{trace}</error></testcase>'
+                    for trace in traces) + '</testsuite>')
+            write(before, "AABX")
+            write(after, "BAC")
+            cmd = [sys.executable, str(SCRIPT), "--report", str(before),
+                   "--compare-bodies", str(after), "--require-complete"]
+            self.assertEqual(json.loads(subprocess.check_output(cmd)), {
+                "beforeDistinct": 3, "afterDistinct": 3, "changes": [
+                    {"beforeBody": 0, "beforeCount": 2, "afterBody": 1, "afterCount": 1},
+                    {"beforeBody": 2, "beforeCount": 1, "afterBody": None, "afterCount": 0},
+                    {"beforeBody": None, "beforeCount": 0, "afterBody": 2, "afterCount": 1}]})
+            write(after, "XBAA")
+            self.assertEqual(json.loads(subprocess.check_output(cmd))["changes"], [])
+            after.write_text('<testsuite><wrapper><testcase/></wrapper></testsuite>')
+            partial = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((partial.returncode, partial.stdout), (3, b""))
+
     def test_smallest_bytes_matches_the_shorter_complete_cli_output(self):
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder) / "report.xml"
