@@ -8992,6 +8992,30 @@ for group in groups.values():
 print(len(asked), len(omitted))
 ```
 
+#### Can a reviewer identify a flight with a single follow-up question?
+
+Suppose a delay ticket gives the scheduled date, carrier and flight number, but omits the origin and exact departure time. Across the 336,776 departures in the pinned flights CSV, 24 such keys each identify two flights. For every one of these pairs, asking **“Was your flight scheduled to depart before noon?”** selects exactly one candidate. A reviewer can reserve that question for the 48 affected records. For example, on June 8, 2013, WN 2269 was scheduled at 06:00 from LGA (row 228756) and 15:40 from EWR (row 229231). The answer has to come from the ticket holder or an independent schedule field. Check this split against the candidate export before reusing it for a different year or airport.
+
+Run the following with the pinned flights CSV path as its argument.
+
+```python
+import csv
+import sys
+from collections import defaultdict
+
+groups = defaultdict(list)
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    for row in csv.DictReader(source):
+        key = tuple(row[k] for k in ("year", "month", "day", "carrier", "flight"))
+        groups[key].append((int(row["sched_dep_time"]), row["rownames"], row["origin"]))
+
+ambiguous = [g for g in groups.values() if len(g) > 1]
+resolved = [g for g in ambiguous if len({clock < 1200 for clock, _, _ in g}) == len(g)]
+print("ambiguous keys, affected rows, keys resolved by scheduled half-day")
+print(len(ambiguous), sum(map(len, ambiguous)), len(resolved))
+print("example", next((k, g) for k, g in groups.items() if len(g) > 1))
+```
+
 #### How often does a random sample miss a duplicate flight key?
 
 A researcher checking the dated flight number on 10,000 uniformly sampled records would see a duplicate in only **2.09%** of samples. Across the full 336,776 rows, 336,728 keys occur once and 24 keys occur twice. Detecting a collision within a sample requires drawing both rows of at least one pair. Sampling 50,000 rows raises the detection probability to **41.43%**. The smallest sample with at least a 95% detection probability is **115,364 rows**.
