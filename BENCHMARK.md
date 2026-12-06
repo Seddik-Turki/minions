@@ -11118,6 +11118,49 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
             raise SystemExit("Tokenizer failed")
 ```
 
+#### Can scaled integers save tokens without dropping another decimal place?
+
+Printing a three-decimal value in thousandths let each of the 2,947 sensor windows fit into fewer tokens. For example, `-0.037` becomes `-37`. Including the line `Divide each value by 1000.` in **every window**, the inputs used **3,521,753 tokens** in total, down 46.7% from 6,613,077 for three-decimal text. Decoding reproduced all 1,653,267 rounded values exactly, including the sign of 386 negative zeros. The comparison starts after rounding: the original archive has more precision.
+
+The following offline replay uses the same pinned archive and tokenizer as above. It checks each decoded value before counting tokens. It assumes a consumer that implements the stated scale. A language model’s ability to interpret that instruction was untested.
+
+```python
+import io, json, subprocess, sys
+from zipfile import ZipFile
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = [0, 0];
+let shorter = 0;
+require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+  const counts = JSON.parse(line).map(packet => enc.encode(packet).length);
+  totals[0] += counts[0];
+  totals[1] += counts[1];
+  shorter += counts[1] < counts[0];
+}).on('close', () => console.log(JSON.stringify({totals, shorter})));
+"""
+cells = negative_zeros = 0
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with subprocess.Popen(["node", "-e", counter], stdin=subprocess.PIPE) as child:
+        with data.open("UCI HAR Dataset/test/X_test.txt") as matrix:
+            for line in matrix:
+                decimals = [format(float(x), ".3f") for x in line.split()]
+                scaled = []
+                for d in decimals:
+                    magnitude = d.lstrip("-").replace(".", "").lstrip("0") or "0"
+                    value = ("-" if d.startswith("-") else "") + magnitude
+                    assert (float(value) / 1000).hex() == float(d).hex()
+                    scaled.append(value)
+                cells += len(scaled)
+                negative_zeros += scaled.count("-0")
+                packets = [" ".join(decimals) + "\n", "Divide each value by 1000.\n" + " ".join(scaled) + "\n"]
+                child.stdin.write((json.dumps(packets) + "\n").encode("ascii"))
+        child.stdin.close()
+        if child.wait():
+            raise SystemExit("Tokenizer failed")
+print(cells, negative_zeros)
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
