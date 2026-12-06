@@ -3889,7 +3889,7 @@ with ZipFile(feed) as archive:
               min(t for t in added if signature(t) == key))
 ```
 
-Comparing just the endpoints of those trips would pair five removed schedules with additions, two more than the full stop-by-stop comparison supports. For example, Red Line trips `77871227` and `77929100` both depart stop 70094 at 23:47, reach stop 70061 at 24:22, and contain 17 visits. The ninth visit is stop 70078 on both trips, but the removed trip serves it at 24:02 and the added trip at 24:03. A worker checking whether the timetable changed can cite this single interior row from each trip. Equal endpoints and visit counts would miss the change.
+Comparing just the endpoints of those trips would pair five removed schedules with additions, two more than the full stop-by-stop comparison supports. For example, Red Line trips `77871227` and `77929100` both depart stop 70094 at 23:47, reach stop 70061 at 24:22, and contain 17 visits. The ninth visit is stop 70078 on both trips, but the removed trip serves it at 24:02 and the added trip at 24:03. A worker checking whether the timetable changed can cite this single interior row from each trip. Equal endpoints and visit counts would miss the change. To retrieve that row directly, run `python bench/survey-gtfs-departures.py FEED.zip --compare-trip-visits 77871227 77929100`. It compares stop IDs, clock strings, pickup and drop-off by visit position. Sequence numbers order each trip independently. A null first difference means the two ordered visit lists agree on those fields.
 
 ```python
 def endpoints(trip):

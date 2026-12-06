@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from hashlib import file_digest
 from io import TextIOWrapper
+from itertools import zip_longest
 import json
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -132,6 +133,37 @@ def stop_sequence(row):
     if not sequence.isascii() or not sequence.isdecimal():
         raise ValueError(f"invalid stop_sequence {sequence!r} for trip {row['trip_id']} at stop {row['stop_id']}")
     return int(sequence)
+
+
+def compare_trip_visits(path, left, right):
+    visits = {left: {}, right: {}}
+    required = ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time")
+    with ZipFile(path) as archive:
+        for row in records(archive, "stop_times.txt", required):
+            trip = row["trip_id"]
+            if trip not in visits:
+                continue
+            sequence = stop_sequence(row)
+            if sequence in visits[trip]:
+                raise ValueError(f"repeated stop_sequence {sequence} for trip {trip}")
+            visit = {field: row[field] for field in ("stop_id", "arrival_time", "departure_time")}
+            for field in ("pickup_type", "drop_off_type"):
+                visit[field] = row.get(field) or "0"
+            visits[trip][sequence] = visit
+
+    for trip, rows in visits.items():
+        if not rows:
+            raise ValueError(f"no stop times for trip {trip!r}")
+    before, after = (sorted(visits[trip].items()) for trip in (left, right))
+    result = dict(leftTrip=left, rightTrip=right, leftVisits=len(before), rightVisits=len(after),
+                  firstDifference=None)
+    for position, (a, b) in enumerate(zip_longest(before, after), 1):
+        if a is None or b is None or a[1] != b[1]:
+            result["firstDifference"] = dict(position=position,
+                left=None if a is None else dict(stop_sequence=a[0], **a[1]),
+                right=None if b is None else dict(stop_sequence=b[0], **b[1]))
+            break
+    return result
 
 
 def trip_matches(path, route, direction, stop, clock, service_date, *, previous_call=None, next_call=None):
@@ -369,9 +401,11 @@ if __name__ == "__main__":
                       help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
+    mode.add_argument("--compare-trip-visits", nargs=2, metavar=("LEFT_TRIP", "RIGHT_TRIP"),
+                      help="show the first differing stop visit in numeric sequence order")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
-    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
+    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00â€“26:00 and same-day 00:00â€“02:00 stop records")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
@@ -401,11 +435,14 @@ if __name__ == "__main__":
         parser.error("--service-date requires --route-stops or --trip-matches")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches:
+    if args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
         try:
             if args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
+            elif args.compare_trip_visits:
+                label = "trip visit comparison"
+                result = compare_trip_visits(args.archive, *args.compare_trip_visits)
             elif args.trip_transfers:
                 label = "trip transfers"
                 result = trip_transfers(args.archive, *args.trip_transfers)
