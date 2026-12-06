@@ -1,0 +1,54 @@
+{
+  "task": "How many gap events occurred, and how many distinct nodes had at least one gap? If a number cannot be established from the report, say unknown. Cite the fields supporting each conclusion. Under 65 words.",
+  "archiveSha256": "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8",
+  "runs": [
+    {
+      "mode": "summary",
+      "terminalOutput": "{\"start\": \"2005-07\", \"through\": \"2005-12\", \"keyColumns\": [\"node\"], \"absentMonths\": 1, \"followupMonths\": 2, \"alerts\": 11580, \"returned\": 663, \"expired\": 6209, \"unresolved\": 4708}",
+      "expected": {
+        "gapEvents": 11580,
+        "distinctNodes": "unknown"
+      },
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "Based on the report, the number of gap events (supported by the `absentMonths` field) is **1**, and the number of distinct nodes with at least one gap (supported by the `keyColumns` and `absentMonths` fields) is also **1**.",
+      "usage": {
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 650,
+        "outputTokens": 75,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true
+      },
+      "review": "incorrect"
+    },
+    {
+      "mode": "distinctKeys",
+      "terminalOutput": "{\"start\": \"2005-07\", \"through\": \"2005-12\", \"keyColumns\": [\"node\"], \"absentMonths\": 1, \"followupMonths\": 2, \"alerts\": 11580, \"returned\": 663, \"expired\": 6209, \"unresolved\": 4708, \"distinctKeys\": {\"any\": 10923, \"returned\": 663, \"expired\": 6209, \"unresolved\": 4708}}",
+      "expected": {
+        "gapEvents": 11580,
+        "distinctNodes": 10923
+      },
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "Based on the report, the number of gap events is unknown, as \"gap events\" are not explicitly tracked (though \"absentMonths\" is 1). The number of distinct nodes with at least one gap is unknown, as \"node\" is a key column with 10923 distinct keys, but individual node gap data is absent. \n\n**Supporting fields:** `absentMonths`, `node`, `distinctKeys`.",
+      "usage": {
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 691,
+        "outputTokens": 108,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true
+      },
+      "review": "incorrect"
+    }
+  ]
+}
