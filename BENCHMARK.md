@@ -6561,6 +6561,8 @@ for group, (full, worst, common) in scores.items():
         print(group, full, worst, common)
 ```
 
+In one synthetic three-provider trial, a Groq worker serving openai/gpt-oss-120b read the inventory and correctly listed all three survivor sets. Each loss left four IDs. Only fern and kite appeared in every survivor set. The three cited excerpts matched the input. The final parenthetical grouped all three providers together, obscuring which ones carried each ID: fern appeared at A and C, and kite at A and B. Check membership per ID when a workload requires a specific fallback. The run used two requests, 755 input tokens and 739 output tokens. [Synthetic inventory, expected sets and worker answer](bench/receipts/provider-outage-survivors.json)
+
 ### Which exact model IDs disappear when two providers are excluded?
 
 A team with a provider allowlist can ask Minions to measure how much of a directory it could still use. In the pinned mnfst fixture, 16 providers listed 78 provider/model pairs covering 72 distinct model IDs. Of those IDs, 66 appeared at one provider and six appeared at two. Excluding Cohere alone removed 11 IDs from this directory. Excluding Kilo Code or OpenRouter alone removed three apiece, yet excluding both removed ten, leaving 62. Four IDs had exactly those two providers. Adding the individual losses understated the joint loss for three of the 120 provider pairs. These counts describe directory coverage. Runtime availability and eligibility require separate checks.

@@ -1,0 +1,59 @@
+{
+  "task": "Read the synthetic inventory. For each possible single provider loss list the surviving exact model IDs. Give the smallest surviving count, and list the IDs guaranteed to survive every such loss. Cite the inventory lines using terminal:N.",
+  "terminalOutput": "Provider A lists ember, fern, kite.\nProvider B lists kite, moss.\nProvider C lists fern, reed.",
+  "expected": {
+    "withoutA": [
+      "fern",
+      "kite",
+      "moss",
+      "reed"
+    ],
+    "withoutB": [
+      "ember",
+      "fern",
+      "kite",
+      "reed"
+    ],
+    "withoutC": [
+      "ember",
+      "fern",
+      "kite",
+      "moss"
+    ],
+    "minimumCount": 4,
+    "guaranteed": [
+      "fern",
+      "kite"
+    ]
+  },
+  "answer": "**Surviving exact model IDs after each possible single\u2011provider loss**\n\n| Lost provider | Surviving model IDs (unique) | Evidence |\n|---------------|-----------------------------|----------|\n| Provider\u202fA | kite, moss, fern, reed | Provider\u202fB (line\u202f2) and Provider\u202fC (line\u202f3) list these IDs\u3010terminal:2\u3011,\u3010terminal:3\u3011 |\n| Provider\u202fB | ember, fern, kite, reed | Provider\u202fA (line\u202f1) and Provider\u202fC (line\u202f3) list these IDs\u3010terminal:1\u3011,\u3010terminal:3\u3011 |\n| Provider\u202fC | ember, fern, kite, moss | Provider\u202fA (line\u202f1) and Provider\u202fB (line\u202f2) list these IDs\u3010terminal:1\u3011,\u3010terminal:2\u3011 |\n\n**Smallest surviving count**\n\nAll three loss scenarios leave **4** distinct model IDs, so the smallest surviving count is **4**.\n\n**IDs guaranteed to survive every single\u2011provider loss**\n\nThe intersection of the three survivor sets is `{fern, kite}`. These two IDs appear in the lists of every other provider, so they survive regardless of which single provider is lost.\n\n*Guaranteed survivors:* **fern, kite** (present in Provider\u202fA line\u202f1, Provider\u202fB line\u202f2, and Provider\u202fC line\u202f3).",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "Provider B lists kite, moss."
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "Provider C lists fern, reed."
+    },
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "Provider A lists ember, fern, kite."
+    }
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "requests": 2,
+    "inputTokens": 755,
+    "outputTokens": 739,
+    "tools": [
+      "read_file"
+    ]
+  }
+}
