@@ -36,7 +36,7 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None, one_match_counts=None, cover_unmatched=None):
+          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False):
     if cover_unmatched is not None and cover_unmatched < 1:
         raise ValueError("--cover-unmatched must be positive")
     if top_unmatched < 0:
@@ -81,7 +81,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             matched_keys.add(key)
         if count == 0:
             zero += frequency
-            if top_unmatched or distinct_keys or cover_unmatched is not None:
+            if top_unmatched or distinct_keys or cover_unmatched is not None or diagnose_padding:
                 unmatched[key] += frequency
         elif count == 1:
             one += frequency
@@ -97,6 +97,27 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
     if distinct_keys:
         report["distinctKeys"] = {"queue": len(matched_keys) + len(unmatched), "lookup": len(candidates),
                                   "matched": len(matched_keys)}
+    if diagnose_padding:
+        trimmed_queue = Counter()
+        for key, frequency in unmatched.items():
+            trimmed_queue[tuple(part.strip() for part in key)] += frequency
+        trimmed_matches = Counter()
+        if trimmed_queue:
+            for key in keys(lookup, lookup_fields):
+                trimmed = tuple(part.strip() for part in key)
+                if "" not in trimmed and trimmed in trimmed_queue:
+                    trimmed_matches[trimmed] += 1
+        outcomes = {"incomplete": 0, "zeroMatches": 0, "oneMatch": 0, "multipleMatches": 0}
+        for trimmed, frequency in trimmed_queue.items():
+            count = trimmed_matches[trimmed]
+            if "" in trimmed:
+                category = "incomplete"
+            elif count > 1:
+                category = "multipleMatches"
+            else:
+                category = "oneMatch" if count else "zeroMatches"
+            outcomes[category] += frequency
+        report["unmatchedAfterTrimming"] = outcomes
     if top_unmatched:
         ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["distinctUnmatchedKeys"] = len(unmatched)
@@ -191,6 +212,8 @@ if __name__ == "__main__":
     parser.add_argument("--key", action="append", default=[], help="shared column name; repeat for composite keys")
     parser.add_argument("--key-pair", nargs=2, action="append", default=[], metavar=("QUEUE", "LOOKUP"),
                         help="match differently named columns; repeat for composite keys")
+    parser.add_argument("--diagnose-padding", action="store_true",
+                        help="recheck exact zero-match rows after stripping outer whitespace from both sets of keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
     parser.add_argument("--cover-unmatched", type=int, metavar="ROWS",
@@ -226,7 +249,7 @@ if __name__ == "__main__":
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched, cover_unmatched=args.cover_unmatched,
-                       distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
+                       diagnose_padding=args.diagnose_padding, distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
                        one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts)

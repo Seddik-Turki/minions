@@ -11,6 +11,18 @@ audit = runpy.run_path(str(Path(__file__).with_name("check-csv-lookup.py")))["au
 
 
 class LookupTest(unittest.TestCase):
+    def test_padding_diagnosis_preserves_exact_results_and_counts_collisions(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            queue.write_text("k,site\n A,x\n A,x\nB,x\nC,x\n ,x\n,x\nD,x\n")
+            lookup.write_text("id,site\nA,x\nB ,x\n B,x\nc,x\nD,x\n")
+            for indexed in (False, True):
+                args = (queue, lookup, ["k", "site"], ["id", "site"])
+                report = audit(*args, diagnose_padding=True, index_queue=indexed)
+                self.assertEqual(report.pop("unmatchedAfterTrimming"),
+                                 {"incomplete": 1, "zeroMatches": 1, "oneMatch": 2, "multipleMatches": 1})
+                self.assertEqual(report, audit(*args, index_queue=indexed))
+
     def test_one_match_ids_verify_individual_ticket_decisions(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
