@@ -4,7 +4,7 @@ import io
 import json
 import random
 from array import array
-from collections import Counter
+from collections import Counter, defaultdict
 from math import dist
 from contextlib import ExitStack
 from zipfile import ZipFile
@@ -118,6 +118,20 @@ def balanced_review(rows, labels, cell=None):
                 perPersonActivity=quota, balancedWindows=6 * len(participants) * quota)
 
 
+def confusion_report(predictions, labels, subjects, offset):
+    errors = defaultdict(list)
+    for i in sorted(predictions):
+        actual, predicted = labels[i], predictions[i]
+        if actual != predicted:
+            errors[actual, predicted].append(i - offset + 1)
+    pairs = []
+    for (actual, predicted), ids in sorted(errors.items(), key=lambda item: (-len(item[1]), item[0])):
+        people = Counter(subjects[row - 1] for row in ids)
+        pairs.append(dict(actual=actual, predicted=predicted, windows=len(ids),
+                          participantCounts=dict(sorted(people.items())), firstTestRow=ids[0]))
+    return dict(testWindows=len(predictions), errors=sum(len(ids) for ids in errors.values()), pairs=pairs)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uci_download", help="UCI dataset 240 outer ZIP")
@@ -126,7 +140,11 @@ def main():
     parser.add_argument("--balanced-review", action="store_true", help="size balanced samples without reused exact half-windows")
     parser.add_argument("--review-rows", nargs=3, metavar=("SPLIT", "PERSON", "ACTIVITY"),
                         help="export one balanced review cell as one-based archive row numbers")
+    parser.add_argument("--centroid-errors", action="store_true",
+                        help="export published-split error counts by actual and predicted activity")
     args = parser.parse_args()
+    if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
+        parser.error("--centroid-errors is a standalone export")
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
@@ -144,7 +162,7 @@ def main():
             return
         train = list(windows(data, "train"))
         test = list(windows(data, "test"))
-        if args.label_lookup or args.centroid or args.balanced_review:
+        if args.label_lookup or args.centroid or args.balanced_review or args.centroid_errors:
             labels = []
             for split, records in (("train", train), ("test", test)):
                 raw = data.read(f"UCI HAR Dataset/{split}/y_{split}.txt")
@@ -152,7 +170,7 @@ def main():
                 if len(values) != len(records):
                     raise ValueError(f"{split} label count differs from its window count")
                 labels.extend(values)
-        if args.centroid:
+        if args.centroid or args.centroid_errors:
             features = []
             for split, records in (("train", train), ("test", test)):
                 with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
@@ -160,6 +178,11 @@ def main():
                 if len(vectors) != len(records) or any(len(row) != 561 for row in vectors):
                     raise ValueError(f"Unexpected {split} feature dimensions")
                 features.extend(vectors)
+    if args.centroid_errors:
+        held_out = set(range(len(train), len(features)))
+        predictions = centroid_predictions(features, labels, held_out)
+        print(json.dumps(confusion_report(predictions, labels, [row[0] for row in test], len(train))))
+        return
     if args.balanced_review:
         print("Training balanced review:", balanced_review(train, labels[:len(train)]))
         print("Test balanced review:", balanced_review(test, labels[len(train):]))

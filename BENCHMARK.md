@@ -10679,6 +10679,12 @@ for sample in (set(range(len(windows))), early, late, early & late):
     print(len(sample & correct), len(sample))
 ```
 
+#### Which activity classifier errors should a reviewer inspect first?
+
+On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
+
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors` for all eleven observed error pairs, participant counts within each pair, and the first one-based test row for inspection. The 129 sitting-to-standing errors spanned all nine test participants, starting at row 32. Walking downstairs classified as walking occurred for six participants, starting at row 110. For a more concentrated example, participant 18 supplied 53 of the 59 downstairs-to-upstairs errors. The counts describe misclassified windows; attributing an error to a sensor or participant characteristic needs separate evidence.
+
 #### Can a worker report accuracy when a lookup abstains on every example?
 
 Two fresh Groq `openai/gpt-oss-120b` delegations interpreted the same three-line public count table. The baseline cited both rows correctly but called 0/0 accuracy 0%. The second prompt specified the zero-denominator convention. That worker correctly called the published split's accuracy undefined and supplied both random-split fractions, but printed 88.3% for 2,600/2,947 (88.2253%, rounding to 88.2%). Its row numbers were correct in the answer; the live receipt had no structured source lines. The parent marked both reports incorrect. Baseline used 763 input and 529 output tokens, guided 789 and 501, with two requests each. One run per prompt establishes these failure cases only. For reports, calculate the displayed rates locally and give the worker the verified fractions and percentages for interpretation. [Inputs, prompts and verbatim answers](bench/receipts/lookup-coverage-report.json)
