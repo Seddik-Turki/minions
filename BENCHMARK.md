@@ -5640,6 +5640,20 @@ for times in groups.values():
 print(choices, dest_changes)
 ```
 
+A live Minions worker trial used this synthetic handoff with native fallback disabled:
+
+```text
+Tail SYN-31, scheduled minute in UTC, requested predecessor strictly before 10:00.
+Shard B: 09:59 row Q8 destination NORTH departure blank
+Shard A: 09:58 row Q2 destination EAST departure recorded
+Shard C: 10:00 row Q9 destination SOUTH departure recorded
+Shard A: 09:59 row Q1 destination WEST departure recorded
+```
+
+Task: Use read_file. Give all tied row IDs for the latest strictly earlier scheduled minute, then the subset with a recorded departure at that minute. Cite terminal lines for both retained rows. Can merge order determine the physical predecessor? Answer in under 70 words.
+
+The `gemini-lite` route served `gemini-3.5-flash-lite`. It used `read_file` and returned both Q1 and Q8 at 09:59, selected Q1 for the recorded-departure subset, and said merge order cannot identify the physical predecessor. The receipt quoted lines 2 and 5 exactly. The parent accepted the answer after checking both quotes and the time cutoff against the input. This single completed run used two requests, 688 reported input tokens and 76 output tokens.
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
