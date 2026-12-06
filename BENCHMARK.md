@@ -6422,6 +6422,50 @@ SELECT COUNT(observed) AS known, SUM(observed NOT BETWEEN prior_lo AND prior_hi)
 FROM changes JOIN bounds USING (m) WHERE prior_lo IS NOT NULL;
 ```
 
+#### Which flight cases are missed by both review shortcuts?
+
+Freeze each route’s delay-change range using earlier months only. All 647 February–December estimates had earlier observations on their route. This historical route check flagged **478** for review. Pooling earlier flights across routes flagged 207. Using the full year of observations on the correct route flagged 405. Combining the two shortcut queues recovered only 411 of the 478: **67 cases were missed by both**.
+
+| Earlier-month fleet check | Full-year route check | Earlier-month route check | Flights |
+| --- | --- | --- | ---: |
+| Within | Within | Within | 169 |
+| Within | Within | Flag | 67 |
+| Within | Flag | Flag | 204 |
+| Flag | Within | Flag | 6 |
+| Flag | Flag | Flag | 201 |
+
+For example, a February Newark–Charlotte estimate implied a +121-minute change in delay. The route’s January observations ranged from −33 to +76 minutes. The fleet’s January upper bound was +129, and the route’s full-year upper bound reached +147. Either shortcut would drop this case from the queue. Its actual arrival delay remains unknown. As above, the historical comparison assumes that earlier months’ outcomes were available at the start of the review month.
+
+```sql
+WITH rows AS (
+  SELECT origin, dest, CAST(month AS INTEGER) AS m, CAST(dep_delay AS INTEGER) AS dep,
+         CAST(NULLIF(arr_delay,'') AS INTEGER) AS arrival,
+         CAST(arr_time AS INTEGER) AS actual, CAST(sched_arr_time AS INTEGER) AS scheduled
+  FROM flights WHERE NULLIF(dep_delay,'') IS NOT NULL AND NULLIF(arr_time,'') IS NOT NULL
+    AND NULLIF(sched_arr_time,'') IS NOT NULL
+), changes AS (
+  SELECT origin, dest, m, arrival-dep AS observed,
+         (((actual/100*60+actual%100-scheduled/100*60-scheduled%100-dep+720)%1440+1440)%1440)-720 AS estimated
+  FROM rows
+), monthly AS (
+  SELECT origin, dest, m, MIN(observed) AS lo, MAX(observed) AS hi FROM changes GROUP BY origin, dest, m
+), bounds AS (
+  SELECT origin, dest, m, MIN(lo) OVER prior AS prior_lo, MAX(hi) OVER prior AS prior_hi,
+         MIN(lo) OVER (PARTITION BY origin, dest) AS year_lo, MAX(hi) OVER (PARTITION BY origin, dest) AS year_hi
+  FROM monthly WINDOW prior AS (PARTITION BY origin, dest ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+), fleet AS (
+  SELECT m, MIN(MIN(lo)) OVER earlier AS fleet_lo, MAX(MAX(hi)) OVER earlier AS fleet_hi
+  FROM monthly GROUP BY m WINDOW earlier AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+)
+SELECT estimated NOT BETWEEN fleet_lo AND fleet_hi AS historical_fleet_flag,
+       estimated NOT BETWEEN year_lo AND year_hi AS annual_route_flag,
+       estimated NOT BETWEEN prior_lo AND prior_hi AS historical_route_flag,
+       COUNT(*) AS flights
+FROM changes JOIN bounds USING (origin,dest,m) JOIN fleet USING (m)
+WHERE m >= 2 AND observed IS NULL
+GROUP BY 1,2,3 ORDER BY 1,2,3;
+```
+
 ### Could missing arrivals reverse the comparison?
 
 Suppose every departure with a recorded delay is in scope and each unknown arrival outcome may count either way. Define a late arrival as at least 15 minutes late, including exactly 15. Among departures delayed at least an hour, 26,768 of 27,059 were known late arrivals and 257 had unknown outcomes. Their late-arrival share therefore falls between 98.92% and 99.87%. For departures delayed less than an hour, the corresponding counts were 53,332 known late and 918 unknown out of 301,462, giving 17.69% to 18.00%.
