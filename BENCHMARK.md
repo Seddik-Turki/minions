@@ -4841,6 +4841,10 @@ To replay any subset without editing the airport directory, extend the preceding
 
 For a coordination exercise, assume each destination desk operates daily from 09:00 inclusive to 17:00 exclusive on its local clock. Convert the NYC scheduled departure instant into destination time. The airport directory supplies both a numeric UTC offset (`tz`) and a named zone (`tzone`). In the pinned 2013 schedule, all 329,174 flights with a directory match have a named zone. Using the numeric offset year-round changed the local clock for 214,469 flights and changed the on-duty decision for 24,309. Both methods gave the same local calendar date for every matched flight. A date-only test would miss every clock discrepancy. The remaining 7,602 flights lack a directory match and stay unclassified.
 
+For a handoff triggered by actual departure, add the recorded departure delay in minutes to the scheduled UTC instant before converting to destination time. Of 320,960 flights with both inputs, 10,880 moved from inside desk hours to outside and 4,230 moved from outside to inside. The other 305,850 stayed in the same state. Early departures accounted for 5,458 of the 15,110 changes. A handoff rule that rechecks only delayed flights misses those early crossings.
+
+The scheduled-to-actual comparison excludes 15,816 flights. Of these, 8,214 have a known destination zone but no recorded departure delay, 7,561 have a departure delay but lack a destination zone, and 41 lack both. Summing the two missing-field counts directly would count those 41 flights twice.
+
 Run this Python replay with the pinned flights CSV, airport CSV and tzdata 2025.2 wheel as its three arguments. The desk hours are a scenario assumption. No airport operating schedule or actual arrival time enters the calculation.
 
 ```python
@@ -4865,6 +4869,7 @@ with ZipFile(wheel) as archive, open(flights, newline="") as stream:
         airport = directory.get(row["dest"])
         if not airport or not airport["tzone"]:
             counts["unknown"] += 1
+            counts["missing_both" if row["dep_delay"] == "" else "missing_zone_only"] += 1
             continue
         instant = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00"))
         instant += timedelta(minutes=int(row["minute"]))
@@ -4873,7 +4878,19 @@ with ZipFile(wheel) as archive, open(flights, newline="") as stream:
         counts["compared"] += 1
         counts["different_wall_time"] += named.utcoffset() != fixed.utcoffset()
         counts["different_date"] += named.date() != fixed.date()
-        counts["different_09_to_17"] += (9 <= named.hour < 17) != (9 <= fixed.hour < 17)
+        scheduled_open = 9 <= named.hour < 17
+        counts["different_09_to_17"] += scheduled_open != (9 <= fixed.hour < 17)
+        if row["dep_delay"] == "":
+            counts["missing_delay_only"] += 1
+            continue
+        delay = int(row["dep_delay"])
+        actual = (instant + timedelta(minutes=delay)).astimezone(named.tzinfo)
+        actual_open = 9 <= actual.hour < 17
+        if scheduled_open == actual_open:
+            counts["unchanged"] += 1
+        else:
+            counts["opened" if actual_open else "closed"] += 1
+            counts["early_crossings"] += delay < 0
 print(dict(counts))
 ```
 
