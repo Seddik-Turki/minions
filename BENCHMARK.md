@@ -3951,6 +3951,27 @@ for name, backups in plans.items():
 print("September AS", [r for r in flights if r[2:4] == (9, "AS")])
 ```
 
+How much additional replication would repair those 26 failures? With all 80,100 primary assignments and all 80,100 cyclic backups fixed, **exactly 26 third copies** suffice. Each exposed carrier-month needs at least one extra copy in its failing survivor pair, and each flight belongs to only one carrier-month. That gives a lower bound of 26. To attain it, take the longest flight missing from each failing pair and give one worker in that pair a copy. For example, June F9 had 25 eligible flights totaling 1,669 minutes. Adding row 235,261 (239 minutes) to worker 1 repaired that group. Recounting all 1,104 checks verifies the construction. This minimum counts additions to the fixed two-copy layout. Redesigning the original layout is a different optimization problem.
+
+```python
+third = {}
+for pair, cell in failures:  # final iteration above uses every cyclic backup
+    members = [r for r in flights if r[2:4] == cell]
+    lost = [r for r in members if r[4] not in pair and (r[4] + 1) % 4 not in pair]
+    row_id, delay, _, _, _ = min(lost, key=lambda r: (-r[1], r[0]))
+    retained = cell_total[cell] - sum(r[1] for r in lost)
+    assert 2 * (retained + delay) >= cell_total[cell]
+    third[row_id] = pair[0]
+assert len(third) == len({cell for _, cell in failures}) == 26
+for pair in pairs:
+    counts = Counter()
+    for row_id, delay, month, carrier, primary in flights:
+        if primary in pair or (primary + 1) % 4 in pair or third.get(row_id) in pair:
+            counts[month, carrier] += delay
+    assert all(2 * counts[cell] >= total for cell, total in cell_total.items())
+print("third copies", len(third), "coverage checks", len(pairs) * len(cell_total))
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
