@@ -6515,6 +6515,32 @@ In a synthetic six-note history, two promotions shared a terms page. One receive
 
 For a deadline lookup, the host can run `free-sidekick providers deadlines --as-of YYYY-MM-DD` directly. Replaying the six notes under the same source URL yielded only the overdue spring reminder on April 13 and no reminders on April 16. To explain a closure, check the underlying dated note: an empty reminder list alone does not establish why the reminder is absent. Run `node bench/replay-provider-offer-cutoffs.mjs` to verify the saved JSON, cited notes and deadline reports offline in a temporary profile. This single worker trial used explicit decision rules and synthetic evidence.
 
+### Which four provider inventories cover the most distinct model IDs?
+
+A team evaluating four integrations may rank providers by the length of their model lists. On the pinned free-llm.com fixture, 29 rows had the directory's `signup_requirement` value `no`. The two largest inventories covered 40 distinct IDs and the three largest covered 54. Both selections maximized coverage at their respective sizes. The fourth-largest inventory, Kilo Gateway, added only three of its 11 IDs, taking coverage to 57. Across all 23,751 four-provider combinations, the maximum was 64. Cohere and LM Studio each supplied ten IDs outside the top three, giving two equally large unions.
+
+To delegate this comparison, ask workers for the case-sensitive IDs in each eligible inventory. Merge their sets and score each candidate group by the size of its union. Decide the eligibility rule first. Here the directory label includes local runtimes, and the calculation counts model listings without testing hosted access, price or tool support. A team requiring remote inference needs a narrower eligibility rule.
+
+```python
+import json
+from itertools import combinations
+from pathlib import Path
+
+doc = json.loads(Path("bench/fixtures/free-llm-com.catalog.json").read_text(encoding="utf-8"))
+models = {p["slug"]: {m["id"] for m in p["models"] if m.get("id")}
+          for p in doc["providers"] if p["signup_requirement"] == "no"}
+ranked = sorted(models, key=lambda p: (-len(models[p]), p))
+
+def coverage(group):
+    return len(set().union(*(models[p] for p in group)))
+
+for size in (2, 3, 4):
+    groups = list(combinations(sorted(models), size))
+    best = max(map(coverage, groups))
+    print(size, len(groups), ranked[:size], coverage(ranked[:size]), best,
+          [group for group in groups if coverage(group) == best])
+```
+
 ### Which exact model IDs disappear when two providers are excluded?
 
 A team with a provider allowlist can ask Minions to measure how much of a directory it could still use. In the pinned mnfst fixture, 16 providers listed 78 provider/model pairs covering 72 distinct model IDs. Of those IDs, 66 appeared at one provider and six appeared at two. Excluding Cohere alone removed 11 IDs from this directory. Excluding Kilo Code or OpenRouter alone removed three apiece, yet excluding both removed ten, leaving 62. Four IDs had exactly those two providers. Adding the individual losses understated the joint loss for three of the 120 provider pairs. These counts describe directory coverage. Runtime availability and eligibility require separate checks.
