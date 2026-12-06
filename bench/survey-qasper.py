@@ -2017,7 +2017,7 @@ if __name__ == "__main__":
                         help="with --check-quote, exit 3 if the excerpt fails the selected matching rule")
     parser.add_argument("--check-quote", metavar="TEXT",
                         help="with --cited-passage, report whether the supplied passage contains this exact substring")
-    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved single-question handoff, review or batch packet")
+    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Look up SxPy or PAPER/SxPy in a saved single-question handoff, review or batch packet")
     parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")
@@ -2144,7 +2144,8 @@ if __name__ == "__main__":
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
         try:
-            question_id, cited_id = args.cited_passage
+            question_id, citation = args.cited_passage
+            cited_paper, separator, cited_id = citation.rpartition("/")
             if args.require_distinct_quote:
                 paper, texts = assigned_packet_texts(args.archive, question_id)
                 if cited_id not in texts:
@@ -2155,6 +2156,8 @@ if __name__ == "__main__":
                            "text": texts[cited_id], "matchingAssignedIds": matching}
             else:
                 passage = cited_packet_passage(args.archive, question_id, cited_id)
+            if separator and cited_paper != passage["paper"]:
+                raise ValueError("cited paper ID differs from the saved packet")
             if args.check_quote is not None:
                 text = passage.pop("text")
                 passage["quoteMatches"] = args.check_quote in text

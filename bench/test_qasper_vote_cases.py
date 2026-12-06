@@ -233,6 +233,13 @@ class CombinedHandoffTest(unittest.TestCase):
             path = Path(folder) / "packet.json"
             path.write_text(json.dumps(packet))
             cli = [sys.executable, str(Path(__file__).with_name("survey-qasper.py")), str(path), "--cited-passage", "q"]
+            for flags in [[], ["--check-quote", "Alpha", "--require-quote-match"],
+                          ["--check-quote", "Alpha", "--require-distinct-quote"]]:
+                local = subprocess.check_output([*cli, "S1P1", *flags])
+                self.assertEqual(subprocess.check_output([*cli, "p/S1P1", *flags]), local)
+                wrong = subprocess.run([*cli, "other/S1P1", *flags], capture_output=True)
+                self.assertEqual((wrong.returncode, wrong.stdout), (2, b""))
+                self.assertIn(b"cited paper ID differs", wrong.stderr)
             for excerpt, expected in [("Alpha  beta", True), ("Alpha beta", False), ("alpha", False), ("neighbor", False)]:
                 result = json.loads(subprocess.check_output([*cli, "S1P1", "--check-quote", excerpt]))
                 self.assertEqual(result, {"paper": "p", "questionId": "q", "passageId": "S1P1", "quoteMatches": expected})
