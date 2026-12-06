@@ -35,7 +35,7 @@ def keys(path, fields, *, unique_id=None):
 
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
-          index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None):
+          index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
@@ -83,7 +83,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             one += frequency
         else:
             many += frequency
-            if top_expansion or ambiguous_ids is not None or ambiguous_lookup_ids is not None:
+            if distinguish_by is not None or top_expansion or ambiguous_ids is not None or ambiguous_lookup_ids is not None:
                 expanding[key] += frequency
     report = {"queueRows": empty + zero + one + many, "lookupRows": lookup_rows,
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
@@ -103,6 +103,17 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         report["extraMatchRows"] = pairs - one - many
         report["topExpansion"] = [{"key": list(k), "queueRows": expanding[k],
                                    "lookupRows": candidates[k], "extraRows": extra_rows(k)} for k in ranked]
+    if distinguish_by is not None:
+        values = {key: set() for key in expanding}
+        for *parts, value in keys(lookup, [*lookup_fields, distinguish_by]):
+            key = tuple(parts)
+            if key in values and value != "":
+                values[key].add(value)
+        resolved = [key for key, seen in values.items() if len(seen) == candidates[key]]
+        report["distinguishingField"] = {
+            "column": distinguish_by, "ambiguousKeys": len(values), "fullyDistinguishedKeys": len(resolved),
+            "fullyDistinguishedQueueRows": sum(expanding[key] for key in resolved),
+        }
     for path, key_fields, id_field, output in (
         (queue, fields, ambiguous_ids, "ambiguousIds"),
         (lookup, lookup_fields, ambiguous_lookup_ids, "ambiguousLookupIds"),
@@ -132,6 +143,8 @@ if __name__ == "__main__":
                         help="list queue row IDs needing disambiguation in input order")
     parser.add_argument("--ambiguous-lookup-ids", metavar="LOOKUP_ID_COLUMN",
                         help="list lookup row IDs for queued keys with multiple candidates, in lookup order")
+    parser.add_argument("--distinguish-by", metavar="LOOKUP_COLUMN",
+                        help="count ambiguous queued keys whose candidates have distinct nonempty values in this column")
     indexing = parser.add_mutually_exclusive_group()
     indexing.add_argument("--index-queue", action="store_true",
                           help="retain only requested keys when scanning a large lookup for a small queue")
@@ -150,7 +163,8 @@ if __name__ == "__main__":
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
                        distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
-                       ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids)
+                       ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
+                       distinguish_by=args.distinguish_by)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))

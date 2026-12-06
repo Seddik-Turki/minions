@@ -8996,6 +8996,14 @@ print(len(asked), len(omitted))
 
 Suppose a delay ticket gives the scheduled date, carrier and flight number, but omits the origin and exact departure time. Across the 336,776 departures in the pinned flights CSV, 24 such keys each identify two flights. For every one of these pairs, asking **“Was your flight scheduled to depart before noon?”** selects exactly one candidate. A reviewer can reserve that question for the 48 affected records. For example, on June 8, 2013, WN 2269 was scheduled at 06:00 from LGA (row 228756) and 15:40 from EWR (row 229231). The answer has to come from the ticket holder or an independent schedule field. Check this split against the candidate export before reusing it for a different year or airport.
 
+To choose a follow-up field already present in the lookup, run the packaged checker:
+
+```sh
+python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month --key day --key carrier --key flight --distinguish-by dest
+```
+
+Destination distinguishes all 24 ambiguous keys (48 queue rows). Origin also distinguishes all 24, while aircraft tail number distinguishes 17. The checker gives a key credit only if every candidate has a distinct, nonempty value in the selected column. It counts what a follow-up could resolve. The original join still reports 48 rows with multiple matches until the queue supplies those answers.
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python
