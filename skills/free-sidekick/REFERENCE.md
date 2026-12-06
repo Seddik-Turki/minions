@@ -195,6 +195,12 @@ For fixed-format logs, search the record heading with enough trailing context to
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
+## Checking shortened artifact citations
+
+When a worker cites an artifact by filename, resolve the citation against the complete inventory for that run. Match whole path components from the end, using the case rules agreed for the task. For example, if the inventory contains both `Sisbase.dll` and `analySIS/Sisbase.dll`, the suffix `Sisbase.dll` matches both. Agree that a leading `./` anchors a citation to the inventory root so the worker can cite `./Sisbase.dll` for the first entry.
+
+Accept a shortened citation only when exactly one inventory path matches. Return its original spelling and check the finding against that artifact. For zero matches, request a corrected citation. For multiple matches, ask for the full path. If full paths also collide under the chosen case rule, use the exact source ID from the parent. For a classification batch that requires exact IDs, give workers the IDs the validator expects.
+
 ## Validating a classification batch
 
 
