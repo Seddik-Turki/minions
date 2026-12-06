@@ -913,6 +913,30 @@ while remaining:
 print(len(by_cost), sum(records[h] for h in by_cost))
 ```
 
+Treating each supplemental hour as one plain-text payload in archive order, including its line endings, gives 3,101,315 bytes and 1,314,949 tokens for the 27-hour plan. The 36-hour plan contains 2,636,098 bytes and 1,129,950 tokens, a reduction of 184,999 tokens (14.1%). Both totals use `o200k_base` and exclude prompts, responses, and the seven shared hours. They measure text available to send. Provider billing and answer quality require a separate trial.
+
+To reproduce the counts, append this to the preceding Python replay and make `js-tiktoken@1.0.21` available to Node.
+
+```python
+payloads = {hour: bytearray() for hour in set(extra) | set(by_cost)}
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        hour = int(row.split(None, 2)[1]) // 3600 * 3600
+        if hour in payloads:
+            payloads[hour].extend(row)
+hours = sorted(payloads)
+texts = [payloads[h].decode("utf-8") for h in hours]
+counter = '''
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const texts = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(texts.map(s => enc.encode(s, [], []).length)));
+'''
+sizes = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(texts).encode()))
+tokens = dict(zip(hours, sizes))
+for plan in (extra, by_cost):
+    print(len(plan), sum(len(payloads[h]) for h in plan), sum(tokens[h] for h in plan))
+```
+
 ### Does one unusually busy day determine the busiest hour of the day?
 
 An on-call team considering extra coverage at a fixed UTC hour can first check how much the historical ranking depends on one date. Across 215 UTC dates in the [bundled BGL counts](demo/bgl-hourly-counts.csv), 16:00 led with 44,660 tagged records. June 14, 2005 supplied 40,960 of them (91.7%). Leaving that date out dropped 16:00 to 3,700 alerts and made 03:00 the unique leader with 32,317. Leaving out any of the other 214 dates kept 16:00 first. This measures sensitivity of recorded volume. A staffing decision would also need evidence about distinct incidents and time spent responding.
