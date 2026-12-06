@@ -4371,6 +4371,31 @@ print(sum(a.values()), sum(b.values()))
 print(sorted(a.keys() - b.keys())[:3], sorted(b.keys() - a.keys())[:3])
 ```
 
+For a worker reviewing changes, send one row per changed stop with its ID and the two visit counts. Keeping zero as the count on the date when a stop has no regular pickup preserves additions and removals. In compact UTF-8 JSON, all 4,149 stops occupied 55,933 bytes. The **261 changed stops occupied 4,002 bytes (92.8% fewer)** with the same row format and ordering. The changed rows alone answer which stops gained or lost visits and by how much. Recovering the entire second inventory also requires the first inventory. This comparison measures serialized input bytes.
+
+Append this check to the replay above:
+
+```python
+import json
+
+def encode(rows):
+    return (json.dumps(rows, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+
+all_rows = [[stop, a[stop], b[stop]] for stop in sorted(a.keys() | b.keys())]
+changed = [row for row in all_rows if row[1] != row[2]]
+full_packet, change_packet = encode(all_rows), encode(changed)
+# Reconstruct the second date from the first date and the transmitted changes.
+restored = dict(a)
+for stop, old, new in json.loads(change_packet):
+    assert restored.get(stop, 0) == old
+    if new:
+        restored[stop] = new
+    else:
+        del restored[stop]
+assert restored == dict(b)
+print(len(all_rows), len(changed), len(full_packet), len(change_packet))
+```
+
 The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
 
 This replay prints the weekly-only and exception-adjusted counts for each contributing service date. It requires both dates to fall within this feed's declared coverage.
