@@ -6,6 +6,7 @@ import csv
 from collections import Counter
 from configparser import ConfigParser, Error as ConfigError
 from importlib.machinery import PathFinder
+from zipimport import zipimporter
 from io import BytesIO, TextIOWrapper
 from tokenize import detect_encoding
 from email.parser import BytesParser
@@ -1777,10 +1778,16 @@ def compare_import_paths(wheels):
                     if spec is None or spec.origin is None:
                         raise ValueError(f"No import origin for {module} in {wheel.name}")
                     selected = Path(spec.origin).relative_to(scratch).as_posix()
+                wheel_path = wheel.resolve()
+                member_path = Path(module)
+                archive_spec = zipimporter(str(wheel_path / member_path.parent)).find_spec(member_path.stem)
+                if archive_spec is None or archive_spec.origin is None:
+                    raise ValueError(f"No archive import origin for {module} in {wheel.name}")
+                archive_selected = Path(archive_spec.origin).relative_to(wheel_path).as_posix()
                 classes = {member: [node.name for node in ast.parse(archive.read(member)).body
                                     if isinstance(node, ast.ClassDef)] for member in (module, init)}
                 collisions.append({"module": module, "package": init, "selected": selected,
-                                   "moduleBytes": archive.getinfo(module).file_size,
+                                   "archiveSelected": archive_selected, "moduleBytes": archive.getinfo(module).file_size,
                                    "initBytes": archive.getinfo(init).file_size, "topLevelClasses": classes})
         rows.append({"release": wheel.name.split("-")[1], "collisions": collisions})
     return rows

@@ -13131,32 +13131,7 @@ Across 27 digest-pinned wheels, three module files had a sibling regular package
 
 For the pip 20.0 command failure above, the 4,086-byte `source.py` defines `SourceDistribution`, while the selected `source/__init__.py` is empty. Finding a symbol by searching an archive can therefore give a misleading diagnosis. For an import failure, establish which file the interpreter selects before asking a worker to explain the missing symbol. The other two collisions identify competing paths; this study establishes no command failure from either. The replay extracts each competing pair into a temporary directory, asks the filesystem import finder to select a path, and lists top-level class definitions from each file without importing wheel code. Reproduce it with `python bench/survey-pip-vendoring.py DIRECTORY --compare-import-paths`.
 
-A reviewer can also check module selection directly in a wheel before extracting it. CPython 3.12.16's ZIP importer selected the same package initializer as the filesystem finder for all three collisions in the 27-wheel sample. This checks which source file wins without executing any wheel code. To repeat the archive check, run the following from the repository root with the pinned wheel directory as the script's first argument.
-
-```python
-import runpy
-import sys
-from pathlib import Path
-from zipfile import ZipFile
-from zipimport import zipimporter
-
-survey = runpy.run_path("bench/survey-pip-vendoring.py")
-for filename in survey["PUBLISHED"]:
-    version = filename.split("-")[1]
-    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
-    with ZipFile(wheel) as archive:
-        members = set(archive.namelist())
-    for path in sorted(members):
-        if not path.startswith("pip/") or not path.endswith(".py"):
-            continue
-        stem = path[:-3]
-        initializer = stem + "/__init__.py"
-        if initializer in members:
-            parent, name = stem.rsplit("/", 1)
-            spec = zipimporter(str(wheel / parent)).find_spec(name)
-            assert spec and Path(spec.origin).relative_to(wheel).as_posix() == initializer
-            print(version, initializer)
-```
+A reviewer can also check module selection directly in a wheel before extracting it. CPython 3.12.16's ZIP importer selected the same package initializer as the filesystem finder for all three collisions in the 27-wheel sample. This checks which source file wins without executing any wheel code. The same `--compare-import-paths` command reports both paths for each collision. Compare `archiveSelected` with `selected` to check whether the archive and extracted pair resolve alike.
 
 In a four-row trial, a Groq openai/gpt-oss-120b worker correctly linked the reported import error to the empty package initializer. It then claimed that the other two paths had no naming conflict, although both rows showed the interpreter selecting a same-name package. Their effect on the failed command was unproven. The answer referred to row numbers in prose and returned no structured source lines. The parent marked it incorrect after checking all three path pairs. For similar reviews, check two claims independently for every candidate: whether the paths collide and whether the observed failure implicates that collision. Two requests used 847 worker input tokens and 608 output tokens. [Worker input and answer](bench/receipts/pip-import-collision-review.json)
 
