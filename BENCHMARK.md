@@ -2815,6 +2815,36 @@ for records in (ordered, by_outcome, boundary_sample):
 print(len({(*cell(r), "equal" if r[-1] == 15 else r[4]) for r in ordered}))
 ```
 
+### Which airport needs the most departure records checked today?
+
+A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
+
+Across 365 days, the two rankings had the same unique winner on 300 days and disjoint winners on 14. On 44 days with missing times the winning sets overlapped and at least one ranking had a tie. The remaining seven days had complete departure times at every origin. For a split investigation, ask workers to return the missing and scheduled counts for each airport and date. Sum both counts across disjoint slices before ranking, compare fractions by cross multiplication, and retain tied leaders.
+
+```sql
+WITH counts AS (
+  SELECT month, day, origin, COUNT(*) AS scheduled,
+         SUM(CASE WHEN NULLIF(dep_time, '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY month, day, origin
+), winners AS (
+  SELECT a.*,
+    NOT EXISTS (SELECT 1 FROM counts b WHERE b.month=a.month AND b.day=a.day
+                AND b.missing > a.missing) AS most_rows,
+    NOT EXISTS (SELECT 1 FROM counts b WHERE b.month=a.month AND b.day=a.day
+                AND b.missing*a.scheduled > a.missing*b.scheduled) AS highest_share
+  FROM counts a
+), daily AS (
+  SELECT month, day, SUM(most_rows) AS count_leaders, SUM(highest_share) AS share_leaders,
+         SUM(most_rows*highest_share) AS shared_leaders, MAX(missing) AS peak
+  FROM winners GROUP BY month, day
+)
+SELECT CASE WHEN peak=0 THEN 'no missing departures'
+            WHEN shared_leaders=0 THEN 'disjoint winners'
+            WHEN count_leaders=1 AND share_leaders=1 THEN 'same unique winner'
+            ELSE 'overlap with a tie' END AS outcome, COUNT(*) AS days
+FROM daily GROUP BY outcome;
+```
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.
