@@ -6,7 +6,7 @@
 
 In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. [See the comparisons](#what-the-benchmarks-show)
 
-[Set up Minions](#quickstart) · [Try the build-log demo](#try-a-build-log-investigation)
+[Set up Minions](#quickstart) · [Try the build-log demo](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
 
 [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
@@ -201,11 +201,15 @@ On this extract, carrier and flight number alone produce **58,527,898 candidate 
 
 ### Triage failing tests with a free worker
 
-Try this request from a Minions checkout with Python installed:
+With Python installed, try the bundled report offline from the Minions checkout or the installed `node_modules/free-sidekick` directory:
+
+```sh
+python bench/survey-junit-duplicates.py --report demo/export-tests.xml --include-retries --require-complete --ambiguous-messages
+```
+
+Look for two variants of `export failed`. One body occurs twice and the other once. Replace `--ambiguous-messages` with `--body 0` or `--body 1` to read the corresponding diagnostic. To try a live worker on the same report, ask your agent:
 
 > Use the Minions [sample JUnit report](demo/export-tests.xml). Run `python bench/survey-junit-duplicates.py --report demo/export-tests.xml --include-retries --require-complete --smallest-bytes` locally. Give only its output to a free worker with native fallback disabled. Ask which tests finally failed, which recovered on retry, and what evidence supports each answer. Verify the reply against the XML.
-
-To try a focused lookup, replace `--smallest-bytes` in the command above with `--ambiguous-messages`. The three failures say `export failed`. The index shows two distinct bodies. Rerun with `--body 0` to read the timeout seen twice, or `--body 1` to read the missing-manifest error seen once.
 
 The CSV and JSON export tests both timed out waiting for acknowledgement. The ZIP export test failed on a missing manifest. The retry test recovered from a temporary lock. The report gives no CI job exit status. For a project report, substitute its path and choose a report you can share with the selected provider. [Input-token measurements](BENCHMARK.md#will-a-complete-junit-diagnostic-report-fit-the-workers-input-budget)
 
