@@ -11,9 +11,12 @@ WITH months AS (
          MAX(e) + MAX(j) + MAX(l) AS airports_seen
   FROM months GROUP BY carrier, dest HAVING COUNT(*) = 12
 )
-SELECT COUNT(*) AS total, SUM(without_ewr), SUM(without_jfk), SUM(without_lga),
-       SUM(without_ewr AND without_jfk AND without_lga) AS survive_any_one,
-       SUM(airports_seen >= 2) AS seen_at_multiple_airports
+SELECT COUNT(*) AS total,
+       COUNT(*) FILTER (WHERE without_ewr) AS without_ewr,
+       COUNT(*) FILTER (WHERE without_jfk) AS without_jfk,
+       COUNT(*) FILTER (WHERE without_lga) AS without_lga,
+       COUNT(*) FILTER (WHERE without_ewr AND without_jfk AND without_lga) AS survive_any_one,
+       COUNT(*) FILTER (WHERE airports_seen >= 2) AS seen_at_multiple_airports
 FROM year_round;
 
 -- Scheduled coverage for each carrier, destination and day
@@ -33,8 +36,8 @@ WITH daily AS (
          SUM(airports = 1) AS single_origin_days
   FROM daily JOIN eligible USING (carrier, dest) GROUP BY carrier, dest
 )
-SELECT COUNT(*) AS pairs, SUM(single_origin_days = 0) AS covered_on_every_scheduled_day,
-       SUM(scheduled_days) AS pair_days, SUM(single_origin_days) AS exposed_pair_days
+SELECT COUNT(*) AS pairs, COUNT(*) FILTER (WHERE single_origin_days = 0) AS covered_on_every_scheduled_day,
+       COALESCE(SUM(scheduled_days), 0) AS pair_days, COALESCE(SUM(single_origin_days), 0) AS exposed_pair_days
 FROM per_pair;
 
 -- Coverage for departures with a recorded time
@@ -51,10 +54,10 @@ WITH monthly AS (
   FROM flights JOIN eligible USING (carrier, dest)
   WHERE CAST(year AS INTEGER) = 2013 GROUP BY carrier, dest, month, day
 )
-SELECT COUNT(*) AS scheduled_pairs, SUM(min_scheduled >= 2) AS scheduled_backup,
-       SUM(min_departed >= 2) AS recorded_backup,
-       SUM(zero_days) AS days_without_recorded_departure,
-       SUM(lost_backup_days) AS days_losing_scheduled_backup
+SELECT COUNT(*) AS scheduled_pairs, COUNT(*) FILTER (WHERE min_scheduled >= 2) AS scheduled_backup,
+       COUNT(*) FILTER (WHERE min_departed >= 2) AS recorded_backup,
+       COALESCE(SUM(zero_days), 0) AS days_without_recorded_departure,
+       COALESCE(SUM(lost_backup_days), 0) AS days_losing_scheduled_backup
 FROM (
   SELECT carrier, dest, MIN(scheduled) AS min_scheduled, MIN(departed) AS min_departed,
          SUM(departed = 0) AS zero_days,

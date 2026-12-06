@@ -8933,7 +8933,7 @@ Only 41 pairs remain verifiable under **any** single-airport outage. A shortcut 
 
 Replay in SQLite against the pinned flights export. The three outage columns use a fixed missing airport throughout the year.
 
-Import the pinned flights CSV into a SQLite table named `flights` and run the [airport backup coverage replay](bench/compare-airport-backup-coverage.sql). This result is in output table 1 of three.
+Import the pinned flights CSV into a SQLite table named `flights` and run the [airport backup coverage replay](bench/compare-airport-backup-coverage.sql). This result is in output table 1 of three. All three tables report integer counts of the observed records, including zeros for an empty qualifying cohort. Verify export coverage separately before treating a zero as evidence about the full schedule.
 
 #### Does monthly airport coverage preserve every scheduled day after one airport export is lost?
 
