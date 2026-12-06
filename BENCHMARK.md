@@ -4691,6 +4691,40 @@ SELECT hours, count(*) AS flights,
 FROM converted GROUP BY hours ORDER BY hours;
 ```
 
+#### Can two hourly histograms recover how many records moved?
+
+Suppose two workers count the same flights by hour, one using the recorded local hour and one subtracting five hours from UTC. From the two histograms alone, at least **27,375** records must have changed buckets. This is the sum of the decreases across hours. It is attainable if records can move freely: retain the smaller count in each bucket and redistribute the surplus to the deficits.
+
+The conversion supplies another constraint: each record stays in its original hour or moves one hour earlier, wrapping at midnight. Let `x[h]` be the number leaving original hour `h`. The reported count at hour `h` equals its original count minus `x[h]` plus `x[h+1]`. No flight was scheduled in the local midnight hour, so `x[0] = 0` anchors the recurrence. The two 24-bin histograms then recover **222,819** moved flights and the number leaving every hour. At noon, 12,046 departed the bucket and 13,254 entered it, so the dashboard shows a net increase of only 1,208. The histograms do not identify individual flights.
+
+Use this reconstruction when the workers counted the same population and the conversion establishes the permitted moves. The SQLite replay independently checks the rule and the empty midnight bucket against the paired records. With unrestricted moves, only the first column gives the guaranteed minimum.
+
+```sql
+WITH RECURSIVE hours(h) AS (
+  VALUES(0) UNION ALL SELECT h + 1 FROM hours WHERE h < 23
+), pairs AS (
+  SELECT CAST(hour AS INTEGER) AS original,
+         CAST(strftime('%H', time_hour, '-5 hours') AS INTEGER) AS reported,
+         count(*) AS n
+  FROM flights GROUP BY 1, 2
+), totals AS (
+  SELECT h, coalesce((SELECT sum(n) FROM pairs WHERE original = h), 0) AS a,
+            coalesce((SELECT sum(n) FROM pairs WHERE reported = h), 0) AS b
+  FROM hours
+), inferred AS (
+  SELECT h, a, b, coalesce(sum(b-a) OVER (
+    ORDER BY h ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS shifted
+  FROM totals
+)
+SELECT sum(max(a-b, 0)) AS minimum_without_shift_rule,
+       sum(shifted) AS reconstructed,
+       (SELECT sum(n) FROM pairs WHERE original <> reported) AS measured,
+       (SELECT count(*) FROM pairs WHERE reported NOT IN
+          (original, (original + 23) % 24)) AS unsupported_hour_pairs,
+       max(CASE WHEN h = 0 THEN a END) AS original_midnight_rows
+FROM inferred;
+```
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.
