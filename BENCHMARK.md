@@ -2815,6 +2815,29 @@ for records in (ordered, by_outcome, boundary_sample):
 print(len({(*cell(r), "equal" if r[-1] == 15 else r[4]) for r in ordered}))
 ```
 
+### How many airport-days account for half the missing departure records?
+
+If a reviewer can inspect one airport on one date per assignment, the 78 largest backlogs cover 4,138 of the 8,255 scheduled flights with missing departure times in nycflights13. That is half the backlog in about 7.1% of the 1,095 airport-days. Even the best 77 cover only 4,112. This measures records available to investigate under equal cost per airport-day. The data do not establish how many a reviewer could repair.
+
+There are multiple equally good assignments. The 76 airport-days above the cutoff contribute 4,086 records. Seven more have exactly 26 each, and any two of those seven reach the target. For a distributed count, assign complete airport-days to workers and request a frequency table of backlog size and number of days. Merge the tables and accumulate from the largest size until half the total is covered. To name the assignments, retrieve the days above the cutoff and enough tied days to fill the budget. If workers split an airport-day, add its counts before constructing the frequency table.
+
+```sql
+WITH airport_days AS (
+  SELECT CAST(month AS INTEGER) AS m, CAST(day AS INTEGER) AS d, origin,
+         SUM(CASE WHEN NULLIF(dep_time, '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY m, d, origin
+), ranked AS (
+  SELECT *, ROW_NUMBER() OVER w AS position, SUM(missing) OVER w AS covered,
+         SUM(missing) OVER () AS total
+  FROM airport_days
+  WINDOW w AS (ORDER BY missing DESC, m, d, origin ROWS UNBOUNDED PRECEDING)
+)
+SELECT position, missing, covered, total,
+       (SELECT COUNT(*) FROM airport_days a WHERE a.missing = r.missing) AS tied_days,
+       (SELECT COUNT(*) FROM airport_days a WHERE a.missing > r.missing) AS higher_days
+FROM ranked r WHERE 2*covered >= total AND 2*(covered-missing) < total;
+```
+
 ### Which airport needs the most departure records checked today?
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
