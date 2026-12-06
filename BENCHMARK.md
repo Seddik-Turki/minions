@@ -10386,6 +10386,22 @@ for (const rows of [runs, runs.filter(([s]) => JSON.parse(s).permissionOnlyChang
 subprocess.run(["node", "-e", measure], input=json.dumps(runs), text=True, check=True)
 ```
 
+#### Can an endpoint comparison hide a temporary permission change?
+
+Across 25 consecutive three-release windows in the 27 pinned pip wheels, **280 files** changed permissions and returned to their starting mode one release later with identical payload bytes. All 280 occurred in the same window. For example, `pip/__main__.py` was `0644` in 24.2, `0664` in 24.3 and `0644` again in 25.0. An audit comparing 24.2 with 25.0 misses the intervening group-write permission. To investigate a deployment that might have used the middle release, compare adjacent releases and join both results on exact member path and SHA-256.
+
+The replay uses the digest-verified `paths` and `compare` function from the format study above. It counts reversals in consecutive sampled releases. Longer intervals and installed filesystem modes require separate checks.
+
+```python
+rows = [compare(a, b)["permissionOnlyChanges"] for a, b in zip(paths, paths[1:])]
+for i, (left, right) in enumerate(zip(rows, rows[1:])):
+    first = {(r["path"], r["sha256"], r["beforeMode"], r["afterMode"]) for r in left}
+    undo = sorted(r["path"] for r in right
+                  if (r["path"], r["sha256"], r["afterMode"], r["beforeMode"]) in first)
+    if undo:
+        print([p.name.split("-")[1] for p in paths[i:i+3]], len(undo), undo[0])
+```
+
 #### Does pip preserve the wheel's execute bits after installation?
 
 In six offline target installs on Ubuntu 24.04 under WSL, pip 24.0 running on Python 3.12.3 installed `pip/_internal/__init__.py` with execute bits from the 25.3 wheel under every tested umask. The same path from the 25.2 wheel had no execute bits. The ordinary module `pip/__main__.py` served as a control. Its archived mode was `0644` in both wheels, and its installed mode followed the umask.
