@@ -4670,6 +4670,27 @@ FROM matched;
 
 For a threshold report assembled from worker outputs, request both directions of disagreement on paired records and a separate count of known outcomes left unmatched. The signed difference alone hides opposing errors. Replay with `python bench/survey-flight-retry-keys.py flights.csv` to see source and joined denominators for each pairing.
 
+#### Can a date check pass while the hourly dashboard is wrong?
+
+A worker reconstructing New York departure times from UTC could subtract five hours and pass a service-date check on **all 336,776 flights** in this export. That same conversion placed **222,819 flights in the wrong local hour**. For example, row 27005 has scheduled UTC hour 09:00 on October 1 and recorded local hour 05:00. Subtracting five hours assigns it to the 04:00 bucket on the correct date.
+
+Subtracting four hours gave 113,957 wrong hours, including 377 wrong dates. Repeating the date, origin, carrier and flight lookup above for those 377 records attached another row's outcome 356 times and left 21 unmatched. Converting with the named zone `America/New_York` reproduced the recorded local date and hour for every row. When a worker supplies hourly counts, verify the full local hour used for grouping. Date agreement alone can conceal a seasonal shift.
+
+Replay the fixed-offset checks in SQLite with the pinned CSV imported as `flights`:
+
+```sql
+WITH offsets(hours) AS (VALUES (-4), (-5)),
+converted AS (
+  SELECT hours, strftime('%Y-%m-%d %H', time_hour, hours || ' hours') AS inferred,
+         printf('%04d-%02d-%02d %02d', year, month, day, hour) AS recorded
+  FROM flights CROSS JOIN offsets
+)
+SELECT hours, count(*) AS flights,
+       sum(substr(inferred, 1, 10) <> substr(recorded, 1, 10)) AS wrong_date,
+       sum(inferred <> recorded) AS wrong_local_hour
+FROM converted GROUP BY hours ORDER BY hours;
+```
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.
