@@ -13131,6 +13131,60 @@ How much of a cited passage do its opening and closing excerpts actually show? T
 
 Across 2,766 cited body texts counted once per paper, the first eight words (or the full shorter text) uniquely located 2,743 within the originating paper. Removing the paper ID reduced this to 2,733 across the archive. Ten excerpts therefore lost unique attribution when the search broadened. Adding the local paragraph ID resolved eight of those ten excerpts. In the other two, the same quote appeared at the same coordinate in two or three papers. Replay with `--quote-prefix-words 8 --archive-scope` to see the originating paper, quote, total matching paragraphs and matches at that coordinate for each of the ten. These are opening quotes from the annotated corpus; workers may select different words.
 
+#### Does an extractive answer identify the annotator’s evidence?
+
+For each answerable annotation, take its distinct nonblank extractive spans exactly as recorded. Search each span in the three BM25 passages retrieved from its question, using the packet checker's case-sensitive word-boundary rule. Across 960 questions there were 3,690 annotation–span pairs. Multiple annotators can contribute the same span for the same question.
+
+| Retrieved paragraphs containing the span | Annotation–span pairs |
+| ---: | ---: |
+| 0 | 2,497 |
+| 1 | 1,070 |
+| 2 | 101 |
+| 3 | 22 |
+
+For example, `characters` appears in all three retrieved paragraphs for the morphological-features question `887d7f3edf37ccc6bf2e755dae418b04d2309686` in paper `1805.11937`. Even one match requires interpretation. Of the 1,070 single matches, 874 matched a paragraph recorded as evidence by that annotator; 183 matched a different paragraph despite the annotation having exact body evidence; 13 pairs had no exact body evidence for comparison. In paper `1911.10742`, `TransferTransfo` occurs only in `S7P2` among the three retrieved passages, while the annotation records text from `S1P3` and `S15P1`. A reviewer can use the span to locate a candidate, then read the passage for support. Alternate passages may also support an answer. These counts measure overlap with recorded evidence, not factual correctness.
+
+Replay from the checkout with the pinned Qasper archive as the first argument.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+hits = Counter()
+unique = Counter()
+questions = set()
+example = None
+for pid, paper in papers.items():
+    rows, vocab, freq, lengths = survey["paper_index"](paper)
+    body = {text for _, _, text in rows}
+    for q in paper["qas"]:
+        top = survey["rank_paragraphs"](q, vocab, freq, lengths, "bm25")[:3]
+        for annotation in q["answers"]:
+            answer = annotation["answer"]
+            if answer["unanswerable"]:
+                continue
+            evidence = body.intersection(answer["evidence"])
+            for span in dict.fromkeys(answer["extractive_spans"]):
+                if not span.strip():
+                    continue
+                questions.add((pid, q["question_id"]))
+                matches = [i for i in top if survey["word_bounded_quote"](rows[i][2], span)]
+                hits[len(matches)] += 1
+                if len(matches) == 1:
+                    i, = matches
+                    state = ("no exact body evidence" if not evidence else
+                             "selected evidence" if rows[i][2] in evidence else "other paragraph")
+                    unique[state] += 1
+                    if state == "other paragraph" and example is None:
+                        example = (pid, q["question_id"], annotation["annotation_id"], span, rows[i][:2],
+                                   [r[:2] for r in rows if r[2] in evidence])
+print(len(questions), sum(hits.values()), sorted(hits.items()), dict(unique))
+print(example)
+```
+
 #### Can the same quote pass at two assigned paragraph IDs?
 
 For each of 1,451 questions, take the three highest-ranked nonblank body paragraphs from that paper using BM25 with source-order ties. For each of the resulting 4,353 question–paragraph assignments, copy the first words verbatim and check the other two assigned passages under the packet checker's case-sensitive `--word-boundaries` rule. A row counts once if either other passage also contains the excerpt. The prefix uses all available words when the paragraph is shorter than requested.
