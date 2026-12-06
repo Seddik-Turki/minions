@@ -1,0 +1,55 @@
+{
+  "task": "Which continuing destinations changed origin airports while keeping the same number of origins? For each, name the removed and added origin. Does the export establish that the change was permanent? Cite the supplied evidence. Under 80 words.",
+  "csvSha256": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42",
+  "expected": {
+    "destination": "AVL",
+    "removed": "EWR",
+    "added": "LGA",
+    "permanence": "unknown",
+    "monthsPerWindow": 3
+  },
+  "runs": [
+    {
+      "mode": "routeDiff",
+      "terminalOutput": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 200, \"newDistinct\": 201, \"added\": [[\"ABQ\", \"JFK\"], [\"AVL\", \"LGA\"], [\"IAH\", \"JFK\"], [\"SDF\", \"JFK\"]], \"removed\": [[\"AVL\", \"EWR\"], [\"BWI\", \"LGA\"], [\"MEM\", \"JFK\"]], \"keyColumns\": [\"dest\", \"origin\"]}",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "Based on the supplied evidence, there are no continuing destinations that changed origin airports while keeping the same number of origins. The distinct count of origins changed from 200 to 201 (as shown by `\"oldDistinct\": 200` and `\"newDistinct\": 201`). Therefore, the export does not establish such a change, and no origins were added or removed under an equal-count condition.",
+      "usage": {
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 705,
+        "outputTokens": 105,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true
+      },
+      "review": "incorrect",
+      "reason": "Missed the swap and treated counts of route pairs as counts of origins."
+    },
+    {
+      "mode": "grouped",
+      "terminalOutput": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 200, \"newDistinct\": 201, \"groupColumn\": \"dest\", \"memberColumns\": [\"origin\"], \"continuingGroups\": 96, \"changedGroups\": [{\"group\": \"AVL\", \"oldCount\": 1, \"newCount\": 1, \"removed\": [[\"EWR\"]], \"added\": [[\"LGA\"]]}, {\"group\": \"BWI\", \"oldCount\": 3, \"newCount\": 2, \"removed\": [[\"LGA\"]], \"added\": []}, {\"group\": \"IAH\", \"oldCount\": 2, \"newCount\": 3, \"removed\": [], \"added\": [[\"JFK\"]]}, {\"group\": \"MEM\", \"oldCount\": 3, \"newCount\": 2, \"removed\": [[\"JFK\"]], \"added\": []}, {\"group\": \"SDF\", \"oldCount\": 2, \"newCount\": 3, \"removed\": [], \"added\": [[\"JFK\"]]}], \"keyColumns\": [\"dest\", \"origin\"]}",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "The continuing destination with a changed origin while keeping the same origin count is **AVL**. Its removed origin is **EWR** and its added origin is **LGA**. \n\nThe export does not establish that the change was permanent. The data only reflects a specific two-month sliding window comparison (`\"oldWindow\": [\"2013-01\", \"2013-03\"]` to `\"newWindow\": [\"2013-02\", \"2013-04\"]`), providing no evidence of long-term permanence.",
+      "usage": {
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 840,
+        "outputTokens": 134,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true
+      },
+      "review": "incorrect",
+      "reason": "Correct swap and permanence, but called the three-month windows two-month."
+    }
+  ]
+}

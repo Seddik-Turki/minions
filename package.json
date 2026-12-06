@@ -488,6 +488,7 @@
     "bench/receipts/wheel-zip-record-attribution.json",
     "bench/receipts/flight-month-threshold.json",
     "bench/receipts/flight-fleet-turnover.json",
+    "bench/receipts/flight-origin-swap.json",
     "bench/receipts/directory-notice-scope.json",
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
