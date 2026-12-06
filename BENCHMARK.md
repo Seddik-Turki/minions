@@ -3619,7 +3619,7 @@ For the missing-delay audit, assign every row for one carrier and date to the sa
 
 Both layouts reproduced the same 13 carrier-days missing every arrival delay, with zero follow-up queries. The parent must first obtain group sizes and route rows by key. This is useful when the parent controls partitioning and workers already need the raw rows for other checks. For this count alone, the parent can aggregate locally. The result concerns row capacity; variable-length text inputs need a separate byte or token budget.
 
-Run this Python replay with the pinned flights CSV as its first argument. It sizes groups on the first pass and counts observed delays within the assigned shards on the second.
+Run this Python replay with the pinned flights CSV as its first argument. It sizes groups once, then replays the rows through each layout. It checks the identities of the missing carrier-days against a direct scan and prints each layout's assignment count, smallest and largest loads, and missing-day count.
 
 ```python
 import csv, sys
@@ -3630,24 +3630,44 @@ def records():
         for r in csv.DictReader(stream):
             yield (int(r["year"]), int(r["month"]), int(r["day"]), r["carrier"]), r["arr_delay"]
 
-sizes = Counter(key for key, _ in records())
-loads, owner = [], {}
-for key in sorted(sizes, key=lambda k: (-sizes[k], k)):
-    size = sizes[key]
-    if size > 1000:
-        raise ValueError(f"carrier-day exceeds capacity: {key}")
-    slot = max((i for i, n in enumerate(loads) if n + size <= 1000),
-               key=loads.__getitem__, default=len(loads))
-    if slot == len(loads):
-        loads.append(0)
-    owner[key] = slot
-    loads[slot] += size
+def evaluate(sizes, order, best_fit):
+    loads, owner = [], {}
+    for key in order:
+        size = sizes[key]
+        if size > 1000:
+            raise ValueError(f"carrier-day exceeds capacity: {key}")
+        slot = len(loads)
+        if best_fit:
+            slot = max((i for i, n in enumerate(loads) if n + size <= 1000),
+                       key=loads.__getitem__, default=slot)
+        elif loads and loads[-1] + size <= 1000:
+            slot -= 1
+        if slot == len(loads):
+            loads.append(0)
+        owner[key] = slot
+        loads[slot] += size
 
-observed = [Counter() for _ in loads]
+    observed = [Counter() for _ in loads]
+    for key, delay in records():
+        observed[owner[key]][key] += bool(delay)
+    missing = {key for shard in observed for key, n in shard.items() if n == 0}
+    return loads, missing
+
+sizes = Counter()
+has_delay = set()
 for key, delay in records():
-    observed[owner[key]][key] += bool(delay)
-print(len(loads), min(loads), max(loads),
-      sum(n == 0 for shard in observed for n in shard.values()))
+    sizes[key] += 1
+    if delay:
+        has_delay.add(key)
+expected = sizes.keys() - has_delay
+for name, order, best_fit in [
+    ("chronological", sorted(sizes), False),
+    ("best-fit decreasing", sorted(sizes, key=lambda k: (-sizes[k], k)), True),
+]:
+    loads, missing = evaluate(sizes, order, best_fit)
+    assert missing == expected
+    assert sum(loads) == sum(sizes.values()) and all(n <= 1000 for n in loads)
+    print(name, len(loads), min(loads, default=0), max(loads, default=0), len(missing))
 ```
 
 ### Which carriers keep a top-three place with incomplete arrival data?
