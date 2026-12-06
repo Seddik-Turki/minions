@@ -6836,6 +6836,36 @@ for key, rows in groups.items():
 print(dict(counts), example)
 ```
 
+#### What should a worker receive to review ambiguous airport matches?
+
+Run `--ambiguous-ids rownames` on the dated carrier and flight-number key, then read just those IDs from the same pinned export. The list of 48 IDs takes **434 bytes** in compact JSON. A reviewer with only that list cannot inspect which airport had which delay. The 48 full CSV rows as named JSON objects take 16,653 bytes. Using one shared header with all columns takes 6,926 bytes; keeping the five key fields plus source ID, origin and arrival delay takes **2,451 bytes** in the same shared-header layout. The smaller packet retains both sides of every conflict, including the blank delay. Give the parent the source digest as well if the worker must retrieve original rows.
+
+These sizes count one UTF-8 JSON payload with a final LF; they exclude instructions and the source digest. Use the packaged lookup checker from the checkout to regenerate the evidence:
+
+```python
+import csv, hashlib, json, subprocess, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+key = ["year", "month", "day", "carrier", "flight"]
+args = [arg for col in key for arg in ("--key", col)]
+report = json.loads(subprocess.check_output([
+    sys.executable, "bench/check-csv-lookup.py", path, path, *args, "--ambiguous-ids", "rownames"]))
+wanted = set(report["ambiguousIds"])
+with path.open(newline="") as stream:
+    full = [r for r in csv.DictReader(stream) if r["rownames"] in wanted]
+assert [r["rownames"] for r in full] == report["ambiguousIds"]
+fields = [*key, "rownames", "origin", "arr_delay"]
+packet = [fields, *[[r[f] for f in fields] for r in full]]
+def size(value):
+    return len((json.dumps(value, separators=(",", ":")) + "\n").encode())
+all_fields = list(full[0])
+all_values = [all_fields, *[[r[f] for f in all_fields] for r in full]]
+print(size(all_values))
+print(len(full), size(report["ambiguousIds"]), size(full), size(packet))
+```
+
 #### How much extra data resolves ambiguous flight matches?
 
 Suppose a reviewer already has a lookup and a queue containing local date, origin and flight number. The queue owner can supply carrier on request. Only **26,386 of 336,776 rows** needed that follow-up when matching the pinned flights export against a second projection of itself. Every enriched key resolved to its original row. The replay uses the queue's CSV row ID to address the follow-up and independently verify the result. Candidate selection on the lookup side uses the flight fields alone.
