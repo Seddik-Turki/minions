@@ -1275,11 +1275,16 @@ def evidence_folds(papers, group_wording=False):
     return {"components": len(components), "folds": folds}
 
 
+def body_passages(paper):
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                yield f"S{s}P{p}", text
+
+
 def quote_body(paper):
     # Boundary spaces keep punctuation literal and prevent partial-word matches.
-    return {f"S{s}P{p}": " " + " ".join(text.split()) + " "
-            for s, section in enumerate(paper["full_text"], 1)
-            for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
+    return {position: " " + " ".join(text.split()) + " " for position, text in body_passages(paper)}
 
 
 def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_words=None):
@@ -1994,6 +1999,8 @@ if __name__ == "__main__":
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
     parser.add_argument("--group-wording", action="store_true", help="with --evidence-folds, also group papers with identical case-folded, whitespace-normalized questions")
     parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
+    parser.add_argument("--exact-paragraph", action="store_true",
+                        help="with --locate-quote, match the complete body paragraph including whitespace")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
     parser.add_argument("--max-gap-words", type=int, metavar="N",
@@ -2047,6 +2054,8 @@ if __name__ == "__main__":
         parser.error("--word-boundaries requires --check-quote")
     if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
         parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
+    if args.exact_paragraph and (args.locate_quote is None or args.also_contains is not None or args.followed_by is not None):
+        parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or args.followed_by or "").split()
@@ -2220,9 +2229,13 @@ if __name__ == "__main__":
         if unknown is not None:
             parser.error(f"unknown paper in --locate-quote: {unknown}")
         scope = dict.fromkeys(selected) if selected else papers
-        matches = (f"{pid}/{position}" for pid in scope
-                   for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None,
-                                                   max_gap_words=args.max_gap_words))
+        if args.exact_paragraph:
+            matches = (f"{pid}/{position}" for pid in scope
+                       for position, text in body_passages(papers[pid]) if text == quote)
+        else:
+            matches = (f"{pid}/{position}" for pid in scope
+                       for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None,
+                                                       max_gap_words=args.max_gap_words))
         result = {"papersChecked": len(scope)}
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
     elif args.citation_prefix is not None:

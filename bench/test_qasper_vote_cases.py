@@ -307,6 +307,26 @@ class EvidenceFoldTest(unittest.TestCase):
 
 
 class QuoteScopeTest(unittest.TestCase):
+    def test_exact_paragraph_cli_preserves_whitespace_and_scope(self):
+        def paper(rows):
+            return {"full_text": [{"paragraphs": rows}], "qas": []}
+        papers = {"a": paper(["", "a b", "a  b", "a b c"]), "b": paper(["a b"])}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "papers.tgz"
+            data = json.dumps(papers).encode()
+            with tarfile.open(path, "w:gz") as archive:
+                member = tarfile.TarInfo("qasper-test-v0.3.json")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+            cmd = [sys.executable, Path(__file__).with_name("survey-qasper.py"), path, "--locate-quote", "a b"]
+            def lookup(*args):
+                return json.loads(subprocess.check_output(cmd + list(args)))
+            self.assertEqual(lookup()["matchingParagraphs"], ["a/S1P2", "a/S1P3", "a/S1P4", "b/S1P1"])
+            self.assertEqual(lookup("--exact-paragraph")["matchingParagraphs"], ["a/S1P2", "b/S1P1"])
+            self.assertEqual(lookup("a", "--exact-paragraph", "--quote-summary")["uniqueParagraph"], "a/S1P2")
+            bad = subprocess.run(cmd + ["--exact-paragraph", "--also-contains", "c"], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_quote_summary_distinguishes_paper_and_paragraph(self):
         for matches, paper_count, paper, paragraph in [
             ([], 0, None, None),
