@@ -5579,6 +5579,44 @@ SELECT count(*) AS adjacent_pairs,
 FROM pairs WHERE prev_dest IS NOT NULL;
 ```
 
+#### Does a tail number and scheduled minute uniquely identify the previous flight?
+
+A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
+
+For example, tail N11119 was scheduled from Newark to both Atlanta (row 231140) and Raleigh–Durham (231407) at 20:55 UTC on June 10. Only the Atlanta row records a departure. Both rows are candidates for the preceding scheduled minute of the next Newark–Pittsburgh record (231517). When returning evidence for a predecessor lookup, include all tied row IDs and the departure status. Sorting by row ID gives a reproducible selection, but the ID supplies no evidence of the physical sequence.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: defaultdict(list))
+with path.open(newline="") as f:
+    for r in csv.DictReader(f):
+        if r["tailnum"]:
+            groups[r["tailnum"]][(r["time_hour"], int(r["minute"]))].append(
+                (int(r["rownames"]), r["origin"], r["dest"], bool(r["dep_time"])))
+ties = affected = ambiguous_next = 0
+examples = []
+recorded = defaultdict(int)
+for tail, times in groups.items():
+    ordered = sorted(times)
+    for i, stamp in enumerate(ordered):
+        flights = times[stamp]
+        if len(flights) > 1:
+            recorded[sum(f[3] for f in flights)] += 1
+            ties += 1
+            affected += len(flights)
+            if i + 1 < len(ordered):
+                following = times[ordered[i + 1]]
+                ambiguous_next += len(following)
+                examples.append((tail, stamp, flights, following))
+print(ties, affected, ambiguous_next, dict(sorted(recorded.items())))
+print(min(examples) if examples else None)
+```
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
