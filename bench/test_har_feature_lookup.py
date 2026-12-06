@@ -32,6 +32,16 @@ class FeatureLookupTest(unittest.TestCase):
             capture_output=True, text=True,
         )
 
+    def test_training_range_witness(self):
+        cmd = [sys.executable, SCRIPT, self.archive, "--training-range-exceptions"]
+        row = json.loads(subprocess.check_output([*cmd, "1"]))["exceptions"]
+        self.assertEqual([(e["column"], e["value"], e["trainingLimit"], e["trainingRow"]) for e in row],
+                         [(1, "7", "0", 1), (2, "8", "4", 2), (3, "9", "2", 1)])
+        self.assertTrue(all(e["direction"] == "above" for e in row))
+        for invalid in ("0", "2"):
+            result = subprocess.run([*cmd, invalid], capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (2, b""))
+
     def test_strict_feature_changes(self):
         cmd = [sys.executable, SCRIPT, self.archive, "--feature-changes", "train", "2"]
         for threshold, rows in [("3", []), ("2.999999999999999999999999999999", [2])]:

@@ -179,6 +179,40 @@ def finite_decimal(token):
     return value
 
 
+def training_range_exceptions(data, row_number):
+    names, tokens = feature_row(data, "test", row_number)
+    values = [finite_decimal(token) for token in tokens]
+    lows, highs = [], []
+    with data.open("UCI HAR Dataset/train/X_train.txt") as source:
+        for index, line in enumerate(source, 1):
+            fields = line.decode("ascii").split()
+            if len(fields) != len(names):
+                raise ValueError(f"Feature count differs from dictionary at train row {index}")
+            for j, token in enumerate(fields):
+                value = finite_decimal(token)
+                if index == 1:
+                    lows.append((value, token, index))
+                    highs.append((value, token, index))
+                    continue
+                if value < lows[j][0]:
+                    lows[j] = value, token, index
+                if value > highs[j][0]:
+                    highs[j] = value, token, index
+    if not lows:
+        raise ValueError("Training matrix has no measurements")
+    exceptions = []
+    for j, value in enumerate(values):
+        if value < lows[j][0]:
+            direction, bound = "below", lows[j]
+        elif value > highs[j][0]:
+            direction, bound = "above", highs[j]
+        else:
+            continue
+        exceptions.append(dict(column=j+1, feature=names[j], value=tokens[j], direction=direction,
+                               trainingLimit=bound[1], trainingRow=bound[2]))
+    return dict(split="test", row=row_number, exceptions=exceptions)
+
+
 def feature_changes(data, split, column, threshold):
     if split not in ("train", "test"):
         raise ValueError("SPLIT must be train or test")
@@ -241,6 +275,8 @@ def main():
                          help="list later row IDs where a same-person, same-activity adjacent change exceeds THRESHOLD")
     lookups.add_argument("--feature-interval", nargs=4, metavar=("SPLIT", "ROW", "LOWER", "UPPER"),
                          help="list one-based columns with LOWER <= recorded decimal < UPPER")
+    lookups.add_argument("--training-range-exceptions", type=int, metavar="TEST_ROW",
+                         help="show test values outside training ranges and their first training witnesses")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
                         help="show all exact-name columns and their recorded values at one matrix row")
     parser.add_argument("--columns", type=int, nargs="+", metavar="ID",
@@ -249,7 +285,7 @@ def main():
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
-    if (lookup or args.feature_changes) and any((args.centroid_errors, args.review_rows, args.centroid,
+    if (lookup or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
         parser.error("Feature lookups must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
@@ -257,6 +293,13 @@ def main():
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        if args.training_range_exceptions is not None:
+            try:
+                result = training_range_exceptions(data, args.training_range_exceptions)
+            except ValueError as error:
+                parser.error(str(error))
+            print(json.dumps(result))
+            return
         if args.feature_changes:
             try:
                 result = feature_changes(data, *args.feature_changes)

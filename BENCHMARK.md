@@ -14217,6 +14217,8 @@ A reviewer preparing an activity-recognition model can compute each numbered fea
 
 Pooling training ranges by display name hides **48 exceptions across 29 windows**. Twelve of those windows disappear entirely from the review queue. For example, test row 9, column 342 records `-1.0000000`. Its training minimum was `-0.99999706`, while the pooled minimum for `fBodyAcc-bandsEnergy()-49,64` was `-1.0000000`. Preserve the numbered column in each worker assignment. An exceedance flags a measurement for inspection; its size and relevance to model performance need further evidence.
 
+For one window, run the [sensor lookup](bench/survey-har-overlap.py) with `ARCHIVE.zip --training-range-exceptions 9`. The sole exception is column 342. Training row 6,087 supplies its minimum. The lookup returns the original numeric strings and the first training row attaining the crossed limit, including when several rows tie.
+
 Replay with the pinned UCI HAR download as the first argument. Comparisons use the recorded decimals.
 
 ```python
