@@ -120,6 +120,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const launcher=nestedDoctor.match(/node (\S+) keys set groq/)?.[1];
     assert.equal(launcher,'../../node_modules/free-sidekick/bin/free-sidekick.mjs');
     assert.equal(execFileSync(process.execPath,[launcher,'--version'],{env:isolated,cwd:nestedProjectDir,encoding:'utf8'}).trim(),manifest.version);
+    const coverage=JSON.parse(execFileSync(process.execPath,[cli,'providers','coverage'],{
+      env:{...isolated,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf-key'},cwd:nestedProjectDir,encoding:'utf8'
+    }));
+    const setupFor=id=>coverage.providers.find(row=>row.provider===id).setup;
+    assert.equal(setupFor('groq'),'node '+launcher+' keys set groq');
+    assert.equal(setupFor('openrouter'),'node '+launcher+' keys login openrouter');
+    assert.equal(setupFor('cloudflare'),'node '+launcher+' keys set-account cloudflare --account <id>');
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:nestedProjectDir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
