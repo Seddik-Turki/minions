@@ -114,18 +114,21 @@ def route_stops(path, route, direction, name):
                       if r["stop_name"] == name and r.get("location_type", "") in ("", "0")}
         trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "route_id", "direction_id"))
                  if r["route_id"] == route and r["direction_id"] == direction}
-        counts = defaultdict(Counter)
+        pickups = defaultdict(Counter)
+        drop_offs = defaultdict(Counter)
         for r in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
             stop = r["stop_id"]
             if stop in candidates and r["trip_id"] in trips:
-                pickup = r.get("pickup_type") or "0"
-                if pickup not in ("0", "1", "2", "3"):
-                    raise ValueError(f"Unknown pickup_type {pickup!r} at stop {stop}")
-                counts[stop][pickup] += 1
+                for field, counts in (("pickup_type", pickups), ("drop_off_type", drop_offs)):
+                    code = r.get(field) or "0"
+                    if code not in ("0", "1", "2", "3"):
+                        raise ValueError(f"Unknown {field} {code!r} at stop {stop}")
+                    counts[stop][code] += 1
     return dict(routeId=route, directionId=direction, stopName=name,
-                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=sum(counts[stop].values()),
-                            pickupTypeCounts=dict(sorted(counts[stop].items())))
-                       for stop in sorted(counts)])
+                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=sum(pickups[stop].values()),
+                            pickupTypeCounts=dict(sorted(pickups[stop].items())),
+                            dropOffTypeCounts=dict(sorted(drop_offs[stop].items())))
+                       for stop in sorted(pickups)])
 
 
 def stop_visits(path, trip_id, stop_id):
