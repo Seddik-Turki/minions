@@ -2819,6 +2819,8 @@ print(len({(*cell(r), "equal" if r[-1] == 15 else r[4]) for r in ordered}))
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
 
+In two fresh delegations on the three January 30 rows, Groq `openai/gpt-oss-120b` chose LGA for both objectives and left the cause unknown. The second prompt explicitly asked for a raw-count comparison. The reply transcribed all three counts correctly, then still recommended LGA for clearing the backlog. A parent can catch this by comparing the proposed backlog winner with the largest numerator (37), even when the supporting table is accurate. Each run used two requests. The first used 766 input and 681 output tokens, the second 814 and 927. [Both prompts and worker replies](bench/receipts/airport-backlog-priority.json).
+
 Across 365 days, the two rankings had the same unique winner on 300 days and disjoint winners on 14. On 44 days with missing times the winning sets overlapped and at least one ranking had a tie. The remaining seven days had complete departure times at every origin. For a split investigation, ask workers to return the missing and scheduled counts for each airport and date. Sum both counts across disjoint slices before ranking, compare fractions by cross multiplication, and retain tied leaders.
 
 ```sql
