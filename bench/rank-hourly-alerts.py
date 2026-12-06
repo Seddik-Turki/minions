@@ -63,18 +63,78 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
+def verify_shortlists(path, limit):
+    """Bound top-K membership from one range-aware JSON packet per disjoint slice."""
+    lower = defaultdict(int)
+    reported_caps = defaultdict(int)
+    changes = defaultdict(int)
+    with path.open(encoding="utf-8-sig") as stream:
+        for line_number, line in enumerate(stream, 1):
+            try:
+                packet = json.loads(line)
+                if not isinstance(packet, dict):
+                    raise ValueError("expected a packet object")
+                lo, hi, cap = (packet[key] for key in ("minHour", "maxHour", "maxOmitted"))
+                if (any(type(n) is not int for n in (lo, hi, cap)) or
+                        lo % 3600 or hi % 3600 or hi < lo or cap < 0):
+                    raise ValueError("invalid UTC range or omission cap")
+                rows = packet["hours"]
+                if not isinstance(rows, list) or not rows:
+                    raise ValueError("expected named hour/count pairs")
+                seen = set()
+                for row in rows:
+                    if not isinstance(row, list) or len(row) != 2:
+                        raise ValueError("expected an hour/count pair")
+                    hour, count = row
+                    if (type(hour) is not int or hour % 3600 or not lo <= hour <= hi
+                            or type(count) is not int or count < cap or hour in seen):
+                        raise ValueError("invalid or repeated named hour/count")
+                    seen.add(hour)
+                    lower[hour] += count
+                    reported_caps[hour] += cap
+                if cap and len(seen) == (hi - lo) // 3600 + 1:
+                    raise ValueError("positive omitted count with no omitted hour")
+                changes[lo] += cap
+                changes[hi + 3600] -= cap
+            except (ValueError, KeyError) as error:
+                raise ValueError(f"{path}:{line_number}: {error}") from error
+    if not lower:
+        raise ValueError("expected at least one shortlist packet")
+    selected = sorted(lower, key=lambda h: (-lower[h], h))[:limit]
+    selected_set = set(selected)
+    # Between these points every hour is unnamed and the covering caps are constant.
+    points = set(changes) | set(lower) | {h + 3600 for h in lower}
+    covering_cap = 0
+    outsider = 0
+    for h in sorted(points):
+        covering_cap += changes.get(h, 0)
+        if h not in selected_set:
+            upper = lower.get(h, 0) + covering_cap - reported_caps.get(h, 0)
+            outsider = max(outsider, upper)
+    return {"selected": [{"hourStart": h, "lowerBound": lower[h]} for h in selected],
+            "outsiderUpperBound": outsider,
+            "certified": len(selected) == limit and lower[selected[-1]] > outsider}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", nargs="+", type=Path, help="counts from nonoverlapping log slices")
+    parser.add_argument("inputs", nargs="+", type=Path, help="slice count CSVs, or one JSONL file with --verify-shortlists")
     parser.add_argument("--min-records", type=int, default=1)
     parser.add_argument("--top", type=int, default=10)
     parser.add_argument("--unique-hours-per-file", action="store_true",
                         help="require each UTC hour to occur at most once in each input file")
+    parser.add_argument("--verify-shortlists", action="store_true",
+                        help="verify top alert-count membership from range-aware JSONL packets")
     args = parser.parse_args()
     if min(args.min_records, args.top) < 1:
         parser.error("--min-records and --top must be positive")
     try:
-        result = rank_hours(args.csv, args.min_records, args.top, unique_hours_per_file=args.unique_hours_per_file)
+        if args.verify_shortlists:
+            if len(args.inputs) != 1 or args.min_records != 1 or args.unique_hours_per_file:
+                parser.error("--verify-shortlists requires one JSONL file and no CSV filters")
+            result = verify_shortlists(args.inputs[0], args.top)
+        else:
+            result = rank_hours(args.inputs, args.min_records, args.top, unique_hours_per_file=args.unique_hours_per_file)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))

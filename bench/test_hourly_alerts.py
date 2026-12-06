@@ -1,4 +1,5 @@
 import csv
+import json
 import runpy
 import tempfile
 import unittest
@@ -39,6 +40,24 @@ class HourlyAlertTest(unittest.TestCase):
                 stream.write("-0,3,4\n")
             with self.assertRaisesRegex(ValueError, r"b\.csv:4: repeated hourStart 0 .*line 2"):
                 rank_hours([a, b], 1, 1, unique_hours_per_file=True)
+
+    def test_verify_shortlists_counts_named_and_shared_unseen_challengers(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["verify_shortlists"]
+        left = {"hours": [[3600, 8]], "minHour": 0, "maxHour": 7200, "maxOmitted": 6}
+        right = {"hours": [[10800, 7]], "minHour": 10800, "maxHour": 18000, "maxOmitted": 6}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "counts.jsonl"
+            for start, cap, expected, certified in [(10800, 6, 7, True), (7200, 6, 12, False),
+                                                    (7200, 2, 8, False)]:
+                right.update(minHour=start, maxOmitted=cap)
+                path.write_text(json.dumps(left) + "\n" + json.dumps(right) + "\n")
+                report = verify(path, 1)
+                self.assertEqual(report, {"selected": [{"hourStart": 3600, "lowerBound": 8}],
+                                          "outsiderUpperBound": expected, "certified": certified})
+                self.assertFalse(verify(path, 3)["certified"])
+            path.write_text(json.dumps(dict(left, hours=left["hours"] * 2)))
+            with self.assertRaisesRegex(ValueError, "repeated"):
+                verify(path, 1)
 
     def test_cutoff_ties_use_the_metric_before_the_hour_tiebreak(self):
         with tempfile.TemporaryDirectory() as directory:

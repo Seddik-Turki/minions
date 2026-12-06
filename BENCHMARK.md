@@ -852,6 +852,8 @@ Five rows per slice happened to recover the ten hours. Even at ten rows per slic
 
 Adding each slice's minimum and maximum observed UTC hour lets the reviewer exclude that slice's omission cap for any hour outside its range. Use extrema over all records in the slice, including hours with zero alerts. With four named hours per slice, the largest remaining challenger had an upper bound of 11,821. With five it fell to 4,096, below the tenth retained count of 6,144. The range-aware proof therefore used 224 named rows, 48 cutoff counts and 96 hour boundaries. It covers even hours that appeared on no shortlist by checking every UTC hour between the outermost boundaries.
 
+To verify your own packets, run `python bench/rank-hourly-alerts.py --verify-shortlists packets.jsonl --top 10`. Supply one JSON object per disjoint slice, with `hours` containing its top `[UTC epoch hour start, alert count]` pairs, `minHour` and `maxHour` covering the entire slice, and `maxOmitted` giving the largest unreported count or zero. The output gives retained lower bounds, a conservative outsider upper bound and a strict membership verdict. Correct slice summaries and complete, nonoverlapping input coverage are prerequisites.
+
 For a named challenger, add its retained count to the omission caps from slices that omitted it. A wholly unseen hour can reach at most the sum of all caps. Stop when the weakest selected lower bound strictly exceeds both kinds of upper bound. Compare against the full-log result by continuing the preceding Python replay.
 
 ```python
