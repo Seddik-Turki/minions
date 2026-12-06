@@ -542,7 +542,7 @@ test('public changelog distinguishes additions and ended offers and rejects inco
 });
 
 test('scouting reuses recent observations and retains independent search evidence after an outage', async t => {
-  const {providerScout,communitySources}=await adapter();
+  const {providerScout,communitySources,findModelLeads}=await adapter();
   const home=await mkdtemp(join(tmpdir(),'minions-scout-'));
   t.after(()=>rm(home,{recursive:true,force:true}));
   for(const key of ['HOME','USERPROFILE']) {
@@ -559,6 +559,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
+    if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
     if(url==='https://api.electronhub.ai/v1/models') {
       const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions'],
@@ -654,6 +655,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   for(const name of cold.searchBrief.modelNames) assert.ok(cold.searchBrief.queries.includes('free '+name+' API '+cold.searchBrief.month));
   assert.ok(cold.searchBrief.queries.some(q=>q.includes('rate limits') && q.includes('tool calling') && !q.includes(cold.searchBrief.month)));
   const coldSummary=await providerScout({summary:true});
+  assert.equal(coldSummary.nvidiaInventory.count,null);
+  assert.equal((await findModelLeads('nvidia/prior')).nvidiaInventory.listing,'no_snapshot');
   assert.equal(coldSummary.electronHubTools.count,null);
   assert.equal(coldSummary.huggingFacePromotions.listedToolModelsByProvider,null);
   assert.equal(coldSummary.changelog.count,null);
@@ -680,7 +683,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(fresh.searchBrief.modelNameSource,'requested');
   assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
-  assert.equal(requests,15);
+  assert.equal(requests,16);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
@@ -693,7 +696,6 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(loopbackSlugs.length,9);
   assert.deepEqual((await providerScout({summary:true})).candidatesWithLoopbackListings,loopbackSlugs);
   assert.equal(offer('ollama')[0].endpointScope,'loopback');
-  const {findModelLeads}=await adapter();
   for(const [slug,id] of [['groq-cloud','groq'],['ovh-ai','ovh'],['z-ai','zai']]) {
     assert.ok(!fresh.candidates.some(row=>row.provider===slug));
     const listed=catalog.providers.find(row=>row.slug===slug);
@@ -795,7 +797,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(Object.values(expired.changelog.recentEventCounts),[0,0,0,0,0]);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,15);
+  assert.equal(requests,16);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -822,6 +824,10 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(failed[key].stale,true);
     assert.deepEqual(failed[key].entries,fresh[key].entries);
   }
+  const staleNvidia=(await findModelLeads('nvidia/prior')).nvidiaInventory;
+  assert.equal(staleNvidia.stale,true);
+  assert.equal(staleNvidia.listing,'listed');
+  assert.equal(staleNvidia.observedAt,fresh.nvidiaInventory.observedAt);
   assert.equal(failed.changelog.stale,true);
   assert.equal(failed.repositorySearch.stale,true);
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
@@ -853,6 +859,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(mixed.omniRouteGuide.newIds,[]);
   assert.deepEqual(mixed.omniRouteRetired.newIds,[]);
   assert.deepEqual((await providerScout({summary:true})).omniRouteCatalog.entries,mixed.omniRouteCatalog.entries);
+  assert.deepEqual(mixed.nvidiaInventory.noLongerListedIds,['nvidia/prior']);
+  assert.deepEqual(mixed.nvidiaInventory.newIds,['nvidia/next']);
+  assert.equal((await findModelLeads('nvidia/prior')).nvidiaInventory.listing,'absent_from_snapshot');
+  assert.equal((await findModelLeads('nvidia/next')).nvidiaInventory.listing,'listed');
+  assert.equal((await providerScout({summary:true})).nvidiaInventory.count,1);
   const offerEdit=[
     {provider:runtime.slug,field:'listedLoopbackEndpoint',before:true,after:false},
     {provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'},

@@ -90,6 +90,7 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+const nvidiaInventoryUrl='https://integrate.api.nvidia.com/v1/models';
 const electronInventoryUrl='https://api.electronhub.ai/v1/models';
 const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
 // This feed records directory claims, including descriptions that quote providers.
@@ -274,6 +275,9 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       if(!response.ok) throw Error('HTTP '+response.status);
       let entries,firstPageTotal,coverage;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else if(id==='nvidia-inventory') {
+        entries=(await inventoryRows(response,url)).map(({id})=>({id}));
+      }
       else if(id==='electronhub-tools') {
         const inventory=await inventoryRows(response,url);
         entries=[];
@@ -382,7 +386,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     return description.length===entry.description.length ? entry : {...entry,description,descriptionTruncated:true};
   });
   let promotionComparison;
-  if(id==='huggingface-promotions' || id==='electronhub-tools') {
+  if(id==='huggingface-promotions' || id==='electronhub-tools' || id==='nvidia-inventory') {
     const currentIds=new Set(entries.map(entry=>entry.id));
     promotionComparison={coverage:latest?.coverage ?? null,
       noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
@@ -492,12 +496,13 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const leads=await uncataloguedProviderLeads();
   const today=now.toISOString().slice(0,10);
   const month=today.slice(0,7);
-  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     ...['omniroute-guide','omniroute-catalog','omniroute-retired'].map(id=>scoutEvidence(id,
       'https://api.github.com/repos/cheaper-inference/OmniRoute/contents/'+omniFiles[id].path,refresh,due,now)),
     scoutEvidence('huggingface-promotions',huggingFaceInventoryUrl,refresh,due,now),
     scoutEvidence('electronhub-tools',electronInventoryUrl,refresh,due,now),
+    scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -544,7 +549,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
-  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
@@ -581,6 +586,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     huggingFacePromotions:{...summarizeInventory(huggingFacePromotions),
       listedToolModelsByProvider:huggingFacePromotions.observedAt ? Object.fromEntries([...toolModelCounts].sort(([a],[b])=>a.localeCompare(b))) : null},
     electronHubTools:summarizeInventory(electronHubTools),
+    nvidiaInventory:summarizeInventory(nvidiaInventory),
     changelog:{...summarizeInventory(changelog),...announcementEvidence,recentEventCounts:changelog.observedAt ? recentEventCounts : null,
       latestAnnouncements:changelog.observedAt
       ? recentAnnouncements.toSorted((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,3)
@@ -705,16 +711,21 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
       ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
-  const [huggingFacePromotions,electronHubTools]=await Promise.all([
+  const [huggingFacePromotions,electronHubTools,nvidia]=await Promise.all([
     savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
-    savedModelOffers('electronhub-tools',electronInventoryUrl,model)
+    savedModelOffers('electronhub-tools',electronInventoryUrl,model),
+    scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false)
   ]);
   if(checkBudget) {
     huggingFacePromotions.budget={promptTokens,outputTokens};
     huggingFacePromotions.offers=huggingFacePromotions.offers.map(offer=>({...offer,
       budgetCheck:checkEndpointBudget(null,offer,promptTokens,outputTokens)}));
   }
-  return {model,sources,huggingFacePromotions,electronHubTools,
+  const nvidiaInventory={source:nvidia.url,observedAt:nvidia.observedAt,stale:nvidia.stale,
+    lastFailure:nvidia.lastFailure,...(nvidia.readError && {readError:nvidia.readError}),
+    listing:nvidia.readError ? 'unreadable_snapshot' : !nvidia.observedAt ? 'no_snapshot' :
+      nvidia.entries.some(entry=>entry.id===model) ? 'listed' : 'absent_from_snapshot'};
+  return {model,sources,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
