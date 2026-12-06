@@ -17466,6 +17466,42 @@ for cap in (runs, 20, 10, 5, 1):
           selected_bytes + sum(g[0] for g in merged))
 ```
 
+#### Can equally balanced sensor review queues require different amounts of source data?
+
+For the 187-slot budget, eight participants receive 186 reviews in total. Suppose each participant's worker can read one contiguous range of feature rows. Taking the earliest errors for each participant reads 1,042 rows (9,355,076 bytes). Choosing the shortest byte span containing that participant's assigned number of errors reads 531 rows (4,767,318 bytes), about 49% less. Both queues leave the same error count for each participant and the same worst remaining rate of 3/32. Only 49 selected row IDs occur in both queues. Choosing nearby errors changes which episodes get inspected, so this optimization is appropriate when row identity is flexible and the review objective is defined by the participant counts.
+
+Any interval covering the required number of errors contains a consecutive subsequence of that many error IDs in file order. Checking the endpoints of each such subsequence therefore finds the minimum byte span; equal spans use the earliest start. The byte totals sum each worker's uncompressed range including line endings. Append this to the preceding range replay. The second CLI call uses a budget as large as the test split to recover all error IDs.
+
+```python
+from collections import Counter, defaultdict
+
+all_errors = json.loads(subprocess.check_output(cmd[:-1] + ["2947"]))["rows"]
+with ZipFile(archive) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    subjects = data.read("UCI HAR Dataset/test/subject_test.txt").split()
+
+by_person = defaultdict(list)
+for row in all_errors:
+    by_person[subjects[row - 1]].append(row)
+quotas = Counter(subjects[row - 1] for row in rows)
+compact = []
+first_span_bytes = best_span_bytes = first_span_rows = best_span_rows = 0
+for person, count in quotas.items():
+    ids = by_person[person]
+    def span_bytes(start):
+        return ends[ids[start + count - 1]] - ends[ids[start] - 1]
+    start = min(range(len(ids) - count + 1), key=span_bytes)
+    chosen = ids[start:start + count]
+    first_span_bytes += span_bytes(0)
+    best_span_bytes += span_bytes(start)
+    first_span_rows += ids[count - 1] - ids[0] + 1
+    best_span_rows += chosen[-1] - chosen[0] + 1
+    compact.extend(chosen)
+assert Counter(subjects[row - 1] for row in compact) == quotas
+assert set(compact) <= set(all_errors)
+print(len(quotas), len(compact), len(set(rows) & set(compact)))
+print(first_span_rows, first_span_bytes, best_span_rows, best_span_bytes)
+```
+
 #### Do review priorities change when one participant's errors are withheld?
 
 Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
