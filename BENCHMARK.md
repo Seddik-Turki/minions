@@ -4220,101 +4220,6 @@ if flips:
     print(flips[0], sorted(times[flips[0]].items()))
 ```
 
-Can a timetable reviewer collapse simultaneous trips into one departure when checking where a rider can go? Across the 412 tied slots, 281 had identical sets of later regular drop-off stop IDs. In 37 more, the sets differed but one trip covered their entire union. In the remaining 94 slots, choosing any one visit would lose at least one reachable stop. The comparison counts scheduled, single-seat destinations by exact stop ID on the same trip after the boarding visit. Travel time, transfers and platform interchange are outside its scope.
-
-For example, the two route 134 departures at 07:12 from stop 15002 serve 8 and 49 later regular drop-off stops. Only the shorter list includes stop 91771, and only the longer includes stop 10016. Verify the exact boarding visit with `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 134 0 15002 07:12:00 --drop-off-stop 91771`. The output identifies the boarding sequence and the last regular drop-off sequence for that destination on the same trip. Keeping the trip with the most stops would give the wrong answer to a rider asking about 91771. To reproduce, continue the preceding replay with:
-
-```python
-tied = {(*group, second) for group, counter in times.items()
-        for second, n in counter.items() if n > 1}
-trips = defaultdict(list)
-with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
-    for r in csv.DictReader(TextIOWrapper(raw)):
-        if r["trip_id"] in routes:
-            trips[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], r["departure_time"],
-                                        r["pickup_type"], r["drop_off_type"]))
-options = defaultdict(list)
-for trip, visits in trips.items():
-    downstream = set()
-    for seq, stop, clock, pickup, drop in sorted(visits, reverse=True):
-        if clock and pickup in ("", "0"):
-            h, m, s = map(int, clock.split(":"))
-            key = (*routes[trip], stop, h, 60*m + s)
-            if key in tied:
-                options[key].append((trip, seq, frozenset(downstream)))
-        if drop in ("", "0"):
-            downstream.add(stop)
-counts = Counter()
-example = None
-for key in sorted(tied):
-    choices = options[key]
-    assert len(choices) == times[key[:-1]][key[-1]]
-    sets = {destinations for _, _, destinations in choices}
-    if len(sets) == 1:
-        counts["identical"] += 1
-    elif any(all(other <= candidate for other in sets) for candidate in sets):
-        counts["one covers union"] += 1
-    else:
-        counts["multiple required"] += 1
-        if example is None:
-            example = (key, [(trip, seq, len(stops)) for trip, seq, stops in sorted(choices)])
-print(dict(counts), example)
-if example:
-    key, _ = example
-    all_stops = frozenset().union(*(stops for _, _, stops in options[key]))
-    for trip, seq, stops in sorted(options[key]):
-        print(trip, "examples missing from this trip:", sorted(all_stops - stops)[:3])
-```
-
-Would keeping a single trip also preserve the earliest scheduled arrival at every reachable stop? Of the 412 tied departure slots, one boarding visit could reproduce the full destination set in 318, but only 294 had a visit that also attained the earliest arrival at every destination. In the other 24 of those 318 slots, keeping a trip with full destination coverage could still give a rider a later arrival.
-
-There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. To inspect that pair, run `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323`. Each returned visit identifies the first later regular drop-off by stop sequence and reports its recorded arrival time. A blank arrival stays null even if a departure clock or later timed visit exists. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. Continue the preceding replay with:
-
-```python
-wanted = {trip for choices in options.values() for trip, _, _ in choices}
-calls = defaultdict(list)
-with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
-    for r in csv.DictReader(TextIOWrapper(raw)):
-        if r["trip_id"] in wanted and r["drop_off_type"] in ("", "0"):
-            h, m, s = map(int, r["arrival_time"].split(":"))
-            calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], 3600*h + 60*m + s))
-summary = Counter()
-largest = None
-for key, choices in sorted(options.items()):
-    per_visit = []
-    by_stop = defaultdict(list)
-    for trip, seq, stops in choices:
-        arrivals = {}
-        for later, stop, seconds in calls[trip]:
-            if later > seq:
-                arrivals[stop] = min(arrivals.get(stop, seconds), seconds)
-        assert arrivals.keys() == stops
-        per_visit.append(arrivals)
-        for stop, seconds in arrivals.items():
-            by_stop[stop].append(seconds)
-    fastest = {stop: min(values) for stop, values in by_stop.items()}
-    summary["one visit preserves all earliest arrivals"] += any(a == fastest for a in per_visit)
-    differs = False
-    for stop, values in by_stop.items():
-        if len(values) < 2:
-            continue
-        summary["shared destinations"] += 1
-        spread = max(values) - min(values)
-        if spread:
-            differs = True
-            summary["different arrivals"] += 1
-            if largest is None or spread > largest[0]:
-                largest = (spread, key, stop, sorted(values))
-    summary["slots with arrival differences"] += differs
-print(dict(summary), largest)
-```
-
-Can a missing arrival still settle which trip reaches a destination earlier? In a synthetic timetable, Cedar has regular drop-off and departs B at 24:08 with its arrival blank. Birch has regular drop-off and a recorded arrival of 24:10. Elm arrives at 24:03 with drop-off prohibited. Birch has the earliest **recorded eligible** arrival. Under the timetable ordering that arrival precedes or equals departure at the same stop, Cedar must arrive by 24:08, at least two minutes before Birch. Cedar's exact arrival remains unknown. With `--drop-off-stop`, the lookup preserves `arrivalTime: null` and reports the same visit's published departure in `arrivalNoLaterThanDeparture`. If both clocks are blank, it leaves the bound absent.
-
-Two fresh Groq `openai/gpt-oss-120b` delegations read the same four lines. Both identified the eligible trips and Birch's recorded arrival, then incorrectly declared the ordering unknowable. The second prompt explicitly supplied the ordering constraint and requested terminal citations. Its receipt quoted both decisive lines accurately. The first receipt had no extracted source lines. The two calls used two requests each, with 833/427 and 908/529 input/output tokens respectively. One run per prompt gives a concrete failure case for reviewing timetable answers. [Inputs, answers and scored receipts](bench/receipts/gtfs-missing-arrival-bound.json)
-
-A follow-up trial generated six destination records from three synthetic routes through the timetable CLI. Each pair had one exact arrival at 24:10 and one missing arrival with an explicit upper bound. With a bound of 24:12, the worker correctly allowed earlier, equal and later arrivals. With 24:08 it allowed only earlier, and with 24:10 it allowed earlier or equal. All six cited lines matched the supplied records. Groq `openai/gpt-oss-120b` completed one tool-backed delegation with two requests, 932 input tokens and 946 output tokens. The task wording and inputs both changed from the Cedar trial, so this run demonstrates interpretation of the explicit bounds on these cases. [Exact inputs, expected orders and answer](bench/receipts/gtfs-three-arrival-orders.json)
-
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
@@ -4473,6 +4378,105 @@ for group in (shortcut - correct, correct - shortcut):
         k = min(group)
         print(k, sorted(folded[k]), sorted(current.get(k, set()) | previous.get(k, set())))
 ```
+
+#### Which trip reaches my destination earlier when both depart at the same time?
+
+First check whether each trip serves the destination. Across the 412 tied slots, 281 had identical sets of later regular drop-off stop IDs. In 37 more, the sets differed but one trip covered their entire union. In the remaining 94 slots, choosing any one visit would lose at least one reachable stop. The comparison counts scheduled, single-seat destinations by exact stop ID on the same trip after the boarding visit. Travel time, transfers and platform interchange are outside its scope.
+
+For example, the two route 134 departures at 07:12 from stop 15002 serve 8 and 49 later regular drop-off stops. Only the shorter list includes stop 91771, and only the longer includes stop 10016. Verify the exact boarding visit with `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 134 0 15002 07:12:00 --drop-off-stop 91771`. The output identifies the boarding sequence and the last regular drop-off sequence for that destination on the same trip. Keeping the trip with the most stops would give the wrong answer to a rider asking about 91771. To reproduce, first run the [departure counting replay](#do-four-scheduled-stop-visits-give-riders-four-different-departure-times), then run the following code in the same Python session:
+
+```python
+tied = {(*group, second) for group, counter in times.items()
+        for second, n in counter.items() if n > 1}
+trips = defaultdict(list)
+with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
+    for r in csv.DictReader(TextIOWrapper(raw)):
+        if r["trip_id"] in routes:
+            trips[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], r["departure_time"],
+                                        r["pickup_type"], r["drop_off_type"]))
+options = defaultdict(list)
+for trip, visits in trips.items():
+    downstream = set()
+    for seq, stop, clock, pickup, drop in sorted(visits, reverse=True):
+        if clock and pickup in ("", "0"):
+            h, m, s = map(int, clock.split(":"))
+            key = (*routes[trip], stop, h, 60*m + s)
+            if key in tied:
+                options[key].append((trip, seq, frozenset(downstream)))
+        if drop in ("", "0"):
+            downstream.add(stop)
+counts = Counter()
+example = None
+for key in sorted(tied):
+    choices = options[key]
+    assert len(choices) == times[key[:-1]][key[-1]]
+    sets = {destinations for _, _, destinations in choices}
+    if len(sets) == 1:
+        counts["identical"] += 1
+    elif any(all(other <= candidate for other in sets) for candidate in sets):
+        counts["one covers union"] += 1
+    else:
+        counts["multiple required"] += 1
+        if example is None:
+            example = (key, [(trip, seq, len(stops)) for trip, seq, stops in sorted(choices)])
+print(dict(counts), example)
+if example:
+    key, _ = example
+    all_stops = frozenset().union(*(stops for _, _, stops in options[key]))
+    for trip, seq, stops in sorted(options[key]):
+        print(trip, "examples missing from this trip:", sorted(all_stops - stops)[:3])
+```
+
+Would keeping a single trip also preserve the earliest scheduled arrival at every reachable stop? Of the 412 tied departure slots, one boarding visit could reproduce the full destination set in 318, but only 294 had a visit that also attained the earliest arrival at every destination. In the other 24 of those 318 slots, keeping a trip with full destination coverage could still give a rider a later arrival.
+
+There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. To inspect that pair, run `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323`. Each returned visit identifies the first later regular drop-off by stop sequence and reports its recorded arrival time. A blank arrival stays null even if a departure clock or later timed visit exists. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. Continue the preceding replay with:
+
+```python
+wanted = {trip for choices in options.values() for trip, _, _ in choices}
+calls = defaultdict(list)
+with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
+    for r in csv.DictReader(TextIOWrapper(raw)):
+        if r["trip_id"] in wanted and r["drop_off_type"] in ("", "0"):
+            h, m, s = map(int, r["arrival_time"].split(":"))
+            calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], 3600*h + 60*m + s))
+summary = Counter()
+largest = None
+for key, choices in sorted(options.items()):
+    per_visit = []
+    by_stop = defaultdict(list)
+    for trip, seq, stops in choices:
+        arrivals = {}
+        for later, stop, seconds in calls[trip]:
+            if later > seq:
+                arrivals[stop] = min(arrivals.get(stop, seconds), seconds)
+        assert arrivals.keys() == stops
+        per_visit.append(arrivals)
+        for stop, seconds in arrivals.items():
+            by_stop[stop].append(seconds)
+    fastest = {stop: min(values) for stop, values in by_stop.items()}
+    summary["one visit preserves all earliest arrivals"] += any(a == fastest for a in per_visit)
+    differs = False
+    for stop, values in by_stop.items():
+        if len(values) < 2:
+            continue
+        summary["shared destinations"] += 1
+        spread = max(values) - min(values)
+        if spread:
+            differs = True
+            summary["different arrivals"] += 1
+            if largest is None or spread > largest[0]:
+                largest = (spread, key, stop, sorted(values))
+    summary["slots with arrival differences"] += differs
+print(dict(summary), largest)
+```
+
+#### Can a missing arrival time still establish which trip arrives first?
+
+In a synthetic timetable, Cedar has regular drop-off and departs B at 24:08 with its arrival blank. Birch has regular drop-off and a recorded arrival of 24:10. Elm arrives at 24:03 with drop-off prohibited. Birch has the earliest **recorded eligible** arrival. Under the timetable ordering that arrival precedes or equals departure at the same stop, Cedar must arrive by 24:08, at least two minutes before Birch. Cedar's exact arrival remains unknown. With `--drop-off-stop`, the lookup preserves `arrivalTime: null` and reports the same visit's published departure in `arrivalNoLaterThanDeparture`. If both clocks are blank, it leaves the bound absent.
+
+Two fresh Groq `openai/gpt-oss-120b` delegations read the same four lines. Both identified the eligible trips and Birch's recorded arrival, then incorrectly declared the ordering unknowable. The second prompt explicitly supplied the ordering constraint and requested terminal citations. Its receipt quoted both decisive lines accurately. The first receipt had no extracted source lines. The two calls used two requests each, with 833/427 and 908/529 input/output tokens respectively. One run per prompt gives a concrete failure case for reviewing timetable answers. [Inputs, answers and scored receipts](bench/receipts/gtfs-missing-arrival-bound.json)
+
+A follow-up trial generated six destination records from three synthetic routes through the timetable CLI. Each pair had one exact arrival at 24:10 and one missing arrival with an explicit upper bound. With a bound of 24:12, the worker correctly allowed earlier, equal and later arrivals. With 24:08 it allowed only earlier, and with 24:10 it allowed earlier or equal. All six cited lines matched the supplied records. Groq `openai/gpt-oss-120b` completed one tool-backed delegation with two requests, 932 input tokens and 946 output tokens. The task wording and inputs both changed from the Cedar trial, so this run demonstrates interpretation of the explicit bounds on these cases. [Exact inputs, expected orders and answer](bench/receipts/gtfs-three-arrival-orders.json)
 
 #### Does sorting a trip by clock time preserve its stop order?
 
