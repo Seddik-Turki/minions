@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {readFile,stat} from 'node:fs/promises';
 const {files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const benchmarkUri='sidekick://benchmarks';
 const receiptPrefix=benchmarkUri+'/receipts/';
@@ -57,10 +57,13 @@ export function sectionSearchFields(title,markdown) {
   return {lowerTitle,lowerMarkdown,searchMarkdown:lowerMarkdown.normalize('NFC'),
     titleWords:new Set(lowerTitle.match(benchmarkWords))};
 }
+const benchmarkPath=new URL('./BENCHMARK.md',import.meta.url);
 let benchmarkCache;
 async function benchmarkSections() {
-  const document=await readFile(new URL('./BENCHMARK.md',import.meta.url),'utf8');
-  if(benchmarkCache?.document===document) return benchmarkCache.sections;
+  const {dev,ino,size,mtimeNs,ctimeNs}=await stat(benchmarkPath,{bigint:true});
+  const signature=[dev,ino,size,mtimeNs,ctimeNs].join('/');
+  if(benchmarkCache?.signature===signature) return benchmarkCache.sections;
+  const document=await readFile(benchmarkPath,'utf8');
   const topics=markdownSections(document).flatMap(parent=>{
     const uri=benchmarkUri+'/topics/'+topicId(parent.title);
     const children=markdownSections(parent.markdown,4).slice(1).map(child=>({...child,uri:uri+'/'+topicId(child.title)}));
@@ -91,7 +94,7 @@ async function benchmarkSections() {
     return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
       replayCount:linkedUris(text,replayFiles).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
-  benchmarkCache={document,sections,fragments};
+  benchmarkCache={signature,sections,fragments};
   return sections;
 }
 

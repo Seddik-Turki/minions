@@ -2,14 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
-import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {copyFile,mkdir,mkdtemp,readFile,rename,rm,utimes,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('saved provider offer judgments replay against their cited notes and deadline states',()=>{
   const script=fileURLToPath(new URL('./bench/replay-provider-offer-cutoffs.mjs',import.meta.url));
   assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
+});
+
+test('a running catalog reloads a same-size replacement with the original modification time',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-catalog-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const modulePath=join(dir,'benchmark-catalog.mjs'), doc=join(dir,'BENCHMARK.md');
+  await copyFile(new URL('./benchmark-catalog.mjs',import.meta.url),modulePath);
+  await writeFile(join(dir,'package.json'),'{"files":[]}');
+  const fixedTime=new Date('2025-01-01T00:00:00Z');
+  await writeFile(doc,'## Alpha\n\nfirst\n');
+  await utimes(doc,fixedTime,fixedTime);
+  const {readBenchmarkTopic}=await import(pathToFileURL(modulePath));
+  assert.match((await readBenchmarkTopic('#alpha')).text,/first/);
+  const replacement=join(dir,'replacement.md');
+  await writeFile(replacement,'## Bravo\n\nlater\n');
+  await utimes(replacement,fixedTime,fixedTime);
+  await rename(replacement,doc);
+  assert.equal(await readBenchmarkTopic('#alpha'),undefined);
+  assert.match((await readBenchmarkTopic('#bravo')).text,/later/);
 });
 
 test('a topic can return just its packaged evidence paths',()=>{
