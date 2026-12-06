@@ -174,7 +174,9 @@ def verify_shortlists(path, limit):
                     raise ValueError("positive omitted count with no omitted hour")
                 changes[lo] += cap
                 changes[hi + 3600] -= cap
-            except (ValueError, KeyError) as error:
+            except KeyError as error:
+                raise ValueError(f"{path}:{line_number}: missing required packet field {error.args[0]}") from error
+            except ValueError as error:
                 raise ValueError(f"{path}:{line_number}: {error}") from error
     if not lower:
         raise ValueError("expected at least one shortlist packet")

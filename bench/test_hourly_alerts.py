@@ -59,6 +59,15 @@ class HourlyAlertTest(unittest.TestCase):
                 self.assertEqual(gated.returncode, expected, gated.stderr)
                 self.assertEqual(plain.stdout, gated.stdout)
                 self.assertEqual(json.loads(gated.stdout)["certified"], expected == 0)
+            complete = dict(hours=[[0, 6]], maxOmitted=0, minHour=0, maxHour=0)
+            for field in complete:
+                with self.subTest(missing_field=field):
+                    partial = complete.copy()
+                    del partial[field]
+                    path.write_text(json.dumps(complete) + "\n" + json.dumps(partial))
+                    invalid = run("--verify-shortlists")
+                    self.assertEqual((invalid.returncode, invalid.stdout), (1, ""))
+                    self.assertIn(f"{path}:2: missing required packet field {field}", invalid.stderr)
             path.write_text("{}")
             malformed = run("--verify-shortlists", "--require-certified")
             self.assertEqual((malformed.returncode, malformed.stdout), (1, ""))
