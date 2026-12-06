@@ -3583,6 +3583,31 @@ WHERE 2 * through_minutes >= total_minutes
   AND 2 * (through_minutes - minutes * flights) < total_minutes;
 ```
 
+#### What if the delay review must cover every month?
+
+The highest-delay annual selection reached half the delay minutes in just four months: April, June, July and September. The result holds for every choice among flights tied at the annual 92-minute cutoff. Those four months passed even with every cutoff tie excluded. The other eight fell short even with all their cutoff ties included.
+
+Meeting the target of half the recorded delay minutes separately in each month required at least **16,553 reviews**, 336 more than the pooled annual minimum. Months partition the flights, so their individual minima add. The monthly cutoff ranged from 63 minutes in November to 113 in June. When assigning review work, tell workers whether each group has its own target. For a group-level target, keep the group identifier on every delay histogram through the merge.
+
+The SQLite replay returns each month's minimum and cutoff. Its final two columns test both extremes of the annual cutoff tie:
+
+```sql
+WITH late AS (
+  SELECT CAST(month AS INTEGER) AS month, CAST(arr_delay AS INTEGER) AS minutes
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL AND CAST(arr_delay AS INTEGER) >= 15
+), ranked AS (
+  SELECT *, ROW_NUMBER() OVER w AS n, SUM(minutes) OVER w AS reviewed,
+         SUM(minutes) OVER (PARTITION BY month) AS total
+  FROM late
+  WINDOW w AS (PARTITION BY month ORDER BY minutes DESC ROWS UNBOUNDED PRECEDING)
+)
+SELECT month, MIN(CASE WHEN 2 * reviewed >= total THEN n END) AS minimum_reviews,
+       MAX(CASE WHEN 2 * reviewed >= total THEN minutes END) AS cutoff_minutes,
+       2 * SUM(CASE WHEN minutes > 92 THEN minutes ELSE 0 END) >= MAX(total) AS passes_without_ties,
+       2 * SUM(CASE WHEN minutes >= 92 THEN minutes ELSE 0 END) >= MAX(total) AS passes_with_all_ties
+FROM ranked GROUP BY month ORDER BY month;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
