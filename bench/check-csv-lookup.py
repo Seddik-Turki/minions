@@ -69,6 +69,8 @@ if __name__ == "__main__":
                         help="match differently named columns; repeat for composite keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
+    parser.add_argument("--require-one-match", action="store_true",
+                        help="exit 3 if any queue row lacks exactly one lookup candidate")
     args = parser.parse_args()
     if not args.key and not args.key_pair:
         parser.error("supply at least one --key or --key-pair")
@@ -79,3 +81,5 @@ if __name__ == "__main__":
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
+    if args.require_one_match and report["oneMatch"] != report["queueRows"]:
+        parser.exit(3)

@@ -1,4 +1,6 @@
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,3 +26,20 @@ class LookupTest(unittest.TestCase):
             self.assertEqual(ranked, baseline)
             with self.assertRaisesRegex(ValueError, "nonnegative"):
                 audit(*args, top_unmatched=-1)
+
+    def test_require_one_match_exit_and_report(self):
+        script = Path(__file__).with_name("check-csv-lookup.py")
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"
+            lookup.write_text('id\nA\nB\nB\n""\n')
+            cmd = [sys.executable, str(script), str(queue), str(lookup), "--key", "id"]
+            for body, status in [("", 0), ("A\nA\n", 0), ("C\n", 3), ("B\n", 3), ('""\n', 3)]:
+                with self.subTest(body=body):
+                    queue.write_text("id\n" + body)
+                    plain = subprocess.run(cmd, capture_output=True)
+                    gated = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
+                    self.assertEqual(plain.returncode, 0)
+                    self.assertEqual((gated.returncode, gated.stdout, gated.stderr), (status, plain.stdout, b""))
+            queue.write_text("id\nA,B\n")
+            broken = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
+            self.assertEqual((broken.returncode, broken.stdout), (1, b""))
