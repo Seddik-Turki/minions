@@ -568,6 +568,8 @@ parser.add_argument("--by-level", action="store_true", help="with --event-id, re
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
+full_mode.add_argument("--alert-tag-examples", action="store_true",
+                       help="emit one cited example per alert tag with its full-archive count")
 full_mode.add_argument("--tag-cooccurrence", action="store_true", help="compare mixed alert tags per second fleet-wide and within the same recorded node")
 full_mode.add_argument("--node-partition-ranking", action="store_true",
                        help="with --bgl-full, compare eight node-keyed top-five reports with the full ranking")
@@ -608,6 +610,8 @@ full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-
 full_mode.add_argument("--daily-alert-precision", action="store_true", help="with --bgl-full, compare pooled and per-date precision of ERROR/FATAL as an alert filter")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.alert_tag_examples and not args.bgl_full:
+    parser.error("--alert-tag-examples requires --bgl-full")
 if args.repeated_alert_messages and not args.bgl_full:
     parser.error("--repeated-alert-messages requires --bgl-full")
 if args.capture_read_budget and not args.bgl_full:
@@ -816,6 +820,21 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.alert_tag_examples:
+        examples = {}
+        counts = Counter()
+        with ZipFile(root) as archive, archive.open("BGL.log") as records:
+            for line, raw in enumerate(records, 1):
+                tag = raw.split(None, 1)[0]
+                if tag == b"-":
+                    continue
+                counts[tag] += 1
+                if tag not in examples:
+                    examples[tag] = {"tag": tag.decode("ascii"), "line": line,
+                                     "text": raw.rstrip(b"\r\n").decode("utf-8")}
+        packet = [{"count": counts[tag], **example} for tag, example in examples.items()]
+        print(json.dumps(packet, separators=(",", ":")))
+        raise SystemExit(0)
     if args.monthly_node_shortlist is not None or args.node_partition_ranking:
         monthly = {}
         with ZipFile(root) as archive, archive.open("BGL.log") as records:

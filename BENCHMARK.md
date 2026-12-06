@@ -878,6 +878,12 @@ earliest = starts[scores.index(best)]
 print(earliest * 3600, best, scores.count(best), sum(window(earliest).values()))
 ```
 
+### How can a reviewer inspect one source line for every alert tag?
+
+Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-tag-examples`. The checker scans the pinned archive locally and returns a compact JSON array in order of first appearance. Each row gives the tag, its archive-wide record count, and the full text and one-based line number of its first occurrence in `BGL.log`.
+
+Across 4,747,963 records (743,185,031 uncompressed bytes), the packet covered all 41 recorded alert tags in 9,664 UTF-8 bytes including one final LF. Its counts summed to 348,460 alert records. For example, `APPREAD` first appeared on line 14,738 and occurred 5,983 times. A host can use these examples to survey categories before requesting nearby lines for selected cases. One example per tag establishes coverage of tag names; message variation within a tag and incident causes require additional evidence. These sizes measure the archive and serialized output. Model usage was unmeasured.
+
 ### How many local alert hours establish the global top ten?
 
 A reviewer needs the ten UTC hours with the largest alert counts across the full BGL log. Keep the same 48 disjoint slices of 100,000 records (the final slice is shorter) and apply no minimum volume. Each slice returns up to the requested number of hours in descending alert count, breaking ties by earliest hour, plus the largest omitted count or zero if it omitted nothing.
