@@ -28,6 +28,18 @@ class AnnotationEvidenceTest(unittest.TestCase):
                                 {"text": "metrics", "exactBodyLocations": []},
                                 {"text": "Setup", "exactBodyLocations": ["S1P1"], "exactSectionHeadings": ["S2"]}])
 
+    def test_companion_coverage_groups_copies_by_text_within_paper(self):
+        answer = {"unanswerable": False, "evidence": ["Results", "A", "B", "B", "B ", "FLOAT SELECTED: X"]}
+        question = {"question_id": "q", "answers": [{"annotation_id": "a", "answer": answer}]}
+        paper = {"qas": [question], "figures_and_tables": [], "full_text": [
+            {"section_name": "Other", "paragraphs": ["A", "B", "B", "FLOAT SELECTED: X"]},
+            {"section_name": "Results", "paragraphs": ["A"]}]}
+        find = survey["annotation_evidence"]
+        self.assertEqual(find({"p": paper}, "p", "q", "a")["exactCompanionCoverage"],
+                         {"distinctTexts": 2, "coveredTexts": 1, "outsideLocationGroups": [["S1P2", "S1P3"]]})
+        answer["evidence"] = ["A"]
+        self.assertNotIn("exactCompanionCoverage", find({"p": paper}, "p", "q", "a"))
+
     def test_section_passages_keep_source_numbering(self):
         read = survey["section_passages"]
         paper = {"p": {"full_text": [{"section_name": "Same", "paragraphs": []},

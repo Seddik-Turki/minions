@@ -757,8 +757,19 @@ def annotation_evidence(papers, paper_id, question_id, annotation_id):
         if text in headings and not text.startswith(marker):
             entry["exactSectionHeadings"] = headings[text]
         evidence.append(entry)
-    return {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id,
-            "unanswerable": answer["unanswerable"], "evidence": evidence}
+    result = {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id,
+              "unanswerable": answer["unanswerable"], "evidence": evidence}
+    cited_sections = {section for entry in evidence for section in entry.get("exactSectionHeadings", [])}
+    if cited_sections:
+        companions = {entry["text"]: entry["exactBodyLocations"] for entry in evidence
+                      if entry["exactBodyLocations"] and "exactSectionHeadings" not in entry
+                      and "exactCaptionMatches" not in entry}
+        outside = [locations for locations in companions.values()
+                   if not any(loc.partition("P")[0] in cited_sections for loc in locations)]
+        result["exactCompanionCoverage"] = {"distinctTexts": len(companions),
+                                            "coveredTexts": len(companions) - len(outside),
+                                            "outsideLocationGroups": outside}
+    return result
 
 
 
