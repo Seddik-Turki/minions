@@ -8887,6 +8887,26 @@ To track routes, replace `--key dest` with `--key origin --key dest`. The same J
 
 For the related worker comparisons, see the [fleet turnover summary](#how-much-worker-input-does-a-fleet-turnover-summary-save-over-the-full-aircraft-id-report) and the [recurring activity threshold](#which-destinations-crossed-the-recurring-activity-threshold-this-quarter).
 
+Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
+
+Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
+
+```python
+totals = Counter()
+for i in range(len(months)-3):
+    outgoing, mid1, mid2, incoming = (set(m) for m in months[i:i+4])
+    retained = mid1 | mid2
+    old, new = outgoing | retained, retained | incoming
+    gained = incoming - outgoing - retained
+    lost = outgoing - incoming - retained
+    assert gained == new-old and lost == old-new
+    totals.update(gained=len(gained), lost=len(lost), falseGains=len(incoming-outgoing-gained),
+                  falseLosses=len(outgoing-incoming-lost))
+    print(i+1, len(old), len(new), sorted(gained), sorted(lost),
+          len(incoming-outgoing-gained), len(outgoing-incoming-lost))
+print(totals)
+```
+
 #### Which carrier and destination pairs had scheduled service every month across NYC airports?
 
 In the pinned 2013 flights export, 204 carrier and destination pairs had at least one scheduled flight from the region in every month. Asking each airport worker for pairs present in all twelve of its months and combining the answers recovered 197. The seven missed pairs were 9E to CLT, JAX, ORF and RIC, and EV to BTV, ROC and SYR. For example, 9E to CLT appeared only at JFK from January through September, only at LGA in October, and at both airports in November and December. A January–April spot check gave 221 pairs with either method and concealed the annual discrepancy.
@@ -8909,13 +8929,13 @@ SELECT carrier, dest FROM regional EXCEPT SELECT carrier, dest FROM local;
 
 Among 314 observed carrier–destination pairs, 197 had a twelve-month count at one airport and 105 had fewer than twelve months even after summing the airport counts. The remaining 12 needed their actual month sets. Fetching 24 masks for those pairs confirmed seven and ruled out five. This recovers all 204 regional pairs if every airport supplied its complete inventory and each reply follows the request order.
 
-| Handoff for the same result | Rounds | Compact JSON payload bytes |
-|---|---:|---:|
-| Send every nonempty mask as a decimal integer | 1 | 7,781 |
-| Send counts, then request masks for unresolved pairs | 2 | 6,867 + 438 = 7,305 |
-| Send every mask, encoding a full year as zero | 1 | 7,037 |
+| Handoff for the same result | Rounds | Compact JSON payload bytes | o200k_base tokens |
+|---|---:|---:|---:|
+| Send every nonempty mask as a decimal integer | 1 | 7,781 | 3,920 |
+| Send counts, then request masks for unresolved pairs | 2 | 6,867 + 438 = 7,305 | 3,546 + 232 = 3,778 |
+| Send every mask, encoding a full year as zero | 1 | 7,037 | 3,672 |
 
-The last encoding can reserve zero because the inventory omits pairs with no service. It used 268 fewer bytes than the selective method and avoided a second round. Byte totals include follow-up query keys and replies. They exclude transport framing, common task instructions and provider tokenization. Replay with the pinned flights CSV as the first argument.
+The last encoding can reserve zero because the inventory omits pairs with no service. It used 268 fewer bytes than the selective method and avoided a second round. Both measures include the follow-up keys and replies. Each JSON message is tokenized separately. The one-round full-year encoding used 106 fewer payload tokens than selective lookup. Actual billed usage also depends on the serving model, instructions and message framing. Replay with the pinned flights CSV as the first argument. Add `--tokens` with Node and `js-tiktoken@1.0.21` available to reproduce the token column.
 
 ```python
 import csv
@@ -8932,20 +8952,20 @@ with open(sys.argv[1], newline="", encoding="utf-8-sig") as stream:
             bit = 1 << (int(row["month"]) - 1)
             local[origin][key] = local[origin].get(key, 0) | bit
 
-def packet_bytes(rows):
-    return len(json.dumps(rows, separators=(",", ":")).encode("utf-8"))
+packets = defaultdict(list)
+def record(kind, rows):
+    packets[kind].append(json.dumps(rows, separators=(",", ":")))
 
 counts = defaultdict(list)
 truth = defaultdict(int)
-sentinel_bytes = 0
-direct_bytes = first_bytes = followup_bytes = lookups = 0
+lookups = 0
 for origin, masks in sorted(local.items()):
     rows = sorted(masks.items())
-    direct_bytes += packet_bytes([[*key, mask] for key, mask in rows])
+    record("direct", [[*key, mask] for key, mask in rows])
     encoded = [[*key, 0 if mask == 4095 else mask] for key, mask in rows]
     assert all((value or 4095) == masks[(carrier, dest)] for carrier, dest, value in encoded)
-    sentinel_bytes += packet_bytes(encoded)
-    first_bytes += packet_bytes([[*key, mask.bit_count()] for key, mask in rows])
+    record("sentinel", encoded)
+    record("first", [[*key, mask.bit_count()] for key, mask in rows])
     for key, mask in rows:
         counts[key].append(mask.bit_count())
         truth[key] |= mask
@@ -8958,34 +8978,25 @@ for origin, masks in sorted(local.items()):
     query = sorted(pending.intersection(masks))
     if query:
         reply = [masks[key] for key in query]
-        followup_bytes += packet_bytes(query) + packet_bytes(reply)
+        record("followup", query)
+        record("followup", reply)
         lookups += len(query)
         for key, mask in zip(query, reply):
             resolved[key] |= mask
 found = {key for key, mask in resolved.items() if mask == 4095}
 assert certain | found == {key for key, mask in truth.items() if mask == 4095}
 print(len(counts), len(certain), len(excluded), len(pending), len(found), lookups)
-print(direct_bytes, sentinel_bytes, first_bytes, followup_bytes, first_bytes + followup_bytes)
-```
-
-Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
-
-Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
-
-```python
-totals = Counter()
-for i in range(len(months)-3):
-    outgoing, mid1, mid2, incoming = (set(m) for m in months[i:i+4])
-    retained = mid1 | mid2
-    old, new = outgoing | retained, retained | incoming
-    gained = incoming - outgoing - retained
-    lost = outgoing - incoming - retained
-    assert gained == new-old and lost == old-new
-    totals.update(gained=len(gained), lost=len(lost), falseGains=len(incoming-outgoing-gained),
-                  falseLosses=len(outgoing-incoming-lost))
-    print(i+1, len(old), len(new), sorted(gained), sorted(lost),
-          len(incoming-outgoing-gained), len(outgoing-incoming-lost))
-print(totals)
+print({kind: sum(len(p.encode()) for p in parts) for kind, parts in packets.items()})
+if "--tokens" in sys.argv[2:]:
+    import subprocess
+    script = """
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const packets = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+for (const [kind, parts] of Object.entries(packets)) {
+    console.log(kind, parts.reduce((sum, part) => sum + enc.encode(part).length, 0));
+}
+"""
+    subprocess.run(["node", "-e", script], input=json.dumps(packets), text=True, check=True)
 ```
 
 #### How much worker input does a fleet turnover summary save over the full aircraft ID report?
