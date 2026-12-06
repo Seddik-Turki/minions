@@ -5805,6 +5805,48 @@ for label, tails in [("all", set(errors)), ("seen", seen), ("unseen", set(errors
     print(label, len(tails), flights, minutes, round(minutes / flights, 3), round(float(per_tail), 3))
 ```
 
+#### Can workers return one daily average for a monthly aircraft score?
+
+For the December on-time baseline above, splitting the same 27,020 flights by day produces 31 reports with 20,732 distinct (day, tail) pairs. Giving each daily aircraft-level mean equal weight yields **27.8036 minutes**. Pooling the daily per-tail means with one vote per tail-day yields **27.4766**. The monthly target gives each of the 3,101 tails one vote and yields **27.2699**. An aircraft appearing on several days can have different flight counts on those days.
+
+For an exact handoff, partition the source flights into disjoint days. Each worker returns one row per tail with its identifier, sum of absolute-error minutes and flight count. The parent sums both numeric fields by tail before dividing, then averages those per-tail ratios. This keeps repeated aircraft identifiable across worker boundaries. If the desired score weights flights equally, a single error sum and flight count per day suffice.
+
+A two-day example shows what the daily averages lose. On day one, A has one flight with zero error and B one with 20 minutes of error. On day two, the only flight has zero error. Both daily means and sample sizes stay the same whichever aircraft flew on day two. Assign it to A and the monthly per-tail mean is 10 minutes. Assign it to B and that mean is 5.
+
+Continue the split replay above with the pinned CSV path. The assertion checks every merged aircraft total against the original flight rows.
+
+```python
+from collections import defaultdict
+from fractions import Fraction
+
+daily = defaultdict(lambda: [0, 0])
+direct = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["month"] != "12" or not row["arr_delay"] or not row["tailnum"]:
+            continue
+        tail = row["tailnum"]
+        loss = abs(int(row["arr_delay"]))
+        pair = daily[(int(row["day"]), tail)]
+        pair[0] += loss
+        pair[1] += 1
+        direct[tail].append(loss)
+
+merged = defaultdict(lambda: [0, 0])
+daily_means = defaultdict(list)
+for (day, tail), (loss, n) in daily.items():
+    merged[tail][0] += loss
+    merged[tail][1] += n
+    daily_means[day].append(Fraction(loss, n))
+assert dict(merged) == {tail: [sum(values), len(values)] for tail, values in direct.items()}
+def mean(values):
+    return sum(values) / len(values)
+scores = (mean([Fraction(s, n) for s, n in merged.values()]),
+          mean([value for values in daily_means.values() for value in values]),
+          mean([mean(values) for values in daily_means.values()]))
+print(len(daily_means), len(daily), len(merged), [round(float(x), 4) for x in scores])
+```
+
 ### Can January and December flight records establish monthly aircraft presence?
 
 Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
