@@ -2133,6 +2133,37 @@ for c in sorted({v for pair in flips for v in pair}):
           round(float(pooled[c]*100), 2), round(float(unweighted[c]*100), 2))
 ```
 
+#### Did an airline meet its on-time target in enough months?
+
+For a service review, suppose at least 75% of scheduled flights must arrive less than 15 minutes late in at least 75% of a carrier's active months. Count a month as active when it contains a scheduled flight. Leave blank arrival delays unresolved. Workers reviewing separate files can return scheduled, known on-time and missing counts per carrier and month. Combine counts for the same month before deciding whether it passes.
+
+Across 336,776 flights and 185 active carrier-months, four of the 16 carriers definitely met the month rule, ten definitely missed it, and two (AA and US) remained open. Both open carriers had eight certain passing months and three unresolved months. Confirming any one of those three as passing would establish the required ninth month. All three must fail to establish failure. The bounds are attainable because each flight belongs to exactly one month.
+
+Pooling all flights for the year would certify UA as passing. Yet UA could pass exactly eight of its twelve months even after resolving every blank in its favor. The month rule requires nine. OO illustrates the denominator choice: it operated in five months, required four passes and achieved exactly two. The result covers the NYC departures in the pinned export under this illustrative dashboard rule.
+
+Replay in SQLite after importing the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights`.
+
+```sql
+WITH months AS (
+  SELECT carrier, month, count(*) AS flights,
+         sum(CASE WHEN nullif(arr_delay,'') IS NULL THEN 1 ELSE 0 END) AS missing,
+         sum(CASE WHEN nullif(arr_delay,'') IS NOT NULL AND cast(arr_delay AS INTEGER) < 15
+                  THEN 1 ELSE 0 END) AS on_time
+  FROM flights GROUP BY carrier, month
+), bounds AS (
+  SELECT carrier, count(*) AS active, sum(4*on_time >= 3*flights) AS min_months,
+         sum(4*(on_time+missing) >= 3*flights) AS max_months,
+         sum(on_time) AS known, sum(missing) AS unknown, sum(flights) AS scheduled
+  FROM months GROUP BY carrier
+)
+SELECT carrier, active, min_months, max_months,
+       CASE WHEN 4*min_months >= 3*active THEN 'pass'
+            WHEN 4*max_months < 3*active THEN 'fail' ELSE 'open' END AS month_rule,
+       CASE WHEN 4*known >= 3*scheduled THEN 'pass'
+            WHEN 4*(known+unknown) < 3*scheduled THEN 'fail' ELSE 'open' END AS pooled_rule
+FROM bounds ORDER BY carrier;
+```
+
 #### Which days need missing flight outcomes checked before a dashboard can report a pass?
 
 Suppose the daily target is at least 75% of all scheduled flights arriving less than 15 minutes late. Treat a blank arrival delay as an unresolved outcome. In the pinned 2013 flights CSV, **219 of 365 dates passed under every assignment of the missing outcomes, 133 failed under every assignment, and 13 could go either way**. Restricting the denominator to flights with recorded delays would mark seven of those 13 dates as passing and six as failing. A reviewer can concentrate follow-up on the 13 dates.
