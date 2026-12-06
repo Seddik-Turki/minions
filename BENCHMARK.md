@@ -2703,6 +2703,20 @@ SELECT sum(n), count(*), sum(n - 1),
 FROM visits;
 ```
 
+#### Does a departure printed to the second have an exact scheduled time?
+
+All 2,423,398 stop-time records in the pinned MBTA archive included a departure time. The feed explicitly marked 2,296,705 as approximate (`timepoint=0`) and 126,693 as exact (`timepoint=1`). Both visits in the preceding example carry `0`. Describe their listed times as approximately eight minutes apart. Vehicle arrival observations would be needed to measure the actual interval.
+
+The `--stop-visits` lookup includes the raw `timepoint` value for each visit. A null means the row supplied no flag. The schedule specification treats times as exact when the entire feed omits timepoint values. A single missing value in a partially populated feed does not establish that condition. [GTFS stop-time fields](https://gtfs.org/documentation/schedule/reference/#stop_timestxt)
+
+To reproduce the counts in SQLite after importing `stop_times.txt`, run:
+
+```sql
+SELECT timepoint, count(*) AS stop_rows,
+       count(nullif(departure_time, '')) AS rows_with_departure
+FROM stop_times GROUP BY timepoint ORDER BY timepoint;
+```
+
 #### Why does a station ID return no scheduled stops?
 
 In the pinned MBTA archive, none of the 275 station IDs appeared directly in the 2,423,398 stop-time rows. Following the direct parent relationship from stops and platforms recovered 454,892 scheduled records spread across 783 child IDs and 270 stations. Five stations had no scheduled record under either their own ID or a direct child stop or platform.

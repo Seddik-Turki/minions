@@ -7,6 +7,23 @@ import unittest
 from zipfile import ZipFile
 
 
+class StopVisitsTest(unittest.TestCase):
+    def test_timepoint_is_the_raw_flag_for_each_visit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--stop-visits", "T", "S"]
+            header = "trip_id,stop_id,stop_sequence,departure_time"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", header + ",timepoint\n"
+                              "T,S,2,25:01:00,1\nT,S,1,25:00:00,0\nT,S,3,25:02:00,\n")
+            visits = json.loads(subprocess.check_output(cmd))["visits"]
+            self.assertEqual([v["timepoint"] for v in visits], ["0", "1", None])
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", header + "\nT,S,1,25:00:00\n")
+            self.assertIsNone(json.loads(subprocess.check_output(cmd))["visits"][0]["timepoint"])
+
+
 class StationVisitsTest(unittest.TestCase):
     def test_station_scope_and_missing_station(self):
         with tempfile.TemporaryDirectory() as tmp:
