@@ -137,6 +137,25 @@ def confusion_report(predictions, labels, subjects, offset):
                 actualParticipantWindows=dict(sorted(actual_counts.items())), pairs=pairs)
 
 
+def individual_review_queue(predictions, labels, subjects, offset, budget):
+    windows = Counter(subjects)
+    errors = defaultdict(list)
+    for i in sorted(predictions):
+        if predictions[i] != labels[i]:
+            errors[subjects[i - offset]].append(i - offset + 1)
+
+    rates = sorted({Fraction(left, count) for person, count in windows.items()
+                    for left in range(len(errors[person]) + 1)})
+    for rate in rates:
+        needed = {person: max(0, len(errors[person]) - int(rate * count))
+                  for person, count in windows.items()}
+        if sum(needed.values()) <= budget:
+            rows = sorted(row for person, count in needed.items() for row in errors[person][:count])
+            return dict(split="test", budget=budget, selected=len(rows), rows=rows,
+                        worstRemainingRate=[rate.numerator, rate.denominator])
+    raise ValueError("Expected at least one labeled test window")
+
+
 def feature_names(data):
     names = []
     with data.open("UCI HAR Dataset/features.txt") as source:
@@ -290,6 +309,8 @@ def main():
                         help="export one balanced review cell as one-based archive row numbers")
     parser.add_argument("--centroid-errors", action="store_true",
                         help="export published-split error counts by actual and predicted activity")
+    parser.add_argument("--individual-review-budget", type=int, metavar="WINDOWS",
+                        help="with --centroid-errors, return the shortest test-row queue attaining the best worst participant rate")
     lookups = parser.add_mutually_exclusive_group()
     lookups.add_argument("--feature-changes", nargs=3, metavar=("SPLIT", "COLUMN", "THRESHOLD"),
                          help="list later row IDs where a same-person, same-activity adjacent change exceeds THRESHOLD")
@@ -302,6 +323,8 @@ def main():
     parser.add_argument("--columns", type=int, nargs="+", metavar="ID",
                         help="restrict --feature-interval to these one-based feature IDs")
     args = parser.parse_args()
+    if args.individual_review_budget is not None and (not args.centroid_errors or args.individual_review_budget < 0):
+        parser.error("--individual-review-budget requires --centroid-errors and a nonnegative budget")
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
@@ -383,7 +406,11 @@ def main():
             raise ValueError("Test participant count differs from the test label count")
         offset = split_sizes["train"]
         predictions = centroid_predictions(features, labels, set(range(offset, len(features))))
-        print(json.dumps(confusion_report(predictions, labels, subjects, offset)))
+        if args.individual_review_budget is None:
+            result = confusion_report(predictions, labels, subjects, offset)
+        else:
+            result = individual_review_queue(predictions, labels, subjects, offset, args.individual_review_budget)
+        print(json.dumps(result))
         return
     if args.balanced_review:
         print("Training balanced review:", balanced_review(train, labels[:len(train)]))

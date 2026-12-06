@@ -17404,6 +17404,8 @@ for cap in (0, 50, 100, *range(150, 189)):
 
 If each known mistake can be reviewed independently, 187 slots are enough to keep every participant's unchecked mistakes at or below **3/32 of their test windows (9.375%)**. The best two-whole-category assignment at that budget leaves 31/182 (17.0%). Individual allocation can draw from any category and assumes the labeled errors are already identified. This is a retrospective review queue; inspecting unlabeled windows to discover errors has a different cost.
 
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors --individual-review-budget 187` to export the 186 one-based test row IDs. The queue takes the earliest misclassified rows within each participant's allocation, then sorts the selected IDs in archive order. The two integers in `worstRemainingRate` are the exact numerator and denominator.
+
 For a target rate, multiply it by each participant's window count and round down. Any errors beyond that allowance must be reviewed. Summing those excesses gives both a necessary budget and a feasible allocation because each window belongs to one participant. At 3/32 the minimum is 186 reviews. Getting strictly below 3/32 takes at least 188, so spending the 187th slot cannot improve the worst rate. At 188 slots it falls to 17/182 (9.34%).
 
 Append this to the [two-category participant review replay](#which-two-activity-errors-leave-the-fewest-unchecked-mistakes-for-the-worst-served-participant). Each row prints the budget, optimal rate, minimum reviews to attain it, and minimum reviews to improve it.
