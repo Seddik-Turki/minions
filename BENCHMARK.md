@@ -3854,6 +3854,41 @@ with ZipFile(feed) as archive:
             print(day, extra, missed, daily[day] - missed)
 ```
 
+Do different trip IDs always mean different stop schedules? Compare the 226 removed and 185 added IDs for November 26 by route, direction and the ordered stop visits. Include arrival, departure, pickup and drop-off at every visit, and count duplicate itineraries with their multiplicity. Three removed trips had exact timetable counterparts among the additions. That leaves 223 removed schedules and 182 added schedules unmatched under these fields. For example, route 77 trips `78477808` and `78506068` both start at stop 7922 at 23:55 and match across all 34 visits. The feed supports that comparison without establishing that the two IDs refer to the same vehicle or have identical fares or accessibility.
+
+Continue the preceding replay to reproduce the comparison. Sorting by numeric stop sequence preserves repeated visits to the same stop.
+
+```python
+day = date(2026, 11, 26)
+with ZipFile(feed) as archive:
+    stamp = day.strftime("%Y%m%d")
+    base = {r["service_id"] for r in weekly if r["start_date"] <= stamp <= r["end_date"] and r["thursday"] == "1"}
+    actual = active_services(archive, day)
+    with archive.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"], r["service_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["trip_id"] in crossing}
+    def selected(services):
+        return {trip for trip, (_, _, service) in routes.items() if service in services}
+    removed = selected(base) - selected(actual)
+    added = selected(actual) - selected(base)
+    visits = defaultdict(list)
+    with archive.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            trip = r["trip_id"]
+            if trip in removed or trip in added:
+                stop = (r["stop_id"], r["arrival_time"], r["departure_time"],
+                        r["pickup_type"] or "0", r["drop_off_type"] or "0")
+                visits[trip].append((int(r["stop_sequence"]), stop))
+    def signature(trip):
+        return routes[trip][:2], tuple(stop for _, stop in sorted(visits[trip]))
+    old = Counter(map(signature, removed))
+    new = Counter(map(signature, added))
+    print(len(removed), len(added), (old & new).total(), (old - new).total(), (new - old).total())
+    for key in sorted(old.keys() & new.keys())[:1]:
+        print(key[0], len(key[1]), key[1][0], min(t for t in removed if signature(t) == key),
+              min(t for t in added if signature(t) == key))
+```
+
 #### Can the next scheduled stop distinguish otherwise identical timetable matches?
 
 To inspect one entry directly, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 39 1 10642 06:44:00`. Each regular-pickup match includes its trip ID, stop sequence and next scheduled call. A terminal visit has `nextCall: null`. Times are exact strings on the service date.
