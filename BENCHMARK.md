@@ -8455,6 +8455,28 @@ print(Counter(tuple(sorted(set(providers.values()))) for providers in shared))
 print(by_model["gpt-oss-120b"])
 ```
 
+Across the 31 commits returned by GitHub's history for this ledger path at the pinned revision, one introduced the file. Comparing each of the other 30 files with the file at that commit's first parent yielded six changed labels on retained provider/model pairs. Four Aion rows changed in [b83cca1c9](https://github.com/cheaper-inference/OmniRoute/commit/b83cca1c9), and two Onomeo rows changed in [a968fd172](https://github.com/cheaper-inference/OmniRoute/commit/a968fd172). All six moved from `recurring-free-access` to `recurring-quota`. Replaying each pair through the Minions scout matched the raw-ledger comparison on provider, exact model ID and both labels. The edits document how the directory described access; establishing when a provider changed billing would require separate evidence.
+
+To repeat the count in a full OmniRoute clone with Python 3, compare each path revision with its own parent. This also excludes additions and removals from the label-change count.
+
+```python
+import json, subprocess
+pin = "ff49742d42bc16dc7893bfcbe18991310e338db2"
+ledger = "config/quality/free-catalog-evidence.json"
+def labels(revision):
+    rows = json.loads(subprocess.check_output(["git", "show", f"{revision}:{ledger}"]))["evidence"]
+    return {(row["provider"], row["modelId"]): row["claim"] for row in rows}
+
+for revision in subprocess.check_output(["git", "log", "--format=%H", pin, "--", ledger], text=True).splitlines():
+    parent = revision + "^1"
+    if subprocess.run(["git", "cat-file", "-e", f"{parent}:{ledger}"], stderr=subprocess.DEVNULL).returncode:
+        continue
+    before, after = labels(parent), labels(revision)
+    for key in sorted(before.keys() & after.keys()):
+        if before[key] != after[key]:
+            print(revision, *key, before[key], after[key])
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
