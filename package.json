@@ -158,6 +158,7 @@
     "bench/receipts/carrier-delay-rankings.json",
     "bench/receipts/carrier-delay-thresholds.json",
     "bench/receipts/carrier-airport-mix.json",
+    "bench/receipts/checksum-batch-evidence.json",
     "bench/receipts/gtfs-adjacent-calls.json",
     "bench/receipts/flight-clock-examples.json",
     "bench/receipts/batch-overlap-feasibility.json",

@@ -13068,6 +13068,8 @@ for case, count in totals.items():
     print(case, count)
 ```
 
+A synthetic six-line audit included two produced digests, one trusted reference digest and a missing file. Asked to assess production and trusted agreement for each file, a Gemini Flash-Lite worker gave six of seven explicit answers (two fields per file plus batch outcome). It correctly identified the failed batch and the unverified digest for b. For the missing file it reported that no digest was produced but left the requested agreement field implicit. A follow-up asking for both columns on every row returned all seven answers with supporting lines. Both turns used gemini-lite and two requests each; reported input/output tokens were 802/102 and 1,184/115. This was one follow-up on the same evidence. [Capture, prompts and reviewed replies](bench/receipts/checksum-batch-evidence.json)
+
 #### Did the CLI reject a missing subcommand or fail during startup?
 
 Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-subcommand-help inspect` under the interpreter being evaluated. It checks the source registry, then runs top-level help and command-specific help in separate processes from each extracted, digest-verified wheel with site packages disabled. The output includes both exit codes and the final diagnostic on failure. A successful command-specific probe must also show the requested command in its usage.
