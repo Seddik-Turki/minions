@@ -10609,6 +10609,12 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
               min(by_activity.values())*6)
 ```
 
+#### How many balanced review windows avoid repeated sensor readings at half-window boundaries?
+
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --balanced-review`. Requiring each selected window to have two halves unused by any other selected window from that person reduces the maximum balanced sample to **2,268 training windows (18 per person/activity) and 1,080 test windows (20 per person/activity)**. Participant 22 walking downstairs still sets the training limit, and participant 10 walking downstairs sets the test limit. The comparison uses all 64 recorded values on each of three total-acceleration axes for each half.
+
+The replay checked every shared half before choosing windows. Every conflict connected adjacent rows within the same participant and activity, forming disjoint chains with 6,752 conflicting pairs in training and 2,690 in testing. In a chain of length N, choosing alternating rows from the first gives exactly the ceiling of N/2. Each successive pair can contribute at most one row, proving that count is attainable and maximal. Summing these capacities gives 3,819 training and 1,532 test windows before balancing. Trim each participant/activity group to the smallest capacity to meet the equal-coverage requirement. This verifies uniqueness at the recorded half-window alignment; arbitrary-offset overlap and statistical independence require additional evidence.
+
 #### How many activities can a shared-window lookup identify?
 
 The optional `--label-lookup` replay indexes both ends of the training windows by participant and exact three-axis readings. For each test window it predicts only if all matching training labels agree. The held-out label enters only when scoring the prediction. On the seed-42 random split, the lookup correctly classified **2,600 of 2,600 answered windows**, with 347 unmatched windows and zero conflicting labels. Coverage was 2,600/2,947 (88.2%). On the published participant split it abstained on all 2,947 windows. Accuracy among answered windows is therefore undefined for that split. The comparison measures how many answers an exact lookup can obtain from reused readings in this dataset. It does not quantify how the split changes the accuracy of a trained activity classifier.

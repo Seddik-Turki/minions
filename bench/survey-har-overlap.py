@@ -83,16 +83,43 @@ def centroid_predictions(features, labels, test_indices):
             for i in test_indices}
 
 
+def balanced_review(rows, labels):
+    first_owner = {}
+    capacity = Counter()
+    participants = set()
+    previous_selected = False
+    conflicts = 0
+    for i, ((person, first, last), label) in enumerate(zip(rows, labels, strict=True)):
+        participants.add(person)
+        overlaps_previous = False
+        for half in {first, last}:
+            owner = first_owner.setdefault((person, half), i)
+            if owner == i:
+                continue
+            if owner != i - 1 or labels[owner] != label:
+                raise ValueError("Shared halves must form consecutive runs within one activity")
+            overlaps_previous = True
+        conflicts += overlaps_previous
+        selected = not (overlaps_previous and previous_selected)
+        if selected:
+            capacity[person, label] += 1
+        previous_selected = selected
+    quota = min((capacity[p, a] for p in participants for a in range(1, 7)), default=0)
+    return dict(conflictingPairs=conflicts, selectableWindows=sum(capacity.values()),
+                perPersonActivity=quota, balancedWindows=6 * len(participants) * quota)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uci_download", help="UCI dataset 240 outer ZIP")
     parser.add_argument("--label-lookup", action="store_true", help="score unanimous matching training labels")
     parser.add_argument("--centroid", action="store_true", help="fit one nearest-centroid classifier per split")
+    parser.add_argument("--balanced-review", action="store_true", help="size balanced samples without reused exact half-windows")
     args = parser.parse_args()
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
         train = list(windows(data, "train"))
         test = list(windows(data, "test"))
-        if args.label_lookup or args.centroid:
+        if args.label_lookup or args.centroid or args.balanced_review:
             labels = []
             for split, records in (("train", train), ("test", test)):
                 raw = data.read(f"UCI HAR Dataset/{split}/y_{split}.txt")
@@ -108,6 +135,9 @@ def main():
                 if len(vectors) != len(records) or any(len(row) != 561 for row in vectors):
                     raise ValueError(f"Unexpected {split} feature dimensions")
                 features.extend(vectors)
+    if args.balanced_review:
+        print("Training balanced review:", balanced_review(train, labels[:len(train)]))
+        print("Test balanced review:", balanced_review(test, labels[len(train):]))
     rows = train + test
     official = set(range(len(train), len(rows)))
     shuffled = set(random.Random(42).sample(range(len(rows)), len(test)))
