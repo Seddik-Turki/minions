@@ -79,7 +79,7 @@ def active_services(archive, day):
                 continue
             service, code = row["service_id"], row["exception_type"]
             if code not in ("1", "2"):
-                raise ValueError(f"unknown calendar exception {code}")
+                raise ValueError(f"unknown calendar exception {code!r} for service {service!r} on {stamp}")
             if exceptions.setdefault(service, code) != code:
                 raise ValueError(f"Conflicting calendar exceptions for service {service!r} on {stamp}")
             if code == "1":
@@ -275,16 +275,19 @@ if __name__ == "__main__":
     if args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers:
         try:
             if args.station_visits is not None:
+                label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
             elif args.trip_transfers:
+                label = "trip transfers"
                 result = trip_transfers(args.archive, *args.trip_transfers)
             elif args.route_stops:
+                label = "route stops"
                 result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,
                                      service_date=args.service_date)
             else:
+                label = "stop visits"
                 result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
-            label = "trip transfers" if args.trip_transfers else "stop visits"
             parser.exit(1, f"Could not read {label}: {error}\n")
     else:
         result = survey(args.archive, args.date)

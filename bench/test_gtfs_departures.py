@@ -112,10 +112,12 @@ class RouteStopsTest(unittest.TestCase):
                         self.assertEqual(result.stdout, "")
                         self.assertIn(f"Invalid thursday flag {flag!r} for service 'W'", result.stderr)
 
-    def test_conflicting_calendar_exceptions_reject_both_orders(self):
+    def test_route_stops_reports_conflicting_and_invalid_calendar_exceptions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
-            for codes in (("1", "2"), ("2", "1")):
+            conflict = "Conflicting calendar exceptions for service 'S' on 20261210"
+            invalid = "unknown calendar exception ' 2' for service 'S' on 20261210"
+            for codes, expected in [(("1", "2"), conflict), (("2", "1"), conflict), ((" 2",), invalid)]:
                 with self.subTest(codes=codes):
                     with ZipFile(path, "w") as feed:
                         feed.writestr("stops.txt", "stop_id,stop_name\n01,Main\n")
@@ -126,7 +128,7 @@ class RouteStopsTest(unittest.TestCase):
                     result = subprocess.run(cmd, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, "")
-                    self.assertIn("Conflicting calendar exceptions for service 'S' on 20261210", result.stderr)
+                    self.assertEqual(result.stderr.strip(), f"Could not read route stops: {expected}")
 
     def test_service_date_applies_additions_removals_and_feed_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:
