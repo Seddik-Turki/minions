@@ -9256,6 +9256,39 @@ for duration in (0, 30, 31):
                      for i in (0, 1)])
 ```
 
+#### Which repeated local starts straddle a UTC cutoff?
+
+Consider a daily 02:30 job that must **start by 01:00 UTC on the same calendar date**, inclusive. Across 218,270 zone/date slots in tzdata 2025.2 (aliases included), 61 slots had two possible starts. At **38 of those 61**, only the earlier occurrence met the cutoff. Both occurrences met it at 21 slots and neither met it at two. On October 26 in `Africa/Ceuta`, the two starts were 00:30Z and 01:30Z. A scheduler configured to choose one occurrence needs its selection policy to classify that day's scheduled start. Another 152 local slots had no candidate at all and require the scheduler's skipped-time policy.
+
+Replay from the repository root with the pinned 2025.2 wheel. The output groups slots by candidate count and number meeting the cutoff. An independent forward scan of UTC quarter-hours reproduced all three repeated-slot totals.
+
+```python
+import runpy, sys
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+api = runpy.run_path("bench/survey-tzdata.py")
+files = api["zone_files"](Path(sys.argv[1]), api["DIGESTS"][1])
+outcomes, repeated = Counter(), Counter()
+examples = {}
+for name, data in sorted(files.items()):
+    zone = ZoneInfo.from_file(BytesIO(data), key=name)
+    for day in range(365):
+        local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+        cutoff = local.replace(hour=1, minute=0, tzinfo=timezone.utc)
+        starts = sorted(api["utc_candidates"](local, zone))
+        eligible = sum(t <= cutoff for t in starts)
+        outcomes[len(starts), eligible] += 1
+        if len(starts) == 2:
+            repeated[eligible] += 1
+            examples.setdefault(eligible, (name, local.date(), starts))
+print(sorted(outcomes.items()))
+print(sorted(repeated.items()), examples)
+```
+
 ### Distinguishing duplicate dispatch from a retried attempt
 
 In a complete synthetic 600-row log, exact job and slot matching selected eight records. The [local replay](bench/replay-scheduler-dispatch.mjs) counted two candidate rows, one dispatch ID, two distinct started attempts and one successful attempt. Lines 80 and 129 repeat the same start record. Attempt A1 failed on line 208, A2 started on 415, and A2 completed on 596.
