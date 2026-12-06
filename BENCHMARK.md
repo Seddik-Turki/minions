@@ -2681,6 +2681,26 @@ For a synthetic Saturday 01:00 lookup on a non-DST day, NVIDIA Nemotron correctl
 
 Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run `python bench/survey-gtfs-departures.py PATH_TO_ZIP`. The [offline replay](bench/survey-gtfs-departures.py) streams the stop-time table and reports the archive digest. The measured archive SHA-256 was `b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af`. The download URL tracks later releases.
 
+#### Can the same trip visit a stop twice with different boarding rules?
+
+A timetable import that keeps one row per trip and stop loses **203 scheduled visits** in the pinned MBTA archive above. Among 2,423,398 stop-time rows there were 2,423,195 distinct trip and stop pairs. Each of the 203 repeated pairs appeared twice, on a different trip from every other repeated pair. In 81 pairs the visits had different pickup rules. Keeping just one row can therefore change the answer to a boarding question.
+
+For trip `78515525` at stop `57400`, sequence 18 has departure `25:02:00` and regular pickup. Eight minutes later, sequence 28 has departure `25:10:00` and prohibits pickup. For a stop lookup, return both occurrences in sequence order and apply the pickup rule to the requested visit. Across this archive, every trip and sequence pair was unique. The records describe scheduled visits.
+
+Import `stop_times.txt` into SQLite as `stop_times`, keeping the ID columns as text. This query reports total rows, distinct pairs, excess rows, trips with revisits, and pairs whose pickup rules differ.
+
+```sql
+WITH visits AS (
+  SELECT trip_id, stop_id, count(*) AS n,
+         count(DISTINCT coalesce(nullif(pickup_type, ''), '0')) AS pickup_rules
+  FROM stop_times GROUP BY trip_id, stop_id
+)
+SELECT sum(n), count(*), sum(n - 1),
+       count(DISTINCT CASE WHEN n > 1 THEN trip_id END),
+       sum(pickup_rules > 1)
+FROM visits;
+```
+
 ### Review a language-tag migration against the IANA registry
 
 The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
