@@ -1,0 +1,22 @@
+{
+  "task": "Using only the supplied reports, give numerator, denominator and percentage to one decimal for (1) flight rows with an airport match, (2) directory codes used by at least one flight, (3) distinct flight destination codes with a directory match. For each measure say what can be established and what additional statistic, if any, would complete it. Cite terminal:N. Be concise.",
+  "terminalOutput": "One directory row per airport code. Each flight has one destination code.\nFlights looked up in airport directory: {\"queueRows\": 336776, \"lookupRows\": 1458, \"incompleteQueueKeys\": 0, \"incompleteLookupKeys\": 0, \"zeroMatches\": 7602, \"oneMatch\": 329174, \"multipleMatches\": 0, \"candidatePairs\": 329174, \"distinctKeys\": {\"queue\": 105, \"lookup\": 1458, \"matched\": 101}}",
+  "answer": "**(1) Flight rows with an airport match**  \n- Numerator: 329 174 flights (“oneMatch”)  \n- Denominator: 336 776 flights (“queueRows”)  \n- % = 329 174 ÷ 336 776 ≈ **97.7 %**  \n\n*What can be established*: Almost all flight rows find a single airport record; zero‑match flights are 7 602.  \n*What would complete it*: A count of flights that matched **multiple** airport records (here 0) would confirm that every matched flight is uniquely identified.\n\n**(2) Directory codes used by at least one flight**  \n- Numerator: 105 airport codes used (“distinctKeys → queue”)  \n- Denominator: 1 458 airport codes in the directory (“distinctKeys → lookup”)  \n- % = 105 ÷ 1 458 ≈ **7.2 %**  \n\n*What can be established*: Only a small fraction of the directory’s codes appear in the flight queue.  \n*What would complete it*: The number of directory codes **never referenced** (1 458 – 105 = 1 353) gives the complement of usage.\n\n**(3) Distinct flight destination codes with a directory match**  \n- Numerator: 101 matched destination codes (“distinctKeys → matched”)  \n- Denominator: 105 distinct destination codes in flights (“distinctKeys → queue”)  \n- % = 101 ÷ 105 ≈ **96.2 %**  \n\n*What can be established*: The vast majority of distinct destination codes have a corresponding directory entry.  \n*What would complete it*: A count of the **unmatched distinct codes** (105 – 101 = 4) would show the exact gap.\n\n*All figures are taken from the report in **terminal:1**.*",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 907,
+      "outputTokens": 943,
+      "tools": [
+        "read_file"
+      ],
+      "usageComplete": true
+    }
+  ],
+  "review": "incorrect",
+  "reason": "Flight-row and distinct-destination rates are correct. Directory utilization uses 105 instead of the 101 shared codes; its complement is 1,357, not 1,353. The numeric report is on terminal:2."
+}
