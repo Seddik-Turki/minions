@@ -10257,6 +10257,8 @@ print('comparable release pairs:', comparable)
 
 #### How many wheel payloads need reading for a permission-only diff?
 
+For two local wheels, run `python bench/check-wheel-records.py --compare-permissions BEFORE.whl AFTER.whl`. This compares all shared non-directory paths and prints the old and new rwx bits and payload SHA-256 for each permission-only change. Compare `sharedFiles` with `comparableUnixFiles` to see how much of the shared inventory has Unix metadata on both sides. The historical study below limits its scope to the pip package tree.
+
 For each adjacent pair of pinned pip releases, first compare the archived Unix permission bits for shared `pip/` paths. Equal modes rule a path out immediately. For the rest, a different uncompressed length or CRC rules out identical bytes. Confirm the remaining candidates by reading both payloads; equal length and CRC alone cannot establish equality.
 
 A pair-by-pair comparison covered 7,263 shared path pairs with Unix metadata on both sides. Of these, 1,743 had different modes and 1,197 survived the length and CRC checks. All 1,197 had identical bytes on direct comparison. The filtered pass requested **21,950,878 uncompressed payload bytes**, versus **188,617,455** for reading both sides of every comparable pair (88.4% fewer). Both methods returned the same path set for each release pair. The totals count a wheel member again if it participates in two comparisons and exclude the common archive-digest verification. They measure payload volume, not elapsed time or worker tokens.

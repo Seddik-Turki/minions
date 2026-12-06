@@ -3,6 +3,7 @@ import base64
 import csv
 import hashlib
 import io
+import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -10,7 +11,7 @@ import sys
 import tempfile
 import unittest
 import warnings
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 
 SCRIPT = Path(__file__).with_name("check-wheel-records.py")
@@ -26,6 +27,22 @@ class PinnedWheelTest(unittest.TestCase):
         checksum = base64.urlsafe_b64encode(hashlib.sha256(b"abc").digest()).decode().rstrip("=")
         self.row = (PAYLOAD, "sha256=" + checksum, "3")
         self.rows = [self.row, (RECORD, "", "")]
+
+    def test_comparison_separates_changed_bytes_and_unknown_modes(self):
+        other = self.wheel.with_name("after.whl")
+        for path, mode in [(self.wheel, 0o644), (other, 0o755)]:
+            with ZipFile(path, "w") as wheel:
+                for name in ("same", "edited", "unknown"):
+                    info = ZipInfo(name)
+                    info.create_system = 0 if name == "unknown" and path == other else 3
+                    info.external_attr = mode << 16
+                    wheel.writestr(info, b"xyz" if name == "edited" and path == other else b"abc")
+        output = subprocess.check_output([sys.executable, str(SCRIPT), "--compare-permissions",
+                                          str(self.wheel), str(other)])
+        self.assertEqual(json.loads(output), {
+            "sharedFiles": 3, "comparableUnixFiles": 2,
+            "permissionOnlyChanges": [{"path": "same", "beforeMode": "0644", "afterMode": "0755",
+                                       "sha256": hashlib.sha256(b"abc").hexdigest()}]})
 
     def build(self, rows, data=b"abc", extra=None):
         manifest = io.StringIO(newline="")

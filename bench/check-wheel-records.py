@@ -5,6 +5,7 @@ from collections import Counter
 import csv
 import hashlib
 import io
+import json
 from pathlib import Path
 import runpy
 import re
@@ -43,6 +44,39 @@ def verify_inventory(archive, record, path):
                 raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
                                  f"(ZIP {members[name]}, RECORD {declarations[name]})")
     return len(members) - 1
+
+
+def member_index(archive):
+    members = {}
+    for entry in archive.infolist():
+        if entry.is_dir():
+            continue
+        if entry.filename in members:
+            raise ValueError(f"Repeated ZIP member: {entry.filename!r}")
+        members[entry.filename] = entry
+    return members
+
+
+def compare_permissions(before, after):
+    changes = []
+    comparable = 0
+    with ZipFile(before) as left, ZipFile(after) as right:
+        old, new = member_index(left), member_index(right)
+        shared = old.keys() & new.keys()
+        for path in sorted(shared):
+            a, b = old[path], new[path]
+            if a.create_system != 3 or b.create_system != 3:
+                continue
+            comparable += 1
+            old_mode, new_mode = ((e.external_attr >> 16) & 0o777 for e in (a, b))
+            if old_mode == new_mode or (a.file_size, a.CRC) != (b.file_size, b.CRC):
+                continue
+            with left.open(a) as first, right.open(b) as second:
+                digest = payload_digest(first)[1].hexdigest()
+                if digest == payload_digest(second)[1].hexdigest():
+                    changes.append(dict(path=path, beforeMode=f"{old_mode:04o}",
+                                        afterMode=f"{new_mode:04o}", sha256=digest))
+    return dict(sharedFiles=len(shared), comparableUnixFiles=comparable, permissionOnlyChanges=changes)
 
 
 def audit(path, pin=None):
@@ -109,7 +143,18 @@ if __name__ == "__main__":
     parser.add_argument("wheels", type=Path, nargs="*")
     parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels and run their same-size mutation controls")
     parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
+    parser.add_argument("--compare-permissions", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
+                        help="report matching shared Unix payloads with changed rwx bits, without a RECORD audit")
     args = parser.parse_args()
+    if args.compare_permissions:
+        if args.wheels or args.pip_directory or args.expected_sha256 is not None:
+            parser.error("--compare-permissions takes only the two archive paths")
+        try:
+            report = compare_permissions(*args.compare_permissions)
+        except (OSError, BadZipFile, ValueError, RuntimeError) as error:
+            parser.error(str(error))
+        print(json.dumps(report, indent=2))
+        parser.exit()
     if args.expected_sha256 is not None:
         if len(args.wheels) != 1 or args.pip_directory or not re.fullmatch(r"[A-Fa-f0-9]{64}", args.expected_sha256):
             parser.error("--expected-sha256 requires one wheel and a 64-digit hexadecimal digest")
