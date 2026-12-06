@@ -127,6 +127,29 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.ok(firstRun.stderr.includes('node '+launcher+' keys set groq'));
     assert.ok(firstRun.stderr.includes('node '+launcher+' providers scout --due --summary'));
     await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
+    const rejectedHome=path.join(dir,'rejected-profile');
+    const rejectFetch=path.join(dir,'reject-key.mjs');
+    await writeFile(rejectFetch,"globalThis.fetch=async url=>{if(String(url)!=='https://openrouter.ai/api/v1/key')process.exit(23);return new Response(null,{status:401})};");
+    const rejectedEnv={...isolated,HOME:rejectedHome,USERPROFILE:rejectedHome,LOCALAPPDATA:rejectedHome,
+      XDG_CONFIG_HOME:rejectedHome,NODE_OPTIONS:'--import='+pathToFileURL(rejectFetch).href};
+    if(process.platform==='win32') {
+      const keys=path.join(rejectedHome,'FreeSidekick','keys');
+      await mkdir(keys,{recursive:true});
+      const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+      execFileSync(shell,['-NoProfile','-NonInteractive','-Command',
+        "ConvertTo-SecureString 'synthetic-expired' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -NoNewline -LiteralPath $env:TEST_KEY_FILE"],
+        {env:{...rejectedEnv,TEST_KEY_FILE:path.join(keys,'OpenRouter.dpapi')}});
+    } else {
+      const keys=path.join(rejectedHome,'free-sidekick');
+      await mkdir(keys,{recursive:true});
+      await writeFile(path.join(keys,'keys.json'),JSON.stringify({openrouter:'synthetic-expired'}),{mode:0o600});
+    }
+    const rejected=spawnSync(process.execPath,[cli,'connect','openrouter','--workspace',dir],
+      {env:rejectedEnv,cwd:nestedProjectDir,encoding:'utf8',timeout:20000});
+    assert.equal(rejected.status,1,rejected.stderr);
+    assert.ok(rejected.stderr.includes('Renew browser authorization with node '+launcher+' keys login openrouter.'));
+    assert.doesNotMatch(rejected.stdout+rejected.stderr,/synthetic-expired/);
+    await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
     const codexHome=path.join(dir,'user-codex');
     const install=(...args)=>execFileSync(process.execPath,[cli,'install',...args],
       {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});

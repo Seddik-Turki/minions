@@ -1589,7 +1589,8 @@ else switch (command) {
       if(quota.state==='invalid_key') {
         const recovery=openRouterKeyFromConfig
           ? 'Update the OpenRouter key in the launching environment or Minions key file, or remove that override to use browser authorization.'
-          : 'Renew browser authorization with free-sidekick keys login openrouter (from a checkout: node bin/free-sidekick.mjs keys login openrouter).';
+          : 'Renew browser authorization with '+setupLauncher()+' keys login openrouter'+
+            (setupLauncher()==='node bin/free-sidekick.mjs' ? ' from the Minions checkout root.' : '.');
         fail('OpenRouter rejected the configured key. '+recovery+' Then repeat the original connect openrouter command.');
       }
       if(quota.utcDayRequests) cap=Math.min(cap,Math.floor(quota.utcDayRequests.remaining/2));
