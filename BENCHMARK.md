@@ -13468,6 +13468,8 @@ At the optimal training cap, the eight assignments require at least **16 contigu
 
 Three additional ranges capture 84 of the 98 rows of possible peak reduction (85.7%). A fifteenth range gives no improvement over fourteen. The replay verifies a feasible assignment at each reported peak and rejects a cap one row smaller under the same range budget.
 
+If each worker can receive at most two contiguous ranges, the training optimum rises from 1,003 to **1,009 rows**, even though eight workers can still receive sixteen ranges in total. The test optimum remains 582 rows. Apply the range limit to each assignment when a worker interface limits the number of excerpts it can accept.
+
 ```python
 import io, sys
 from collections import Counter
@@ -13476,7 +13478,7 @@ from zipfile import ZipFile
 from functools import lru_cache
 from itertools import combinations
 
-def assignment(sizes, cap, range_budget=None):
+def assignment(sizes, cap, range_budget=None, per_worker=None):
     position = {p: i for i, p in enumerate(sizes)}
     people = sorted(sizes, key=lambda p: (-sizes[p], p))
     @lru_cache(None)
@@ -13494,7 +13496,7 @@ def assignment(sizes, cap, range_budget=None):
                 if minimum <= sum(sizes[p] for p in group) <= cap:
                     indices = {position[p] for p in group}
                     ranges = sum(i - 1 not in indices for i in indices)
-                    if ranges > budget:
+                    if ranges > budget or (per_worker is not None and ranges > per_worker):
                         continue
                     other = pack(tuple(p for p in tail if p not in rest), workers - 1, budget - ranges)
                     if other is not None:
@@ -13526,6 +13528,15 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
             for budget, peak in enumerate((1101, 1089, 1061, 1017, 1015, 1009, 1007, 1007, 1003), start=8):
                 assert assignment(sizes, peak, budget) is not None
                 assert assignment(sizes, peak - 1, budget) is None
+        limit = {"train": 1009, "test": 582}[split]
+        groups = assignment(sizes, limit, per_worker=2)
+        assert groups and assignment(sizes, limit - 1, per_worker=2) is None
+        owner = {p: worker for worker, group in enumerate(groups) for p in group}
+        owners = [owner[p] for p in participants]
+        runs = Counter([owners[0]] + [b for a, b in zip(owners, owners[1:]) if a != b])
+        assert max(runs.values()) <= 2
+        assert max(owners.count(worker) for worker in runs) == limit
+        print(split, "two ranges per worker", limit, "ranges used", sum(runs.values()))
 ```
 
 #### What context does a worker need to flag changes between adjacent rows?
