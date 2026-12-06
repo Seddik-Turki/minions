@@ -8743,6 +8743,49 @@ FROM numbered GROUP BY carrier, departed, arrival_clock
 ORDER BY first_position;
 ```
 
+#### How many tokens does a representative missing-outcome packet use?
+
+A reviewer needed each carrier and clock-presence combination's count and one citable flight row. Passing one compact JSON array per matching flight inside a single packet took 114,952 input tokens (323,667 bytes). Passing the CSV locator's complete grouped report took 1,614 tokens (5,302 bytes). Both representations gave the same 40 counts, first matching source IDs and physical lines across 9,430 records. The flat packet also preserves every matching ID, which a reviewer would need to enumerate affected flights. The grouped packet preserves only one example per group.
+
+The 98.6% reduction measures the two serialized evidence payloads with `o200k_base`. It excludes instructions, tool calls and replies. This offline replay checks recoverable answers without measuring worker accuracy or billing. From the checkout, save the block as a Python script and pass the pinned flight CSV as its argument with `js-tiktoken@1.0.21` available to Node.
+
+```python
+import csv, json, subprocess, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+locator = Path("bench/locate-csv-records.py")
+raw = subprocess.check_output([
+    sys.executable, locator, path, "--field", "arr_delay", "--equals=",
+    "--group-by", "carrier", "--group-presence", "dep_time",
+    "--group-presence", "arr_time", "--id-field", "rownames", "--limit", "40",
+])
+report = json.loads(raw)
+assert report["omittedGroups"] == 0
+flat = []
+expected = {}
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    reader = csv.DictReader(stream)
+    for row in reader:
+        if row["arr_delay"] == "":
+            key = row["carrier"], bool(row["dep_time"]), bool(row["arr_time"])
+            flat.append([*key, row["rownames"], reader.line_num])
+            group = expected.setdefault(key, [0, row["rownames"], reader.line_num])
+            group[0] += 1
+observed = {(r["values"]["carrier"], r["present"]["dep_time"], r["present"]["arr_time"]):
+            [r["count"], r["id"], r["firstLine"]] for r in report["items"]}
+assert all(r["firstLine"] == r["lastLine"] for r in report["items"])
+assert expected == observed and len(flat) == report["matches"]
+packets = {"flat": flat, "locator": report}
+counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+for (const [name, packet] of Object.entries(packets)) {
+  const text = JSON.stringify(packet);
+  console.log(name, Buffer.byteLength(text), enc.encode(text).length);
+}"""
+subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
+```
+
 #### Did any flights depart on days with no arrival-delay scores for a destination?
 
 An operations dashboard built from scored arrivals drops **245 of 31,229 scheduled destination-days** in the pinned 2013 NYC departures export. On 47 of those days, at least one flight had a recorded departure. Those 47 days account for 50 scheduled flights, 47 departure clocks and 27 arrival clocks. The remaining 198 days account for 287 flights with neither clock recorded. Destination-day here groups all three NYC origins by destination and scheduled departure date.
