@@ -181,6 +181,19 @@ class CombinedHandoffTest(unittest.TestCase):
             "builtPerPaper": {"paragraphs": 1, "utf8Bytes": 10}})
 
 
+class EvidenceFoldTest(unittest.TestCase):
+    def test_transitive_overlap_and_input_order(self):
+        def paper(*texts):
+            answer = {"unanswerable": False, "evidence": list(texts)}
+            return {"full_text": [{"paragraphs": list(texts)}], "qas": [{"answers": [{"answer": answer}]}]}
+        papers = {"a": paper("one"), "b": paper("one", "two"), "c": paper("two"), "d": paper("three")}
+        partition = survey["evidence_folds"](papers)
+        self.assertEqual(partition, survey["evidence_folds"](dict(reversed(papers.items()))))
+        self.assertEqual(partition["components"], 2)
+        self.assertEqual(partition["folds"][0]["papers"], ["a", "b", "c"])
+        self.assertEqual(partition["folds"][1]["papers"], ["d"])
+
+
 class QuoteScopeTest(unittest.TestCase):
     def test_quote_summary_distinguishes_paper_and_paragraph(self):
         for matches, paper_count, paper, paragraph in [

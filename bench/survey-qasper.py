@@ -1061,6 +1061,44 @@ def annotation_attribution(papers, *, changes_only=False):
                                  "baselineAlwaysQueued": len(baseline - ever_left)}}
 
 
+def evidence_folds(papers):
+    neighbors = {pid: set() for pid in papers}
+    first_paper = {}
+    for pid, paper in papers.items():
+        body = {text.strip() for text in quote_body(paper).values()}
+        cited = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
+                 if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
+        for text in cited & body:
+            other = first_paper.setdefault(text, pid)
+            if other != pid:
+                neighbors[pid].add(other)
+                neighbors[other].add(pid)
+
+    components = []
+    unseen = set(papers)
+    for pid in sorted(papers):
+        if pid not in unseen:
+            continue
+        members = []
+        pending = [pid]
+        unseen.remove(pid)
+        while pending:
+            current = pending.pop()
+            members.append(current)
+            adjacent = unseen & neighbors[current]
+            unseen.difference_update(adjacent)
+            pending.extend(adjacent)
+        weight = sum(len(papers[p]["qas"]) for p in members)
+        components.append((weight, sorted(members)))
+
+    folds = [{"fold": i, "questions": 0, "papers": []} for i in range(5)]
+    for weight, members in sorted(components, key=lambda item: (-item[0], item[1])):
+        target = min(folds, key=lambda row: (row["questions"], len(row["papers"]), row["fold"]))
+        target["questions"] += weight
+        target["papers"].extend(members)
+    return {"components": len(components), "folds": folds}
+
+
 def quote_body(paper):
     # Boundary spaces keep punctuation literal and prevent partial-word matches.
     return {f"S{s}P{p}": " " + " ".join(text.split()) + " "
@@ -1743,6 +1781,7 @@ if __name__ == "__main__":
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
     parser.add_argument("--also-contains", metavar="QUOTE",
@@ -1810,7 +1849,7 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
-    modes = [args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
@@ -1960,6 +1999,8 @@ if __name__ == "__main__":
         if pid not in papers or not quote.split():
             parser.error("--quote-locations requires a known paper and a nonblank quote")
         result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words)}
+    elif args.evidence_folds:
+        result = evidence_folds(papers)
     elif args.quote_prefix_words is not None:
         result = quote_prefix_survey(papers, args.quote_prefix_words, args.archive_scope)
     elif args.repeated_evidence_locations:
