@@ -155,7 +155,11 @@ if __name__ == "__main__":
     parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
     parser.add_argument("--compare-permissions", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
                         help="report matching shared Unix payloads with changed Unix permission bits (including special bits), without a RECORD audit")
+    parser.add_argument("--group-permissions", action="store_true",
+                        help="with --compare-permissions, group [path, sha256] pairs by before and after mode")
     args = parser.parse_args()
+    if args.group_permissions and not args.compare_permissions:
+        parser.error("--group-permissions requires --compare-permissions")
     if args.compare_permissions:
         if args.wheels or args.pip_directory or args.expected_sha256 is not None:
             parser.error("--compare-permissions takes only the two archive paths")
@@ -163,7 +167,15 @@ if __name__ == "__main__":
             report = compare_permissions(*args.compare_permissions)
         except (OSError, BadZipFile, ValueError, RuntimeError) as error:
             parser.error(str(error))
-        print(json.dumps(report, indent=2))
+        if args.group_permissions:
+            groups = {}
+            for row in report.pop("permissionOnlyChanges"):
+                modes = (row["beforeMode"], row["afterMode"])
+                groups.setdefault(modes, []).append([row["path"], row["sha256"]])
+            report["permissionGroups"] = [[before, after, members] for (before, after), members in groups.items()]
+            print(json.dumps(report, separators=(",", ":")))
+        else:
+            print(json.dumps(report, indent=2))
         parser.exit()
     if args.expected_sha256 is not None:
         if len(args.wheels) != 1 or args.pip_directory or not re.fullmatch(r"[A-Fa-f0-9]{64}", args.expected_sha256):

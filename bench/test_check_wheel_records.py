@@ -46,6 +46,13 @@ class PinnedWheelTest(unittest.TestCase):
             "permissionOnlyChanges": [{"path": "same", "beforeMode": "0644", "afterMode": "0755",
                                        "sha256": hashlib.sha256(b"abc").hexdigest()}]})
 
+        grouped = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), "--group-permissions",
+                                                      "--compare-permissions", str(self.wheel), str(other)]))
+        expected = json.loads(output)
+        row, = expected.pop("permissionOnlyChanges")
+        expected["permissionGroups"] = [[row["beforeMode"], row["afterMode"], [[row["path"], row["sha256"]]]]]
+        self.assertEqual(grouped, expected)
+
     def test_special_permission_bits_are_reported_with_unchanged_rwx(self):
         other = self.wheel.with_name("after.whl")
         for archive, extra in ((self.wheel, 0), (other, 0o1000)):

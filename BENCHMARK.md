@@ -10312,6 +10312,8 @@ print(dict(counts), dict(sizes))
 
 #### Can a worker group permission changes and keep the evidence for every file?
 
+Append `--group-permissions` to `--compare-permissions BEFORE.whl AFTER.whl` for compact JSON. Each `permissionGroups` entry is `[beforeMode, afterMode, [[path, sha256], ...]]`. Coverage and file-type differences retain their named fields. The replay below uses the same key for each candidate layout to isolate representation size.
+
 In the 26 adjacent comparisons of the pinned pip wheels, the auditor's path, old mode, new mode and SHA-256 fields took **77,745 tokens** as named JSON objects across complete reports. Encoding those four values positionally took 65,770 tokens. Grouping rows by old and new mode and returning a path and digest for each member took **58,628 tokens**. Grouping saved 7,142 tokens beyond removing the repeated field names. Use the grouped schema when a reviewer still needs every changed path and digest. Expand it and sort by path to recover the auditor's change list.
 
 Each format includes the same report-level coverage fields, empty reports, compact JSON separators and trailing newline. The consumer knows each positional schema. These are payload sizes with `o200k_base`, summed over reports encoded independently. Running the offline comparison uses no model requests. To replay, pass the pinned wheel directory and make `js-tiktoken` 1.0.21 available to Node.
