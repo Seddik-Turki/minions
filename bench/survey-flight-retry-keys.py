@@ -106,6 +106,21 @@ def replay(path):
         """, (width,)).fetchone()
         print(f"{width} rows per chunk: {visible} repeated keys visible locally, "
               f"{repeated - visible} visible only across chunks")
+        # First exchange one date and row count per chunk/date pair. Only dates
+        # seen in multiple chunks can contain a key shared between workers.
+        summary_rows, shared_dates, detail_rows = db.execute("""
+            with chunk_dates as (
+                select year, month, day, (rowid - 1) / ? as chunk, count(*) as n
+                from flights group by year, month, day, chunk
+            ), dates as (
+                select count(*) as chunks, sum(n) as n from chunk_dates
+                group by year, month, day
+            )
+            select sum(chunks), count(case when chunks > 1 then 1 end),
+                   sum(case when chunks > 1 then n else 0 end) from dates
+        """, (width,)).fetchone()
+        print(f"Date screening: {summary_rows} chunk/date counts, "
+              f"{shared_dates} shared dates, {detail_rows} source rows to compare")
     # Two projections from this same export have a known one-to-one correspondence.
     # Returning the first lookup row prevents fanout, but can silently select another departure.
     pair_counts = db.execute("""
