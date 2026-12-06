@@ -3556,6 +3556,8 @@ B to A: exactTripPairRules=[]
 
 The worker correctly answered yes for A to B and cited line 3. For B to A it answered “No. The lookup establishes no rules permitting this.” Its line 4 citation accurately reproduced the empty list, but line 1 limits the search to exact trip pairs. The reverse journey remains undetermined. The parent marked the answer incorrect. This single run on `sidekick-gemini-lite` used two requests, 624 reported input tokens and 102 reported output tokens.
 
+The CLI now includes an interpretation when the exact-pair list is empty. In a separate trial, the same Gemini route read the two real CLI results for trips 78950731_1 and 78950731_2, preceded by the type-4 definition. It answered yes outbound and unknown on return. Both cited line ranges supported the conclusions on manual inspection. The receipt omitted structured source lines. The run used two requests, 889 input tokens and 100 output tokens. The packet wording, IDs and layout differed from the synthetic trial, so the effect of the interpretation field alone remains unmeasured.
+
 From the repository root, run this replay with the pinned MBTA schedule ZIP as its argument.
 
 ```python

@@ -97,7 +97,10 @@ def trip_transfers(path, from_trip, to_trip):
     with ZipFile(path) as archive:
         matches = [row for row in records(archive, "transfers.txt", ("transfer_type",))
                    if row.get("from_trip_id") == from_trip and row.get("to_trip_id") == to_trip]
-    return dict(fromTripId=from_trip, toTripId=to_trip, exactTripPairRules=matches)
+    result = dict(fromTripId=from_trip, toTripId=to_trip, exactTripPairRules=matches)
+    if not matches:
+        result["interpretation"] = "No rule names this ordered pair. Whether a rider can stay aboard is unknown from this lookup."
+    return result
 
 
 def station_visits(path, station_id):

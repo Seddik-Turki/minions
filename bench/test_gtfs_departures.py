@@ -21,7 +21,9 @@ class TripTransferTest(unittest.TestCase):
             self.assertEqual([(r["transfer_type"], r["from_stop_id"]) for r in rules("A", "B")],
                              [("4", "X"), ("2", "Q")])
             self.assertEqual([r["transfer_type"] for r in rules("B", "A")], ["5"])
-            self.assertEqual(rules("A", "C"), [])
+            empty = json.loads(subprocess.check_output(cmd + ["A", "C"]))
+            self.assertEqual(empty["exactTripPairRules"], [])
+            self.assertIn("unknown from this lookup", empty["interpretation"])
             with ZipFile(path, "w") as feed:
                 feed.writestr("transfers.txt", "from_stop_id,to_stop_id,transfer_type\nX,Y,2\n")
             self.assertEqual(rules("A", "B"), [])
