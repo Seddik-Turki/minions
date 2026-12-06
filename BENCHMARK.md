@@ -3721,6 +3721,49 @@ print("example trips", len(example_trips), "both in order",
 print("trip 78896276", sorted(example_trips["78896276"]))
 ```
 
+#### Does a stop and departure time identify a single scheduled trip?
+
+A reviewer matching a rider's timetable entry to a trip can get the stop ID, departure time, route and direction right and still have multiple matching trip IDs. On the pinned MBTA feed for the December 7, 2026 service date, stop 10033 at 06:36:00 on route 9 in direction 1 matched trips `78172089` and `78180924`. Both listed stop sequence 2 and regular pickup. Their service IDs differed and both services were active that day. The schedule alone leaves the rider's trip unresolved.
+
+| Lookup fields | Distinct keys | Keys matching multiple trip IDs | Trip matches under those ambiguous keys |
+|---|---:|---:|---:|
+| Stop ID, departure time | 407,900 | 8,100 | 16,652 |
+| Add route ID | 415,889 | 516 | 1,079 |
+| Also add direction ID | 415,993 | 412 | 871 |
+
+Count each distinct trip ID once per key. Use the recorded GTFS departure-time string on the selected service date, including hours beyond 24. The replay includes scheduled calls with a nonblank departure time and regular pickup. It does not measure actual arrivals or boardings. Save the following as a Python script and pass the pinned feed ZIP as its argument from the checkout. [Service-calendar replay helper](bench/survey-gtfs-departures.py)
+
+```python
+import csv, io, runpy, sys
+from collections import defaultdict
+from datetime import date
+from zipfile import ZipFile
+
+services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+with ZipFile(sys.argv[1]) as archive:
+    def rows(name):
+        with archive.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream:
+            yield from csv.DictReader(stream)
+    active = services(archive, date(2026, 12, 7))
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"])
+            for r in rows("trips.txt") if r["service_id"] in active}
+    calls = defaultdict(set)
+    for r in rows("stop_times.txt"):
+        trip, clock = r["trip_id"], r["departure_time"]
+        if trip in trips and clock and r["pickup_type"] in ("", "0"):
+            calls[r["stop_id"], clock].add(trip)
+for dimensions in (0, 1, 2):
+    groups = defaultdict(set)
+    for key, ids in calls.items():
+        for trip in ids:
+            groups[key + trips[trip][:dimensions]].add(trip)
+    collisions = {k: v for k, v in groups.items() if len(v) > 1}
+    print(dimensions, len(groups), len(collisions), sum(map(len, collisions.values())))
+    if collisions:
+        k = min(collisions)
+        print(k, sorted(collisions[k]))
+```
+
 #### Can the final stop identify the trip headsign?
 
 A reviewer preparing a list of destinations for a route might keep one label per direction and final stop. On the pinned MBTA feed, **69 of 880 route/direction/final-stop keys** have multiple trip headsigns. Those keys cover 12,754 of 97,969 trip IDs. Even choosing the most frequent label for each key would assign the wrong recorded headsign to **1,444 trips**.
