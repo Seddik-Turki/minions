@@ -82,11 +82,23 @@ class LimitTest(unittest.TestCase):
                     counts = Counts()
                     for value in reversed(sample):
                         counts.add(value, limit)
-                    result = counts.report(limit)
+                    result = counts.report(limit, compare_strict=True)
                     self.assertEqual(result["nearestRankPass"], sample[(95 * size - 1) // 100] <= limit)
                     pos, rem = divmod(95 * (size - 1), 100)
                     delta = sample[min(pos + 1, size - 1)] - sample[pos]
                     self.assertEqual(result["linearPass"], 100 * sample[pos] + rem * delta <= 100 * limit)
+                    self.assertEqual(result["strictComparison"]["linearPass"], 100 * sample[pos] + rem * delta < 100 * limit)
+
+    def test_strict_linear_equality_between_observations(self):
+        counts = Counts()
+        self.assertIsNone(counts.report(19, compare_strict=True)["strictComparison"]["linearPass"])
+        for value in (0, 20):
+            counts.add(value, 19)
+        result = counts.report(19, compare_strict=True)
+        self.assertTrue(result["linearPass"])
+        self.assertEqual(result["strictComparison"]["atLimit"], 0)
+        self.assertFalse(result["strictComparison"]["linearPass"])
+
 
     def test_appended_observations_change_the_denominator(self):
         for n in (0, 1, 17, 19, 20, 21, 40):

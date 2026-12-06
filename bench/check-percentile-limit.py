@@ -26,21 +26,31 @@ class Counts:
         elif self.smallest_above is None or value < self.smallest_above:
             self.smallest_above = value
 
-    def report(self, limit, missing_bounds=False, append_margins=False):
-        nearest = linear = None
+    def report(self, limit, missing_bounds=False, append_margins=False, compare_strict=False):
+        nearest = linear = strict_linear = None
+        below = self.qualifying - self.at_limit
         if self.observed:
             nearest = 100 * self.qualifying >= 95 * self.observed
             index, remainder = divmod(95 * (self.observed - 1), 100)
             if self.qualifying <= index:
-                linear = False
+                linear = strict_linear = False
             elif self.qualifying > index + bool(remainder):
                 linear = True
+                # Both endpoints qualify. A lower endpoint below the limit has positive weight.
+                strict_linear = below > index
             else:
-                linear = ((100 - remainder) * self.largest_within
-                          + remainder * self.smallest_above <= 100 * limit)
+                weighted = (100 - remainder) * self.largest_within + remainder * self.smallest_above
+                linear = weighted <= 100 * limit
+                strict_linear = weighted < 100 * limit
         report = {"observed": self.observed, "missing": self.missing, "atOrBelow": self.qualifying,
                 "largestAtOrBelow": self.largest_within, "smallestAbove": self.smallest_above,
                 "nearestRankPass": nearest, "linearPass": linear}
+        if compare_strict:
+            report["strictComparison"] = {
+                "atLimit": self.at_limit, "belowLimit": below,
+                "nearestRankPass": 100 * below >= 95 * self.observed if self.observed else None,
+                "linearPass": strict_linear,
+            }
         if missing_bounds:
             total = self.observed + self.missing
             required = (95 * total + 99) // 100
@@ -153,20 +163,13 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute)
     rows = []
     for key in sorted(groups):
-        row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins)
+        row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins, compare_strict)
         if observed_failures_only and row["nearestRankPass"] is not False:
             continue
         if unresolved_only:
             bounds = row["allRowsNearestRank"]
             if bounds["passIfAllMissingAbove"] == bounds["passIfAllMissingWithin"]:
                 continue
-        if compare_strict:
-            counts = groups[key]
-            below = counts.qualifying - counts.at_limit
-            row["strictComparison"] = {
-                "atLimit": counts.at_limit, "belowLimit": below,
-                "nearestRankPass": 100 * below >= 95 * counts.observed if counts.observed else None,
-            }
         if fixed_sample_margins:
             n, k = row["observed"], row["atOrBelow"]
             required = n - n // 20
@@ -214,7 +217,7 @@ if __name__ == "__main__":
     parser.add_argument("--fixed-sample-margins", action="store_true",
                         help="minimum existing measurements that must cross the limit to pass or fail nearest-rank p95; blanks stay missing")
     parser.add_argument("--compare-strict", action="store_true",
-                        help="also compare observed nearest-rank p95 with a strict upper limit and report the number exactly at the limit")
+                        help="also compare observed nearest-rank and linear p95 with a strict upper limit and report the number exactly at the limit")
     args = parser.parse_args()
     try:
         print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict), indent=2))
