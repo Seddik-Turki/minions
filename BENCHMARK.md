@@ -3613,6 +3613,43 @@ SELECT (SELECT COUNT(*) FROM fragments) AS full_count_rows,
 FROM checks;
 ```
 
+### Can grouping the input eliminate a worker follow-up round?
+
+For the missing-delay audit, assign every row for one carrier and date to the same worker. The pinned nycflights13 CSV has 336,776 flights in 5,432 carrier-day groups. Its largest group contains 187 rows. With a cap of 1,000 rows per assignment, packing whole groups in date and carrier order into the current shard until the next group would overflow took 353 assignments. Best-fit decreasing used 337, the minimum possible for this row count. Its smallest assignment had 776 rows and its largest had 1,000.
+
+Both layouts reproduced the same 13 carrier-days missing every arrival delay, with zero follow-up queries. The parent must first obtain group sizes and route rows by key. This is useful when the parent controls partitioning and workers already need the raw rows for other checks. For this count alone, the parent can aggregate locally. The result concerns row capacity; variable-length text inputs need a separate byte or token budget.
+
+Run this Python replay with the pinned flights CSV as its first argument. It sizes groups on the first pass and counts observed delays within the assigned shards on the second.
+
+```python
+import csv, sys
+from collections import Counter
+
+def records():
+    with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+        for r in csv.DictReader(stream):
+            yield (int(r["year"]), int(r["month"]), int(r["day"]), r["carrier"]), r["arr_delay"]
+
+sizes = Counter(key for key, _ in records())
+loads, owner = [], {}
+for key in sorted(sizes, key=lambda k: (-sizes[k], k)):
+    size = sizes[key]
+    if size > 1000:
+        raise ValueError(f"carrier-day exceeds capacity: {key}")
+    slot = max((i for i, n in enumerate(loads) if n + size <= 1000),
+               key=loads.__getitem__, default=len(loads))
+    if slot == len(loads):
+        loads.append(0)
+    owner[key] = slot
+    loads[slot] += size
+
+observed = [Counter() for _ in loads]
+for key, delay in records():
+    observed[owner[key]][key] += bool(delay)
+print(len(loads), min(loads), max(loads),
+      sum(n == 0 for shard in observed for n in shard.values()))
+```
+
 ### Which carriers keep a top-three place with incomplete arrival data?
 
 Rank carriers by the share of all scheduled flights arriving less than 15 minutes late, using the same missing-outcome assumptions as above. Count only strictly better rivals so tied carriers share a rank. HA always ranks first and AS always ranks second. Four other carriers can place third: AA, DL, US and VX. Each can also fall to sixth. A shortlist that must include every possible top-three carrier therefore needs six names. The remaining ten carriers cannot reach third.
