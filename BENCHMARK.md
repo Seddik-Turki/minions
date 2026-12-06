@@ -7252,6 +7252,102 @@ SELECT k, count(*) AS disappearance_episodes,
 FROM gaps CROSS JOIN thresholds GROUP BY k ORDER BY k;
 ```
 
+#### Did the same airline return when an airport route reappeared?
+
+In the pinned 2013 flights export, EWR-to-AVL appeared in January and had no scheduled rows in February through April. Did that absence persist? The May export contains 31 EWR-to-AVL rows and four LGA-to-AVL rows. Both origins appear in the very next month. The full export establishes when EWR reappeared. The two-window packet alone leaves that question open.
+
+Across the nine rolling comparisons there were 34 exits of an origin-destination pair. In 20 exit events the route appeared again later in the export. Another 13 had some follow-up with no later row through December. One exit occurred at the December boundary with zero follow-up months. The unit is an exit event, so one route can contribute several times. The query uses the complete 2013 export and pools all carriers at each origin and destination. An exit is recorded at the end of three consecutive absent months following an active month.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), followup AS (
+  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
+)
+SELECT COUNT(*) AS exits, COUNT(next_m) AS seen_again,
+       SUM(next_m IS NULL AND m + 3 < 12) AS no_later_row,
+       SUM(m + 3 = 12) AS no_followup
+FROM followup WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3);
+```
+
+**Did the same airline return?** For each of the 20 observed route returns, compare carrier codes in the last active month before the gap with those in the first active month afterward. Thirteen returns had identical carrier sets. Four retained the prior carrier and added a second. Three had entirely different carriers on return, even though each month had exactly one carrier. Those three were LGA–JAX (EV to 9E), LGA–IND (DL to 9E), and the July-to-November LGA–GRR return (9E to EV). For LGA–JAX the export contains five EV rows in April and 34 rows for 9E in September. A worker reporting that EV resumed the route in September would misattribute the return.
+
+This comparison uses scheduled flight rows, including cancellations. Carrier codes describe the recorded endpoints of each gap. Use departure evidence for a claim that a particular flight operated. The SQL below returns each event and the three set sizes. Equal before, after and shared counts establish identical membership; a shared count of zero establishes disjoint membership.
+
+```sql
+WITH activity AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m, carrier FROM flights
+), months AS (
+  SELECT DISTINCT origin, dest, m FROM activity
+), visits AS (
+  SELECT *, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM months
+)
+SELECT origin, dest, m, next_m,
+       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.m)) AS before_count,
+       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.next_m)) AS after_count,
+       (SELECT COUNT(*) FROM activity a JOIN activity b USING (origin,dest,carrier)
+        WHERE (a.origin,a.dest,a.m,b.m)=(v.origin,v.dest,v.m,v.next_m)) AS shared_count
+FROM visits v WHERE next_m > m+3 ORDER BY m, origin, dest;
+```
+
+**Which returns had a recorded departure?** Repeat the carrier replay with `WHERE NULLIF(dep_time, '') IS NOT NULL` on the `FROM flights` line in the first CTE. Apply the filter before computing the next active month. Across all scheduled rows there were 20 returns. Rebuilding the monthly inventory from rows with departure times retained all 20 event keys (origin, destination, last active month, next active month) and added one. LGA-to-MHT had 33 recorded departures in August, two September rows with blank departure times, no October or November rows, and nine recorded departures in December. September interrupts the three-month absence in the schedule; it contributes no recorded departure.
+
+Carrier attribution changed within one shared event. LGA-to-ROC had a September row for 9E with a blank departure time. EV had 38 recorded departures that month and was the only carrier with a recorded departure at both endpoints. Across the 21 departure-based returns, 15 had identical endpoint carrier sets, three added a carrier and three had disjoint sets. These figures describe the recorded departure field; arrival at the intended destination requires separate evidence.
+
+#### How many routes returned within three months of an exit alert?
+
+Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
+
+Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), visits AS (
+  SELECT origin, dest, m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m
+  FROM active
+), exits AS (
+  SELECT *, m + 3 AS alert, m + 6 AS deadline FROM visits
+  WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3)
+)
+SELECT origin, dest, alert, next_m, deadline,
+       CASE WHEN next_m <= deadline THEN 'returned'
+            WHEN deadline <= 12 THEN 'did not return within horizon'
+            ELSE 'unresolved' END AS outcome
+FROM exits ORDER BY alert, origin, dest;
+```
+
+**Backtest with later records withheld.** Freeze the alerts known at each month-end from April through September, then score those same alerts once their three-month deadlines have passed. All six final counts fall inside their frozen bounds. At July close, two of 19 alerts had already returned, two had exhausted their deadlines, and 15 were unresolved. Four of those 15 returned in time, giving six final returns. At September close the range was seven to 14 among 22 alerts. The final count was seven. Replacing unresolved cases with failures gives the right September total but misses four July returns. The cohorts overlap across cutoffs and their totals cannot be added.
+
+| Cutoff | Alerts known | Lower bound | Upper bound | Final returns in that cohort |
+|---|---:|---:|---:|---:|
+| April | 3 | 0 | 3 | 1 |
+| May | 5 | 1 | 5 | 1 |
+| June | 10 | 1 | 10 | 2 |
+| July | 19 | 2 | 17 | 6 |
+| August | 21 | 3 | 17 | 7 |
+| September | 22 | 7 | 14 | 7 |
+
+September is the last cutoff with complete three-month follow-up for every included alert. This SQL reproduces the table. The lower bound credits only returns visible by the cutoff. An alert can still contribute to the upper bound while its deadline is open.
+
+```sql
+WITH RECURSIVE cuts(c) AS (
+  VALUES (4) UNION ALL SELECT c+1 FROM cuts WHERE c<9
+), active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), visits AS (
+  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
+), cohort AS (
+  SELECT c, m+6 AS deadline, next_m FROM visits JOIN cuts ON m+3<=c
+  WHERE next_m IS NULL OR next_m>m+3
+)
+SELECT c, COUNT(*),
+       SUM(CASE WHEN next_m<=MIN(deadline,c) THEN 1 ELSE 0 END) AS lower_bound,
+       SUM(CASE WHEN deadline>c OR next_m<=deadline THEN 1 ELSE 0 END) AS upper_bound,
+       SUM(CASE WHEN next_m<=deadline THEN 1 ELSE 0 END) AS final_returns
+FROM cohort GROUP BY c ORDER BY c;
+```
+
 ### How often did flights depart in the opposite order from their schedule?
 
 Compare two flights scheduled to leave the same NYC airport in the same dated departure hour. Across 328,521 flights with a recorded departure clock and delay, 19,434 airport-hour groups produced 3,140,198 distinct flight pairs. Of these, 259,859 pairs had the same scheduled minute. Another 26,171 had distinct scheduled times but the same actual departure minute. Among the remaining 2,854,168 comparable pairs, 466,711 reversed order (16.35%) and 2,387,457 kept their scheduled order. Each pair counts once, so a busy hour contributes more pairs than a quiet one. These are departure records at minute resolution. They do not identify runway takeoff sequence.
@@ -8891,97 +8987,7 @@ One Gemini 3.5 Flash Lite delegation per report answered the same question about
 
 The grouped checker now includes the inclusive window length in `windowMonths`. With this single field added to the same packet, a fresh worker on the same route identified the AVL swap, correctly described both three-month windows and left permanence unknown. The completed retry used two requests, 847 input tokens and 114 output tokens. An earlier attempt hit a transient network failure and produced no answer. This is one scored response per packet.
 
-Did the Asheville change persist beyond the worker's packet? The May export contains 31 EWR-to-AVL rows and four LGA-to-AVL rows. Both origins appear in the very next month. The full export establishes when EWR reappeared. The two-window packet alone leaves that question open.
-
-Across the nine rolling comparisons there were 34 exits of an origin-destination pair. In 20 exit events the route appeared again later in the export. Another 13 had some follow-up with no later row through December. One exit occurred at the December boundary with zero follow-up months. The unit is an exit event, so one route can contribute several times. The query uses the complete 2013 export and pools all carriers at each origin and destination. An exit is recorded at the end of three consecutive absent months following an active month.
-
-```sql
-WITH active AS (
-  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
-), followup AS (
-  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
-)
-SELECT COUNT(*) AS exits, COUNT(next_m) AS seen_again,
-       SUM(next_m IS NULL AND m + 3 < 12) AS no_later_row,
-       SUM(m + 3 = 12) AS no_followup
-FROM followup WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3);
-```
-
-**Did the same airline return?** For each of the 20 observed route returns, compare carrier codes in the last active month before the gap with those in the first active month afterward. Thirteen returns had identical carrier sets. Four retained the prior carrier and added a second. Three had entirely different carriers on return, even though each month had exactly one carrier. Those three were LGA–JAX (EV to 9E), LGA–IND (DL to 9E), and the July-to-November LGA–GRR return (9E to EV). For LGA–JAX the export contains five EV rows in April and 34 rows for 9E in September. A worker reporting that EV resumed the route in September would misattribute the return.
-
-This comparison uses scheduled flight rows, including cancellations. Carrier codes describe the recorded endpoints of each gap. Use departure evidence for a claim that a particular flight operated. The SQL below returns each event and the three set sizes. Equal before, after and shared counts establish identical membership; a shared count of zero establishes disjoint membership.
-
-```sql
-WITH activity AS (
-  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m, carrier FROM flights
-), months AS (
-  SELECT DISTINCT origin, dest, m FROM activity
-), visits AS (
-  SELECT *, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM months
-)
-SELECT origin, dest, m, next_m,
-       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.m)) AS before_count,
-       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.next_m)) AS after_count,
-       (SELECT COUNT(*) FROM activity a JOIN activity b USING (origin,dest,carrier)
-        WHERE (a.origin,a.dest,a.m,b.m)=(v.origin,v.dest,v.m,v.next_m)) AS shared_count
-FROM visits v WHERE next_m > m+3 ORDER BY m, origin, dest;
-```
-
-**Which returns had a recorded departure?** Repeat the carrier replay with `WHERE NULLIF(dep_time, '') IS NOT NULL` on the `FROM flights` line in the first CTE. Apply the filter before computing the next active month. Across all scheduled rows there were 20 returns. Rebuilding the monthly inventory from rows with departure times retained all 20 event keys (origin, destination, last active month, next active month) and added one. LGA-to-MHT had 33 recorded departures in August, two September rows with blank departure times, no October or November rows, and nine recorded departures in December. September interrupts the three-month absence in the schedule; it contributes no recorded departure.
-
-Carrier attribution changed within one shared event. LGA-to-ROC had a September row for 9E with a blank departure time. EV had 38 recorded departures that month and was the only carrier with a recorded departure at both endpoints. Across the 21 departure-based returns, 15 had identical endpoint carrier sets, three added a carrier and three had disjoint sets. These figures describe the recorded departure field; arrival at the intended destination requires separate evidence.
-
-**How many routes returned within three months of an exit alert?** Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
-
-Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.
-
-```sql
-WITH active AS (
-  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
-), visits AS (
-  SELECT origin, dest, m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m
-  FROM active
-), exits AS (
-  SELECT *, m + 3 AS alert, m + 6 AS deadline FROM visits
-  WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3)
-)
-SELECT origin, dest, alert, next_m, deadline,
-       CASE WHEN next_m <= deadline THEN 'returned'
-            WHEN deadline <= 12 THEN 'did not return within horizon'
-            ELSE 'unresolved' END AS outcome
-FROM exits ORDER BY alert, origin, dest;
-```
-
-**Backtest with later records withheld.** Freeze the alerts known at each month-end from April through September, then score those same alerts once their three-month deadlines have passed. All six final counts fall inside their frozen bounds. At July close, two of 19 alerts had already returned, two had exhausted their deadlines, and 15 were unresolved. Four of those 15 returned in time, giving six final returns. At September close the range was seven to 14 among 22 alerts. The final count was seven. Replacing unresolved cases with failures gives the right September total but misses four July returns. The cohorts overlap across cutoffs and their totals cannot be added.
-
-| Cutoff | Alerts known | Lower bound | Upper bound | Final returns in that cohort |
-|---|---:|---:|---:|---:|
-| April | 3 | 0 | 3 | 1 |
-| May | 5 | 1 | 5 | 1 |
-| June | 10 | 1 | 10 | 2 |
-| July | 19 | 2 | 17 | 6 |
-| August | 21 | 3 | 17 | 7 |
-| September | 22 | 7 | 14 | 7 |
-
-September is the last cutoff with complete three-month follow-up for every included alert. This SQL reproduces the table. The lower bound credits only returns visible by the cutoff. An alert can still contribute to the upper bound while its deadline is open.
-
-```sql
-WITH RECURSIVE cuts(c) AS (
-  VALUES (4) UNION ALL SELECT c+1 FROM cuts WHERE c<9
-), active AS (
-  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
-), visits AS (
-  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
-), cohort AS (
-  SELECT c, m+6 AS deadline, next_m FROM visits JOIN cuts ON m+3<=c
-  WHERE next_m IS NULL OR next_m>m+3
-)
-SELECT c, COUNT(*),
-       SUM(CASE WHEN next_m<=MIN(deadline,c) THEN 1 ELSE 0 END) AS lower_bound,
-       SUM(CASE WHEN deadline>c OR next_m<=deadline THEN 1 ELSE 0 END) AS upper_bound,
-       SUM(CASE WHEN next_m<=deadline THEN 1 ELSE 0 END) AS final_returns
-FROM cohort GROUP BY c ORDER BY c;
-```
+For follow-up beyond the two windows, see [carrier identity on return](#did-the-same-airline-return-when-an-airport-route-reappeared) and [returns within a fixed horizon](#how-many-routes-returned-within-three-months-of-an-exit-alert).
 
 How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
 
