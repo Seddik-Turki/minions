@@ -7,12 +7,13 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width, min_active_months=1):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False):
     if not 1 <= min_active_months <= width:
         raise ValueError("--min-active-months must be between 1 and the window length")
     year, month = map(int, start.split("-"))
     first = year * 12 + month - 1
     periods = [set() for _ in range(width + 1)]
+    first_lines = {} if evidence else None
     with open(path, encoding="utf-8-sig", newline="") as stream:
         rows = csv.reader(stream, strict=True)
         header = next(rows, [])
@@ -32,6 +33,8 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
                 if not row[k].strip():
                     raise ValueError(f"CSV line {rows.line_num}: empty {key_field}")
                 periods[offset].add(row[k])
+                if evidence:
+                    first_lines.setdefault((offset, row[k]), rows.line_num)
     def label(offset):
         y, m = divmod(first + offset, 12)
         return f"{y:04}-{m+1:02}"
@@ -47,6 +50,12 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
             "added": sorted(new-old), "removed": sorted(old-new)}
     if min_active_months != 1:
         result["minActiveMonths"] = min_active_months
+    if evidence:
+        result["activeMonthEvidence"] = {
+            key: [{"month": label(i), "csvEndLine": first_lines[i, key]}
+                  for i, keys in enumerate(periods) if key in keys]
+            for key in sorted(old ^ new)
+        }
     return result
 
 
@@ -59,6 +68,8 @@ if __name__ == "__main__":
     parser.add_argument("--months", required=True, type=int, help="months in each window")
     parser.add_argument("--min-active-months", type=int, default=1,
                         help="minimum distinct months with at least one row for the key (default: 1)")
+    parser.add_argument("--evidence", action="store_true",
+                        help="show the first CSV record end line for each active month of each changed key")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.start):
         parser.error("--start must be YYYY-MM")
@@ -66,7 +77,8 @@ if __name__ == "__main__":
     if first_year < 1 or not 1 <= args.months <= (9999-first_year)*12 + 12-first_month:
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
-        result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months, args.min_active_months)
+        result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
+                         args.min_active_months, evidence=args.evidence)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")
