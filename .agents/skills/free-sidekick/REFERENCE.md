@@ -719,6 +719,14 @@ Before splitting a queue of missing outcomes among workers, count each proposed 
 
 Check the candidate key on the destination table too. Report zero, one and multiple destination matches separately. Send ambiguous cases with their candidate IDs and an additional discriminator such as carrier. Attach an outcome only when the evidence identifies the intended row. [Flight lookup replay](sidekick://benchmarks/topics/which-airport-had-the-most-late-departures-and-which-accumulated-the-most-delay-minutes/is-a-flight-lookup-key-unique-only-because-the-queue-was-filtered)
 
+## Prioritizing missing lookup records
+
+To cover a requested number of unmatched CSV rows with the fewest record lookups, run `python bench/check-csv-lookup.py queue.csv lookup.csv --key ID --cover-unmatched ROWS` from the Minions installation. Replace ROWS with the target count. For a target of half of all missing rows, include both `zeroMatches` and `incompleteQueueKeys` in the denominator and round up. For half of the complete unmatched rows, use `zeroMatches` alone. A row missing part of its key needs another source of identifying information.
+
+Give the researcher the keys in `unmatchedCoverage.keys`. Each row count is the number of queued records a successful lookup could resolve. Check `targetReached` before reporting coverage. The minimum lookup count assumes equal effort per key. If each site has its own target, count coverage at each site for the proposed shared list. A pooled target can be met while an individual site falls short.
+
+After enrichment, use `--one-match-pairs QUEUE_ID_COLUMN LOOKUP_ID_COLUMN` to verify individual assignments. For one review per matched lookup record, use `--one-match-counts LOOKUP_ID_COLUMN` and give the worker each record with its queue-row count. Sum those weights when reporting how many queued rows a finding affects.
+
 ## Reporting CSV lookup coverage
 
 From the Minions installation, run `python bench/check-csv-lookup.py queue.csv lookup.csv --key ID --distinct-keys`. For different column names use `--key-pair QUEUE_COLUMN LOOKUP_COLUMN`. Calculate the requested fraction locally before asking a worker to interpret it.
