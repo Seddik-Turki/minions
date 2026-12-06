@@ -9099,6 +9099,14 @@ A Groq GPT-OSS 120B worker correctly proposed the three-page global-set countere
 Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-doc-fragment-scope.py <release.zip>`. [Replay script](bench/survey-doc-fragment-scope.py)
 
 
+### Which documentation anchor would affect the most pages if renamed?
+
+The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
+
+The most-linked destination was `c-api/structures.html#c.PyObject`, with **1,466 occurrences across 71 pages**. The destination reached from the most pages was `library/exceptions.html#ValueError`, with **358 occurrences across 119 pages**. Prioritize the first for the largest number of link occurrences, or the second for the widest page impact. These are hypothetical effects of removing the target without updating any references. Both anchors resolved in this archive.
+
+The [fragment replay](bench/survey-doc-fragment-scope.py) prints both rankings, including tied leaders, using the resolved destination path and decoded fragment as the key.
+
 ### Checking a historical date-line change
 
 For a migration that groups events by local date, a timezone's base offset can give the wrong UTC boundary. We checked both sides of 2011-12-30 10:00:00 UTC in all 598 zone IDs from the digest-pinned tzdata 2025.2 wheel used by `bench/survey-tzdata.py`. Only Pacific/Apia advanced its offset by 24 hours at that instant. Its clock went from December 29 at 23:59:59 (-10:00) to December 31 at 00:00:00 (+14:00). Pacific/Pago_Pago advanced one second normally and stayed at -11:00. This check covers one transition instant.

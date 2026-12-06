@@ -2,7 +2,7 @@
 import hashlib
 import posixpath
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -64,6 +64,18 @@ def audit(anchors, links):
 
 
 counts, examples = audit(anchors, links)
+referrers = defaultdict(Counter)
+for page, target, raw_fragment in links:
+    if target in anchors:
+        referrers[target, unquote(raw_fragment)][page] += 1
+print("Distinct destinations", len(referrers), "source-destination pairs",
+      sum(len(pages) for pages in referrers.values()))
+for label, measure in (("link occurrences", lambda pages: sum(pages.values())),
+                       ("referring pages", len)):
+    highest = max(map(measure, referrers.values()))
+    for key, pages in sorted(referrers.items()):
+        if measure(pages) == highest:
+            print("Leader by", label, *key, "occurrences", sum(pages.values()), "pages", len(pages))
 print("Indexed pages", len(anchors), "link occurrences", len(links))
 print(dict(counts))
 for key, example in examples.items():
