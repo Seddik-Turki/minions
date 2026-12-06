@@ -8684,6 +8684,33 @@ assert set.union(*rolling) == set.union(*fixed) == annual
 print(len(annual), sum(map(len, months)), sum(map(len, rolling)), sum(map(len, fixed)))
 ```
 
+#### Can rebalanced workers count distinct destinations with twelve final counts?
+
+On the 336,776-flight replay, twelve workers can process the monthly assignments above and return **twelve integer counts** for the annual distinct count. Give each destination a stable home worker using CRC32 modulo twelve. A worker keeps a year-long set of the destinations it processes **whose home is that worker**. The twelve set sizes were 12, 7, 11, 3, 10, 7, 5, 12, 10, 8, 13 and 7. They sum to the exact 105 destinations. Counting every destination seen by each worker would have summed to 642. The final count aggregation transfers zero destination IDs. Constructing the monthly assignments still requires the previous month's frequency information.
+
+The guarantee comes from the first time a destination appears during the counting period. January starts with an empty assignment. In any later month, a destination making its first appearance is absent from the previous month's table. Both cases send its first rows to its home worker by the fallback rule. Each destination therefore reaches its home at least once, and only that home counts it. This argument requires complete processing, stable home assignment and sets retained for the whole period. Starting a new counting period with a populated prior-period assignment would need its own coverage check.
+
+As a control, building the assignments from the **current** month's counts removed the first-appearance guarantee. Counting only destinations observed at home then returned **49**, missing 56, including ATL. The aggregation depends on how keys reach workers even though the input rows and the home function stay the same.
+
+Append the following to the [annual destination replay](#can-monthly-worker-counts-recover-the-annual-number-of-destinations). It checks equality of all twelve home sets against a fixed-owner pass before summing them.
+
+```python
+owners_seen = [set() for _ in rolling]
+for worker, seen in enumerate(rolling):
+    owners_seen[worker] = {dest for dest in seen if zlib.crc32(dest.encode()) % len(rolling) == worker}
+assert owners_seen == fixed
+print("home counts:", [len(seen) for seen in owners_seen])
+print("all local entries, home entries:", sum(map(len, rolling)), sum(map(len, owners_seen)))
+control = [set() for _ in rolling]
+for month in months:
+    for dest, worker in assignment(month).items():
+        if zlib.crc32(dest.encode()) % len(control) == worker:
+            control[worker].add(dest)
+missing = annual-set.union(*control)
+print("same-month planning: counted, missed:", sum(map(len,control)),len(missing))
+print("first missing:", sorted(missing)[:5])
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
