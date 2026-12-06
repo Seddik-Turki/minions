@@ -7302,7 +7302,7 @@ For aggregate questions add `--summary`. On the pinned BGL system log, we tracke
 
 How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
 
-To reproduce the distinct counts, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
+Add `--count-alert-keys --summary` to the alert replay below to obtain the distinct counts directly. The `distinctKeys.any` field counts the union across outcomes. Each outcome counts a key once even if several events for that key have the same outcome. To inspect the overlaps, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
 
 ```python
 import json

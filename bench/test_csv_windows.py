@@ -99,3 +99,25 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             missing = subprocess.run(cmd + ["2026-03"], capture_output=True, text=True)
             self.assertEqual((missing.returncode, missing.stdout), (1, ""))
             self.assertIn("2026-03", missing.stderr)
+
+    def test_distinct_alert_keys_across_repeated_and_different_outcomes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nodes.csv"
+            rows = ["y,m,site,node"]
+            for month in range(1, 7):
+                rows.append(f"2026,{month},A,steady")
+                if month in (1, 3, 5):
+                    rows.append(f"2026,{month},A,n")
+                if month == 1:
+                    rows.append(f"2026,{month},B,n")
+            path.write_text("\n".join(rows), encoding="utf8")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "y", "--month", "m", "--key", "site", "--key", "node",
+                   "--start", "2026-01", "--absent-months", "1", "--followup-months", "1",
+                   "--summary", "--count-alert-keys", "--through"]
+            result = json.loads(subprocess.check_output(cmd + ["2026-06"]))
+            self.assertEqual(result["alerts"], 4)
+            self.assertEqual(result["returned"], 2)
+            self.assertEqual(result["distinctKeys"], {"any": 2, "returned": 1, "expired": 1, "unresolved": 1})
+            empty = json.loads(subprocess.check_output(cmd + ["2026-01"]))
+            self.assertEqual(empty["distinctKeys"], dict.fromkeys(result["distinctKeys"], 0))

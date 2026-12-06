@@ -66,7 +66,10 @@ def alert_report(args, width):
             by_key[key].append(offset)
     events = []
     counts = Counter()
+    affected = 0
+    keys_by_outcome = Counter()
     for key, active in sorted(by_key.items()):
+        outcomes = set()
         for i, last in enumerate(active):
             alert = last + args.absent_months
             following = active[i+1] if i+1 < len(active) else None
@@ -80,16 +83,24 @@ def alert_report(args, width):
             else:
                 outcome = "unresolved"
             counts[outcome] += 1
+            if args.count_alert_keys:
+                outcomes.add(outcome)
             if args.summary:
                 continue
             events.append({"key": key, "lastActive": month_label(first + last),
                            "alert": month_label(first + alert), "deadline": month_label(first + deadline),
                            "nextActive": None if following is None else month_label(first + following),
                            "outcome": outcome})
+        if outcomes:
+            affected += 1
+            keys_by_outcome.update(outcomes)
     result = {"start": args.start, "through": args.through, "keyColumns": args.key,
             "absentMonths": args.absent_months, "followupMonths": args.followup_months,
             "alerts": sum(counts.values()), "returned": counts["returned"], "expired": counts["expired"],
             "unresolved": counts["unresolved"]}
+    if args.count_alert_keys:
+        result["distinctKeys"] = {"any": affected, **{name: keys_by_outcome[name]
+                                  for name in ("returned", "expired", "unresolved")}}
     if not args.summary:
         result["events"] = events
     return result
@@ -176,6 +187,8 @@ if __name__ == "__main__":
     mode.add_argument("--through", metavar="YYYY-MM", help="last observed month for an absence-alert report")
     parser.add_argument("--absent-months", type=int, help="consecutive absent months to trigger an alert")
     parser.add_argument("--followup-months", type=int, help="months after each alert in which to check for a return")
+    parser.add_argument("--count-alert-keys", action="store_true",
+                        help="count distinct keys with any alert and within each outcome")
     mode.add_argument("--months", type=int, help="months in each window")
     parser.add_argument("--min-active-months", type=int, default=1,
                         help="minimum distinct months with at least one row for the key (default: 1)")
@@ -202,6 +215,8 @@ if __name__ == "__main__":
         if (args.evidence or args.count_continuing_by or args.member_changes_by
                 or args.min_active_months != 1 or len(set(args.key)) != len(args.key)):
             parser.error("alert mode requires distinct keys and does not accept rolling-window report options")
+    elif args.count_alert_keys:
+        parser.error("--count-alert-keys requires --through")
     elif args.absent_months is not None or args.followup_months is not None:
         parser.error("alert thresholds require --through")
     elif first_year < 1 or not 1 <= args.months <= (9999-first_year)*12 + 12-first_month:
