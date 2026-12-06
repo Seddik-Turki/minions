@@ -3809,6 +3809,51 @@ while high - low > 1:
 print(low, check(low), high, check(high))
 ```
 
+#### Which records should a host duplicate when only a few groups are exposed?
+
+On the same 80,100 flights and swapped primary batches, **313 backup assignments (0.39% overhead)** sufficed to preserve half of each month's and each carrier's original delay minutes after any two workers dropped out. The preceding uniform threshold needed 70,830 backups for the same guarantee and the same cyclic backup destination. The four workers now receive 20,130, 20,095, 20,097 and 20,091 assignments.
+
+The host can make this choice before dispatch when record weights and group memberships are already known. For each group and possible surviving worker pair, compute how many more minutes that pair needs. Visit flights from longest delay to shortest, breaking ties by row ID. Duplicate a flight only when its backup would deliver those minutes to a pair that still falls short in the flight's month or carrier. This greedy result is a feasible plan for the pinned data. It does not establish a minimum or predict the cost of processing a row.
+
+Continue the four-batch replay with the sorted `rows` and swapped `minutes`. The final check unions record IDs so that when both copies survive the flight counts once.
+
+```python
+from collections import Counter
+from itertools import combinations
+
+pairs = list(combinations(range(4), 2))
+flights = [(row_id, delay, month, carrier, {7073: 2, 7: 1}.get(row_id, i % 4))
+           for i, (row_id, delay, month, carrier) in enumerate(rows)]
+target = {g: (sum(batch) + 1) // 2 for g, batch in minutes.items()}
+short = {(pair, g): needed - sum(minutes[g][w] for w in pair)
+         for g, needed in target.items() for pair in pairs}
+selected = set()
+for row_id, delay, month, carrier, primary in sorted(flights, key=lambda r: (-r[1], r[0])):
+    backup = (primary + 1) % 4
+    helps = [(pair, g) for pair in pairs if primary not in pair and backup in pair
+             for g in (month, carrier)]
+    if any(short[k] > 0 for k in helps):
+        selected.add(row_id)
+        for k in helps:
+            short[k] -= delay
+
+# Verify from the surviving record IDs, independently of the running deficits.
+shards = [set() for _ in range(4)]
+for row_id, _, _, _, primary in flights:
+    shards[primary].add(row_id)
+    if row_id in selected:
+        shards[(primary + 1) % 4].add(row_id)
+for a, b in pairs:
+    surviving = shards[a] | shards[b]
+    retained = Counter()
+    for row_id, delay, month, carrier, _ in flights:
+        if row_id in surviving:
+            retained[month] += delay
+            retained[carrier] += delay
+    assert all(retained[g] >= needed for g, needed in target.items())
+print(len(selected), [len(shard) for shard in shards])
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
