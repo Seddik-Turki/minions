@@ -772,6 +772,18 @@ def annotation_evidence(papers, paper_id, question_id, annotation_id):
     return result
 
 
+def outside_section_passages(papers, paper_id, question_id, annotation_id):
+    record = annotation_evidence(papers, paper_id, question_id, annotation_id)
+    coverage = record.get("exactCompanionCoverage")
+    if coverage is None:
+        raise ValueError("annotation has no exact section heading")
+    text_by_location = {loc: entry["text"] for entry in record["evidence"]
+                        for loc in entry["exactBodyLocations"]}
+    passages = [{"id": f"{paper_id}/{locations[0]}", "text": text_by_location[locations[0]]}
+                for locations in coverage["outsideLocationGroups"]]
+    return {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id, "passages": passages}
+
+
 
 def reference_packets(question):
     def render(packet):
@@ -1922,8 +1934,11 @@ if __name__ == "__main__":
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
                         help="Read a section by one-based ID, with original paper-qualified paragraph IDs")
-    parser.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
+    evidence_lookup = parser.add_mutually_exclusive_group()
+    evidence_lookup.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
                         help="show recorded evidence, exact paragraph, heading and caption matches, and whitespace-equivalent body candidates")
+    evidence_lookup.add_argument("--outside-section-passages", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
+                                 help="Export one exact paragraph per companion text missing from the cited sections")
     parser.add_argument("--reference-packet", metavar="QUESTION_ID", help="Write the smaller UTF-8 JSON evidence packet for one question")
     parser.add_argument("--reference-packet-tokens", action="store_true", help="Include o200k_base token counts in the reference packet comparison")
     parser.add_argument("--reference-packet-sizes", action="store_true", help="Measure lossless per-question evidence indexing in compact JSON bytes")
@@ -2085,9 +2100,13 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         sys.exit(0)
-    if args.annotation_evidence:
+    if args.annotation_evidence or args.outside_section_passages:
         try:
-            print(json.dumps(annotation_evidence(papers, *args.annotation_evidence)))
+            if args.outside_section_passages:
+                packet = outside_section_passages(papers, *args.outside_section_passages)
+                print(json.dumps(packet, ensure_ascii=True, separators=(",", ":")))
+            else:
+                print(json.dumps(annotation_evidence(papers, *args.annotation_evidence)))
         except ValueError as error:
             parser.error(str(error))
         sys.exit(0)

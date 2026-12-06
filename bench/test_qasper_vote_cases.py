@@ -37,7 +37,13 @@ class AnnotationEvidenceTest(unittest.TestCase):
         find = survey["annotation_evidence"]
         self.assertEqual(find({"p": paper}, "p", "q", "a")["exactCompanionCoverage"],
                          {"distinctTexts": 2, "coveredTexts": 1, "outsideLocationGroups": [["S1P2", "S1P3"]]})
+        export = survey["outside_section_passages"]
+        self.assertEqual(export({"p": paper}, "p", "q", "a")["passages"], [{"id": "p/S1P2", "text": "B"}])
+        answer["evidence"] = ["Results", "A"]
+        self.assertEqual(export({"p": paper}, "p", "q", "a")["passages"], [])
         answer["evidence"] = ["A"]
+        with self.assertRaisesRegex(ValueError, "no exact section heading"):
+            export({"p": paper}, "p", "q", "a")
         self.assertNotIn("exactCompanionCoverage", find({"p": paper}, "p", "q", "a"))
 
     def test_section_passages_keep_source_numbering(self):
