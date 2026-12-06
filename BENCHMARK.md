@@ -8326,6 +8326,32 @@ for (const id of shared) {
 for (const p of ['kilo-gateway', 'openrouter']) console.log(p, at(a, p).listedQuotaFields);"
 ```
 
+### Does a free allowance follow the model to another provider?
+
+A team using `gpt-oss-120b` for a recurring job could exhaust a one-time credit after switching providers. OmniRoute's ledger labelled this exact ID `recurring-quota` at SambaNova and `signup-credit` at Scaleway and Regolo. Even the recurring label needs a provider check. On December 6, 2026, SambaNova's Free plan page instructed new users to add a payment method and buy credits for their first requests. The ledger alone cannot establish a renewable zero-cost route for that job. [Pinned OmniRoute ledger](https://raw.githubusercontent.com/cheaper-inference/OmniRoute/ff49742d42bc16dc7893bfcbe18991310e338db2/config/quality/free-catalog-evidence.json) · [SambaNova plans](https://cloud.sambanova.ai/plans)
+
+The ledger held 307 provider/model pairs covering 271 exact model IDs. Of the 19 IDs listed by multiple providers, eight had the same claim label everywhere, ten mixed the two recurring labels, and one mixed recurring quota with signup credit. These counts compare labels. A common label can still cover different limits, and an ID such as `auto` can resolve to different underlying models. After a scout refresh, run `free-sidekick providers leads --model gpt-oss-120b` to see the dated source for each provider.
+
+To reproduce the comparison, save the pinned ledger as `free-catalog-evidence.json` and run this Python from its directory.
+
+```python
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+rows = json.loads(Path("free-catalog-evidence.json").read_text(encoding="utf-8"))["evidence"]
+by_model = defaultdict(dict)
+for row in rows:
+    providers = by_model[row["modelId"]]
+    assert row["provider"] not in providers
+    providers[row["provider"]] = row["claim"]
+
+shared = [providers for providers in by_model.values() if len(providers) > 1]
+print(len(rows), len(by_model), len(shared))
+print(Counter(tuple(sorted(set(providers.values()))) for providers in shared))
+print(by_model["gpt-oss-120b"])
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
