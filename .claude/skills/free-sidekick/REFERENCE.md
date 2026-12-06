@@ -244,6 +244,12 @@ Check the returned record IDs locally. If a worker resolves duplicate keys by ta
 
 When a join reuses one measurement across several events, keep the measurement ID and its assignment count in each group. Compute the mean locally using the denominator the question asks for. For an average per event, weight each measurement by its assignment count. For an average per assigned measurement, count each distinct ID once, even when two IDs have the same numeric value. Report unmatched events separately. With no eligible rows the mean is undefined. Give the worker both denominators when asking it to explain a difference.
 
+### Backtesting historical review thresholds
+
+Freeze each threshold using outcomes available at the decision cutoff. Keep the event timestamp and the time its outcome became available as separate fields. For monthly batches, collect the earlier eligible count, minimum and maximum locally. Record a missing baseline for the first batch. When availability timestamps are absent, state the availability assumption beside the result.
+
+To measure hindsight bias, apply the historical and full-period thresholds to exactly the same review rows. Count which row IDs change verdict. For missing outcomes, an out-of-range estimate identifies a case to inspect. To assess the rule on known outcomes, score those separately. [Historical review queue replay](sidekick://benchmarks/topics/can-arrival-clock-times-fill-a-missing-delay/how-many-flight-records-would-have-triggered-review-at-the-time)
+
 ## Checking whether two peaks occurred together
 
 When a question asks whether two thresholds were reached in the same observation, check how the summary was built. A maximum for each column can come from a different row. Screen groups locally. A known maximum below its threshold rules out a joint event among the contributing rows when that maximum covers all relevant values. Keep groups with both maxima high and groups with missing maxima separate.

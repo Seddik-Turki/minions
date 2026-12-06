@@ -5059,6 +5059,8 @@ A data-quality reviewer can flag an estimated delay change outside the range pre
 
 The historical rule flagged **207 of 647** estimates. Using the full year's range retrospectively flagged **137 of those same 647**, hiding 70 cases from the historical review queue. In February alone the January range was -69 to +129 minutes and flagged 22 of 49 estimates; the full-year range flagged eight. Among 300,948 recorded outcomes in February-December, ten genuine observed changes also exceeded their prior ranges. A flag calls for a source check. The missing outcomes have no ground truth here for scoring imputation errors.
 
+The CSV provides flight dates and lacks outcome publication timestamps. This replay assumes earlier months' outcomes were available by the cutoff. A production backtest also needs the time the reviewer could first read each outcome. For example, suppose a January 5 change of +10 was available January 6, while a January 31 change of +90 arrived February 3. On February 1, a +60 estimate exceeds the largest available change (+10). Grouping by event month alone includes +90 early and suppresses the flag.
+
 Run on the pinned flights CSV imported into SQLite. Each worker can return monthly extrema of observed changes; the host merges those extrema in month order before applying them to the next month's records.
 
 ```sql
