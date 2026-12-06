@@ -151,8 +151,18 @@ def capture_window_coverage(papers):
     return {"largestFittingRadius": dict(sorted(radii.items())), **counts}
 
 
+def question_window(words, query, width=16):
+    if len(words) <= width:
+        return " ".join(words)
+    hits = [set(tokens(word)) & query for word in words]
+    start = max(range(len(words) - width + 1),
+                key=lambda i: len(set().union(*hits[i:i + width])))
+    return " ".join(words[start:start + width])
+
+
 def preview_coverage(papers):
     counts = Counter()
+    question_layouts = dict.fromkeys(("both", "leadingOnly", "questionOnly", "neither"), 0)
     layouts = dict.fromkeys(("both", "leadingOnly", "endsOnly", "neither"), 0)
     for paper in papers.values():
         rows = {}
@@ -176,9 +186,11 @@ def preview_coverage(papers):
                 if not all(any(span in body for body in bodies) for span in spans):
                     continue
                 counts["allSpansInFullEvidence"] += 1
-                leading, ends = [], []
+                query = set(tokens(question["question"]))
+                leading, ends, selected = [], [], []
                 for body in bodies:
                     words = body.split()
+                    selected.append(question_window(words, query))
                     leading.append(" ".join(words[:16]))
                     if len(words) <= 16:
                         ends.append(body)
@@ -188,11 +200,17 @@ def preview_coverage(papers):
                 in_ends = all(any(span in text for text in ends) for span in spans)
                 layout = ("both" if in_ends else "leadingOnly") if in_leading else ("endsOnly" if in_ends else "neither")
                 layouts[layout] += 1
+                in_selected = all(any(span in text for text in selected) for span in spans)
+                if in_selected:
+                    question_layouts["both" if in_leading else "questionOnly"] += 1
+                else:
+                    question_layouts["leadingOnly" if in_leading else "neither"] += 1
                 # A location label is metadata; only the visible paragraph text counts.
                 previews = [prefix.split(": ", 1)[1] for text in evidence for prefix in rows[text]]
                 visible = sum(any(span in prefix for prefix in previews) for span in spans)
                 counts["allVisible" if visible == len(spans) else "partlyVisible" if visible else "noneVisible"] += 1
-    return {**counts, "allSpansVisibleAt16WordsPerParagraph": layouts}
+    return {**counts, "allSpansVisibleAt16WordsPerParagraph": layouts,
+            "questionWindowVsOpeningAt16Words": question_layouts}
 
 
 def visual_evidence(papers):
