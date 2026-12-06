@@ -4392,6 +4392,8 @@ A worker comparing **regular boarding** in the pinned MBTA feed on December 5 an
 
 Grouping platforms reverses the direction of the coverage change. Use each stop's recorded parent station when present and retain its own stop ID otherwise. Under that rule regular boarding covered **3,880 places on December 5 and 3,854 on December 12**. There were 57 places only on the first Saturday and 31 only on the second, a net loss of 26 despite the net gain of 11 stop IDs. Twelve of the 69 disappearing stops belonged to places still covered on December 12. Of the 80 newly seen stop IDs, 28 belonged to places already covered on December 5. For example, stops `70150` and `70151` both appeared on the second date at the already-covered `place-kencl`. This grouping measures scheduled boarding coverage under the feed's parent IDs. It leaves standalone stops separate.
 
+The changed-stop packet answers a stop-level question exactly. Grouping just its 261 rows by parent ID gives **58 apparent place losses and 35 apparent gains**. Checking the complete inventory for unchanged regular-pickup stops at those 93 candidate places removes five false changes. `place-wtrsq` still had service, and four apparent gains, including `place-kencl`, already had service. The remaining **57 losses and 31 gains** match the full comparison by ID. For a station-level handoff, first group the full inventories locally, or check for an unchanged boarding stop at each candidate place before reporting the change.
+
 Replay from the repository root with `python compare_boarding.py MBTA.zip`:
 
 ```python
@@ -4431,6 +4433,20 @@ print(len(before_places), len(after_places), len(before_places - after_places), 
 for changed_stops, covered_on_other_date in ((a.keys() - b.keys(), after_places), (b.keys() - a.keys(), before_places)):
     kept = sorted((k, places[k]) for k in changed_stops if places[k] in covered_on_other_date)
     print(len(kept), kept[:5])
+changed_ids = {k for k in a.keys() | b.keys() if a[k] != b[k]}
+visible = [{places[k] for k in changed_ids if counts[k]} for counts in (a, b)]
+for old, new, full_old, full_new in [(visible[0], visible[1], before_places, after_places),
+                                    (visible[1], visible[0], after_places, before_places)]:
+    inferred, actual = old - new, full_old - full_new
+    assert actual <= inferred
+    print(len(inferred), len(actual), sorted(inferred - actual))
+unchanged_places = {places[k] for k in a.keys() & b.keys() if a[k] == b[k]}
+ambiguous = visible[0] ^ visible[1]
+witness = ambiguous & unchanged_places
+corrected = [v | witness for v in visible]
+assert corrected[0] - corrected[1] == before_places - after_places
+assert corrected[1] - corrected[0] == after_places - before_places
+print(len(ambiguous), len(witness))
 ```
 
 For a worker reviewing changes, send one row per changed stop with its ID and the two visit counts. Keeping zero as the count on the date when a stop has no regular pickup preserves additions and removals. In compact UTF-8 JSON, all 4,149 stops occupied 55,933 bytes. The **261 changed stops occupied 4,002 bytes (92.8% fewer)** with the same row format and ordering. The changed rows alone answer which stops gained or lost visits and by how much. Recovering the entire second inventory also requires the first inventory. Using `o200k_base`, these same payloads take **33,277 and 2,223 tokens**, respectively (93.3% fewer). Each count includes the final LF. The scope is the serialized data sent to the worker. Provider request overhead, output and billing were outside this replay.
