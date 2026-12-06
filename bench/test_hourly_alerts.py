@@ -27,6 +27,19 @@ class HourlyAlertTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "repeated input"):
                 rank_hours([paths[0], paths[0]], 1, 1)
 
+    def test_unique_hours_per_file_checks_normalized_hours_within_each_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            a, b = (Path(directory) / name for name in ("a.csv", "b.csv"))
+            header = "hourStart,alerts,records\n"
+            a.write_text(header + "0,1,2\n")
+            b.write_text(header + "0,2,3\n3600,0,5\n")
+            report = rank_hours([a, b], 1, 1, unique_hours_per_file=True)
+            self.assertEqual(report["byAlertCount"], [{"hourStart": 0, "alerts": 3, "records": 5}])
+            with b.open("a") as stream:
+                stream.write("-0,3,4\n")
+            with self.assertRaisesRegex(ValueError, r"b\.csv:4: repeated hourStart 0 .*line 2"):
+                rank_hours([a, b], 1, 1, unique_hours_per_file=True)
+
     def test_cutoff_ties_use_the_metric_before_the_hour_tiebreak(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hours.csv"

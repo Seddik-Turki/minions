@@ -8,7 +8,7 @@ from fractions import Fraction
 from pathlib import Path
 
 
-def rank_hours(paths, minimum, limit):
+def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
     if any(type(value) is not int or value < 1 for value in (minimum, limit)):
         raise ValueError("minimum and limit must be positive integers")
     hours = defaultdict(lambda: [0, 0])
@@ -23,6 +23,7 @@ def rank_hours(paths, minimum, limit):
             fields = ("hourStart", "alerts", "records")
             if not rows.fieldnames or any(rows.fieldnames.count(f) != 1 for f in fields):
                 raise ValueError(f"{path}: expected one column each for {', '.join(fields)}")
+            first_lines = {}
             for row in rows:
                 start, alerts, records = (row[f] or "" for f in fields)
                 if (None in row or not re.fullmatch(r"-?[0-9]+", start)
@@ -31,6 +32,11 @@ def rank_hours(paths, minimum, limit):
                 start, alerts, records = map(int, (start, alerts, records))
                 if start % 3600 or alerts > records:
                     raise ValueError(f"{path}:{rows.line_num}: unaligned UTC hour or alerts exceed records")
+                if unique_hours_per_file:
+                    if start in first_lines:
+                        raise ValueError(f"{path}:{rows.line_num}: repeated hourStart {start} "
+                                         f"(first seen on line {first_lines[start]})")
+                    first_lines[start] = rows.line_num
                 hours[start][0] += alerts
                 hours[start][1] += records
 
@@ -62,11 +68,13 @@ if __name__ == "__main__":
     parser.add_argument("csv", nargs="+", type=Path, help="counts from nonoverlapping log slices")
     parser.add_argument("--min-records", type=int, default=1)
     parser.add_argument("--top", type=int, default=10)
+    parser.add_argument("--unique-hours-per-file", action="store_true",
+                        help="require each UTC hour to occur at most once in each input file")
     args = parser.parse_args()
     if min(args.min_records, args.top) < 1:
         parser.error("--min-records and --top must be positive")
     try:
-        result = rank_hours(args.csv, args.min_records, args.top)
+        result = rank_hours(args.csv, args.min_records, args.top, unique_hours_per_file=args.unique_hours_per_file)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))
