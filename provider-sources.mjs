@@ -405,7 +405,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     }
     promotionComparison.requestCoefficientChanges=previous ? changes : null;
   }
-  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }

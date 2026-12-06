@@ -753,6 +753,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(verifiedSource.source,'https://freeinference.org/v1/models');
   assert.equal(verifiedSource.termsSource,'https://freeinference.org/terms');
   assert.ok(!(await findModelLeads('bge-m3')).documentedLeads?.some(lead=>lead.provider==='freeinference'));
+  assert.ok(fresh.repositorySearch.searches.every(search=>search.previousQuery===null));
   assert.equal(fresh.repositorySearch.entries[0].id,'new-org/new-gateway');
   assert.equal(fresh.changelog.entries.length,50);
   const cached=await providerScout({now:new Date('2026-12-03T23:59:59Z')});
@@ -852,7 +853,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(hit.queries,fresh.repositorySearch.entries[0].queries);
   assert.equal(mixed.repositorySearch.stale,true);
   largeInventory=true;
-  const capped=await providerScout({refresh:true});
+  const nextSearchDay=new Date(Date.now()+2*86400000);
+  const capped=await providerScout({refresh:true,now:nextSearchDay});
   assert.deepEqual(sourceStatus(capped).offerChanges,[]);
   runtime.base_url='http://127.0.0.1:11434';
   await refreshProviderLeads(sourceId);
@@ -861,8 +863,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   ]);
   const coverage=capped.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
   assert.deepEqual([coverage.firstPageTotal,coverage.count,coverage.distinctCount,coverage.limit],[1200,1000,991,1000]);
+  assert.equal(coverage.previousQuery,supplyingSearch.query);
+  assert.notEqual(coverage.query,coverage.previousQuery);
   const saved=await providerScout();
   const summary=await providerScout({summary:true});
+  const offlineRouter=summary.repositorySearch.searches.find(s=>s.query.startsWith('router models'));
+  assert.equal(offlineRouter.query,coverage.query);
+  assert.equal(offlineRouter.previousQuery,coverage.previousQuery);
   assert.deepEqual(summary.candidates,saved.candidates.map(row=>row.provider));
   assert.deepEqual(summary.repositorySearch.newIds,saved.repositorySearch.newIds);
   assert.deepEqual(summary.searchBrief,saved.searchBrief);
