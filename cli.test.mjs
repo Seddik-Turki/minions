@@ -2467,6 +2467,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
       await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
     const doctorMissing=cli(base,'doctor');
+    assert.ok(doctorMissing.stdout.includes('From the Minions checkout root, use node bin/free-sidekick.mjs'));
+    assert.ok(doctorMissing.stdout.includes('node bin/free-sidekick.mjs keys set groq'));
     assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
     const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
