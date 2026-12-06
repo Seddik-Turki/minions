@@ -3612,6 +3612,36 @@ for airports in observed.values():
 print(sorted(minimum_airports.items()))
 ```
 
+#### Which aircraft need a follow-up when workers report only month counts?
+
+Assume each airport worker covered all its records and returned the number of distinct months per tail. An omitted tail then has count zero at that airport. The largest local count bounds the merged month count from below. The sum of local counts, capped at twelve, bounds it from above. Among 4,043 recorded tails these bounds **confirmed 1,332 and ruled out 1,328**. That leaves 1,383 tails (34.2%) needing month identities or equivalent evidence. Reading the month sets for those tails confirmed another 460 and ruled out 923.
+
+Two observed tails show why a host cannot resolve every case from counts. Both `N635DL` and `N686DA` had zero months at EWR, six at JFK and eleven at LGA. For N635DL, December was missing from both JFK and LGA. For N686DA, JFK supplied July, the only month absent at LGA. A focused second request can ask for the missing months at the airport with the largest count, then check those months at the other airports. The 34.2% figure counts tails requiring follow-up and does not measure request or token savings.
+
+Continue with the preceding replay's `observed` mapping:
+
+```python
+states = Counter()
+signatures = defaultdict(dict)
+for tail, airports in sorted(observed.items()):
+    counts = tuple(len(airports.get(origin, ())) for origin in ("EWR", "JFK", "LGA"))
+    actual = len(set.union(*airports.values())) == 12
+    if max(counts) == 12:
+        assert actual
+        states["confirmed"] += 1
+    elif sum(counts) < 12:
+        assert not actual
+        states["ruled out"] += 1
+    else:
+        states["unresolved, present" if actual else "unresolved, missing"] += 1
+        signatures[counts].setdefault(actual, tail)
+print(states)
+counts, examples = min((counts, tails) for counts, tails in signatures.items() if len(tails) == 2)
+print("same counts", counts, examples)
+for verdict, tail in examples.items():
+    print(tail, {k: sorted(v) for k, v in observed[tail].items()})
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
