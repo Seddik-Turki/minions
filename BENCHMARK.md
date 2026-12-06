@@ -5106,6 +5106,50 @@ with tempfile.TemporaryDirectory() as scratch:
             print(Path(archive_path).name, entry.name, result.stdout.strip())
 ```
 
+#### Does the root Node requirement cover every bundled package?
+
+An upgrade reviewer checking npm 8.19.4 against Node 12.13.0 would get a pass from the root manifest. Its range starts at 12.13.0 on the Node 12 line. The archive also ships node-gyp 9.1.0, whose own range starts at 12.22 on that line. On both 12.13.0 and 12.21.0, **one of 135 explicit object-form Node ranges excludes the target**: `package/node_modules/node-gyp/package.json`. On 12.22.0 all 135 match. All three comparisons use the semver implementation bundled in the pinned archive.
+
+Keep declaration coverage in the worker report. Of the 211 package-root manifests, 76 lacked an object-form `engines.node` entry. One of those, jsonparse, supplied the legacy array `["node >= 0.2.0"]`. The replay prints that form separately. A reviewer can send the target runtime, the two relevant manifest paths and their ranges to a worker to explain the mismatch. These results compare declared ranges; runtime behavior of npm or node-gyp on Node 12 was untested.
+
+Pass the pinned [npm 8.19.4 tarball](https://registry.npmjs.org/npm/-/npm-8.19.4.tgz) followed by `12.13.0 12.21.0 12.22.0` to this replay (Python 3.12+ and Node on PATH):
+
+```python
+import json, re, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+
+root = "package/package.json"
+manifest = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
+import hashlib
+assert hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() == "2667a1b8300f315d223e43c307fbe946eb8b97792af399424ef67ea9cb0a72f6"
+with tarfile.open(sys.argv[1]) as archive, tempfile.TemporaryDirectory() as tmp:
+    ranges = {}
+    for item in archive:
+        if not item.isfile():
+            continue
+        if manifest.fullmatch(item.name):
+            pkg = json.load(archive.extractfile(item))
+            engines = pkg.get("engines")
+            if isinstance(engines, list):
+                print("legacy declaration", item.name, engines)
+            ranges[item.name] = engines.get("node") if isinstance(engines, dict) else None
+        if item.name.startswith(("package/node_modules/semver/", "package/node_modules/yallist/")):
+            archive.extract(item, tmp, filter="data")
+    library = Path(tmp, "package/node_modules/semver").resolve()
+    script = """
+const semver = require(process.argv[1]);
+const ranges = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+for (const node of process.argv.slice(2)) {
+  const missing = Object.values(ranges).filter(x => x == null).length;
+  const failed = Object.entries(ranges).filter(([path, range]) => range != null && !semver.satisfies(node, range));
+  console.log(node, semver.satisfies(node, ranges['package/package.json']), missing, failed.length, failed.map(([p])=>p).slice(0,2));
+}
+"""
+    subprocess.run(["node", "-e", script, str(library), *sys.argv[2:]],
+                   input=json.dumps(ranges), text=True, check=True)
+    print("manifests", len(ranges), "root range", ranges[root])
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
