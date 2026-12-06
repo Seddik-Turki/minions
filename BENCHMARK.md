@@ -7939,7 +7939,7 @@ assert all(n >= goal for n, goal in zip(coverage, targets))
 
 ### Will the research queue still cover half of each airport if one lookup fails?
 
-Every one of the 172 selected tails is critical to the minimum queue. Dropping any one leaves at least one airport short. To plan for an unavailable record, give the reviewer ten additional tails. In the resulting 182-tail queue, losing any single tail leaves at least 2,954 covered flights at EWR, 8,588 at JFK and 15,087 at LGA. Different failed tails can give the minimum at different airports. This is a feasible backup plan under a one-failure assumption; whether fewer than ten additions suffice is open.
+Every one of the 172 selected tails is critical to the minimum queue. Dropping any one leaves at least one airport short. To plan for an unavailable record, give the reviewer ten additional tails. In the resulting 182-tail queue, losing any single tail leaves at least 2,954 covered flights at EWR, 8,588 at JFK and 15,087 at LGA. Different failed tails can give the minimum at different airports. This greedy plan uses one more backup than necessary for the fixed starting queue, as the nine-tail check below shows.
 
 For each airport, the guaranteed coverage is its selected flight count minus the largest contribution from one selected tail. Adding a tail improves this guarantee by the smaller of its own count and the previous largest contribution. Choose additions by how much of the remaining shortfall they cover. Append this replay to the preceding minimum-queue calculation.
 
@@ -7962,6 +7962,22 @@ while True:
     assert useful(candidate) > 0
     protected.add(candidate)
 print(len(protected), floors)
+```
+
+Keeping the original 172 tails fixed, **nine additions are necessary and sufficient**. Losing the largest original contribution at EWR, JFK or LGA leaves a respective shortfall of 74, 227 or 553 flights. Give those flights weights 7, 8 and 1. Any sufficient set of backups must contribute at least 2,887 weighted points in total. The eight highest-scoring unused tails together supply only 2,886. The following nine-tail selection meets every target even if the failed lookup is itself a backup. This proves the minimum number of additions to this particular queue. A planner allowed to replace original tails faces a different optimization problem.
+
+```python
+backups = {"N735MQ", "N836MQ", "N3GFAA", "N3FAAA", "N581UA",
+           "N5CRAA", "N5DUAA", "N5EAAA", "N3ADAA"}
+assert len(backups) == 9 and backups <= tails - witness
+shortfalls = [goal - guaranteed(witness, o) for o, goal in zip(airports, targets)]
+weights = (7, 8, 1)
+needed = sum(w * gap for w, gap in zip(weights, shortfalls))
+best_eight = sum(sorted((score(t, weights) for t in tails - witness), reverse=True)[:8])
+assert best_eight == 2886 < needed == 2887
+for failed in witness | backups:
+    surviving = (witness | backups) - {failed}
+    assert all(sum(counts[o][t] for t in surviving) >= goal for o, goal in zip(airports, targets))
 ```
 
 ### Can three airport reports recover the number of distinct aircraft tails?
