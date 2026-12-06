@@ -4851,6 +4851,45 @@ for code, rows in sorted(frequency.items(), key=lambda item: (-item[1], item[0])
 print(min(hashed), max(hashed), min(balanced), max(balanced))
 ```
 
+#### Can last month's counts balance the next month's workers?
+
+A host processing a new batch can assign keys before the first row arrives if it keeps the previous batch's frequency table. On the pinned flights CSV, we built a fresh 12-worker assignment from the previous month's destination counts and used CRC32 for destinations absent that month. We froze ownership for the entire receiving month so workers could still sum distinct destination counts exactly within each month. Across months, ownership can change and the same destination can recur.
+
+From February through December, this reduced the busiest worker's row count relative to CRC32 alone in **all 11 months**, by **32.1% to 38.5%**. In May, the smallest relative improvement, the peak fell from 3,882 to 2,635 rows. Building the greedy assignment with May's own frequencies would have given 2,403. Across the 11 receiving months, 216 rows needed the fallback. This measures workload in rows on one year of flights. It does not establish a reduction in billed tokens or elapsed time.
+
+Run the following with the flights CSV as the first argument. Each row gives the month, flight count, rows assigned by fallback, and peak worker loads under CRC32, previous-month planning, and current-month planning.
+
+```python
+import csv, sys, zlib
+from collections import Counter
+
+months = [Counter() for _ in range(12)]
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as stream:
+    for row in csv.DictReader(stream):
+        months[int(row["month"]) - 1][row["dest"]] += 1
+
+def assignment(counts):
+    loads = [0] * 12
+    owners = {}
+    for dest in sorted(counts, key=lambda d: (-counts[d], d)):
+        worker = min(range(12), key=loads.__getitem__)
+        owners[dest] = worker
+        loads[worker] += counts[dest]
+    return owners
+
+def peak(counts, owners):
+    loads = [0] * 12
+    for dest, rows in counts.items():
+        loads[owners.get(dest, zlib.crc32(dest.encode()) % 12)] += rows
+    return max(loads)
+
+for month in range(1, 12):
+    previous, current = months[month - 1:month + 1]
+    unseen = sum(n for d, n in current.items() if d not in previous)
+    print(month + 1, sum(current.values()), unseen, peak(current, {}),
+          peak(current, assignment(previous)), peak(current, assignment(current)))
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
