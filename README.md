@@ -208,10 +208,19 @@ Using the same `flights.csv`, ask your coding agent:
 To inspect the handoff yourself, run this from the checkout. For a project-local npm installation, use `node_modules/free-sidekick/bench/locate-csv-records.py` as the script path.
 
 ```sh
-python bench/locate-csv-records.py flights.csv --field arr_delay --equals= --where-equals carrier F9 --group-by carrier --group-presence dep_time --group-presence arr_time --id-field rownames --limit 2
+python bench/locate-csv-records.py flights.csv --field arr_delay --equals= --where-equals carrier F9 --group-by carrier --group-presence dep_time --group-presence arr_time --id-field rownames --limit 2 --json-lines --require-no-omissions
 ```
 
-The two groups account for four flights. Only source ID 319673, CSV line 319674, has a recorded departure time. The reason for its missing arrival delay is unknown. In one paired run, sending the two F9 groups used 753 worker input tokens versus 2,870 for all 40 carrier groups. Both answers passed the same checks. [Inspect the two worker receipts](bench/receipts/flight-clock-examples.json)
+The first line reports four matches and zero omitted groups. The next two lines are the worker's evidence. If a new export exceeds the group limit, the command prints its partial results and exits 3.
+
+The two groups account for four flights. Only source ID 319673, CSV line 319674, has a recorded departure time. The reason for its missing arrival delay is unknown. In one paired run, sending the two F9 groups used 753 worker input tokens versus 2,870 for all 40 carrier groups, a 73.8% reduction for this question. Both answers passed the same checks. [Inspect the worker answers and usage](bench/receipts/flight-clock-examples.json)
+
+To check those two measurements offline with Node alone, run these commands from the Minions checkout or installed package directory. They read the saved receipt and print `2870` and `753`, respectively.
+
+```sh
+node bin/free-sidekick.mjs benchmarks receipt bench/receipts/flight-clock-examples.json --field /receipt/attempts/0/inputTokens
+node bin/free-sidekick.mjs benchmarks receipt bench/receipts/flight-clock-examples.json --field /filteredRun/receipt/attempts/0/inputTokens
+```
 
 ### Triage failing tests with a free worker
 
