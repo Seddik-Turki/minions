@@ -17400,6 +17400,30 @@ for cap in (0, 50, 100, *range(150, 189)):
     print(cap, -negative_work, rate, labels)
 ```
 
+#### How much does assigning whole error categories cost at the same review budget?
+
+If each known mistake can be reviewed independently, 187 slots are enough to keep every participant's unchecked mistakes at or below **3/32 of their test windows (9.375%)**. The best two-whole-category assignment at that budget leaves 31/182 (17.0%). Individual allocation can draw from any category and assumes the labeled errors are already identified. This is a retrospective review queue; inspecting unlabeled windows to discover errors has a different cost.
+
+For a target rate, multiply it by each participant's window count and round down. Any errors beyond that allowance must be reviewed. Summing those excesses gives both a necessary budget and a feasible allocation because each window belongs to one participant. At 3/32 the minimum is 186 reviews. Getting strictly below 3/32 takes at least 188, so spending the 187th slot cannot improve the worst rate. At 188 slots it falls to 17/182 (9.34%).
+
+Append this to the [two-category participant review replay](#which-two-activity-errors-leave-the-fewest-unchecked-mistakes-for-the-worst-served-participant). Each row prints the budget, optimal rate, minimum reviews to attain it, and minimum reviews to improve it.
+
+```python
+from math import ceil
+
+rates = sorted({Fraction(left, windows[p]) for p in windows
+                for left in range(totals[p] + 1)})
+for budget in (50, 100, 150, 187, 188):
+    for rate in rates:
+        needed = {p: max(0, totals[p] - int(rate * windows[p])) for p in windows}
+        if sum(needed.values()) <= budget:
+            break
+    # A strictly smaller rate permits at most ceil(rate * windows[p]) - 1 mistakes.
+    strict_cost = sum(max(0, totals[p] - ceil(rate * windows[p]) + 1) for p in windows)
+    assert sum(needed.values()) <= budget < strict_cost
+    print(budget, rate, sum(needed.values()), strict_cost)
+```
+
 #### Do review priorities change when one participant's errors are withheld?
 
 Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
