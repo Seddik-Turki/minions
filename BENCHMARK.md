@@ -17502,6 +17502,49 @@ print(len(quotas), len(compact), len(set(rows) & set(compact)))
 print(first_span_rows, first_span_bytes, best_span_rows, best_span_bytes)
 ```
 
+#### How much of the sensor read saving survives when activity coverage must stay fixed?
+
+Selecting the shortest interval per participant dropped coverage from 25 participant/activity combinations to 16. Eleven combinations disappeared and two entered. The earliest-error queue covered all six actual activities with counts 19, 12, 58, 52, 44 and 1 in activity ID order. The shorter queue returned 26, 6, 74, 72, 8 and 0, losing the sole laying-activity example (ID 6). Both queues contained 186 known mistakes.
+
+If the review must preserve the original count for **each participant and actual activity**, the smallest total for one feature range per participant is 8,969,022 uncompressed bytes. That saves 386,054 bytes (4.1%) against the original 9,355,076 bytes. The earlier 49% saving applies when activity composition can change. To build the constrained queue, try every possible starting error for each participant and stop at the earliest ending error that supplies all required counts. The original queue guarantees a feasible interval. Append this code to the preceding replay.
+
+```python
+with ZipFile(archive) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    actual = list(map(int, data.read("UCI HAR Dataset/test/y_test.txt").split()))
+assert len(actual) == len(subjects)
+def cell_counts(queue):
+    return Counter((int(subjects[i-1]), actual[i-1]) for i in queue)
+before, after = cell_counts(rows), cell_counts(compact)
+for queue in (rows, compact):
+    counts = Counter(actual[i-1] for i in queue)
+    print([counts[i] for i in range(1, 7)])
+print(len(before), len(after), sorted(before.keys()-after), sorted(after.keys()-before))
+matched = []
+matched_bytes = 0
+for person, count in quotas.items():
+    ids = by_person[person]
+    required = Counter(actual[i-1] for i in rows if subjects[i-1] == person)
+    best = None
+    for start in range(len(ids)):
+        selected = []
+        remaining = required.copy()
+        for row in ids[start:]:
+            label = actual[row-1]
+            if remaining[label] > 0:
+                selected.append(row)
+                remaining[label] -= 1
+            if len(selected) == count:
+                size = ends[selected[-1]] - ends[selected[0]-1]
+                if best is None or size < best[0]:
+                    best = (size, selected)
+                break
+    size, selected = best
+    matched_bytes += size
+    matched.extend(selected)
+assert cell_counts(matched) == before
+print(len(matched), matched_bytes)
+```
+
 #### Do review priorities change when one participant's errors are withheld?
 
 Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
