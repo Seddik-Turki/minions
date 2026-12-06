@@ -164,7 +164,11 @@ After setup, paste this into the connected project chat:
 
 If Minions is installed outside your project, the host can also read the bundled log at `sidekick://benchmarks/sources/demo%2Fasset-build.log`. Pass the resource text unchanged as `terminalOutput` and ask for `terminal:LINE` citations. This runs the same evidence check without copying a file into your project.
 
-Check the worker outcome first (`status: completed`), then grade the citations. The `served` field identifies the provider and model that answered. An absent or empty `sourceLines` leaves this demo unverified. Compare the receipt’s `sourceLines` with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Line 7 identifies the missing pause icon, line 8 records the stage failure, and line 10 explains the skipped packaging step. Line 4 confirms the cache retry succeeded. If the worker returns only line references, ask it to name the values those lines establish. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
+Check the worker outcome first (`status: completed`), then grade the citations. The `served` field identifies the provider and model that answered. An absent or empty `sourceLines` leaves this demo unverified. Compare the receipt’s `sourceLines` with the [sample log](demo/asset-build.log). If the answer cites a range, open that range to verify any lines the receipt omitted. Here is a worked answer you can check against the log:
+
+> The cache retry succeeded (line 4). The missing input was `assets/icons/pause.svg` (line 7). The `asset-manifest` stage exited with code 2 (line 8), so the build skipped `package-web` (line 10).
+
+If the worker returns only line references, ask it to name the values those lines establish. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
 **Try a count you can verify.** Paste this into Codex or Claude Code after setup:
 
