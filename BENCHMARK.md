@@ -2723,6 +2723,21 @@ In the pinned MBTA archive, none of the 275 station IDs appeared directly in the
 
 Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. A header-only stop-time table with a stop ID column yields zero scheduled records. Missing required columns, duplicate headers or inconsistent row widths make the lookup exit 1 before printing a count. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
 
+#### Can a station-level accessibility filter hide a platform with an accessible path?
+
+In the pinned MBTA schedule, **31 of 922 child platforms** explicitly report an accessible path from outside while their 16 parent stations carry wheelchair boarding code `2`. For example, Windsor Gardens platform `FB-0166-B1` carries code `1` and its parent `place-FB-0166` carries code `2`. Filtering stations first would discard that platform. For a specific platform, read its own flag first. Only a zero or blank child flag calls for inheriting the station value. All 922 platforms in this release had explicit values. A trip-specific accessibility answer also needs vehicle information and current service conditions. [GTFS stops.txt reference](https://gtfs.org/documentation/schedule/reference/#stopstxt)
+
+To reproduce the comparison, import the archive's `stops.txt` as table `stops` with text columns and empty strings preserved. The (platform, station) code pairs were (1, 1) for 783 platforms, (1, 2) for 31 and (2, 2) for 108.
+
+```sql
+SELECT p.wheelchair_boarding AS platform_code, s.wheelchair_boarding AS station_code,
+       COUNT(*) AS platforms, COUNT(DISTINCT s.stop_id) AS stations
+FROM stops AS p JOIN stops AS s ON s.stop_id = p.parent_station
+WHERE p.location_type IN ('', '0') AND s.location_type = '1'
+GROUP BY p.wheelchair_boarding, s.wheelchair_boarding
+ORDER BY platform_code, station_code;
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
