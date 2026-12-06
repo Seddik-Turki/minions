@@ -10,41 +10,17 @@ In one build-log pilot, Claude Code used **48,091 host tokens with Minions versu
 
 [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
-## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
-
-> The build failed after the timer change. Search the build log locally for the error first. If the units are still unclear, have a sidekick trace the delay from the config through the helper to the scheduler and cite each conversion. While it works, check the caller. Verify the cited lines and run the timer test before changing the code.
-
-To see how a similar task was measured, ask your agent to read `sidekick://benchmarks/find/retry.cjs` and open the **Structured code edit** result. This searches the installed benchmark text locally. The [timer experiment](BENCHMARK.md#structured-code-edit) shows the proposed change and how the parent checked its effect on both the scheduler and the helper.
-
-You can also ask in plain language:
-
-> Search Minions’ installed benchmarks for a JSON Schema format-checker discrepancy. What did the local replay establish, what did the worker get wrong, and were host-token savings measured?
-
-For this question, the host can read `sidekick://benchmarks/related/format%20checker%20registry` and open the study on explicitly supplying a format checker. This lookup uses the packaged research and makes no provider request. Substitute terms from your own task, such as `push options receiver` or `subtest coverage`. [Schema study and replay](BENCHMARK.md#does-explicitly-supplying-a-format-checker-enforce-every-format)
-
-From a Minions checkout, you can explore the catalog before connecting a worker. For example:
-
-```sh
-node bin/free-sidekick.mjs benchmarks suggest "Why does my wheel fail to unpack in a deeply nested staging folder?"
-node bin/free-sidekick.mjs benchmarks read sidekick://benchmarks/topics/will-a-wheel-fit-the-path-budget-of-a-staging-directory
-```
-
-For a different question, use a topic URI returned by `suggest`. Its `matched` words explain why a study appeared. Add `--receipts` after the question to suggest only studies with a linked, packaged receipt. Use `--replays` to find studies with a packaged script. The `receiptCount` and `replayCount` fields show how many distinct packaged receipts and replay scripts the study links. To locate a script on disk, pass the returned topic URI to `benchmarks read <topic-uri> --replays`. The paths are relative to the Minions package directory (for a project-local npm install, `node_modules/free-sidekick`). Open the study to check whether it answers the question. Use `benchmarks search format checker registry` for related studies, or `benchmarks find -- --compare-launchers` to find a literal flag. Run both with the same `node bin/free-sidekick.mjs` prefix. From a project-local npm installation, use `node node_modules/free-sidekick/bin/free-sidekick.mjs` as the prefix for all four commands. Search returns ten studies per page and supplies `nextPage` when more are available. Follow a study's saved evidence locally with `benchmarks receipt bench/receipts/notice-attribution-layouts.json`. Use `--outline` to list top-level keys or an array length, then `--field /runs --outline` to inspect that field. Add `--field /runs/0/answer` to print only the first worker reply as a JSON string.
-
-The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
-
-This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
-
-
 ## Quickstart
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
 ### Ask your coding agent
 
-Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. For a tester invitation, share the [tester setup instructions](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) and the whole message below. The repository homepage opens the default branch. The message gives the agent a checkout fallback if its web lookup returns 404. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
+Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below.
 
 > Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
+
+For a tester invitation, share the [tester setup instructions](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) and the setup prompt above. The repository homepage opens the default branch. The message gives the agent a checkout fallback if its web lookup returns 404. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
 
 For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If the tester already has repository access, have them sign in privately through Git on that laptop and retry. For read-only testing of this private, personal-account repository, use the [Git bundle setup](#testing-from-a-git-bundle) below. Inviting a personal-repository collaborator grants write access. [GitHub repository permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) An existing checkout can have its own credentials. Keep its remote URL private.
 
@@ -200,6 +176,32 @@ Try this request from a Minions checkout with Python installed:
 To try a focused lookup, replace `--smallest-bytes` in the command above with `--ambiguous-messages`. The three failures say `export failed`. The index shows two distinct bodies. Rerun with `--body 0` to read the timeout seen twice, or `--body 1` to read the missing-manifest error seen once.
 
 The CSV and JSON export tests both timed out waiting for acknowledgement. The ZIP export test failed on a missing manifest. The retry test recovered from a temporary lock. The report gives no CI job exit status. For a project report, substitute its path and choose a report you can share with the selected provider. [Input-token measurements](BENCHMARK.md#will-a-complete-junit-diagnostic-report-fit-the-workers-input-budget)
+
+## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
+
+> The build failed after the timer change. Search the build log locally for the error first. If the units are still unclear, have a sidekick trace the delay from the config through the helper to the scheduler and cite each conversion. While it works, check the caller. Verify the cited lines and run the timer test before changing the code.
+
+To see how a similar task was measured, ask your agent to read `sidekick://benchmarks/find/retry.cjs` and open the **Structured code edit** result. This searches the installed benchmark text locally. The [timer experiment](BENCHMARK.md#structured-code-edit) shows the proposed change and how the parent checked its effect on both the scheduler and the helper.
+
+You can also ask in plain language:
+
+> Search Minions’ installed benchmarks for a JSON Schema format-checker discrepancy. What did the local replay establish, what did the worker get wrong, and were host-token savings measured?
+
+For this question, the host can read `sidekick://benchmarks/related/format%20checker%20registry` and open the study on explicitly supplying a format checker. This lookup uses the packaged research and makes no provider request. Substitute terms from your own task, such as `push options receiver` or `subtest coverage`. [Schema study and replay](BENCHMARK.md#does-explicitly-supplying-a-format-checker-enforce-every-format)
+
+From a Minions checkout, you can explore the catalog before connecting a worker. For example:
+
+```sh
+node bin/free-sidekick.mjs benchmarks suggest "Why does my wheel fail to unpack in a deeply nested staging folder?"
+node bin/free-sidekick.mjs benchmarks read sidekick://benchmarks/topics/will-a-wheel-fit-the-path-budget-of-a-staging-directory
+```
+
+For a different question, use a topic URI returned by `suggest`. Its `matched` words explain why a study appeared. Add `--receipts` after the question to suggest only studies with a linked, packaged receipt. Use `--replays` to find studies with a packaged script. The `receiptCount` and `replayCount` fields show how many distinct packaged receipts and replay scripts the study links. To locate a script on disk, pass the returned topic URI to `benchmarks read <topic-uri> --replays`. The paths are relative to the Minions package directory (for a project-local npm install, `node_modules/free-sidekick`). Open the study to check whether it answers the question. Use `benchmarks search format checker registry` for related studies, or `benchmarks find -- --compare-launchers` to find a literal flag. Run both with the same `node bin/free-sidekick.mjs` prefix. From a project-local npm installation, use `node node_modules/free-sidekick/bin/free-sidekick.mjs` as the prefix for all four commands. Search returns ten studies per page and supplies `nextPage` when more are available. Follow a study's saved evidence locally with `benchmarks receipt bench/receipts/notice-attribution-layouts.json`. Use `--outline` to list top-level keys or an array length, then `--field /runs --outline` to inspect that field. Add `--field /runs/0/answer` to print only the first worker reply as a JSON string.
+
+The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
+
+This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
+
 
 ## Find new free providers
 
