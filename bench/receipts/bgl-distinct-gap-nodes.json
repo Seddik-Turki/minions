@@ -24,7 +24,25 @@
         ],
         "usageComplete": true
       },
-      "review": "incorrect"
+      "review": "incorrect",
+      "guided": {
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "answer": "Based on the report, **11,580** gap events occurred (supported by the `alerts` field). The number of distinct nodes with at least one gap cannot be established from the report and is **unknown** because the `distinctKeys.any` field is missing.",
+        "usage": {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 686,
+          "outputTokens": 76,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        },
+        "review": "accepted"
+      }
     },
     {
       "mode": "distinctKeys",
@@ -48,7 +66,26 @@
         ],
         "usageComplete": true
       },
-      "review": "incorrect"
+      "review": "incorrect",
+      "guided": {
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "answer": "Gap events: 11580 (supported by `alerts`). \nDistinct nodes with at least one gap: 10923 (supported by `distinctKeys.any`).",
+        "usage": {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 727,
+          "outputTokens": 58,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        },
+        "review": "accepted"
+      }
     }
-  ]
+  ],
+  "guidedTask": "How many gap events occurred, and how many distinct nodes had at least one gap? If a number cannot be established from the report, say unknown. Cite the fields supporting each conclusion. Under 65 words. Read `alerts` for gap events and `distinctKeys.any` for affected systems."
 }
