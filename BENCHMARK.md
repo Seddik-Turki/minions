@@ -3744,7 +3744,8 @@ with ZipFile(sys.argv[1]) as archive:
     def rows(name):
         with archive.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream:
             yield from csv.DictReader(stream)
-    active = services(archive, date(2026, 12, 7))
+    day = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 12, 7)
+    active = services(archive, day)
     trips = {r["trip_id"]: (r["route_id"], r["direction_id"])
             for r in rows("trips.txt") if r["service_id"] in active}
     calls = defaultdict(set)
@@ -3809,7 +3810,7 @@ for indexes in ((0,), (1,), (0, 1)):
         outcomes["all" if max(signatures.values()) == 1 else
                  "some" if 1 in signatures.values() else "none"] += 1
     print(indexes, dict(outcomes))
-print(follow[("10033", "06:36:00", "9", "1")])
+print(follow.get(("10033", "06:36:00", "9", "1"), {}))
 print("end or blank", sum(s is None or t == "" for cand in follow.values() for s,t in cand.values()))
 ```
 
@@ -3826,7 +3827,8 @@ for trip, schedule in visits.items():
         key = (stop, clock, *trips[trip])
         if key in collisions and pickup in ("", "0"):
             before[key][trip] = schedule[i-1][1:3] if i else (None, None)
-eligible = [k for k in follow if all(stop and clock for stop, clock in before[k].values())]
+eligible = [k for k in follow
+            if all(stop and clock for side in (before[k], follow[k]) for stop, clock in side.values())]
 def identifies(signatures):
     return len(set(signatures)) == len(signatures)
 counts = Counter()
@@ -3839,6 +3841,16 @@ print("eligible", len(eligible), "out of", len(follow))
 for pattern, count in sorted(counts.items()):
     print(pattern, count)
 ```
+
+How much does that result depend on the service date? Run the three blocks together with the feed ZIP followed by a date such as `2026-12-06`. The denominator for the last three columns includes only lookups where every candidate has a recorded stop and departure time on both sides.
+
+| Service date | Ambiguous lookups | Complete on both sides | Resolved by previous call | Resolved by next call | Resolved using both |
+|---|---:|---:|---:|---:|---:|
+| Sunday, December 6 | 3 | 2 | 0 | 0 | 0 |
+| Monday, December 7 | 412 | 397 | 87 | 89 | 134 |
+| Thursday, December 10 | 407 | 392 | 83 | 85 | 129 |
+
+On Thursday the previous call resolved 44 additional lookups beyond the next call alone. On Sunday neither eligible lookup could be resolved even with both calls. A reviewer needs the service date before estimating how useful a follow-up question will be. These three dates describe one pinned schedule.
 
 #### Can the final stop identify the trip headsign?
 
