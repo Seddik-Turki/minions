@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 
-def keys(path, fields):
+def keys(path, fields, *, unique_id=None):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
@@ -15,6 +15,9 @@ def keys(path, fields):
             if header.count(field) != 1:
                 raise ValueError(f"{path}: expected exactly one header named {field!r}")
         columns = [header.index(field) for field in fields]
+        if unique_id is not None:
+            id_column = header.index(unique_id)
+            seen = set()
         for row in reader:
             if not row:
                 if len(header) != 1:
@@ -22,6 +25,12 @@ def keys(path, fields):
                 row = [""]
             if len(row) != len(header):
                 raise ValueError(f"{path}:{reader.line_num}: expected {len(header)} fields, got {len(row)}")
+            if unique_id is not None:
+                row_id = row[id_column]
+                if not row_id or row_id in seen:
+                    reason = "duplicate ID" if row_id else "empty ID"
+                    raise ValueError(f"{path}:{reader.line_num}: {reason}, expected unique nonempty values in {unique_id!r}")
+                seen.add(row_id)
             yield tuple(row[column] for column in columns)
 
 
@@ -101,11 +110,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         if id_field is None:
             continue
         ids = []
-        seen = set()
-        for *key, row_id in keys(path, [*key_fields, id_field]):
-            if not row_id or row_id in seen:
-                raise ValueError(f"{path}: expected unique nonempty values in {id_field!r}")
-            seen.add(row_id)
+        for *key, row_id in keys(path, [*key_fields, id_field], unique_id=id_field):
             if tuple(key) in expanding:
                 ids.append(row_id)
         report[output] = ids

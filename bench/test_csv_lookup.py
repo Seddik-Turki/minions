@@ -20,8 +20,9 @@ class LookupTest(unittest.TestCase):
                 report = audit(q, d, ["key"], ["other"], ambiguous_ids="id", index_queue=indexed)
                 self.assertEqual(report["ambiguousIds"], ["07", "05"])
             for invalid in ("07", ""):
-                q.write_text(f"id,key\n07,A\n{invalid},B\n")
-                with self.assertRaisesRegex(ValueError, "unique nonempty"):
+                q.write_text(f'id,key\n07,"A\nA"\n\n{invalid},B\n')
+                reason = "duplicate ID" if invalid else "empty ID"
+                with self.assertRaisesRegex(ValueError, rf"q\.csv:5: {reason}, expected unique nonempty"):
                     audit(q, d, ["key"], ["other"], ambiguous_ids="id")
 
     def test_rank_complete_composite_keys_only_when_requested(self):
