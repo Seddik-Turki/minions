@@ -9008,6 +9008,8 @@ Destination distinguishes all 24 ambiguous keys (48 queue rows). Origin also dis
 
 In a synthetic replay of this three-row pattern, two tickets independently confirmed CLT, one confirmed LAX and one had no answer. One Gemini 3.5 Flash Lite worker correctly counted one uniquely identifiable lookup row and two closable tickets. It kept the LAX ticket open with both candidates. It also kept the unanswered ticket open but reported no matching rows. All three original candidates remained possible because that ticket supplied no destination evidence. The worker cited the lookup and queue line ranges in prose, used two requests with 666 input and 293 output tokens, and received an incorrect review for the candidate list. [Input, answer, usage and expected candidates](bench/receipts/partial-flight-ticket-review.json)
 
+A fresh run on the same route received the same nine lines and one additional instruction to retain the original candidates when an answer is missing. It reported the correct candidate set for every ticket, including all three rows for T7. It then closed T5 despite listing two LAX rows, giving three closures where the input supports two. This run used two requests, 702 input tokens and 291 output tokens. Each prompt was tried once. A reviewer can check both decisions locally: preserve candidates when an answer is absent, then count the remaining candidates for each ticket before accepting a closure.
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python
