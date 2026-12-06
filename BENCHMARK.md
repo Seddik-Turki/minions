@@ -2895,6 +2895,48 @@ for size in range(1, len(representatives) + 1):
 print(len(representatives), [(n, rules["ar"](n)) for n in [0,1,2,3,11,100]])
 ```
 
+#### Do plural smoke tests actually render the translated day count?
+
+Django 5.1.4's `timesince.py` requests the singular and plural day messages with a named integer argument. Render that pair for the seven counts above in each of the 98 core catalogs, in isolation. All **686 calls** formatted successfully. Only **371** used the selected catalog's entry (53 locales for all seven counts). The other **315** used the source-language fallback (45 locales for all seven). This is a per-catalog test; an application's configured language fallback chain can supply additional translations.
+
+Requiring the decimal count to appear in every translated result would also flag two successful catalog lookups. The Hebrew catalog renders 1 as `יום` and 2 as `יומיים`, both without a decimal numeral. A useful test records lookup provenance, formatting success and the expected localized wording as separate outcomes.
+
+Run with the same pinned archive. The fallback below records when gettext asks it for the message, then returns the standard source-language result.
+
+```python
+import gettext, re, sys, tarfile
+from collections import Counter
+
+class MarkFallback(gettext.NullTranslations):
+    def ngettext(self, singular, plural, n):
+        self.used = True
+        return super().ngettext(singular, plural, n)
+
+singular, plural = "%(num)d day", "%(num)d days"
+outcomes = Counter()
+paths = {}
+without_number = []
+with tarfile.open(sys.argv[1]) as archive:
+    for member in archive:
+        match = re.fullmatch(r"[^/]+/django/conf/locale/([^/]+)/LC_MESSAGES/django\.mo", member.name)
+        if not match:
+            continue
+        catalog = gettext.GNUTranslations(archive.extractfile(member))
+        fallback = MarkFallback()
+        catalog.add_fallback(fallback)
+        for n in (0, 1, 2, 3, 7, 11, 1_000_000):
+            fallback.used = False
+            rendered = catalog.ngettext(singular, plural, n) % {"num": n}
+            source = (singular if n == 1 else plural) % {"num": n}
+            outcomes[fallback.used, rendered == source] += 1
+            paths.setdefault(match[1], set()).add(fallback.used)
+            if not fallback.used and str(n) not in rendered:
+                without_number.append((match[1], n, rendered))
+print(sorted(outcomes.items()))
+print(Counter(tuple(sorted(p)) for p in paths.values()))
+print(len(without_number), without_number[:8])
+```
+
 ### Audit ordinal rank labels separately from quantity messages
 
 On Node 24.19.0 with ICU 78.3 and CLDR 48.0, 180 of 217 resolved base locales exposed different ordinal and cardinal category sets. In seven more locales both sets contained the same categories, yet at least one integer from 0 through 200 selected a different category. For Swedish, rank 2 selected ordinal `one` while a quantity of 2 selected cardinal `other`. Checking only the list of template keys misses this error. The [runtime survey](bench/survey-plural-coverage.mjs) reports the first distinguishing integer for each of the seven locales. [Unicode plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
