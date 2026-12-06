@@ -3579,6 +3579,35 @@ SELECT SUM(blank_fragments) AS blank_fragments,
 FROM days;
 ```
 
+### How much follow-up does a missing-day shortlist need?
+
+On the same 337 shards of 1,000 flights each (the last is shorter), a full reduction returns 9,179 carrier-day counts. A two-pass alternative first collects each shard's date range and its zero-count keys: 124 key occurrences, or 123 distinct candidates. For each candidate, query only shards whose date ranges include its date, skipping shards that already reported zero for that key. This takes 303 candidate/shard checks. Returning only positive matches gives 112 replies that clear 110 distinct candidates. The remaining 13 keys exactly match the full reduction.
+
+Use this approach when workers retain access to their shards for a second round. Confirm that all requested shards completed before interpreting a missing positive reply. The counts measure logical keys exchanged. The second pass also sends candidate keys and needs per-shard completion records. Elapsed time and token use were not measured.
+
+To replay in SQLite, keep the `fragments` definition above and replace the query starting at `), days AS` with:
+
+```sql
+), windows AS (
+  SELECT shard, MIN(year*10000 + month*100 + day) AS first_day,
+         MAX(year*10000 + month*100 + day) AS last_day
+  FROM fragments GROUP BY shard
+), candidates AS (
+  SELECT DISTINCT carrier, year, month, day FROM fragments WHERE observed = 0
+), checks AS (
+  SELECT c.*, w.shard, f.observed FROM candidates c
+  JOIN windows w ON c.year*10000 + c.month*100 + c.day BETWEEN w.first_day AND w.last_day
+  LEFT JOIN fragments f USING (shard, carrier, year, month, day)
+  WHERE f.observed IS NULL OR f.observed > 0
+)
+SELECT (SELECT COUNT(*) FROM fragments) AS full_count_rows,
+       COUNT(*) AS candidate_checks, SUM(observed > 0) AS positive_replies,
+       (SELECT COUNT(*) FROM candidates c WHERE NOT EXISTS (
+          SELECT 1 FROM checks x WHERE x.carrier=c.carrier AND x.year=c.year
+          AND x.month=c.month AND x.day=c.day AND x.observed > 0)) AS confirmed_days
+FROM checks;
+```
+
 ### Which carriers keep a top-three place with incomplete arrival data?
 
 Rank carriers by the share of all scheduled flights arriving less than 15 minutes late, using the same missing-outcome assumptions as above. Count only strictly better rivals so tied carriers share a rank. HA always ranks first and AS always ranks second. Four other carriers can place third: AA, DL, US and VX. Each can also fall to sixth. A shortlist that must include every possible top-three carrier therefore needs six names. The remaining ten carriers cannot reach third.
