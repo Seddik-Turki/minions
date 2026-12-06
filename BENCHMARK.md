@@ -7862,6 +7862,31 @@ The three-provider replay above distinguishes two promises a host might make. Cl
 
 For a workload pinned to named models, intersect the three surviving inventories. The largest such intersection in this fixture contains eight IDs, achieved by 14 triples, each pairing Kilo Gateway and OpenRouter with a different third provider. Choosing Cloudflare as the third gives 39 IDs before loss, at least 17 afterward, and the same eight protected under every loss. Of all 560 triples, 505 protect no specific ID. The result assumes loss of one directory-listed provider at a time; correlated upstream failures and live route eligibility would require separate evidence.
 
+#### Can eight fallback model IDs support seven requests each?
+
+The eight IDs shared by Kilo Gateway and OpenRouter in the pinned free-llm.com fixture establish an inventory overlap. To check a workload, keep the unit, time window and owner of each allowance. The Kilo provider row lists 200 requests/hour per IP on free models. Its daily-limit field contains the eligibility phrase `Default free models only`, which supplies no numeric daily cap. The OpenRouter provider row lists 20 requests/minute and 50 requests/day at the base allowance, with a higher daily limit conditional on a top-up.
+
+Consider one account sending seven requests per ID in one day, spaced one minute apart. All eight IDs failing over to OpenRouter would require 56 requests, six above the directory's base daily allowance even though the minute limit is respected. Sending the same workload through one Kilo IP stays within the listed hourly ceiling, even if all 56 fall in a single hour. The directory leaves daily capacity there unresolved. These calculations assume no other traffic and use the pinned claims only.
+
+A second pinned directory, mnfst, gives model-row quota text for both providers on four of the eight IDs, for OpenRouter alone on one, and for neither on three. The four paired rows repeat `200 req/hr` and `20 RPM, 50 RPD`. Repeated text on model rows supplies no evidence that each model receives its own allowance. A host sizing a failover should sum requests across the affected models and verify the shared quota and remaining balance with the provider.
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {parseProviderSource} from './provider-sources.mjs';
+const read = (id, file) => parseProviderSource(id, JSON.parse(fs.readFileSync('bench/fixtures/' + file)));
+const a = read('free-llm-com', 'free-llm-com.catalog.json');
+const b = read('mnfst', 'provider-sources/mnfst.data.json');
+const at = (rows, provider) => rows.find(r => r.provider === provider);
+const shared = at(a, 'kilo-gateway').models.filter(id => at(a, 'openrouter').models.includes(id));
+for (const id of shared) {
+  const limits = ['kilo-code', 'openrouter'].map(p =>
+    at(b, p).modelLimits.find(l => l.model === id)?.rateLimit ?? null);
+  console.log(id, ...limits);
+}
+for (const p of ['kilo-gateway', 'openrouter']) console.log(p, at(a, p).listedQuotaFields);"
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
