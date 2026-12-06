@@ -563,6 +563,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/quality/free-catalog-evidence.json')) return new Response('  '+JSON.stringify({schemaVersion:1,
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
+        ...(routerOnly && {summary:'The directory describes a daily pool.'}),
         checkedAt:'2026-12-01',claim:routerOnly?'recurring-quota':'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
         ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
@@ -889,7 +890,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     provider:'sambanova',text:"SambaNova Cloud's Free plan requires a payment method and a credit purchase to run the first API requests.",
     sourceUrl:'https://cloud.sambanova.ai/plans',checkedAt:'2026-12-06'});
   assert.equal(ledger.claims[1].providerTerms,undefined);
-  assert.deepEqual(ledger.claims.map(({providerTerms,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
+  assert.equal(ledger.claims[0].summary,null);
+  assert.deepEqual(ledger.claims.map(({providerTerms,summary,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
     claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01',
     ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})})));
   assert.deepEqual((await findModelLeads('Exact/id')).omniRouteEvidence.claims,[]);
@@ -945,6 +947,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(fresh.omniRouteEvidence.uncataloguedIds,['fixture-before']);
   assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
   assert.equal(fresh.omniRouteEvidence.claimChanges,null);
+  assert.equal(fresh.omniRouteEvidence.summaryChanges,null);
+  assert.deepEqual(mixed.omniRouteEvidence.summaryChanges,[{provider:'sambanova',model:'exact/id',
+    before:null,after:'The directory describes a daily pool.',beforeSourceUrl:'https://example.test/plans?tab=free',
+    sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);
   assert.deepEqual(mixed.omniRouteEvidence.claimChanges,[{provider:'sambanova',model:'exact/id',
     before:'signup-credit',after:'recurring-quota',beforeSourceUrl:'https://example.test/plans?tab=free',
     sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);

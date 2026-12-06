@@ -283,7 +283,8 @@ function omniEvidenceProviders(document) {
     if(seen.has(key)) throw Error('Duplicate OmniRoute provider/model evidence at /evidence/'+index);
     seen.add(key);
     if(!providers.has(row.provider)) providers.set(row.provider,{id:row.provider,claims:[]});
-    const claim={model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt};
+    if(row.summary!=null && typeof row.summary!=='string') throw Error('Invalid OmniRoute summary at /evidence/'+index+'/summary');
+    const claim={model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt,summary:row.summary?.trim() || null};
     for(const field of ['sourceType','verifiedBy']) {
       if(row[field]==null) continue;
       if(typeof row[field]!=='string' || !row[field].trim())
@@ -527,19 +528,24 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
   }
   if(id==='omniroute-evidence') {
     const changes=[];
+    const summaryChanges=previous?.entries.every(row=>row.claims.every(c=>Object.hasOwn(c,'summary'))) &&
+      entries.every(row=>row.claims.every(c=>Object.hasOwn(c,'summary'))) ? [] : null;
     const prior=new Map(previous?.entries.map(row=>[row.id,row.claims]));
     for(const {id,claims} of entries) {
       if(!prior.has(id)) continue;
       const priorClaims=new Map(prior.get(id).map(claim=>[claim.model,claim]));
       for(const claim of claims) {
         const before=priorClaims.get(claim.model);
+        if(before && summaryChanges && before.summary!==claim.summary)
+          summaryChanges.push({provider:id,model:claim.model,before:before.summary,after:claim.summary,
+            beforeSourceUrl:before.sourceUrl,sourceUrl:claim.sourceUrl,beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
         if(before && before.claim!==claim.claim)
           changes.push({provider:id,model:claim.model,before:before.claim,after:claim.claim,
             beforeSourceUrl:before.sourceUrl,sourceUrl:claim.sourceUrl,
             beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
       }
     }
-    promotionComparison={claimChanges:previous ? changes : null};
+    promotionComparison={claimChanges:previous ? changes : null,summaryChanges};
   }
   const digest=latest?.ledgerDigest;
   const ledgerFile=digest ? {sha256:digest.sha256,blobUrl:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+digest.gitBlob} : null;
