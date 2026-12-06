@@ -75,7 +75,7 @@ def compare_permissions(before, after):
             if old_type != new_type:
                 different_types.append(dict(path=path, beforeType=f"{old_type:06o}", afterType=f"{new_type:06o}"))
                 continue
-            old_mode, new_mode = old_attrs & 0o777, new_attrs & 0o777
+            old_mode, new_mode = stat.S_IMODE(old_attrs), stat.S_IMODE(new_attrs)
             if old_mode == new_mode or (a.file_size, a.CRC) != (b.file_size, b.CRC):
                 continue
             with left.open(a) as first, right.open(b) as second:
@@ -154,7 +154,7 @@ if __name__ == "__main__":
     parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels and run their same-size mutation controls")
     parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
     parser.add_argument("--compare-permissions", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
-                        help="report matching shared Unix payloads with changed rwx bits, without a RECORD audit")
+                        help="report matching shared Unix payloads with changed Unix permission bits (including special bits), without a RECORD audit")
     args = parser.parse_args()
     if args.compare_permissions:
         if args.wheels or args.pip_directory or args.expected_sha256 is not None:

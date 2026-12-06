@@ -10257,7 +10257,7 @@ print('comparable release pairs:', comparable)
 
 #### How many wheel payloads need reading for a permission-only diff?
 
-For two local wheels, run `python bench/check-wheel-records.py --compare-permissions BEFORE.whl AFTER.whl`. This compares all shared non-directory paths and prints the old and new rwx bits and payload SHA-256 for each permission-only change. Compare `sharedFiles` with `comparableUnixFiles` to see how much of the shared inventory has Unix metadata on both sides. When their recorded Unix file types differ, the command lists those paths separately in `differentUnixTypes`. A type of `000000` means the ZIP entry omitted the type bits. The historical study below limits its scope to the pip package tree.
+For two local wheels, run `python bench/check-wheel-records.py --compare-permissions BEFORE.whl AFTER.whl`. This compares all shared non-directory paths and prints the old and new permission modes (including set-user-ID, set-group-ID and sticky bits) and payload SHA-256 for each permission-only change. Compare `sharedFiles` with `comparableUnixFiles` to see how much of the shared inventory has Unix metadata on both sides. When their recorded Unix file types differ, the command lists those paths separately in `differentUnixTypes`. A type of `000000` means the ZIP entry omitted the type bits. The historical study below limits its scope to the pip package tree.
 
 For each adjacent pair of pinned pip releases, first compare the archived Unix permission bits for shared `pip/` paths. Equal modes rule a path out immediately. For the rest, a different uncompressed length or CRC rules out identical bytes. Confirm the remaining candidates by reading both payloads; equal length and CRC alone cannot establish equality.
 

@@ -46,6 +46,19 @@ class PinnedWheelTest(unittest.TestCase):
             "permissionOnlyChanges": [{"path": "same", "beforeMode": "0644", "afterMode": "0755",
                                        "sha256": hashlib.sha256(b"abc").hexdigest()}]})
 
+    def test_special_permission_bits_are_reported_with_unchanged_rwx(self):
+        other = self.wheel.with_name("after.whl")
+        for archive, extra in ((self.wheel, 0), (other, 0o1000)):
+            with ZipFile(archive, "w") as wheel:
+                member = ZipInfo("example/data.txt")
+                member.create_system = 3
+                member.external_attr = (0o100644 | extra) << 16
+                wheel.writestr(member, b"sample")
+        report = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), "--compare-permissions",
+                                                     str(self.wheel), str(other)]))
+        self.assertEqual([(r["beforeMode"], r["afterMode"]) for r in report["permissionOnlyChanges"]],
+                         [("0644", "1644")])
+
     def build(self, rows, data=b"abc", extra=None):
         manifest = io.StringIO(newline="")
         csv.writer(manifest).writerows(rows)
