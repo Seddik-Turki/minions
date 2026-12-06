@@ -5216,6 +5216,63 @@ print("top ten", sum(visits[k] for k in unknown[:10]), "first", unknown[0], visi
 print("full inventory unknown", sum(code(r) == "0" for r in stops.values() if r["location_type"] in ("", "0")))
 ```
 
+#### Does a weekday accessibility review queue hold up on weekends?
+
+If a team can verify only ten distinct stops, rank each stop by its total eligible visits across the service dates of interest. Each stop-time row belongs to one stop, so these weights add without double counting. Across the pinned feed's 19 service dates (November 24 through December 12, 2026), the December 7 list selected exactly the ten stops that maximized total coverage. They accounted for **43,062 of 330,850** regular-pickup visits with unknown boarding labels. The tenth stop had 2,822 visits and the eleventh had 2,790. This is a retrospective check within one schedule release.
+
+| Service date | Visits with unknown labels | Visits on Monday's list | Visits on that day's top ten | Shared stops |
+| --- | ---: | ---: | ---: | ---: |
+| Saturday, December 5 | 14,110 | 1,965 | 1,967 | 9 |
+| Sunday, December 6 | 11,336 | 1,705 | 1,724 | 8 |
+| Monday, December 7 | 19,594 | 2,466 | 2,466 | 10 |
+
+Selecting a fresh top ten each day produced 43,125 visits on the daily lists, 63 above the fixed list, and used 13 distinct stops. That daily total credits a stop only on days it was selected. If verification carries forward across days, count its later visits separately when estimating the benefit of additional investigations.
+
+Append this block to the preceding replay. It counts eligible visits once per service ID, then applies each date's calendar and exceptions.
+
+```python
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+with zipfile.ZipFile(sys.argv[1]) as z:
+    feed, = rows(z, "feed_info")
+    start, end = (datetime.strptime(feed[k], "%Y%m%d").date()
+                  for k in ("feed_start_date", "feed_end_date"))
+    dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    calendar = {day: active_services(z, day) for day in dates}
+    service = {r["trip_id"]: r["service_id"] for r in rows(z, "trips")}
+    by_service = defaultdict(Counter)
+    for r in rows(z, "stop_times"):
+        if r["pickup_type"] in ("", "0") and code(stops[r["stop_id"]]) == "0":
+            by_service[service[r["trip_id"]]][r["stop_id"]] += 1
+
+daily = {}
+for day, ids in calendar.items():
+    counts = Counter()
+    for service_id in ids:
+        counts.update(by_service[service_id])
+    daily[day] = counts
+
+def shortlist(counts):
+    return sorted(counts, key=lambda k: (-counts[k], k))[:10]
+
+def covered(counts, chosen):
+    return sum(counts[k] for k in chosen)
+
+monday = shortlist(daily[date(2026, 12, 7)])
+total = sum(daily.values(), Counter())
+fixed = shortlist(total)
+print("all visits, Monday list, best fixed, daily best",
+      total.total(), covered(total, monday), covered(total, fixed),
+      sum(covered(c, shortlist(c)) for c in daily.values()))
+for day in [date(2026, 12, n) for n in (5, 6, 7)]:
+    c = daily[day]
+    best = shortlist(c)
+    print(day, c.total(), covered(c, monday), covered(c, best), len(set(monday) & set(best)))
+print("fixed replacements", sorted(set(monday) - set(fixed)), sorted(set(fixed) - set(monday)))
+print("distinct stops across daily lists", len(set().union(*(shortlist(c) for c in daily.values()))))
+```
+
 #### Can a rider board at an accessible platform and alight at another?
 
 A journey planner that checks wheelchair access only at boarding would retain **2,419,875 ordered visit pairs** in the pinned MBTA schedule. Checking the destination platform as well leaves **2,146,574**. The other 273,301 pairs, spread over 9,732 trip templates, end at a platform with boarding code `2`. For a worker reviewing an itinerary, supply the destination platform ID and its flag alongside the origin, trip and pickup/drop-off permissions. These static flags alone cannot establish current elevator availability.
