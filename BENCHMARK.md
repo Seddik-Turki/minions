@@ -863,6 +863,42 @@ WHERE total > 0 AND 2 * (covered - alerts) < total
 ORDER BY review_order;
 ```
 
+### Which alert categories would a volume-based log review miss?
+
+The seven busiest BGL hours cover 177,169 alerts but contain only three of the archive's 41 recorded alert tags: 136,208 `KERNDTLB`, 40,960 `KERNSTOR`, and one `KERNMC`. All 49,651 `APPSEV` alerts fall outside the selection. A worker asked to describe failure categories from those seven hours alone would have no examples for 38 tags.
+
+If the archive can be scanned locally first, use an hourly tag inventory to choose supplemental material. At each step select the hour containing the most still-unseen tags, breaking ties by fewer records to read and then earlier UTC hour. On the pinned archive this adds 27 hours containing 14,968 records, giving at least one example of every recorded tag. This greedy selection gives a reproducible review plan without a minimum-size guarantee. Category presence alone does not establish incident counts or causes.
+
+Save this Python replay and run it from the checkout root with the pinned BGL ZIP path as its argument. It prints initial tags covered, total tags, supplemental hours, and supplemental records.
+
+```python
+import json, subprocess, sys, zipfile
+from collections import Counter, defaultdict
+
+command = [sys.executable, "bench/rank-hourly-alerts.py", "--half-alert-hours",
+           "demo/bgl-hourly-counts.csv"]
+selected = json.loads(subprocess.check_output(command))["hourStarts"]
+tags = defaultdict(set)
+records = Counter()
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        tag, timestamp, _ = row.split(None, 2)
+        hour = int(timestamp) // 3600 * 3600
+        records[hour] += 1
+        if tag != b"-":
+            tags[hour].add(tag)
+
+all_tags = set().union(*tags.values())
+seen = set().union(*(tags[h] for h in selected))
+missing = all_tags - seen
+extra = []
+while missing:
+    hour = min(tags, key=lambda h: (-len(tags[h] & missing), records[h], h))
+    extra.append(hour)
+    missing -= tags[hour]
+print(len(seen), len(all_tags), len(extra), sum(records[h] for h in extra))
+```
+
 ### Does one unusually busy day determine the busiest hour of the day?
 
 An on-call team considering extra coverage at a fixed UTC hour can first check how much the historical ranking depends on one date. Across 215 UTC dates in the [bundled BGL counts](demo/bgl-hourly-counts.csv), 16:00 led with 44,660 tagged records. June 14, 2005 supplied 40,960 of them (91.7%). Leaving that date out dropped 16:00 to 3,700 alerts and made 03:00 the unique leader with 32,317. Leaving out any of the other 214 dates kept 16:00 first. This measures sensitivity of recorded volume. A staffing decision would also need evidence about distinct incidents and time spent responding.
