@@ -3565,6 +3565,49 @@ for g,k in (gaps[0],gaps[-1]):
     print(k,last_previous[k],first_current[k])
 ```
 
+#### When does regular pickup resume after a day with no further service?
+
+Of the 56 route, direction and stop combinations left open in the preceding December 7 lookup, **19** next offered pickup on Tuesday, December 8. All 19 departures belonged to Monday's service schedule with clocks at or beyond 24:00. Another **13** next appeared on Saturday, December 12, on Saturday's service schedule. For the remaining **24**, the next pickup was still unknown when the feed's civil-date coverage ended. Treat those 24 as unresolved when reporting a wait.
+
+The shortest observed wait was 23 hours 14 minutes on route 741, direction 1, stop 17096, from Monday 01:27 to Tuesday 00:41. The longest observed wait was 5 days 6 hours 5 minutes on route 426, direction 0, stop 4733, from Monday 01:13 to Saturday 07:18. Both compare consecutive scheduled regular pickups for the same route, direction and stop. A search starting at Tuesday's service date would skip the 19 Monday-service results.
+
+Append this to the preceding replay. It retains the earliest scheduled clock per service ID and lookup key, then converts that clock to a civil instant for each date when the service is active. The cutoff is midnight immediately after the last covered civil date.
+
+```python
+from collections import Counter
+from datetime import timedelta
+
+pending = last_previous.keys() - first_current.keys()
+start, end = date(2026, 12, 7), date(2026, 12, 12)
+first_by_service = {}
+horizon = ((end-start).days+1)*86400
+with ZipFile(sys.argv[1]) as feed:
+    with feed.open("stop_times.txt") as raw:
+        for row in csv.DictReader(TextIOWrapper(raw)):
+            route, direction, service = trips[row["trip_id"]]
+            key = (route, direction, row["stop_id"])
+            if key not in pending or not row["departure_time"] or row["pickup_type"] not in ("", "0"):
+                continue
+            h, m, s = map(int, row["departure_time"].split(":"))
+            seconds = h*3600 + m*60 + s
+            pair = (key, service)
+            first_by_service[pair] = min(seconds, first_by_service.get(pair, seconds))
+    next_pickup = {}
+    for offset in range((end-start).days+1):
+        active = active_services(feed, start + timedelta(days=offset))
+        for (key, service), seconds in first_by_service.items():
+            when = offset*86400 + seconds
+            if service in active and when < horizon:
+                candidate = (when, offset)
+                next_pickup[key] = min(candidate, next_pickup.get(key, candidate))
+print("civil day and service day offsets", Counter((t//86400, day) for t,day in next_pickup.values()))
+print("unresolved", len(pending-next_pickup.keys()))
+waits = sorted((t-last_previous[k], k) for k,(t,day) in next_pickup.items())
+if waits:
+    for gap,k in (waits[0], waits[-1]):
+        print(k,last_previous[k], next_pickup[k],gap)
+```
+
 #### Would a same-date search find any overnight stop times in this feed?
 
 Across the 18 Boston calendar dates from November 25 through December 12 for which both service dates were covered, **all 305,009 scheduled stop-time records** in the 00:00–02:00 window came from the previous service date. A same-date-only search returned zero on every date. Daily counts ranged from 14,382 on November 30 to 18,653 on December 5. Although the feed contains 2,808 stop-time templates with departure hours below 02, none belonged to an active service on these 18 target dates.
