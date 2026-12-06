@@ -630,6 +630,33 @@ for month, node in seen | silent:
 print(sorted(delay.items()))
 ```
 
+**Can a 30-day alert fire and clear without ever triggering the monthly rule?** Over the same July–December window, 12,531 gaps reached 30 consecutive alert-free calendar dates after an observed alert for the node. Only 11,580 lasted through the end of the first entirely empty calendar month. In all 951 additional cases the node alerted again before the export ended. For example, `R00-M0-N0-I:J18-U01` alerted on October 17, completed 30 silent dates on November 16, and alerted again November 17. November therefore had alert activity even though the daily rule had already fired. This counts one trigger per gap and starts monitoring each node at its first observed alert in the study window.
+
+To replay, accumulate the dates of alert-tagged rows by exact node ID in `active[node]`, a set of Python dates constructed from the recorded date field in the archive loop above. January 1 is an exclusive observation boundary. A new alert on the proposed trigger date interrupts the gap.
+
+```python
+from calendar import monthrange
+from collections import Counter
+from datetime import date, timedelta
+
+counts = Counter()
+stop = date(2006, 1, 1)
+for dates in active.values():
+    ordered = sorted(dates)
+    for last, end in zip(ordered, ordered[1:] + [stop]):
+        if last + timedelta(days=30) >= end:
+            continue
+        first = (last.replace(day=28) + timedelta(days=4)).replace(day=1)
+        month_end = first.replace(day=monthrange(first.year, first.month)[1])
+        if month_end < end:
+            counts["both"] += 1
+        elif end == stop:
+            counts["daily only at cutoff"] += 1
+        else:
+            counts["daily only before next alert"] += 1
+print(counts)
+```
+
 **Did an ordinary record in the trigger month establish daily activity?** Of the 3,898 gap events with an exact-ID ordinary record, 3,541 had records on just one date and 357 on multiple dates. The maximum was 18 dates. None had a record on every calendar day of its trigger month. Across all 11,580 events, ordinary records covered 4,750 of 354,276 possible node-days, counting each node and recorded date once. This measures log coverage. Inferring uptime would require a source with known reporting intervals and completeness.
 
 To replay from the archive loop above, initialize `days = defaultdict(set)` before the scan. Within the accepted date and ID branch, add `date` to `days[int(date[5:7]), node]` when `tag == b"-"`. After the scan, the following counts use each trigger month's actual calendar length.
