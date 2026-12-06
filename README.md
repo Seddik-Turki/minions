@@ -161,13 +161,19 @@ If the worker returns only line references, ask it to name the values those line
 
 Look for `matchingLines: 2`, `occurrences: 3` and `scannedLines: 4` in the same receipt entry. The second line contributes two occurrences. If the receipt lacks `countEvidence`, the worker's answer alone leaves the tool check unverified. [Larger log trial](BENCHMARK.md#counting-matching-log-lines-without-paging-through-hits)
 
-**Try a large-log review offline.** Which continuous stretch of time contains half the alerts in a 4.75-million-record system log? From the Minions installation, run this command with Python 3:
+**Try a large-log review offline.** How much of a 4.75-million-record system log would you open to inspect half its alerts? With Python 3, run these commands from the checkout root or the installed `node_modules/free-sidekick` directory. Both read the bundled hourly counts locally.
 
 ```sh
 python bench/rank-hourly-alerts.py --half-alert-window demo/bgl-hourly-counts.csv
+python bench/rank-hourly-alerts.py --half-alert-hours demo/bgl-hourly-counts.csv
 ```
 
-The bundled hourly counts reproduce the earliest qualifying 64-hour window, with 192,925 of 348,460 alerts. Opening that interval brings 279,481 records into scope, or 5.9% of the full log. Those hours cover 5 of the 41 recorded alert types. [Compare windows by alert type](BENCHMARK.md#which-64-hour-review-window-covers-the-most-alert-tags). [Data and verification method](BENCHMARK.md#what-is-the-shortest-continuous-window-containing-half-the-recorded-alerts)
+| Review goal | Hours to open | Alerts covered out of 348,460 | Records in scope |
+| --- | ---: | ---: | ---: |
+| Preserve a continuous timeline | 64 consecutive hours | 192,925 | 279,481 |
+| Open the fewest hours | 7 hours in 2 ranges | 177,169 | 227,998 |
+
+Use the first result when you need the chronology between bursts. Use the second result's `ranges` when you can fetch separate intervals. Those seven hours contain only 3 of the archive's 41 alert tags. For a survey of failure categories, the benchmark shows how to retrieve examples of the other 38. [Category coverage and replay](BENCHMARK.md#which-alert-categories-would-a-volume-based-log-review-miss)
 
 ### Pick a first task in your project
 
