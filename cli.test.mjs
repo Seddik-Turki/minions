@@ -3948,7 +3948,7 @@ test('MCP failure reason counts distinguish no failures from unavailable session
   };
   assert.deepEqual(await read('all',1),{period:'all',unsuccessfulReasons:{}});
   assert.deepEqual(await read('session',2),{period:'session',unsuccessfulReasons:null});
-  await writeFile(memory,JSON.stringify({time:new Date().toISOString(),delegationId:'synthetic',
+  await writeFile(memory,JSON.stringify({time:'2024-01-02T12:00:00Z',delegationId:'synthetic',
     platform:'fixture',model:'fixture',reason:'rate_limited',error:'private detail'}));
   const result=await read('all',3);
   assert.deepEqual(result,{period:'all',unsuccessfulReasons:{rate_limited:1}});
