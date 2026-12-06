@@ -9453,6 +9453,39 @@ print(len(sizes), len(patch), paths[sizes.index(max(sizes))], max(sizes))
 print(blocks, loads)
 ```
 
+#### When does one Git hunk exceed a worker's entire packet budget?
+
+A release reviewer can split a file patch into independently identified excerpts by repeating the file header before each hunk. On the pinned weekly patch above, 15 of 513 file patches exceeded 64 KiB. Six could be reviewed one whole hunk at a time within that limit. The remaining nine each had at least one excerpt that still exceeded the limit.
+
+| Evidence budget per packet | Files over budget | Fit after splitting at hunks | Still over budget |
+|---|---:|---:|---:|
+| 64 KiB | 15 | 6 | 9 |
+| 256 KiB | 1 | 0 | 1 |
+| 1 MiB | 1 | 0 | 1 |
+
+The largest required excerpt was 1,557,034 bytes including its file header. In `BENCHMARK.md`, its hunk header starts with `@@ -510,11 +1370,13094 @@`. Even a 1 MiB assignment needs a finer split for that hunk. A reviewer can request a numbered range from the revised document for a question about the new text. A review of the edits themselves also needs the corresponding removed lines. The budgets here cover patch evidence before instructions or response allowances.
+
+Continue the preceding Python replay with this block. A file without a unified hunk stays indivisible.
+
+```python
+for cap in (65536, 262144, 1048576):
+    oversized_files = rescued = 0
+    blocked = []
+    for path, start, size in zip(paths, starts, sizes):
+        if size <= cap:
+            continue
+        oversized_files += 1
+        body = patch[start:start+size]
+        hunks = [m.start() for m in re.finditer(b"^@@ ", body, re.MULTILINE)]
+        largest = max((hunks[0] + end - pos for pos, end in
+                       zip(hunks, hunks[1:] + [size])), default=size)
+        if largest <= cap:
+            rescued += 1
+        else:
+            blocked.append((largest, path))
+    print(cap, oversized_files, rescued, len(blocked), max(blocked, default=None))
+```
+
 ## Looking up known fields in a minified JSON report
 
 Six fresh worker assignments used Groq GPT-OSS 120B and the same 13,412-byte build report containing 500 jobs. Both prompts supplied the numeric job ID and exact JSON Pointer. One asked for a structured field lookup and the other for text search. The scorer required the plain status value. Run order alternated by job. This compares two worker instructions on a known path; it does not test discovering the right job, native parent search, or host-token savings.
