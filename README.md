@@ -39,7 +39,7 @@ node bin/free-sidekick.mjs benchmarks receipt bench/receipts/qasper-two-datasets
 
 Read the two short passages in `rows[].inputLine`, then check the dataset names and passage IDs in `answer` and `separate.runs[].answer`. Both approaches found both datasets. The grouped answer gave both paper-qualified IDs. The separate PDTB answer gave only `S8P1`, which identifies a passage within a paper but leaves the paper unspecified.
 
-Add the input and output tokens in each usage record. The grouped Gemini worker used **965 tokens** (863 + 102). The separate calls used **1,459 tokens** (725 + 42 and 659 + 33). That is 494 fewer worker tokens for this pair of preselected passages. Host usage was unmeasured.
+The demo totals the requests and tokens from the saved receipt. Grouping used two provider requests across the two passages. Running them separately used four. The grouped Gemini worker used **965 tokens** (863 + 102). The separate calls used **1,459 tokens** (725 + 42 and 659 + 33). That is 494 fewer worker tokens for this pair of preselected passages. Host usage was unmeasured.
 
 </details>
 

@@ -1059,7 +1059,16 @@ else switch (command) {
       try {
         const file = path.join(packageRoot, 'bench/receipts/qasper-two-datasets.json');
         const trial = JSON.parse(readFileSync(file, 'utf8'));
-        const tokens = usage => usage.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0);
+        const runs = trial.separate.runs;
+        const usageTotals = rows => rows.reduce((sum, row) => ({
+          requests: sum.requests + row.requests,
+          input: sum.input + row.inputTokens,
+          output: sum.output + row.outputTokens
+        }), {requests: 0, input: 0, output: 0});
+        const together = usageTotals(trial.usage);
+        const separate = usageTotals(runs.map(run => run.usage));
+        const togetherTokens = together.input + together.output;
+        const separateTokens = separate.input + separate.output;
         console.log(`Offline research demo · saved answers from ${trial.served.model}`);
         console.log('Question: What datasets are used?');
         console.log('\nSource excerpts');
@@ -1067,12 +1076,15 @@ else switch (command) {
           const passage = row.inputLine.slice(row.passageId.length + 1);
           console.log(`${row.passageId}: ${passage.split(/(?<=\.)\s+/, 1)[0]}`);
         }
-        console.log(`\nTogether (${tokens(trial.usage)} recorded worker tokens)`);
+        console.log(`\nTogether (${togetherTokens} recorded worker tokens)`);
         console.log(trial.answer);
-        const runs = trial.separate.runs;
-        console.log(`\nSeparately (${tokens(runs.map(run => run.usage))} recorded worker tokens)`);
+        console.log(`\nSeparately (${separateTokens} recorded worker tokens)`);
         for (const run of runs) console.log(run.answer);
-        console.log('\nCheck each passage ID against its source excerpt. Token totals include worker input and output.');
+        console.log('\nRecorded worker usage');
+        console.log(`Together: ${together.requests} requests, ${together.input} input tokens, ${together.output} output tokens.`);
+        console.log(`Separately: ${separate.requests} requests, ${separate.input} input tokens, ${separate.output} output tokens.`);
+        console.log(`Grouping used ${separateTokens - togetherTokens} fewer worker tokens on these two passages. Host usage was unmeasured.`);
+        console.log('Check each passage ID against its source excerpt.');
       } catch (error) { fail(error.message); }
       break;
     }

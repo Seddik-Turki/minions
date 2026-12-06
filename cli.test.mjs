@@ -3270,6 +3270,9 @@ test('research demo compares the two saved answers with source excerpts offline'
   assert.match(output,/Together \(965 recorded worker tokens\)/);
   assert.match(output,/Separately \(1459 recorded worker tokens\)/);
   assert.ok(output.includes('PDTB 2.0 (or PDTB), S8P1'));
+  assert.ok(output.includes('Together: 2 requests, 863 input tokens, 102 output tokens.'));
+  assert.ok(output.includes('Separately: 4 requests, 1384 input tokens, 75 output tokens.'));
+  assert.ok(output.includes('494 fewer worker tokens on these two passages. Host usage was unmeasured.'));
 });
 
 test('demo verifies structured finding values and citation assignment',async t=>{
