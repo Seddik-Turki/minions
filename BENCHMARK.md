@@ -3949,6 +3949,22 @@ print("both needed",sum(b < 4 for k, a, b, n in new_groups))
 print(new_groups[:1], next((x for x in new_groups if x[2] < 4), None))
 ```
 
+Folding December 7's own extended hours into its midnight hours is another shortcut. It reported 33,924 qualifying stop-hours, just 81 above the civil-date count. Comparing identities exposed 245 classification errors: 163 false inclusions and 82 missed stop-hours. At route 109, direction 0, stop 7417, the shortcut listed 01:00, 01:15, 01:30 and 01:45 on December 7. The civil-date schedule had only 01:13 and 01:28. The error also went the other way. For route 111, direction 0, stop 5611, the shortcut found three departure times in the 01:00 hour; the civil-date schedule had four. To review a date conversion, ask for one source-date example from each direction of disagreement as well as the totals.
+
+```python
+folded = defaultdict(set)
+for (*place, hour), seconds in times.items():
+    folded[(*place, hour % 24)].update(seconds)
+correct = {k for k in current.keys() | previous.keys()
+           if len(current.get(k, set()) | previous.get(k, set())) >= 4}
+shortcut = {k for k, seconds in folded.items() if len(seconds) >= 4}
+print(len(shortcut), len(correct), len(shortcut - correct), len(correct - shortcut))
+for group in (shortcut - correct, correct - shortcut):
+    if group:
+        k = min(group)
+        print(k, sorted(folded[k]), sorted(current.get(k, set()) | previous.get(k, set())))
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
