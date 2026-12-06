@@ -2975,6 +2975,33 @@ for gain, (origin, _), dep, _, trip, (_, later_dep, later_trip) in sorted(exampl
           (later_dep - dep) / 60, gain / 60)
 ```
 
+#### Does a platform transfer record apply to these two trains?
+
+Suppose the rider is already on Readville platform 4 when the first train departs. For the seven faster alternatives above, the pinned feed supplies **two exact trip-pair transfer records and zero published walking times**. All three platform 4 to platform 2 alternatives match a stop pair with 36 transfer records. Every record specifies both trip IDs. Only the two seven-minute alternatives match on both IDs (transfer type 1). The four-minute alternative has no matching record. Platform 4 to platform 5 has no transfer record for any of the four alternatives. A worker joining on stop IDs alone would mistakenly attach transfer evidence to the four-minute option.
+
+For the 36 records, `min_walk_time`, `min_transfer_time` and `min_wheelchair_time` are all blank. The feed also has zero pathway rows touching Readville's station or its child stops. The two exact records establish that the schedule links those trains for a timed transfer. Walking time for a rider starting on the platform remains unknown for all seven alternatives.
+
+Append this check to the two preceding replay blocks. Each output row gives the departure gap in seconds, the directed stop-pair record count, and the exact trip-pair count.
+
+```python
+station = "place-DB-0095"
+members = {stop for stop, parent in parents.items() if parent == station}
+with ZipFile(sys.argv[1]) as z:
+    transfers = list(rows("transfers"))
+    print("pathways", sum(r["from_stop_id"] in members or r["to_stop_id"] in members
+                          for r in rows("pathways")))
+for _, (origin, _), dep, _, trip, (_, later_dep, later_trip) in sorted(examples):
+    if origin != station:
+        continue
+    a = boarding_stop(trip, origin, dep)
+    b = boarding_stop(later_trip, origin, later_dep)
+    pair = [r for r in transfers if (r["from_stop_id"], r["to_stop_id"]) == (a, b)]
+    exact = [r for r in pair if (r["from_trip_id"], r["to_trip_id"]) == (trip, later_trip)]
+    assert all(r["from_trip_id"] and r["to_trip_id"] and r["transfer_type"] == "1" for r in pair)
+    assert all(not r[k] for r in pair for k in ("min_walk_time", "min_transfer_time", "min_wheelchair_time"))
+    print(later_dep - dep, len(pair), len(exact))
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
