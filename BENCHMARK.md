@@ -14770,20 +14770,29 @@ Across 27 pinned pip wheels, seven urllib3 version strings produce four distinct
 | 23.2 through 26.1 | 12 | AssertionError | pass | pass | pass | pass | pass | ValueError |
 | 26.2 | 1 | AssertionError | pass | pass | pass | pass | pass | pass |
 
-To replay, pass the pinned wheel directory as the first argument to this Python 3.10+ snippet from the repository root. It verifies each archive digest before compiling the single function with assertions enabled, fixes chardet at 3.0.4, and groups consecutive releases by their seven results. A pass means the function returned normally for those inputs. Package installation and end-to-end dependency compatibility require separate checks.
+What would the caller report? With warnings set to `always`, the original caller completed all 189 cases. It emitted one `RequestsDependencyWarning` for each of the 72 assertion failures and 26 value errors, and none for the 91 passing cases. With that warning category set to `error`, the same 98 calls raised the warning as an exception. The replay uses the original module-level `try` block and supplies version strings and a stand-in warning class. It exercises the caller in isolation from the rest of the import.
+
+To replay, pass the pinned wheel directory as the first argument to this Python 3.10+ snippet from the repository root. It verifies each archive digest before compiling the function and its caller with assertions enabled, fixes chardet at 3.0.4, and groups consecutive releases by their seven results. A pass means the function returned normally for those inputs. Package installation and end-to-end dependency compatibility require separate checks.
 
 ```python
 import ast
 import hashlib
 import runpy
 import sys
+import warnings
+from collections import Counter
+from types import SimpleNamespace
 from itertools import groupby
 from pathlib import Path
 from zipfile import ZipFile
 
 versions = ("1.20.9", "1.21.0", "1.26.7", "1.27.0", "2.0.0", "2.26.0", "2.0.0.1")
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+class RequestsDependencyWarning(Warning):
+    pass
+
 rows = []
+caller_counts = Counter()
 for filename, digest in pins.items():
     path = Path(sys.argv[1]) / filename
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -14793,6 +14802,14 @@ for filename, digest in pins.items():
     function, = [n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "check_compatibility"]
     namespace = {}
     exec(compile(ast.Module(body=[function], type_ignores=[]), filename, "exec", optimize=0), namespace)
+    caller, = [node for node in module.body if isinstance(node, ast.Try) and any(
+        isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == function.name
+        for call in ast.walk(node)
+    )]
+    caller_code = compile(ast.Module(body=[caller], type_ignores=[]), filename, "exec", optimize=0)
+    namespace.update(warnings=warnings, RequestsDependencyWarning=RequestsDependencyWarning,
+                     chardet=SimpleNamespace(__version__="3.0.4"), chardet_version="3.0.4",
+                     charset_normalizer_version=None)
     args = ["3.0.4"] if len(function.args.args) == 2 else ["3.0.4", None]
     outcomes = []
     for version in versions:
@@ -14802,10 +14819,27 @@ for filename, digest in pins.items():
             outcomes.append(type(error).__name__)
         else:
             outcomes.append("pass")
+        namespace["urllib3"] = SimpleNamespace(__version__=version)
+        with warnings.catch_warnings(record=True) as recorded:
+            warnings.simplefilter("always")
+            exec(caller_code, namespace)
+        categories = [entry.category for entry in recorded]
+        assert categories == ([] if outcomes[-1] == "pass" else [RequestsDependencyWarning])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RequestsDependencyWarning)
+            try:
+                exec(caller_code, namespace)
+            except RequestsDependencyWarning:
+                raised = True
+            else:
+                raised = False
+        assert raised == bool(categories)
+        caller_counts[outcomes[-1]] += 1
     rows.append((filename.split("-")[1], outcomes))
 for outcomes, group in groupby(rows, key=lambda row: row[1]):
     releases = [release for release, _ in group]
     print(releases[0], releases[-1], len(releases), *outcomes)
+print(dict(caller_counts))
 ```
 
 Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
