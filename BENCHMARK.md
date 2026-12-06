@@ -15308,6 +15308,28 @@ for rows in repeated:
     print(rows)
 ```
 
+Keeping the direction of an edit also matters. Sorting the two digests would reduce the 3,445 ordered pairs to 3,254 unordered pairs. In 191 pairs the same bytes occurred in both directions, spanning 385 comparisons. In 180 of those pairs, replacing CRLF with LF made the two files identical. Eleven still differed. For example, `pip/_vendor/distlib/compat.py` gained a direct `import shutil` from 21.3 to 22.0. In 22.1 the file returned to its earlier bytes, and 22.2 restored the 22.0 bytes. Reusing the same sentence about an added import for all three transitions would misdescribe the middle one.
+
+Continue the replay to separate repeated content from reversed changes. The release labels establish when each byte transition occurred; deciding why it happened needs other evidence.
+
+```python
+two_way = [(a, b) for a, b in edits if a < b and (b, a) in edits]
+print("unordered pairs", len(edits) - len(two_way), "seen both ways", len(two_way))
+print("affected comparisons", sum(len(edits[a, b]) + len(edits[b, a]) for a, b in two_way))
+for a, b in two_way:
+    if any(p.endswith("distlib/compat.py") for _, _, p in edits[a, b]):
+        print(edits[a, b], edits[b, a])
+equal_after_normalization = 0
+for a, b in two_way:
+    before, after, path = edits[a, b][0]
+    contents = []
+    for version in (before, after):
+        with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+            contents.append(archive.read(path).replace(b"\r\n", b"\n"))
+    equal_after_normalization += contents[0] == contents[1]
+print(equal_after_normalization)
+```
+
 #### Can a reviewer inspect only the newest files in a wheel?
 
 For each adjacent pair, take the latest ZIP timestamp among shared Python paths in the new wheel and keep all ties. Across 10,866 same-path comparisons this shortcut removed just 58 from the queue. Of the 58 it discarded, 35 had changed contents and only 23 were unchanged. It still sent 7,395 unchanged files to review. All 35 misses occurred on the transition from pip 20.1 to 20.2. Even `pip/__init__.py` changed outside the newest timestamp group.
