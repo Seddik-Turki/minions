@@ -229,6 +229,8 @@ if __name__ == "__main__":
                         help="group matching spans by whether the field is nonempty (repeatable)")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
+    parser.add_argument("--require-no-omissions", action="store_true",
+                        help="exit 3 after printing a match report if the limit omitted spans or groups")
     parser.add_argument("--json-lines", action="store_true", help="write the summary first, then one match, group or chunk per line")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
@@ -240,6 +242,8 @@ if __name__ == "__main__":
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
         parser.error("Chunk planning cannot be combined with match options")
+    if args.require_no_omissions and args.field is None:
+        parser.error("--require-no-omissions requires --field")
     if args.field is None and args.where_equals:
         parser.error("--where-equals requires --field")
     if args.field is None and (args.group_by or args.group_presence):
@@ -269,3 +273,5 @@ if __name__ == "__main__":
             print(json.dumps(row, separators=(",", ":")))
     else:
         print(json.dumps(result, ensure_ascii=True))
+    if args.require_no_omissions and (result.get("omitted") or result.get("omittedGroups")):
+        raise SystemExit(3)

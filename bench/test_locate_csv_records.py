@@ -15,6 +15,27 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_omission_gate_preserves_both_report_formats(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rows.csv"
+            path.write_text("id,kind,team\n1,x,A\n2,x,A\n3,x,B\n", encoding="utf8")
+            base = [sys.executable, Path(__file__).with_name("locate-csv-records.py"), path]
+            for extra in ([], ["--group-by", "team"]):
+                required = 2 if extra else 3
+                for output in ([], ["--json-lines"]):
+                    for match, limit, expected in (("x", required-1, 3), ("x", required, 0), ("z", 0, 0)):
+                        args = base + ["--field", "kind", "--equals", match, "--id-field", "id",
+                                       "--limit", str(limit)] + extra + output
+                        with self.subTest(args=args):
+                            plain = subprocess.check_output(args)
+                            gated = subprocess.run(args + ["--require-no-omissions"], capture_output=True)
+                            self.assertEqual(gated.returncode, expected)
+                            self.assertEqual(gated.stdout, plain)
+                            self.assertEqual(gated.stderr, b"")
+            rejected = subprocess.run(base + ["--chunk-records", "2", "--require-no-omissions"],
+                                      capture_output=True)
+            self.assertEqual(rejected.returncode, 2)
+
     def test_group_examples_count_later_matches_and_keep_first_span(self):
         text = 'id,f,g,p\n1,x,A,"a\nb"\n2,x,A,\n3,x,A, \n4,y,A,\n'
         def sample(limit):
