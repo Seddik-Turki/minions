@@ -53,7 +53,23 @@ if args.diagnose:
                 break
         else:
             matching.append(name)
-    print(json.dumps({"observed": observed, "candidateCount": len(settings), "matching": matching}))
+    report = {"observed": observed, "candidateCount": len(settings), "matching": matching}
+    if len(matching) > 1:
+        best_remaining = len(matching)
+        for item in examples:
+            passed, failed = [], []
+            for name in matching:
+                if settings[name].render(item["markdown"]) == item["html"]:
+                    passed.append(name)
+                else:
+                    failed.append(name)
+            remaining = max(len(passed), len(failed))
+            if remaining < best_remaining:
+                best_remaining = remaining
+                report["nextFixture"] = {"example": item["example"], "pass": passed, "fail": failed}
+                if remaining == (len(matching) + 1) // 2:
+                    break
+    print(json.dumps(report))
     raise SystemExit(0)
 
 # Hold the default preset fixed while restoring each option separately and together.
