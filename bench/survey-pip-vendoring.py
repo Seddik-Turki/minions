@@ -474,6 +474,7 @@ def compare_function_defaults(wheels):
     shifted_pairs = 0
     changes = []
     binding_changes = []
+    lost_keywords = []
     for wheel in wheels:
         version = wheel.name.split("-")[1]
         current = {}
@@ -496,6 +497,13 @@ def compare_function_defaults(wheels):
                 if edits:
                     changes.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
             else:
+                accepted_names = {param for kind, param in new_layout if kind in ("positional", "keyword")}
+                lost = [param for kind, param in old_layout
+                        if kind in ("positional", "keyword") and param not in accepted_names]
+                if lost:
+                    catch_all = next((param for kind, param in new_layout if kind == "kwargs"), None)
+                    lost_keywords.append(dict(before=prior_version, after=version, path=path, function=name,
+                                              keywords=lost, variadicKeywordParameter=catch_all))
                 prior_kinds = {param: kind for kind, param in old_layout}
                 kinds = {param: {"before": prior_kinds[param], "after": kind}
                          for kind, param in new_layout if param in prior_kinds and prior_kinds[param] != kind}
@@ -512,7 +520,7 @@ def compare_function_defaults(wheels):
         previous, prior_version = current, version
     return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes,
             "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs,
-            "bindingChanges": binding_changes}
+            "bindingChanges": binding_changes, "lostNamedKeywords": lost_keywords}
 
 
 def compare_syntax(wheels):

@@ -11748,6 +11748,12 @@ Among the 117 paired declarations whose layouts changed, 32 individual parameter
 
 The replay also found 25 declaration pairs where a retained positional parameter changed index. In `generate_metadata` between 20.0 and 20.1, removing `editable` moved `isolated` from fifth to fourth and `details` from sixth to fifth. When checking a positional call, map its arguments to both signatures before describing which values it supplies. The two counts use different units (parameters and declaration pairs) and describe signature changes. To establish an affected caller, inspect the calls in each release. The same `--compare-function-defaults` command lists 31 affected declaration pairs under `bindingChanges`. Each row identifies the two releases, source path, function, and each retained parameter that changed kind or positional slot. Across the 25 pairs with positional moves, 67 parameters changed slots. Slot numbers start at one.
 
+#### Can a caller still pass a formerly named keyword?
+
+In the 27 pinned pip wheels, 62 paired internal function declarations lost a total of 71 named keyword parameters between adjacent releases. For all 62, the new declaration had no `**kwargs` parameter. A call supplying one of those old keywords would fail argument binding against the new declaration. For example, the 20.0 declaration of `warn_deprecated_install_options` accepted `requirement_set` by name. The 20.1 declaration no longer accepts it. These counts describe declarations, and do not establish how many callers used the old keywords.
+
+Read `lostNamedKeywords` in the `--compare-function-defaults` report to find the release pair, path and affected names. When a new signature collects extra keywords, the report names its variadic parameter. In that case inspect how the body handles the captured value before drawing a compatibility conclusion.
+
 #### Did a shipped caller omit the newly required arguments?
 
 A search for `print_results` in the Python sources of the pinned 21.2 wheel finds two direct calls. The call at `pip/_internal/commands/show.py:45` passes both `list_files=options.files` and `verbose=options.verbose`. It already passed both in 21.1 at line 47. The other call, at `pip/_internal/commands/search.py:61`, passes neither. That module defines its own `print_results` at line 129 with parameters `hits`, `name_column_width` and `terminal_width`. Counting that call against the changed declaration would create a false migration finding.

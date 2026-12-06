@@ -15,7 +15,7 @@ class FunctionDefaultsTest(unittest.TestCase):
         other = "pip/_internal/other.py"
         with tempfile.TemporaryDirectory() as tmp:
             wheels = []
-            for version, signature in [("1", "switch, value, /, flag"), ("2", "value, /, *, flag")]:
+            for version, signature in [("1", "switch, value, /, flag, *, setting"), ("2", "value, /, *, flag, **extra")]:
                 wheel = Path(tmp) / f"pip-{version}-test.whl"
                 with ZipFile(wheel, "w") as archive:
                     archive.writestr(path, f"def review({signature}): pass")
@@ -33,6 +33,10 @@ class FunctionDefaultsTest(unittest.TestCase):
             "positionalMoves": {"value": {"before": 2, "after": 1}},
         }])
         self.assertEqual(report["changes"], [])
+        self.assertEqual(report["lostNamedKeywords"], [{
+            "before": "1", "after": "2", "path": path, "function": "review",
+            "keywords": ["setting"], "variadicKeywordParameter": "extra",
+        }])
 
     def test_required_and_none_defaults_and_duplicate_definitions(self):
         source = b"""def repeated(a=1): pass
