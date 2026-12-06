@@ -30,16 +30,6 @@ If you received a tester `.tgz` package, open your project in Codex or Claude Co
 
 For this package path, run `npm install --offline --ignore-scripts --no-audit --no-fund --prefix "<stable-install-folder>" "<absolute-path-to-tgz>"`. Use a fresh install folder outside the project. The Minions installation is now `<stable-install-folder>/node_modules/free-sidekick`. From that directory, run `node bin/free-sidekick.mjs connect --workspace "<absolute-project-path>" --host codex --fallback FreeOnly` (use `--host claude` for Claude Code). Follow the connection receipt and the [build-log demo](#try-a-build-log-investigation). The package installation works offline. A hosted demo requires provider access.
 
-<a id="testing-from-a-git-bundle"></a>
-
-If you received a tester `.bundle` file, give the agent its local path in this message instead:
-
-> Use Minions in this project from the Git bundle at "<full path to the bundle>". Clone its `codex/batch-reply-validator` branch into a separate folder I can keep. Compare the installed commit with the branch in the bundle and tell me the commit. Follow that checkout's README for FreeOnly setup and the cited-line check.
-
-To prepare a bundle for testers, run `git bundle create minions-testers.bundle refs/heads/codex/batch-reply-validator` from a checkout whose local tester branch points to the intended release commit. Before sharing, run `git bundle list-heads minions-testers.bundle` and check that it lists the expected commit beside `refs/heads/codex/batch-reply-validator`. A bundle containing only the remote-tracking ref will not support the branch clone below.
-
-The agent can read the supplied commit with `git bundle list-heads "<bundle>" refs/heads/codex/batch-reply-validator`, clone with `git clone --branch codex/batch-reply-validator --single-branch "<bundle>" "<stable-directory>"`, and compare with `git -C "<stable-directory>" rev-parse HEAD`. This works without GitHub credentials. The clone's origin points to the local bundle. For a later tester build, use the newly supplied bundle. Hosted worker setup still needs access to the chosen provider.
-
 **For the agent handling that request:**
 
 1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory.
@@ -49,6 +39,16 @@ The agent can read the supplied commit with `git bundle list-heads "<bundle>" re
 2. For a project that still needs setup, from the checkout run `node bin/free-sidekick.mjs connect --workspace "<project>" --host codex --fallback FreeOnly`. In Claude Code use `--host claude`. Substitute the actual project path. If the user requested a particular provider, use its documented connection mode from the start.
 3. If the probe fails, use its reason and `doctor --workspace "<project>"` to choose the next step. Reuse a working free route when available. If the user needs a provider account, explain the available free option and guide them through consent. For example, after they choose OpenRouter, rerun the same command with `connect openrouter` and keep the command running. Give the user the printed link to open on the same computer. Once they approve, collect the result from that same process. For a manually issued key, run `node bin/free-sidekick.mjs providers setup <id>` from the Minions checkout. Show the official signup page and use the private terminal command it returns. Resume the probe after setup. If the listed routes do not fit the user’s requirements, run `node bin/free-sidekick.mjs providers scout --due --summary` from the checkout. Follow its search brief, verify the candidate’s terms on the provider’s own site, and explain whether Minions already supports the route before asking the user to create an account.
 4. Check the connection receipt for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. The `worker_read_probe` scope confirms that the worker read the synthetic marker. The receipt reports `hostCitationCheck: not_run` because the cited-line check takes place inside the host. If the delegation tool is missing after registration, report the successful connection probe and ask the user to reopen the project. Claude Code may then ask for approval to start the project MCP server. Let the user review the `free-sidekick` entry in `.mcp.json` and decide whether to allow it. If Codex reports “Untrusted project-local configuration is disabled,” explain that it skipped the project’s MCP registration and let the user decide whether to trust the folder. Once the delegation tool is visible, use the first-worker demo below or supply a short synthetic log with a known answer. Ask for a location for each finding: use the actual project-relative `file:line` for a file or `terminal:line` for a pasted log. Pass the host citation check only when the receipt quotes evidence and the cited locations support each finding. If `sourceLines` is absent or empty, report the citation check as unverified. If a cited line contradicts the finding, report a failed citation check.
+
+### Testing from a Git bundle
+
+If you received a tester `.bundle` file, give the agent its local path in this message instead:
+
+> Use Minions in this project from the Git bundle at "<full path to the bundle>". Clone its `codex/batch-reply-validator` branch into a separate folder I can keep. Compare the installed commit with the branch in the bundle and tell me the commit. Follow that checkout's README for FreeOnly setup and the cited-line check.
+
+To prepare a bundle for testers, run `git bundle create minions-testers.bundle refs/heads/codex/batch-reply-validator` from a checkout whose local tester branch points to the intended release commit. Before sharing, run `git bundle list-heads minions-testers.bundle` and check that it lists the expected commit beside `refs/heads/codex/batch-reply-validator`. A bundle containing only the remote-tracking ref will not support the branch clone below.
+
+The agent can read the supplied commit with `git bundle list-heads "<bundle>" refs/heads/codex/batch-reply-validator`, clone with `git clone --branch codex/batch-reply-validator --single-branch "<bundle>" "<stable-directory>"`, and compare with `git -C "<stable-directory>" rev-parse HEAD`. This works without GitHub credentials. The clone's origin points to the local bundle. For a later tester build, use the newly supplied bundle. Hosted worker setup still needs access to the chosen provider.
 
 ### Terminal setup
 

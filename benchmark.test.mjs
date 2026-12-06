@@ -133,6 +133,14 @@ test('reference search finds every published guide title and keeps exact matches
   assert.deepEqual(searchReference(crowded,'imports',true).map(hit=>hit.title),titles.slice(0,10));
 });
 
+test('every local README section link opens through the offline catalog',async()=>{
+  const {readmeSectionText}=await import('./benchmark-catalog.mjs');
+  const markdown=await readFile(new URL('./README.md',import.meta.url),'utf8');
+  const fragments=new Set(Array.from(markdown.matchAll(/\]\(#([a-z0-9-]+)\)/g),match=>match[1]));
+  assert.ok(fragments.has('testing-from-a-git-bundle'));
+  for(const fragment of fragments) assert.ok(await readmeSectionText(fragment),fragment);
+});
+
 test('README onboarding and demo sections link to the resources a host can read',async()=>{
   const {readmeSectionText}=await import('./benchmark-catalog.mjs');
   const demo=await readmeSectionText('try-a-build-log-investigation');
