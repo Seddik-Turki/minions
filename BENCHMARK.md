@@ -3678,6 +3678,48 @@ The same certificate also suggests which reviews to select first. Start with all
 
 For a review handoff, run `python bench/survey-flight-delay-rates.py flights.csv --joint-review-ids`. Its standard output is a JSON array of the selected numeric `rownames` IDs in ascending order. Join these IDs to the pinned CSV before assigning rows to reviewers. Counts and diagnostics go to standard error.
 
+#### Can a joint review plan tolerate one missed assignment?
+
+For the 16,696 exported flight IDs, removing any single review broke at least one coverage target. In 14,626 cases both its month and carrier fell below half their delay minutes. Another 1,867 cases broke only the carrier target and 203 only the month target.
+
+If one assigned review may go unfinished, keep the denominator fixed at all eligible minutes. For each group, its reviewed minutes minus its largest selected delay is the least it can retain after losing one review. Extend the plan in descending delay order whenever either affected group falls short on that test. This added 208 distinct flights, for 16,904 assignments. Rechecking the final selection confirmed that each of the 16,904 possible single omissions preserves all 28 targets. This gives a sufficient reserve; its minimum size is unknown.
+
+After exporting the ID list, run the following with the CSV and exported JSON paths:
+
+```python
+import csv, json, sys
+from collections import Counter
+
+# argv[1] is the pinned CSV. argv[2] is the JSON array from --joint-review-ids.
+with open(sys.argv[2], "rb") as stream:
+    reviewed = set(json.load(stream))
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    flights = [(int(r["arr_delay"]), int(r["rownames"]), int(r["month"]), r["carrier"])
+               for r in csv.DictReader(stream) if r["arr_delay"] and int(r["arr_delay"]) >= 15]
+flights.sort(key=lambda r: (-r[0], r[1]))
+total, covered, largest = Counter(), Counter(), Counter()
+for delay, row_id, month, carrier in flights:
+    for group in (month, carrier):
+        total[group] += delay
+        if row_id in reviewed:
+            covered[group] += delay
+            largest[group] = max(largest[group], delay)
+target = {g: (v + 1) // 2 for g, v in total.items()}
+impact = Counter((covered[m] - d < target[m], covered[c] - d < target[c])
+                 for d, i, m, c in flights if i in reviewed)
+print("failed targets (month, carrier):", impact)
+initial = len(reviewed)
+for delay, row_id, month, carrier in flights:
+    if row_id in reviewed or all(covered[g] - largest[g] >= target[g] for g in (month, carrier)):
+        continue
+    reviewed.add(row_id)
+    for g in (month, carrier):
+        covered[g] += delay
+        largest[g] = max(largest[g], delay)
+print("extra reviews:", len(reviewed) - initial, "total:", len(reviewed))
+assert all(covered[g] - largest[g] >= target[g] for g in target)
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
