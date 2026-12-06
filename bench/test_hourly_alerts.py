@@ -59,6 +59,19 @@ class HourlyAlertTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "repeated"):
                 verify(path, 1)
 
+    def test_export_keeps_observed_bounds_and_next_count(self):
+        emit = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["shortlist_packet"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "slice.csv"
+            header = "hourStart,alerts,records\n"
+            path.write_text(header + "-3600,0,0\n0,0,1\n3600,3,4\n7200,3,5\n10800,0,1\n")
+            self.assertEqual(emit(path, 1), {"hours": [[3600, 3]], "maxOmitted": 3,
+                                             "minHour": 0, "maxHour": 10800})
+            self.assertEqual(emit(path, 9)["maxOmitted"], 0)
+            path.write_text(header)
+            with self.assertRaisesRegex(ValueError, "without observed records"):
+                emit(path, 1)
+
     def test_cutoff_ties_use_the_metric_before_the_hour_tiebreak(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hours.csv"

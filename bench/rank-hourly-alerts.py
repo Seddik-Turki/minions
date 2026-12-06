@@ -8,9 +8,7 @@ from fractions import Fraction
 from pathlib import Path
 
 
-def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
-    if any(type(value) is not int or value < 1 for value in (minimum, limit)):
-        raise ValueError("minimum and limit must be positive integers")
+def read_hour_counts(paths, unique_hours_per_file):
     hours = defaultdict(lambda: [0, 0])
     seen = set()
     for path in paths:
@@ -40,6 +38,25 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
                 hours[start][0] += alerts
                 hours[start][1] += records
 
+    return hours
+
+
+def shortlist_packet(path, depth, unique_hours_per_file=False):
+    if type(depth) is not int or depth < 1:
+        raise ValueError("shortlist depth must be a positive integer")
+    counts = read_hour_counts([path], unique_hours_per_file)
+    ordered = sorted((h for h in counts if counts[h][1]), key=lambda h: (-counts[h][0], h))
+    if not ordered:
+        raise ValueError(f"{path}: cannot export a slice without observed records")
+    return {"hours": [[h, counts[h][0]] for h in ordered[:depth]],
+            "maxOmitted": counts[ordered[depth]][0] if len(ordered) > depth else 0,
+            "minHour": min(ordered), "maxHour": max(ordered)}
+
+
+def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
+    if any(type(value) is not int or value < 1 for value in (minimum, limit)):
+        raise ValueError("minimum and limit must be positive integers")
+    hours = read_hour_counts(paths, unique_hours_per_file)
     eligible = [h for h in hours if hours[h][1] >= minimum]
 
     def top(score):
@@ -123,7 +140,10 @@ if __name__ == "__main__":
     parser.add_argument("--top", type=int, default=10)
     parser.add_argument("--unique-hours-per-file", action="store_true",
                         help="require each UTC hour to occur at most once in each input file")
-    parser.add_argument("--verify-shortlists", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--emit-shortlist", action="store_true",
+                      help="emit one compact alert-count packet from one slice CSV, using --top as the depth")
+    mode.add_argument("--verify-shortlists", action="store_true",
                         help="verify top alert-count membership from range-aware JSONL packets")
     args = parser.parse_args()
     if min(args.min_records, args.top) < 1:
@@ -133,8 +153,12 @@ if __name__ == "__main__":
             if len(args.inputs) != 1 or args.min_records != 1 or args.unique_hours_per_file:
                 parser.error("--verify-shortlists requires one JSONL file and no CSV filters")
             result = verify_shortlists(args.inputs[0], args.top)
+        elif args.emit_shortlist:
+            if len(args.inputs) != 1 or args.min_records != 1:
+                parser.error("--emit-shortlist requires one slice CSV and no minimum-volume filter")
+            result = shortlist_packet(args.inputs[0], args.top, args.unique_hours_per_file)
         else:
             result = rank_hours(args.inputs, args.min_records, args.top, unique_hours_per_file=args.unique_hours_per_file)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, separators=(",", ":")) if args.emit_shortlist else json.dumps(result, indent=2))
