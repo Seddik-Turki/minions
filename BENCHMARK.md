@@ -3558,6 +3558,33 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').trimEnd().split(/\r?
 console.log({rows, shorterSwitches, bytePolicy, tokenPolicy, budgets});
 ```
 
+### Can January and December flight records establish monthly aircraft presence?
+
+Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
+
+Every intervening month mattered. Among tails recorded in both endpoint months, **79** were absent only in February and **67** only in November. Each month from March through October also had at least 37 tails absent only in that month. Omitting even one intermediate month would therefore leave false positives on this corpus.
+
+For distributed review, each worker can return the months observed per identifier as a set or a 12-bit mask. Merge by identifier using set union or bitwise OR and check for all twelve months. A record in every month establishes monthly presence while allowing gaps within each month.
+
+```python
+import csv, sys
+from collections import defaultdict
+
+months = defaultdict(set)
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for row in csv.DictReader(source):
+        if row["tailnum"]:
+            months[row["tailnum"]].add(int(row["month"]))
+endpoints = {tail for tail, seen in months.items() if {1, 12} <= seen}
+continuous = {tail for tail, seen in months.items() if len(seen) == 12}
+gap_months = {tail: sorted(set(range(2, 12)) - months[tail]) for tail in endpoints - continuous}
+print("both endpoints", len(endpoints), "all months", len(continuous), "with gaps", len(gap_months))
+example = min(gap_months, key=lambda tail: (-len(gap_months[tail]), tail))
+print("largest gap count", example, gap_months[example], "observed", sorted(months[example]))
+print("absent only in month", {m: sum(gaps == [m] for gaps in gap_months.values())
+                               for m in range(2, 12)})
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
