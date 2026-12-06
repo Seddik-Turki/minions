@@ -14660,6 +14660,62 @@ for name, digest in pins.items():
 print(wins)
 ```
 
+#### Did a new wheel path add new content, move existing bytes, or add a second copy?
+
+Across 26 adjacent pip releases, 383 file paths appeared that were absent at the aligned path in the preceding wheel. Of those, 338 had content unseen anywhere in the previous wheel. Another 20 matched an empty file. Of the 25 nonempty matches, 22 still had identical bytes at an old path in the new wheel. The other three matched content that disappeared from all its previous paths. The hashes establish byte identity across those two releases; they cannot establish why the maintainer changed a path.
+
+This changes the review question for pip 25.3. The prior study's largest member increase was the newly listed `pip/_vendor/distlib/LICENSE.txt` (4,268 compressed bytes). Its 14,531 uncompressed bytes were already in the previous wheel's dist-info license inventory, and that copy remained in 25.3. A worker investigating download size should count the additional member; a worker reviewing notice text can reuse the exact-content comparison. By contrast, the 4,086 bytes at `pip/_internal/distributions/sdist.py` in 20.1 matched the previous `source.py` in that directory and disappeared from the old path.
+
+Run from the repository root with the pinned wheel directory. The counts are per added path per adjacent release. Dist-info directory version labels are aligned, directory entries excluded, and empty matches counted separately.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import defaultdict, Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+totals = Counter()
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    version = name.split("-")[1]
+    prefix = f"pip-{version}.dist-info/"
+    current = {}
+    with ZipFile(path) as wheel:
+        for entry in wheel.infolist():
+            if entry.is_dir():
+                continue
+            key = entry.filename
+            if key.startswith(prefix):
+                key = ".dist-info/" + key[len(prefix):]
+            assert key not in current
+            current[key] = (hashlib.sha256(wheel.read(entry)).digest(), entry.file_size)
+    if previous is not None:
+        old_sources = defaultdict(list)
+        for key, (digest, size) in previous.items():
+            old_sources[digest].append(key)
+        for key in sorted(current.keys() - previous.keys()):
+            digest, size = current[key]
+            sources = old_sources.get(digest, [])
+            if not sources:
+                kind = "unseen"
+            elif not size:
+                kind = "empty_match"
+            elif any(source in current and current[source][0] == digest for source in sources):
+                kind = "also_retained"
+            else:
+                kind = "only_at_former_locations"
+            totals[kind] += 1
+            if kind == "only_at_former_locations" or key == "pip/_vendor/distlib/LICENSE.txt":
+                print(version, key, sources, size)
+    previous = current
+print(dict(totals))
+```
+
 ### Can a stable model list hide a quota change?
 
 Across 39 adjacent valid comparisons in the pinned mnfst catalog, 81 provider/model observations kept the same model ID while the published per-model quota wording changed. In 19 of those observations the provider's entire set of listed model IDs stayed identical. Those 19 observations span six providers and five revision pairs. Counts are model observations; one provider-wide wording change can affect several models.
