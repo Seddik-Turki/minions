@@ -2840,6 +2840,34 @@ FROM ranked r WHERE 2*covered >= total AND 2*(covered-missing) < total;
 
 With one worker per month, all 1,095 named day/origin/count rows used 14,161 bytes. The 12 frequency tables used 1,836 bytes. Requesting every row at or above the cutoff added 1,168 bytes for 83 candidates, including all seven tied days. Sorting by missing count, then date and origin, reproduced the same 78 assignments in order. The two rounds used 3,004 response bytes, 78.8% fewer than the single full return. This measures compact JSON arrays with one newline per monthly response. The caller knows the month from the assignment. Prompts, transport and latency are outside the byte counts. [Replay the packet comparison](bench/survey-flight-backlog-packets.py) with `python bench/survey-flight-backlog-packets.py flights.csv` on Python 3.11 or later.
 
+### Should a reviewer start at yesterday’s busiest airport?
+
+Suppose one reviewer can visit one of the three origins each day. Before seeing the new day's missing departure times, send the reviewer to the origin with the most missing times on the previous calendar day. Break prior-day ties alphabetically by origin code. This is a retrospective replay that assumes yesterday's counts were available at decision time. The CSV gives no publication timestamps to verify that assumption.
+
+On January 2 through December 31, the rule selected 3,303 of 8,251 missing records across 364 assignments. Choosing each day's best origin with hindsight would cover 4,164. Yesterday's leader therefore covered 79.3% of the hindsight total, or 40.0% of all missing records. It matched a daily maximum on 177 of the 357 days with any missing times. A reviewer assigned to EWR every day would cover 3,238 on the same dates, 65 fewer than the rotating assignment. Counts measure opportunities to inspect a record. They do not establish that an inspection resolves it.
+
+For a worker replay, construct the decisions from prior dates first. Join those choices to the next day's outcomes for scoring. Use the same eligible dates for the fixed-airport comparison, and exclude days with zero missing records when reporting how often the reviewer found an affected leader.
+
+```sql
+WITH daily AS (
+  SELECT date(printf('%04d-%02d-%02d', year, month, day)) AS dt, origin,
+         SUM(CASE WHEN NULLIF(dep_time,'') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY dt, origin
+), ranked AS (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY dt ORDER BY missing DESC, origin) AS pos,
+         MAX(missing) OVER (PARTITION BY dt) AS best,
+         SUM(missing) OVER (PARTITION BY dt) AS all_origins,
+         MAX(CASE WHEN origin='EWR' THEN missing END) OVER (PARTITION BY dt) AS ewr
+  FROM daily
+)
+SELECT COUNT(*) AS days, SUM(today.missing) AS found, SUM(today.best) AS hindsight,
+       SUM(today.all_origins) AS total_missing, SUM(today.ewr) AS fixed_ewr, SUM(today.best > 0) AS affected_days,
+       SUM(today.missing = today.best AND today.best > 0) AS hit_on_affected_days
+FROM ranked yesterday JOIN ranked today
+  ON today.dt = date(yesterday.dt, '+1 day') AND today.origin = yesterday.origin
+WHERE yesterday.pos = 1;
+```
+
 ### Which airport needs the most departure records checked today?
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
