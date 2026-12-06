@@ -496,6 +496,16 @@ test('public changelog distinguishes additions and ended offers and rejects inco
     assert.throws(()=>parseDiscoveryFeed(invalid),/Invalid discovery feed entry/);
   }
   const firstItem=xml.indexOf('<item>');
+  const withGuid=value=>xml.replace(/(<guid\b[^>]*>)[^<]*(<\/guid>)/,(_,open,close)=>open+value+close);
+  const eventId='release/\u{1f680}';
+  for(const source of [eventId,'release&#47;&#128640;','release&#x2f;&#x1F680;'])
+    assert.equal(parseDiscoveryFeed(withGuid(source))[0].id,eventId);
+  for(const value of ['&amp;#47;', '<![CDATA[&#47;]]>'])
+    assert.equal(parseDiscoveryFeed(withGuid(value))[0].id,'&#47;');
+  for(const value of ['&#0;', '&#xD800;', '&#65535;', '&#x110000;'])
+    assert.throws(()=>parseDiscoveryFeed(withGuid(value)),/Invalid feed character reference in guid/);
+  const collision=withGuid(entries[1].id.replace(/^./,ch=>'&#'+ch.codePointAt(0)+';'));
+  assert.throws(()=>parseDiscoveryFeed(collision),/Invalid discovery feed entry/);
   const changeDescription=value=>xml.slice(0,firstItem)+xml.slice(firstItem).replace(/<description>[\s\S]*?<\/description>/,value);
   for(const replacement of ['', '<description><b>Nested</b></description>']) {
     assert.equal(parseDiscoveryFeed(changeDescription(replacement))[0].directoryDescription,undefined);

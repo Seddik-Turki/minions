@@ -153,8 +153,15 @@ export function parseDiscoveryFeed(xml) {
       if(optional) return null;
       throw Error('Invalid feed '+tag);
     }
-    return value.replace(/\x00(\d+)\x00|&(amp|quot|apos|lt|gt|#39);/g,(_,index,key)=>
-      index===undefined ? {amp:'&',quot:'"',apos:"'",lt:'<',gt:'>','#39':"'"}[key] : literals[Number(index)]);
+    return value.replace(/\x00(\d+)\x00|&(amp|quot|apos|lt|gt|#\d+|#x[\da-fA-F]+);/g,(_,index,key)=>{
+      if(index!==undefined) return literals[Number(index)];
+      if(!key.startsWith('#')) return {amp:'&',quot:'"',apos:"'",lt:'<',gt:'>'}[key];
+      const point=key.startsWith('#x') ? parseInt(key.slice(2),16) : Number(key.slice(1));
+      if(!(point===9 || point===10 || point===13 || (point>=32 && point<=0xd7ff) ||
+          (point>=0xe000 && point<=0xfffd) || (point>=0x10000 && point<=0x10ffff)))
+        throw Error('Invalid feed character reference in '+tag);
+      return String.fromCodePoint(point);
+    });
   };
   const entries=[];
   const ids=new Set();
