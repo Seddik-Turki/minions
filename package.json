@@ -498,6 +498,7 @@
     "bench/receipts/bgl-tag-coincidence.json",
     "bench/receipts/caption-rank-attribution.json",
     "bench/receipts/qasper-caption-paired-counts.json",
+    "bench/receipts/aircraft-manufacturer-rankings.json",
     "bench/receipts/qasper-table-grouped-vision.json",
     "bench/receipts/shared-image-questions.json",
     "bench/receipts/paws-second-review.json",

@@ -7810,6 +7810,8 @@ print(aircraft.most_common(2), flights.most_common(2))
 
 How much of the worker's input budget does this take? With js-tiktoken 1.0.21 and `o200k_base`, the pair report occupied 2,579,102 tokens and the weighted tail report 26,960. Both reports need a separate tail-to-manufacturer lookup to answer a manufacturer question. If the question asks only for the two manufacturer rankings, the parent can do that join locally and send all 35 manufacturer rows in 399 tokens (858 UTF-8 bytes). Each row gives the recorded manufacturer, its matched aircraft count and its matched flight count. This preserves both rankings and their denominators. A reviewer who needs to trace an individual tail can use the weighted report. Figures cover serialized data only; task instructions, the column descriptions and model usage are outside the measurement.
 
+A [worker trial on the 35 rows](bench/receipts/aircraft-manufacturer-rankings.json) illustrates why the parent should sort the numeric columns locally before accepting a ranking. OpenCode Nemotron correctly ranked BOEING and EMBRAER by matched flights. By aircraft it placed BOMBARDIER INC (368) second, overlooking AIRBUS INDUSTRIE (400). The worker cited the single JSON line containing all 35 rows. One run used two requests, 9,093 input tokens and 173 output tokens with a reported cost of zero. The 399 tokens above measure the serialized data alone.
+
 To reproduce the smaller packet, append these lines to the Python replay above:
 
 ```python

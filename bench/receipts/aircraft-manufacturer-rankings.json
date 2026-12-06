@@ -1,0 +1,46 @@
+{
+  "task": "Rows are [recorded manufacturer, distinct matched aircraft, matched flights]. Give the top two manufacturers for each metric in descending order with their counts. Preserve exact labels. Limit the conclusion to the matched sample.",
+  "terminalOutput": "[[\"AGUSTA SPA\",1,32],[\"AIRBUS\",336,47302],[\"AIRBUS INDUSTRIE\",400,40891],[\"AMERICAN AIRCRAFT INC\",2,42],[\"AVIAT AIRCRAFT INC\",1,18],[\"AVIONS MARCEL DASSAULT\",1,4],[\"BARKER JACK L\",1,252],[\"BEECH\",2,47],[\"BELL\",2,65],[\"BOEING\",1630,82912],[\"BOMBARDIER INC\",368,28272],[\"CANADAIR\",9,1594],[\"CANADAIR LTD\",1,103],[\"CESSNA\",9,658],[\"CIRRUS DESIGN CORP\",1,291],[\"DEHAVILLAND\",1,63],[\"DOUGLAS\",1,22],[\"EMBRAER\",299,66068],[\"FRIEDEMANN JON\",1,63],[\"GULFSTREAM AEROSPACE\",2,499],[\"HURLEY JAMES LARRY\",1,17],[\"JOHN G HESS\",1,3],[\"KILDALL GARY\",1,51],[\"LAMBERT RICHARD\",1,54],[\"LEARJET INC\",1,19],[\"LEBLANC GLENN T\",1,40],[\"MARZ BARRY\",1,44],[\"MCDONNELL DOUGLAS\",120,3998],[\"MCDONNELL DOUGLAS AIRCRAFT CO\",103,8932],[\"MCDONNELL DOUGLAS CORPORATION\",14,1259],[\"PAIR MIKE E\",1,25],[\"PIPER\",5,162],[\"ROBINSON HELICOPTER CO\",1,286],[\"SIKORSKY\",1,27],[\"STEWART MACO\",2,55]]",
+  "answer": "Based on the single record in `<terminal>:1`, the data contains rows of `[manufacturer, distinct matched aircraft, matched flights]`. Here are the top two manufacturers for each metric in descending order:\n\n**Distinct matched aircraft:**\n- `<terminal>:1` — BOEING: 1,630\n- `<terminal>:1` — BOMBARDIER INC: 368\n\n**Matched flights:**\n- `<terminal>:1` — BOEING: 82,912\n- `<terminal>:1` — EMBRAER: 66,068",
+  "served": {
+    "provider": "opencode",
+    "model": "opencode/nemotron-3.5-lightning-free"
+  },
+  "attempts": [
+    {
+      "route": "sidekick-oc-nemotron",
+      "requests": 2,
+      "inputTokens": 9093,
+      "outputTokens": 173,
+      "usageComplete": true,
+      "tools": [
+        "read"
+      ],
+      "openCodeReportedCost": 0,
+      "modelIdentitySource": "requested_route"
+    }
+  ],
+  "expected": {
+    "aircraft": [
+      [
+        "BOEING",
+        1630
+      ],
+      [
+        "AIRBUS INDUSTRIE",
+        400
+      ]
+    ],
+    "flights": [
+      [
+        "BOEING",
+        82912
+      ],
+      [
+        "EMBRAER",
+        66068
+      ]
+    ]
+  },
+  "verdict": "incorrect"
+}
