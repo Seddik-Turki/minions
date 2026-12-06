@@ -12374,6 +12374,8 @@ print(dict(totals))
 
 Among the 1,352 eligible Qasper questions, 1,204 had multiple answerable annotations with nonblank evidence. For 783 of those questions the annotators' exact evidence sets differed. For **491 questions**, no individual annotation contained the full union. For example, question `2849c2944c47cf1de62b539c5d3c396a3e8d283a` in paper `1904.09131` had three annotations, each citing one passage. Pooling them produced two distinct passages. Reporting both as the evidence supplied by any one annotator would misattribute the citations.
 
+Inspect a single reference with `python bench/survey-qasper.py qasper-test-v0.3.tgz --annotation-evidence 1904.09131 2849c2944c47cf1de62b539c5d3c396a3e8d283a 1fb12587ab4245514a6aebe36ff8ea23d7611f4c`. Each recorded evidence string is returned in annotation order with all exact nonblank body-paragraph locations. An empty location list means the string had no exact body match; it can still be recorded evidence.
+
 For an agreement review, key each list by paper, question and annotation ID. Sharing exact passage strings within each paper then reduced the serialized evidence from 3,047,833 to 1,787,975 bytes (41.3%) while preserving all 3,110 eligible annotations, including passage order and repetitions. Both layouts contain the same identifiers and evidence. This comparison excludes answer text, annotations with no eligible evidence, task framing and model usage.
 
 Run with the pinned Qasper test tarball. Set comparisons answer the union question; the round-trip check compares ordered lists.

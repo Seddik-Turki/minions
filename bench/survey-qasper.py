@@ -694,6 +694,27 @@ def abstention_votes(papers, select=None, *, group_for_review=False):
     }
 
 
+def annotation_evidence(papers, paper_id, question_id, annotation_id):
+    if paper_id not in papers:
+        raise ValueError(f"unknown paper ID: {paper_id}")
+    paper = papers[paper_id]
+    questions = [q for q in paper["qas"] if q["question_id"] == question_id]
+    if len(questions) != 1:
+        raise ValueError(f"expected one question {question_id} in {paper_id}, found {len(questions)}")
+    matches = [a for a in questions[0]["answers"] if a["annotation_id"] == annotation_id]
+    if len(matches) != 1:
+        raise ValueError(f"expected one annotation {annotation_id} for {question_id}, found {len(matches)}")
+    positions = {}
+    for sec, section in enumerate(paper["full_text"], 1):
+        for para, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                positions.setdefault(text, []).append(f"S{sec}P{para}")
+    answer = matches[0]["answer"]
+    return {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id,
+            "unanswerable": answer["unanswerable"],
+            "evidence": [{"text": t, "exactBodyLocations": positions.get(t, [])} for t in answer["evidence"]]}
+
+
 def reference_packets(question):
     def render(packet):
         return json.dumps(packet, ensure_ascii=False, separators=(",", ":"))
@@ -1841,6 +1862,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
+    parser.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
+                        help="show one annotation's recorded evidence and every exact body paragraph match")
     parser.add_argument("--reference-packet", metavar="QUESTION_ID", help="Write the smaller UTF-8 JSON evidence packet for one question")
     parser.add_argument("--reference-packet-tokens", action="store_true", help="Include o200k_base token counts in the reference packet comparison")
     parser.add_argument("--reference-packet-sizes", action="store_true", help="Measure lossless per-question evidence indexing in compact JSON bytes")
@@ -1996,6 +2019,12 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
+    if args.annotation_evidence:
+        try:
+            print(json.dumps(annotation_evidence(papers, *args.annotation_evidence)))
+        except ValueError as error:
+            parser.error(str(error))
+        sys.exit(0)
     if args.reference_packet is not None:
         for paper in papers.values():
             for question in paper["qas"]:

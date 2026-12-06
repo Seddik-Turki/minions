@@ -13,6 +13,23 @@ survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
 votes = survey["abstention_votes"]
 
 
+class AnnotationEvidenceTest(unittest.TestCase):
+    def test_exact_scoped_matches_and_annotation_order(self):
+        find = survey["annotation_evidence"]
+        answer = {"annotation_id": "a", "answer": {"unanswerable": False, "evidence": ["X", "X ", "X"]}}
+        question = {"question_id": "q", "answers": [answer]}
+        papers = {"p": {"qas": [question], "full_text": [{"paragraphs": ["", "X", "X"]}]}}
+        evidence = find(papers, "p", "q", "a")["evidence"]
+        self.assertEqual(evidence, [{"text": t, "exactBodyLocations": ids} for t, ids in
+                                    [("X", ["S1P2", "S1P3"]), ("X ", []), ("X", ["S1P2", "S1P3"])]])
+        for ids in (("other", "q", "a"), ("p", "other", "a"), ("p", "q", "other")):
+            with self.assertRaises(ValueError):
+                find(papers, *ids)
+        question["answers"].append(answer)
+        with self.assertRaisesRegex(ValueError, "found 2"):
+            find(papers, "p", "q", "a")
+
+
 class BoundedBatchesTest(unittest.TestCase):
     def test_exported_json_budget_includes_escapes_and_final_lf(self):
         papers = {"p": {"qas": [{"question_id": "q", "question": 'A "quote"?'}],
