@@ -4896,6 +4896,45 @@ for pid, paper in papers.items():
 print(counts)
 ```
 
+#### Can held-out questions share cited evidence with development questions?
+
+To audit a proposed five-fold evaluation within the pinned Qasper test archive, assign each question to a fold by SHA-256 of its question ID, then treat the other four folds as development data. Of 1,451 questions, 1,309 had at least one answerable annotation citing a body paragraph after whitespace normalization. For **451 of those 1,309**, another fold had a question citing the same text in the same paper. There were 321 distinct paper/text pairs spanning folds. A question counts once even when several citations overlap.
+
+Assigning whole papers by the same hash rule removed all same-paper overlap. The resulting fold sizes ranged from 224 to 335 questions. One normalized cited text still appeared in different papers across folds, affecting two questions. For an evaluation intended to generalize to new papers, split on paper ID and check repeated text separately. This is a proposed partition of one archive. The counts measure evidence overlap and do not estimate its effect on model scores.
+
+```python
+import hashlib, json, sys, tarfile
+from collections import defaultdict
+
+def fold(key):
+    return int.from_bytes(hashlib.sha256(key.encode()).digest(), "big") % 5
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+rows = []
+for pid, paper in papers.items():
+    body = set(" ".join(p.split()) for s in paper["full_text"] for p in s["paragraphs"] if p.strip())
+    for q in paper["qas"]:
+        evidence = {" ".join(e.split()) for a in q["answers"] if not a["answer"]["unanswerable"]
+                    for e in a["answer"]["evidence"]} & body
+        rows.append((pid, q["question_id"], evidence))
+
+def audit(key, include_paper):
+    folds = [fold(qid if key == "question" else pid) for pid, qid, _ in rows]
+    seen = defaultdict(set)
+    for (pid, qid, evidence), f in zip(rows, folds):
+        for text in evidence:
+            seen[(pid if include_paper else None), text].add(f)
+    exposed = [sum(any(seen[(pid if include_paper else None), text] - {f} for text in evidence)
+                   for (pid, _, evidence), f in zip(rows, folds) if f == k) for k in range(5)]
+    print(key, "paper-qualified" if include_paper else "text only", "fold sizes", [folds.count(k) for k in range(5)], "exposed questions", exposed,
+          "shared passages", sum(len(v) > 1 for v in seen.values()))
+for key in ("question", "paper"):
+    for include_paper in (True, False):
+        audit(key, include_paper)
+print("questions with body evidence", sum(bool(e) for _, _, e in rows))
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
