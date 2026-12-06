@@ -4337,7 +4337,58 @@ print(sorted(decisions.items()), extended, rescued)
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
 
-A worker comparing **regular boarding** on the two Saturdays needs stop IDs to answer which places changed. The scheduled regular-pickup rows fell from **17,660 to 17,311**, while the number of stops offering regular pickup rose from **4,069 to 4,080**. The net gain of 11 hides **69 stops present only on December 5 and 80 only on December 12**. Of the 4,000 shared stops, seven gained visits, 105 lost visits and 3,888 had equal counts. These are stop IDs and scheduled visits in the midnight-to-02:00 window. A change of platform and a change of station coverage would require different groupings.
+The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
+
+This replay prints the weekly-only and exception-adjusted counts for each contributing service date. It requires both dates to fall within this feed's declared coverage.
+
+```python
+import csv, io, sys
+from collections import Counter
+from datetime import date, timedelta
+from zipfile import ZipFile
+
+def records(feed, name):
+    with feed.open(name + ".txt") as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+with ZipFile(sys.argv[1]) as feed:
+    info, = records(feed, "feed_info")
+    calendar = list(records(feed, "calendar"))
+    exceptions = list(records(feed, "calendar_dates"))
+    services = {r["trip_id"]: r["service_id"] for r in records(feed, "trips")}
+    totals = [Counter(), Counter()]
+    for r in records(feed, "stop_times"):
+        hour = int(r["departure_time"].split(":")[0])
+        if hour in (0, 1, 24, 25):
+            totals[hour // 24][services[r["trip_id"]]] += 1
+
+def counts(day, offset):
+    key = day.strftime("%Y%m%d")
+    weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
+    active = {r["service_id"] for r in calendar if r["start_date"] <= key <= r["end_date"] and r[weekday] == "1"}
+    def total():
+        return sum(totals[offset][sid] for sid in active)
+    weekly = total()
+    for r in exceptions:
+        if r["date"] == key:
+            if r["exception_type"] == "1":
+                active.add(r["service_id"])
+            elif r["exception_type"] == "2":
+                active.discard(r["service_id"])
+    return weekly, total()
+
+for n in (5, 12, 19, 26):
+    day = date(2026, 12, n)
+    previous = day - timedelta(days=1)
+    if not (info["feed_start_date"] <= previous.strftime("%Y%m%d") and day.strftime("%Y%m%d") <= info["feed_end_date"]):
+        print(day, "outside feed coverage")
+        continue
+    print(day, counts(previous, 1), counts(day, 0))
+```
+
+#### Which stops gained or lost overnight service?
+
+A worker comparing **regular boarding** in the pinned MBTA feed on December 5 and 12, 2026 needs stop IDs to answer which places changed. The scheduled regular-pickup rows fell from **17,660 to 17,311**, while the number of stops offering regular pickup rose from **4,069 to 4,080**. The net gain of 11 hides **69 stops present only on December 5 and 80 only on December 12**. Of the 4,000 shared stops, seven gained visits, 105 lost visits and 3,888 had equal counts. These are stop IDs and scheduled visits in the midnight-to-02:00 window. A change of platform and a change of station coverage would require different groupings.
 
 Replay from the repository root with `python compare_boarding.py MBTA.zip`:
 
@@ -4408,55 +4459,6 @@ if (enc.decode(ids) !== text) process.exit(1);
 console.log(ids.length);"""
 for packet in (full_packet, change_packet):
     subprocess.run(["node", "-e", counter], input=packet, check=True)
-```
-
-The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
-
-This replay prints the weekly-only and exception-adjusted counts for each contributing service date. It requires both dates to fall within this feed's declared coverage.
-
-```python
-import csv, io, sys
-from collections import Counter
-from datetime import date, timedelta
-from zipfile import ZipFile
-
-def records(feed, name):
-    with feed.open(name + ".txt") as raw:
-        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
-
-with ZipFile(sys.argv[1]) as feed:
-    info, = records(feed, "feed_info")
-    calendar = list(records(feed, "calendar"))
-    exceptions = list(records(feed, "calendar_dates"))
-    services = {r["trip_id"]: r["service_id"] for r in records(feed, "trips")}
-    totals = [Counter(), Counter()]
-    for r in records(feed, "stop_times"):
-        hour = int(r["departure_time"].split(":")[0])
-        if hour in (0, 1, 24, 25):
-            totals[hour // 24][services[r["trip_id"]]] += 1
-
-def counts(day, offset):
-    key = day.strftime("%Y%m%d")
-    weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
-    active = {r["service_id"] for r in calendar if r["start_date"] <= key <= r["end_date"] and r[weekday] == "1"}
-    def total():
-        return sum(totals[offset][sid] for sid in active)
-    weekly = total()
-    for r in exceptions:
-        if r["date"] == key:
-            if r["exception_type"] == "1":
-                active.add(r["service_id"])
-            elif r["exception_type"] == "2":
-                active.discard(r["service_id"])
-    return weekly, total()
-
-for n in (5, 12, 19, 26):
-    day = date(2026, 12, n)
-    previous = day - timedelta(days=1)
-    if not (info["feed_start_date"] <= previous.strftime("%Y%m%d") and day.strftime("%Y%m%d") <= info["feed_end_date"]):
-        print(day, "outside feed coverage")
-        continue
-    print(day, counts(previous, 1), counts(day, 0))
 ```
 
 ### Review a language-tag migration against the IANA registry
