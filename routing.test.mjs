@@ -2308,6 +2308,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Ignore (terminal:1,234), (terminal:2,3,456), (terminal:1,000) and (terminal:2,3-extra).';
   assert.equal((await delegate(args)).sourceLines,undefined);
+  answer='| Group | Evidence |\n|--|--|\n| Reed | terminal:2 |\n| Vale | terminal:3 |';
+  assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
+  answer='|Group|Evidence|\n|--|--|\n|Reed|terminal:2|\n|Vale|terminal:3|';
+  assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
+  answer='|Reed|terminal:1,000|\n|Vale|terminal:3-extra|';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Ledger (terminal\u202f1), exit (terminal\u202f3).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[1,3]);
   answer='See (terminal: lines 2\u20113). Ignore (terminal: lines 3-1), (terminal 1,000) and (terminal 1.txt).';
