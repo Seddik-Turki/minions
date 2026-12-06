@@ -1,19 +1,23 @@
 """Replay selected local JSON Schema conformance fixtures under two dialects."""
 import argparse
 import hashlib
+from io import BytesIO
 from importlib.metadata import version
 import json
 from pathlib import Path
 from zipfile import ZipFile
 
 REVISION = "3fd78f0414f164251f040e7aa9c0b386ebc06971"
+ARCHIVE_SHA256 = "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7"
 FILES = ("type", "properties", "required", "enum", "const", "anyOf", "allOf",
          "oneOf", "not", "items", "contains", "patternProperties", "additionalProperties")
 
 
-def verify_archive(path):
-    if hashlib.sha256(path.read_bytes()).hexdigest() != "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7":
+def pinned_archive(path):
+    contents = path.read_bytes()
+    if hashlib.sha256(contents).hexdigest() != ARCHIVE_SHA256:
         raise ValueError("Expected pinned JSON-Schema-Test-Suite archive")
+    return ZipFile(BytesIO(contents))
 
 
 def lookup_case(path, dialect, filename, group_index, test_index, show_expected):
@@ -24,8 +28,7 @@ def lookup_case(path, dialect, filename, group_index, test_index, show_expected)
     group_index, test_index = int(group_index), int(test_index)
     if min(group_index, test_index) < 0:
         raise ValueError("Group and test indices must be zero or greater")
-    verify_archive(path)
-    with ZipFile(path) as archive:
+    with pinned_archive(path) as archive:
         member = f"JSON-Schema-Test-Suite-{REVISION}/tests/{dialect}/{filename}"
         if member not in archive.namelist():
             raise ValueError(f"No suite file {dialect}/{filename}")
@@ -48,9 +51,8 @@ def lookup_remote(path, reference):
     document, _, fragment = reference.partition("#")
     if not document.startswith(base):
         raise ValueError(f"Expected a fixture URI beginning with {base}")
-    verify_archive(path)
     prefix = f"JSON-Schema-Test-Suite-{REVISION}/remotes/"
-    with ZipFile(path) as archive:
+    with pinned_archive(path) as archive:
         member = prefix + document[len(base):]
         if not member.endswith(".json") or member not in archive.namelist():
             raise ValueError(f"No pinned remote document for {document}. Inspect the --case schema for an embedded $id.")
@@ -63,8 +65,7 @@ def replay(path):
     from referencing import Registry
     if version("jsonschema") != "4.25.1":
         raise ValueError("Expected jsonschema 4.25.1")
-    verify_archive(path)
-    with ZipFile(path) as archive:
+    with pinned_archive(path) as archive:
         for dialect, validator in (("draft7", Draft7Validator), ("draft2020-12", Draft202012Validator)):
             total = matched = 0
             for name in FILES:
