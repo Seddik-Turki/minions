@@ -1134,7 +1134,14 @@ else switch (command) {
           [options.receipts,options.replays].some(flag => flag !== undefined && flag !== true))
         fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
       const topic = await readBenchmarkTopic(words[0]);
-      if (!topic) fail('Unknown benchmark topic URI');
+      if (!topic) {
+        const short = /^sidekick:\/\/benchmarks\/topics\/([a-z0-9-]+)$/.exec(words[0]);
+        if (short) {
+          const matches = (await benchmarkSections()).filter(section => section.uri.endsWith('/'+short[1]));
+          if (matches.length === 1) fail('Unknown benchmark topic URI. Use '+matches[0].uri);
+        }
+        fail('Unknown benchmark topic URI');
+      }
       if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         console.log(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri))));
