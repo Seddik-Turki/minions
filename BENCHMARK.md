@@ -13370,6 +13370,52 @@ Would including subsections help a worker find the remaining evidence? Matching 
 
 To supplement a cited-section handoff, run `python bench/survey-qasper.py ARCHIVE --outside-section-passages PAPER QUESTION ANNOTATION`. The JSON packet contains one paper-qualified ID and the original paragraph text for each missing exact companion, in evidence order. When the paper repeats the same text, the packet uses its first source occurrence. On the 108 answerable heading annotations above, 47 packets contained a total of 122 paragraph rows. For the example from paper `1911.10742`, the two additional passages were `1911.10742/S1P4` and `1911.10742/S5P1`. An empty packet means there are no missing exact body companions. Check the full annotation separately for figures, captions and unmatched excerpts.
 
+### How much text does a missing-paragraph handoff send?
+
+For the 47 Qasper annotations with missing exact body companions, we measured two supplements to the same cited-section handoff. One sent the selected paragraphs. The other sent every nonblank paragraph from each section containing a selected coordinate, once per section within the assignment. Both used the same compact JSON envelope, paper-qualified IDs and ASCII escaping. Every selected ID resolved to identical text in the corresponding full-section packet.
+
+| Supplement | Paragraph rows | Input tokens across 47 packets |
+| --- | ---: | ---: |
+| Selected paragraphs | 122 | 16,237 |
+| Containing sections | 231 | 30,475 |
+
+Selecting paragraphs cut the supplement by **14,238 tokens (46.7%)** on this corpus. It produced a smaller packet in 29 assignments. These are offline `o200k_base` counts for the additional material only. The comparison assumes a known annotation and measures neither model accuracy with less context nor billed usage.
+
+Run the following from the checkout root with the pinned Qasper archive as the first argument and `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+packets = []
+counts = Counter()
+for pid, paper in papers.items():
+    headings = {s["section_name"] for s in paper["full_text"]}
+    for q in paper["qas"]:
+        for ann in q["answers"]:
+            answer = ann["answer"]
+            if answer["unanswerable"] or not headings.intersection(answer["evidence"]):
+                continue
+            packet = survey["outside_section_passages"](papers, pid, q["question_id"], ann["annotation_id"])
+            short = packet["passages"]
+            if not short:
+                continue
+            sections = dict.fromkeys(row["id"].rsplit("/", 1)[1].split("P")[0] for row in short)
+            full = [row for sec in sections for row in survey["section_passages"](papers, pid, sec)["paragraphs"]]
+            by_id = {row["id"]: row["text"] for row in full}
+            assert all(by_id[row["id"]] == row["text"] for row in short)
+            counts.update(assignments=1, selectedRows=len(short), sectionRows=len(full))
+            for rows in (short, full):
+                packets.append(json.dumps({**packet, "passages": rows}, separators=(",", ":")))
+sizes = survey["payload_token_counts"](packets)
+print(dict(counts), sum(sizes[::2]), sum(sizes[1::2]))
+print("strictly smaller", sum(a < b for a, b in zip(sizes[::2], sizes[1::2])))
+```
+
 Can several questions share one image? For 201 questions, all answerable annotations with visual evidence pointed to a single distinct caption per question. Grouping by paper ID and resolved image filename produced 186 groups: 174 singletons, ten pairs, one triple and one group of four. In paper `1603.00957`, three questions cited Table 1 for the baselines, previous best system and improvement. A worker could inspect the table once and return three separately keyed answers with their row or column evidence. Under one transmission per group this would use 186 image attachments instead of 201. The grouping uses annotation labels retrospectively; accuracy, actual transmissions and token savings remain unmeasured. A separate [synthetic image trial](bench/receipts/shared-image-questions.json) compared two questions about the same six digits. We ran left alone, both together, then right alone on Groq qwen/qwen3.8-27b. All three replies gave the expected values; only right alone returned raw JSON. The combined reply used 1,436 input and 22 output tokens. The two successful individual attempts together used 2,850 input and 22 output tokens. The right-only run also had an earlier attempt with incomplete usage. The 1,414-input-token difference compares successful worker attempts on one synthetic figure. We did not measure parent usage or research-table accuracy.
 
 For a live replication on the real table, score three answers separately. Table 1 on PDF page 6 has twelve prior-system rows above the authors' four configurations. For the list question, compare author/year pairs, preserving distinct works by the same authors. For the previous-best question, require Yih et al. (2015), with average question-wise F1 of 52.5 if a score is given. For the improvement, the authors' best row is 53.3, an absolute gain of 0.8 F1 points. Comparing 53.3 with their own 44.1 configuration answers a different question. One Qasper annotation spells Bordes as Border; accept the spelling printed in the table. These checks establish a reference for scoring future image trials. [Original table and discussion](https://arxiv.org/pdf/1603.00957#page=6)
