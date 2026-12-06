@@ -1993,8 +1993,11 @@ if __name__ == "__main__":
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
     parser.add_argument("--citation-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
                         help="return the shortest opening quote identifying the paragraph, or all full-text matches")
-    parser.add_argument("--locate-quote", nargs="+", metavar="ARG",
+    quote_input = parser.add_mutually_exclusive_group()
+    quote_input.add_argument("--locate-quote", nargs="+", metavar="ARG",
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
+    quote_input.add_argument("--locate-quote-file", nargs="+", metavar="ARG",
+                             help="UTF8_FILE [PAPER ...]: locate quoted text from a file, preserving its line endings")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
     parser.add_argument("--group-wording", action="store_true", help="with --evidence-folds, also group papers with identical case-folded, whitespace-normalized questions")
@@ -2021,6 +2024,13 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.locate_quote_file is not None:
+        filename, *scope = args.locate_quote_file
+        try:
+            quote = Path(filename).read_bytes().decode("utf-8-sig")
+        except (OSError, UnicodeError) as error:
+            parser.error(f"could not read quote file {filename!r}: {error}")
+        args.locate_quote = [quote, *scope]
     if args.title_prefix is not None and args.title_prefix < 1:
         parser.error("--title-prefix requires a positive length")
     if args.list_oversized_questions and (not args.shared_review_passages or args.max_packet_tokens is None):

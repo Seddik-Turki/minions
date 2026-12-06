@@ -310,7 +310,8 @@ class QuoteScopeTest(unittest.TestCase):
     def test_exact_paragraph_cli_preserves_whitespace_and_scope(self):
         def paper(rows):
             return {"full_text": [{"paragraphs": rows}], "qas": []}
-        papers = {"a": paper(["", "a b", "a  b", "a b c"]), "b": paper(["a b"])}
+        multiline = 'quote "one"\r\n雪'
+        papers = {"a": paper(["", "a b", "a  b", "a b c"]), "b": paper(["a b", multiline])}
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "papers.tgz"
             data = json.dumps(papers).encode()
@@ -324,6 +325,16 @@ class QuoteScopeTest(unittest.TestCase):
             self.assertEqual(lookup()["matchingParagraphs"], ["a/S1P2", "a/S1P3", "a/S1P4", "b/S1P1"])
             self.assertEqual(lookup("--exact-paragraph")["matchingParagraphs"], ["a/S1P2", "b/S1P1"])
             self.assertEqual(lookup("a", "--exact-paragraph", "--quote-summary")["uniqueParagraph"], "a/S1P2")
+            source = Path(folder) / "quoted passage.txt"
+            file_cmd = cmd[:-2] + ["--locate-quote-file", source, "b", "--exact-paragraph", "--quote-summary"]
+            source.write_bytes(multiline.encode("utf-8-sig"))
+            self.assertEqual(json.loads(subprocess.check_output(file_cmd))["uniqueParagraph"], "b/S1P2")
+            source.write_bytes((multiline + "\n").encode())
+            self.assertEqual(json.loads(subprocess.check_output(file_cmd))["matchingParagraphCount"], 0)
+            source.write_bytes(b"\xff")
+            failed = subprocess.run(file_cmd, capture_output=True)
+            self.assertEqual((failed.returncode, failed.stdout), (2, b""))
+            self.assertIn(b"could not read quote file", failed.stderr)
             bad = subprocess.run(cmd + ["--exact-paragraph", "--also-contains", "c"], capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (2, b""))
 
