@@ -1,5 +1,7 @@
 """Audit explicit local HTML fragment links in the Python 3.12.0 documentation ZIP."""
+import argparse
 import hashlib
+import json
 import posixpath
 import sys
 from collections import Counter, defaultdict
@@ -10,7 +12,12 @@ from zipfile import ZipFile
 
 from lxml import html
 
-raw = Path(sys.argv[1]).read_bytes()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("archive", type=Path)
+parser.add_argument("--impact", action="append", metavar="PAGE#FRAGMENT",
+                    help="list pages referring to the selected destinations; repeat for multiple anchors")
+args = parser.parse_args()
+raw = args.archive.read_bytes()
 if hashlib.sha256(raw).hexdigest() != "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa":
     sys.exit("Expected python-3.12.0-docs-html.zip")
 def target_counts(root):
@@ -62,6 +69,28 @@ def audit(anchors, links):
                 examples.setdefault(key, (page, target, raw_fragment))
     return counts, examples
 
+
+if args.impact:
+    prefix = "python-3.12.0-docs-html/"
+    selected = {}
+    for value in args.impact:
+        page, _, fragment = value.partition("#")
+        if not fragment or prefix + page not in anchors:
+            parser.error(f"expected a documentation-relative HTML page and nonempty fragment: {value}")
+        selected[prefix + page, unquote(fragment)] = 0
+    affected = Counter()
+    for source, target, raw_fragment in links:
+        key = target, unquote(raw_fragment)
+        if key in selected:
+            selected[key] += 1
+            affected[source.removeprefix(prefix)] += 1
+    targets = [dict(page=page.removeprefix(prefix), fragment=fragment,
+                    matchingAnchors=anchors[page].get(fragment, 0), links=count)
+               for (page, fragment), count in selected.items()]
+    print(json.dumps(dict(targets=targets, linkOccurrences=sum(affected.values()),
+                          referringPageCount=len(affected), referringPages=dict(sorted(affected.items()))),
+                     indent=2))
+    sys.exit(0)
 
 counts, examples = audit(anchors, links)
 referrers = defaultdict(Counter)

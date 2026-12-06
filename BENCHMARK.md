@@ -9107,6 +9107,8 @@ The most-linked destination was `c-api/structures.html#c.PyObject`, with **1,466
 
 The [fragment replay](bench/survey-doc-fragment-scope.py) prints both rankings, including tied leaders, using the resolved destination path and decoded fragment as the key.
 
+To plan both renames together, append `--impact "c-api/structures.html#c.PyObject" --impact "library/exceptions.html#ValueError"` to the replay command. The two destinations account for 1,824 link occurrences across 175 distinct referring pages. Fifteen pages link to both destinations. The JSON lists each referring page once with its combined occurrence count.
+
 ### Checking a historical date-line change
 
 For a migration that groups events by local date, a timezone's base offset can give the wrong UTC boundary. We checked both sides of 2011-12-30 10:00:00 UTC in all 598 zone IDs from the digest-pinned tzdata 2025.2 wheel used by `bench/survey-tzdata.py`. Only Pacific/Apia advanced its offset by 24 hours at that instant. Its clock went from December 29 at 23:59:59 (-10:00) to December 31 at 00:00:00 (+14:00). Pacific/Pago_Pago advanced one second normally and stayed at -11:00. This check covers one transition instant.
