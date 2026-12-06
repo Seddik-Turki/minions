@@ -1,0 +1,69 @@
+{
+  "log": "demo/asset-build.log",
+  "runs": [
+    {
+      "task": "Open the supplied build log with read_file and report the cache retry outcome, exact missing input path, failed stage and skipped downstream stage. Return a raw JSON object with four fields: cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage. Give each field a value (exact log wording for the retry outcome, otherwise the path or stage name) and a citation such as terminal:7.",
+      "status": "completed",
+      "answer": "{\n  \"cacheRetryOutcome\": \"cache restore succeeded\", // terminal:4\n  \"missingInputPath\": \"assets/icons/pause.svg\", // terminal:7\n  \"failedStage\": \"asset-manifest\", // terminal:8\n  \"skippedDownstreamStage\": \"package-web\" // terminal:10\n}",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "sidekick-oc-nemotron",
+          "requests": 1,
+          "inputTokens": 7462,
+          "outputTokens": 28,
+          "reason": "rate_limited",
+          "tools": []
+        },
+        {
+          "route": "sidekick-cerebras-gptoss",
+          "requests": 2,
+          "inputTokens": 678,
+          "outputTokens": 864,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "liveReceiptVerification": "missing sourceLines",
+      "localReplayLines": [
+        4,
+        7,
+        8,
+        10
+      ],
+      "findingsValidWithReplayedLines": false
+    },
+    {
+      "task": "Open the supplied build log with read_file and report the cache retry outcome, exact missing input path, failed stage and skipped downstream stage. Return a raw JSON object with four fields: cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage. Give each field a value (exact log wording for the retry outcome, otherwise the path or stage name) and a citation such as terminal:7. Use this shape for each of the four fields: {\"value\":\"...\",\"citation\":\"<terminal>:N\"}. Replace N with the source line number. Return JSON only, without comments or Markdown.",
+      "status": "completed",
+      "answer": "{\n  \"cacheRetryOutcome\": {\n    \"value\": \"cache restore succeeded\",\n    \"citation\": \"terminal:4\"\n  },\n  \"missingInputPath\": {\n    \"value\": \"assets/icons/pause.svg\",\n    \"citation\": \"terminal:7\"\n  },\n  \"failedStage\": {\n    \"value\": \"asset-manifest\",\n    \"citation\": \"terminal:8\"\n  },\n  \"skippedDownstreamStage\": {\n    \"value\": \"package-web\",\n    \"citation\": \"terminal:10\"\n  }\n}",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "sidekick-cerebras-gptoss",
+          "requests": 2,
+          "inputTokens": 760,
+          "outputTokens": 160,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "liveReceiptVerification": "missing sourceLines",
+      "localReplayLines": [
+        4,
+        7,
+        8,
+        10
+      ],
+      "findingsValidWithReplayedLines": true
+    }
+  ]
+}

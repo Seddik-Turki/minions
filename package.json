@@ -99,6 +99,7 @@
     "bench/receipts/partial-deadline-execution.json",
     "bench/receipts/airport-backlog-priority.json",
     "bench/receipts/bundled-demo-stdio.json",
+    "bench/receipts/build-log-structured-findings.json",
     "bench/receipts/flight-service-level-interpretation.json",
     "bench/receipts/green-ci-failure-rate.json",
     "bench/replay-green-ci.py",
