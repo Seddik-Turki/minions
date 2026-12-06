@@ -603,6 +603,12 @@ For a before-and-after question such as how many late flights arrived on time, k
 
 If every missing outcome could count either way and the question includes every record, use the full count as the denominator. The minimum counts only known events. The maximum also counts every missing outcome as an event. Compare one group's minimum with the other's maximum using exact counts before rounding. Ask what a missing outcome means in the source before interpreting these bounds. The worked example is available through `sidekick://benchmarks/search/which%20delay%20rankings%20survive`.
 
+### Checking backlog and rate leaders
+
+When a report asks which group has the largest backlog and which has the highest failure rate, verify both recommendations from the counts. Sum failures and eligible records per group across disjoint slices. For backlog, find the maximum failure count. For rate, compare failures divided by eligible records among groups with positive denominators. Compare fractions before rounding and keep every tied leader for each question.
+
+For example, 37 missing records among 338 flights warrant the first backlog review ahead of 35 among 279. The smaller backlog has the higher missing share because 35 × 338 exceeds 37 × 279. A worker in this study copied both counts correctly and still recommended the smaller backlog. [Flight rows, worker replies and SQL replay](sidekick://benchmarks/topics/which-airport-needs-the-most-departure-records-checked-today).
+
 ### Ranking groups under a shared missing-outcome probability
 
 When the user specifies one hypothetical event probability for all missing outcomes, ask workers for each group's eligible count, known events and missing count. Sum the counts across disjoint shards first. For each group with a positive denominator, its expected event rate is `(known events + p * missing) / eligible`. Label the result as conditional on the chosen probability.
