@@ -13247,7 +13247,7 @@ console.log('oversized tokens and distinct bodies', packet([oversized], true), o
 
 For the question "Which versions and files illustrate the mismatch, where was it reported, and can we identify the build step responsible?", the full inventory above exceeded the evidence budget. A local scan instead matched 518 version-mismatch lines in the diagnostic. It retained one example per observed version, the counts, and both source-location lines. The two location lines accounted for every other nonblank line. These line numbers address the decoded diagnostic text, including its leading blank lines.
 
-The complete worker evidence below used 548 UTF-8 bytes and 150 o200k_base tokens with no final newline.
+The complete worker evidence below used 548 UTF-8 bytes and 150 o200k_base tokens with no final newline. In that historical packet, "518 distinct file names" counts the full path strings.
 
 ```text
 Case: ModuleInfoTest.DLLInfoTest / VersionInfoTest; kind=failure
@@ -13287,7 +13287,7 @@ for i, line in enumerate(lines, 1):
         records.append((i, *match.groups()))
     elif line.strip():
         other.append((i, line.strip()))
-print("matching lines, distinct names", len(records), len({r[1] for r in records}))
+print("matching lines, distinct paths", len(records), len({r[1] for r in records}))
 print("observed", Counter(r[2] for r in records), "expected", Counter(r[3] for r in records))
 print("other lines",len(other),[(i,l[:120]) for i,l in other[:12]])
 print("first and last", records[0],records[-1])
@@ -13295,7 +13295,7 @@ print("first and last", records[0],records[-1])
 
 ### Will every affected artifact path fit in one worker packet?
 
-For an inventory of the Boost.Test version mismatches, the reviewer needs the directory as well as the filename. The 518 distinct paths contain only 515 distinct case-sensitive basenames. For example, diagnostic line 17 names `analySIS/Sisbase.dll` and line 273 names `Sisbase.dll`. All three pairs of colliding basenames even share the same expected and observed versions.
+For an inventory of the Boost.Test version mismatches, the reviewer needs the directory as well as the filename. The 518 distinct paths contain only 515 distinct case-sensitive basenames. For example, diagnostic line 17 names `analySIS/Sisbase.dll` and line 273 names `Sisbase.dll`. All three pairs of colliding basenames even share the same expected and observed versions. Case-folding the basenames leaves 513 distinct names and five colliding pairs involving ten paths. For example, lines 43 and 295 differ in the capitalization of the basename CommunicationUnitTest.dll. Keep directory and original spelling when reporting an artifact.
 
 | Packet containing all 518 mismatch records | UTF-8 bytes | o200k_base tokens |
 |---|---:|---:|
@@ -13312,6 +13312,9 @@ from collections import defaultdict
 groups = defaultdict(list)
 for line, path, actual, expected in records:
     groups[path.rsplit("/", 1)[-1]].append((line, path, actual, expected))
+folded = Counter(path.rsplit("/", 1)[-1].casefold() for _, path, _, _ in records)
+print("case-folded basenames, repeated groups, affected paths",
+      len(folded), sum(n > 1 for n in folded.values()), sum(n for n in folded.values() if n > 1))
 repeated = [rows for rows in groups.values() if len(rows) > 1]
 print("distinct basenames, repeated basenames, affected paths",
       len(groups), len(repeated), sum(map(len, repeated)))
