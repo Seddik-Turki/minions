@@ -3285,12 +3285,14 @@ test('demo verifies structured finding values and citation assignment',async t=>
 test('first-worker demo quotes all four cited build records through the MCP server',async t=>{
   const {dir:home,own}=await ownedTempDir(t,'minions-first-demo-');
   const mock=path.join(home,'demo-provider.mjs');
+  const structuredTrial=JSON.parse(await readFile(new URL('./bench/receipts/build-log-structured-findings.json',import.meta.url),'utf8')).runs[1];
   await writeFile(mock,`
     globalThis.fetch=async (url,opts)=>{
       if(new URL(url).hostname!=='api.groq.com') throw Error('Unexpected test request');
       const {model,messages}=JSON.parse(opts.body);
+      const wantsStructured=messages.some(m=>typeof m.content==='string' && m.content.includes('cacheRetryOutcome'));
       const message=messages.at(-1).role==='tool'
-        ? {role:'assistant',content:'Missing path: assets/icons/pause.svg (terminal:7)\\nFailed stage: asset-manifest (terminal:8)\\nSkipped stage: package-web (terminal:10)\\nCache retry outcome: succeeded (terminal:4)'}
+        ? {role:'assistant',content:wantsStructured ? ${JSON.stringify(structuredTrial.answer)} : 'Missing path: assets/icons/pause.svg (terminal:7)\\nFailed stage: asset-manifest (terminal:8)\\nSkipped stage: package-web (terminal:10)\\nCache retry outcome: succeeded (terminal:4)'}
         : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
       return Response.json({model,choices:[{message}]});
     };
@@ -3313,6 +3315,13 @@ test('first-worker demo quotes all four cited build records through the MCP serv
   const checker=fileURLToPath(new URL('./bench/check-build-log-citations.mjs',import.meta.url));
   const saved=path.join(home,'demo-reply.json');
   const replay=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const structuredReply=await rpc(child,{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'delegate',arguments:{
+    task:structuredTrial.task,terminalOutput,onlyRoute:'groq',nativeFallback:false,compact:false}}});
+  const structured=JSON.parse(structuredReply.result.content[0].text);
+  assert.equal(structured.answer,structuredTrial.answer);
+  assert.deepEqual(structured.sourceLines,[4,7,8,10].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+  await writeFile(saved,JSON.stringify(structuredReply));
+  assert.match(execFileSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'}),/Verified all four/);
   const logPath=path.join(home,'original.log');
   await writeFile(logPath,terminalOutput);
   for(const value of [receipt,reply.result,reply]) {
