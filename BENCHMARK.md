@@ -11772,6 +11772,43 @@ for version in ("21.1", "21.2"):
                     print(version, path, node.lineno, "call", ast.unparse(node))
 ```
 
+#### How does a changed default affect the number of chunks a caller receives?
+
+On CPython 3.12.16, pip's `response_chunks` default grew from 10,240 bytes in 24.1 to 262,144 in 24.2. The earlier value came from vendored Requests. For `read_chunks`, the old default was the interpreter's `io.DEFAULT_BUFFER_SIZE`, 8,192 bytes on this runtime. The new wheel used 1,048,576 bytes. Those changes have different effects depending on the call site.
+
+Given the same 2,097,153-byte in-memory input, the default response iterator yielded 205 chunks in 24.1 and nine in 24.2. The default file iterator yielded 257 and three. With an explicit 32,768-byte argument both functions yielded 65 chunks in both releases. Joining the output recovered every input byte in all eight cases. The response fixture exercises the file-like fallback. This replay measures chunk boundaries and byte preservation, without measuring network throughput.
+
+Pass the pinned wheel directory to this replay with CPython 3.12. Each version runs in a fresh subprocess using the wheel directly.
+
+```python
+from pathlib import Path
+import runpy, subprocess, sys
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+probe = """
+import inspect, io, sys
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+from pip._internal.network.utils import response_chunks
+from pip._internal.utils.misc import read_chunks
+payload = bytes(range(256)) * 8192 + b"!"
+for fn, param in [(response_chunks, 'chunk_size'), (read_chunks, 'size')]:
+    assert inspect.getfile(fn).startswith(sys.argv[1])
+    for explicit in (False, True):
+        source = io.BytesIO(payload)
+        argument = SimpleNamespace(raw=source) if fn is response_chunks else source
+        chunks = list(fn(argument, **({param: 32768} if explicit else {})))
+        assert b''.join(chunks) == payload
+        print(fn.__name__, 'explicit' if explicit else 'default',
+              32768 if explicit else inspect.signature(fn).parameters[param].default, len(chunks))
+print('io.DEFAULT_BUFFER_SIZE', io.DEFAULT_BUFFER_SIZE)
+"""
+for version in ("24.1", "24.2"):
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version).resolve()
+    print(version, subprocess.check_output([sys.executable, "-I", "-S", "-c", probe, str(wheel)],
+                                           text=True).strip())
+```
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
