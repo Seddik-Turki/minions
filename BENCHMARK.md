@@ -3024,21 +3024,7 @@ The answer correctly selected A and C. For B, both train IDs appear in the rules
 
 A second run on the same model received the same table and task with this instruction appended: “Put literal labels after each claim, e.g. (terminal:8 terminal:9). Cite the rule, each option you classify, and the walking-time evidence.” It correctly classified A, B and C, cited the rule and the corresponding option row for each, and cited line 5 when it left B’s walking feasibility unresolved. The review was accepted. The worker used `read_file`, two requests, 934 input tokens and 712 output tokens. Neither live receipt included copied excerpts. Running the checkout’s `replayTerminalCitations` on the original table recovered lines 1 and 5 from the first answer and all five lines from the second, with each quote equal to the input row. These are two individual runs. Both the example syntax and the requested evidence coverage changed together.
 
-The [paired trial receipt](bench/receipts/transit-trip-pair-citations.json) preserves both prompts, the shared input and the verbatim answers. Neither full live reply included a serving runtime fingerprint. The connected host also returned `Unknown resource` for both runtime lookups, so its exact version remains unknown. To reproduce the excerpt check locally, run this from the checkout with `node --input-type=module`:
-
-```javascript
-import {readFileSync} from 'node:fs';
-import assert from 'node:assert/strict';
-import {replayTerminalCitations} from './worker.mjs';
-const {terminalOutput, runs} = JSON.parse(readFileSync('bench/receipts/transit-trip-pair-citations.json', 'utf8'));
-const lines = terminalOutput.split('\n');
-for (const run of runs) {
-  const {sourceLines} = replayTerminalCitations(run.answer, terminalOutput);
-  assert.deepEqual(sourceLines.map(row => row.line), run.replayedLines);
-  for (const row of sourceLines) assert.equal(row.text, lines[row.line - 1]);
-  console.log(run.review, run.replayedLines);
-}
-```
+The [paired trial receipt](bench/receipts/transit-trip-pair-citations.json) preserves both prompts, the shared input and the verbatim answers. Neither full live reply included a serving runtime fingerprint. The connected host also returned `Unknown resource` for both runtime lookups, so its exact version remains unknown. Replay the first answer with `node bench/replay-terminal-citations.mjs --run 1 bench/receipts/transit-trip-pair-citations.json`. Use `--run 2` for the second. Both commands print the recovered line numbers and their text.
 
 #### Is half the average departure gap a good estimate of passenger wait?
 

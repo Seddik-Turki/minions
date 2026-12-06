@@ -1,19 +1,32 @@
 import {readFile} from 'node:fs/promises';
+import {parseArgs} from 'node:util';
 import {decodeText} from '../decode-text.mjs';
 import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const [receiptPath, logPath, ...extra] = process.argv.slice(2);
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}}, allowPositionals:true});
+  const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs RECEIPT.json [original-log.txt]');
-  const trial = await readSavedDelegation(receiptPath);
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N] RECEIPT.json [original-log.txt]');
+  const saved = await readSavedDelegation(receiptPath);
+  let trial = saved;
+  if (values.run !== undefined) {
+    if (!/^[1-9]\d*$/.test(values.run) || !Number.isSafeInteger(Number(values.run)))
+      throw Error('--run requires a positive one-based integer.');
+    if (!Array.isArray(saved?.runs) || Number(values.run) > saved.runs.length)
+      throw Error('The requested run is outside the saved runs array.');
+    trial = saved.runs[Number(values.run) - 1];
+  } else if (Array.isArray(saved?.runs) && typeof saved.answer !== 'string') {
+    throw Error('Select a saved run with --run N (one-based).');
+  }
   if (trial?.status !== undefined && trial.status !== 'completed')
     throw Error('Expected a completed delegation receipt.');
   if (typeof trial?.answer !== 'string') throw Error('Expected a saved answer string.');
-  const terminalOutput = logPath ? decodeText(await readFile(logPath)) : trial.terminalOutput;
+  const savedOutput = Object.hasOwn(trial, 'terminalOutput') ? trial.terminalOutput : saved.terminalOutput;
+  const terminalOutput = logPath ? decodeText(await readFile(logPath)) : savedOutput;
   if (typeof terminalOutput !== 'string') throw Error('Supply the original log file or a saved terminalOutput string.');
-  if (logPath && typeof trial.terminalOutput === 'string' && trial.terminalOutput !== terminalOutput)
+  if (logPath && typeof savedOutput === 'string' && savedOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
   const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines);
   console.log(JSON.stringify({replayed:true, ...evidence}, null, 2));
