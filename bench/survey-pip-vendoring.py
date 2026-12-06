@@ -473,6 +473,7 @@ def compare_function_defaults(wheels):
     kind_changes = Counter()
     shifted_pairs = 0
     changes = []
+    binding_changes = []
     for wheel in wheels:
         version = wheel.name.split("-")[1]
         current = {}
@@ -495,17 +496,23 @@ def compare_function_defaults(wheels):
                 if edits:
                     changes.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
             else:
-                prior_kinds = {name: kind for kind, name in old_layout}
-                for kind, name in new_layout:
-                    if name in prior_kinds and prior_kinds[name] != kind:
-                        kind_changes[f"{prior_kinds[name]} to {kind}"] += 1
-                old_positions = [name for kind, name in old_layout if kind in ("posonly", "positional")]
-                new_positions = [name for kind, name in new_layout if kind in ("posonly", "positional")]
-                shifted_pairs += any(a != b for a, name in enumerate(old_positions)
-                                     for b, other in enumerate(new_positions) if name == other)
+                prior_kinds = {param: kind for kind, param in old_layout}
+                kinds = {param: {"before": prior_kinds[param], "after": kind}
+                         for kind, param in new_layout if param in prior_kinds and prior_kinds[param] != kind}
+                kind_changes.update(f"{edit['before']} to {edit['after']}" for edit in kinds.values())
+                old_pos = [param for kind, param in old_layout if kind in ("posonly", "positional")]
+                new_pos = [param for kind, param in new_layout if kind in ("posonly", "positional")]
+                prior_slots = {param: slot for slot, param in enumerate(old_pos, 1)}
+                moved = {param: {"before": prior_slots[param], "after": slot}
+                         for slot, param in enumerate(new_pos, 1) if param in prior_slots and prior_slots[param] != slot}
+                shifted_pairs += bool(moved)
+                if kinds or moved:
+                    binding_changes.append(dict(before=prior_version, after=version, path=path, function=name,
+                                                kindChanges=kinds, positionalMoves=moved))
         previous, prior_version = current, version
     return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes,
-            "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs}
+            "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs,
+            "bindingChanges": binding_changes}
 
 
 def compare_syntax(wheels):
