@@ -3356,6 +3356,39 @@ FROM ordered WHERE prior_month IS NOT NULL
 GROUP BY m - prior_month ORDER BY month_gap;
 ```
 
+### Can three airport reports recover the number of distinct aircraft tails?
+
+Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
+
+Even the three pairwise overlaps leave the answer open. EWR/JFK shared 1,320 tails, EWR/LGA 2,316 and JFK/LGA 1,310, inclusive of tails at the third airport. Subtracting all three overlaps from 7,941 gives 2,995. A tail present at all three was added three times and subtracted three times, so the host still needs the three-way intersection. Adding its observed 1,048 gives 4,043.
+
+If only those six worker counts are available, the tight range for the fleet union is **3,677 to 4,305**. To see why, let the unknown three-way count be `t`. Each pair-only count equals its reported overlap minus `t`. Each airport-only count equals its airport total minus both incident overlaps plus `t`. Keeping all seven disjoint counts nonnegative gives `682 <= t <= 1310`. Every integer in that interval is attainable from the six counts alone by assigning distinct identifiers to the seven regions. For an exact answer, request the three-way count from a source that can compare identifiers across all airports, or merge the identifiers locally.
+
+```python
+import csv, sys
+from collections import defaultdict
+from itertools import combinations
+
+tails = defaultdict(set)
+missing = 0
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        if row["tailnum"]:
+            tails[row["origin"]].add(row["tailnum"])
+        else:
+            missing += 1
+a, b, c = [tails[k] for k in ("EWR", "JFK", "LGA")]
+ab, ac, bc = (len(x & y) for x, y in combinations((a, b, c), 2))
+base = len(a) + len(b) + len(c) - ab - ac - bc
+low = max(0, ab + ac - len(a), ab + bc - len(b), ac + bc - len(c))
+high = min(ab, ac, bc)
+print("airport counts", len(a), len(b), len(c), "missing tail rows", missing)
+print("pair overlaps", ab, ac, bc, "possible union", base + low, base + high)
+triple = len(a & b & c)
+print("three-airport overlap", triple, "distinct tails", base + triple)
+assert base + triple == len(a | b | c)
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
