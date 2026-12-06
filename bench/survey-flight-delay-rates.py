@@ -135,6 +135,12 @@ def replay(path, transitions=False, threshold_packets=False):
         print(f"{carrier}: {late}/{observed}, missing {totals[carrier]-observed}, "
               f"eligible days {len(days)}, pooled {float(pooled):.2%}, daily mean {float(mean_daily):.2%}, "
               f"all-record bounds [{float(low):.2%}, {float(high):.2%}]")
+    # Rank 1 has the lowest late rate. Equal rates share a rank.
+    for carrier, (low, high) in bounds.items():
+        rivals = [limits for other, limits in bounds.items() if other != carrier]
+        best = 1 + sum(rival_high < low for _, rival_high in rivals)
+        worst = 1 + sum(rival_low < high for rival_low, _ in rivals)
+        print(f"On-time rank bounds: {carrier} {best} to {worst}")
     strict = reversible = touching = 0
     for a, b in combinations(rates, 2):
         low_a, high_a = bounds[a]

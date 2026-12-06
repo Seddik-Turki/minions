@@ -3554,6 +3554,12 @@ Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of
 
 Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
 
+### Which carriers keep a top-three place with incomplete arrival data?
+
+Rank carriers by the share of all scheduled flights arriving less than 15 minutes late, using the same missing-outcome assumptions as above. Count only strictly better rivals so tied carriers share a rank. HA always ranks first and AS always ranks second. Four other carriers can place third: AA, DL, US and VX. Each can also fall to sixth. A shortlist that must include every possible top-three carrier therefore needs six names. The remaining ten carriers cannot reach third.
+
+The [flight delay replay](bench/survey-flight-delay-rates.py) prints both rank bounds for each carrier. To reproduce a carrier's best rank, assign every missing outcome for that carrier to on time and every rival's missing outcome to late. Reverse both assignments for its worst rank. These endpoints are attainable because each flight belongs to one carrier. The assignments can differ across carriers.
+
 ### How many flights that departed late arrived on time?
 
 Ask each worker for the paired outcomes in its own rows. With a 15-minute threshold and both delays recorded, 14,543 flights crossed from late to on time and 22,223 crossed the other way. Another 57,877 stayed late and 232,703 stayed on time. Subtracting the departure and arrival totals gives a net increase of 7,680 late flights and hides both flows. The paired cohort contains 327,346 flights and excludes 9,430 incomplete records.
