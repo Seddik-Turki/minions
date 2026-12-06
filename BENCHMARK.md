@@ -12435,6 +12435,7 @@ sources = [
     ("tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
     ("src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"),
 ]
+reports = []
 counts = Counter()
 prior = defaultdict(set)
 for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
@@ -12450,7 +12451,11 @@ for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
             if root.tag == api["CHECK_ROOT"] or root.tag.rpartition("}")[2] not in {"testsuite", "testsuites"}:
                 continue
             current = defaultdict(set)
-            for row in api["failure_rows"](root, include_retries=True, require_complete=True):
+            rows = list(api["failure_rows"](root, include_retries=True, require_complete=True))
+            packet = api["shared_bodies"](rows)
+            frequencies = Counter(r["body"] for r in packet["occurrences"])
+            reports.append([name, [[b, frequencies[i]] for i, b in enumerate(packet["bodies"])]])
+            for row in rows:
                 counts["all"] += 1
                 msg = row["attributes"].get("message", "")
                 if not msg.strip():
@@ -12468,6 +12473,36 @@ for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
             for key, bodies in current.items():
                 prior[key].update(bodies)
 print(dict(counts))
+```
+
+### How much does sharing JUnit bodies across reports save in a batch review?
+
+For a reviewer who needs the diagnostic bodies and their frequencies by report, one corpus-wide table used **43,495 tokens**, compared with **48,315** when each report carried its own distinct bodies. Both single-packet layouts cover all 169 report paths, including reports with zero diagnostics. Sharing bodies across files saved 4,820 o200k_base tokens (10.0%) and reduced UTF-8 size from 172,564 to 153,587 bytes. The report-local layout already deduplicates within each report.
+
+The parent assigns a short integer to each distinct projected body and keeps a list of integer/count pairs in local body-index order for each report. Expanding those references recovered all 182 local entries and their frequencies exactly. These packets answer questions about body content and report-level frequency. Testcase attribution requires the occurrence records as well. The measurement excludes the task and provider overhead.
+
+Continue the preceding replay with the following block. It tokenizes each complete compact JSON packet with `js-tiktoken@1.0.21` and includes its final newline.
+
+```python
+import subprocess
+
+bodies, positions, references = [], {}, []
+for path, entries in reports:
+    ids = []
+    for body, count in entries:
+        key = json.dumps(body, sort_keys=True)
+        if key not in positions:
+            positions[key] = len(bodies)
+            bodies.append(body)
+        ids.append([positions[key], count])
+    references.append([path, ids])
+assert [[p, [[bodies[i], n] for i, n in refs]] for p, refs in references] == reports
+layouts = [{"reports": reports}, {"bodies": bodies, "reports": references}]
+counter = "const enc=require('js-tiktoken').getEncoding('o200k_base');" \
+          "const s=require('fs').readFileSync(0,'utf8');console.log(Buffer.byteLength(s),enc.encode(s).length)"
+for layout in layouts:
+    wire = json.dumps(layout, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n"
+    subprocess.run(["node", "-e", counter], input=wire.encode(), check=True)
 ```
 
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
