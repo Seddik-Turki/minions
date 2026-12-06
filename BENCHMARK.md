@@ -1007,7 +1007,7 @@ We gave a free worker the first three tags in the example packet, with first arc
 
 #### Which rare alerts can a reviewer locate without sending raw messages?
 
-For triage of one-off alerts, the host projected the full 41-tag packet to three columns: tag, archive-wide count, and first archive line. Filtering locally on `count == 1` gives an exact lookup. A first occurrence identifies the only matching record whenever its count is one. Raw message bodies can stay local until the reviewer requests specific lines.
+Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-tag-index` to emit the worker-ready table directly. For triage of one-off alerts, the host projected the full 41-tag packet to three columns: tag, archive-wide count, and first archive line. Filtering locally on `count == 1` gives an exact lookup. A first occurrence identifies the only matching record whenever its count is one. Raw message bodies can stay local until the reviewer requests specific lines.
 
 In one tool-backed trial the host sent the same complete index (one header and 41 rows, in first-appearance order) and asked for each singleton's tag, archive line, input-row citation, and whether the index established cause. Groq `openai/gpt-oss-120b` used `read_file` and returned all four: KERNEXT at archive line 3,365,132 (input row 31), KERNBIT at 3,622,138 (row 33), MONILL at 4,226,590 (row 38), and KERNTLBE at 4,599,929 (row 41). It correctly left the cause unknown. All four input citations and archive coordinates matched the exported index. The run used two requests, 1,246 reported input tokens and 443 output tokens. The counts include the tool round trip. This single run checks extraction and citation fidelity.
 
