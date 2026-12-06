@@ -794,6 +794,8 @@ In the pinned BGL log, 348,460 of 4,747,963 records carry an alert tag. The larg
 
 Each ranking breaks ties by earliest hour. The checker reports how many eligible hours tied the final displayed score but fell outside each shortlist in `omittedAtCutoff`. At a one-record minimum, the ten displayed hours with 100% alerts leave another 17 tied hours outside the alert-share shortlist. Pick the metric and minimum volume before requesting a shortlist. When multiple workers read disjoint slices of one log, have each return alert count and total records per hour. Sum both counts for each hour before applying the volume floor or ranking shares. An hour below the floor in each slice can still qualify after merging.
 
+Splitting the uncompressed 743,185,031-byte log every 100,000 records produced 48 slices. Their 3,666 hourly count rows took 61,581 bytes as ASCII CSV, including one header per file and LF line endings. Merging those files with the checker reproduced both global top tens and both cutoff tie counts. Applying the 1,000-record floor inside each slice instead dropped four of the 474 qualifying hours and left eight others with incomplete denominators. These are payload sizes for this aggregation. Worker tokens and credit usage were unmeasured.
+
 Replay with the pinned `BGL.zip` path as the first argument.
 
 ```python
@@ -801,12 +803,26 @@ import collections, sys, zipfile
 from fractions import Fraction
 
 hours = collections.defaultdict(lambda: [0, 0])
+slices = collections.defaultdict(lambda: [0, 0])
 with zipfile.ZipFile(sys.argv[1]) as z, z.open("BGL.log") as rows:
-    for row in rows:
+    for index, row in enumerate(rows):
         tag, epoch, _ = row.split(None, 2)
-        counts = hours[int(epoch) // 3600 * 3600]
-        counts[0] += tag != b"-"
-        counts[1] += 1
+        hour = int(epoch) // 3600 * 3600
+        for counts in (hours[hour], slices[index // 100000, hour]):
+            counts[0] += tag != b"-"
+            counts[1] += 1
+
+parts = len({part for part, hour in slices})
+csv_bytes = parts * len("hourStart,alerts,records\n")
+kept = collections.Counter()
+for (_, hour), (alerts, records) in slices.items():
+    csv_bytes += len(f"{hour},{alerts},{records}\n".encode("ascii"))
+    if records >= 1000:
+        kept[hour] += records
+qualified = [h for h in hours if hours[h][1] >= 1000]
+print("slices, rows, bytes", parts, len(slices), csv_bytes)
+print("lost, undercounted", sum(kept[h] == 0 for h in qualified),
+      sum(0 < kept[h] < hours[h][1] for h in qualified))
 
 for floor in (1, 100, 1000):
     eligible = [h for h in hours if hours[h][1] >= floor]
