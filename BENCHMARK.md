@@ -869,7 +869,9 @@ The seven busiest BGL hours cover 177,169 alerts but contain only three of the a
 
 If the archive can be scanned locally first, use an hourly tag inventory to choose supplemental material. At each step select the hour containing the most still-unseen tags, breaking ties by fewer records to read and then earlier UTC hour. On the pinned archive this adds 27 hours containing 14,968 records, giving at least one example of every recorded tag. This greedy selection gives a reproducible review plan without a minimum-size guarantee. Category presence alone does not establish incident counts or causes.
 
-Save this Python replay and run it from the checkout root with the pinned BGL ZIP path as its argument. It prints initial tags covered, total tags, supplemental hours, and supplemental records.
+When the review budget depends on how many records are opened, a different greedy rule picks the fewest records per newly covered tag at each step. It covers the same 38 remaining tags in 36 additional hours containing 12,843 records. That saves 2,125 supplemental records (14.2%) at the cost of nine more hour selections. If each selected hour incurs a separate fixed overhead, a simple cost model makes the tradeoff explicit: at 236 record-equivalents of overhead per hour the second plan is cheaper by one record-equivalent; at 237 the first plan is cheaper by eight. Both comparisons exclude the seven shared starting hours. Actual worker tokens and request overhead were not measured.
+
+Save this Python replay and run it from the checkout root with the pinned BGL ZIP path as its argument. It prints initial tags covered, total tags, supplemental hours, and supplemental records for the first policy, then hours and records for the second.
 
 ```python
 import json, subprocess, sys, zipfile
@@ -897,6 +899,18 @@ while missing:
     extra.append(hour)
     missing -= tags[hour]
 print(len(seen), len(all_tags), len(extra), sum(records[h] for h in extra))
+
+from fractions import Fraction
+
+remaining = all_tags - seen
+by_cost = []
+while remaining:
+    candidates = (h for h in tags if tags[h] & remaining)
+    hour = min(candidates, key=lambda h: (Fraction(records[h], len(tags[h] & remaining)),
+                                          records[h], h))
+    by_cost.append(hour)
+    remaining -= tags[hour]
+print(len(by_cost), sum(records[h] for h in by_cost))
 ```
 
 ### Does one unusually busy day determine the busiest hour of the day?
