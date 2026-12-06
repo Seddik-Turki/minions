@@ -655,6 +655,8 @@ When the queue is small and the lookup is large, use `--index-queue` to count ev
 
 Before materializing a join, add `--top-expansion N` to identify keys that multiply the most rows. The report includes the queue and lookup frequencies for each listed key and the extra output row count across all matched keys. Equal queue and inner-join row counts can conceal missing matches when other keys produce extra pairs. Use `--require-one-match` to verify each queued row. For optional enrichment, `--require-at-most-one-match` allows missing keys and exits 3 when a queued row has multiple candidates. Duplicate lookup keys unused by this queue have no effect on this check. Check unmatched rows separately when explaining a change in total row count.
 
+For a queue row with multiple lookup candidates, run the checker with `--ambiguous-ids QUEUE_ID_COLUMN --ambiguous-lookup-ids LOOKUP_ID_COLUMN`. Each ID column must be unique and nonempty throughout its own file. Retrieve those rows and group them by the complete join key. Each list follows its own file order, so pairing IDs by position can assign candidates to the wrong queue row.
+
 For recurring batches, choose the full reporting period before adding distinct counts. Give each key a stable owner for that period and retain its seen set across batches. If workers rebalance between batches, merge their distinct keys locally or send those keys to stable owners for a final deduplication. Monthly counters alone cannot recover an annual union.
 
 | Question | Numerator | Denominator |
