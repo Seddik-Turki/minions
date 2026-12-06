@@ -6609,6 +6609,8 @@ Using the pinned mnfst history, retain every second revision that changed `data.
 
 For example, the Cerebras listing for `gemma-4-31b` appeared at `63825b23` and was absent at both `af7174ba` and `ad3675dd`. An endpoint-only comparison would show no change for that pair. This measures evidence lost when sampling by revision. The history provides neither a calendar refresh interval nor proof of when inference was available.
 
+Checking the quota text adds another failure mode. Across the 37 overlapping windows of four consecutive accepted revisions, exactly one had a temporary quota edit for a continuously listed pair whose endpoint claims matched. It affected four OpenRouter models. For example, `google/gemma-4-31b-it:free` showed 200 requests per day at `1af11030`, 50 at `ea1f9439` and `775b2b1d`, and 200 again at `56387fdf`. All four listings said 20 requests per minute throughout. For a historical batch review, use the snapshot applicable to the batch and retain uncertainty about provider enforcement.
+
 Pass a local clone of `mnfst/awesome-free-llm-apis` to this Python replay. A key is the exact provider display name together with the case-sensitive model ID.
 
 ```python
@@ -6617,6 +6619,10 @@ import json, subprocess, sys
 def git(*args):
     return subprocess.check_output(["git", "-C", sys.argv[1], *args], encoding="utf-8")
 
+def quota(value):
+    text = " ".join((value or "").split())
+    return None if text.casefold() in ("", "-", "\u2013", "\u2014", "not published") else text
+
 tip = "96fcf4a2f93050b545eb35cca4d568cebf80d1e2"
 history = []
 for rev in git("rev-list", "--reverse", "--first-parent", tip, "--", "data.json").splitlines():
@@ -6624,7 +6630,7 @@ for rev in git("rev-list", "--reverse", "--first-parent", tip, "--", "data.json"
         history.append(None)
         continue
     rows = json.loads(git("show", rev + ":data.json"))["providers"]
-    ids = {(p["name"], m["id"]) for p in rows for m in p["models"]
+    ids = {(p["name"], m["id"]): quota(m.get("rateLimit")) for p in rows for m in p["models"]
            if isinstance(m.get("id"), str) and m["id"]}
     history.append((rev, ids))
 
@@ -6635,8 +6641,8 @@ for phase in (0, 1):
         if None in triple:
             continue
         (r0, a), (r1, b), (r2, c) = triple
-        transient = b - (a | c)
-        interrupted = (a & c) - b
+        transient = b.keys() - (a.keys() | c.keys())
+        interrupted = (a.keys() & c.keys()) - b.keys()
         windows += 1
         brief += len(transient)
         gaps += len(interrupted)
@@ -6644,6 +6650,16 @@ for phase in (0, 1):
         if transient or interrupted:
             print(r0[:8], r1[:8], r2[:8], sorted(transient), sorted(interrupted))
     print("phase", phase, "windows", windows, "affected", affected, "brief", brief, "gaps", gaps)
+
+for i in range(len(history)-3):
+    window = history[i:i+4]
+    if None in window:
+        continue
+    shared = set.intersection(*(set(rows) for _, rows in window))
+    for key in sorted(shared):
+        values = [rows[key] for _, rows in window]
+        if values[0] == values[-1] and len(set(values)) > 1:
+            print([rev[:8] for rev, _ in window], key, values)
 ```
 
 ### Can a second directory corroborate a fallback provider?
