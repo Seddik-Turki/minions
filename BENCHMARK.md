@@ -13131,6 +13131,55 @@ How much of a cited passage do its opening and closing excerpts actually show? T
 
 Across 2,766 cited body texts counted once per paper, the first eight words (or the full shorter text) uniquely located 2,743 within the originating paper. Removing the paper ID reduced this to 2,733 across the archive. Ten excerpts therefore lost unique attribution when the search broadened. Adding the local paragraph ID resolved eight of those ten excerpts. In the other two, the same quote appeared at the same coordinate in two or three papers. Replay with `--quote-prefix-words 8 --archive-scope` to see the originating paper, quote, total matching paragraphs and matches at that coordinate for each of the ten. These are opening quotes from the annotated corpus; workers may select different words.
 
+#### Can the same quote pass at two assigned paragraph IDs?
+
+For each of 1,451 questions, take the three highest-ranked nonblank body paragraphs from that paper using BM25 with source-order ties. For each of the resulting 4,353 question–paragraph assignments, copy the first words verbatim and check the other two assigned passages under the packet checker's case-sensitive `--word-boundaries` rule. A row counts once if either other passage also contains the excerpt. The prefix uses all available words when the paragraph is shorter than requested.
+
+| Opening words requested | Assignments matching another assigned passage | Questions with any such match |
+| ---: | ---: | ---: |
+| 1 | 1,566 | 963 |
+| 2 | 266 | 191 |
+| 4 | 56 | 38 |
+| 8 | 5 | 3 |
+
+In paper `1702.02367`, question `272defe245d1c5c091d3bc51399181da2da5e5f0`, “In this work we propose a novel model” passes the gated quote check for both `S8P1` and `S1P4`. For attribution, compare the quote against the other supplied passages and request a distinguishing excerpt if needed. To judge the factual claim, read the surrounding paragraph. The counts measure mechanically chosen openings and cannot estimate the error rate of quotes selected by a worker.
+
+Replay from the checkout with the pinned Qasper archive as the first argument.
+
+```python
+import json, re, runpy, sys, tarfile
+from collections import Counter
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+ambiguous, affected = Counter(), Counter()
+questions = assignments = 0
+example = None
+for pid, paper in papers.items():
+    rows, vocabulary, frequency, lengths = survey["paper_index"](paper)
+    for q in paper["qas"]:
+        top = survey["rank_paragraphs"](q, vocabulary, frequency, lengths, "bm25")[:3]
+        questions += 1
+        assignments += len(top)
+        for n in (1, 2, 4, 8):
+            collisions = 0
+            for i in top:
+                text = rows[i][2]
+                words = list(re.finditer(r"\S+", text))[:n]
+                quote = text[words[0].start():words[-1].end()]
+                others = [j for j in top if j != i and survey["word_bounded_quote"](rows[j][2], quote)]
+                if others:
+                    collisions += 1
+                    if n == 8 and example is None:
+                        example = (pid, q["question_id"], rows[i][:2], rows[others[0]][:2], quote)
+            ambiguous[n] += collisions
+            affected[n] += bool(collisions)
+print(questions, assignments, dict(ambiguous), dict(affected))
+print(example)
+```
+
 #### Does a full paragraph identify its source paper?
 
 An evidence cache keyed by paragraph text can reuse the bytes across assignments. To cite that text, keep the original paper and paragraph coordinates on each assignment. The 416-paper Qasper test archive contained 19,817 nonblank body positions and 19,645 distinct exact strings. Of those strings, 49 occurred in multiple papers and another 38 occurred several times within one paper.
