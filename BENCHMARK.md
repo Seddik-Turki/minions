@@ -11211,6 +11211,50 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
 print(dict(counts), examples)
 ```
 
+#### How small is an exact list of qualifying sensor columns?
+
+When a worker only needs to compare which columns qualified across windows, the parent can evaluate the fixed interval on the original decimals and send the membership decisions. For the 2,947 test windows above, compact JSON Lines containing a row number and a list of one-based column IDs used **401,375 bytes**. A fixed bitmap per window used **311,275 bytes**. Choosing the shorter serialized row (list on ties) used **302,680 bytes**. Lists won or tied in 678 windows and bitmaps won in 2,269. Decoding the mixed packet reproduced all 101,961 selected IDs in their original windows and order.
+
+Each bitmap uses 71 bytes before Base64 encoding. Column 1 occupies the low bit of byte 0 and column 561 the low bit of byte 70. These byte totals include one LF per row. They exclude instructions and transport overhead. For an agent workflow, decode bitmaps locally before asking a worker to interpret particular columns. Retain the measurements for follow-up questions about magnitudes or different thresholds. This replay measures stored packet size and exact membership recovery. Worker token use and billed credits require separate measurements.
+
+Run the following with the pinned archive path as the first argument.
+
+```python
+import base64, io, json, sys
+from decimal import Decimal
+from zipfile import ZipFile
+
+lo, hi = Decimal("-0.037"), Decimal("0.105")
+encode = lambda obj: json.dumps(obj, separators=(",", ":")).encode("ascii") + b"\n"
+sizes = [0, 0, 0]
+list_rows = bitmap_rows = selected = 0
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with data.open("UCI HAR Dataset/test/X_test.txt") as matrix:
+        for row, line in enumerate(matrix, 1):
+            values = line.split()
+            assert len(values) == 561
+            ids = [i for i, v in enumerate(values, 1) if lo <= Decimal(v.decode()) < hi]
+            selected += len(ids)
+            bits = bytearray(71)
+            for i in ids:
+                bits[(i-1)//8] |= 1 << ((i-1)%8)
+            listed = encode([row, ids])
+            packed = encode([row, base64.b64encode(bits).decode("ascii")])
+            chosen = min((listed, packed), key=len)
+            index, payload = json.loads(chosen)
+            if isinstance(payload, str):
+                raw = base64.b64decode(payload, validate=True)
+                restored = [i+1 for i in range(561) if raw[i//8] & (1 << (i%8))]
+                bitmap_rows += 1
+            else:
+                restored = payload
+                list_rows += 1
+            assert index == row and restored == ids
+            for j, packet in enumerate((listed, packed, chosen)):
+                sizes[j] += len(packet)
+print(selected, list_rows, bitmap_rows, sizes)
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
