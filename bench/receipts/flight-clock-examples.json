@@ -36,5 +36,45 @@
     ],
     "turn": 1
   },
-  "review": "accepted"
+  "review": "accepted",
+  "filteredRun": {
+    "task": "The capture groups flights with missing arrival delay. For F9, how many such flights were there, how many have a recorded departure clock, and what CSV line and source ID illustrate the latter? Does the evidence establish why its arrival delay is missing? Cite terminal:N for the group rows. Keep it under 80 words.",
+    "terminalOutput": "{\"records\":336776,\"matches\":4,\"groups\":2,\"omittedGroups\":0}\n{\"values\":{\"carrier\":\"F9\"},\"present\":{\"dep_time\":false,\"arr_time\":false},\"id\":\"57562\",\"firstLine\":57563,\"lastLine\":57563,\"count\":3}\n{\"values\":{\"carrier\":\"F9\"},\"present\":{\"dep_time\":true,\"arr_time\":false},\"id\":\"319673\",\"firstLine\":319674,\"lastLine\":319674,\"count\":1}",
+    "receipt": {
+      "delegationId": "ee58b093-0046-4948-824a-ace72c1ad6d3",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "For F9, there were 4 flights with missing arrival delay (terminal:2, terminal:3). 1 has a recorded departure clock (terminal:3), illustrated by CSV line 319674 and source ID 319673. The evidence does not establish why its arrival delay is missing.",
+      "attempts": [
+        {
+          "delegationId": "ee58b093-0046-4948-824a-ace72c1ad6d3",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 753,
+          "outputTokens": 86,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1275
+        }
+      ],
+      "turn": 1
+    },
+    "review": "accepted"
+  }
 }
