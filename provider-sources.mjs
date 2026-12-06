@@ -364,7 +364,7 @@ function ledgerSourceUrls(file) {
   return [...urls].sort();
 }
 
-async function scoutEvidence(id,url,refresh,due,now,query) {
+async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
   if(refresh || (due && await needsScoutRefresh(id,now))) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -551,6 +551,15 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     }
     promotionComparison={claimChanges:previous ? changes : null,summaryChanges,
       ledgerFile:omniLedgerFile(latest?.ledgerDigest),previousLedgerFile:omniLedgerFile(previous?.ledgerDigest)};
+    if(model!==undefined) {
+      const listed=rows=>new Set(rows.filter(row=>row.claims.some(claim=>claim.model===model)).map(row=>row.id));
+      const after=listed(entries);
+      const before=listed(previous?.entries ?? []);
+      promotionComparison.listingChanges=previous ? {
+        newlyListedBy:[...after].filter(id=>!before.has(id)).sort(),
+        noLongerListedBy:[...before].filter(id=>!after.has(id)).sort(),
+      } : null;
+    }
   }
 
   return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
@@ -865,7 +874,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     savedModelOffers('electronhub-tools',electronInventoryUrl,model),
     scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false),
     scoutEvidence('groq-deprecations',groqDeprecationsUrl,false,false),
-    scoutEvidence('omniroute-evidence',omniEvidenceUrl,false,false)
+    scoutEvidence('omniroute-evidence',omniEvidenceUrl,false,false,undefined,undefined,{model})
   ]);
   if(checkBudget) {
     huggingFacePromotions.budget={promptTokens,outputTokens};
@@ -896,7 +905,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
     notices:groq.observedAt ? notices : null};
   const omniRouteEvidence={source:omniEvidenceUrl,ledgerFile:omni.ledgerFile,previousLedgerFile:omni.previousLedgerFile,observedAt:omni.observedAt,stale:omni.stale,
-    previousObservedAt:omni.previousObservedAt,
+    previousObservedAt:omni.previousObservedAt,listingChanges:omni.listingChanges,
     claimChanges:omni.claimChanges?.filter(change=>change.model===model) ?? null,
     summaryChanges:omni.summaryChanges?.filter(change=>change.model===model) ?? null,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),

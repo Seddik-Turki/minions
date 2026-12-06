@@ -958,6 +958,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.claimChanges,mixed.omniRouteEvidence.claimChanges);
   const modelUpdate=(await findModelLeads('exact/id')).omniRouteEvidence;
   const otherModel=(await findModelLeads('Exact/id')).omniRouteEvidence;
+  assert.equal(ledger.listingChanges,null);
+  assert.deepEqual(modelUpdate.listingChanges,{newlyListedBy:['fixture-new'],noLongerListedBy:['fixture-before']});
+  assert.deepEqual(otherModel.listingChanges,{newlyListedBy:[],noLongerListedBy:[]});
   assert.equal(modelUpdate.previousObservedAt,mixed.omniRouteEvidence.previousObservedAt);
   assert.deepEqual(modelUpdate.previousLedgerFile,fresh.omniRouteEvidence.ledgerFile);
   assert.deepEqual(modelUpdate.ledgerFile,mixed.omniRouteEvidence.ledgerFile);
