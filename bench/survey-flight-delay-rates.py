@@ -4,7 +4,7 @@ import csv
 import hashlib
 import json
 import subprocess
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from fractions import Fraction
 from itertools import combinations
 from pathlib import Path
@@ -57,10 +57,56 @@ def threshold_packet_sizes(path):
     subprocess.run(["node", "-e", script], input=json.dumps(packets), text=True, check=True)
 
 
-def replay(path, transitions=False, threshold_packets=False):
+def joint_review_plans(path):
+    Flight = namedtuple("Flight", "delay identifier month carrier")
+    with path.open(encoding="utf-8", newline="") as stream:
+        flights = [Flight(int(r["arr_delay"]), int(r["rownames"]), int(r["month"]), r["carrier"])
+                   for r in csv.DictReader(stream) if r["arr_delay"] and int(r["arr_delay"]) >= 15]
+    flights.sort(key=lambda row: (-row.delay, row.identifier))
+    totals = Counter()
+    for delay, _, month, carrier in flights:
+        totals[month] += delay
+        totals[carrier] += delay
+    targets = {group: (minutes + 1) // 2 for group, minutes in totals.items()}
+
+    for order in (("month", "carrier"), ("carrier", "month")):
+        chosen, covered = set(), Counter()
+        sizes = []
+        for dimension in order:
+            for row in flights:
+                group = getattr(row, dimension)
+                if row.identifier not in chosen and covered[group] < targets[group]:
+                    chosen.add(row.identifier)
+                    covered[row.month] += row.delay
+                    covered[row.carrier] += row.delay
+            sizes.append(len(chosen))
+
+        for delay, identifier, month, carrier in reversed(flights):
+            if (identifier in chosen and covered[month] - delay >= targets[month]
+                    and covered[carrier] - delay >= targets[carrier]):
+                chosen.remove(identifier)
+                covered[month] -= delay
+                covered[carrier] -= delay
+
+        check = Counter()
+        for delay, identifier, month, carrier in flights:
+            if identifier in chosen:
+                check[month] += delay
+                check[carrier] += delay
+        assert all(check[group] >= target for group, target in targets.items())
+        assert all(check[row.month] - row.delay < targets[row.month]
+                   or check[row.carrier] - row.delay < targets[row.carrier]
+                   for row in flights if row.identifier in chosen)
+        print(f"{order[0]} first: {sizes[0]} initial, {sizes[1]} covering both, {len(chosen)} after pruning")
+
+
+def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
+    if joint_review_plan:
+        joint_review_plans(path)
+        return
     if threshold_packets:
         threshold_packet_sizes(path)
         return
@@ -193,5 +239,7 @@ if __name__ == "__main__":
                       help="Count monthly delay packet tokens using js-tiktoken o200k_base.")
     mode.add_argument("--transitions", action="store_true",
                         help="Count paired departure and arrival outcomes at the 15-minute threshold.")
+    mode.add_argument("--joint-review-plan", action="store_true",
+                      help="Compare and prune month-first and carrier-first delay review plans.")
     args = parser.parse_args()
-    replay(args.flights, args.transitions, args.threshold_packets)
+    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan)

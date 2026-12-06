@@ -3664,6 +3664,10 @@ WHERE 2 * (already_reviewed + prior_extra) < carrier_total
 GROUP BY carrier ORDER BY carrier;
 ```
 
+Before committing review work, compare both planning orders. Month-first selected 17,663 flights to meet both targets. Carrier-first selected 16,349 initially and 18,096 after filling monthly deficits. Removing selected flights in increasing delay order (decreasing numeric row ID within ties), whenever both affected groups still met their targets, reversed the comparison: month-first retained 16,795 and carrier-first retained 16,783. The carrier-first plan went from 433 more reviews before pruning to 12 fewer afterward.
+
+Run `python bench/survey-flight-delay-rates.py flights.csv --joint-review-plan` to reproduce both selections. The replay recounts covered minutes from the retained IDs and checks that removing any single retained flight would violate a target. The better list proves 16,783 reviews suffice. The month-only lower bound of 16,553 leaves a gap of 230 to the best demonstrated plan. A replacement involving several flights might close some of that gap.
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
