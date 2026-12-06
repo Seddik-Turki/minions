@@ -7160,6 +7160,8 @@ At `a7a9eb4a`, no reference copy changed, yet the host copies shared blob `e89a5
 
 The release suite already tests the installed guides against the tracked host copies, normalizing CRLF to LF. In an isolated checkout at `4dd2f66d`, the test passed on the original files, failed and named `.claude/REFERENCE.md` after a sentence was appended only there, and passed on a CRLF-only rewrite of the original. Run `node --test --test-name-pattern="installed host instructions match" cli.test.mjs` to repeat the current-tree check. In the history above, all 58 reference-guide differences and all nine skill differences remained after normalizing line endings.
 
+On Windows with Node 24.19.0, changing the first section heading in the Claude reference copy produced 23,850 bytes of test output with the whole-string assertion. Appending one line produced 21,529 bytes. Reporting the first differing line reduced these runs to 913 and 915 bytes respectively, with the same failing exit status. The locations were lines 5 and 793. The sizes include the Node test runner's output and vary with the environment.
+
 The replay runs locally in a Minions clone containing both revisions. Each tally key is the number of changed blobs followed by whether all three copies agree.
 
 ```python

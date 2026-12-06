@@ -850,7 +850,11 @@ test('installed host instructions match the skill on targeted search and the lea
     for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md', 'validate-batch.mjs']) {
       const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
       const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
-      assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);
+      const trackedLines=tracked.split(/\r?\n/), installedLines=installed.split(/\r?\n/);
+      for(let i=0;i<Math.max(trackedLines.length,installedLines.length);i++) {
+        if(trackedLines[i]!==installedLines[i])
+          assert.fail(host+'/skills/free-sidekick/'+name+' first differs from the fresh install at line '+(i+1));
+      }
     }
   } finally {await rm(workspace, {recursive: true, force: true});}
 });
