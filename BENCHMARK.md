@@ -6561,6 +6561,8 @@ Of the 68 model IDs listed by multiple directories, 66 also appeared under a com
 
 A host deciding whether to refresh a saved directory can measure how often copying the previous inventory would miss a change. In the pinned mnfst Git history, compare adjacent revisions by exact provider display name and case-sensitive model ID. Across 39 comparisons, 3,839 previously listed pairs persisted and 252 disappeared. Carrying forward the previous inventory therefore retained a correct listing for 93.8% of its predictions. It covered 94.3% of the next revisions' listed pairs, missing 232 additions. Only eight comparisons reproduced the entire next inventory.
 
+A count-only refresh check would skip 11 comparisons. In three of those, even the counts for every individual provider with listed models stayed identical while exact membership changed. At revisions `107293ad`, `087826b2` and `64a91fef`, respectively, eight, three and four provider/model pairs disappeared and an equal number appeared. Across these revisions a host comparing counts would miss 15 additions and 15 removals. To audit inventory membership, compare sets of exact pairs.
+
 One of those eight comparisons changed two model quotas. At revision `534997a4`, the directory cut both Google Gemini Flash-Lite listings from 30 RPM and 1,500 RPD to 15 RPM and 500 RPD. A cache keyed only by provider and model names would miss a threefold reduction in the stated daily allowance. The other seven comparisons preserved all listed per-model quota text after whitespace and unknown-value normalization.
 
 These totals count a pair once per revision comparison. They describe this directory's updates, whose spacing varies. A disappearance triggers a source recheck; testing actual provider availability requires separate evidence.
@@ -6594,6 +6596,13 @@ for rev in revs:
         counts["retained"] += len(previous.keys() & current.keys())
         counts["dropped"] += len(previous.keys() - current.keys())
         counts["added"] += len(current.keys() - previous.keys())
+        if len(current) == len(previous):
+            counts["same_size"] += 1
+            additions = current.keys() - previous.keys()
+            if additions:
+                old_counts = Counter(provider for provider, model in previous)
+                new_counts = Counter(provider for provider, model in current)
+                print("equal size", rev[:8], len(additions), "per-provider counts equal", old_counts == new_counts)
         if current.keys() == previous.keys():
             counts["exact"] += 1
             for key in sorted(current):
