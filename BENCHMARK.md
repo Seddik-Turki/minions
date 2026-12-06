@@ -848,20 +848,19 @@ The [bundled hourly counts](demo/bgl-hourly-counts.csv) contain one row per obse
 
 When an investigator can open hours independently, how many hourly reports should they request to cover half the recorded alerts? In the [BGL hourly counts](demo/bgl-hourly-counts.csv), the six busiest hours together held 159,542 alerts, below the target of 174,230. The seventh raised coverage to 177,169. These seven hours fell on two UTC dates and contained 227,998 records to inspect. The shortest continuous alternative took 64 hours and contained 279,481 records. Choosing seven separate hours gives a reviewer less surrounding chronology. The seven-hour minimum assumes every hour costs one review slot. Minimizing the number of records read is a different objective.
 
-Run this in SQLite with the bundled CSV imported into `hours(hourStart INTEGER, alerts INTEGER, records INTEGER)`. Use one row per UTC hour, merging disjoint slices first. For any fixed number of hours, choosing the largest alert counts maximizes coverage. The first prefix to reach half therefore proves the minimum. Earliest hour breaks ties. A zero-alert dataset returns no row.
+Run this in SQLite with the bundled CSV imported into `hours(hourStart INTEGER, alerts INTEGER, records INTEGER)`. Use one row per UTC hour, merging disjoint slices first. For any fixed number of hours, choosing the largest alert counts maximizes coverage. The first prefix to reach half therefore proves the minimum. Earliest hour breaks ties. The query returns the hour starts to request in review order, with cumulative alert and record counts. Sorting the seven selected starts chronologically and coalescing adjacent hours gives two intervals (2005-06-12 00:00 to 2005-06-12 06:00 and 2005-06-14 16:00 to 2005-06-14 17:00, UTC, exclusive ends). A zero-alert dataset returns no row.
 
 ```sql
 WITH ranked AS (
-  SELECT row_number() OVER w AS hours_selected,
-         sum(alerts) OVER w AS covered,
-         sum(records) OVER w AS to_read,
+  SELECT hourStart, alerts, records, row_number() OVER w AS review_order,
+         sum(alerts) OVER w AS covered, sum(records) OVER w AS to_read,
          sum(alerts) OVER () AS total
   FROM hours
   WINDOW w AS (ORDER BY alerts DESC, hourStart ROWS UNBOUNDED PRECEDING)
 )
-SELECT hours_selected, covered, to_read, total FROM ranked
-WHERE total > 0 AND 2 * covered >= total
-ORDER BY hours_selected LIMIT 1;
+SELECT review_order, hourStart, alerts, records, covered, to_read, total FROM ranked
+WHERE total > 0 AND 2 * (covered - alerts) < total
+ORDER BY review_order;
 ```
 
 ### Which 64-hour review window covers the most alert tags?
