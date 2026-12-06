@@ -2813,6 +2813,60 @@ How much memory does a highly compressed member need during verification? The [p
 
 Keeping the uncompressed payload at 16 MiB and changing the file count gave a different result. With 1, 256 and 16,384 equally sized payload files, peak Python-traced allocations were 3.12, 1.05 and 14.73 MiB on the same Python version. The middle case used less memory than either extreme. The verifier streams payload bytes but retains the ZIP directory and manifest inventory for path checks. Supply `--inventory` to the payload-size replay to reproduce this comparison. The 16 MiB excludes the generated RECORD, which grows with file count. Those measurements used the verifier at `70943b1`. Reading RECORD twice, first to validate path multiplicities and then to verify payloads, reduced the 16,384-file peak from 14.73 to 10.36 MiB (29.7% fewer traced bytes). The 1-file and 256-file peaks with this implementation were 3.14 and 1.05 MiB.
 
+#### Can a wheel reviewer index files by basename alone?
+
+A reviewer building a searchable inventory of Python wheels needs to keep the release and full member path. Across 27 digest-pinned pip releases, all 12,279 files (including each RECORD) had distinct full paths within their release after Python Unicode case folding. Flattening the same paths to case-folded basenames lost 3,372 inventory entries. Of 1,041 repeated basename groups counted separately per release, 1,025 contained different payload bytes. Every release had at least one such group. The other 16 groups had identical contents at different paths; the installation locations still matter.
+
+A synthetic ZIP with a wheel-style RECORD provides the converse check. Its `demo/Index.txt` and `demo/index.txt` have different bytes and both pass the verifier's size and hash checks. They map to a single case-folded full-path key. This control tests the integrity checker and a proposed index key. Filesystem extraction behavior depends on the target's naming rules and was outside the replay. To reproduce, pass the pinned wheel directory as the first argument:
+
+```python
+from collections import defaultdict, Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+totals = Counter()
+for name, digest in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as z:
+        paths = [i.filename for i in z.infolist() if not i.is_dir()]
+        full = defaultdict(set)
+        flat = defaultdict(list)
+        for path in paths:
+            full[path.casefold()].add(path)
+            flat[path.rsplit("/", 1)[-1].casefold()].append(path)
+        repeated = [group for group in flat.values() if len(group) > 1]
+        mixed = [group for group in repeated if len({z.read(p) for p in group}) > 1]
+        totals.update(wheels=1, files=len(paths), fullCollisions=sum(len(g)>1 for g in full.values()),
+                      repeatedBasenames=len(repeated), mixedPayloadGroups=len(mixed),
+                      wheelsWithMixedGroups=bool(mixed), lostNames=len(paths)-len(flat))
+print(dict(totals))
+
+import base64, csv, io, subprocess, tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    wheel = Path(tmp) / "demo-1-py3-none-any.whl"
+    record = "demo-1.dist-info/RECORD"
+    members = {"demo/Index.txt": b"first", "demo/index.txt": b"second"}
+    manifest = io.StringIO(newline="")
+    writer = csv.writer(manifest)
+    with ZipFile(wheel, "w") as z:
+        for path, data in members.items():
+            z.writestr(path, data)
+            checksum = base64.urlsafe_b64encode(sha256(data).digest()).rstrip(b"=").decode()
+            writer.writerow([path, "sha256=" + checksum, len(data)])
+        writer.writerow([record, "", ""])
+        z.writestr(record, manifest.getvalue())
+    pin = sha256(wheel.read_bytes()).hexdigest()
+    subprocess.run([sys.executable, "bench/check-wheel-records.py", str(wheel),
+                    "--expected-sha256", pin], check=True)
+    with ZipFile(wheel) as z:
+        assert len({p.casefold() for p in z.namelist()}) == 2
+        assert z.read("demo/Index.txt") != z.read("demo/index.txt")
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
