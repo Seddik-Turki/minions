@@ -719,6 +719,8 @@ Extract a code block by concatenating its text nodes in document order with thei
 
 ### Checking documentation discoverability
 
+When planning several anchor renames, count incoming links to estimate edits and take the union of referring pages to assign review work. For the pinned Python documentation archive, pass one `--impact "PAGE#FRAGMENT"` per destination to `bench/survey-doc-fragment-scope.py`. Its `referringPages` field gives the combined link count for each page. [Anchor rename replay](sidekick://benchmarks/topics/which-documentation-anchor-would-affect-the-most-pages-if-renamed)
+
 For each new page, collect incoming links separately from its outgoing links. Resolve each link from the referring page, then look up the decoded fragment among IDs and named anchors on that destination page. An anchor on a third page can mask a broken link if the audit pools anchors across the site. Run the corpus check locally and give a worker the referring URL, resolved destination and unmatched fragment when a failure needs interpretation. [Fragment lookup replay](sidekick://benchmarks/search/fragment%20lookup%20scope) Give a worker the added and removed references, their direction, and which link forms were checked. Claims about external bookmarks or deployed navigation need evidence from those sources. [Incoming link audit](sidekick://benchmarks/search/new%20documentation%20page%20discoverable)
 
 ### Checking platform availability
