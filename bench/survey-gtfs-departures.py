@@ -280,7 +280,7 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
                 if code not in ("0", "1", "2", "3"):
                     raise ValueError(f"Unknown drop_off_type {code!r} at stop {drop_off_stop}")
                 if code == "0":
-                    drop_off_calls[trip].append((seq, r.get("arrival_time") or None))
+                    drop_off_calls[trip].append((seq, r.get("arrival_time") or None, r["departure_time"] or None))
             if schedules[trip][seq] == (stop, clock):
                 permission = r.get(permission_field) or "0"
                 if permission not in ("0", "1", "2", "3"):
@@ -322,8 +322,10 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
             calls = drop_off_calls.get(visit["tripId"], [])
             pos = bisect_right(calls, visit["stopSequence"], key=lambda call: call[0])
             if pos < len(calls):
-                seq, arrival = calls[pos]
+                seq, arrival, departure = calls[pos]
                 visit["firstRegularDropOff"] = {"stopSequence": seq, "arrivalTime": arrival}
+                if arrival is None and departure is not None:
+                    visit["firstRegularDropOff"]["arrivalNoLaterThanDeparture"] = departure
                 visit["lastRegularDropOffSequence"] = calls[-1][0]
                 reachable.append(visit)
         visits = reachable

@@ -88,7 +88,8 @@ class ScheduledTripMatchTest(unittest.TestCase):
             cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
                    "--trip-matches", "R", "0", "A", "24:00:00", "--service-date", "2026-12-07", "--drop-off-stop", "D"]
             first, second = json.loads(subprocess.check_output(cmd))["visits"]
-            self.assertEqual(first["firstRegularDropOff"], {"stopSequence": 10, "arrivalTime": None})
+            self.assertEqual(first["firstRegularDropOff"], {"stopSequence": 10, "arrivalTime": None,
+                                                            "arrivalNoLaterThanDeparture": "24:00:00"})
             self.assertEqual(second["firstRegularDropOff"], {"stopSequence": 30, "arrivalTime": "24:10:00"})
             self.assertEqual([v["lastRegularDropOffSequence"] for v in (first, second)], [30, 30])
 
