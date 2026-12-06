@@ -90,6 +90,7 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+const groqDeprecationsUrl='https://console.groq.com/docs/deprecations.md';
 const nvidiaInventoryUrl='https://integrate.api.nvidia.com/v1/models';
 const electronInventoryUrl='https://api.electronhub.ai/v1/models';
 const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
@@ -268,6 +269,33 @@ async function inventoryRows(response,url) {
   }
 }
 
+function groqDeprecationEntries(document) {
+  const models=new Map();
+  const lines=document.split(/\r?\n/);
+  for(let i=0;i<lines.length;i++) {
+    if(!lines[i].trimStart().startsWith('|')) continue;
+    const cells=line=>line.trim().slice(1,-1).split('|').map(cell=>cell.trim());
+    const [modelHeader,dateHeader,replacementHeader]=cells(lines[i]);
+    if(!['Deprecated Model','Model ID'].includes(modelHeader) || dateHeader!=='Shutdown Date' ||
+       replacementHeader!=='Recommended Replacement Model ID' || !/^\s*\|(?:\s*-+\s*\|){3}\s*$/.test(lines[++i] ?? ''))
+      throw Error('Unrecognized Groq deprecation table');
+    const first=i+1;
+    while(lines[i+1]?.trimStart().startsWith('|')) {
+      const line=lines[++i],row=cells(line);
+      const [model,date,replacement]=row;
+      const match=/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/.exec(date ?? '');
+      const shutdownDate=match && '20'+match[3]+'-'+match[1].padStart(2,'0')+'-'+match[2].padStart(2,'0');
+      if(!line.trimEnd().endsWith('|') || row.length!==3 || !/^[\w./:-]+$/.test(model) || !realDate(shutdownDate) || !replacement)
+        throw Error('Invalid Groq deprecation row at line '+(i+1));
+      if(!models.has(model)) models.set(model,{id:model,notices:[]});
+      models.get(model).notices.push({shutdownDate,replacementText:replacement,sourceLine:i+1});
+    }
+    if(i<first) throw Error('Empty Groq deprecation table');
+  }
+  if(!models.size) throw Error('No Groq deprecation tables');
+  return [...models.values()];
+}
+
 function ledgerSourceUrls(file) {
   if(file.encoding!=='base64' || typeof file.content!=='string')
     throw Error('OmniRoute ledger content unavailable');
@@ -290,6 +318,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       if(!response.ok) throw Error('HTTP '+response.status);
       let entries,firstPageTotal,coverage,sourceUrls;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else if(id==='groq-deprecations') entries=groqDeprecationEntries(await response.text());
       else if(id==='nvidia-inventory') {
         entries=(await inventoryRows(response,url)).map(({id})=>({id}));
       }
@@ -517,13 +546,14 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const leads=await uncataloguedProviderLeads();
   const today=now.toISOString().slice(0,10);
   const month=today.slice(0,7);
-  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     ...['omniroute-guide','omniroute-catalog','omniroute-retired'].map(id=>scoutEvidence(id,
       'https://api.github.com/repos/cheaper-inference/OmniRoute/contents/'+omniFiles[id].path,refresh,due,now)),
     scoutEvidence('huggingface-promotions',huggingFaceInventoryUrl,refresh,due,now),
     scoutEvidence('electronhub-tools',electronInventoryUrl,refresh,due,now),
     scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,refresh,due,now),
+    scoutEvidence('groq-deprecations',groqDeprecationsUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -570,7 +600,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
-  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
@@ -606,6 +636,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:{...summarizeInventory(huggingFacePromotions),
       listedToolModelsByProvider:huggingFacePromotions.observedAt ? Object.fromEntries([...toolModelCounts].sort(([a],[b])=>a.localeCompare(b))) : null},
+    groqDeprecations:summarizeInventory(groqDeprecations),
     electronHubTools:summarizeInventory(electronHubTools),
     nvidiaInventory:summarizeInventory(nvidiaInventory),
     changelog:{...summarizeInventory(changelog),...announcementEvidence,recentEventCounts:changelog.observedAt ? recentEventCounts : null,
@@ -735,10 +766,11 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
       ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
-  const [huggingFacePromotions,electronHubTools,nvidia]=await Promise.all([
+  const [huggingFacePromotions,electronHubTools,nvidia,groq]=await Promise.all([
     savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
     savedModelOffers('electronhub-tools',electronInventoryUrl,model),
-    scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false)
+    scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false),
+    scoutEvidence('groq-deprecations',groqDeprecationsUrl,false,false)
   ]);
   if(checkBudget) {
     huggingFacePromotions.budget={promptTokens,outputTokens};
@@ -756,7 +788,10 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     nvidiaInventory.comparison=nvidiaInventory.listing==='listed' ? 'listed_in_both' :
       nvidiaInventory.listing==='absent_from_snapshot' ? 'directory_only_in_compared_snapshots' : 'unavailable';
   }
-  return {model,sources,huggingFacePromotions,electronHubTools,nvidiaInventory,
+  const groqDeprecations={source:groqDeprecationsUrl,observedAt:groq.observedAt,stale:groq.stale,
+    lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
+    notices:groq.observedAt ? (groq.entries.find(row=>row.id===model)?.notices ?? []) : null};
+  return {model,sources,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};

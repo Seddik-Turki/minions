@@ -560,6 +560,10 @@ test('scouting reuses recent observations and retains independent search evidenc
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
+    if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
+      '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
+      '| older | 1/6/25 | newer or other (text only) |','| older | 2/6/25 | — |'
+    ].join('\n'));
     if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
     if(url==='https://api.electronhub.ai/v1/models') {
@@ -691,7 +695,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(fresh.searchBrief.modelNameSource,'requested');
   assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
-  assert.equal(requests,16);
+  assert.equal(requests,17);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
@@ -824,7 +828,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(hf.nvidiaInventory,undefined);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,16);
+  assert.equal(requests,17);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -844,6 +848,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(!recovered.rows.find(r=>r.provider===provider.slug).models.includes(removed.id));
   offline=true;
   const failed=await providerScout({refresh:true});
+  const migration=(await findModelLeads('older')).groqDeprecations;
+  assert.equal(migration.stale,true);
+  assert.deepEqual(migration.notices,[
+    {shutdownDate:'2025-01-06',replacementText:'newer or other (text only)',sourceLine:3},
+    {shutdownDate:'2025-02-06',replacementText:'—',sourceLine:4}
+  ]);
+  assert.deepEqual((await findModelLeads('Older')).groqDeprecations.notices,[]);
   assert.equal(failed.huggingFacePromotions.stale,true);
   assert.deepEqual((await providerScout({summary:true})).huggingFacePromotions.listedToolModelsByProvider,{worker:1});
   assert.deepEqual(failed.huggingFacePromotions.entries,fresh.huggingFacePromotions.entries);
