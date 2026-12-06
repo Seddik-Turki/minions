@@ -8885,6 +8885,30 @@ To check your own CSV, run `python bench/compare-csv-windows.py flights.csv --ye
 
 To track routes, replace `--key dest` with `--key origin --key dest`. The same January–March and February–April windows contained 200 and 201 origin–destination pairs. Four pairs entered (JFK–ABQ, JFK–IAH, JFK–SDF, LGA–AVL) and three left (EWR–AVL, JFK–MEM, LGA–BWI). AVL remained in the destination inventory while the origin serving it changed. The composite-key report returns components in argument order and keeps them separate even when a component contains punctuation.
 
+How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
+
+Run this SQLite query after importing the pinned CSV as `flights`. It counts each continuing destination once per shift, regardless of flight volume. The three result columns are continuing pairs, pairs with a changed origin set, and changed pairs with equal origin counts.
+
+```sql
+WITH RECURSIVE starts(s) AS (
+  VALUES (1) UNION ALL SELECT s + 1 FROM starts WHERE s < 9
+), monthly AS (
+  SELECT DISTINCT CAST(month AS INTEGER) AS m, origin, dest FROM flights
+), route_windows AS (
+  SELECT s, origin, dest,
+         MAX(m BETWEEN s AND s + 2) AS old_member,
+         MAX(m BETWEEN s + 1 AND s + 3) AS new_member
+  FROM starts JOIN monthly ON m BETWEEN s AND s + 3
+  GROUP BY s, origin, dest
+), destinations AS (
+  SELECT s, dest, SUM(old_member) AS old_count, SUM(new_member) AS new_count,
+         MAX(old_member <> new_member) AS changed
+  FROM route_windows GROUP BY s, dest
+)
+SELECT COUNT(*), SUM(changed), SUM(changed AND old_count = new_count)
+FROM destinations WHERE old_count > 0 AND new_count > 0;
+```
+
 For the related worker comparisons, see the [fleet turnover summary](#how-much-worker-input-does-a-fleet-turnover-summary-save-over-the-full-aircraft-id-report) and the [recurring activity threshold](#which-destinations-crossed-the-recurring-activity-threshold-this-quarter).
 
 Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
