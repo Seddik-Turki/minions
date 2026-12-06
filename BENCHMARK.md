@@ -12413,6 +12413,61 @@ In a [two-answer synthetic worker trial](bench/receipts/junit-body-attribution.j
 
 Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Add `--smallest-bytes` to select locally before sending a packet. Across all 169 eligible reports it returned 186,300 bytes, choosing shared bodies in ten and ordinary rows in the rest. With no diagnostics it emitted zero bytes. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
 
+### Can a worker reuse a JUnit diagnostic from an earlier report?
+
+A parent triaging a batch of reports might skip reading a diagnostic if its kind and short message appeared in an earlier file. In the pinned corpus, **28 of 158 occurrences with nonblank messages** matched an earlier report on both fields. For 23 of those occurrences the full projected body had also appeared. The other **five carried new evidence**, even though each message had been associated with only one body in earlier reports. For example, suite 1, testcase 1 of `gtester/testcase3/result.xml` reused `exit-status=-256` with a different body.
+
+For a shared review queue, compare the full body before reusing its text and retain the report and testcase coordinates on every occurrence. Even an exact repeat of the recorded text leaves the underlying cause open. This replay visits the junitparser archive first, then the Jenkins xUnit archive, and sorts member paths within each. It updates the cache only after finishing a report. This is a simulated review order for fixture files, not a chronology of CI runs. Of the 227 projected diagnostics, 69 had absent or blank messages and were excluded from the lookup.
+
+Run from the checkout with the two pinned ZIPs in that order.
+
+```python
+import hashlib, json, runpy, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+api = runpy.run_path("bench/survey-junit-duplicates.py")
+sources = [
+    ("tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
+    ("src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"),
+]
+counts = Counter()
+prior = defaultdict(set)
+for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
+    assert hashlib.sha256(Path(archive).read_bytes()).hexdigest() == digest
+    with ZipFile(archive) as z:
+        for name in sorted(z.namelist()):
+            if not name.partition("/")[2].startswith(prefix) or not name.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(z.read(name))
+            except ET.ParseError:
+                continue
+            if root.tag == api["CHECK_ROOT"] or root.tag.rpartition("}")[2] not in {"testsuite", "testsuites"}:
+                continue
+            current = defaultdict(set)
+            for row in api["failure_rows"](root, include_retries=True, require_complete=True):
+                counts["all"] += 1
+                msg = row["attributes"].get("message", "")
+                if not msg.strip():
+                    continue
+                counts["withMessage"] += 1
+                key = (row["kind"], msg)
+                body = json.dumps({k: row[k] for k in ("kind","attributes","text","parts") if k in row},
+                                  sort_keys=True)
+                if key in prior:
+                    counts["priorMessage"] += 1
+                    counts["seenBody" if body in prior[key] else "newBody"] += 1
+                    if len(prior[key]) == 1 and body not in prior[key]:
+                        counts["newAfterOnePriorBody"] += 1
+                current[key].add(body)
+            for key, bodies in current.items():
+                prior[key].update(bodies)
+print(dict(counts))
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
