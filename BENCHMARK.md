@@ -12043,6 +12043,8 @@ The shipped `FoundCandidates` collection exposes the iterator difference to a ca
 
 When the installed candidate was preferred, the first truth check read zero index candidates in both releases. Full iteration still read three and yielded `[8,9,7,3]`. For a worker comparing costs, identify the operation, preference and cache state. This fixture counts values yielded by an in-memory source.
 
+The truth-check cache holds one entry shared across collection instances. To measure the effect, the replay builds two collections A and B with separate counters and identical contents. Checking each three times in the order AAABBB took six source-item reads in 20.3 and two in 21.0. Alternating ABABAB raised those totals to 18 and six, respectively. All six answers were true in both schedules. Repeating one collection in isolation would therefore understate the work in the alternating schedule.
+
 Run with CPython 3.11 (verified on 3.11.18) and the pinned wheel directory. Each subprocess imports the collection from its own wheel. On the test machine pip 20.3's vendored `six.moves` import failed under CPython 3.12.16 before the probe ran.
 
 ```python
@@ -12069,6 +12071,24 @@ for prefer in (False, True):
     repeat_reads = len(seen) - first_reads
     output = [c.version for c in candidates]
     print(prefer, first, first_reads, again, repeat_reads, output, len(seen) - first_reads - repeat_reads)
+
+def observed_collection():
+    reads = []
+    def source():
+        for version in (9, 7, 3):
+            reads.append(version)
+            yield SimpleNamespace(version=version)
+    return FoundCandidates(source, SimpleNamespace(version=8), False), reads
+
+for schedule in ("AAABBB", "ABABAB"):
+    groups = {key: observed_collection() for key in "AB"}
+    deltas = []
+    for key in schedule:
+        collection, reads = groups[key]
+        before = len(reads)
+        assert bool(collection)
+        deltas.append(len(reads) - before)
+    print(schedule, deltas, sum(deltas))
 """
 for version in ("20.3", "21.0"):
     wheel = survey["pinned_wheel"](Path(sys.argv[1]), version).resolve()
