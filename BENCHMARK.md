@@ -3236,12 +3236,12 @@ for change in [(2, 1), (1, 0), (2, 0)]:
 
 For each mixed stop above, a reviewer needs to see which codes occur, how often, and an actual visit exhibiting each code. Across 159 stops grouped by exact name, route and direction and distinguished by stop ID, sending all 37,614 visits used 809,147 bytes. Sending the count and first trip/sequence example for each code used **18,097 bytes across 318 examples (97.8% fewer bytes)**. The group identifiers are present in both layouts. Each example resolves to a visit in the full packet, and the counts reproduce the full distribution at every stop.
 
-Use the compact packet when the question is whether permissions vary. A passenger asking about a particular trip still needs a lookup for that trip and sequence. The byte comparison covers compact JSON rows with one LF each. Provider token usage and answer quality were unmeasured.
+Use the compact packet when the question is whether permissions vary. A passenger asking about a particular trip still needs a lookup for that trip and sequence. The byte comparison covers compact JSON rows with one LF each. With js-tiktoken 1.0.21 and `o200k_base`, tokenizing each group independently gave 364,720 tokens for full visits and 7,675 for examples plus counts (97.9% fewer). The compact form used fewer tokens for 158 groups and more for one. At Mansfield (CR-Foxboro, direction 1, stop NEC-2040-01), the full visit row used 55 tokens and the compact row used 59. These totals exclude instructions, responses and provider overhead. Add `--tokens` after the archive path with js-tiktoken installed to replay the comparison.
 
 Append this block to the preceding Python replay to reproduce the comparison:
 
 ```python
-import json
+import json, subprocess
 
 wanted = set(mixed)
 all_rows = defaultdict(list)
@@ -3260,11 +3260,12 @@ with ZipFile(sys.argv[1]) as feed:
         entry = by_code[group].setdefault(code, [0, *visit])
         entry[0] += 1
 
-def packet_size(group, body):
+def packet(group, body):
     key, stop = group
-    return len((json.dumps([*key, stop, body], ensure_ascii=False,
-                           separators=(",", ":")) + "\n").encode("utf-8"))
+    return json.dumps([*key, stop, body], ensure_ascii=False,
+                           separators=(",", ":")) + "\n"
 
+packet_pairs = []
 full_bytes = example_bytes = examples = 0
 for group in mixed:
     visits_for_stop = all_rows[group]
@@ -3272,10 +3273,29 @@ for group in mixed:
     evidence = [[code, *entry] for code, entry in sorted(by_code[group].items())]
     assert {code: count for code, count, *_ in evidence} == counts
     assert all([code, trip, seq] in visits_for_stop for code, _, trip, seq in evidence)
-    full_bytes += packet_size(group, visits_for_stop)
-    example_bytes += packet_size(group, evidence)
+    full, compact = packet(group, visits_for_stop), packet(group, evidence)
+    full_bytes += len(full.encode("utf-8"))
+    example_bytes += len(compact.encode("utf-8"))
+    if "--tokens" in sys.argv[2:]:
+        packet_pairs.append([full, compact])
     examples += len(evidence)
 print(len(mixed), sum(map(len, all_rows.values())), examples, full_bytes, example_bytes)
+if "--tokens" in sys.argv[2:]:
+    counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const pairs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+let full = 0, compact = 0, smaller = 0, tied = 0;
+for (const [a, b] of pairs) {
+  const x = enc.encode(a).length, y = enc.encode(b).length;
+  if (y > x) console.log('larger', JSON.parse(a).slice(0, 4), x, y);
+  full += x;
+  compact += y;
+  smaller += Number(y < x);
+  tied += Number(y === x);
+}
+console.log({full, compact, smaller, tied, larger: pairs.length - smaller - tied});
+"""
+    subprocess.run(["node", "-e", counter], input=json.dumps(packet_pairs).encode("ascii"), check=True)
 ```
 
 #### How much boarding-time ambiguity can remain on a known trip?
