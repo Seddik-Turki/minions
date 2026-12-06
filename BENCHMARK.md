@@ -13041,6 +13041,32 @@ When the sender has the original decimals, it can identify uncertain pairs befor
 
 On the 10,299 sensor rows, the replay above compared each packet's decoded flags against the original decimal decisions. Both formats recovered the same 1,465 later-row IDs. The 41 packets containing exact decimals throughout used **134,075 tokens**. The 41 packets mixing exact and rounded decimals used **113,669 tokens**, a reduction of **20,406 (15.2%)**. Both counts include the same per-packet task, split name, first owned row and CSV fields. This measures the inputs for this specific decision. Other questions about the same values may need more precision. A local threshold check suffices when the flag list itself is the only deliverable.
 
+#### Did a free worker apply the strict sensor threshold correctly?
+
+Two fresh delegations to `sidekick-gemini-lite` read the synthetic CSV below with `read_file`. An exact-decimal check before either call gave **[42, 45, 48]**. Each qualifying difference has magnitude 0.10001. Row 43 changes by 0.09999, row 47 by exactly 0.10000, and rows 44 and 46 cross group boundaries.
+
+```csv
+id,person,activity,value
+40,7,2,0.100
+41,7,2,0.200
+42,7,2,0.30001
+43,7,2,0.20002
+44,7,3,0.900
+45,7,3,0.79999
+46,8,3,-0.600
+47,8,3,-0.700
+48,8,3,-0.59999
+```
+
+The first task was: "Read the supplied CSV. Starting at row ID 41, report each later row ID whose immediately preceding row has the same person and activity and whose absolute value difference strictly exceeds 0.1. Row 40 is context. Return only a JSON array of integer IDs in input order." The worker returned `[42]`, omitting 45 and 48. The second task appended: "For each eligible pair, express both printed decimals in hundred-thousandths, subtract as integers, and test whether the magnitude exceeds 10000. Check the decreases and the negative values too." The worker returned `[42, 43, 47, 48]` inside a JSON code fence. It missed 45 and included two ineligible rows. Both answers received incorrect reviews. The second prompt was chosen after seeing the first answer.
+
+| Task | Served model | Requests | Input tokens | Output tokens | Qualifying IDs recovered | Extra IDs | Raw JSON array |
+|---|---|---:|---:|---:|---:|---:|---|
+| Original | gemini-3.5-flash-lite | 2 | 758 | 22 | 1 of 3 | 0 | Yes |
+| Integer arithmetic hint | gemini-3.5-flash-lite | 2 | 840 | 39 | 2 of 3 | 2 | No |
+
+The packet held the precision needed for the decision, yet both replies lost a qualifying row. For this deterministic task, compute the IDs locally and pass them to a worker when interpretation is needed. One trial per prompt on this synthetic fixture leaves the effect of the hint on typical performance unmeasured.
+
 #### How large can a review sample be with equal coverage per person and activity?
 
 Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
