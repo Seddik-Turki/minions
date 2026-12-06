@@ -2742,6 +2742,7 @@ from zipfile import ZipFile
 
 gtfs = run_path("bench/survey-gtfs-departures.py")
 times = defaultdict(set)
+next_departure = {}
 with ZipFile(sys.argv[1]) as feed:
     active = gtfs["active_services"](feed, date(2026, 12, 5))
     patterns = {t["trip_id"]: t["route_pattern_id"] for t in gtfs["records"](feed, "trips.txt")
@@ -2754,6 +2755,9 @@ with ZipFile(sys.argv[1]) as feed:
         second = h * 3600 + m * 60 + s
         if 9 * 3600 <= second < 17 * 3600:
             times[pattern, row["stop_id"]].add(second)
+        elif 17 * 3600 <= second <= 17 * 3600 + 900:
+            key = pattern, row["stop_id"]
+            next_departure[key] = min(next_departure.get(key, second), second)
 
 results = []
 for key, departures in times.items():
@@ -2790,6 +2794,37 @@ for _, key, _, mean_wait in results:
     if key == ("Boat-EastBoston-0-1", "Boat-Lewis"):
         print("ferry", over, span)
 print(sorted(decisions.items()))
+```
+
+#### Does a 15-minute wait target hold for the full 09:00–17:00 window?
+
+Keeping the same date, routes, stops and 4,688 eligible pairs, change the denominator to all eight hours for every pair. Under the uniform-arrival assumption, **1,383 pairs** offered a scheduled departure within 15 minutes for at least 90% of the window. Measuring only between each pair's first and last departures had passed 1,438. Extending the arrival window moved **55 pairs from pass to fail**. No pair moved from fail to pass.
+
+For arrivals just before 17:00, a departure after 17:00 can still satisfy the target. Including the first departure at or after 17:00 and through 17:15 increased covered time for **2,776 pairs**. None crossed the 90% threshold from that adjustment alone. The analysis keeps departures outside the arrival window separate from the ten in-window departures required for eligibility.
+
+Append this to the average-gap replay. Count the initial interval before the first departure, then calculate how much of the trailing interval can reach the next scheduled departure within 900 seconds.
+
+```python
+from collections import Counter
+
+start, end, limit = 9 * 3600, 17 * 3600, 900
+decisions = Counter()
+extended = rescued = 0
+for _, key, _, _ in results:
+    departures = sorted(times[key])
+    gaps = [b - a for a, b in pairwise(departures)]
+    inside = sum(min(gap, limit) for gap in gaps)
+    interior_pass = 10 * inside >= 9 * sum(gaps)
+    covered = inside + min(departures[0] - start, limit)
+    cutoff_pass = 10 * covered >= 9 * (end - start)
+    if key in next_departure:
+        tail = max(0, end - max(departures[-1], next_departure[key] - limit))
+        covered += tail
+        extended += tail > 0
+    full_pass = 10 * covered >= 9 * (end - start)
+    rescued += full_pass and not cutoff_pass
+    decisions[interior_pass, full_pass] += 1
+print(sorted(decisions.items()), extended, rescued)
 ```
 
 ### Review a language-tag migration against the IANA registry
