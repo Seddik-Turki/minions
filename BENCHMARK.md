@@ -13624,24 +13624,29 @@ Across 27 pinned pip wheels, 7,443 filenames each identified exactly one member 
 
 For example, in 20.0, `requirements.py` identified only the vendored packaging module. In 20.1 it also matched pip's internal resolver module. A subtler change occurred between 21.0 and 21.1. In both releases `_in_process.py` had a single match, but its containing directory changed from `pep517` to `pep517/in_process`. A reviewer carrying a worker citation into a new release should resolve the filename again and compare its full path with the recorded one. Reusing a content judgment also requires checking the bytes.
 
+Of the 7,229 citations that still resolved to the same path, 4,964 had identical file contents and 2,265 had changed. In 134 of those changes, even the byte length stayed the same. For example, `pip/_vendor/idna/package_data.py` occupied 21 bytes in both 20.0 and 20.1. All three citations that resolved uniquely at a different path also had changed contents. For a finding based solely on a file’s contents, compare its digest before asking a worker to repeat the review. Findings about how a caller uses that file also depend on evidence outside the file.
+
 Pass the wheel directory to this replay from the checkout. It verifies each archive against its pinned digest.
 
 ```python
 from collections import Counter, defaultdict
 from pathlib import Path
-import runpy, sys, zipfile
+import hashlib, runpy, sys, zipfile
 
 helpers = runpy.run_path("bench/survey-pip-vendoring.py")
 versions = sorted((name.split("-")[1] for name in helpers["PUBLISHED"]),
                   key=lambda v: tuple(map(int, v.split("."))))
 previous = None
 counts, examples = Counter(), {}
+content = Counter()
 for version in versions:
     wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
     current = defaultdict(list)
+    fingerprints = {}
     with zipfile.ZipFile(wheel) as archive:
         for item in archive.infolist():
             if item.filename.startswith("pip/") and not item.is_dir():
+                fingerprints[item.filename] = (item.file_size, hashlib.sha256(archive.read(item)).digest())
                 current[item.filename.rsplit("/", 1)[-1]].append(item.filename)
     if previous is not None:
         for name, paths in previous.items():
@@ -13656,11 +13661,18 @@ for version in versions:
                 state = "same path"
             else:
                 state = "different path"
+            if len(matches) == 1:
+                before, after = prior_fingerprints[paths[0]], fingerprints[matches[0]]
+                unchanged = before == after
+                if before[0] == after[0] and not unchanged:
+                    content[state, "changed at same size"] += 1
+                content[state, "identical" if unchanged else "changed"] += 1
             counts[state] += 1
             examples.setdefault(state, (prior_version, version, paths, matches))
-    previous, prior_version = current, version
+    previous, prior_version, prior_fingerprints = current, version, fingerprints
 print(len(versions), sum(counts.values()), dict(counts))
 print(examples["different path"], examples["ambiguous"])
+print(dict(content))
 ```
 
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
