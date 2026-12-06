@@ -13258,7 +13258,7 @@ for counts in ([len(s.encode("utf8")) for s in payloads], sizes):
 
 #### Should a follow-up switch retrieval methods?
 
-Start with the same three BM25 passages for every question. Compare two ways to spend seven more paragraph slots. The first continues through BM25 rank ten. The second takes the highest IDF-weighted word-overlap results, skipping coordinates already in the first packet. Both choices use only the question and paper. Score the resulting ten passages against the annotations afterward.
+Start with the same three BM25 passages for every question. Compare two ways to spend seven more paragraph slots. The first continues through BM25 rank ten. The second takes the highest IDF-weighted word-overlap results, skipping coordinates already in the first packet. To export the switched follow-up for the same archive and question, run `python bench/survey-qasper.py ARCHIVE --question-id ID --method overlap --exclude-bm25-top 3 --rank-range 1 7`. The range selects positions among the remaining paragraphs. Each returned `rank` is its original position in the overlap ranking. Both choices use only the question and paper. Score the resulting ten passages against the annotations afterward.
 
 Of 1,451 questions, 1,189 had at least one answerable annotation whose nonblank evidence texts all matched body paragraphs exactly. The first three passages already contained a complete reference set for 444. For the remaining 745, the paired outcomes were:
 

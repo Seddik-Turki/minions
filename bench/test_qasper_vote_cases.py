@@ -16,6 +16,19 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_followup_slices_after_excluding_seen_coordinates(self):
+        q = {"question_id": "q", "question": "needle"}
+        paper = {"qas": [q], "full_text": [{"paragraphs": ["needle other", "needle", "third", "fourth"]}]}
+        index = survey["paper_index"](paper)
+        handoff = survey["indexed_handoff"]
+        first = handoff("p", q, index, "bm25", (1, 1))["passages"][0]
+        overlap = handoff("p", q, index, "overlap", (1, 4))["passages"]
+        self.assertEqual(first["paragraph"], 2)
+        self.assertEqual([r["paragraph"] for r in overlap], [1, 2, 3, 4])
+        follow = handoff("p", q, index, "overlap", (1, 2), 1)["passages"]
+        self.assertEqual(follow, [overlap[0], overlap[2]])
+        self.assertEqual(handoff("p", q, index, "overlap", (1, 2), 99)["passages"], [])
+
     def test_followup_citations_use_source_coordinates(self):
         packet = {"paper": "p", "questionId": "q", "question": "Which result?", "passages": [
             {"rank": 4, "section": 2, "paragraph": 9, "text": "evidence"}]}
