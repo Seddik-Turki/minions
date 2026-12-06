@@ -3555,6 +3555,34 @@ FROM late GROUP BY month, carrier
 ORDER BY month, flights_late DESC, carrier;
 ```
 
+#### How many flights account for half the recorded delay minutes?
+
+Sorting the 80,100 late arrivals by delay, the first 16,216 contributed 2,505,444 minutes, 17 minutes short of half. The next flight brought the total to 2,505,536. Thus **16,217 flights (20.25% of late arrivals)** is the smallest number that can account for at least half of the 5,010,922 minutes. The calculation uses the full recorded delay of each arrival at least 15 minutes late.
+
+For a distributed count, workers can return a histogram of delay minutes on disjoint rows. Sum frequencies for each duration before walking the bins in descending order. The pooled histogram had 486 distinct durations. At the cutoff, 15,968 flights exceeded 92 minutes and 290 flights had exactly 92 minutes. Any 249 of those 290 complete a shortest highest-delay list. Including every cutoff tie gives 16,258 flights. If the user needs exactly 16,217 identifiable records, fetch the IDs above the cutoff and apply an agreed ID order within the 92-minute bin.
+
+This SQLite query returns the cutoff duration, its frequency, the count strictly above it and the number needed from the tie:
+
+```sql
+WITH bins AS (
+  SELECT CAST(arr_delay AS INTEGER) AS minutes, COUNT(*) AS flights
+  FROM flights
+  WHERE NULLIF(arr_delay, '') IS NOT NULL AND CAST(arr_delay AS INTEGER) >= 15
+  GROUP BY CAST(arr_delay AS INTEGER)
+), running AS (
+  SELECT *, SUM(minutes * flights) OVER () AS total_minutes,
+         SUM(minutes * flights) OVER (ORDER BY minutes DESC) AS through_minutes,
+         SUM(flights) OVER (ORDER BY minutes DESC) AS through_flights
+  FROM bins
+)
+SELECT minutes, flights AS tied_flights, through_flights - flights AS strictly_above,
+       ((total_minutes + 1) / 2 - (through_minutes - minutes * flights) + minutes - 1)
+         / minutes AS needed_from_tie
+FROM running
+WHERE 2 * through_minutes >= total_minutes
+  AND 2 * (through_minutes - minutes * flights) < total_minutes;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
