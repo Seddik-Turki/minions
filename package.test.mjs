@@ -258,6 +258,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,env,encoding:'utf8',timeout:20000,
       input:JSON.stringify({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri}})+'\n'
     }));
+    const setupUri='sidekick://providers/setup/openrouter';
+    const mcpSetup=JSON.parse(readBenchmark(setupUri).result.contents[0].text);
+    const inspectReport=JSON.parse(execFileSync(process.execPath,[cli,'providers','inspect','openrouter','--offline'],
+      {cwd:sibling,env:isolated,encoding:'utf8'}));
+    assert.deepEqual(inspectReport.localInvocation,{command:process.execPath,args:[cli,'keys','login','openrouter']});
+    assert.deepEqual(mcpSetup.localInvocation,inspectReport.localInvocation);
     const catalogStub=path.join(dir,'catalog-stub.mjs');
     await writeFile(catalogStub,`globalThis.fetch=async()=> {
       const id=process.env.FIXTURE_MODEL;

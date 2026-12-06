@@ -1,6 +1,7 @@
 import {mkdir,readFile,readdir,writeFile,rename,rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
 
 const catalogUrl='https://openrouter.ai/api/v1/models';
@@ -631,13 +632,20 @@ function providerRoutes(platform) {
 }
 
 function setupFields(curated,selectable) {
+  const userActionToEnable=curated?enableStep(curated):null;
+  // Catalog commands contain fixed tokens and may include the documented <id> placeholder.
+  const tokens=userActionToEnable?.split(' ');
+  const localInvocation=tokens?.[0]==='free-sidekick'
+    ? {command:process.execPath,args:[fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url)),...tokens.slice(1)]}
+    : null;
   return {
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
       ...(curated.accountLimitsUrl?{accountLimitsUrl:curated.accountLimitsUrl}:{}),
       ...(curated.termsCheckedAt?{termsCheckedAt:curated.termsCheckedAt}:{}),trainsOnData:curated.trainsOnData??null,
       access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
       officialSources:[...new Set([curated.termsSource,...(curated.additionalSources ?? []),...selectable.map(r=>r.source)].filter(Boolean))]}:null,
-    userActionToEnable:curated?enableStep(curated):null,
+    userActionToEnable,
+    ...(localInvocation && {localInvocation}),
     ...(curated?.keyEnv && !curated.researchOnly ? {credentialVariables:{
       key:curated.keyEnv, minionsEnvFileAliases:curated.aliasEnv ?? [],
       ...(curated.accountEnv ? {account:curated.accountEnv, minionsEnvFileAccountAliases:curated.accountAliasEnv ?? []} : {})
