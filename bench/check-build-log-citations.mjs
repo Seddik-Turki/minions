@@ -22,12 +22,19 @@ async function checkReceipt(path, verifyFindings) {
   const missing=[4,7,8,10].filter(line=>!cited.has(line));
   if(missing.length) throw Error('Missing demo citations for line(s) '+missing.join(', ')+'.');
   if(verifyFindings) {
-    if(typeof receipt.answer!=='string') throw Error('Expected a JSON answer with four structured findings.');
+    const formatHint='Return a raw JSON object with cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage. Omit Markdown fences and prose.';
+    if(typeof receipt.answer!=='string') throw Error(formatHint);
     for(const [field,value,line] of [
       ['cacheRetryOutcome','cache restore succeeded',4], ['missingInputPath','assets/icons/pause.svg',7],
       ['failedStage','asset-manifest',8], ['skippedDownstreamStage','package-web',10]
     ]) {
-      const finding=readJsonPointer(receipt.answer,'/'+field);
+      let finding;
+      try {
+        finding=readJsonPointer(receipt.answer,'/'+field);
+      } catch(error) {
+        if(error instanceof SyntaxError) throw Error(formatHint);
+        throw error;
+      }
       if(finding?.value!==value) throw Error('Incorrect or missing value for '+field+'.');
       if(!['terminal:'+line,'<terminal>:'+line].includes(finding.citation))
         throw Error('Expected '+field+' to cite terminal:'+line+'.');
