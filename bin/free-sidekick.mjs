@@ -806,9 +806,14 @@ async function doctor(options) {
   }
   let keyLauncher = 'free-sidekick';
   if (keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
-    if (path.relative(path.resolve('node_modules', 'free-sidekick'), packageRoot) === '') {
-      keyLauncher = 'node node_modules/free-sidekick/bin/free-sidekick.mjs';
-    } else if (path.basename(path.dirname(packageRoot)) !== 'node_modules') {
+    const modulesDir = path.dirname(packageRoot);
+    if (path.basename(modulesDir) === 'node_modules') {
+      const toProject = path.relative(process.cwd(), path.dirname(modulesDir));
+      if (path.basename(packageRoot) === 'free-sidekick' &&
+          (!toProject || toProject.split(path.sep).every(segment => segment === '..'))) {
+        keyLauncher = 'node ' + path.posix.join(toProject.split(path.sep).join('/'), 'node_modules/free-sidekick/bin/free-sidekick.mjs');
+      }
+    } else {
       keyLauncher = 'node bin/free-sidekick.mjs';
       line(null, 'Run the provider setup commands below from the Minions checkout root.');
     }

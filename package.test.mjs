@@ -113,6 +113,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const doctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],{env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.match(doctor,/node node_modules\/free-sidekick\/bin\/free-sidekick\.mjs keys set groq/);
     assert.doesNotMatch(doctor,/from the Minions checkout root/i);
+    const nestedProjectDir=path.join(dir,'source files','feature');
+    await mkdir(nestedProjectDir,{recursive:true});
+    const nestedDoctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],
+      {env:isolated,cwd:nestedProjectDir,encoding:'utf8',timeout:20000});
+    const launcher=nestedDoctor.match(/node (\S+) keys set groq/)?.[1];
+    assert.equal(launcher,'../../node_modules/free-sidekick/bin/free-sidekick.mjs');
+    assert.equal(execFileSync(process.execPath,[launcher,'--version'],{env:isolated,cwd:nestedProjectDir,encoding:'utf8'}).trim(),manifest.version);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
