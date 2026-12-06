@@ -3519,6 +3519,52 @@ For a synthetic Saturday 01:00 lookup on a non-DST day, NVIDIA Nemotron correctl
 
 Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run `python bench/survey-gtfs-departures.py PATH_TO_ZIP`. The [offline replay](bench/survey-gtfs-departures.py) streams the stop-time table and reports the archive digest. The measured archive SHA-256 was `b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af`. The download URL tracks later releases.
 
+#### How long is the gap between yesterday's last service and today's first at the same stop?
+
+On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
+
+Keep the other **56** overnight combinations visible when answering a rider. They had no Monday-service pickup for that same route, direction and stop on the target civil date. Computing a gap for them would require looking beyond that date. The comparison uses scheduled regular pickup. Actual departures and trips on alternative routes would require different evidence.
+
+Run with the pinned schedule ZIP as the first argument. Each side can be summarized before joining by retaining its last or first departure respectively.
+
+```python
+import csv, runpy, sys
+from datetime import date
+from io import TextIOWrapper
+from zipfile import ZipFile
+
+active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+with ZipFile(sys.argv[1]) as feed:
+    previous, current = (active_services(feed, date(2026, 12, d)) for d in (6, 7))
+    with feed.open("trips.txt") as raw:
+        trips = {r["trip_id"]: (r["route_id"], r["direction_id"], r["service_id"])
+                 for r in csv.DictReader(TextIOWrapper(raw))}
+    last_previous, first_current = {}, {}
+    max_clock = 0
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            if not r["departure_time"] or r["pickup_type"] not in ("", "0"):
+                continue
+            route, direction, service = trips[r["trip_id"]]
+            h, m, s = map(int, r["departure_time"].split(":"))
+            t = h*3600 + m*60 + s
+            max_clock = max(max_clock, t)
+            key = (route, direction, r["stop_id"])
+            if service in previous and 86400 <= t < 172800:
+                last_previous[key] = max(t-86400, last_previous.get(key, -1))
+            if service in current and t < 86400:
+                first_current[key] = min(t, first_current.get(key, 86400))
+assert max_clock < 48*3600
+both = last_previous.keys() & first_current.keys()
+gaps = sorted((first_current[k]-last_previous[k], k) for k in both)
+print(len(last_previous), len(first_current), len(both), len(last_previous.keys()-both))
+print("overlap, touch, gap", sum(g<0 for g,k in gaps),sum(g==0 for g,k in gaps),sum(g>0 for g,k in gaps))
+print("minimum and maximum", gaps[0], gaps[-1])
+print("ties at each extreme", sum(g==gaps[0][0] for g,k in gaps),sum(g==gaps[-1][0] for g,k in gaps))
+for g,k in (gaps[0],gaps[-1]):
+    print(k,last_previous[k],first_current[k])
+```
+
 #### Would a same-date search find any overnight stop times in this feed?
 
 Across the 18 Boston calendar dates from November 25 through December 12 for which both service dates were covered, **all 305,009 scheduled stop-time records** in the 00:00–02:00 window came from the previous service date. A same-date-only search returned zero on every date. Daily counts ranged from 14,382 on November 30 to 18,653 on December 5. Although the feed contains 2,808 stop-time templates with departure hours below 02, none belonged to an active service on these 18 target dates.
