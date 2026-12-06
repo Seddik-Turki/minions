@@ -1,0 +1,43 @@
+{
+  "task": "Read the packet [window,selection]. An array lists selected one-based column IDs. A string is a standard Base64 bitmap, column 1 at the least-significant bit of byte 0. Which of columns 28, 32, 197, 198, 559, 561 are selected? Return only a JSON array of the selected IDs in ascending order.",
+  "expected": [
+    28,
+    197,
+    561
+  ],
+  "runs": [
+    {
+      "encoding": "list",
+      "terminalOutput": "[515,[2,28,29,30,31,35,42,43,52,54,55,81,82,83,114,115,121,123,155,195,197,200,265,294,527,555,560,561]]\n",
+      "status": "completed",
+      "answer": "[28,197,561]",
+      "review": "accepted",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 865,
+      "outputTokens": 336,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    },
+    {
+      "encoding": "bitmap",
+      "terminalOutput": "[515,\"AgAAeAQGaAAAAAcAAAAGBQAAAAQAAAAAlAAAAAAAAAAAAQAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAhAE=\"]\n",
+      "status": "unavailable",
+      "answer": null,
+      "review": null,
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 840,
+      "outputTokens": 2547,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "error": "Worker returned no tool-backed answer"
+    }
+  ]
+}

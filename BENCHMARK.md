@@ -11564,7 +11564,7 @@ For the same 2,947 windows, choosing each row by serialized bytes used 128,944 i
 
 List and bitmap byte lengths tied in 39 windows. In window 515, both encodings used 105 bytes for the same 28 selected IDs. Choosing the list on that tie cost 59 tokens versus 33 for the bitmap.
 
-These totals tokenize each JSON row separately, including its LF, using `o200k_base`. A different tokenizer, a combined prompt, or instructions teaching a worker to decode the bitmap can change the comparison. This is an input-size study. A worker's ability to interpret these encodings remains untested.
+These totals tokenize each JSON row separately, including its LF, using `o200k_base`. A different tokenizer, a combined prompt, or instructions teaching a worker to decode the bitmap can change the comparison. This is an input-size study. The membership trial below tests one window on one worker.
 
 Save the preceding Python replay as `select.py` and the following as `count.cjs`. With `js-tiktoken` 1.0.21 available, run `python select.py ARCHIVE --packet-pairs | node count.cjs`. The transport escaping around each pair is removed before tokenization.
 
@@ -11594,6 +11594,12 @@ async function count() {
 }
 count().catch(error => { console.error(error); process.exitCode = 1; });
 ```
+
+#### Can a worker read a sensor bitmap as readily as a list?
+
+Two fresh Groq GPT-OSS-120B delegations received the same six membership queries and decoding instructions for test window 515. Only the selection encoding changed. Both packets were 105 bytes. The list produced the exact requested JSON array `[28,197,561]`, confirmed against the original decimals. That run used two requests, 865 input tokens and 336 output tokens. The bitmap attempt also used two requests and read the supplied packet. It used 840 input tokens and 2,547 output tokens, and the harness returned no usable answer.
+
+On this one comparison the bitmap reduced reported input by 25 tokens. It produced no answer to score for membership accuracy. For an exact membership question, the host can decode locally and check the queried bits directly. [Exact inputs, prompt, outcomes and usage](bench/receipts/sensor-selection-membership.json)
 
 #### Which activity classifier errors should a reviewer inspect first?
 
