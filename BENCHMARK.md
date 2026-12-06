@@ -4845,53 +4845,10 @@ For a handoff triggered by actual departure, add the recorded departure delay in
 
 The scheduled-to-actual comparison excludes 15,816 flights. Of these, 8,214 have a known destination zone but no recorded departure delay, 7,561 have a departure delay but lack a destination zone, and 41 lack both. Summing the two missing-field counts directly would count those 41 flights twice.
 
-Run this Python replay with the pinned flights CSV, airport CSV and tzdata 2025.2 wheel as its three arguments. The desk hours are a scenario assumption. No airport operating schedule or actual arrival time enters the calculation.
+Run the [packaged replay](bench/survey-destination-desk-hours.py) with Python 3.9 or newer. It checks the SHA-256 digest of each input, reads named zones directly from the wheel and prints the counts as JSON. The desk hours are a scenario assumption.
 
-```python
-import csv, sys
-from collections import Counter
-from datetime import datetime, timedelta, timezone
-from functools import lru_cache
-from zipfile import ZipFile
-from zoneinfo import ZoneInfo
-
-flights, airports, wheel = sys.argv[1:]
-with open(airports, encoding="utf-8", newline="") as stream:
-    directory = {row["faa"]: row for row in csv.DictReader(stream)}
-counts = Counter()
-with ZipFile(wheel) as archive, open(flights, newline="") as stream:
-    @lru_cache(None)
-    def named_zone(name):
-        with archive.open("tzdata/zoneinfo/" + name) as data:
-            return ZoneInfo.from_file(data, key=name)
-
-    for row in csv.DictReader(stream):
-        airport = directory.get(row["dest"])
-        if not airport or not airport["tzone"]:
-            counts["unknown"] += 1
-            counts["missing_both" if row["dep_delay"] == "" else "missing_zone_only"] += 1
-            continue
-        instant = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00"))
-        instant += timedelta(minutes=int(row["minute"]))
-        named = instant.astimezone(named_zone(airport["tzone"]))
-        fixed = instant.astimezone(timezone(timedelta(hours=float(airport["tz"]))))
-        counts["compared"] += 1
-        counts["different_wall_time"] += named.utcoffset() != fixed.utcoffset()
-        counts["different_date"] += named.date() != fixed.date()
-        scheduled_open = 9 <= named.hour < 17
-        counts["different_09_to_17"] += scheduled_open != (9 <= fixed.hour < 17)
-        if row["dep_delay"] == "":
-            counts["missing_delay_only"] += 1
-            continue
-        delay = int(row["dep_delay"])
-        actual = (instant + timedelta(minutes=delay)).astimezone(named.tzinfo)
-        actual_open = 9 <= actual.hour < 17
-        if scheduled_open == actual_open:
-            counts["unchanged"] += 1
-        else:
-            counts["opened" if actual_open else "closed"] += 1
-            counts["early_crossings"] += delay < 0
-print(dict(counts))
+```sh
+python bench/survey-destination-desk-hours.py flights.csv airports.csv tzdata-2025.2-py2.py3-none-any.whl
 ```
 
 ### Which carrier accounted for the most arrival-delay minutes?

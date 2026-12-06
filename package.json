@@ -159,6 +159,7 @@
     "bench/receipts/carrier-airport-mix.json",
     "bench/receipts/batch-overlap-feasibility.json",
     "bench/receipts/adjacent-node-attribution.json",
+    "bench/survey-destination-desk-hours.py",
     "bench/survey-flight-weather-join.py",
     "bench/test-flight-weather-scoring.py",
     "bench/receipts/flight-weather-join.json",
