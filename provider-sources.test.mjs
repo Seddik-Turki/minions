@@ -760,6 +760,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(cached.changelog.recentIds.length>0);
   const firstSummary=await providerScout({summary:true,now:new Date('2026-12-03T23:59:59Z')});
   assert.equal(firstSummary.changelog.newIds,null);
+  assert.equal(firstSummary.changelog.previousObservedAt,null);
   assert.equal(firstSummary.changelog.latestAnnouncements.length,3);
   assert.deepEqual(firstSummary.changelog.recentEventCounts,
     {provider_added:15,provider_removed:6,model_added:2,model_removed:27,other:0});
@@ -1333,6 +1334,16 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
   assert.equal(recovered.stale,false);
   assert.equal(recovered.lastFailure,null);
   assert.deepEqual(recovered.entries,baseline.entries);
+  const comparison=(await providerScout({now})).changelog;
+  assert.equal(comparison.previousObservedAt,baseline.observedAt);
+  assert.equal(comparison.observedAt,recovered.observedAt);
+  feed=ambiguous;
+  await scan();
+  const retained=(await providerScout({summary:true,now})).changelog;
+  assert.equal(retained.stale,true);
+  assert.equal(retained.previousObservedAt,baseline.observedAt);
+  assert.equal(retained.observedAt,recovered.observedAt);
+  assert.deepEqual(retained.newIds,comparison.newIds);
   const folder=join(home,'.free-sidekick','provider-sources','directory-feed');
   const latest=readdirSync(folder).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
   await writeFile(join(folder,latest),'{private-corrupt-fixture');

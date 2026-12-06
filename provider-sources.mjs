@@ -379,7 +379,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
   let promotionComparison;
   if(id==='huggingface-promotions' || id==='electronhub-tools') {
     const currentIds=new Set(entries.map(entry=>entry.id));
-    promotionComparison={coverage:latest?.coverage ?? null,previousObservedAt:previous?.observedAt ?? null,
+    promotionComparison={coverage:latest?.coverage ?? null,
       noLongerListedIds:previous ? [...oldIds].filter(key=>!currentIds.has(key)) : null};
   }
   if(id==='huggingface-promotions') {
@@ -407,7 +407,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
   }
   return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
-    entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
+    previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
 }
 
 export const announcementTypes=['provider_added','provider_removed','model_added','model_removed','other'];
