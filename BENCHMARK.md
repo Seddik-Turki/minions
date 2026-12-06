@@ -5358,6 +5358,41 @@ Adding the origin airport to the dated flight number gave exactly one candidate 
 
 The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
 
+#### How much extra data resolves ambiguous flight matches?
+
+Suppose a reviewer already has a lookup and a queue containing local date, origin and flight number. The queue owner can supply carrier on request. Only **26,386 of 336,776 rows** needed that follow-up when matching the pinned flights export against a second projection of itself. Every enriched key resolved to its original row. The replay uses the queue's CSV row ID to address the follow-up and independently verify the result. Candidate selection on the lookup side uses the flight fields alone.
+
+Sending every row ID and carrier took 5,277,312 bytes of compact JSON. Requesting just the ambiguous IDs took 229,099 bytes and returning their ID/carrier pairs took 413,801 bytes, or **642,900 bytes combined (87.8% fewer)**. This compares the extra application payload after the first lookup. The selective approach adds a round trip; transport overhead, model tokens and billing were unmeasured. With two independently produced exports, also check missing keys and whether the extra field resolves each collision.
+
+```python
+import csv
+import json
+import sys
+from collections import defaultdict
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as stream:
+    rows = list(csv.DictReader(stream))
+groups = defaultdict(list)
+def key(row):
+    return tuple(row[k] for k in ("year", "month", "day", "origin", "flight"))
+for row in rows:
+    groups[key(row)].append(row)
+ambiguous = [row for row in rows if len(groups[key(row)]) > 1]
+def payload_bytes(records):
+    pairs = [[r["rownames"], r["carrier"]] for r in records]
+    return len(json.dumps(pairs, separators=(",", ":")).encode("utf-8"))
+answers = {r["rownames"]: r["carrier"] for r in ambiguous}
+for row in rows:
+    candidates = groups[key(row)]
+    if len(candidates) > 1:
+        carrier = answers[row["rownames"]]
+        candidates = [r for r in candidates if r["carrier"] == carrier]
+    assert len(candidates) == 1 and candidates[0]["rownames"] == row["rownames"]
+print(len(rows), len(ambiguous), payload_bytes(rows), payload_bytes(ambiguous))
+request = [r["rownames"] for r in ambiguous]
+print(len(json.dumps(request, separators=(",", ":")).encode("utf-8")))
+```
+
 #### How often does a random sample miss a duplicate flight key?
 
 A researcher checking the dated flight number on 10,000 uniformly sampled records would see a duplicate in only **2.09%** of samples. Across the full 336,776 rows, 336,728 keys occur once and 24 keys occur twice. Detecting a collision within a sample requires drawing both rows of at least one pair. Sampling 50,000 rows raises the detection probability to **41.43%**. The smallest sample with at least a 95% detection probability is **115,364 rows**.
