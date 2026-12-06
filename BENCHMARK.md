@@ -584,6 +584,42 @@ For a one-minute gap alert, 140 adjacent pairs had epoch fields exactly 60 secon
 
 The same replay compares complete archive bytes for adjacent records with identical displayed timestamps. Four of the eight tied pairs are byte-identical. The other four contain distinct records. In rows 4,364,806 and 4,364,807 even the message body matches, but the node fields differ. Keeping one row per displayed timestamp would silently discard four distinct records. For a review of repeated messages, keep node identity, original row positions and occurrence counts available. Two identical archived rows establish repetition in the file; they leave the number of underlying incidents unknown.
 
+#### Did recurring node alerts increase while the overall alerting population fell?
+
+In the pinned Blue Gene/L log, **8,013** distinct node IDs had a tagged alert in July–September 2005 and **6,908** in August–October. Requiring an alert in **every month** reversed the direction: **520** node IDs qualified in the earlier window and **1,024** in the later one. Of the 1,024, 512 continued from the prior window and 512 entered. Eight previously qualifying IDs dropped out. An operator interested in persistent alerts would therefore get a different answer from a dashboard of all nodes seen.
+
+| Minimum active months | July–September | August–October | Entered | Left | Continued |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 8,013 | 6,908 | 905 | 2,010 | 6,003 |
+| 2 | 1,721 | 1,337 | 184 | 568 | 1,153 |
+| 3 | 520 | 1,024 | 512 | 8 | 512 |
+
+Run with the pinned BGL ZIP as the first argument from the Minions installation. The replay uses the recorded calendar date, excludes alerts with missing node IDs, and counts each ID at most once per month. It combines all alert tags. Determining whether the same fault persisted would require linking individual incidents.
+
+```python
+import csv, json, subprocess, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / "alerts.csv"
+    with ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream, path.open("w", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(("year", "month", "node"))
+        for raw in stream:
+            tag, epoch, day, node, rest = raw.split(None, 4)
+            if tag != b"-" and node not in (b"-", b"NULL") and b"2005.07" <= day[:7] <= b"2005.10":
+                writer.writerow((day[:4].decode(), day[5:7].decode(), node.decode()))
+    for n in (1, 2, 3):
+        command = [sys.executable, "bench/compare-csv-windows.py", str(path),
+                   "--year", "year", "--month", "month", "--key", "node", "--start", "2005-07",
+                   "--months", "3", "--min-active-months", str(n), "--summary"]
+        report = json.loads(subprocess.check_output(command))
+        print(n, *(report[k] for k in ("oldDistinct", "newDistinct", "addedCount",
+                                       "removedCount", "continuingCount")))
+```
+
 #### How many distinct nodes appear in tagged alerts across the archive?
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
