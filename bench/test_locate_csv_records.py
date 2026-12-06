@@ -43,6 +43,16 @@ class RecordSpanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly one header"):
             plan(io.StringIO(text), 3, group_field=["a", "missing"])
 
+    def test_fixed_assignment_budget(self):
+        plan = module["plan_chunks"]
+        text = "k\nA\nA\nB\nB\nB\nC\nC\n"
+        for key, expected in ((None, [4, 3]), ("k", [5, 2])):
+            result = plan(io.StringIO(text), group_field=key, max_chunks=2)
+            self.assertEqual([c["records"] for c in result["chunks"]], expected)
+            self.assertEqual(result["minimumRowLimit"], max(expected))
+            empty = plan(io.StringIO("k\n"), group_field=key, max_chunks=2)
+            self.assertEqual((empty["minimumRowLimit"], empty["chunks"]), (0, []))
+
     def test_counts_need_only_the_matching_field(self):
         text = "status,note\npending,one\ndone,two\npending,three\n"
         self.assertEqual(locate(io.StringIO(text), "status", "pending", None, 0),

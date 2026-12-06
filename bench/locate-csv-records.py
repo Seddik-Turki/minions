@@ -38,28 +38,66 @@ def record_groups(reader, header, group_field, size):
         count = 1
         for _, end, _ in group:
             count += 1
-            if count > size:
+            if size is not None and count > size:
                 raise ValueError(f"Group starting on line {start} exceeds {size} records")
         yield start, end, count
 
 
-def plan_chunks(stream, size, *, delimiter=",", group_field=None):
-    if size < 1:
+def minimum_row_limit(groups, max_chunks):
+    low = max((count for _, _, count in groups), default=0)
+    high = sum(count for _, _, count in groups)
+    while low < high:
+        cap = (low + high) // 2
+        chunks = 1
+        used = 0
+        for _, _, count in groups:
+            if used + count > cap:
+                chunks += 1
+                used = 0
+            used += count
+        if chunks <= max_chunks:
+            high = cap
+        else:
+            low = cap + 1
+    return low
+
+
+def plan_chunks(stream, size=None, *, delimiter=",", group_field=None, max_chunks=None):
+    if (size is None) == (max_chunks is None):
+        raise ValueError("Specify either a record limit or a chunk limit")
+    if max_chunks is not None and max_chunks < 1:
+        raise ValueError("--max-chunks must be positive")
+    if size is not None and size < 1:
         raise ValueError("--chunk-records must be positive")
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
     if not header:
         raise ValueError("Expected a header row")
     header_end = reader.line_num
+    groups = record_groups(reader, header, group_field, size)
+    if max_chunks is not None:
+        if group_field is None:
+            records = sum(1 for _ in groups)
+            size = (records + max_chunks - 1) // max_chunks
+            stream.seek(0)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
+            next(reader)
+            groups = record_groups(reader, header, None, size)
+        else:
+            groups = list(groups)
+            size = minimum_row_limit(groups, max_chunks)
     chunks = []
     total = 0
-    for start, end, count in record_groups(reader, header, group_field, size):
+    for start, end, count in groups:
         if not chunks or chunks[-1]["records"] + count > size:
             chunks.append({"firstLine": start, "lastLine": end, "records": 0})
         chunks[-1]["lastLine"] = end
         chunks[-1]["records"] += count
         total += count
-    return {"headerLastLine": header_end, "records": total, "chunks": chunks}
+    result = {"headerLastLine": header_end, "records": total, "chunks": chunks}
+    if max_chunks is not None:
+        result["minimumRowLimit"] = size
+    return result
 
 
 def locate(stream, field, value, id_field, limit, *, delimiter=","):
@@ -89,25 +127,27 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
     mode.add_argument("--chunk-records", type=int, metavar="N", help="plan inclusive line ranges of up to N data records")
+    mode.add_argument("--max-chunks", type=int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
     parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
-    if args.keep_group is not None and args.chunk_records is None:
-        parser.error("--keep-group requires --chunk-records")
+    if args.keep_group is not None and args.field is not None:
+        parser.error("--keep-group requires --chunk-records or --max-chunks")
     if args.field is not None and args.equals is None:
         parser.error("--field requires --equals")
-    if args.chunk_records is not None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
-        parser.error("--chunk-records cannot be combined with match options")
+    if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
+        parser.error("Chunk planning cannot be combined with match options")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
             delimiter = "\t" if args.tsv else ","
-            if args.chunk_records is not None:
-                result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group)
+            if args.field is None:
+                result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group,
+                                     max_chunks=args.max_chunks)
             else:
                 limit = 20 if args.limit is None else args.limit
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter)

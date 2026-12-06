@@ -1850,7 +1850,9 @@ For 34 assignments in file order, **10,421 rows is the smallest per-assignment l
 
 For a fixed limit, pack consecutive days until the next day would exceed it. Each greedy cut reaches at least as far as any feasible cut using the same number of assignments: the first cut is maximal, and starting the next assignment farther along can only reduce the rows it must cover. The 35 assignments at 10,420 therefore rule out every smaller limit. This bound applies to consecutive ranges in the original file order.
 
-To find the limit for this fixture, run the snippet with the flights CSV path. It scans the file once and searches the 365 daily counts locally.
+Use `python bench/locate-csv-records.py flights.csv --max-chunks 34 --keep-group year --keep-group month --keep-group day` to return the minimum row limit and the inclusive line ranges together. The planner returned the same 34 ranges as the explicit 10,421-row command.
+
+To independently find the limit for this fixture, run the snippet with the flights CSV path. It scans the file once and searches the 365 daily counts locally.
 
 ```python
 import csv, sys
