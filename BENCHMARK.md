@@ -2994,6 +2994,52 @@ for renderer in renderers:
     print(path)
 ```
 
+#### Can a second disabled Markdown rule hide behind a matching diagnosis?
+
+A migration may change two settings at once. Disabling each pair of the four rules in the preceding study gives six configurations outside its candidate list. All six followed a valid branch to a single-rule diagnosis. Comparing the published HTML verdicts on all 652 fixtures exposed every mismatch.
+
+| Disabled pair | Apparent single disabled rule | Fixtures disagreeing with that diagnosis | First conflicting example |
+|---|---|---:|---:|
+| Reference definitions and escapes | Escapes | 68 | 23 |
+| Reference definitions and fences | Fences | 76 | 23 |
+| Reference definitions and indented code | Indented code | 76 | 23 |
+| Escapes and fences | Escapes | 35 | 19 |
+| Escapes and indented code | Escapes | 50 | 1 |
+| Fences and indented code | Indented code | 33 | 19 |
+
+For these six controls, a fixed follow-up panel of examples **1, 19 and 23** always contradicts the apparent diagnosis on at least one verdict. No fixed pair of fixtures covers all six controls. A worker can reuse any panel result already collected during diagnosis. The panel was chosen using these controls; other settings require separate evidence.
+
+Continue the preceding replay to compare each control with its apparent configuration and verify the panel against all fixture pairs:
+
+```python
+by_id = {case["example"]: case for case in cases}
+def verdict(renderer, i):
+    c = by_id[i]
+    return renderer.render(c["markdown"]) == c["html"]
+
+def leaf(renderer):
+    node, path = tree, []
+    while node:
+        i, yes, no = node
+        passed = verdict(renderer, i)
+        path.append((i, passed))
+        node = yes if passed else no
+    return tuple(path)
+
+known = {leaf(r): r for r in renderers}
+conflicts = []
+for rules in combinations(("reference", "escape", "fence", "code"), 2):
+    other = MarkdownIt("commonmark").disable(list(rules))
+    match = known[leaf(other)]
+    different = [i for i in by_id if verdict(other, i) != verdict(match, i)]
+    print(rules, renderers.index(match), len(different), min(different, default=None))
+    conflicts.append(set(different))
+assert all({1, 19, 23} & d for d in conflicts)
+coverage = {tuple(i in d for d in conflicts) for i in by_id}
+assert not any(all(a or b for a, b in zip(left, right))
+               for left in coverage for right in coverage)
+```
+
 ### Isolating Markdown preset differences before delegation
 
 The replay also holds the default preset fixed and restores two settings from the commonmark preset. On the 652 published examples, restoring raw HTML handling (`html=True`) reduced the 72 parsed-tree differences to zero, leaving 58 serialization differences. Restoring only void-element formatting (`xhtmlOut=True`) left 72 differences, all of which changed the parsed tree. Restoring both gave byte-identical output to the commonmark preset on every example. These are controlled measurements on public fixtures, not guidance to enable raw HTML in an application.
