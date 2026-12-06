@@ -4371,7 +4371,7 @@ print(sum(a.values()), sum(b.values()))
 print(sorted(a.keys() - b.keys())[:3], sorted(b.keys() - a.keys())[:3])
 ```
 
-For a worker reviewing changes, send one row per changed stop with its ID and the two visit counts. Keeping zero as the count on the date when a stop has no regular pickup preserves additions and removals. In compact UTF-8 JSON, all 4,149 stops occupied 55,933 bytes. The **261 changed stops occupied 4,002 bytes (92.8% fewer)** with the same row format and ordering. The changed rows alone answer which stops gained or lost visits and by how much. Recovering the entire second inventory also requires the first inventory. This comparison measures serialized input bytes.
+For a worker reviewing changes, send one row per changed stop with its ID and the two visit counts. Keeping zero as the count on the date when a stop has no regular pickup preserves additions and removals. In compact UTF-8 JSON, all 4,149 stops occupied 55,933 bytes. The **261 changed stops occupied 4,002 bytes (92.8% fewer)** with the same row format and ordering. The changed rows alone answer which stops gained or lost visits and by how much. Recovering the entire second inventory also requires the first inventory. Using `o200k_base`, these same payloads take **33,277 and 2,223 tokens**, respectively (93.3% fewer). Each count includes the final LF. The scope is the serialized data sent to the worker. Provider request overhead, output and billing were outside this replay.
 
 Append this check to the replay above:
 
@@ -4394,6 +4394,16 @@ for stop, old, new in json.loads(change_packet):
         del restored[stop]
 assert restored == dict(b)
 print(len(all_rows), len(changed), len(full_packet), len(change_packet))
+
+# With js-tiktoken 1.0.21 available to Node:
+import subprocess
+counter = """const text = require('node:fs').readFileSync(0, 'utf8');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const ids = enc.encode(text);
+if (enc.decode(ids) !== text) process.exit(1);
+console.log(ids.length);"""
+for packet in (full_packet, change_packet):
+    subprocess.run(["node", "-e", counter], input=packet, check=True)
 ```
 
 The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
