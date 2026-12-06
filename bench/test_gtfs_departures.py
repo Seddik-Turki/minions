@@ -68,6 +68,28 @@ class StopVisitsTest(unittest.TestCase):
 
 
 class RouteStopsTest(unittest.TestCase):
+    def test_weekday_flag_is_binary_for_service_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path),
+                   "--route-stops", "R", "0", "Main", "--service-date", "2026-12-10"]
+            for flag in ("0", "1", "2", "", "true"):
+                with self.subTest(flag=flag):
+                    with ZipFile(path, "w") as feed:
+                        feed.writestr("stops.txt", "stop_id,stop_name\nS,Main\n")
+                        feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,0,W\n")
+                        feed.writestr("stop_times.txt", "trip_id,stop_id\nT,S\n")
+                        feed.writestr("calendar.txt", "service_id,start_date,end_date,monday,tuesday,wednesday,thursday,friday,saturday,sunday\n"
+                                      f"W,20261201,20261212,0,0,0,{flag},0,0,0\n")
+                    result = subprocess.run(cmd, capture_output=True, text=True)
+                    if flag in ("0", "1"):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(len(json.loads(result.stdout)["stops"]), int(flag))
+                    else:
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn(f"Invalid thursday flag {flag!r} for service 'W'", result.stderr)
+
     def test_conflicting_calendar_exceptions_reject_both_orders(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

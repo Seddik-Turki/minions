@@ -64,9 +64,14 @@ def active_services(archive, day):
     weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
     active = set()
     if "calendar.txt" in archive.namelist():
-        for row in records(archive, "calendar.txt"):
-            if row["start_date"] <= stamp <= row["end_date"] and row[weekday] == "1":
-                active.add(row["service_id"])
+        required = ("service_id", "start_date", "end_date", weekday)
+        for row in records(archive, "calendar.txt", required):
+            if row["start_date"] <= stamp <= row["end_date"]:
+                flag = row[weekday]
+                if flag not in ("0", "1"):
+                    raise ValueError(f"Invalid {weekday} flag {flag!r} for service {row['service_id']!r} in calendar.txt")
+                if flag == "1":
+                    active.add(row["service_id"])
     if "calendar_dates.txt" in archive.namelist():
         exceptions = {}
         for row in records(archive, "calendar_dates.txt", ("date", "service_id", "exception_type")):
