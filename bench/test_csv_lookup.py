@@ -119,6 +119,21 @@ class LookupTest(unittest.TestCase):
             broken = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
             self.assertEqual((broken.returncode, broken.stdout), (1, b""))
 
+    def test_lookup_ids_only_for_queued_ambiguous_keys(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"
+            queue.write_text("key,qid\nA,q1\nB,q2\n,q3\n")
+            lookup.write_text("other,lid\nA,l4\nZ,l1\nB,l5\nZ,l2\nA,l3\n,l6\n,l7\n")
+            for indexed in (True, False):
+                report = audit(queue, lookup, ["key"], ["other"], index_queue=indexed,
+                               ambiguous_ids="qid", ambiguous_lookup_ids="lid")
+                self.assertEqual(report["ambiguousIds"], ["q1"])
+                self.assertEqual(report["ambiguousLookupIds"], ["l4", "l3"])
+            with lookup.open("a") as stream:
+                stream.write("Z,l1\n")
+            with self.assertRaisesRegex(ValueError, "unique nonempty"):
+                audit(queue, lookup, ["key"], ["other"], ambiguous_lookup_ids="lid")
+
     def test_optional_lookup_gate(self):
         script = Path(__file__).with_name("check-csv-lookup.py")
         with tempfile.TemporaryDirectory() as root:

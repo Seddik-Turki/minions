@@ -26,7 +26,7 @@ def keys(path, fields):
 
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
-          index_queue=False, ambiguous_ids=None):
+          index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
@@ -74,7 +74,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             one += frequency
         else:
             many += frequency
-            if top_expansion:
+            if top_expansion or ambiguous_ids is not None or ambiguous_lookup_ids is not None:
                 expanding[key] += frequency
     report = {"queueRows": empty + zero + one + many, "lookupRows": lookup_rows,
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
@@ -94,16 +94,21 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         report["extraMatchRows"] = pairs - one - many
         report["topExpansion"] = [{"key": list(k), "queueRows": expanding[k],
                                    "lookupRows": candidates[k], "extraRows": extra_rows(k)} for k in ranked]
-    if ambiguous_ids is not None:
+    for path, key_fields, id_field, output in (
+        (queue, fields, ambiguous_ids, "ambiguousIds"),
+        (lookup, lookup_fields, ambiguous_lookup_ids, "ambiguousLookupIds"),
+    ):
+        if id_field is None:
+            continue
         ids = []
         seen = set()
-        for *key, row_id in keys(queue, [*fields, ambiguous_ids]):
+        for *key, row_id in keys(path, [*key_fields, id_field]):
             if not row_id or row_id in seen:
-                raise ValueError(f"{queue}: expected unique nonempty values in {ambiguous_ids!r}")
+                raise ValueError(f"{path}: expected unique nonempty values in {id_field!r}")
             seen.add(row_id)
-            if candidates[tuple(key)] > 1:
+            if tuple(key) in expanding:
                 ids.append(row_id)
-        report["ambiguousIds"] = ids
+        report[output] = ids
     return report
 
 
@@ -120,6 +125,8 @@ if __name__ == "__main__":
                         help="rank matched keys by extra output rows beyond one match per queued row")
     parser.add_argument("--ambiguous-ids", metavar="QUEUE_ID_COLUMN",
                         help="list queue row IDs needing disambiguation in input order")
+    parser.add_argument("--ambiguous-lookup-ids", metavar="LOOKUP_ID_COLUMN",
+                        help="list lookup row IDs for queued keys with multiple candidates, in lookup order")
     indexing = parser.add_mutually_exclusive_group()
     indexing.add_argument("--index-queue", action="store_true",
                           help="retain only requested keys when scanning a large lookup for a small queue")
@@ -138,7 +145,7 @@ if __name__ == "__main__":
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
                        distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
-                       ambiguous_ids=args.ambiguous_ids)
+                       ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
