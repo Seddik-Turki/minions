@@ -4286,6 +4286,50 @@ for label in sorted(examples):
     print(label, examples[label])
 ```
 
+#### Which neighboring call distinguishes trips with the same scheduled arrival?
+
+On December 7, 2026, the MBTA feed had 411 route, direction, stop and arrival-time combinations with multiple trips permitting regular drop-off. For 50 combinations, only the previous call could distinguish every candidate trip. For 46, only the next call could. Either side worked for 43. For the remaining 272, neither side alone distinguished every candidate. A side qualifies here when every candidate visit has a timed call on that side and each observed (stop ID, arrival time) pair identifies exactly one trip within the lookup.
+
+For example, two route 10 trips in direction 0 reached stop 16 at 14:05 and stop 17 at 14:06. Ask when the rider reached the previous stop, 15. An arrival there at 14:04 identifies trip `78172973`, while 14:05 identifies `78181597`. The follow-up needs the clock as well as the stop ID. Replay the first answer with `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --arrivals --trip-matches 10 0 16 14:05:00 --previous-call 15 14:04:00`.
+
+Append this to the preceding pickup-permission replay to reproduce the four counts.
+
+```python
+amb = {k for k, (_, ids) in results.items() if len(ids) > 1}
+needed = {trip for key in amb for trip in results[key][1]}
+schedule = defaultdict(list)
+with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
+    for r in csv.DictReader(TextIOWrapper(raw)):
+        if r["trip_id"] in needed:
+            schedule[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"],
+                                           r["arrival_time"], r["drop_off_type"] in ("", "0")))
+clues = defaultdict(list)
+for trip, calls in schedule.items():
+    calls.sort()
+    for i, (_, stop, clock, allowed) in enumerate(calls):
+        key = (*routes[trip], stop, clock)
+        if key in amb and allowed:
+            prev = calls[i-1][1:3] if i else None
+            nxt = calls[i+1][1:3] if i+1 < len(calls) else None
+            clues[key].append((trip, prev, nxt))
+def resolves(group, position):
+    by_clue = defaultdict(set)
+    for row in group:
+        clue = row[position]
+        if not clue or not all(clue):
+            return False
+        by_clue[clue].add(row[0])
+    return all(len(ids) == 1 for ids in by_clue.values())
+assert {key: {row[0] for row in rows} for key, rows in clues.items()} == {
+    key: results[key][1] for key in amb}
+counts = Counter((resolves(g, 1), resolves(g, 2)) for g in clues.values())
+print(len(amb), counts)
+for k,g in sorted(clues.items()):
+    if resolves(g,1) and not resolves(g,2):
+        print(k, g)
+        break
+```
+
 #### Can two individually valid timetable clues identify a nonexistent trip?
 
 For a route 66 lookup on the December 7 service date, two trips called at stop 11149 at 06:18 in direction 0. A previous departure from stop 1148 at 06:17 selected trip `78174749`. A next departure from stop 11148 at 06:19 selected trip `78172213`. Supplying both clues returned zero matching visits. When evidence comes from separate workers, ask each to retain the trip and visit identifiers so the parent can check that both clues apply to the same visit.
