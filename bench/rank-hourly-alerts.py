@@ -33,13 +33,26 @@ def rank_hours(paths, minimum, limit):
                 hours[start][1] += records
 
     eligible = [h for h in hours if hours[h][1] >= minimum]
-    def top(score):
-        ranked = sorted(eligible, key=lambda h: (-score(h), h))[:limit]
-        return [{"hourStart": h, "alerts": hours[h][0], "records": hours[h][1]} for h in ranked]
 
+    def top(score):
+        ranked = sorted(eligible, key=lambda h: (-score(h), h))
+        selected = ranked[:limit]
+        omitted_ties = 0
+        if len(ranked) > limit:
+            cutoff = score(selected[-1])
+            for h in ranked[limit:]:
+                if score(h) != cutoff:
+                    break
+                omitted_ties += 1
+        rows = [{"hourStart": h, "alerts": hours[h][0], "records": hours[h][1]}
+                for h in selected]
+        return rows, omitted_ties
+
+    by_count, count_ties = top(lambda h: hours[h][0])
+    by_share, share_ties = top(lambda h: Fraction(*hours[h]))
     return {"observedHours": len(hours), "eligibleHours": len(eligible),
-            "byAlertCount": top(lambda h: hours[h][0]),
-            "byAlertShare": top(lambda h: Fraction(*hours[h]))}
+            "byAlertCount": by_count, "byAlertShare": by_share,
+            "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
 if __name__ == "__main__":

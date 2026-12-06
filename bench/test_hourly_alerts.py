@@ -26,3 +26,15 @@ class HourlyAlertTest(unittest.TestCase):
                 {"hourStart": h, "alerts": 10, "records": 10} for h in (0, 7200)])
             with self.assertRaisesRegex(ValueError, "repeated input"):
                 rank_hours([paths[0], paths[0]], 1, 1)
+
+    def test_cutoff_ties_use_the_metric_before_the_hour_tiebreak(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hours.csv"
+            path.write_text("hourStart,alerts,records\n0,1,2\n3600,2,4\n7200,2,8\n")
+            result = rank_hours([path], 1, 1)
+            self.assertEqual(result["byAlertShare"][0]["hourStart"], 0)
+            self.assertEqual(result["byAlertCount"][0]["hourStart"], 3600)
+            self.assertEqual(result["omittedAtCutoff"], {"byAlertCount": 1, "byAlertShare": 1})
+            for minimum, limit in ((1, 3), (10, 1)):
+                self.assertEqual(rank_hours([path], minimum, limit)["omittedAtCutoff"],
+                                 {"byAlertCount": 0, "byAlertShare": 0})

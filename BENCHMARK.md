@@ -788,7 +788,7 @@ In the pinned BGL log, 348,460 of 4,747,963 records carry an alert tag. The larg
 | 100 | 1,419 | 13 | 3 |
 | 1,000 | 474 | 5 | 6 |
 
-Each ranking breaks ties by earliest hour. Pick the metric and minimum volume before requesting a shortlist. When multiple workers read disjoint slices of one log, have each return alert count and total records per hour. Sum both counts for each hour before applying the volume floor or ranking shares. An hour below the floor in each slice can still qualify after merging.
+Each ranking breaks ties by earliest hour. The checker reports how many eligible hours tied the final displayed score but fell outside each shortlist in `omittedAtCutoff`. At a one-record minimum, the ten displayed hours with 100% alerts leave another 17 tied hours outside the alert-share shortlist. Pick the metric and minimum volume before requesting a shortlist. When multiple workers read disjoint slices of one log, have each return alert count and total records per hour. Sum both counts for each hour before applying the volume floor or ranking shares. An hour below the floor in each slice can still qualify after merging.
 
 Replay with the pinned `BGL.zip` path as the first argument.
 
