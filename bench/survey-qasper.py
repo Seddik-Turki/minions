@@ -253,6 +253,7 @@ def preview_coverage(papers):
 
 def visual_evidence(papers):
     counts = Counter()
+    companion_text = Counter(visualOnly=0, allExactBody=0, unmatchedText=0)
     visual_minimum = Counter()
     questions_per_single_visual = Counter()
     marker = "FLOAT SELECTED: "
@@ -292,6 +293,13 @@ def visual_evidence(papers):
                                                        if group not in visual_sets)
             for group in visual_sets:
                 counts["visualAnnotations"] += 1
+                remaining = {text for text in group if not text.startswith(marker)}
+                if not remaining:
+                    companion_text["visualOnly"] += 1
+                elif remaining <= body:
+                    companion_text["allExactBody"] += 1
+                else:
+                    companion_text["unmatchedText"] += 1
                 for e in group:
                     if e.startswith(marker):
                         matches = captions[e[len(marker):]]
@@ -300,7 +308,8 @@ def visual_evidence(papers):
                         counts["uniqueCaption" if matches == 1 else
                                "ambiguousCaption" if matches else "missingCaption"] += 1
         questions_per_single_visual.update(single_visual_questions.values())
-    return {**counts, "minimumVisualsPerReference": dict(sorted(visual_minimum.items())),
+    return {**counts, "visualAnnotationCompanionText": dict(companion_text),
+            "minimumVisualsPerReference": dict(sorted(visual_minimum.items())),
             "questionsPerSharedSingleImage": dict(sorted(questions_per_single_visual.items()))}
 
 
