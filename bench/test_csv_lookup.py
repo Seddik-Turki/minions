@@ -54,6 +54,26 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate ID"):
                 audit(queue, lookup, ["answer"], ["dest"], one_match_pairs=("ticket", "record"), index_queue=True)
 
+    def test_reviewed_keys_filter_only_shortlists_using_complete_queue_tuples(self):
+        with tempfile.TemporaryDirectory() as root:
+            q, d, done = [Path(root) / name for name in ("q.csv", "d.csv", "done.csv")]
+            q.write_text("site,id\nA,x\nA,x\nB,x\nB,y\nB,y\nB,z\nA,\n")
+            d.write_text("s,k\nB,z\n")
+            done.write_text("id,site\nx,A\nx,A\nz,B\n,A\n")
+            for indexed in (False, True):
+                report = audit(q, d, ["site", "id"], ["s", "k"], top_unmatched=2,
+                               cover_unmatched=4, reviewed_keys=done, index_queue=indexed)
+                self.assertEqual(report["reviewedUnmatched"], {"keys": 1, "rows": 2, "remainingKeys": 2})
+                self.assertEqual(report["zeroMatches"], 5)
+                self.assertEqual(report["distinctUnmatchedKeys"], 3)
+                self.assertEqual(report["oneMatch"], 1)
+                expected = [{"key": ["B", "y"], "rows": 2}, {"key": ["B", "x"], "rows": 1}]
+                self.assertEqual(report["topUnmatched"], expected)
+                self.assertEqual(report["unmatchedCoverage"], {"targetRows": 4, "coveredRows": 3,
+                                                               "targetReached": False, "keys": expected})
+            with self.assertRaisesRegex(ValueError, "requires --top-unmatched"):
+                audit(q, d, ["id"], reviewed_keys=done)
+
     def test_cover_unmatched_stops_at_target_and_reports_shortfall(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"

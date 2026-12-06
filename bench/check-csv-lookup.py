@@ -36,7 +36,9 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False):
+          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False, reviewed_keys=None):
+    if reviewed_keys is not None and not top_unmatched and cover_unmatched is None:
+        raise ValueError("--reviewed-keys requires --top-unmatched or --cover-unmatched")
     if cover_unmatched is not None and cover_unmatched < 1:
         raise ValueError("--cover-unmatched must be positive")
     if top_unmatched < 0:
@@ -119,8 +121,18 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             outcomes[category] += frequency
         report["unmatchedAfterTrimming"] = outcomes
     if top_unmatched:
-        ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["distinctUnmatchedKeys"] = len(unmatched)
+    if reviewed_keys is not None:
+        excluded_keys = excluded_rows = 0
+        for key in keys(reviewed_keys, fields):
+            frequency = unmatched.pop(key, 0)
+            if frequency:
+                excluded_keys += 1
+                excluded_rows += frequency
+        report["reviewedUnmatched"] = {"keys": excluded_keys, "rows": excluded_rows,
+                                       "remainingKeys": len(unmatched)}
+    if top_unmatched:
+        ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["topUnmatched"] = [{"key": list(k), "rows": unmatched[k]} for k in ranked]
     if cover_unmatched is not None:
         selected = []
@@ -216,6 +228,8 @@ if __name__ == "__main__":
                         help="recheck exact zero-match rows after stripping outer whitespace from both sets of keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
+    parser.add_argument("--reviewed-keys", type=Path, metavar="CSV",
+                        help="exclude already reviewed key tuples from unmatched shortlists using queue column names")
     parser.add_argument("--cover-unmatched", type=int, metavar="ROWS",
                         help="list the fewest complete unmatched keys covering at least ROWS queue rows")
     parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
@@ -249,7 +263,7 @@ if __name__ == "__main__":
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched, cover_unmatched=args.cover_unmatched,
-                       diagnose_padding=args.diagnose_padding, distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
+                       reviewed_keys=args.reviewed_keys, diagnose_padding=args.diagnose_padding, distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
                        one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts)

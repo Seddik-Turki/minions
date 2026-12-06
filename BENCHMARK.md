@@ -7950,6 +7950,8 @@ Give the team 50 **new** tail numbers each month. Assume each lookup succeeds be
 
 The one-month policy reached 399 more flight rows at equal effort measured in identifiers. Of that difference, 64 came from the selection month and 335 from subsequent reuse. In July the six-month policy led by 29 flights. The one-month policy covered more in each of the remaining five months. These counts assume equally costly, successful investigations and measure potential coverage in one year. For a real queue, retain the identifier and verification date so the next worker can skip completed research and its later uses can be counted.
 
+To build the next worker queue, use `python bench/check-csv-lookup.py july.csv planes.csv --key tailnum --top-unmatched 50 --reviewed-keys reviewed.csv`. Put completed identifiers in the reviewed CSV under the queue's key column names. Composite keys match as whole tuples. Duplicate entries count once. Only the unmatched shortlist and its coverage target exclude reviewed keys. The exact join counts and exit gate still use every queue row. With the 50 identifiers ranked on June in the reviewed file, July had 4,349 complete unmatched rows. Of these, 1,278 referred to 49 reviewed identifiers. The CLI selected the next 50 from the remaining 482 distinct identifiers.
+
 Append this block to the monthly replay above:
 
 ```python
