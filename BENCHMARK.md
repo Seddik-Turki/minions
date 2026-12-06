@@ -9385,6 +9385,43 @@ A release report can describe the final patch or count every intermediate change
 
 Run `python bench/compare-release-churn.py PATH_TO_MINIONS_CHECKOUT` with the pinned commit and its history available. A Groq GPT-OSS 120B worker received only the four aggregate rows, rejected the draft attribution to exact rename detection, and correctly calculated both the 140-addition gap and the 280-line churn gap. It used two requests, 909 input tokens and 491 output tokens. The local replay already supplies the evidence needed for a short release report. No host-token comparison was run. [Worker question, evidence and answer](bench/receipts/release-churn.json)
 
+#### How many files need review in a weekly release report?
+
+Across the 2,597 commits from `94d62eaf` to `50bf0826`, adding the per-commit file counts yields **7,271 path changes**. The weekly endpoint diff contains **513 distinct paths**. All 513 were touched during the week, and every touched path still differed at the end. This equivalence is specific to the pinned interval. A file added and removed within a week would appear only in its history.
+
+Giving one worker each day's endpoint diff produces **788 daily path entries**. Their union recovers the 513 paths in the weekly patch, with 275 repeated entries and 13 paths present every day. For a final-state review, build the queue from the endpoint diff. For a chronology, retain the dated patches and their commit IDs so reviewers can explain intermediate edits. These counts use exact repository-relative paths with rename detection disabled. A path entry counts once regardless of the work required to review its patch.
+
+Run from a Minions checkout containing both commits:
+
+```python
+import subprocess
+from collections import Counter
+
+base, tip = "94d62eaf", "50bf0826"
+def git(*args, data=None):
+    return subprocess.check_output(["git", *args], input=data)
+
+commits = git("rev-list", "--first-parent", base + ".." + tip)
+assert not git("rev-list", "--merges", base + ".." + tip)
+def names(raw):
+    return [p for p in raw.split(b"\0") if p]
+
+touches = Counter(names(git("diff-tree", "--stdin", "--no-commit-id", "-r", "--no-renames",
+                            "--name-only", "-z", data=commits)))
+net = set(names(git("diff", "--no-renames", "--name-only", "-z", base, tip)))
+assert set(touches) == net
+print(len(commits.splitlines()), sum(touches.values()), len(net))
+from itertools import groupby
+daily = []
+history = git("log", "--reverse", "--first-parent", "--format=%cs %H", base+".."+tip).splitlines()
+for day, group in groupby(history, key=lambda row: row.split()[0]):
+    ids = [row.split()[1].decode() for row in group]
+    daily_net = set(names(git("diff", "--no-renames", "--name-only", "-z", ids[0]+"^", ids[-1])))
+    daily.append(daily_net)
+    print(day, len(ids), len(daily_net))
+print(sum(map(len,daily)), len(set.union(*daily)), len(set.intersection(*daily)))
+```
+
 ## Looking up known fields in a minified JSON report
 
 Six fresh worker assignments used Groq GPT-OSS 120B and the same 13,412-byte build report containing 500 jobs. Both prompts supplied the numeric job ID and exact JSON Pointer. One asked for a structured field lookup and the other for text search. The scorer required the plain status value. Run order alternated by job. This compares two worker instructions on a known path; it does not test discovering the right job, native parent search, or host-token savings.
