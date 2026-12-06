@@ -10679,6 +10679,47 @@ for sample in (set(range(len(windows))), early, late, early & late):
     print(len(sample & correct), len(sample))
 ```
 
+#### Can sensor feature names serve as unique column IDs?
+
+The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row these hold -0.99996279, -0.99965680 and -0.99359234 respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
+
+This also matters when verifying a model reproduction. On the same 2,947 test windows, the full 561-column nearest-centroid classifier got 2,491 correct. Keeping the first column per name scored 2,496 correct but changed 29 predictions. Keeping the last scored 2,498 correct and changed 28 predictions. Both reduced models scored slightly higher on these data, so checking only that accuracy meets the original score would miss the schema change.
+
+Run this comparison with the pinned outer UCI archive. Both reductions train and evaluate on the same selected columns and use the published participant split.
+
+```python
+import io, sys
+from array import array
+from collections import defaultdict
+from runpy import run_path
+from zipfile import ZipFile
+
+predict = run_path("bench/survey-har-overlap.py")["centroid_predictions"]
+groups = defaultdict(list)
+features, labels = [], []
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    base = "UCI HAR Dataset/"
+    for index, line in enumerate(data.read(base+"features.txt").decode().splitlines()):
+        position, name = line.split(maxsplit=1)
+        assert int(position) == index + 1
+        groups[name].append(index)
+    for split in ("train", "test"):
+        prefix = f"{base}{split}/"
+        labels.extend(map(int, data.read(f"{prefix}y_{split}.txt").split()))
+        with data.open(f"{prefix}X_{split}.txt") as stream:
+            features.extend(array("d", map(float, line.split())) for line in stream)
+        if split == "train":
+            offset = len(labels)
+held = set(range(offset, len(labels)))
+full = predict(features, labels, held)
+for keep in (0, -1):
+    columns = sorted(indices[keep] for indices in groups.values())
+    reduced = [array("d", (row[j] for j in columns)) for row in features]
+    pred = predict(reduced, labels, held)
+    print(len(columns), sum(pred[i] == labels[i] for i in held),
+          sum(pred[i] != full[i] for i in held))
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
