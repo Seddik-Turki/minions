@@ -5401,6 +5401,8 @@ If both parties preserve queue order, the owner can return just a JSON array of 
 
 Order is part of the protocol. In the original request order, every selected match agreed with its source row ID. Swapping the two carrier responses for queue IDs 18 and 770 kept the reply length and carrier counts correct and yielded two wrong matches. Use positional replies when the responder preserves request order; an asynchronously assembled reply needs an explicit way to associate each result with its request.
 
+In one synthetic worker trial, Groq `openai/gpt-oss-120b` identified both misassigned rows when an independent per-ID mapping was available. With only the expected carrier totals, it correctly left the error count unresolved: either zero or two wrong rows fit those totals. The content was accepted after manual comparison with the seven input lines. The answer used bracketed line references and the receipt contained no parsed `sourceLines`. The worker made two requests using 845 input and 526 output tokens. [Prompt, capture, answer and usage](bench/receipts/lookup-reply-order.json)
+
 To reproduce the payloads, reuse `rows`, `ambiguous` and `request` from the preceding replay. Serialize each of `[r["carrier"] for r in rows]`, `request`, and `[r["carrier"] for r in ambiguous]` with `json.dumps(value, separators=(",", ":"))`. Count UTF-8 bytes and encode each entire string separately with `o200k_base` (js-tiktoken 1.0.21), excluding trailing newlines.
 
 #### How often does a random sample miss a duplicate flight key?
