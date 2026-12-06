@@ -68,6 +68,26 @@ class StopVisitsTest(unittest.TestCase):
 
 
 class RouteStopsTest(unittest.TestCase):
+    def test_service_date_applies_additions_removals_and_feed_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name\nS,Main\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nDateLike,R,0,W\nOther,R,0,E\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,drop_off_type\nDateLike,S,1,0\nOther,S,5,1\n")
+                feed.writestr("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,0,0,0,1,0,0,0,20261210,20261210\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nW,20261210,2\nE,20261210,1\n")
+                feed.writestr("feed_info.txt", "feed_start_date,feed_end_date\n20261201,20261212\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path),
+                   "--route-stops", "R", "0", "Main", "--drop-off-examples", "--service-date"]
+            result = json.loads(subprocess.check_output(cmd + ["2026-12-10"]))
+            self.assertEqual(result["serviceDate"], "2026-12-10")
+            self.assertEqual(result["declaredCoverage"]["status"], "covered")
+            self.assertEqual(result["stops"][0]["dropOffExamples"], {"1": {"tripId": "Other", "stopSequence": 5}})
+            outside = subprocess.run(cmd + ["2026-12-13"], capture_output=True)
+            self.assertNotEqual(outside.returncode, 0)
+            self.assertIn(b"outside the declared feed coverage", outside.stderr)
+
     def test_drop_off_examples_keep_first_visit_per_code(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

@@ -112,15 +112,24 @@ def stop_sequence(row):
     return int(sequence)
 
 
-def route_stops(path, route, direction, name, *, drop_off_examples=False):
+def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     with ZipFile(path) as archive:
         candidates = {r["stop_id"]: r.get("parent_station") or None
                       for r in records(archive, "stops.txt", ("stop_id", "stop_name"))
                       if r["stop_name"] == name and r.get("location_type", "") in ("", "0")}
-        trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "route_id", "direction_id"))
-                 if r["route_id"] == route and r["direction_id"] == direction}
+        trip_fields = ("trip_id", "route_id", "direction_id")
+        active = None
+        if service_date is not None:
+            coverage = declared_coverage(archive, service_date, service_date)
+            if coverage["status"] == "outside":
+                raise ValueError("Service date is outside the declared feed coverage")
+            active = active_services(archive, service_date)
+            trip_fields += ("service_id",)
+        trips = {r["trip_id"] for r in records(archive, "trips.txt", trip_fields)
+                 if r["route_id"] == route and r["direction_id"] == direction
+                 and (active is None or r["service_id"] in active)}
         pickups = defaultdict(Counter)
         drop_offs = defaultdict(Counter)
         examples = defaultdict(dict)
@@ -146,7 +155,10 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False):
         if drop_off_examples:
             entry["dropOffExamples"] = dict(sorted(examples[stop].items()))
         stops.append(entry)
-    return dict(routeId=route, directionId=direction, stopName=name, stops=stops)
+    result = dict(routeId=route, directionId=direction, stopName=name, stops=stops)
+    if service_date is not None:
+        result.update(serviceDate=service_date.isoformat(), declaredCoverage=coverage)
+    return result
 
 
 def stop_visits(path, trip_id, stop_id):
@@ -229,7 +241,11 @@ if __name__ == "__main__":
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
+    parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="With --route-stops, include only trips scheduled on this service date")
     args = parser.parse_args()
+    if args.service_date and not args.route_stops:
+        parser.error("--service-date requires --route-stops")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
     if args.station_visits is not None or args.stop_visits or args.route_stops:
@@ -237,7 +253,8 @@ if __name__ == "__main__":
             if args.station_visits is not None:
                 result = station_visits(args.archive, args.station_visits)
             elif args.route_stops:
-                result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples)
+                result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,
+                                     service_date=args.service_date)
             else:
                 result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:

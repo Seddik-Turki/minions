@@ -3240,6 +3240,8 @@ Use the compact packet when the question is whether permissions vary. A passenge
 
 Two fresh Groq GPT-OSS-120B workers read the Mansfield packets, one per layout. Both counted one regular visit and one prohibited visit and identified sequence 30 for each. The grouped answer copied both trip IDs exactly. The full-list answer substituted nonbreaking hyphens in both IDs. Both said the packet could not establish regular drop-off on December 10, yet both also claimed the prohibited trip ran that day based on its name. Neither packet contained service dates. Both answers were reviewed as incorrect. The full-list run used two requests and 936 input / 861 output tokens; the grouped run used two requests and 932 input / 544 output tokens. Each cited an unrecognized marker and returned no structured source lines. This is one trial per layout. [Packets, answers and usage](bench/receipts/mansfield-drop-off.json)
 
+Resolve the date from the pinned calendar with `python bench/survey-gtfs-departures.py ARCHIVE --route-stops CR-Foxboro 1 Mansfield --drop-off-examples --service-date 2026-12-10`. The only scheduled visit in this direction prohibits drop-off. Changing the service date to 2026-12-06 returns only the regular drop-off visit. Both dates fall inside the feed's declared coverage. The lookup applies weekly service and date exceptions to the requested service day.
+
 Append this block to the preceding Python replay to reproduce the comparison:
 
 ```python
