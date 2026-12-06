@@ -12950,6 +12950,69 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
             print(split, unit, eligible, len(truth), misses, extras, len(uncertain), len(needed))
 ```
 
+#### Does rounding still save tokens after the exact-value follow-ups?
+
+On the same threshold task, **lossless decimal formatting alone** reduced the 41 initial CSV packets from 163,357 to 132,238 tokens. Sending three decimals first, then retrieving original values near the threshold, used 112,781 tokens across both directions. That saved **19,457 payload tokens (14.7%)** against the lossless decimal baseline and reproduced every decision. It required a follow-up in **25 of 41 shards**.
+
+| Payload | Packets | o200k_base tokens |
+|---|---:|---:|
+| Original scientific notation, all rows | 41 | 163,357 |
+| Exact fixed-point decimals, all rows | 41 | 132,238 |
+| Three decimals, all rows | 41 | 111,682 |
+| Follow-up requests listing row IDs | 25 | 212 |
+| Follow-up replies listing IDs and original values | 25 | 887 |
+
+The comparison includes one-based row IDs, participant and activity labels, and the predecessor rows needed at 256-row boundaries. Each shard belongs to one known split. Requests deduplicate IDs within the shard and replies return just the requested feature. Packets are tokenized separately, including final newlines. The 19,457-token margin averages about 778 per follow-up. Repeated conversation history, tool schemas or instructions could consume that margin in a live run. A caller that already has the full precision values locally can evaluate the threshold directly.
+
+Run the snippet with the outer archive as its argument and `js-tiktoken@1.0.21` available to Node.
+
+```python
+import hashlib, io, json, subprocess, sys
+from decimal import Decimal
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+packets = {}
+def add(kind, rows):
+    packets.setdefault(kind, []).append("".join(",".join(map(str, r)) + "\n" for r in rows))
+with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        def lines(col):
+            return data.read(f"UCI HAR Dataset/{split}/{col}_{split}.txt").splitlines()
+        rows = [(i, int(p), int(a), x.split()[0].decode()) for i, (p, a, x) in
+                enumerate(zip(lines("subject"), lines("y"), lines("X"), strict=True), 1)]
+        rounded = [Decimal(r[3]).quantize(Decimal(".001")) for r in rows]
+        for start in range(0, len(rows), 256):
+            stop = min(start + 256, len(rows))
+            first = start - int(start > 0 and rows[start-1][1:3] == rows[start][1:3])
+            chunk = rows[first:stop]
+            add("original", chunk)
+            add("exactDecimal", [(*r[:3], format(Decimal(r[3]).normalize(), "f")) for r in chunk])
+            add("rounded", [(*r[:3], str(rounded[r[0]-1])) for r in chunk])
+            ids = set()
+            for j in range(max(start, 1), stop):
+                if rows[j-1][1:3] == rows[j][1:3] and abs(rounded[j]-rounded[j-1]) in (Decimal(".100"), Decimal(".101")):
+                    ids.update((j, j+1))
+            for j in range(max(start, 1), stop):
+                if rows[j-1][1:3] != rows[j][1:3]:
+                    continue
+                exact = abs(Decimal(rows[j][3]) - Decimal(rows[j-1][3])) > Decimal(".1")
+                decision = abs(rounded[j] - rounded[j-1]) > Decimal(".1")
+                if {j, j+1} <= ids:
+                    decision = exact
+                assert decision == exact
+            if ids:
+                add("request", [(i,) for i in sorted(ids)])
+                add("reply", [(i, rows[i-1][3]) for i in sorted(ids)])
+counter = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
+for(const [kind,packets] of Object.entries(data))
+  console.log(kind, packets.length, packets.reduce((n,p)=>n+enc.encode(p).length,0));"""
+subprocess.run(["node", "-e", counter], input=json.dumps(packets).encode(), check=True)
+```
+
 #### How large can a review sample be with equal coverage per person and activity?
 
 Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
