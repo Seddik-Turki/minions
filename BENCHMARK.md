@@ -6785,7 +6785,7 @@ These totals count a pair once per revision comparison. They describe this direc
 
 Run this Python replay with a local clone of `mnfst/awesome-free-llm-apis` as its first argument:
 
-When a provider drops a model, can the same directory point the host to another provider? Across the 39 comparisons, 17 of the 252 removed provider/model listings still had the exact model ID at another provider in the new snapshot. For 16, an alternative provider already listed the ID in the previous snapshot. For one, every alternative was newly listed. The other 235 removals left no exact-ID alternative in this directory. Count each removal per revision and provider. Those 17 removals produced 20 alternative listings. All 20 had quota text, and none repeated the removed listing's normalized quota text. At revision `56387fdf`, for example, moving the same Llama Scout ID from the Cerebras listing to Groq preserved the listed 30 RPM but changed 14,400 RPD to 1,000 RPD. Before using a candidate, verify its current availability, free quota and data policy.
+When a provider drops a model, can the same directory point the host to another provider? Across the 39 comparisons, 17 of the 252 removed provider/model listings still had the exact model ID at another provider in the new snapshot. For 16, an alternative provider already listed the ID in the previous snapshot. For one, every alternative was newly listed. The other 235 removals left no exact-ID alternative in this directory. Count each removal per revision and provider. Those 17 removals produced 20 alternative listings. All 20 alternatives had quota text. In the 19 pairs with published quotas on both sides, the normalized text differed in every pair. At revision `1014f350`, NVIDIA NIM listed no quota for `openai/gpt-oss-20b`, so its previous allowance cannot be compared with Groq's published limit. At revision `56387fdf`, for example, moving the same Llama Scout ID from the Cerebras listing to Groq preserved the listed 30 RPM but changed 14,400 RPD to 1,000 RPD. Before using a candidate, verify its current availability, free quota and data policy.
 
 ```python
 import json, subprocess, sys
@@ -6816,6 +6816,10 @@ for rev in revs:
                 limits = [current[p, model] for p in alternatives]
                 counts["alternative_listings"] += len(limits)
                 counts["alternative_with_quota"] += sum(limit is not None for limit in limits)
+                if previous[provider, model] is None:
+                    counts["removed_quota_missing_pairs"] += len(limits)
+                else:
+                    counts["comparable_quota_pairs"] += sum(limit is not None for limit in limits)
                 counts["same_quota_text"] += sum(limit is not None and limit == previous[provider, model]
                                                  for limit in limits)
                 retained = any((p, model) in previous for p in alternatives)
