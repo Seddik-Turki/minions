@@ -1789,7 +1789,8 @@ def compare_import_paths(wheels):
                 collisions.append({"module": module, "package": init, "selected": selected,
                                    "archiveSelected": archive_selected, "moduleBytes": archive.getinfo(module).file_size,
                                    "initBytes": archive.getinfo(init).file_size, "topLevelClasses": classes})
-        rows.append({"release": wheel.name.split("-")[1], "collisions": collisions})
+        parts = wheel.name.split("-")
+        rows.append({"release": parts[1] if len(parts) >= 5 else None, "collisions": collisions})
     return rows
 
 
@@ -2174,12 +2175,12 @@ if __name__ == "__main__":
     if args.find_member is not None:
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)
-    if (args.compare in (compare_path_case, compare_record_order, compare_verification_workload) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+    if (args.compare in (compare_import_paths, compare_path_case, compare_record_order, compare_verification_workload) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
         if args.published or args.download:
             parser.error("--published and --download require the complete corpus directory")
         try:
             result = args.compare([args.directory])
-        except (OSError, BadZipFile, ValueError, csv.Error) as error:
+        except (OSError, BadZipFile, ValueError, SyntaxError, csv.Error) as error:
             parser.error(str(error))
         print(json.dumps(result, indent=2))
         raise SystemExit
