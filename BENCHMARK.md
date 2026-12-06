@@ -2901,6 +2901,8 @@ Django 5.1.4's `timesince.py` requests the singular and plural day messages with
 
 Requiring the decimal count to appear in every translated result would also flag two successful catalog lookups. The Hebrew catalog renders 1 as `יום` and 2 as `יומיים`, both without a decimal numeral. A useful test records lookup provenance, formatting success and the expected localized wording as separate outcomes.
 
+To inspect one compiled catalog locally, run `python bench/survey-django-translations.py CATALOG.mo --lookup-plural "%(num)d day" "%(num)d days" --count 1 --count 2 --count 7`. Each row reports the requested count, selected plural index, unformatted template, and whether the catalog supplied that slot. Add `--context TEXT` for a contextual message. The lookup uses only the supplied file. [Packaged replay](bench/survey-django-translations.py)
+
 Run with the same pinned archive. The fallback below records when gettext asks it for the message, then returns the standard source-language result.
 
 ```python

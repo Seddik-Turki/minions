@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from gettext import GNUTranslations
 import hashlib
+import json
 from pathlib import Path
 import re
 from zipfile import ZipFile
@@ -42,7 +43,32 @@ def survey(wheel):
         print(f"{key}: {value}")
 
 
+def lookup_plural(path, singular, plural, counts, context=None):
+    with path.open("rb") as stream:
+        catalog = GNUTranslations(stream)
+    key = singular if context is None else f"{context}\x04{singular}"
+    results = []
+    for n in counts:
+        index = catalog.plural(n)
+        message = (catalog.ngettext(singular, plural, n) if context is None else
+                   catalog.npgettext(context, singular, plural, n))
+        results.append(dict(count=n, pluralIndex=index, template=message,
+                            source="catalog" if (key, index) in catalog._catalog else "fallback"))
+    return results
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("wheel", type=Path)
-    survey(parser.parse_args().wheel)
+    parser.add_argument("input", type=Path, help="pinned Django wheel, or a compiled .mo file for plural lookup")
+    parser.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
+    parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
+    parser.add_argument("--context", help="exact gettext message context")
+    args = parser.parse_args()
+    if args.lookup_plural:
+        if not args.count:
+            parser.error("--lookup-plural requires at least one --count")
+        print(json.dumps(lookup_plural(args.input, *args.lookup_plural, args.count, args.context), indent=2))
+    elif args.count is not None or args.context is not None:
+        parser.error("--count and --context require --lookup-plural")
+    else:
+        survey(args.input)
