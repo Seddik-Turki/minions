@@ -115,11 +115,17 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     if not key_fields or len(set(key_fields)) != len(key_fields):
         raise ValueError("Expected distinct key columns")
     if member_changes_by is not None:
-        if evidence or summary or len(key_fields) < 2 or member_changes_by not in key_fields:
-            raise ValueError("--member-changes-by requires a composite key containing the group column and its own detail mode")
+        if evidence or summary:
+            raise ValueError("--member-changes-by cannot be combined with --evidence or --summary")
+        if len(key_fields) < 2:
+            raise ValueError("--member-changes-by needs at least two --key columns: a group and a member")
+        if member_changes_by not in key_fields:
+            raise ValueError(f"--member-changes-by column {member_changes_by!r} must be selected with --key")
     if count_continuing_by is not None:
-        if not summary or count_continuing_by not in key_fields:
-            raise ValueError("--count-continuing-by requires --summary and a column selected by --key")
+        if not summary:
+            raise ValueError("--count-continuing-by requires --summary")
+        if count_continuing_by not in key_fields:
+            raise ValueError(f"--count-continuing-by column {count_continuing_by!r} must be selected with --key")
     periods, first_lines, first = read_periods(path, year_field, month_field, key_fields, start, width, evidence, require_nonblank)
     def label(offset):
         return month_label(first + offset)

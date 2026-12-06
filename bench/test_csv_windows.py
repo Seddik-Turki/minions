@@ -76,6 +76,21 @@ class RollingWindowEvidenceTest(unittest.TestCase):
                 self.assertEqual((failed.returncode, failed.stdout), (1, ""))
                 self.assertIn("--count-continuing-by", failed.stderr)
 
+    def test_group_option_diagnostics_identify_the_missing_argument(self):
+        cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), "unused.csv",
+               "--year", "y", "--month", "m", "--start", "2026-01", "--months", "1", "--key", "site"]
+        cases = [
+            (["--member-changes-by", "site"], "at least two --key columns"),
+            (["--key", "node", "--member-changes-by", "area"], "column 'area' must be selected with --key"),
+            (["--count-continuing-by", "site"], "--count-continuing-by requires --summary"),
+            (["--summary", "--count-continuing-by", "area"], "column 'area' must be selected with --key"),
+        ]
+        for options, diagnostic in cases:
+            with self.subTest(options=options):
+                result = subprocess.run(cmd + options, capture_output=True, text=True)
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn(diagnostic, result.stderr)
+
     def test_alert_cutoff_deadline_and_late_return(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "events.csv"
