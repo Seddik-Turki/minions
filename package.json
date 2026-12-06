@@ -438,6 +438,7 @@
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/loghub-recovery-prompt.json",
     "bench/receipts/sensor-scale-thresholds.json",
+    "bench/receipts/delay-rate-tipping-point.json",
     "bench/receipts/transit-trip-pair-citations.json",
     "bench/receipts/ci-retry-coverage.json",
     "bench/receipts/lookup-reply-order.json",

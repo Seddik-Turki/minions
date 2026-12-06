@@ -2035,6 +2035,12 @@ for wn_unknown_late in (0, counts["WN"]["unknown"]):
     print(wn_unknown_late, minimum_late - nine_e["late"])
 ```
 
+#### Does a correct tipping point guarantee a correct example rate?
+
+A synthetic ledger gave A eight known late arrivals and five unknown outcomes among 50 departures. B had eight late arrivals among 40 departures with every outcome known. Asked how many of A's unknowns must be late for A to exceed B, Groq GPT-OSS-120B correctly answered three and correctly identified a tie at two. It then claimed that three gives A 13/50 (26%). Substitution gives **(8 + 3)/50 = 11/50 (22%)**. The answer identified ledger rows 2 and 3 correctly in prose. The receipt had no machine-parsed source lines.
+
+The parent marked this answer incorrect for the arithmetic attached to its minimum. Check both neighboring assignments by substitution: at two, 10/50 equals 8/40, and at three, 11/50 exceeds 8/40. This single tool-backed run used two requests, 782 input tokens and 791 output tokens. [Synthetic ledger, exact prompt, answer and review](bench/receipts/delay-rate-tipping-point.json)
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
