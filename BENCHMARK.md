@@ -646,6 +646,41 @@ for start in (0, 1):
     print(len(nodes), len(common), sum(map(len, same.values())))
 ```
 
+#### Can three monthly workers verify recurring alert pairs with smaller replies?
+
+For July–September, sending all three inventories took 434,641 bytes. A two-round check recovered the same 14 pairs in 298,333 bytes. For August–October, the same check recovered all 2,006 pairs in 298,333 bytes versus 444,921. September supplied the smallest serialized inventory in both windows: 3,496 pairs in 99,153 bytes. The parent receives that inventory once and sends it to each other worker in the same order. Each returns a 437-byte binary membership mask. Intersect the masks by position to recover the exact pairs. Every recurring pair must appear in the seed month, so this works even when a different month supplies the seed.
+
+The byte totals include all three transmissions of the seed and both masks. They measure payload only. Choosing the smallest seed assumes its serialized size is available for each month. Size announcements, transport framing, text encoding of binary masks, and worker prompt tokens are outside these totals. Sending all inventories takes one parallel round. The mask method takes two after seed selection.
+
+Append this code to the preceding Python replay. Each inventory uses the original ASCII node and tag separated by a tab, with one LF per pair. Bit zero of the first byte represents the first sorted pair.
+
+```python
+def packet(rows):
+    return b"".join(node + b"\t" + tag + b"\n" for node, tag in sorted(rows))
+
+for start in (0, 1):
+    months = period[start:start+3]
+    pairs = [{(node, tag) for node, group in tags[m].items() for tag in group}
+             for m in months]
+    sizes = [len(packet(rows)) for rows in pairs]
+    seed = min(range(3), key=sizes.__getitem__)
+    candidates = sorted(pairs[seed])
+    masks = []
+    for i, rows in enumerate(pairs):
+        if i == seed:
+            continue
+        mask = bytearray((len(candidates) + 7) // 8)
+        for j, pair in enumerate(candidates):
+            if pair in rows:
+                mask[j // 8] |= 1 << (j % 8)
+        masks.append(mask)
+    recovered = {pair for j, pair in enumerate(candidates)
+                 if all(mask[j // 8] & (1 << (j % 8)) for mask in masks)}
+    assert recovered == set.intersection(*pairs)
+    print(months[seed].decode(), len(candidates), sizes, sum(sizes),
+          3 * sizes[seed] + sum(map(len, masks)), len(recovered))
+```
+
 #### How many distinct nodes appear in tagged alerts across the archive?
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
