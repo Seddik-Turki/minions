@@ -8722,6 +8722,8 @@ Averaging daily rates also changes which dates contribute. The pinned CSV has 5,
 
 To audit missing outcomes across carriers, give the worker one source row for each observed combination of carrier, departure-clock presence and arrival-clock presence. Include the number of rows represented by each example. In the pinned export, 9,430 flights lacked an arrival delay. Of those, 8,255 recorded neither clock, 458 recorded only a departure clock and 717 recorded both. The clock fields alone cannot establish why the delay is missing.
 
+Run `python bench/locate-csv-records.py flights.csv --field arr_delay --equals= --group-by carrier --group-presence dep_time --group-presence arr_time --id-field rownames --limit 40` from the checkout or installed package. Each item gives the first matching ID, its physical line span and its group's full count. The limit caps returned groups in first-seen order. Check `omittedGroups` before treating the examples as exhaustive. A whitespace-only field counts as present.
+
 A budget of 40 examples covered all 40 observed carrier/clock combinations when selected this way. Taking the first 40 missing-delay rows in source order covered only 13 combinations. The last new combination first appeared at position 9,044 among the missing-delay rows: flight record 319673 was the only F9 row with a departure clock, an empty arrival clock and no arrival delay. Use the group counts to report prevalence. Each example illustrates only the fields used to select its group.
 
 After importing the pinned flight CSV into SQLite as `flights`, this query returns the 40 counts and example IDs. The numeric source ID preserves the CSV order.

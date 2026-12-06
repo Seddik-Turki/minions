@@ -101,24 +101,41 @@ def plan_chunks(stream, size=None, *, delimiter=",", group_field=None, max_chunk
     return result
 
 
-def locate(stream, field, value, id_field, limit, *, delimiter=","):
+def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(), group_presence=()):
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
     if limit and id_field is None:
         raise ValueError("--id-field is required when returning record spans")
-    for name in (field, id_field):
+    for name in (field, id_field, *group_by, *group_presence):
         if name is not None and header.count(name) != 1:
             raise ValueError(f"Expected exactly one header named {name!r}")
     match_col = header.index(field)
     id_col = header.index(id_field) if id_field is not None else None
     total = matched = 0
     hits = []
+    group_columns = [header.index(name) for name in group_by]
+    presence_columns = [header.index(name) for name in group_presence]
+    counts = {}
     for start, end, row in record_spans(reader, header):
         total += 1
         if row[match_col] == value:
             matched += 1
-            if len(hits) < limit:
+            if group_columns or presence_columns:
+                values = tuple(row[i] for i in group_columns)
+                present = tuple(bool(row[i]) for i in presence_columns)
+                key = values, present
+                if key not in counts and len(hits) < limit:
+                    hits.append({"values": dict(zip(group_by, values)),
+                                 "present": dict(zip(group_presence, present)),
+                                 "id": row[id_col], "firstLine": start, "lastLine": end})
+                counts[key] = counts.get(key, 0) + 1
+            elif len(hits) < limit:
                 hits.append({"id": row[id_col], "firstLine": start, "lastLine": end})
+    if group_columns or presence_columns:
+        for item, count in zip(hits, counts.values()):
+            item["count"] = count
+        return {"records": total, "matches": matched, "groups": len(counts),
+                "omittedGroups": len(counts) - len(hits), "items": hits}
     return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
 
 
@@ -202,6 +219,10 @@ if __name__ == "__main__":
     parser.add_argument("--measure-bytes", action="store_true",
                         help="count original UTF-8 bytes in each chunk plus the repeated header")
     parser.add_argument("--equals")
+    parser.add_argument("--group-by", action="append", default=[], metavar="FIELD",
+                        help="return the first matching span per exact field value (repeatable)")
+    parser.add_argument("--group-presence", action="append", default=[], metavar="FIELD",
+                        help="group matching spans by whether the field is nonempty (repeatable)")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
@@ -214,6 +235,8 @@ if __name__ == "__main__":
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
         parser.error("Chunk planning cannot be combined with match options")
+    if args.field is None and (args.group_by or args.group_presence):
+        parser.error("Grouping matches requires --field")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
@@ -228,7 +251,8 @@ if __name__ == "__main__":
                     measure_packet_bytes(stream, result)
             else:
                 limit = 20 if args.limit is None else args.limit
-                result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter)
+                result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter,
+                                group_by=args.group_by, group_presence=args.group_presence)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
     print(json.dumps(result, ensure_ascii=True))

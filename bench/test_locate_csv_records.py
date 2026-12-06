@@ -15,6 +15,18 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_group_examples_count_later_matches_and_keep_first_span(self):
+        text = 'id,f,g,p\n1,x,A,"a\nb"\n2,x,A,\n3,x,A, \n4,y,A,\n'
+        def sample(limit):
+            return locate(io.StringIO(text), "f", "x", "id", limit,
+                          group_by=["g"], group_presence=["p"])
+        self.assertEqual(sample(1), {"records": 4, "matches": 3, "groups": 2,
+                                    "omittedGroups": 1, "items": [
+            {"values": {"g": "A"}, "present": {"p": True}, "id": "1",
+             "firstLine": 2, "lastLine": 3, "count": 2}]})
+        self.assertEqual(sample(0)["omittedGroups"], 2)
+        self.assertEqual(sample(2)["items"][1]["count"], 1)
+
     def test_chunk_ranges_cover_complete_records(self):
         text = '"two\nline",v\na,1\n\nb,"start\nend"\nc,3\n'
         self.assertEqual(module["plan_chunks"](io.StringIO(text), 2), {

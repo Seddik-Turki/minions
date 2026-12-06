@@ -326,6 +326,8 @@ For each candidate, use its entity ID and time window to retrieve the original o
 
 For an exact field match in a UTF-8 comma-separated export, use the [CSV record locator](sidekick://benchmarks/replays/locate-csv-records.py) locally. For counts alone, pass the field name, exact value and `--limit 0`. For citation spans also specify the identifier column with `--id-field` and a positive limit. For tab-separated exports with CSV-style quoting, also pass `--tsv`. Use its first and last physical lines when checking a worker citation. Quoted notes may contain whole lines that resemble other records.
 
+When the review needs an example of each observed pattern, add `--group-by FIELD` for exact values and `--group-presence FIELD` for empty versus nonempty fields to the locator's exact-match command. Repeat flags to combine dimensions. Each returned span is the first match for its group and carries the full group count. Inspect `omittedGroups` when using a limit. [Missing arrival examples](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/which-example-flights-should-a-worker-inspect-for-missing-arrival-delays)
+
 Use a CSV parser on the original stream to filter records by field value. Keep the record ID and its physical source line span when preparing evidence for a worker. A quoted field can span multiple lines or contain text that resembles another record. Check a cited record against its parsed fields before including it in the answer. For a suspected import regression, compare field values through the original and transformed inputs, including embedded line endings.
 
 ### Splitting CSV work across assignments
