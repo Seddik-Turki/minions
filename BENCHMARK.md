@@ -3535,6 +3535,37 @@ FROM possible p LEFT JOIN served f ON f.origin = p.origin AND f.dest = p.dest
 LEFT JOIN served r ON r.origin = p.dest AND r.dest = p.origin;
 ```
 
+### Does a vehicle block serve two routes under the same service ID?
+
+A planner looking for trips that continue onto another route might start by grouping the trips table by `block_id`. In the pinned MBTA feed, 1,916 of 4,618 nonblank block IDs appear on several routes. Requiring at least two routes under a common service ID leaves 1,778. For the other 138, the route labels come from different service IDs. For example, block `B800-11` lists Green-B under five service IDs and Green-C under four. Each of its nine service IDs lists just one route. Of 97,969 trip templates, 4,586 have a blank block ID and are excluded from both counts.
+
+For a dated rider inquiry, resolve all service IDs active on the requested date and check consecutive trips, their times and their stops before reporting a through journey. Different service IDs can overlap on a date. These counts screen the templates for further review.
+
+Run this replay with the pinned MBTA schedule ZIP as its argument.
+
+```python
+from collections import defaultdict
+import csv, io, sys, zipfile, hashlib
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+blocks = defaultdict(lambda: defaultdict(set))
+total = missing = 0
+with zipfile.ZipFile(path) as feed, feed.open("trips.txt") as raw:
+    for trip in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig")):
+        total += 1
+        if trip["block_id"]:
+            blocks[trip["block_id"]][trip["service_id"]].add(trip["route_id"])
+        else:
+            missing += 1
+pooled = {b for b, services in blocks.items() if len(set.union(*services.values())) > 1}
+within = {b for b, services in blocks.items() if any(len(routes) > 1 for routes in services.values())}
+print(total, missing, len(blocks), len(pooled), len(within), len(pooled - within))
+print({route: sum(routes == {route} for routes in blocks["B800-11"].values())
+       for route in ("Green-B", "Green-C")})
+```
+
 #### Which direct train journeys are scheduled on both Friday and Saturday?
 
 Of the 190 direct station pairs above, **182 were scheduled on Friday, December 4, 2026, and 66 on Saturday, December 5**. Friday had 37 active trip templates in this route and direction, Saturday had ten, and every Saturday pair also appeared on Friday. Readville to Stoughton was one of 116 Friday-only pairs in this comparison. Eight of the 190 appeared on neither date. These are scheduled journeys on the service dates shown. Actual train operation requires separate evidence.
