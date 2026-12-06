@@ -11667,6 +11667,49 @@ A live Groq openai/gpt-oss-120b worker reviewed two short diffs selected from th
 
 To test that reader claim, run `python bench/survey-pip-vendoring.py DIRECTORY --compare-reports` with Python 3.11.18. Of the 27 pinned wheels, ten lacked the installation-report module and were skipped. Each of the other 17 ran an offline dry-run install against the same pip 20.0 wheel. Two producers (22.2 and 22.3) emitted format `"0"`. The other 15 (23.0 through 26.2 in the sample) emitted `"1"`. The same reader extracted the expected package name and version from all 17 reports. A consumer that accepts only format `"0"` would reject 15. This checks one consumer operation on a single-wheel install. Dependency resolution and other report fields need their own fixtures.
 
+#### Can matching head and tail excerpts clear a source file in a release review?
+
+For each pair of adjacent pinned pip wheels, compare Python files under `pip/` at the same full path. Of 10,866 path comparisons, 3,448 had changed bytes and 251 of those retained the original length. A reviewer with the length plus the first and last 64 bytes would miss 167 edits. At 256 bytes from each end, 56 edits remained invisible. Even at 1,024 bytes from each end, 18 edits remained invisible.
+
+For example, `pip/_internal/utils/parallel.py` in 20.2 and 20.3 had 3,404 bytes in both releases. Its first differing byte was at zero-based offset 1,030, just beyond the 1,024-byte prefix. For a worker reviewing a large release, establish which files changed locally, then send a diff excerpt that includes the changed region. A matching preview can support a claim about the displayed bytes only.
+
+Pass the pinned wheel directory to this replay. It compares the full decompressed bytes before checking what each preview would expose.
+
+```python
+from collections import Counter
+from pathlib import Path
+import runpy, sys, zipfile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+versions = sorted((name.split("-")[1] for name in survey["PUBLISHED"]),
+                  key=lambda v: tuple(map(int, v.split("."))))
+previous = {}
+misses = Counter()
+examples = {}
+shared = changed = equal_size_edits = 0
+for version in versions:
+    with zipfile.ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        current = {name: archive.read(name) for name in archive.namelist()
+                   if name.startswith("pip/") and name.endswith(".py")}
+    for name in sorted(previous.keys() & current.keys()):
+        shared += 1
+        old, new = previous[name], current[name]
+        if old == new:
+            continue
+        changed += 1
+        if len(old) != len(new):
+            continue
+        equal_size_edits += 1
+        for width in (64, 256, 1024):
+            if old[:width] == new[:width] and old[-width:] == new[-width:]:
+                misses[width] += 1
+                examples.setdefault(width, (prior_version, version, name, len(old),
+                    next(i for i, pair in enumerate(zip(old, new)) if pair[0] != pair[1])))
+    previous, prior_version = current, version
+print(shared, changed, equal_size_edits, dict(misses))
+print(examples)
+```
+
 #### Which changed file replaced the most lines of source?
 
 Does the largest file explain why a release grew? Across 26 adjacent pairs of the 27 pinned pip wheels, the total uncompressed size of files under `pip/` increased in 19 pairs. In just one of those 19 did a largest file in the later wheel also have the largest positive byte change. For 20.1 to 20.2 the package tree grew by 41,800 bytes. The largest final file was `pip/_vendor/certifi/cacert.pem` at 282,394 bytes. The largest increase belonged to `pip/_internal/resolution/resolvelib/factory.py` at 9,595 bytes.
