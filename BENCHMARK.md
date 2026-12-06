@@ -915,6 +915,10 @@ for (const [mode, texts] of Object.entries(packets)) {
 subprocess.run(["node", "-e", tokenizer], input=json.dumps(packets), text=True, check=True)
 ```
 
+A synthetic worker check illustrates why the parent should recompute both named and unseen challengers. Each of two disjoint record slices reported one local leader (hour 1 with eight alerts and hour 3 with seven) and a largest omitted count of six. With inclusive hour ranges 0–2 and 3–5, hour 1 wins and the largest challenger has seven. Changing only the second range to 2–5 allows both slices to place six alerts at hour 2, giving it twelve. Alternatively they can place their omitted maxima at hours 0 and 5, leaving hour 1 ahead. The reports then admit two different winners.
+
+Groq `openai/gpt-oss-120b` read the synthetic input and cited all four slice rows. It reported challenger bounds of six and seven and certified hour 1 in both cases. It missed the named runner-up in the first case and the shared boundary hour in the second. Neither case had all requested fields correct. The single delegation used five requests, 3,689 input tokens and 1,446 output tokens. The prompt asked for the leading hour, lower bound, largest challenger bound and certification in each case. It supplied the slice summaries and semantics without the skill's calculation procedure.
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
