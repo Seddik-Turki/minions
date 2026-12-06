@@ -4890,6 +4890,29 @@ for month in range(1, 12):
           peak(current, assignment(previous)), peak(current, assignment(current)))
 ```
 
+#### Can monthly worker counts recover the annual number of destinations?
+
+Across 336,776 flights, the annual union contained **105 destinations**. Adding the twelve exact monthly distinct counts gave **1,113**. Even retaining a year-long set on each worker gave a sum of **642** under monthly reassignment. A destination could enter several workers' sets as its owner changed. With a fixed CRC32 owner and a year-long set on each worker, the twelve counts summed to **105**.
+
+For a recurring job, choose the counting period before dispatch. When monthly rebalancing is necessary, workers can emit each month's unique keys to a second stage with stable ownership for annual deduplication. Here that stage would receive 1,113 destination entries across the year. This count excludes protocol overhead.
+
+Append this to the preceding replay. January uses CRC32 because no earlier month's counts are available.
+
+```python
+rolling = [set() for _ in range(12)]
+fixed = [set() for _ in range(12)]
+for i, current in enumerate(months):
+    owners = assignment(months[i - 1]) if i else {}
+    for dest in current:
+        hashed = zlib.crc32(dest.encode()) % 12
+        rolling[owners.get(dest, hashed)].add(dest)
+        fixed[hashed].add(dest)
+
+annual = set().union(*months)
+assert set.union(*rolling) == set.union(*fixed) == annual
+print(len(annual), sum(map(len, months)), sum(map(len, rolling)), sum(map(len, fixed)))
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
