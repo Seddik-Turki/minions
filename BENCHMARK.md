@@ -7851,6 +7851,61 @@ Of 52,606 flights without an aircraft match, 50,094 have one of 721 nonblank mis
 
 Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --cover-unmatched 26303`. The report lists keys by descending frequency, breaking ties by key. No equally sized selection can cover more rows. For an unreachable target the report returns every complete unmatched key and `targetReached: false`. Coverage counts rows a successful lookup could resolve; some records may still be unavailable.
 
+### Does a shared research queue cover half the missing flights at each airport?
+
+The 135-tail queue meets the pooled target but reaches half at LGA alone. Independently taking the shortest queue for each airport and merging the lists uses 214 distinct tails. A shared queue meets all three targets with 181 tails. At each step it selects the tail covering the most flights still needed across the airports, breaking ties by tail number. Flights beyond an airport's target add zero to that step's score. The resulting queue is feasible; its minimum possible size has not been established.
+
+| Airport | Missing flights | Pooled queue (135) | Union of local queues (214) | Shared queue (181) |
+|---|---:|---:|---:|---:|
+| EWR | 5,908 | 2,658 | 3,143 | 2,955 |
+| JFK | 17,137 | 6,419 | 9,297 | 8,585 |
+| LGA | 29,561 | 17,245 | 17,630 | 16,813 |
+
+Each cell counts flights whose recorded tail appears in that queue. All missing flights, including those with blank tails, count toward each airport's denominator. The calculations assume a successful lookup can serve every airport using that tail. Replay with the pinned flights and planes CSVs as arguments in that order.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+
+with open(sys.argv[2], encoding="utf-8-sig", newline="") as stream:
+    known = {row["tailnum"] for row in csv.DictReader(stream)}
+counts = defaultdict(Counter)
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["tailnum"] not in known:
+            counts[row["origin"]][row["tailnum"]] += 1
+
+def half_queue(counts):
+    threshold = (sum(counts.values()) + 1) // 2
+    selected = set()
+    covered = 0
+    for tail in sorted(filter(None, counts), key=lambda t: (-counts[t], t)):
+        selected.add(tail)
+        covered += counts[tail]
+        if covered >= threshold:
+            break
+    return selected
+
+pooled = half_queue(sum(counts.values(), Counter()))
+local = set.union(*(half_queue(c) for c in counts.values()))
+remaining = {origin: (sum(c.values()) + 1) // 2 for origin, c in counts.items()}
+available = set.union(*(set(c) for c in counts.values())) - {""}
+shared = set()
+while any(remaining.values()):
+    def gain(tail):
+        return sum(min(need, counts[origin][tail]) for origin, need in remaining.items())
+    tail = min(available, key=lambda t: (-gain(t), t))
+    if gain(tail) == 0:
+        raise ValueError("unreachable airport target")
+    shared.add(tail)
+    available.remove(tail)
+    for origin in remaining:
+        remaining[origin] = max(0, remaining[origin] - counts[origin][tail])
+print("queue sizes", len(pooled), len(local), len(shared))
+for origin, c in sorted(counts.items()):
+    print(origin, sum(c.values()), *(sum(c[t] for t in queue) for queue in (pooled, local, shared)))
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
