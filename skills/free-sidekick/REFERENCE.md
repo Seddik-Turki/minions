@@ -338,6 +338,10 @@ To audit an existing row-based plan, add `--measure-bytes` to `--chunk-records` 
 
 If a worker needs every row for an entity, pass `--keep-group FIELD`. Repeat the option for each part of a composite key, such as `--keep-group year --keep-group month --keep-group day`. The planner reports an error if a group reappears later in the file. Preserve the original line references if you regroup the export. [Whole-day assignment replay](sidekick://benchmarks/topics/what-row-budget-lets-34-assignments-cover-every-whole-flight-day)
 
+### Checking duplicate IDs across CSV chunks
+
+For a global uniqueness check, choose a partition field contained in the proposed ID and keep every occurrence of each partition value in one assignment. For an ID made from service date, carrier and flight number, keeping each service date whole suffices. Verify that the assignments cover every record and that each worker checked all its keys. When existing chunks split dates, compare the full keys for shared dates across chunks and include any duplicates found locally. A clean local result alone leaves cross-chunk collisions unresolved. [Duplicate-key replay](sidekick://benchmarks/topics/can-a-retry-be-removed-by-flight-number-and-date/can-workers-check-duplicate-ids-separately-in-csv-chunks)
+
 ## Reviewing localized text
 
 For compiled gettext catalogs, compare the shipped translations and plural-selection metadata with a rebuild. Run actual message lookups at zero, ordinary counts, and boundaries named in the rule. Different indices can select the same translated text. Compute counts locally, then give a worker the disputed message, locale, counts, selected indices and returned strings if interpretation needs more context.
