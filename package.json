@@ -32,6 +32,7 @@
     "usage.mjs",
     "feedback.mjs",
     "decode-text.mjs",
+    "saved-delegation.mjs",
     "commands/sidekick-usage.md",
     "codex/prompts/sidekick-usage.md",
     "codex/skills/sidekick-usage/SKILL.md",

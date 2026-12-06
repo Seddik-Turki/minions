@@ -3279,15 +3279,26 @@ test('first-worker demo quotes all four cited build records through the MCP serv
   assert.deepEqual(receipt.sourceLines,[7,8,10,4].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
   const checker=fileURLToPath(new URL('./bench/check-build-log-citations.mjs',import.meta.url));
   const saved=path.join(home,'demo-reply.json');
+  const replay=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const logPath=path.join(home,'original.log');
+  await writeFile(logPath,terminalOutput);
   for(const value of [receipt,reply.result,reply]) {
     await writeFile(saved,JSON.stringify(value));
     assert.match(execFileSync(process.execPath,[checker,saved],{encoding:'utf8'}),/Verified quotes/);
+    const replayed=JSON.parse(execFileSync(process.execPath,[replay,saved,logPath],{encoding:'utf8'}));
+    assert.deepEqual(replayed,{replayed:true,sourceLines:receipt.sourceLines});
   }
   for(const value of [{...reply.result,isError:true},{...reply,error:{code:-32603}},
     {content:[...reply.result.content,...reply.result.content]}]) {
     await writeFile(saved,JSON.stringify(value));
     assert.equal(spawnSync(process.execPath,[checker,saved]).status,1);
+    assert.equal(spawnSync(process.execPath,[replay,saved,logPath]).status,1);
   }
+  await writeFile(saved,JSON.stringify({answer:receipt.answer,terminalOutput:'different log'}));
+  const mismatch=spawnSync(process.execPath,[replay,saved,logPath],{encoding:'utf8'});
+  assert.equal(mismatch.status,1);
+  assert.equal(mismatch.stdout,'');
+  assert.match(mismatch.stderr,/differs from the saved terminalOutput/);
   assert.match(rows[6],/missing: assets\/icons\/pause\.svg/);
   assert.match(rows[7],/asset-manifest failed with exit code 2/);
   assert.match(rows[9],/package-web skipped/);

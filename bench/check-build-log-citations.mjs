@@ -1,17 +1,8 @@
 import {readFile} from 'node:fs/promises';
-import {decodeText} from '../decode-text.mjs';
+import {readSavedDelegation} from '../saved-delegation.mjs';
 
 async function checkReceipt(path) {
-  const saved=JSON.parse(decodeText(await readFile(path)));
-  if(saved?.error) throw Error('The saved MCP response reports an error.');
-  const result=saved?.jsonrpc==='2.0' ? saved.result : saved;
-  if(result?.isError) throw Error('The saved MCP tool call failed.');
-  let receipt=result;
-  if(Array.isArray(result?.content)) {
-    if(result.content.length!==1 || result.content[0]?.type!=='text')
-      throw Error('Expected a single text block containing the delegation receipt.');
-    receipt=JSON.parse(result.content[0].text);
-  }
+  const receipt=await readSavedDelegation(path);
   if(receipt?.status!=='completed') throw Error('Expected a completed delegation receipt.');
   if(!Array.isArray(receipt.sourceLines)) throw Error('Missing sourceLines. Save the full receipt with compact: false.');
   const log=await readFile(new URL('../demo/asset-build.log',import.meta.url),'utf8');

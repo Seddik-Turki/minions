@@ -144,7 +144,7 @@ The `served` field identifies the provider and model that answered. An absent or
 
 > The cache retry succeeded (line 4). The missing input was `assets/icons/pause.svg` (line 7). The `asset-manifest` stage exited with code 2 (line 8), so the build skipped `package-web` (line 10).
 
-For a `terminalOutput` demo, save the receipt, MCP tool result, or full JSON-RPC response as JSON. From the Minions installation, run `node bench/check-build-log-citations.mjs "<receipt.json>"` to check the quoted text and line numbers against the bundled log. Compare the four findings in the answer with the worked answer above.
+For a `terminalOutput` demo, save the receipt, MCP tool result, or full JSON-RPC response as JSON. From the Minions installation, run `node bench/check-build-log-citations.mjs "<receipt.json>"` to check the quoted text and line numbers against the bundled log. Compare the four findings in the answer with the worked answer above. To see which quotes the installed citation parser can recover from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` with the exact log supplied to the worker. This produces a local replay and preserves the original receipt.
 
 If the worker returns only line references, ask it to name the values those lines establish. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
