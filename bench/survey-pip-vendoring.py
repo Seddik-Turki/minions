@@ -523,7 +523,8 @@ def compare_timestamps(wheels):
                          for content in ("changed", "unchanged")}}
 
 
-def compare_excerpt_coverage(wheels):
+def compare_excerpt_coverage(wheels, *, count_tokens=False):
+    token_inputs = []
     counts = Counter(shared=0, changed=0, equalSize=0, aligned=0,
                      singleLine=0, multipleLines=0, separateRuns=0, beyondFirstWindow=0)
     missed = dict.fromkeys((64, 256, 1024), 0)
@@ -575,10 +576,21 @@ def compare_excerpt_coverage(wheels):
                     if b"\n".join(restored) != new:
                         raise ValueError(f"Replacement packet did not reconstruct {wheel.name}: {name}")
                     sizes.append(len(wire))
+                    if count_tokens:
+                        token_inputs.append(wire.decode("ascii"))
                 continuous, separate = sizes
                 packet_sizes.update(files=1, continuousBytes=continuous, separateBytes=separate,
                                     separateSmaller=int(separate < continuous))
         previous, prior_version = current, version
+    if count_tokens:
+        script = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const inputs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(inputs.map(text => enc.encode(text).length)));"""
+        totals = json.loads(subprocess.check_output(["node", "-e", script],
+                            input=json.dumps(token_inputs).encode("ascii")))
+        continuous, separate = totals[::2], totals[1::2]
+        packet_sizes.update(continuousTokens=sum(continuous), separateTokens=sum(separate),
+                            separateSmallerInTokens=sum(s < c for c, s in zip(continuous, separate, strict=True)))
     return {"counts": dict(counts), "replacementPackets": dict(packet_sizes), "missedByEdgeBytes": missed, "firstMissByEdgeBytes": examples}
 
 
@@ -1943,6 +1955,8 @@ if __name__ == "__main__":
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
+        ("--excerpt-packet-tokens", lambda wheels: compare_excerpt_coverage(wheels, count_tokens=True),
+         "measure line replacement packets with js-tiktoken o200k_base"),
         ("--compare-excerpt-coverage", compare_excerpt_coverage, "measure edits hidden by head and tail or first changed-line excerpts"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
         ("--compare-line-turnover", compare_line_turnover, "compare file-size rankings with line occurrence turnover"),
