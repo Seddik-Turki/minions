@@ -2853,6 +2853,48 @@ In Polish, the default rules assigned 1, 2 and 5 to one, few and many. Both 1.5 
 
 Run `node bench/survey-plural-coverage.mjs` to reproduce the per-locale results and Polish checks. Record runtime and locale-data versions when comparing output. [Replay](bench/survey-plural-coverage.mjs)
 
+#### Which integer counts exercise the shipped Django plural selectors?
+
+A test that tries counts 1 and 2 reached **181 of 225** observed locale and plural-index combinations across the 98 core Django 5.1.4 message catalogs. It missed at least one index in **28 locales**. Adding **0, 3, 7, 11 and 1,000,000** reached all 225. Five additional counts were necessary when retaining the original two and choosing from integers 0 through 200 plus one million. This supplies a seven-count regression fixture for this release and probe domain.
+
+For example, the Arabic selector maps 1 and 2 to slots 1 and 2. Counts 0, 3, 11 and 100 reach slots 0, 3, 4 and 5. The English catalog uses Python gettext's default selector. This study counts selector outputs per locale. To verify a particular translation, render its message at each relevant count and check the returned text.
+
+Run the following with the Django 5.1.4 source archive (SHA-256 `de450c09e91879fa5a307f696e57c851955c910a438a35e6b4c895e86bedc82a`). There are 27 distinct nonempty sets of missing combinations that a single candidate count can reach. Searching those sets in increasing group size gives the minimum.
+
+```python
+import gettext, itertools, re, sys, tarfile
+
+rules = {}
+with tarfile.open(sys.argv[1]) as archive:
+    for member in archive:
+        match = re.fullmatch(r"[^/]+/django/conf/locale/([^/]+)/LC_MESSAGES/django\.mo", member.name)
+        if match:
+            catalog = gettext.GNUTranslations(archive.extractfile(member))
+            rules[match[1]] = catalog.plural
+
+values = [*range(201), 1_000_000]
+def covered(probes):
+    return {(locale, rule(n)) for locale, rule in rules.items() for n in probes}
+
+target = covered(values)
+base = covered([1, 2])
+missing = target - base
+print(len(rules), len(target), len(base), len({locale for locale, _ in missing}))
+# Identical coverage masks are interchangeable for this test objective.
+representatives = {}
+for n in values:
+    mask = frozenset(covered([n]) & missing)
+    if mask:
+        representatives.setdefault(mask, n)
+for size in range(1, len(representatives) + 1):
+    solution = next((choice for choice in itertools.combinations(representatives, size)
+                     if frozenset().union(*choice) == missing), None)
+    if solution:
+        print(size, [representatives[m] for m in solution])
+        break
+print(len(representatives), [(n, rules["ar"](n)) for n in [0,1,2,3,11,100]])
+```
+
 ### Audit ordinal rank labels separately from quantity messages
 
 On Node 24.19.0 with ICU 78.3 and CLDR 48.0, 180 of 217 resolved base locales exposed different ordinal and cardinal category sets. In seven more locales both sets contained the same categories, yet at least one integer from 0 through 200 selected a different category. For Swedish, rank 2 selected ordinal `one` while a quantity of 2 selected cardinal `other`. Checking only the list of template keys misses this error. The [runtime survey](bench/survey-plural-coverage.mjs) reports the first distinguishing integer for each of the seven locales. [Unicode plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
