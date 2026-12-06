@@ -13155,6 +13155,8 @@ Would a minimum answer length help a reviewer prioritize unique matches? Count w
 
 Among pairs with comparable evidence, a four-word minimum raised agreement from 874/1,057 (82.7%) to 461/472 (97.7%). It also discarded 413 of the 874 matches to annotated evidence. Raising the minimum to eight words retained only 257 and still left five matches to other paragraphs. A parent can use length to prioritize passages for review while keeping short answers eligible. These are reference answer spans, and agreement measures overlap with the annotator's selected paragraph.
 
+If the unique match points to a different paragraph, can the reviewer find the annotated evidence elsewhere in the same packet? Among the 183 such annotation-span pairs, the other two passages contained all the annotator's exact body evidence for 2 pairs, some for 10, and none for 171. For those 171, expanding the same BM25 ranking to five passages reached at least one annotated body paragraph for 35 pairs. The cumulative count rose to 83 at depth ten and 132 at depth twenty. Even at twenty, 39 pairs still needed a deeper or different search to locate any recorded body evidence. These are retrieval counts using known annotations. They do not measure whether a worker would select the supporting passage or whether an alternate passage supports the answer.
+
 Replay from the checkout with the pinned Qasper archive as the first argument.
 
 ```python
@@ -13167,13 +13169,17 @@ with tarfile.open(sys.argv[1]) as archive:
 hits = Counter()
 unique = Counter()
 by_length = {n: Counter() for n in (1, 2, 4, 8)}
+packet_evidence = Counter()
+first_evidence_rank = Counter()
 questions = set()
 example = None
 for pid, paper in papers.items():
     rows, vocab, freq, lengths = survey["paper_index"](paper)
     body = {text for _, _, text in rows}
     for q in paper["qas"]:
-        top = survey["rank_paragraphs"](q, vocab, freq, lengths, "bm25")[:3]
+        ranked = survey["rank_paragraphs"](q, vocab, freq, lengths, "bm25")
+        top = ranked[:3]
+        packet_texts = {rows[i][2] for i in top}
         for annotation in q["answers"]:
             answer = annotation["answer"]
             if answer["unanswerable"]:
@@ -13193,6 +13199,14 @@ for pid, paper in papers.items():
                     for minimum, counts in by_length.items():
                         if len(span.split()) >= minimum:
                             counts[state] += 1
+                    if state == "other paragraph":
+                        available = evidence & packet_texts
+                        coverage = ("none" if not available else
+                                    "all" if available == evidence else "some")
+                        packet_evidence[coverage] += 1
+                        if not available:
+                            first = next(rank for rank, j in enumerate(ranked, 1) if rows[j][2] in evidence)
+                            first_evidence_rank[first] += 1
                     if state == "other paragraph" and example is None:
                         example = (pid, q["question_id"], annotation["annotation_id"], span, rows[i][:2],
                                    [r[:2] for r in rows if r[2] in evidence])
@@ -13200,6 +13214,9 @@ print(len(questions), sum(hits.values()), sorted(hits.items()), dict(unique))
 print(example)
 for minimum, counts in by_length.items():
     print(minimum, counts["selected evidence"], counts["other paragraph"], counts["no exact body evidence"])
+print("Body evidence elsewhere in the packet:", dict(packet_evidence))
+for depth in (5, 10, 20):
+    print("Newly reached by rank", depth, sum(n for rank, n in first_evidence_rank.items() if rank <= depth))
 ```
 
 #### Can the same quote pass at two assigned paragraph IDs?
