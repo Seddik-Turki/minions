@@ -13458,6 +13458,49 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
                   "missing types", len(full.keys() - inside.keys()))
 ```
 
+A worker that can read several participant ranges can reduce the training maximum from **1,101 to 1,003 rows** with the same eight workers. Each participant still belongs to exactly one worker. Pass each range with its participant ID and preserve its internal order. On the test split the optimum stays **582**: nine participants need eight workers, so at least one pair must share a worker. The two smallest test participants together have 582 rows. The following exact search checks a feasible allocation at each reported limit and exhausts the allocations one row below it.
+
+```python
+import io, sys
+from collections import Counter
+from zipfile import ZipFile
+
+from functools import lru_cache
+from itertools import combinations
+
+def assignment(sizes, cap):
+    people = sorted(sizes, key=lambda p: (-sizes[p], p))
+    @lru_cache(None)
+    def pack(remaining, workers):
+        if not remaining:
+            return ()
+        total = sum(sizes[p] for p in remaining)
+        if workers == 0 or total > workers * cap:
+            return None
+        head, *tail = remaining
+        minimum = total - (workers - 1) * cap
+        for n in range(min(len(tail), (cap - sizes[head]) // min(sizes.values())), -1, -1):
+            for rest in combinations(tail, n):
+                group = (head,) + rest
+                if minimum <= sum(sizes[p] for p in group) <= cap:
+                    other = pack(tuple(p for p in tail if p not in rest), workers - 1)
+                    if other is not None:
+                        return (group,) + other
+        return None
+    return pack(tuple(people), 8)
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        sizes = Counter(map(int, data.read(f"UCI HAR Dataset/{split}/subject_{split}.txt").split()))
+        cap = {"train": 1003, "test": 582}[split]
+        groups = assignment(sizes, cap)
+        assert groups and len(groups) <= 8
+        assert sorted(p for group in groups for p in group) == sorted(sizes)
+        assert max(sum(sizes[p] for p in group) for group in groups) == cap
+        assert assignment(sizes, cap - 1) is None
+        print(split, cap, groups)
+```
+
 #### What context does a worker need to flag changes between adjacent rows?
 
 For this review, flag the later row when two adjacent manifest rows have the same participant and activity and their first feature (`tBodyAcc-mean()-X`) differs by more than 0.1. This is a workload for comparing consecutive exported values. The threshold is a review choice and has no clinical interpretation.
