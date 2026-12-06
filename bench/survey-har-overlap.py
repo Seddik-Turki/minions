@@ -1,6 +1,7 @@
 """Count same-participant, exact half-window matches across UCI HAR splits."""
 import argparse
 import io
+import json
 import random
 from array import array
 from collections import Counter
@@ -83,7 +84,8 @@ def centroid_predictions(features, labels, test_indices):
             for i in test_indices}
 
 
-def balanced_review(rows, labels):
+def balanced_review(rows, labels, cell=None):
+    selected_rows = []
     first_owner = {}
     capacity = Counter()
     participants = set()
@@ -103,8 +105,15 @@ def balanced_review(rows, labels):
         selected = not (overlaps_previous and previous_selected)
         if selected:
             capacity[person, label] += 1
+            if cell == (person, label):
+                selected_rows.append(i + 1)
         previous_selected = selected
     quota = min((capacity[p, a] for p in participants for a in range(1, 7)), default=0)
+    if cell is not None:
+        if cell[0] not in participants or cell[1] not in range(1, 7):
+            raise ValueError("Unknown participant or activity for this split")
+        return dict(participant=cell[0], activity=cell[1], perPersonActivity=quota,
+                    rows=selected_rows[:quota])
     return dict(conflictingPairs=conflicts, selectableWindows=sum(capacity.values()),
                 perPersonActivity=quota, balancedWindows=6 * len(participants) * quota)
 
@@ -115,8 +124,24 @@ def main():
     parser.add_argument("--label-lookup", action="store_true", help="score unanimous matching training labels")
     parser.add_argument("--centroid", action="store_true", help="fit one nearest-centroid classifier per split")
     parser.add_argument("--balanced-review", action="store_true", help="size balanced samples without reused exact half-windows")
+    parser.add_argument("--review-rows", nargs=3, metavar=("SPLIT", "PERSON", "ACTIVITY"),
+                        help="export one balanced review cell as one-based archive row numbers")
     args = parser.parse_args()
+    if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
+        parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        if args.review_rows:
+            split, person, activity = args.review_rows
+            if split not in ("train", "test"):
+                parser.error("SPLIT must be train or test")
+            try:
+                cell = int(person), int(activity)
+                raw = data.read(f"UCI HAR Dataset/{split}/y_{split}.txt")
+                result = balanced_review(windows(data, split), list(map(int, raw.split())), cell)
+            except ValueError as error:
+                parser.error(str(error))
+            print(json.dumps({"split": split, **result}))
+            return
         train = list(windows(data, "train"))
         test = list(windows(data, "test"))
         if args.label_lookup or args.centroid or args.balanced_review:
