@@ -3767,6 +3767,48 @@ print("HA upper bound:", 2 * (sum(ha) - largest_ha_flight) // 3, "of", sum(ha))
 print("HA worst retained:", min(ha[i] + ha[j] for i, j in combinations(range(4), 2)))
 ```
 
+#### How many backup assignments protect against two lost workers?
+
+Keep the swapped primary assignments above and give each flight delayed at least a threshold number of minutes one backup on the next worker cyclically (worker 4 backs up on worker 1). Count a flight once whenever either copy survives. Across all six surviving pairs, **19 minutes** was the highest whole-minute threshold that preserved half the original minutes for each of the 12 months and 16 carriers. It required **70,830 extra assignments for 80,100 flights** (88.4% overhead). At 20 minutes the plan needed 68,776 backups, but workers 1 and 2 together retained only 1,496 of HA's 3,013 minutes, 11 short of the required 1,507. This was the only failing group and pair at that threshold.
+
+For a host allocating duplicate work, check each group's coverage using original record IDs. A fleet-wide backup count alone cannot show whether a small group survives a particular outage. The threshold here minimizes copies within this cyclic, delay-threshold policy. Other backup placements may need fewer. Assignment counts measure duplicated input rows, not provider requests or tokens.
+
+Continue with the sorted `rows` from the four-batch replay. Raising the threshold can only remove backups, so binary search locates the last passing integer threshold.
+
+```python
+from itertools import combinations
+from collections import Counter
+
+def check(threshold):
+    retained = {pair: Counter() for pair in combinations(range(4), 2)}
+    copies = 0
+    for i, (row_id, delay, month, carrier) in enumerate(rows):
+        primary = {7073: 2, 7: 1}.get(row_id, i % 4)
+        backup = (primary + 1) % 4 if delay >= threshold else None
+        copies += backup is not None
+        for pair, groups in retained.items():
+            if primary in pair or backup in pair:
+                groups[month] += delay
+                groups[carrier] += delay
+    failures = [(pair, g, groups[g], total) for pair, groups in retained.items()
+                for g, total in totals.items() if 2 * groups[g] < total]
+    return copies, failures
+
+totals = Counter()
+for _, delay, month, carrier in rows:
+    totals[month] += delay
+    totals[carrier] += delay
+low, high = 15, max(row[1] for row in rows) + 1
+assert not check(low)[1] and check(high)[1]
+while high - low > 1:
+    mid = (low + high) // 2
+    if check(mid)[1]:
+        high = mid
+    else:
+        low = mid
+print(low, check(low), high, check(high))
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
