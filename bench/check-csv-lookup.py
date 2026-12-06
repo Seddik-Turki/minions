@@ -32,7 +32,9 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         raise ValueError("--top-expansion must be nonnegative")
     candidates = Counter()
     blank_lookup = 0
-    for key in keys(lookup, fields if lookup_fields is None else lookup_fields):
+    if lookup_fields is None:
+        lookup_fields = fields
+    for key in keys(lookup, lookup_fields):
         if "" in key:
             blank_lookup += 1
         else:
@@ -42,24 +44,29 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
     unmatched = Counter()
     expanding = Counter()
     empty = zero = one = many = pairs = 0
-    for key in keys(queue, fields):
+    if str(queue) == str(lookup) and fields == lookup_fields:
+        queue_counts = candidates.items()
+        empty = blank_lookup
+    else:
+        queue_counts = ((key, 1) for key in keys(queue, fields))
+    for key, frequency in queue_counts:
         if "" in key:
-            empty += 1
+            empty += frequency
             continue
         count = candidates[key]
-        pairs += count
+        pairs += frequency * count
         if distinct_keys and count:
             matched_keys.add(key)
         if count == 0:
-            zero += 1
+            zero += frequency
             if top_unmatched or distinct_keys:
-                unmatched[key] += 1
+                unmatched[key] += frequency
         elif count == 1:
-            one += 1
+            one += frequency
         else:
-            many += 1
+            many += frequency
             if top_expansion:
-                expanding[key] += 1
+                expanding[key] += frequency
     report = {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}

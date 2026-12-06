@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -40,6 +41,26 @@ class LookupTest(unittest.TestCase):
             self.assertEqual(report, baseline)
             with self.assertRaisesRegex(ValueError, "nonnegative"):
                 audit(queue, lookup, ["id"], top_expansion=-1)
+
+    def test_self_lookup_reads_once_only_for_identical_key_columns(self):
+        with tempfile.TemporaryDirectory() as root:
+            path, other = Path(root) / "queue.csv", Path(root) / "copy.csv"
+            path.write_text("a,b\nX,Y\nX,Y\nY,X\n,Z\n")
+            other.write_bytes(path.read_bytes())
+            options = dict(top_expansion=2, distinct_keys=True, top_unmatched=2)
+            for columns, expected_reads in [(["a", "b"], 1), (["b", "a"], 2)]:
+                expected = audit(path, other, ["a", "b"], columns, **options)
+                reads = []
+                original = audit.__globals__["keys"]
+
+                def tracked(source, fields):
+                    reads.append(source)
+                    return original(source, fields)
+
+                with patch.dict(audit.__globals__, keys=tracked):
+                    actual = audit(path, path, ["a", "b"], columns, **options)
+                self.assertEqual(actual, expected)
+                self.assertEqual(len(reads), expected_reads)
 
     def test_distinct_keys_count_intersection_once(self):
         with tempfile.TemporaryDirectory() as root:
