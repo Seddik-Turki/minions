@@ -5008,6 +5008,36 @@ for fold in plan["folds"]:
 print("all", dict(totals))
 ```
 
+#### How many abstention labels have support from two recorded annotators?
+
+Of the 79 questions whose annotations all say unanswerable, three had only one annotation. The other 76 had at least two distinct recorded worker IDs. If the evaluation also requires two IDs different from the question writer's ID, 73 questions qualify. The five fold denominators under that rule are 17, 11, 11, 15 and 19. All 79 questions have a recorded writer ID, so missing writer identity contributes no exclusions here.
+
+This rule starts with unanimous labels and filters by support. Removing the writer's vote before deciding unanimity would define a different population and could admit previously disputed questions. Distinct IDs establish attribution in the archive. They do not establish independent judgment. Recompute from the checkout with the pinned archive as the argument:
+
+```python
+import json, subprocess, sys, tarfile
+from collections import Counter
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+folds = json.loads(subprocess.check_output([sys.executable, "bench/survey-qasper.py",
+    sys.argv[1], "--evidence-folds", "--group-wording"]))["folds"]
+for fold in folds:
+    counts = Counter()
+    for pid in fold["papers"]:
+        for q in papers[pid]["qas"]:
+            votes = q["answers"]
+            if not votes or not all(a["answer"]["unanswerable"] for a in votes):
+                continue
+            workers = {a.get("worker_id") for a in votes if a.get("worker_id")}
+            counts["unanimous"] += 1
+            counts["two_annotations"] += len(votes) >= 2
+            counts["two_worker_ids"] += len(workers) >= 2
+            writer = q.get("question_writer")
+            counts["unknown_writer"] += not bool(writer)
+            counts["two_nonwriter_ids"] += bool(writer) and len(workers - {writer}) >= 2
+    print(fold["fold"], dict(counts))
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
