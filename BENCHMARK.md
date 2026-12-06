@@ -12259,6 +12259,42 @@ Among 1,451 Qasper test questions, 50 exact question strings occurred across mul
 
 Even with the labels available in advance, assigning one answerability decision to each repeated string gives at least 11 disagreements across the 135 unanimously labeled instances. The replay computes this lower bound by summing the smaller label count for each wording. It does not score the substantive answers, which can also differ across papers that both answer the question.
 
+**How often could one cached extractive answer satisfy both papers?** Restrict the 1,451 questions to those where every annotation gives exactly one nonblank extractive span, then retain exact question strings represented in at least two papers. Seven wordings qualify, each in two papers. In every pair the acceptable span strings are disjoint. Even choosing the most favorable cached string after reading the references yields at most **7 of 14 exact matches**. Folding case and collapsing whitespace in the answer strings gives the same result. For “What datasets are used?”, one paper names the Craigslist Bargaining dataset (CB) and the other names PDTB 2.0. A worker can process these questions together if it keeps the paper ID attached to each answer. This bound concerns exact reference spans in the eligible subset; a semantic evaluation would need a different scoring rule.
+
+Run with the pinned Qasper test tarball. Each question instance contributes at most one vote to any answer string, even when multiple annotators supplied that string.
+
+```python
+import json
+import sys
+import tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+groups = defaultdict(list)
+for paper, record in papers.items():
+    for qa in record["qas"]:
+        refs = [a["answer"] for a in qa["answers"]]
+        if refs and all(not a["unanswerable"] and a["yes_no"] is None
+                        and not a["free_form_answer"] and len(a["extractive_spans"]) == 1
+                        and a["extractive_spans"][0].strip() for a in refs):
+            groups[qa["question"]].append((paper, {a["extractive_spans"][0] for a in refs}))
+
+totals = Counter()
+for wording, instances in groups.items():
+    if len({p for p, _ in instances}) < 2:
+        continue
+    votes = Counter()
+    for _, alternatives in instances:
+        votes.update(alternatives)
+    best = max(votes.values())
+    totals.update(groups=1, instances=len(instances), best_matches=best,
+                  conflicting_groups=int(best < len(instances)))
+    if wording == "What datasets are used?":
+        print(wording, instances)
+print(dict(totals))
+```
+
 Would a case-insensitive cache change the result? Run `python bench/survey-qasper.py qasper-test-v0.3.tgz --normalized-questions` on the same archive. Folding case and collapsing whitespace while retaining punctuation reduced the number of distinct keys from 1,355 to 1,344. Cross-paper groups fell from 50 to 47 as spellings merged, yet the number of question instances in those groups rose from 145 to 153. Of the 143 unanimously labeled instances in those groups, at least 11 would receive the wrong answerability label from any cache that stored one decision per normalized question. The exact-wording replay also found 11, among 135 unanimously labeled instances. Report both the number of repeated keys and the number of assignments they cover when estimating reuse.
 
 We tried the case-folding example on one synthetic capture. Both fresh delegations used the same four lines:
