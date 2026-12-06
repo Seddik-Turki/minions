@@ -3608,6 +3608,33 @@ SELECT month, MIN(CASE WHEN 2 * reviewed >= total THEN n END) AS minimum_reviews
 FROM ranked GROUP BY month ORDER BY month;
 ```
 
+#### What monthly coverage can a fixed review budget guarantee?
+
+With the annual budget held at 16,217 flights, the largest achievable minimum coverage across the 12 months was **153,210 / 310,189 (49.39%)**. February attained the minimum. One allocation, in calendar order, used 1,242, 1,132, 1,333, 1,584, 1,291, 1,772, 1,877, 1,458, 662, 1,006, 1,031 and 1,829 reviews. This assumes equal review cost per flight and credits every recorded delay minute of a reviewed flight.
+
+To find a candidate allocation, sort each month's late flights by decreasing delay and start each month at zero reviews. Repeatedly give the next review to a month with the lowest covered share, breaking ties by month number. To verify the resulting floor independently, find the shortest prefix in each month that reaches the proposed fraction, then the shortest that strictly exceeds it. Because the months are disjoint, those counts add. Reaching the fraction everywhere required exactly 16,217 reviews. Exceeding it everywhere required 16,218, which proves the budget cannot guarantee any larger fraction.
+
+This SQLite check uses integer cross-products so the February equality stays exact:
+
+```sql
+WITH late AS (
+  SELECT CAST(month AS INTEGER) AS month, CAST(arr_delay AS INTEGER) AS minutes
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL AND CAST(arr_delay AS INTEGER) >= 15
+), ranked AS (
+  SELECT month, ROW_NUMBER() OVER w AS reviews, SUM(minutes) OVER w AS reviewed_minutes,
+         SUM(minutes) OVER (PARTITION BY month) AS total_minutes
+  FROM late
+  WINDOW w AS (PARTITION BY month ORDER BY minutes DESC ROWS UNBOUNDED PRECEDING)
+), required AS (
+  SELECT month,
+         MIN(CASE WHEN reviewed_minutes * 310189 >= total_minutes * 153210 THEN reviews END) AS reach,
+         MIN(CASE WHEN reviewed_minutes * 310189 > total_minutes * 153210 THEN reviews END) AS exceed
+  FROM ranked GROUP BY month
+)
+SELECT COUNT(*) AS months, SUM(reach) AS reach_in_all, SUM(exceed) AS exceed_in_all
+FROM required;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
