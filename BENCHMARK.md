@@ -6557,6 +6557,42 @@ print("sources per ID", sorted(Counter(coverage.values()).items()))
 
 Of the 68 model IDs listed by multiple directories, 66 also appeared under a common provider in at least two directories. To reproduce the count, intersect each pair of directory inventories on the tuple (exact model ID, provider ID), using the adapter's `catalogId ?? provider` for the provider ID. Count distinct model IDs across the six intersections. Joining on model ID alone adds two IDs: `gpt-oss:20b` and `gemini-2.5-pro`. For example, mnfst lists `gpt-oss:20b` under `llm7-io`, while free-llm-com lists it under `ollama`. A host following that second listing needs to check the new provider's terms and availability. Agreement between directories establishes what they list. Live access requires a separate check.
 
+### How well does the last directory snapshot predict the next model inventory?
+
+A host deciding whether to refresh a saved directory can measure how often copying the previous inventory would miss a change. In the pinned mnfst Git history, compare adjacent revisions by exact provider display name and case-sensitive model ID. Across 39 comparisons, 3,839 previously listed pairs persisted and 252 disappeared. Carrying forward the previous inventory therefore retained a correct listing for 93.8% of its predictions. It covered 94.3% of the next revisions' listed pairs, missing 232 additions. Only eight comparisons reproduced the entire next inventory.
+
+These totals count a pair once per revision comparison. They describe this directory's updates, whose spacing varies. A disappearance triggers a source recheck; testing actual provider availability requires separate evidence.
+
+Run this Python replay with a local clone of `mnfst/awesome-free-llm-apis` as its first argument:
+
+```python
+import json, subprocess, sys
+from collections import Counter
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", sys.argv[1], *args], encoding="utf-8")
+
+tip = "96fcf4a2f93050b545eb35cca4d568cebf80d1e2"
+revs = git("rev-list", "--reverse", "--first-parent", tip, "--", "data.json").splitlines()
+counts = Counter()
+previous = None
+for rev in revs:
+    if rev.startswith(("2709e7e", "fa6ec51")):  # rejected by the pinned catalog replay
+        previous = None
+        continue
+    rows = json.loads(git("show", rev + ":data.json"))["providers"]
+    current = {(p["name"], m["id"]) for p in rows for m in p["models"]
+               if isinstance(m.get("id"), str) and m["id"]}
+    if previous is not None:
+        counts["comparisons"] += 1
+        counts["retained"] += len(previous & current)
+        counts["dropped"] += len(previous - current)
+        counts["added"] += len(current - previous)
+        counts["exact"] += current == previous
+    previous = current
+print(dict(counts))
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
