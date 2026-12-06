@@ -10634,6 +10634,51 @@ On the 877 shared test windows, each fit correctly classified 12 windows that th
 
 Grouping those same 877 scored windows by the nine held-out participants changes the comparison. The published fit had higher accuracy for three people, the random-window fit for five, and they tied for one. Each participant contributed 78 to 121 shared windows. Averaging the nine within-person accuracy differences with equal weight gave **-0.1508 percentage points** (published minus random), while weighting each window equally gave zero. The `--centroid` replay prints both the participant counts and the mean difference. These describe the nine observed participants; this comparison provides no population-level uncertainty estimate.
 
+#### Does an equally balanced sensor review give the same accuracy in reverse file order?
+
+The published-split nearest-centroid classifier was held fixed. Each review selected 20 windows for each of the same 54 test participant/activity combinations, discarding any candidate that shared an exact three-axis half-window with an already selected window from that participant. Choosing eligible rows from the start of the file yielded **918 correct out of 1,080 (85.00%)**. Choosing from the end yielded **910 out of 1,080 (84.26%)**. The selections shared 289 windows, including 258 correct predictions. The full test set scored 2,491/2,947 (84.53%). Equal quotas fix the weighting of the 54 groups, but the examples chosen within those groups still affect the reported score. The two deterministic scores give a sensitivity check for this model; they do not define a confidence interval.
+
+To reproduce, pass the pinned outer UCI archive to this snippet. Selection uses only participant, activity and recorded signal values. The forward selection matched every row ID produced by the review export across all 54 cells.
+
+```python
+import io, sys
+from array import array
+from collections import Counter
+from runpy import run_path
+from zipfile import ZipFile
+
+replay = run_path("bench/survey-har-overlap.py")
+features, labels = [], []
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        base = f"UCI HAR Dataset/{split}"
+        labels.extend(map(int, data.read(f"{base}/y_{split}.txt").split()))
+        with data.open(f"{base}/X_{split}.txt") as source:
+            features.extend(array("d", map(float, line.split())) for line in source)
+    windows = list(replay["windows"](data, "test"))
+offset = len(labels) - len(windows)
+predictions = replay["centroid_predictions"](features, labels, set(range(offset, len(labels))))
+correct = {i for i in range(len(windows)) if predictions[offset+i] == labels[offset+i]}
+
+def select(order):
+    used, chosen, counts = set(), set(), Counter()
+    for i in order:
+        person, first, last = windows[i]
+        cell = (person, labels[offset+i])
+        halves = {(person, first), (person, last)}
+        if counts[cell] < 20 and used.isdisjoint(halves):
+            counts[cell] += 1
+            used.update(halves)
+            chosen.add(i)
+    assert len(counts) == 54 and set(counts.values()) == {20}
+    return chosen
+
+early = select(range(len(windows)))
+late = select(reversed(range(len(windows))))
+for sample in (set(range(len(windows))), early, late, early & late):
+    print(len(sample & correct), len(sample))
+```
+
 #### Can a worker report accuracy when a lookup abstains on every example?
 
 Two fresh Groq `openai/gpt-oss-120b` delegations interpreted the same three-line public count table. The baseline cited both rows correctly but called 0/0 accuracy 0%. The second prompt specified the zero-denominator convention. That worker correctly called the published split's accuracy undefined and supplied both random-split fractions, but printed 88.3% for 2,600/2,947 (88.2253%, rounding to 88.2%). Its row numbers were correct in the answer; the live receipt had no structured source lines. The parent marked both reports incorrect. Baseline used 763 input and 529 output tokens, guided 789 and 501, with two requests each. One run per prompt establishes these failure cases only. For reports, calculate the displayed rates locally and give the worker the verified fractions and percentages for interpretation. [Inputs, prompts and verbatim answers](bench/receipts/lookup-coverage-report.json)
