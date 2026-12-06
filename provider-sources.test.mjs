@@ -1517,3 +1517,14 @@ test('offer notes supersede deadlines only on the same source page', async t=>{
   assert.equal(confirmed[0].scheduledEnd,bundled.scheduledEnd);
   assert.equal(confirmed[0].origin,'local_note');
 });
+
+test('exact model lookup scopes a provider shutdown and its recommended successor',async()=>{
+  const {findModelLeads}=await adapter();
+  const {providerDeprecations}=await findModelLeads('qwen/qwen3.6-27b');
+  assert.deepEqual(providerDeprecations.map(n=>[n.provider,n.shutdownDate,n.recommendedModels]),
+    [['groq','2026-09-14',['qwen/qwen3.8-27b']]]);
+  assert.match(providerDeprecations[0].scope,/committed-spend/);
+  assert.equal(providerDeprecations[0].source,'https://console.groq.com/docs/deprecations');
+  for(const id of ['qwen/qwen3.8-27b','qwen/Qwen3.6-27b'])
+    assert.equal((await findModelLeads(id)).providerDeprecations,undefined);
+});

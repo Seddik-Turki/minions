@@ -686,6 +686,9 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
         ...(modelSource && {termsSource:provider.termsSource}),...(details?.purpose && {purpose:details.purpose}),
         checkedAt:provider.termsCheckedAt,dossierUri:'sidekick://providers/research/'+provider.id};
     });
+  const providerDeprecations=catalog.flatMap(provider=>(provider.modelDeprecations ?? [])
+    .filter(notice=>notice.model===model)
+    .map(notice=>({provider:provider.id,...notice})));
   const harnessObservations=catalog.filter(provider=>provider.minionsHarnessProbe?.model===model)
     .map(provider=>({provider:provider.id,...provider.minionsHarnessProbe,
       dossierUri:'sidekick://providers/research/'+provider.id}));
@@ -733,6 +736,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
       nvidiaInventory.listing==='absent_from_snapshot' ? 'directory_only_in_compared_snapshots' : 'unavailable';
   }
   return {model,sources,huggingFacePromotions,electronHubTools,nvidiaInventory,
+    ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
