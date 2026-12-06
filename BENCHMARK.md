@@ -7451,6 +7451,37 @@ for left, right in zip(compact, compact[1:]):
     assert date.fromisoformat(right[0]) - date.fromisoformat(left[0]) == week
     compact_count += len(set(left[3]) & set(right[2]))
 print(len(full), wire_size(full), wire_size(compact), full_count, compact_count)
+located = []
+recovered = set()
+for (m, rows), (_, _, opening, closing) in zip(full, compact):
+    positions = set(rows)
+    ends = [(d, dest) for d, dest in rows if (d - 1, dest) in positions]
+    located.append([m, ends, opening, closing])
+
+for m, ends, _, _ in located:
+    recovered.update((date.fromisoformat(m) + offset * one, dest) for offset, dest in ends)
+for left, right in zip(located, located[1:]):
+    assert date.fromisoformat(right[0]) - date.fromisoformat(left[0]) == week
+    recovered.update((date.fromisoformat(right[0]), dest) for dest in set(left[3]) & set(right[2]))
+assert recovered == {(d, s) for d, s in expanded if (d - one, s) in expanded}
+print(wire_size(located), len(recovered))
+```
+
+When a reviewer needs the locations, each worker can return the end-day offset and destination for each within-week pair in place of the count. The boundary lists still recover the pairs split between workers. This third format reproduced the full set of 22 locations in 1,727 bytes. With `o200k_base`, encoding each weekly JSON line separately, the detailed, count-only and location-preserving formats used 1,909, 832 and 889 tokens respectively. Preserving the locations cost 57 tokens across all 53 packets and used 1,020 fewer tokens than returning every unscored day. These are offline payload measurements.
+
+To reproduce the token totals, run the following after the Python replay above, with Node and `js-tiktoken` 1.0.21 available.
+
+```python
+import subprocess
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(packets.map(rows => rows.reduce(
+    (n, p) => n + enc.encode(JSON.stringify(p) + '\\n').length, 0)));
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps([full, compact, located]),
+               text=True, check=True)
 ```
 
 ### Does every blank date on a reporting calendar need a missing-data alert?
