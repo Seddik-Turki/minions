@@ -8,7 +8,9 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False):
+    if evidence and summary:
+        raise ValueError("Choose either evidence or summary")
     if not 1 <= min_active_months <= width:
         raise ValueError("--min-active-months must be between 1 and the window length")
     key_fields = [key_field] if isinstance(key_field, str) else list(key_field)
@@ -62,8 +64,13 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     old = stable | {key for key in periods[0] if retained[key] + 1 >= min_active_months}
     new = stable | {key for key in periods[-1] if retained[key] + 1 >= min_active_months}
     result = {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
-            "oldDistinct": len(old), "newDistinct": len(new),
-            "added": sorted(new-old), "removed": sorted(old-new)}
+              "oldDistinct": len(old), "newDistinct": len(new)}
+    if summary:
+        continuing = len(old & new)
+        result.update(addedCount=len(new)-continuing, removedCount=len(old)-continuing,
+                      continuingCount=continuing)
+    else:
+        result.update(added=sorted(new-old), removed=sorted(old-new))
     if len(key_fields) > 1:
         result["keyColumns"] = key_fields
     if require_nonblank is not None:
@@ -92,7 +99,9 @@ if __name__ == "__main__":
     parser.add_argument("--min-active-months", type=int, default=1,
                         help="minimum distinct months with at least one row for the key (default: 1)")
     parser.add_argument("--require-nonblank", metavar="COLUMN", help="count only rows with a nonblank value in this column")
-    parser.add_argument("--evidence", action="store_true",
+    detail = parser.add_mutually_exclusive_group()
+    detail.add_argument("--summary", action="store_true", help="return counts of added, removed and continuing keys")
+    detail.add_argument("--evidence", action="store_true",
                         help="show the first CSV record end line for each active month of each changed key")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.start):
@@ -102,7 +111,7 @@ if __name__ == "__main__":
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
         result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
-                         args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank)
+                         args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank, summary=args.summary)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")
