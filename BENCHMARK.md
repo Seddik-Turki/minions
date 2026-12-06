@@ -14268,6 +14268,66 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(outer.rea
     print(counts, len(flagged_columns), len(flagged_rows), len(missed_rows), first)
 ```
 
+#### Can sensor exceptions share the training evidence behind them?
+
+For a review of all 521 out-of-range cells, 204 distinct training references suffice. Each reference identifies the feature column, direction, first training row attaining the crossed limit, and original limit text. The most reused reference supports 67 test measurements. Group the test row numbers and original measurement strings under each reference. Expanding and sorting by test row and column recovers the complete ordered flat packet.
+
+| Compact JSON evidence for all 521 exceptions | UTF-8 bytes | o200k_base tokens |
+|---|---:|---:|
+| Repeat the training reference in each row | 30,404 | 15,535 |
+| Store each reference once with its test rows | 20,459 | 10,493 |
+
+For a worker with a 12,000-token evidence allowance, the grouped packet fits with 1,507 tokens to spare. Both representations assume the same column dictionary and schema are already available. The measurement covers serialized evidence; instructions, responses and provider charges are outside it.
+
+Run with the pinned UCI HAR outer ZIP as the first argument and `js-tiktoken@1.0.21` available to Node. Both packet sizes exclude a trailing newline.
+
+```python
+import io, json, sys
+from decimal import Decimal
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as z:
+    def matrix(split):
+        with z.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
+            for line in source:
+                yield line.decode("ascii").split()
+
+    train = matrix("train")
+    first = next(train)
+    lows = [(Decimal(t), 1, t) for t in first]
+    highs = lows.copy()
+    for r, row in enumerate(train, 2):
+        for j, token in enumerate(row):
+            v = Decimal(token)
+            if v < lows[j][0]:
+                lows[j] = v, r, token
+            if v > highs[j][0]:
+                highs[j] = v, r, token
+    flat, groups = [], {}
+    for r, row in enumerate(matrix("test"), 1):
+        for j, token in enumerate(row):
+            v = Decimal(token)
+            if lows[j][0] <= v <= highs[j][0]:
+                continue
+            side, bound = ("below", lows[j]) if v < lows[j][0] else ("above", highs[j])
+            ref = (j+1, side, bound[1], bound[2])
+            flat.append([r, token, *ref])
+            groups.setdefault(ref, []).append([r, token])
+
+grouped = [[*ref, hits] for ref, hits in groups.items()]
+restored = [[r, token, *ref] for *ref, hits in grouped for r, token in hits]
+assert sorted(restored, key=lambda x: (x[0], x[2])) == flat
+def size(packet):
+    return len(json.dumps(packet, separators=(",", ":")).encode("utf-8"))
+print(len(flat), len(groups), max(map(len, groups.values())), size(flat), size(grouped))
+
+import subprocess
+for packet in (flat, grouped):
+    raw = json.dumps(packet, separators=(",", ":")).encode("utf-8")
+    counter = "const e=require('js-tiktoken').getEncoding('o200k_base');console.log(e.encode(require('fs').readFileSync(0,'utf8')).length)"
+    subprocess.run(["node", "-e", counter], input=raw, check=True)
+```
+
 #### How much precision does a sensor exception packet need?
 
 Suppose a worker receives a test measurement and the training endpoint it crossed, both displayed at the same fixed number of decimal places. Rounding to nearest with ties to even preserves order but can turn a strict exceedance into equality. On the pinned HAR split, the resulting queue changes as follows.
