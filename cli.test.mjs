@@ -2246,6 +2246,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/page/{page}','application/json'],
     ['sidekick://benchmarks/find-page/{page}/{literal}','application/json'],
     ['sidekick://benchmarks/find/{literal}','application/json'],
+    ['sidekick://benchmarks/whole-words-page/{page}/{query}','application/json'],
     ['sidekick://benchmarks/related-page/{page}/{query}','application/json'],
     ['sidekick://benchmarks/suggest-replays/{question}','application/json'],
     ['sidekick://benchmarks/suggest-receipts/{question}','application/json'],

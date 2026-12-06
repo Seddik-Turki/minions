@@ -110,6 +110,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/page/{page}',name:'benchmark-index-page',description:'Browse the catalog in document order, ten topics per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find-page/{page}/{literal}',name:'benchmark-text-search-page',description:'Find a literal in benchmark sections, ten matches per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/find/{literal}',name:'benchmark-text-search',description:'Find a literal package name, diagnostic or phrase anywhere in a benchmark section.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/whole-words-page/{page}/{query}',name:'benchmark-whole-word-topics-page',description:'Find topics containing every whole query word, ten per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related-page/{page}/{query}',name:'benchmark-related-topics-page',description:'Page through ranked related topics, ten per page starting at page 1.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/suggest-replays/{question}',name:'benchmark-question-with-replays',description:'Suggest up to five matching studies with linked packaged replay scripts.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/suggest-receipts/{question}',name:'benchmark-question-with-receipts',description:'Suggest up to five matching studies with linked packaged receipts.',mimeType:'application/json'},
@@ -387,10 +388,11 @@ async function respond(msg){
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one percent-encoded question of up to 512 characters.'}};
             }
           }
-          else if(uri.startsWith(benchmarkUri+'/search/') || uri.startsWith(benchmarkUri+'/related/') || uri.startsWith(benchmarkUri+'/related-page/')) {
-            const paged=uri.startsWith(benchmarkUri+'/related-page/');
-            const related=paged || uri.startsWith(benchmarkUri+'/related/');
-            const prefix=benchmarkUri+(paged ? '/related-page/' : related ? '/related/' : '/search/');
+          else if(['search','related','related-page','whole-words-page'].some(mode=>uri.startsWith(benchmarkUri+'/'+mode+'/'))) {
+            const prefix=uri.slice(0,uri.indexOf('/',benchmarkUri.length+1)+1);
+            const wholeWordsOnly=prefix.endsWith('/whole-words-page/');
+            const paged=wholeWordsOnly || prefix.endsWith('/related-page/');
+            const related=paged || prefix.endsWith('/related/');
             const path=uri.slice(prefix.length);
             const slash=path.indexOf('/');
             const page=paged ? Number(path.slice(0,slash)) : 1;
@@ -402,7 +404,7 @@ async function respond(msg){
             if(encoded.includes('/')) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one percent-encoded query segment.'}};
             try {query=decodeURIComponent(encoded);} catch {}
             let matches;
-            try {matches=matchingBenchmarks(sections,query,related);} catch(error) {
+            try {matches=matchingBenchmarks(sections,query,related,{wholeWordsOnly});} catch(error) {
               return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}};
             }
             if(related) {

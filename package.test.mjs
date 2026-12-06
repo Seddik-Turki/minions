@@ -622,6 +622,13 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const pageUri='sidekick://benchmarks/find-page/';
     const page=uri=>JSON.parse(readBenchmark(uri).result.contents[0].text);
     const relatedPage='sidekick://benchmarks/related-page/';
+    const wholePage='sidekick://benchmarks/whole-words-page/';
+    const ciWhole=page(wholePage+'1/CI%20coverage');
+    assert.deepEqual(ciWhole,{total:ciCoverage.total,items:ciCoverage.items,next:null});
+    const wholeFirst=page(wholePage+'1/worker%2Fcache');
+    assert.equal(wholeFirst.next,wholePage+'2/worker%2Fcache');
+    assert.deepEqual(page(wholeFirst.next).items,JSON.parse(benchmarkCli('search','worker/cache','--page','2','--whole-words')).items);
+    assert.equal(readBenchmark(wholePage+'0/worker').error.code,-32602);
     const ranked=page(relatedPage+'1/worker%20cache%20tokens');
     assert.deepEqual(ranked.items,broad.items);
     const encodedPage=page(relatedPage+'1/worker%2Fcache%20tokens');
