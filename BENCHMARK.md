@@ -2946,6 +2946,54 @@ for size in range(1, len(patterns)+1):
         break
 ```
 
+#### Which renderer fixture should a worker run next?
+
+With the six candidate settings and exact HTML pass/fail rule above, choosing the next example from the previous result identifies every setting in **two or three renders**. Start with CommonMark example 16. If it fails, run 11. If it passes, run 137. The table gives each verified path.
+
+| Renderer setting | Outcomes in execution order |
+|---|---|
+| CommonMark | 16 pass, 137 pass, 23 pass |
+| Default | 16 fail, 11 fail |
+| Reference definitions off | 16 pass, 137 pass, 23 fail |
+| Escapes off | 16 fail, 11 pass |
+| Fences off | 16 pass, 137 fail, 1 pass |
+| Indented code off | 16 pass, 137 fail, 1 fail |
+
+Two binary results can distinguish at most four settings, so three is the minimum worst-case depth. Running the diagnosis once per setting takes 16 renders across six runs. The four-example fixed batch takes 24 and can run in parallel. The adaptive procedure needs the outcome of each step before the next. This comparison counts renders; elapsed time and worker usage depend on how the probes are run.
+
+Continue the [fixed-set replay](#which-markdown-fixtures-distinguish-six-candidate-renderer-settings) with this check to regenerate the tree and drive each real renderer down its branch. The search considers only splits that reduce the candidate set on both outcomes.
+
+```python
+from functools import cache
+
+@cache
+def solve(candidates):
+    if len(candidates) == 1:
+        return 0, 0, ()
+    choices = []
+    for pattern, example in patterns.items():
+        passed = tuple(i for i in candidates if pattern[i])
+        failed = tuple(i for i in candidates if not pattern[i])
+        if not passed or not failed:
+            continue
+        p, f = solve(passed), solve(failed)
+        choices.append((1 + max(p[0], f[0]), len(candidates) + p[1] + f[1],
+                        (example, p[2], f[2])))
+    return min(choices)
+
+depth, total, tree = solve(tuple(range(len(renderers))))
+print(depth, total, tree)
+for renderer in renderers:
+    node, path = tree, []
+    while node:
+        example, passed, failed = node
+        case = next(c for c in cases if c["example"] == example)
+        ok = renderer.render(case["markdown"]) == case["html"]
+        path.append((example, ok))
+        node = passed if ok else failed
+    print(path)
+```
+
 ### Isolating Markdown preset differences before delegation
 
 The replay also holds the default preset fixed and restores two settings from the commonmark preset. On the 652 published examples, restoring raw HTML handling (`html=True`) reduced the 72 parsed-tree differences to zero, leaving 58 serialization differences. Restoring only void-element formatting (`xhtmlOut=True`) left 72 differences, all of which changed the parsed tree. Restoring both gave byte-identical output to the commonmark preset on every example. These are controlled measurements on public fixtures, not guidance to enable raw HTML in an application.
