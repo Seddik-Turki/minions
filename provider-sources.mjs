@@ -370,7 +370,8 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
   }
   const {lastFailure,snapshots,readError}=history;
   const latest=snapshots.at(-1),previous=snapshots.at(-2);
-  const oldIds=new Set(previous?.entries.map(row=>row.id));
+  const identity=row=>query ? row.id.toLowerCase() : row.id;
+  const oldIds=new Set(previous?.entries.map(identity));
   const entries=(latest?.entries ?? []).map(entry=>{
     if(!query || typeof entry.description!=='string' || entry.description.length<=512) return entry;
     const description=Array.from(entry.description).slice(0,512).join('');
@@ -405,9 +406,14 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     }
     promotionComparison.requestCoefficientChanges=previous ? changes : null;
   }
+  const currentIds=new Map();
+  for(const row of entries) {
+    const key=identity(row);
+    if(!currentIds.has(key)) currentIds.set(key,row.id);
+  }
   return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
-    ...(query ? {baselineIds:previous ? oldIds : new Set(entries.map(row=>row.id))} : {}),
-    previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous?[...new Set(latest.entries.filter(row=>!oldIds.has(row.id)).map(row=>row.id))]:null};
+    ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
+    previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
 
 export const announcementTypes=['provider_added','provider_removed','model_added','model_removed','other'];
@@ -494,23 +500,24 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   changelog.recentIds=recentAnnouncements.map(row=>row.id);
   const hits=new Map();
   for(const search of searches) for(const entry of search.entries) {
-    const previous=hits.get(entry.id);
+    const key=entry.id.toLowerCase();
+    const previous=hits.get(key);
     const queries=previous?.queries ?? [];
     if(!queries.includes(search.query)) queries.push(search.query);
     if(!previous || search.observedAt>previous.observedAt) {
-      hits.set(entry.id,{...entry,queries,observedAt:search.observedAt,metadataQuery:search.query});
+      hits.set(key,{...entry,queries,observedAt:search.observedAt,metadataQuery:search.query});
     }
   }
   const dates=searches.map(s=>s.observedAt).filter(Boolean).sort();
   const baselineIds=new Set(searches.flatMap(search=>[...search.baselineIds]));
-  const newIds=[...hits.keys()].filter(id=>!baselineIds.has(id));
+  const newIds=[...hits].filter(([key])=>!baselineIds.has(key)).map(([,entry])=>entry.id);
   const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
     coverage:{queries:searches.length,withSnapshot:dates.length,
       failedWithoutSnapshot:searches.filter(s=>!s.observedAt && s.lastFailure).length,
       staleSnapshots:searches.filter(s=>s.observedAt && s.stale).length},
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:status.observedAt ? entries.length : null,
-      distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};
+      distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id.toLowerCase())).size : null,limit:1000}))};
   const localLeads=await recordedProviderLeads(today);
   const scheduledOfferEnds=offerDeadlines(today,localLeads);
   const recordedLeads=localLeads.filter(row=>!knownProvider(row.provider));

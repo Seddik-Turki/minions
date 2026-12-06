@@ -605,7 +605,7 @@ test('scouting reuses recent observations and retains independent search evidenc
       const params=new URL(url).searchParams;
       if(moved) {
         const items=params.get('q').startsWith('gateway models')
-          ? [{full_name:'second-page/late-hit'},{full_name:'fixture/brand-new'}] : [];
+          ? [{full_name:'Second-Page/Late-Hit'},{full_name:'fixture/brand-new'},{full_name:'Fixture/Brand-New'}] : [];
         return Response.json({total_count:items.length,items});
       }
       if(!routerOnly && params.get('q').startsWith('LLM gateway')) {
@@ -979,8 +979,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   }
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
+  assert.equal(transfer.searches.find(s=>s.query.startsWith('gateway models')).distinctCount,2);
   assert.deepEqual(transfer.searches.find(s=>s.query.startsWith('gateway models')).newIds,
-    ['second-page/late-hit','fixture/brand-new']);
+    ['Second-Page/Late-Hit','fixture/brand-new']);
   assert.ok(transfer.searches.every(s=>!Object.hasOwn(s,'baselineIds')));
 });
 
