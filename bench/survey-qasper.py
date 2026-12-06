@@ -2037,13 +2037,16 @@ if __name__ == "__main__":
             parser.error(str(error))
         sys.exit(0)
     if args.reference_packet is not None:
-        for paper in papers.values():
-            for question in paper["qas"]:
-                if question["question_id"] == args.reference_packet:
-                    encoded = [packet.encode("utf-8") for packet in reference_packets(question)]
-                    sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
-                    sys.exit(0)
-        parser.error("unknown Qasper question ID")
+        try:
+            located = locate_question(papers, args.reference_packet)
+        except ValueError as error:
+            parser.error(str(error))
+        if located is None:
+            parser.error("unknown Qasper question ID")
+        _, question = located
+        encoded = [packet.encode("utf-8") for packet in reference_packets(question)]
+        sys.stdout.buffer.write(min(encoded, key=len) + b"\n")
+        sys.exit(0)
     if args.retrieval_cache_keys:
         result = retrieval_cache_keys(papers)
     elif args.repeated_citations:

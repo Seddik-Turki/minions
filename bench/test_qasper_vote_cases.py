@@ -1,9 +1,11 @@
+import io
 import json
 import os
 import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -14,6 +16,31 @@ votes = survey["abstention_votes"]
 
 
 class AnnotationEvidenceTest(unittest.TestCase):
+    def test_reference_packet_requires_one_question(self):
+        first, second = ({"question_id": "q", "answers": [{"answer": {"evidence": [text]}}]}
+                         for text in ("first", "second"))
+        cases = [
+            ({"a": [first]}, "q", 0, b'{"references":[["first"]]}\n', b""),
+            ({"a": [first]}, "missing", 2, b"", b"unknown Qasper question ID"),
+            ({"a": [first], "b": [second]}, "q", 2, b"", b"ambiguous Qasper question ID"),
+            ({"b": [second], "a": [first]}, "q", 2, b"", b"ambiguous Qasper question ID"),
+            ({"a": [first, second]}, "q", 2, b"", b"ambiguous Qasper question ID"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.tgz"
+            for papers, question_id, status, output, diagnostic in cases:
+                with self.subTest(papers=papers, question_id=question_id):
+                    data = json.dumps({key: {"qas": rows} for key, rows in papers.items()}).encode()
+                    with tarfile.open(path, "w:gz") as archive:
+                        member = tarfile.TarInfo("qasper-test-v0.3.json")
+                        member.size = len(data)
+                        archive.addfile(member, io.BytesIO(data))
+                    result = subprocess.run([sys.executable, survey["__file__"], str(path),
+                                             "--reference-packet", question_id], capture_output=True)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, output)
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_marked_caption_matches_stay_scoped_and_keep_ambiguity(self):
         texts = ["FLOAT SELECTED: Table 1", "Table 1", "FLOAT SELECTED: table 1"]
         question = {"question_id": "q", "answers": [{"annotation_id": "a",
