@@ -13415,13 +13415,19 @@ Suppose a reviewer needs one inclusive source-row range per uninterrupted run of
 
 For a count, each nonempty shard can return its local count and its first and last pair. Restore source order and subtract one for each contiguous boundary with equal pairs. To dispatch the ranges themselves, retain their row coordinates and merge the touching endpoints. A gap in the supplied rows leaves continuity across that gap unknown. These counts describe adjacent manifest rows. Inferring physical activity bouts would require recording-session or timing evidence.
 
+For an audit of activity-label changes, count ordered transitions between adjacent rows for the same participant. A new participant starts a separate sequence. With 64-row shards, summing local transition tables gives **255 of 259** training transitions and **109 of 111** test transitions. Every transition type still appears in the local totals, so checking only the set of label pairs would miss the error. At width 256 the shortfalls are two and one. Adding the transition at each touching boundary recovers every ordered pair's count in both splits. These are changes in manifest order.
+
 Run this replay on the outer archive. It checks the merged count against a direct grouping of each complete manifest.
 
 ```python
 import hashlib, io, sys
-from itertools import groupby
+from collections import Counter
+from itertools import groupby, pairwise
 from pathlib import Path
 from zipfile import ZipFile
+
+def transitions(edges):
+    return Counter((a, b) for (p, a), (q, b) in edges if p == q and a != b)
 
 path = Path(sys.argv[1])
 assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
@@ -13438,6 +13444,14 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
             joins = sum(left[-1] == right[0] for left, right in zip(chunks, chunks[1:]))
             assert local - joins == expected
             print(split, width, len(chunks), local, joins, expected, len(set(rows)))
+            full = transitions(pairwise(rows))
+            inside = Counter()
+            for chunk in chunks:
+                inside.update(transitions(pairwise(chunk)))
+            boundary = transitions((left[-1], right[0]) for left, right in pairwise(chunks))
+            assert inside + boundary == full
+            print("transitions", sum(inside.values()), sum(boundary.values()), sum(full.values()),
+                  "missing types", len(full.keys() - inside.keys()))
 ```
 
 #### What context does a worker need to flag changes between adjacent rows?
