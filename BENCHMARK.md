@@ -13144,6 +13144,17 @@ For each answerable annotation, take its distinct nonblank extractive spans exac
 
 For example, `characters` appears in all three retrieved paragraphs for the morphological-features question `887d7f3edf37ccc6bf2e755dae418b04d2309686` in paper `1805.11937`. Even one match requires interpretation. Of the 1,070 single matches, 874 matched a paragraph recorded as evidence by that annotator; 183 matched a different paragraph despite the annotation having exact body evidence; 13 pairs had no exact body evidence for comparison. In paper `1911.10742`, `TransferTransfo` occurs only in `S7P2` among the three retrieved passages, while the annotation records text from `S1P3` and `S15P1`. A reviewer can use the span to locate a candidate, then read the passage for support. Alternate passages may also support an answer. These counts measure overlap with recorded evidence, not factual correctness.
 
+Would a minimum answer length help a reviewer prioritize unique matches? Count whitespace-separated words in the original span. Each row includes all qualifying single matches, so the thresholds overlap.
+
+| Minimum words | Matches annotated evidence | Matches another paragraph | No exact body evidence to compare |
+| ---: | ---: | ---: | ---: |
+| 1 | 874 | 183 | 13 |
+| 2 | 675 | 52 | 9 |
+| 4 | 461 | 11 | 4 |
+| 8 | 257 | 5 | 3 |
+
+Among pairs with comparable evidence, a four-word minimum raised agreement from 874/1,057 (82.7%) to 461/472 (97.7%). It also discarded 413 of the 874 matches to annotated evidence. Raising the minimum to eight words retained only 257 and still left five matches to other paragraphs. A parent can use length to prioritize passages for review while keeping short answers eligible. These are reference answer spans, and agreement measures overlap with the annotator's selected paragraph.
+
 Replay from the checkout with the pinned Qasper archive as the first argument.
 
 ```python
@@ -13155,6 +13166,7 @@ with tarfile.open(sys.argv[1]) as archive:
     papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
 hits = Counter()
 unique = Counter()
+by_length = {n: Counter() for n in (1, 2, 4, 8)}
 questions = set()
 example = None
 for pid, paper in papers.items():
@@ -13178,11 +13190,16 @@ for pid, paper in papers.items():
                     state = ("no exact body evidence" if not evidence else
                              "selected evidence" if rows[i][2] in evidence else "other paragraph")
                     unique[state] += 1
+                    for minimum, counts in by_length.items():
+                        if len(span.split()) >= minimum:
+                            counts[state] += 1
                     if state == "other paragraph" and example is None:
                         example = (pid, q["question_id"], annotation["annotation_id"], span, rows[i][:2],
                                    [r[:2] for r in rows if r[2] in evidence])
 print(len(questions), sum(hits.values()), sorted(hits.items()), dict(unique))
 print(example)
+for minimum, counts in by_length.items():
+    print(minimum, counts["selected evidence"], counts["other paragraph"], counts["no exact body evidence"])
 ```
 
 #### Can the same quote pass at two assigned paragraph IDs?
