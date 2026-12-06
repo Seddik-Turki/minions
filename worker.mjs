@@ -763,6 +763,11 @@ function publicDocumentAliases(filenames) {
   }
   return publicAliases;
 }
+export function replayTerminalCitations(answer, terminalOutput) {
+  return citedSourceLines(answer, {
+    items:new Map([['<terminal>',terminalRecords(terminalOutput)]]), lineStarts:new Map()
+  });
+}
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const references=[];
