@@ -346,6 +346,18 @@ Use the returned additions and removals to explain the change. For recurring act
 
 For a compound key such as (node, alert tag), intersect the sets of complete pairs first, then count distinct node IDs in the intersection. Eight continuing pairs can represent one to eight nodes. If the parent needs only the node count, have the worker with the intersection return that count directly.
 
+### Counting systems that went quiet
+
+To answer “how many systems went quiet?”, first establish which monthly exports are complete and what each row records. For a log of alert-tagged activity, silence means the ID had no alert-tagged row in the observed month. Use a separate heartbeat or inventory to determine whether a system was healthy or online.
+
+Run this example from the Minions package directory, with the input CSV path, columns and cutoff for the question:
+
+```sh
+python bench/compare-csv-windows.py activity.csv --year year --month month --key node --start 2025-07 --through 2025-12 --absent-months 1 --followup-months 2 --count-alert-keys --summary
+```
+
+Read `alerts` for gap events and `distinctKeys.any` for affected systems. A system can have several gaps and appear under several outcomes. For a return rate across events, the lower bound is `returned / alerts` and the upper bound is `(returned + unresolved) / alerts` when at least one alert exists. Omit `--summary` to inspect the alert date, deadline and observed return for an individual event. [Fixed-horizon replay](sidekick://benchmarks/topics/did-a-carrier-route-launch-or-reappear-in-the-monthly-inventory/how-many-routes-returned-within-three-months-of-an-exit-alert)
+
 ### Splitting CSV work across assignments
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
