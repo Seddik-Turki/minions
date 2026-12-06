@@ -8480,7 +8480,7 @@ Run `python bench/survey-junit-duplicates.py --report report.xml --include-retri
 
 In the two pinned JUnit fixture archives, 84 of 169 eligible reports had at least one failure, error or retry diagnostic. The 227 occurrences had 182 distinct projected bodies when deduplicated within each report. In 11 reports, grouping by kind and message alone would have merged different bodies. The CppTest testcase2 result, for example, contained ten distinct bodies for the failure message `Access violation exception [CPPTEST_ACCESS_VIOLATION]`.
 
-Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Compare the serialized outputs locally before sending a packet. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
+Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Add `--smallest-bytes` to select locally before sending a packet. Across all 169 eligible reports it returned 186,300 bytes, choosing shared bodies in ten and ordinary rows in the rest. With no diagnostics it emitted zero bytes. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
 
 ### Handing a worker the failure rows of a JUnit report
 

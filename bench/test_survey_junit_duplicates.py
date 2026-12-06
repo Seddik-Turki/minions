@@ -29,6 +29,20 @@ def run(*args, report):
 
 
 class SharedBodiesTest(unittest.TestCase):
+    def test_smallest_bytes_matches_the_shorter_complete_cli_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            cmd = [sys.executable, str(SCRIPT), "--report", str(report), "--require-complete"]
+            for copies, expect_grouped in ((0, False), (1, False), (4, True)):
+                with self.subTest(copies=copies):
+                    diagnostic = '<testcase><error>' + 'trace frame ' * 40 + '</error></testcase>'
+                    report.write_text('<testsuite>' + diagnostic * copies + '</testsuite>')
+                    flat = subprocess.check_output(cmd)
+                    grouped = subprocess.check_output(cmd + ["--shared-bodies"])
+                    self.assertEqual(len(grouped) < len(flat), expect_grouped)
+                    self.assertEqual(subprocess.check_output(cmd + ["--smallest-bytes"]),
+                                     grouped if expect_grouped else flat)
+
     def test_same_message_preserves_different_bodies_and_repeated_cases(self):
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder) / "report.xml"
