@@ -470,6 +470,8 @@ def module_function_defaults(data, path):
 def compare_function_defaults(wheels):
     cache, previous = {}, {}
     paired = same_layout = 0
+    kind_changes = Counter()
+    shifted_pairs = 0
     changes = []
     for wheel in wheels:
         version = wheel.name.split("-")[1]
@@ -492,8 +494,18 @@ def compare_function_defaults(wheels):
                          for param, value in old.items() if value != new[param]}
                 if edits:
                     changes.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
+            else:
+                prior_kinds = {name: kind for kind, name in old_layout}
+                for kind, name in new_layout:
+                    if name in prior_kinds and prior_kinds[name] != kind:
+                        kind_changes[f"{prior_kinds[name]} to {kind}"] += 1
+                old_positions = [name for kind, name in old_layout if kind in ("posonly", "positional")]
+                new_positions = [name for kind, name in new_layout if kind in ("posonly", "positional")]
+                shifted_pairs += any(a != b for a, name in enumerate(old_positions)
+                                     for b, other in enumerate(new_positions) if name == other)
         previous, prior_version = current, version
-    return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes}
+    return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes,
+            "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs}
 
 
 def compare_syntax(wheels):

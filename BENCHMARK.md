@@ -11742,6 +11742,12 @@ For release triage, hand the worker the affected function, parameter and both de
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-function-defaults` on the pinned wheels. The scan reads top-level definitions directly in the module body, excluding names defined more than once. It compares normalized default expressions without importing pip. JSON null means the parameter is required, while the string `"None"` denotes an explicit Python default.
 
+#### Can a parameter keep its name and break a positional call?
+
+Among the 117 paired declarations whose layouts changed, 32 individual parameters moved from positional-or-keyword to keyword-only. For example, between pip 21.2 and 21.3, `pip/_internal/utils/deprecation.py` made `deprecated`'s `reason`, `replacement`, `gone_in` and `issue` keyword-only. A reviewer searching for removed parameter names would miss all four.
+
+The replay also found 25 declaration pairs where a retained positional parameter changed index. In `generate_metadata` between 20.0 and 20.1, removing `editable` moved `isolated` from fifth to fourth and `details` from sixth to fifth. When checking a positional call, map its arguments to both signatures before describing which values it supplies. The two counts use different units (parameters and declaration pairs) and describe signature changes. To establish an affected caller, inspect the calls in each release. The same `--compare-function-defaults` command reports both counts.
+
 #### Did a shipped caller omit the newly required arguments?
 
 A search for `print_results` in the Python sources of the pinned 21.2 wheel finds two direct calls. The call at `pip/_internal/commands/show.py:45` passes both `list_files=options.files` and `verbose=options.verbose`. It already passed both in 21.1 at line 47. The other call, at `pip/_internal/commands/search.py:61`, passes neither. That module defines its own `print_results` at line 129 with parameters `hits`, `name_column_width` and `terminal_width`. Counting that call against the changed declaration would create a false migration finding.
