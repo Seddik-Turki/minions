@@ -12370,6 +12370,34 @@ for paper, record in papers.items():
 print(dict(totals))
 ```
 
+#### Does choosing the smaller evidence packet also minimize input tokens?
+
+Tokenizing the same 414 paper packets separately with `o200k_base` gave **423,872 tokens inline** and **368,639 with a passage table**. Sharing saved 55,233 serialized input tokens (13.0%) across the corpus. Choosing per paper reduced the total further. Choosing by bytes used 366,702 tokens; choosing by token count used 366,659. The byte rule cost 43 extra tokens across four papers. For 410 papers it selected a token-minimal layout, including ties. The measured difference applies to these serialized payloads and this encoding; the replay excludes task instructions, replies, and provider framing.
+
+To reproduce, inside the preceding Python loop write `json.dumps([[paper, inline], [paper, table, links]], ensure_ascii=False)` followed by LF to one fresh UTF-8 JSONL file, one line per eligible paper. Save the following as `count.cjs` and run `node count.cjs pairs.jsonl` with js-tiktoken 1.0.21 available. Each layout is serialized compactly and encoded separately. On a byte tie the inline layout wins.
+
+```js
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const total = {papers: 0, inline: 0, shared: 0, byteChoice: 0, tokenChoice: 0,
+  byteChoiceWorse: 0, sharedWins: 0, ties: 0};
+for (const line of fs.readFileSync(process.argv[2], 'utf8').trimEnd().split('\n')) {
+  const [a, b] = JSON.parse(line).map(packet => JSON.stringify(packet));
+  const x = enc.encode(a, [], []).length, y = enc.encode(b, [], []).length;
+  const chosen = Buffer.byteLength(a) <= Buffer.byteLength(b) ? x : y;
+  total.papers++;
+  total.inline += x;
+  total.shared += y;
+  total.byteChoice += chosen;
+  total.tokenChoice += Math.min(x, y);
+  total.byteChoiceWorse += Number(chosen > Math.min(x, y));
+  total.sharedWins += Number(y < x);
+  total.ties += Number(y === x);
+}
+console.log(total);
+```
+
 #### Will three research passages fit the worker's input budget?
 
 We rendered 1,451 Qasper questions with their three highest-ranked BM25 body paragraphs, in rank order. Each payload contains the question, paper-qualified passage IDs and paragraph text separated by newlines. With the o200k_base encoding, the median was 401 tokens, the 95th percentile 721, the 99th percentile 943 and the maximum 1,690 (nearest rank).
