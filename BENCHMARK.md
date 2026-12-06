@@ -5393,6 +5393,14 @@ request = [r["rownames"] for r in ambiguous]
 print(len(json.dumps(request, separators=(",", ":")).encode("utf-8")))
 ```
 
+#### Does selective follow-up still help when the carrier reply uses row order?
+
+If both parties preserve queue order, the owner can return just a JSON array of carrier codes. The bulk reply for all 336,776 rows then took **1,683,881 bytes and 747,934 tokens**. In the selective protocol the request still identifies the ambiguous rows: 229,099 bytes and 79,074 tokens. Returning their 26,386 carriers in request order took 131,931 bytes and 60,250 tokens. Together that is **361,030 bytes and 139,324 tokens**, 78.6% fewer bytes and 81.4% fewer tokens than the ordered bulk reply. These measurements cover compact JSON payloads. Prompt overhead, retries and billing depend on how the lookup is run.
+
+Order is part of the protocol. In the original request order, every selected match agreed with its source row ID. Swapping the two carrier responses for queue IDs 18 and 770 kept the reply length and carrier counts correct and yielded two wrong matches. Use positional replies when the responder preserves request order; an asynchronously assembled reply needs an explicit way to associate each result with its request.
+
+To reproduce the payloads, reuse `rows`, `ambiguous` and `request` from the preceding replay. Serialize each of `[r["carrier"] for r in rows]`, `request`, and `[r["carrier"] for r in ambiguous]` with `json.dumps(value, separators=(",", ":"))`. Count UTF-8 bytes and encode each entire string separately with `o200k_base` (js-tiktoken 1.0.21), excluding trailing newlines.
+
 #### How often does a random sample miss a duplicate flight key?
 
 A researcher checking the dated flight number on 10,000 uniformly sampled records would see a duplicate in only **2.09%** of samples. Across the full 336,776 rows, 336,728 keys occur once and 24 keys occur twice. Detecting a collision within a sample requires drawing both rows of at least one pair. Sampling 50,000 rows raises the detection probability to **41.43%**. The smallest sample with at least a 95% detection probability is **115,364 rows**.
