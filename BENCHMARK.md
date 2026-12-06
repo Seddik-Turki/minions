@@ -7853,7 +7853,7 @@ Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --cov
 
 ### Does a shared research queue cover half the missing flights at each airport?
 
-The 135-tail queue meets the pooled target but reaches half at LGA alone. Independently taking the shortest queue for each airport and merging the lists uses 214 distinct tails. A shared queue meets all three targets with 181 tails. At each step it selects the tail covering the most flights still needed across the airports, breaking ties by tail number. Flights beyond an airport's target add zero to that step's score. The resulting queue is feasible; its minimum possible size has not been established.
+The 135-tail queue meets the pooled target but reaches half at LGA alone. Independently taking the shortest queue for each airport and merging the lists uses 214 distinct tails. A shared queue meets all three targets with 181 tails. At each step it selects the tail covering the most flights still needed across the airports, breaking ties by tail number. Flights beyond an airport's target add zero to that step's score. The resulting queue is feasible. The exact minimum for these targets is 172, as verified below.
 
 | Airport | Missing flights | Pooled queue (135) | Union of local queues (214) | Shared queue (181) |
 |---|---:|---:|---:|---:|
@@ -7904,6 +7904,35 @@ while any(remaining.values()):
 print("queue sizes", len(pooled), len(local), len(shared))
 for origin, c in sorted(counts.items()):
     print(origin, sum(c.values()), *(sum(c[t] for t in queue) for queue in (pooled, local, shared)))
+```
+
+### What is the minimum number of shared aircraft lookups?
+
+Exactly **172 distinct tails** suffice to cover half the missing flights at each airport if every lookup succeeds. The targets are 2,954 at EWR, 8,569 at JFK and 14,781 at LGA. A 172-tail selection covers 2,957, 8,569 and 14,795 respectively.
+
+To rule out 171 tails, give each covered EWR flight 21 points, each JFK flight 20 and each LGA flight two. Meeting all three targets requires at least 262,976 points. Even the 171 tails with the highest scores total only 262,951. These positive weights certify the lower bound. To reproduce the feasible selection, rank by a second set of weights and exchange one tail as shown below. Both checks use integer arithmetic. Append this block to the preceding airport replay.
+
+```python
+airports = ("EWR", "JFK", "LGA")
+tails = set.union(*(set(counts[o]) for o in airports)) - {""}
+targets = [(sum(counts[o].values()) + 1) // 2 for o in airports]
+
+def score(tail, weights):
+    return sum(w * counts[o][tail] for o, w in zip(airports, weights))
+
+weights = (21, 20, 2)
+required = sum(w * n for w, n in zip(weights, targets))
+best_171 = sum(sorted((score(t, weights) for t in tails), reverse=True)[:171])
+assert best_171 == 262951 < required == 262976
+
+ranked = sorted(tails, key=lambda t: (-score(t, (57, 50, 5)), t))
+witness = set(ranked[:172])
+assert "N836MQ" in witness and "N506UA" not in witness
+witness.remove("N836MQ")
+witness.add("N506UA")
+coverage = [sum(counts[o][t] for t in witness) for o in airports]
+assert len(witness) == 172 and coverage == [2957, 8569, 14795]
+assert all(n >= goal for n, goal in zip(coverage, targets))
 ```
 
 ### Can three airport reports recover the number of distinct aircraft tails?
