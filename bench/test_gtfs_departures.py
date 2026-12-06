@@ -24,6 +24,29 @@ class DepartureSurveyTest(unittest.TestCase):
             self.assertEqual((survey["stopTimeRows"], survey["blankDepartures"]), (2, 1))
 
 
+    def test_two_day_declared_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--date", "2026-12-12"]
+            for bounds, status in [(("20261211", "20261212"), "covered"),
+                                   (("20261212", "20261213"), "outside"),
+                                   (("", "20261211"), "outside"),
+                                   (("", "20261212"), "undeclared"), (None, "undeclared")]:
+                with self.subTest(bounds=bounds):
+                    with ZipFile(path, "w") as feed:
+                        feed.writestr("stop_times.txt", "trip_id,departure_time\nT,25:00:00\n")
+                        feed.writestr("trips.txt", "trip_id,service_id\nT,A\n")
+                        feed.writestr("calendar_dates.txt", "service_id,date,exception_type\n")
+                        if bounds:
+                            feed.writestr("feed_info.txt", "feed_start_date,feed_end_date\n"
+                                          + ",".join(bounds) + "\n")
+                    window = json.loads(subprocess.check_output(cmd))["twoServiceDayWindow"]
+                    self.assertEqual(window["declaredFeedCoverage"]["status"], status)
+                    self.assertEqual(window["previousService24To26"], 0)
+                    self.assertEqual(window["currentService00To02"], 0)
+
+
 class StopVisitsTest(unittest.TestCase):
     def test_raw_flags_for_each_visit(self):
         with tempfile.TemporaryDirectory() as tmp:

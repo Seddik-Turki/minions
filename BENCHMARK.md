@@ -3211,7 +3211,7 @@ print(sorted(decisions.items()), extended, rescued)
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
 
-The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
+The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
 
 This replay prints the weekly-only and exception-adjusted counts for each contributing service date. It requires both dates to fall within this feed's declared coverage.
 

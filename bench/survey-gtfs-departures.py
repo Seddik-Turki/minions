@@ -27,6 +27,37 @@ def records(archive, name, required=()):
             yield row
 
 
+def declared_coverage(archive, previous, current):
+    info = {}
+    if "feed_info.txt" in archive.namelist():
+        rows = list(records(archive, "feed_info.txt"))
+        if len(rows) != 1:
+            raise ValueError("feed_info.txt must contain one feed information row")
+        info = rows[0]
+
+    bounds = []
+    for field in ("feed_start_date", "feed_end_date"):
+        value = info.get(field)
+        if value:
+            try:
+                if len(value) != 8 or not value.isascii() or not value.isdecimal():
+                    raise ValueError
+                value = date.fromisoformat(value)
+            except ValueError:
+                raise ValueError(f"Invalid {field} in feed_info.txt: {value!r}") from None
+        bounds.append(value or None)
+    start, end = bounds
+    if start and end and start > end:
+        raise ValueError("feed_start_date follows feed_end_date")
+    status = "undeclared"
+    if (start and previous < start) or (end and current > end):
+        status = "outside"
+    elif start and end:
+        status = "covered"
+    return dict(status=status, start=start.isoformat() if start else None,
+                end=end.isoformat() if end else None)
+
+
 def active_services(archive, day):
     stamp = day.strftime("%Y%m%d")
     weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
@@ -96,7 +127,9 @@ def survey(path, day=None):
     rows = blank = overnight = early = late = 0
     with ZipFile(path) as archive:
         if day:
-            previous = active_services(archive, day - timedelta(days=1))
+            prior_day = day - timedelta(days=1)
+            coverage = declared_coverage(archive, prior_day, day)
+            previous = active_services(archive, prior_day)
             current = active_services(archive, day)
             services = {r["trip_id"]: r["service_id"] for r in records(archive, "trips.txt")}
             current_count = previous_count = 0
@@ -135,7 +168,8 @@ def survey(path, day=None):
                 tripsWithDeparturesOnBothSidesOf24=len(before & after),
                 departuresFrom00To02=early, departuresFrom24To26=late)
     if day:
-        result["twoServiceDayWindow"] = dict(date=day.isoformat(), currentService00To02=current_count,
+        result["twoServiceDayWindow"] = dict(date=day.isoformat(), declaredFeedCoverage=coverage,
+                                             currentService00To02=current_count,
                                              previousService24To26=previous_count, pickupTypeCounts=pickup_types)
     return result
 
