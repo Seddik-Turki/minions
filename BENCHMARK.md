@@ -3724,6 +3724,34 @@ print("baseline", len(monthly[1]), "first after baseline", first_total,
 print("most returns", returns.most_common(1)[0][1])
 ```
 
+#### How much history does a worker need to recognize a returning identifier?
+
+Of 2,405 aircraft return events in the monthly replay, a host retaining only the last two monthly inventories would misclassify **750** as first observations if it equated absence from its cache with absence from history. With three months it would miss 356 returns, with six months 53, and with nine months five. Even ten months missed one: `N5DFAA` appeared in January and December with ten intervening months absent. Eleven months covered the full prior history in this twelve-month study.
+
+A host processing complete snapshots in date order can instead retain the last observed month for each identifier. An ID missing from that map is new to the observed history. A previous month earlier than the immediately preceding month identifies a return, and subtracting the two month indices gives the gap length after excluding the observation month. The map ended with 4,043 keys. This rule assumes every intervening snapshot was observed; a gap in collection leaves intervening presence unknown.
+
+Continue with the preceding replay's monthly inventories. This checks the last-seen calculation against direct unions of the retained snapshots:
+
+```python
+last = {tail: 1 for tail in monthly[1]}
+gaps = Counter()
+for month in range(2, 13):
+    for tail in monthly[month]:
+        if tail in last and last[tail] < month - 1:
+            gaps[month - last[tail] - 1] += 1
+        last[tail] = month
+for window in (1, 2, 3, 6, 9, 10, 11):
+    missed = sum(n for absent, n in gaps.items() if absent >= window)
+    direct = 0
+    for month in range(2, 13):
+        recent = set.union(*(monthly[m] for m in range(max(1, month - window), month)))
+        earlier = set.union(*(monthly[m] for m in range(1, month)))
+        direct += len((monthly[month] - recent) & earlier)
+    assert direct == missed
+    print(window, missed)
+print("absent months and return events", sorted(gaps.items()))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
