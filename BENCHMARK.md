@@ -3856,6 +3856,34 @@ How much does that result depend on the service date? Run the three blocks toget
 
 On Thursday the previous call resolved 44 additional lookups beyond the next call alone. On Sunday neither eligible lookup could be resolved even with both calls. A reviewer needs the service date before estimating how useful a follow-up question will be. These three dates describe one pinned schedule.
 
+#### Can two individually valid timetable clues identify a nonexistent trip?
+
+For a route 66 lookup on the December 7 service date, two trips called at stop 11149 at 06:18 in direction 0. A previous departure from stop 1148 at 06:17 selected trip `78174749`. A next departure from stop 11148 at 06:19 selected trip `78172213`. Supplying both clues returned zero matching visits. When evidence comes from separate workers, ask each to retain the trip and visit identifiers so the parent can check that both clues apply to the same visit.
+
+Across the 397 ambiguous lookups with complete adjacent calls, independently pairing every listed previous call with every listed next call produced 649 combinations. Only 549 occurred together on a candidate visit. The other 100 combinations were distributed across 48 lookups. Each combination is counted once within its original stop/time/route/direction lookup, regardless of how many trips share it. These counts describe possible queries against the schedule; they do not measure how often riders supply conflicting clues.
+
+Append this block to the [adjacent-call replay](#can-the-next-scheduled-stop-distinguish-otherwise-identical-timetable-matches) to reproduce the counts. For the individual example, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 66 0 11149 06:18:00 --previous-call 1148 06:17:00 --next-call 11148 06:19:00`. Remove either call filter to see the remaining clue's unique match.
+
+```python
+from itertools import product
+
+possible = observed = affected = 0
+example = None
+for k in sorted(eligible):
+    prev, nxt = before[k], follow[k]
+    joint = {(p, nxt[t]) for t, p in prev.items()}
+    combinations = set(product(set(prev.values()), set(nxt.values())))
+    missing = combinations - joint
+    possible += len(combinations)
+    observed += len(joint)
+    affected += bool(missing)
+    if missing and example is None:
+        example = k, min(missing), sorted(joint)
+print("candidate combinations, observed, impossible, affected lookups:",
+      possible, observed, possible - observed, affected)
+print(example)
+```
+
 #### Can the final stop identify the trip headsign?
 
 A reviewer preparing a list of destinations for a route might keep one label per direction and final stop. On the pinned MBTA feed, **69 of 880 route/direction/final-stop keys** have multiple trip headsigns. Those keys cover 12,754 of 97,969 trip IDs. Even choosing the most frequent label for each key would assign the wrong recorded headsign to **1,444 trips**.
