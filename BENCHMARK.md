@@ -12605,6 +12605,57 @@ print("other lines",len(other),[(i,l[:120]) for i,l in other[:12]])
 print("first and last", records[0],records[-1])
 ```
 
+### Will every affected artifact path fit in one worker packet?
+
+For an inventory of the Boost.Test version mismatches, the reviewer needs the directory as well as the filename. The 518 distinct paths contain only 515 distinct case-sensitive basenames. For example, diagnostic line 17 names `analySIS/Sisbase.dll` and line 273 names `Sisbase.dll`. All three pairs of colliding basenames even share the same expected and observed versions.
+
+| Packet containing all 518 mismatch records | UTF-8 bytes | o200k_base tokens |
+|---|---:|---:|
+| Line number, full path and version pair in every row | 22,189 | 8,072 |
+| Directory once per group, line number and version pair in each row | 20,577 | 7,406 |
+| Start line, directory and version pair once per consecutive run, then ordered filenames | 9,795 | 2,947 |
+
+The 21 consecutive runs fit the earlier 4,096-token evidence allowance. Start a new run whenever the directory or version pair changes or there is a gap in source lines. Expanding the runs reproduced every mismatch line number, full path and version pair in source order. This packet covers the extracted mismatch records. Include the separate source-location lines if a reviewer also needs the reported test location. The token counts exclude instructions and responses.
+
+Continue the preceding fixture replay with this block and `js-tiktoken@1.0.21` available to Node.
+
+```python
+from collections import defaultdict
+groups = defaultdict(list)
+for line, path, actual, expected in records:
+    groups[path.rsplit("/", 1)[-1]].append((line, path, actual, expected))
+repeated = [rows for rows in groups.values() if len(rows) > 1]
+print("distinct basenames, repeated basenames, affected paths",
+      len(groups), len(repeated), sum(map(len, repeated)))
+print("repeated-name sizes", Counter(map(len, repeated)))
+print("conflicting version pairs", sum(len({r[2:] for r in rows}) > 1 for rows in repeated))
+print("example", repeated[0] if repeated else None)
+import json, subprocess
+by_dir = defaultdict(list)
+flat = []
+for i, path, actual, expected in records:
+    directory, _, filename = path.rpartition("/")
+    by_dir[directory].append([i, filename, actual, expected])
+    flat.append([i, path, actual, expected])
+grouped = list(by_dir.items())
+restored = sorted([i, d + "/" + f if d else f, a, e]
+                  for d, entries in grouped for i, f, a, e in entries)
+assert restored == flat
+runs = []
+for i, path, actual, expected in records:
+    directory, _, name = path.rpartition("/")
+    if not runs or i != runs[-1][0] + len(runs[-1][4]) or [directory, actual, expected] != runs[-1][1:4]:
+        runs.append([i, directory, actual, expected, []])
+    runs[-1][4].append(name)
+assert [[i+j, d + "/" + f if d else f, a, e] for i,d,a,e,names in runs
+        for j,f in enumerate(names)] == flat
+print("runs", len(runs))
+for packet in (flat, grouped, runs):
+    wire = json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n"
+    counter = "const s=require('fs').readFileSync(0,'utf8'); console.log(Buffer.byteLength(s),require('js-tiktoken').getEncoding('o200k_base').encode(s).length)"
+    subprocess.run(["node", "-e", counter], input=wire.encode(), check=True)
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
