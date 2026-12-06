@@ -256,6 +256,12 @@ If the question concerns the deployed file, measure it in a fresh target using t
 
 Identify the versions actually loaded and the command that fails. For an argument mismatch across packages, give the worker the caller and the method reached at runtime, including any downstream override. Label each excerpt with its package, version and source line. Ask which package owns the incompatible call and which exact version pair the evidence supports. Check the proposed pair against the declared dependency ranges and run the affected command. A passing version pair supports that pair; broader version recommendations need their own evidence.
 
+### Tracing changed parameter defaults
+
+Compare the old and new declarations side by side. Record each parameter's name, kind, position and default expression. Distinguish a required parameter from one whose explicit default is `None`. If a default names a constant, resolve it in each release and record the interpreter version when the value comes from the standard library. [Pinned Python declaration replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/can-unchanged-parameter-names-conceal-a-newly-required-argument)
+
+Give the worker the calls from both releases alongside the declarations they resolve to. Include a wrapper's parameter declaration when it forwards a value. Ask which callers omit the argument, pass it explicitly or change how they call the function. Verify a behavioral claim with the same input in both versions, once with the default and once with an explicit value. Report the observed effect and the call paths exercised. [Shipped caller comparison](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/which-shipped-callers-pick-up-the-new-chunk-size)
+
 ### Counting migration regressions
 
 Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
