@@ -227,6 +227,13 @@ class QuoteScopeTest(unittest.TestCase):
         self.assertEqual(locate(body, ["beta"], ["gamma"]), [])
         self.assertEqual(locate(body, ["alpha"]), ["S1P1", "S1P2", "S1P4"])
 
+    def test_ordered_excerpts_require_distinct_word_positions(self):
+        body = survey["quote_body"]({"full_text": [{"paragraphs": ["a b", "b a b", "a a"]}]})
+        locate = survey["quote_locations"]
+        self.assertEqual(locate(body, ["a"], ["b"], ordered=True), ["S1P1", "S1P2"])
+        self.assertEqual(locate(body, ["a"], ["a"], ordered=True), ["S1P3"])
+        self.assertEqual(locate(body, ["a", "b"], ["b"], ordered=True), [])
+
     def test_overlapping_quotes_and_repeated_occurrences(self):
         def paper(*paragraphs):
             return {"full_text": [{"paragraphs": paragraphs}]}

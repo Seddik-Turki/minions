@@ -1109,9 +1109,17 @@ def quote_body(paper):
             for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
 
 
-def quote_locations(body, words, also_words=None):
+def quote_locations(body, words, also_words=None, *, ordered=False):
     needle = " " + " ".join(words) + " "
     second = " " + " ".join(also_words) + " " if also_words else None
+    if ordered:
+        matches = []
+        for position, paragraph in body.items():
+            start = paragraph.find(needle)
+            # Adjacent excerpts share the boundary space. Their words cannot overlap.
+            if start >= 0 and paragraph.find(second, start + len(needle) - 1) >= 0:
+                matches.append(position)
+        return matches
     return [position for position, paragraph in body.items()
             if needle in paragraph and (second is None or second in paragraph)]
 
@@ -1788,7 +1796,10 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
-    parser.add_argument("--also-contains", metavar="QUOTE",
+    excerpts = parser.add_mutually_exclusive_group()
+    excerpts.add_argument("--followed-by", metavar="QUOTE",
+                         help="require a second non-overlapping excerpt later in the same paragraph")
+    excerpts.add_argument("--also-contains", metavar="QUOTE",
                         help="with --quote-locations or --locate-quote, require both excerpts in the same paragraph in any order")
     parser.add_argument("--archive-scope", action="store_true",
                         help="with --quote-prefix-words, recheck locally unique quotes across every paper")
@@ -1836,7 +1847,9 @@ if __name__ == "__main__":
         parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
-    second_words = (args.also_contains or "").split()
+    second_words = (args.also_contains or args.followed_by or "").split()
+    if args.followed_by is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
+        parser.error("--followed-by requires a nonblank excerpt and --quote-locations or --locate-quote")
     if args.also_contains is not None and (not second_words or not (args.quote_locations or args.locate_quote)):
         parser.error("--also-contains requires a nonblank excerpt and --quote-locations or --locate-quote")
     if args.archive_scope and args.quote_prefix_words is None:
@@ -1985,7 +1998,7 @@ if __name__ == "__main__":
             parser.error(f"unknown paper in --locate-quote: {unknown}")
         scope = dict.fromkeys(selected) if selected else papers
         matches = (f"{pid}/{position}" for pid in scope
-                   for position in quote_locations(quote_body(papers[pid]), words, second_words))
+                   for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None))
         result = {"papersChecked": len(scope)}
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
     elif args.citation_prefix is not None:
@@ -2004,7 +2017,7 @@ if __name__ == "__main__":
         pid, quote = args.quote_locations
         if pid not in papers or not quote.split():
             parser.error("--quote-locations requires a known paper and a nonblank quote")
-        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words)}
+        result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words, ordered=args.followed_by is not None)}
     elif args.evidence_folds:
         result = evidence_folds(papers, group_wording=args.group_wording)
     elif args.quote_prefix_words is not None:
