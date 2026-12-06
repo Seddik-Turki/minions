@@ -9422,6 +9422,37 @@ for day, group in groupby(history, key=lambda row: row.split()[0]):
 print(sum(map(len,daily)), len(set.union(*daily)), len(set.intersection(*daily)))
 ```
 
+#### How large is the busiest worker's share of a weekly patch?
+
+Suppose eight workers each review whole file diffs. In the same weekly patch, splitting the 513 paths in Git output order gives each worker 64 or 65 files. Their rendered patches range from 217,571 to 2,490,442 bytes. A single file, `BENCHMARK.md`, accounts for 1,700,563 of the 6,295,065 patch bytes.
+
+Assign the largest remaining file to the worker with the fewest bytes so far. The busiest worker then receives exactly 1,700,563 bytes, a 31.7% reduction in its input. This meets the smallest possible maximum for whole-file assignments on this patch, since one worker must take the largest file. A per-worker limit below that size requires splitting at least that file. Both assignments distribute the same total bytes. These figures measure rendered Git patch bytes; model tokens, review time and review quality require separate measurements.
+
+```python
+import re
+import subprocess
+
+def diff(*options):
+    return subprocess.check_output(["git", "diff", "--no-renames", "--no-color",
+        "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff", "--no-textconv", "--full-index", "--unified=3", "--diff-algorithm=myers",
+        *options, "94d62eaf", "50bf0826"])
+
+patch = diff()
+# Git prefixes hunk content with a marker, so only a file header starts this way.
+starts = [m.start() for m in re.finditer(b"^diff --git ", patch, re.MULTILINE)]
+assert starts[0] == 0
+sizes = [end - start for start, end in zip(starts, starts[1:] + [len(patch)])]
+paths = diff("--name-only", "-z").split(b"\0")[:-1]
+assert len(paths) == len(sizes)
+loads = [0] * 8
+for size in sorted(sizes, reverse=True):
+    slot = loads.index(min(loads))
+    loads[slot] += size
+blocks = [sum(sizes[i*len(sizes)//8:(i+1)*len(sizes)//8]) for i in range(8)]
+print(len(sizes), len(patch), paths[sizes.index(max(sizes))], max(sizes))
+print(blocks, loads)
+```
+
 ## Looking up known fields in a minified JSON report
 
 Six fresh worker assignments used Groq GPT-OSS 120B and the same 13,412-byte build report containing 500 jobs. Both prompts supplied the numeric job ID and exact JSON Pointer. One asked for a structured field lookup and the other for text search. The scorer required the plain status value. Run order alternated by job. This compares two worker instructions on a known path; it does not test discovering the right job, native parent search, or host-token savings.
