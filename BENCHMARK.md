@@ -17040,6 +17040,51 @@ if closest is not None:
     print(split, places, left, right, gap, (gap - 1) // 2)
 ```
 
+#### Do matching rounded sensor keys establish duplicate train and test windows?
+
+A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
+
+| Decimal places in the first two features | Keys in both splits | Test windows flagged | Candidate train/test pairs |
+| ---: | ---: | ---: | ---: |
+| 3 | 732 | 1,550 | 22,810 |
+| 4 | 175 | 188 | 224 |
+| 5 | 4 | 4 | 4 |
+| 6 | 0 | 0 | 0 |
+
+For an exact-row duplicate audit, verify the candidates locally before sending a worker examples or reporting leakage. A full-row match here means identical printed values in the same column order, ignoring whitespace between fields. Partial overlap in raw sensor readings is a different question covered by the half-window replay above.
+
+Run with the pinned outer ZIP. Within each shared key the number of candidate pairs is its training frequency multiplied by its test frequency.
+
+```python
+import io
+import sys
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+from zipfile import ZipFile
+
+def summarize(data, split, units):
+    indexes = [Counter() for _ in units]
+    full = Counter()
+    with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+        for row in rows:
+            fields = row.split()
+            assert len(fields) == 561
+            full[b" ".join(fields)] += 1
+            x, y = (Decimal(v.decode()) for v in fields[:2])
+            for index, unit in zip(indexes, units):
+                index[x.quantize(unit, rounding=ROUND_HALF_EVEN),
+                      y.quantize(unit, rounding=ROUND_HALF_EVEN)] += 1
+    return indexes + [full]
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    units = [Decimal(1).scaleb(-d) for d in (3, 4, 5, 6)]
+    train = summarize(data, "train", units)
+    test = summarize(data, "test", units)
+    for name, a, b in zip(("3", "4", "5", "6", "full"), train, test):
+        shared = a.keys() & b.keys()
+        print(name, len(shared), sum(b[k] for k in shared), sum(a[k]*b[k] for k in shared))
+```
+
 #### Does sorting a sensor export preserve its held-out evaluation?
 
 A worker receives the same 10,299 UCI HAR windows and reserves the last 2,947 for testing. Before accepting this as the published evaluation, check which field ordered the export. Concatenate the published train and test manifests, use a stable ascending sort where specified, and cut after row 7,352 in each case.
