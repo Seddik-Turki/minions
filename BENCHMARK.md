@@ -13356,8 +13356,17 @@ for paper_id, paper in papers.items():
             if not counts[state]:
                 print(state, paper_id, question["question_id"], annotation["annotation_id"], len(inside), len(companions))
             counts[state] += 1
+            prefixes = tuple(s["section_name"] + " ::: " for s in hits)
+            extra = [s for s in sections if s["section_name"] not in texts
+                     and (s["section_name"] or "").startswith(prefixes)]
+            expanded = selected | {p for s in extra for p in s["paragraphs"]}
+            counts["withSubsections"] += bool(extra)
+            counts["extraParagraphRows"] += sum(1 for s in extra for p in s["paragraphs"] if p.strip())
+            counts["completeWithSubsections"] += companions <= expanded
 print(dict(counts))
 ```
+
+Would including subsections help a worker find the remaining evidence? Matching the full heading followed by the archive's literal ` ::: ` separator added subsections for six of the 103 annotations. Across those six handoffs it added 42 nonblank paragraph rows. Complete coverage rose from 56 to 58 annotations, leaving 45 with cited body text still missing. For a reviewer who has the annotation, the paragraph coordinates in `outsideLocationGroups` identify which additional excerpts to fetch. This replay measured coverage and packet contents. Worker accuracy and billed usage were unmeasured.
 
 Can several questions share one image? For 201 questions, all answerable annotations with visual evidence pointed to a single distinct caption per question. Grouping by paper ID and resolved image filename produced 186 groups: 174 singletons, ten pairs, one triple and one group of four. In paper `1603.00957`, three questions cited Table 1 for the baselines, previous best system and improvement. A worker could inspect the table once and return three separately keyed answers with their row or column evidence. Under one transmission per group this would use 186 image attachments instead of 201. The grouping uses annotation labels retrospectively; accuracy, actual transmissions and token savings remain unmeasured. A separate [synthetic image trial](bench/receipts/shared-image-questions.json) compared two questions about the same six digits. We ran left alone, both together, then right alone on Groq qwen/qwen3.8-27b. All three replies gave the expected values; only right alone returned raw JSON. The combined reply used 1,436 input and 22 output tokens. The two successful individual attempts together used 2,850 input and 22 output tokens. The right-only run also had an earlier attempt with incomplete usage. The 1,414-input-token difference compares successful worker attempts on one synthetic figure. We did not measure parent usage or research-table accuracy.
 
