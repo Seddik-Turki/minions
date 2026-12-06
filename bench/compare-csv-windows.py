@@ -7,20 +7,25 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None):
     if not 1 <= min_active_months <= width:
         raise ValueError("--min-active-months must be between 1 and the window length")
     year, month = map(int, start.split("-"))
     first = year * 12 + month - 1
     periods = [set() for _ in range(width + 1)]
+    observed_months = set()
     first_lines = {} if evidence else None
     with open(path, encoding="utf-8-sig", newline="") as stream:
         rows = csv.reader(stream, strict=True)
         header = next(rows, [])
-        for name in (year_field, month_field, key_field):
+        fields = [year_field, month_field, key_field]
+        if require_nonblank is not None:
+            fields.append(require_nonblank)
+        for name in fields:
             if header.count(name) != 1:
                 raise ValueError(f"Expected exactly one header named {name}")
         y, m, k = (header.index(name) for name in (year_field, month_field, key_field))
+        required = header.index(require_nonblank) if require_nonblank is not None else None
         for row in rows:
             if not row:
                 continue
@@ -30,6 +35,9 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
                 raise ValueError(f"CSV line {rows.line_num}: invalid year or month")
             offset = int(row[y]) * 12 + int(row[m]) - 1 - first
             if 0 <= offset <= width:
+                observed_months.add(offset)
+                if required is not None and not row[required].strip():
+                    continue
                 if not row[k].strip():
                     raise ValueError(f"CSV line {rows.line_num}: empty {key_field}")
                 periods[offset].add(row[k])
@@ -38,7 +46,7 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     def label(offset):
         y, m = divmod(first + offset, 12)
         return f"{y:04}-{m+1:02}"
-    missing = [label(i) for i, keys in enumerate(periods) if not keys]
+    missing = [label(i) for i in range(len(periods)) if i not in observed_months]
     if missing:
         raise ValueError("No observed rows for required months: " + ", ".join(missing))
     retained = Counter(key for month_keys in periods[1:-1] for key in month_keys)
@@ -48,6 +56,8 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     result = {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
             "oldDistinct": len(old), "newDistinct": len(new),
             "added": sorted(new-old), "removed": sorted(old-new)}
+    if require_nonblank is not None:
+        result["requiredNonblank"] = require_nonblank
     if min_active_months != 1:
         result["minActiveMonths"] = min_active_months
     if evidence:
@@ -68,6 +78,7 @@ if __name__ == "__main__":
     parser.add_argument("--months", required=True, type=int, help="months in each window")
     parser.add_argument("--min-active-months", type=int, default=1,
                         help="minimum distinct months with at least one row for the key (default: 1)")
+    parser.add_argument("--require-nonblank", metavar="COLUMN", help="count only rows with a nonblank value in this column")
     parser.add_argument("--evidence", action="store_true",
                         help="show the first CSV record end line for each active month of each changed key")
     args = parser.parse_args()
@@ -78,7 +89,7 @@ if __name__ == "__main__":
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
         result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
-                         args.min_active_months, evidence=args.evidence)
+                         args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")

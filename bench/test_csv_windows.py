@@ -23,3 +23,17 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             })
             self.assertEqual(report, plain)
             self.assertEqual((plain["added"], plain["removed"]), (["B\r\nC"], ["A"]))
+
+    def test_observed_month_with_no_qualifying_rows_is_distinct_from_missing_month(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "flights.csv"
+            path.write_text("year,month,dest,dep\n2026,1,A, \n2026,2,B,\n2026,2,B,0\n", encoding="utf8")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "year", "--month", "month", "--key", "dest", "--months", "1",
+                   "--require-nonblank", "dep", "--evidence", "--start"]
+            report = json.loads(subprocess.check_output(cmd + ["2026-01"]))
+            self.assertEqual((report["oldDistinct"], report["added"], report["requiredNonblank"]), (0, ["B"], "dep"))
+            self.assertEqual(report["activeMonthEvidence"]["B"], [{"month": "2026-02", "csvEndLine": 4}])
+            missing = subprocess.run(cmd + ["2026-02"], capture_output=True, text=True)
+            self.assertEqual((missing.returncode, missing.stdout), (1, ""))
+            self.assertIn("2026-03", missing.stderr)
