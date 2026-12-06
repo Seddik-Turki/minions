@@ -234,6 +234,14 @@ class QuoteScopeTest(unittest.TestCase):
         self.assertEqual(locate(body, ["a"], ["a"], ordered=True), ["S1P3"])
         self.assertEqual(locate(body, ["a", "b"], ["b"], ordered=True), [])
 
+    def test_excerpt_capacity_keeps_each_answer_span_intact(self):
+        capacity = survey["excerpt_capacity"]
+        words = "a a b x x c x x d".split()
+        self.assertEqual(capacity(words, {"a", "b"}, 2), "one")
+        self.assertEqual(capacity(words, {"a", "b", "d"}, 2), "two")
+        self.assertEqual(capacity(words, {"b", "c", "d"}, 2), "moreThanTwo")
+        self.assertEqual(capacity(words, {"a a b"}, 2), "spanTooLong")
+
     def test_ordered_excerpts_limit_intervening_words(self):
         body = survey["quote_body"]({"full_text": [{"paragraphs": ["a x a b", "a x b", "a x y b", "a b b"]}]})
         locate = survey["quote_locations"]

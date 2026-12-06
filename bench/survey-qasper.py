@@ -160,8 +160,26 @@ def question_window(words, query, width=16):
     return " ".join(words[start:start + width])
 
 
+def excerpt_capacity(words, spans, width):
+    """Classify how many excerpts can display each requested span intact."""
+    if any(len(span.split()) > width for span in spans):
+        return "spanTooLong"
+    matches = set()
+    for i in range(max(1, len(words) - width + 1)):
+        window = " ".join(words[i:i + width])
+        found = frozenset(span for span in spans if span in window)
+        if found == spans:
+            return "one"
+        if found:
+            matches.add(found)
+    if any(a | b == spans for a, b in combinations(matches, 2)):
+        return "two"
+    return "moreThanTwo"
+
+
 def preview_coverage(papers):
     counts = Counter()
+    beyond_one = dict.fromkeys(("two", "moreThanTwo", "spanTooLong"), 0)
     single_evidence = dict.fromkeys(("openingFits", "laterWindowOnly", "noWindowFits"), 0)
     question_layouts = dict.fromkeys(("both", "leadingOnly", "questionOnly", "neither"), 0)
     layouts = dict.fromkeys(("both", "leadingOnly", "endsOnly", "neither"), 0)
@@ -202,9 +220,12 @@ def preview_coverage(papers):
                     if in_leading:
                         single_evidence["openingFits"] += 1
                     else:
-                        later_windows = (" ".join(words[i:i + 16]) for i in range(1, len(words) - 15))
-                        fits = any(all(span in window for span in spans) for window in later_windows)
-                        single_evidence["laterWindowOnly" if fits else "noWindowFits"] += 1
+                        capacity = excerpt_capacity(bodies[0].split(), spans, 16)
+                        if capacity == "one":
+                            single_evidence["laterWindowOnly"] += 1
+                        else:
+                            single_evidence["noWindowFits"] += 1
+                            beyond_one[capacity] += 1
                 in_ends = all(any(span in text for text in ends) for span in spans)
                 layout = ("both" if in_ends else "leadingOnly") if in_leading else ("endsOnly" if in_ends else "neither")
                 layouts[layout] += 1
@@ -219,7 +240,8 @@ def preview_coverage(papers):
                 counts["allVisible" if visible == len(spans) else "partlyVisible" if visible else "noneVisible"] += 1
     return {**counts, "allSpansVisibleAt16WordsPerParagraph": layouts,
             "questionWindowVsOpeningAt16Words": question_layouts,
-            "singleEvidenceTextContiguous16Words": single_evidence}
+            "singleEvidenceTextContiguous16Words": single_evidence,
+            "singleEvidenceBeyondOne16WordWindow": beyond_one}
 
 
 def visual_evidence(papers):
