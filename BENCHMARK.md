@@ -3834,6 +3834,26 @@ with ZipFile(feed) as archive:
     print(sum(daily.values()), min(daily.values()), max(daily.values()))
 ```
 
+A weekly-calendar shortcut gave 4,082 overnight trip-days, 224 fewer than the calendar with exceptions. The membership error was larger than that net difference: it included 279 trip-days outside the schedule and missed 503 scheduled trip-days. Six of the 19 dates had different trip sets. On November 26 the shortcut listed 234 trips and the schedule listed 193. Only eight trip IDs appeared in both. Comparing the totals alone would report an excess of 41, while a dispatch list would need 226 removals and 185 additions.
+
+To audit a dispatch list, compare trip IDs within each date before adding up discrepancies. This continuation uses the crossing-trip counts by service from the preceding replay. Each trip ID belongs to one service in this feed.
+
+```python
+weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+with ZipFile(feed) as archive:
+    with archive.open("calendar.txt") as raw:
+        weekly = list(csv.DictReader(TextIOWrapper(raw)))
+    for day in daily:
+        stamp = day.strftime("%Y%m%d")
+        base = {r["service_id"] for r in weekly if r["start_date"] <= stamp <= r["end_date"]
+                and r[weekdays[day.weekday()]] == "1"}
+        scheduled = active_services(archive, day)
+        extra = sum(counts[s] for s in base - scheduled)
+        missed = sum(counts[s] for s in scheduled - base)
+        if extra or missed:
+            print(day, extra, missed, daily[day] - missed)
+```
+
 #### Can the next scheduled stop distinguish otherwise identical timetable matches?
 
 To inspect one entry directly, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 39 1 10642 06:44:00`. Each regular-pickup match includes its trip ID, stop sequence and next scheduled call. A terminal visit has `nextCall: null`. Times are exact strings on the service date.
