@@ -8891,6 +8891,22 @@ One Gemini 3.5 Flash Lite delegation per report answered the same question about
 
 The grouped checker now includes the inclusive window length in `windowMonths`. With this single field added to the same packet, a fresh worker on the same route identified the AVL swap, correctly described both three-month windows and left permanence unknown. The completed retry used two requests, 847 input tokens and 114 output tokens. An earlier attempt hit a transient network failure and produced no answer. This is one scored response per packet.
 
+Did the Asheville change persist beyond the worker's packet? The May export contains 31 EWR-to-AVL rows and four LGA-to-AVL rows. Both origins appear in the very next month. The full export establishes when EWR reappeared. The two-window packet alone leaves that question open.
+
+Across the nine rolling comparisons there were 34 exits of an origin-destination pair. In 20 exit events the route appeared again later in the export. Another 13 had some follow-up with no later row through December. One exit occurred at the December boundary with zero follow-up months. The unit is an exit event, so one route can contribute several times. The query uses the complete 2013 export and pools all carriers at each origin and destination. An exit is recorded at the end of three consecutive absent months following an active month.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), followup AS (
+  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
+)
+SELECT COUNT(*) AS exits, COUNT(next_m) AS seen_again,
+       SUM(next_m IS NULL AND m + 3 < 12) AS no_later_row,
+       SUM(m + 3 = 12) AS no_followup
+FROM followup WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3);
+```
+
 How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
 
 Run this SQLite query after importing the pinned CSV as `flights`. It counts each continuing destination once per shift, regardless of flight volume. The three result columns are continuing pairs, pairs with a changed origin set, and changed pairs with equal origin counts.
