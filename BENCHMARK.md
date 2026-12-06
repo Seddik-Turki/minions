@@ -7158,6 +7158,8 @@ We replayed 2,287 consecutive first-parent revisions after `94d62eaf` through `0
 
 At `a7a9eb4a`, no reference copy changed, yet the host copies shared blob `e89a5dd5` and the packaged copy still had `5c6c31b3`. At `875d9928` two copies changed and all three ended at `c53d7c19`. For a release check, compare the resulting tree. Use changes relative to the parent when the question is which commit introduced or repaired a difference.
 
+The release suite already tests the installed guides against the tracked host copies, normalizing CRLF to LF. In an isolated checkout at `4dd2f66d`, the test passed on the original files, failed and named `.claude/REFERENCE.md` after a sentence was appended only there, and passed on a CRLF-only rewrite of the original. Run `node --test --test-name-pattern="installed host instructions match" cli.test.mjs` to repeat the current-tree check. In the history above, all 58 reference-guide differences and all nine skill differences remained after normalizing line endings.
+
 The replay runs locally in a Minions clone containing both revisions. Each tally key is the number of changed blobs followed by whether all three copies agree.
 
 ```python
