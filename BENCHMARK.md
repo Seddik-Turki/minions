@@ -13136,6 +13136,42 @@ A reviewer can also check module selection directly in a wheel before extracting
 In a four-row trial, a Groq openai/gpt-oss-120b worker correctly linked the reported import error to the empty package initializer. It then claimed that the other two paths had no naming conflict, although both rows showed the interpreter selecting a same-name package. Their effect on the failed command was unproven. The answer referred to row numbers in prose and returned no structured source lines. The parent marked it incorrect after checking all three path pairs. For similar reviews, check two claims independently for every candidate: whether the paths collide and whether the observed failure implicates that collision. Two requests used 847 worker input tokens and 608 output tokens. [Worker input and answer](bench/receipts/pip-import-collision-review.json)
 
 
+#### Did a removed Python module reappear under a new path?
+
+Across 26 consecutive comparisons of the 27 pinned pip wheels, 278 Python paths disappeared and 311 appeared under `pip/`, counting each path once per transition. Comparing the bytes of removed files against added files in the same transition gave two one-to-one matches. From 20.0 to 20.1, the 4,086 bytes of `pip/_internal/distributions/source.py` reappeared at `pip/_internal/distributions/sdist.py`. From 22.3 to 23.0, the 138 bytes of `pip/_vendor/pep517/_compat.py` reappeared at `pip/_vendor/pyproject_hooks/_compat.py`.
+
+One more content match had three possible destinations. The empty `distributions/source/__init__.py` removed in 20.1 matched all three added initializers under `pip/_internal/resolution/`. A worker reviewing the import failure can follow the unique source body to `sdist.py` and report all three candidates for the empty initializer. The wheel contents establish byte equality. Inferring a historical rename or a change in runtime behavior takes additional evidence.
+
+Run this replay from the repository root with the pinned wheel directory as its first argument. Each release pair prints removed and added counts followed by matching file lengths and paths.
+
+```python
+import runpy
+import sys
+from collections import defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+previous = {}
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous:
+        removed, added = defaultdict(list), defaultdict(list)
+        for path in sorted(previous.keys() - current.keys()):
+            removed[previous[path]].append(path)
+        for path in sorted(current.keys() - previous.keys()):
+            added[current[path]].append(path)
+        print(last, version, len(previous.keys() - current.keys()), len(current.keys() - previous.keys()))
+        for body, paths in removed.items():
+            if body in added:
+                print(" ", len(body), paths, added[body])
+    previous, last = current, version
+```
+
 The sample uses the PyPI wheel from each exact two-component pip release numbered 20.0 through 26.2 inclusive, including historical releases regardless of yanked status. The downloads were checked against the SHA-256 values from PyPI. Run `python bench/survey-pip-vendoring.py DIRECTORY --download` to fetch the published sample into an empty directory. To replay offline, use `--published` with the same directory. Both modes verify all 27 filenames and pinned SHA-256 digests. Omit the flags to inventory a custom sample. The replay reads ZIP members and Python syntax without installing or importing the wheels. It prints each archive digest, dependency declarations, file count, Requests pin and packaged version assignment. [PyPI release files and hashes](https://pypi.org/pypi/pip/json)
 
 In 26 wheels the Requests pin agreed with the packaged version assignment. The pip 20.0 wheel omitted `pip/_vendor/vendor.txt`, but line 8 of its `pip/_vendor/requests/__version__.py` declared 2.22.0. The 20.1 manifest pinned 2.23.0. A Gemini 3.5 Flash Lite worker read four extracted evidence lines and correctly identified that 20.0 bundled Requests and that the 20.1 pin could not establish the earlier version. Its receipt cited lines 2 and 4 and recorded 639 input and 134 output tokens. The parent verified those lines and read the 20.0 version file independently. No parent-token comparison was run.
