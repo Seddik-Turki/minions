@@ -3006,6 +3006,57 @@ for name in ("Washington St @ School St", "Park Street"):
 
 ```
 
+#### Does route and direction resolve a shared stop name?
+
+Of the exact stop names used at multiple scheduled stop/platform IDs, the pinned MBTA feed had 930. Restricting to those names, 860 of 2,304 observed (name, route) combinations identified one stop ID. Adding the trip's direction ID identified one stop for **4,049 of 4,150 observed (name, route, direction) combinations**. The remaining 101 still had multiple stop IDs. Each combination counts once regardless of how many trips served it. This lookup includes all feed templates and precedes any date or pickup filter.
+
+For `Washington St @ School St`, route 42 direction 0 resolves to stop 11187 and direction 1 to stop 35236. Route 34E direction 0 still returns two stops. Even asking for the trip ID would leave this example ambiguous: all 214 trips serving either stop called at both in the same order. Trip 78896276 called at stop 13618 at sequence 30 and at 90620 at sequence 44. A host can return those candidates and ask for a stop ID or check another location detail before selecting a boarding time.
+
+Run with the pinned schedule ZIP as the first argument.
+
+```python
+import csv, io, sys
+from collections import defaultdict
+from zipfile import ZipFile
+
+def rows(feed, name):
+    with feed.open(name + ".txt") as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+with ZipFile(sys.argv[1]) as feed:
+    names = {r["stop_id"]: r["stop_name"] for r in rows(feed, "stops")
+             if r["location_type"] in ("", "0") and r["stop_name"]}
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows(feed, "trips")}
+    visits = set()
+    example_trips = defaultdict(list)
+    for r in rows(feed, "stop_times"):
+        stop, trip = r["stop_id"], r["trip_id"]
+        if stop in names:
+            visits.add((stop, *trips[trip]))
+        if stop in {"13618", "90620"}:
+            example_trips[trip].append((int(r["stop_sequence"]), stop))
+
+by_name, by_route, by_direction = defaultdict(set), defaultdict(set), defaultdict(set)
+for stop, route, direction in visits:
+    name = names[stop]
+    by_name[name].add(stop)
+    by_route[name, route].add(stop)
+    by_direction[name, route, direction].add(stop)
+
+ambiguous = {name for name, stops in by_name.items() if len(stops) > 1}
+for index in (by_route, by_direction):
+    sizes = [len(stops) for key, stops in index.items() if key[0] in ambiguous]
+    print("keys", len(sizes), "unique", sizes.count(1), "ambiguous", len(sizes)-sizes.count(1))
+print("ambiguous scheduled names", len(ambiguous))
+for key, stops in sorted(by_direction.items()):
+    if key[0] == "Washington St @ School St":
+        print(key[1:], sorted(stops))
+print("blank directions", sum(d == "" for _, _, d in visits))
+print("example trips", len(example_trips), "both in order",
+      sum([s for _, s in sorted(calls)] == ["13618", "90620"] for calls in example_trips.values()))
+print("trip 78896276", sorted(example_trips["78896276"]))
+```
+
 #### Can a station-level accessibility filter hide a platform with an accessible path?
 
 In the pinned MBTA schedule, **31 of 922 child platforms** explicitly report an accessible path from outside while their 16 parent stations carry wheelchair boarding code `2`. For example, Windsor Gardens platform `FB-0166-B1` carries code `1` and its parent `place-FB-0166` carries code `2`. Filtering stations first would discard that platform. For a specific platform, read its own flag first. Only a zero or blank child flag calls for inheriting the station value. All 922 platforms in this release had explicit values. A trip-specific accessibility answer also needs vehicle information and current service conditions. [GTFS stops.txt reference](https://gtfs.org/documentation/schedule/reference/#stopstxt)
