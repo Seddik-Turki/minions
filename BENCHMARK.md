@@ -16981,6 +16981,37 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
             print([(i, pair) for i, pair in enumerate(pairs, 1) if pair[0] == repeated])
 ```
 
+#### How many decimal places preserve a sensor window's two-column lookup key?
+
+A scored CSV may round its features during export. Apply the export's rounding rule to both the reference and scored keys before checking uniqueness. In the pinned HAR archive, rounding the first two columns to five decimal places (nearest, ties to even) preserved every test key but merged seven pairs of training windows. Training rows 12 and 1,505, for example, both become `(0.27623, -0.02144)`. If either is the subject of a review, those two rounded fields alone cannot select the row. At six decimal places every pair was unique within each split.
+
+| Decimal places | Distinct training keys | Training rows sharing a key | Distinct test keys | Test rows sharing a key |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 4,278 | 3,880 | 2,048 | 1,217 |
+| 4 | 7,065 | 553 | 2,900 | 91 |
+| 5 | 7,345 | 14 | 2,947 | 0 |
+| 6 | 7,352 | 0 | 2,947 | 0 |
+
+Run with the pinned outer ZIP. Each row sharing a key is counted once, including the first row in each collision group. This measures window identification for these columns and splits. Prediction accuracy requires its own evaluation.
+
+```python
+import io
+import sys
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as matrix:
+            pairs = [tuple(Decimal(t.decode()) for t in line.split(None, 2)[:2]) for line in matrix]
+        for places in range(2, 8):
+            unit = Decimal(1).scaleb(-places)
+            keys = [tuple(x.quantize(unit, rounding=ROUND_HALF_EVEN) for x in pair) for pair in pairs]
+            counts = Counter(keys)
+            print(split, places, len(counts), sum(n for n in counts.values() if n > 1))
+```
+
 #### Does sorting a sensor export preserve its held-out evaluation?
 
 A worker receives the same 10,299 UCI HAR windows and reserves the last 2,947 for testing. Before accepting this as the published evaluation, check which field ordered the export. Concatenate the published train and test manifests, use a stable ascending sort where specified, and cut after row 7,352 in each case.
