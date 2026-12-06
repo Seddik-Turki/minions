@@ -3585,6 +3585,33 @@ print("absent only in month", {m: sum(gaps == [m] for gaps in gap_months.values(
                                for m in range(2, 12)})
 ```
 
+#### Can workers filter to year-round aircraft before combining their airport reports?
+
+Of the 1,792 tails recorded in all twelve months, only 1,332 appeared every month at any one origin. For 425, at least two airport reports were needed to cover the year, and for 35 all three were necessary. Filtering each airport's rows to locally year-round tails before merging would discard **460 qualifying tails**. Preserve the observed months for each tail until the host has combined its reports.
+
+In one synthetic trial the worker read all three relevant rows and the cited lines matched the input. A appeared in odd months at JFK and even months at EWR, B was absent in December, and C appeared every month at JFK. The combined answer was A and C, with only A lost by local filtering. The worker omitted A and discussed a different question about presence at every airport. The wording “across all airports” allowed that interpretation, but the reply also missed A when explicitly discussing the combined union. [Prompt, reply, usage and checked source lines](bench/receipts/aircraft-month-union.json).
+
+Replay with the pinned flights CSV:
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+from itertools import combinations
+
+observed = defaultdict(lambda: defaultdict(set))
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for row in csv.DictReader(source):
+        if row["tailnum"]:
+            observed[row["tailnum"]][row["origin"]].add(int(row["month"]))
+minimum_airports = Counter()
+for airports in observed.values():
+    for size in range(1, len(airports) + 1):
+        if any(len(set.union(*group)) == 12 for group in combinations(airports.values(), size)):
+            minimum_airports[size] += 1
+            break
+print(sorted(minimum_airports.items()))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.

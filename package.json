@@ -149,6 +149,7 @@
     "bench/survey-flight-weather-join.py",
     "bench/test-flight-weather-scoring.py",
     "bench/receipts/flight-weather-join.json",
+    "bench/receipts/aircraft-month-union.json",
     "bench/receipts/weather-station-overlaps.json",
     "bench/receipts/flight-weather-sql.json",
     "bench/replay-act-buttons.mjs",
