@@ -32,5 +32,25 @@
       "read_file"
     ]
   },
-  "review": "incorrect"
+  "review": "incorrect",
+  "guided": {
+    "task": "For the urllib3 portion of this check, assuming ordinary Python with assertions enabled and a three-part numeric version, classify 1.21.0, 1.26.7, and 2.26.0 as passes or fails in each release. If the excerpt omits necessary conditions, say unknown. Cite supporting terminal lines. Under 100 words. For each version, evaluate the executable assertions one by one and distinguish any prose comment from the conditions the code enforces.",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "answer": "The provided text omits the necessary conditions and code for evaluating urllib3 2.26.0 (and pip releases covering it), as well as the complete code for 1.26.7. \n\nBased on the visible excerpt for pip 20.2 and 20.3:\n- **1.21.0**: **Fails** (Prose: `urllib3 >= 1.21.1`. Code: `assert minor >= 21` passes, but the excerpt omits the patch-level check which would enforce `.1`).\n- **1.26.7**: **Unknown** for pip 20.2 (violates `assert minor <= 25`). **Passes** for pip 20.3 (Prose: `urllib3 <= 1.26`. Code: `assert major == 1`, `assert minor >= 21`, `assert minor <= 26`).\n- **2.26.0**: **Unknown** (no code or assertions provided). \n\nCitations: Lines 5-8, 14-17.",
+    "usage": {
+      "route": "sidekick-gemini-lite",
+      "requests": 2,
+      "inputTokens": 962,
+      "outputTokens": 261,
+      "tools": [
+        "read_file"
+      ]
+    },
+    "review": "incorrect",
+    "correctJudgments": 1,
+    "totalJudgments": 6
+  }
 }

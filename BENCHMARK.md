@@ -14724,6 +14724,8 @@ For example, in pip 20.2 and 20.3, `pip/_vendor/requests/__init__.py` occupied 4
 
 One Gemini 3.5 Flash Lite worker read lines 57 through 64 from each version and classified three numeric urllib3 versions under the assertions. It treated the comment naming 1.21.1 as a patch-level check and rejected 1.21.0 for both releases. Both actually accept it. It correctly rejected 1.26.7 in pip 20.2 but called the 20.3 result unknown; that version accepts it. Both reject 2.26.0 as the worker reported. Its quoted ranges match the supplied source text. This single trial concerns the urllib3 assertions only. It used two requests, 916 input and 273 output tokens. [Prompt, source excerpts, expected results and worker answer](bench/receipts/wheel-compatibility-assertions.json)
 
+A second delegation on the same route received the same excerpts and question plus one sentence asking it to evaluate each executable assertion separately. Scoring the stated verdict for each version and release, the original answer got three of six correct and the guided answer got one. The guided answer correctly accepted 1.26.7 on pip 20.3. It called the pip 20.2 result unknown even while identifying the upper bound it violates, and missed the major-version rejection of 2.26.0 in both releases. Its cited ranges contain the decisive assertions. The guided run used two requests, 962 input tokens and 261 output tokens. Each prompt was tried once.
+
 Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
 
 ```python
