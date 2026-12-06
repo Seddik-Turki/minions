@@ -1888,6 +1888,8 @@ print(low, assignments(low), assignments(low - 1))
 
 Suppose 34 workers each receive a contiguous slice of the pinned flight export, with every flight day kept intact and the original 167-byte CSV header repeated per assignment. The row-balanced plan above produced packets ranging from 926,221 to 1,028,844 bytes. The smallest byte cap that can accommodate all 365 days in 34 packets is **1,028,002 bytes**. Two assignments from the row-balanced plan exceed that cap, even though a different set of day boundaries fits. Lowering the cap by a single byte requires 35 packets.
 
+Append `--measure-bytes` to either chunk-planning command to get `headerBytes` and each assignment's `packetBytes`. This counts the original UTF-8 header plus the inclusive source range, including any BOM in the header and blank lines inside the range.
+
 For a host with a byte limit, measure the header and complete records exactly as they will be sent. Here, filling each packet with the longest remaining prefix of whole days minimizes the packet count at a fixed cap: any feasible first packet can end no later, and removing that prefix leaves no more work for subsequent packets. A binary search then finds the smallest feasible cap. This replay preserves source line endings and checks the one-physical-line-per-record assumption on this export. It measures CSV payload bytes only.
 
 ```python

@@ -121,6 +121,25 @@ def locate(stream, field, value, id_field, limit, *, delimiter=","):
     return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
 
 
+def measure_packet_bytes(stream, plan):
+    # Retain the UTF-8 BOM, if present, when counting the repeated header.
+    stream.seek(0)
+    stream.reconfigure(encoding="utf-8", newline="")
+    header_bytes = sum(len(next(stream).encode("utf-8")) for _ in range(plan["headerLastLine"]))
+    plan["headerBytes"] = header_bytes
+    line_number = plan["headerLastLine"]
+    for chunk in plan["chunks"]:
+        size = header_bytes
+        while line_number < chunk["lastLine"]:
+            line = stream.readline()
+            if not line:
+                raise ValueError("CSV ended before the planned line range")
+            line_number += 1
+            if line_number >= chunk["firstLine"]:
+                size += len(line.encode("utf-8"))
+        chunk["packetBytes"] = size
+
+
 def positive_int(text):
     value = int(text)
     if value < 1:
@@ -136,6 +155,8 @@ if __name__ == "__main__":
     mode.add_argument("--chunk-records", type=positive_int, metavar="N", help="plan inclusive line ranges of up to N data records")
     mode.add_argument("--max-chunks", type=positive_int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
+    parser.add_argument("--measure-bytes", action="store_true",
+                        help="count original UTF-8 bytes in each chunk plus the repeated header")
     parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
@@ -143,6 +164,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.keep_group is not None and args.field is not None:
         parser.error("--keep-group requires --chunk-records or --max-chunks")
+    if args.measure_bytes and args.field is not None:
+        parser.error("--measure-bytes requires --chunk-records or --max-chunks")
     if args.field is not None and args.equals is None:
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
@@ -155,6 +178,8 @@ if __name__ == "__main__":
             if args.field is None:
                 result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group,
                                      max_chunks=args.max_chunks)
+                if args.measure_bytes:
+                    measure_packet_bytes(stream, result)
             else:
                 limit = 20 if args.limit is None else args.limit
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter)

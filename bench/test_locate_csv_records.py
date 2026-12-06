@@ -1,6 +1,7 @@
 """Regression checks for quoted CSV and TSV record coordinates."""
 import csv
 import io
+import json
 import runpy
 import subprocess
 import sys
@@ -45,6 +46,25 @@ class RecordSpanTest(unittest.TestCase):
             plan(io.StringIO(text + "x,y|z\n"), 3, group_field=groups)
         with self.assertRaisesRegex(ValueError, "exactly one header"):
             plan(io.StringIO(text), 3, group_field=["a", "missing"])
+
+    def test_packet_bytes_preserve_source_and_range_boundaries(self):
+        script = Path(__file__).with_name("locate-csv-records.py")
+        header = b'\xef\xbb\xbf"id\r\nkey",value\r'
+        first = '"a",\u00e9\r\n\n"b","multi\rline"\n'.encode()
+        last = b'c,end'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "records.csv"
+            path.write_bytes(header + first + b"\n" + last)
+            for mode in ("--chunk-records", "--max-chunks"):
+                args = [sys.executable, script, path, mode, "2", "--measure-bytes"]
+                report = json.loads(subprocess.check_output(args))
+                self.assertEqual(report["headerBytes"], len(header))
+                self.assertEqual([c["packetBytes"] for c in report["chunks"]],
+                                 [len(header + first), len(header + last)])
+            path.write_bytes(header)
+            report = json.loads(subprocess.check_output(args))
+            self.assertEqual(report["headerBytes"], len(header))
+            self.assertEqual(report["chunks"], [])
 
     def test_cli_validates_budget_before_opening_file(self):
         script = Path(__file__).with_name("locate-csv-records.py")
