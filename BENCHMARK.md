@@ -10310,6 +10310,50 @@ for old, new in zip(paths, paths[1:]):
 print(dict(counts), dict(sizes))
 ```
 
+#### Can a worker group permission changes and keep the evidence for every file?
+
+In the 26 adjacent comparisons of the pinned pip wheels, the auditor's path, old mode, new mode and SHA-256 fields took **77,745 tokens** as named JSON objects across complete reports. Encoding those four values positionally took 65,770 tokens. Grouping rows by old and new mode and returning a path and digest for each member took **58,628 tokens**. Grouping saved 7,142 tokens beyond removing the repeated field names. Use the grouped schema when a reviewer still needs every changed path and digest. Expand it and sort by path to recover the auditor's change list.
+
+Each format includes the same report-level coverage fields, empty reports, compact JSON separators and trailing newline. The consumer knows each positional schema. These are payload sizes with `o200k_base`, summed over reports encoded independently. Running the offline comparison uses no model requests. To replay, pass the pinned wheel directory and make `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import hashlib, json, runpy, subprocess, sys
+from collections import defaultdict
+from pathlib import Path
+
+compare = runpy.run_path("bench/check-wheel-records.py")["compare_permissions"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+paths = sorted((Path(sys.argv[1]) / n for n in pins),
+               key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+for p in paths:
+    assert hashlib.sha256(p.read_bytes()).hexdigest() == pins[p.name]
+
+packets = [[], [], []]
+for left, right in zip(paths, paths[1:]):
+    report = compare(left, right)
+    rows = report.pop("permissionOnlyChanges")
+    flat = [[r["path"], r["beforeMode"], r["afterMode"], r["sha256"]] for r in rows]
+    groups = defaultdict(list)
+    for path, before, after, digest in flat:
+        groups[before, after].append([path, digest])
+    grouped = [[before, after, members] for (before, after), members in groups.items()]
+    expanded = [[p, a, b, h] for a, b, members in grouped for p, h in members]
+    assert sorted(expanded) == sorted(flat)
+    for batch, changes in zip(packets, (rows, flat, grouped)):
+        batch.append(dict(report, permissionOnlyChanges=changes))
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const data = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+for (const batch of data) {
+    const lines = batch.map(report => JSON.stringify(report) + '\\n');
+    console.log(lines.length, lines.reduce((n,s) => n + Buffer.byteLength(s), 0),
+                lines.reduce((n,s) => n + enc.encode(s).length, 0));
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
+```
+
 #### Does pip preserve the wheel's execute bits after installation?
 
 In six offline target installs on Ubuntu 24.04 under WSL, pip 24.0 running on Python 3.12.3 installed `pip/_internal/__init__.py` with execute bits from the 25.3 wheel under every tested umask. The same path from the 25.2 wheel had no execute bits. The ordinary module `pip/__main__.py` served as a control. Its archived mode was `0644` in both wheels, and its installed mode followed the umask.
