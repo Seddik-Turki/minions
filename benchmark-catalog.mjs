@@ -59,11 +59,16 @@ export function sectionSearchFields(title,markdown) {
 }
 const benchmarkPath=new URL('./BENCHMARK.md',import.meta.url);
 let benchmarkCache;
+function catalogReadError(error) {
+  if(error.code!=='ENOENT') throw error;
+  throw Object.assign(new Error('BENCHMARK.md is missing. Restore it from this Minions version or reinstall the package.'),
+    {code:'BENCHMARK_CATALOG_MISSING'});
+}
 async function benchmarkSections() {
-  const {dev,ino,size,mtimeNs,ctimeNs}=await stat(benchmarkPath,{bigint:true});
+  const {dev,ino,size,mtimeNs,ctimeNs}=await stat(benchmarkPath,{bigint:true}).catch(catalogReadError);
   const signature=[dev,ino,size,mtimeNs,ctimeNs].join('/');
   if(benchmarkCache?.signature===signature) return benchmarkCache.sections;
-  const document=await readFile(benchmarkPath,'utf8');
+  const document=await readFile(benchmarkPath,'utf8').catch(catalogReadError);
   const topics=markdownSections(document).flatMap(parent=>{
     const uri=benchmarkUri+'/topics/'+topicId(parent.title);
     const children=markdownSections(parent.markdown,4).slice(1).map(child=>({...child,uri:uri+'/'+topicId(child.title)}));

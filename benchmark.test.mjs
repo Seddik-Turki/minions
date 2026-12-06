@@ -29,6 +29,10 @@ test('a running catalog reloads a same-size replacement with the original modifi
   await rename(replacement,doc);
   assert.equal(await readBenchmarkTopic('#alpha'),undefined);
   assert.match((await readBenchmarkTopic('#bravo')).text,/later/);
+  await rename(doc,replacement);
+  await assert.rejects(readBenchmarkTopic('#bravo'),{code:'BENCHMARK_CATALOG_MISSING'});
+  await rename(replacement,doc);
+  assert.match((await readBenchmarkTopic('#bravo')).text,/later/);
 });
 
 test('workflow searches reflect edits to a nested guide without restarting',async t=>{

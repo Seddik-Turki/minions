@@ -1105,6 +1105,10 @@ else switch (command) {
   case 'benchmarks': {
     const [action, ...words] = options._;
     const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris} = await import('../benchmark-catalog.mjs');
+    function reportCatalogError(error) {
+      if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
+      throw error;
+    }
     if (action === 'receipt') {
       const keyCounts = options['key-counts'];
       if (words.length !== 1 || (options.outline && keyCounts) ||
@@ -1133,9 +1137,9 @@ else switch (command) {
           (options.receipts && options.replays) ||
           [options.receipts,options.replays].some(flag => flag !== undefined && flag !== true))
         fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
-      const topic = await readBenchmarkTopic(words[0]);
+      const topic = await readBenchmarkTopic(words[0]).catch(reportCatalogError);
       if (!topic) {
-        const suggestion = nestedTopicUri(await benchmarkSections(),words[0]);
+        const suggestion = nestedTopicUri(await benchmarkSections().catch(reportCatalogError),words[0]);
         if (suggestion) fail('Unknown benchmark topic URI. Use '+suggestion);
         fail('Unknown benchmark topic URI');
       }
@@ -1145,7 +1149,7 @@ else switch (command) {
       } else console.log(topic.markdown+topic.navigation);
       break;
     }
-    const sections = await benchmarkSections();
+    const sections = await benchmarkSections().catch(reportCatalogError);
     if (action === 'suggest') {
       if (!words.length || Object.keys(options).some(key => !['_', 'receipts', 'replays'].includes(key)) ||
           (options.receipts && options.replays) ||

@@ -728,7 +728,11 @@ if(process.argv[2]==='--probe-openrouter'){
       if(response) send(response);
     } catch(error) {
       // Always answer with the request's id, or the host waits until its own timeout.
-      if(msg?.id!==undefined) send({jsonrpc:'2.0',id:msg.id,error:{code:-32603,message:'Internal error: '+(error?.message ?? String(error))}});
+      if(msg?.id!==undefined) {
+        const detail=error?.code==='BENCHMARK_CATALOG_MISSING' ? {code:-32002,message:error.message}
+          : {code:-32603,message:'Internal error: '+(error?.message ?? String(error))};
+        send({jsonrpc:'2.0',id:msg.id,error:detail});
+      }
     } finally {
       pending--;
       // Input ended and the last accepted request has been answered: shut down (after broken output the
