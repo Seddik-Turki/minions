@@ -7855,6 +7855,48 @@ Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --cov
 
 Could padded tail numbers explain these misses? Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --diagnose-padding`. All 50,094 complete unmatched flight rows still had zero candidates after stripping leading and trailing whitespace from both files. Another 2,512 flights had an empty tail number and were already counted as incomplete. For other exports, inspect `unmatchedAfterTrimming` to see how many exact misses would gain one candidate, gain several, remain unmatched or become incomplete. Counts are per queue row. Case and internal whitespace remain significant. The exact-match gate and the reported ID pairs continue to use the original strings.
 
+### Would last period’s missing keys make a good review queue?
+
+A data steward can ask workers to research a fixed number of missing lookup records before the next reporting period. To test how well frequency prioritizes that work, we ranked nonblank tail numbers missing from the same aircraft lookup by their January–June flight counts, breaking ties by identifier. We then froze the queue and counted July–December flights referring to those identifiers. The first half contained 25,135 misses across 689 tails. The second contained 24,959 across 659 tails, including 644 flights on 32 tails first seen among the misses in the second half.
+
+| Tail numbers to investigate | First-half flights on frozen list | Second-half flights on frozen list | Best possible second-half coverage at same budget | Tails shared by the two lists |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 2,776 | 1,235 | 2,003 | 0 |
+| 50 | 8,475 | 6,634 | 8,038 | 32 |
+| 100 | 12,178 | 10,115 | 12,100 | 66 |
+
+At a budget of 50 records, the advance list covered 26.6% of later misses. Choosing after seeing the second half would cover 32.2%. For a recurring cleanup job, report the later row coverage alongside the review budget. Even with zero overlap between the two top-ten lists, the advance list still reached 1,235 later flights. These are potential uses of a verified lookup record. The replay used one year and one fixed lookup snapshot and did not establish whether any missing aircraft record could actually be recovered.
+
+Replay with Python from the checkout, passing the pinned `flights.csv` and `planes.csv` as the first and second arguments.
+
+```python
+import csv, sys
+from collections import Counter
+
+with open(sys.argv[2], newline="", encoding="utf-8-sig") as f:
+    known = {r["tailnum"] for r in csv.DictReader(f)}
+early, late = Counter(), Counter()
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as f:
+    for row in csv.DictReader(f):
+        tail = row["tailnum"]
+        if tail and tail not in known:
+            period = early if int(row["month"]) <= 6 else late
+            period[tail] += 1
+
+def ranked(counts):
+    return sorted(counts, key=lambda tail: (-counts[tail], tail))
+
+frozen = ranked(early)
+hindsight = ranked(late)
+print("period", sum(early.values()), len(early), sum(late.values()), len(late))
+print("previously unseen", len(late.keys() - early), sum(late[k] for k in late.keys() - early))
+for budget in (10, 50, 100):
+    fixed = frozen[:budget]
+    best = hindsight[:budget]
+    print(budget, sum(early[k] for k in fixed), sum(late[k] for k in fixed),
+          sum(late[k] for k in best), len(set(fixed) & set(best)))
+```
+
 ### Does a shared research queue cover half the missing flights at each airport?
 
 The 135-tail queue meets the pooled target but reaches half at LGA alone. Independently taking the shortest queue for each airport and merging the lists uses 214 distinct tails. A shared queue meets all three targets with 181 tails. At each step it selects the tail covering the most flights still needed across the airports, breaking ties by tail number. Flights beyond an airport's target add zero to that step's score. The resulting queue is feasible. The exact minimum for these targets is 172, as verified below.
