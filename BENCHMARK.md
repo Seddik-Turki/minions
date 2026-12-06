@@ -1884,6 +1884,52 @@ while low < high:
 print(low, assignments(low), assignments(low - 1))
 ```
 
+#### Will balanced CSV row counts fit a byte-limited worker?
+
+Suppose 34 workers each receive a contiguous slice of the pinned flight export, with every flight day kept intact and the original 167-byte CSV header repeated per assignment. The row-balanced plan above produced packets ranging from 926,221 to 1,028,844 bytes. The smallest byte cap that can accommodate all 365 days in 34 packets is **1,028,002 bytes**. Two assignments from the row-balanced plan exceed that cap, even though a different set of day boundaries fits. Lowering the cap by a single byte requires 35 packets.
+
+For a host with a byte limit, measure the header and complete records exactly as they will be sent. Here, filling each packet with the longest remaining prefix of whole days minimizes the packet count at a fixed cap: any feasible first packet can end no later, and removing that prefix leaves no more work for subsequent packets. A binary search then finds the smallest feasible cap. This replay preserves source line endings and checks the one-physical-line-per-record assumption on this export. It measures CSV payload bytes only.
+
+```python
+import csv, io, json, subprocess, sys
+from itertools import groupby
+from pathlib import Path
+
+path = Path(sys.argv[1])
+cmd = [sys.executable, "bench/locate-csv-records.py", str(path), "--max-chunks", "34"]
+for field in ("year", "month", "day"):
+    cmd.extend(["--keep-group", field])
+plan = json.loads(subprocess.check_output(cmd))
+lines = path.read_bytes().splitlines(keepends=True)
+header = len(lines[0])
+rows = list(csv.DictReader(io.StringIO(b"".join(lines).decode("utf-8-sig"))))
+assert len(rows) + 1 == len(lines) and plan["headerLastLine"] == 1
+row_sizes = [header + sum(map(len, lines[c["firstLine"]-1:c["lastLine"]])) for c in plan["chunks"]]
+days = [sum(len(lines[i]) for i, r in group) for _, group in
+        groupby(enumerate(rows, 1), lambda pair: tuple(pair[1][k] for k in ("year", "month", "day")))]
+
+def packets(limit):
+    count, size = 1, header
+    for day in days:
+        if header + day > limit:
+            return None
+        if size + day > limit:
+            count += 1
+            size = header
+        size += day
+    return count
+
+low, high = header + max(days), max(row_sizes)
+while low < high:
+    mid = (low + high) // 2
+    if packets(mid) <= 34:
+        high = mid
+    else:
+        low = mid + 1
+print(len(days), min(row_sizes), max(row_sizes), low, packets(low), packets(low-1),
+      sum(size > low for size in row_sizes), header)
+```
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
