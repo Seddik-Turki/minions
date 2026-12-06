@@ -11742,6 +11742,36 @@ For release triage, hand the worker the affected function, parameter and both de
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-function-defaults` on the pinned wheels. The scan reads top-level definitions directly in the module body, excluding names defined more than once. It compares normalized default expressions without importing pip. JSON null means the parameter is required, while the string `"None"` denotes an explicit Python default.
 
+#### Did a shipped caller omit the newly required arguments?
+
+A search for `print_results` in the Python sources of the pinned 21.2 wheel finds two direct calls. The call at `pip/_internal/commands/show.py:45` passes both `list_files=options.files` and `verbose=options.verbose`. It already passed both in 21.1 at line 47. The other call, at `pip/_internal/commands/search.py:61`, passes neither. That module defines its own `print_results` at line 129 with parameters `hits`, `name_column_width` and `terminal_width`. Counting that call against the changed declaration would create a false migration finding.
+
+For this review, give the worker each call together with the module and declaration it resolves to. The direct call to the changed function supplied both arguments in both wheels. External callers and dynamic invocation are outside this source check.
+
+Pass the wheel directory to this offline replay:
+
+```python
+import ast, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for version in ("21.1", "21.2"):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in sorted(archive.namelist()):
+            if not path.endswith(".py"):
+                continue
+            source = archive.read(path)
+            if b"print_results" not in source:
+                continue
+            tree = ast.parse(source, filename=path)
+            for node in sorted(ast.walk(tree), key=lambda n: getattr(n, "lineno", 0)):
+                if isinstance(node, ast.FunctionDef) and node.name == "print_results":
+                    print(version, path, node.lineno, "definition", ast.unparse(node.args))
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print_results":
+                    print(version, path, node.lineno, "call", ast.unparse(node))
+```
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
