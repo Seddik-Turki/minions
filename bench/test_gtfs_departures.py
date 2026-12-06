@@ -7,6 +7,26 @@ import unittest
 from zipfile import ZipFile
 
 
+class TripTransferTest(unittest.TestCase):
+    def test_only_returns_rules_for_the_ordered_pair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--trip-transfers"]
+            with ZipFile(path, "w") as feed:
+                feed.writestr("transfers.txt", "from_trip_id,to_trip_id,transfer_type,from_stop_id\n"
+                              "A,B,4,X\n,B,2,Y\nB,A,5,Z\nA,B,2,Q\n")
+            def rules(a, b):
+                return json.loads(subprocess.check_output(cmd + [a, b]))["exactTripPairRules"]
+            self.assertEqual([(r["transfer_type"], r["from_stop_id"]) for r in rules("A", "B")],
+                             [("4", "X"), ("2", "Q")])
+            self.assertEqual([r["transfer_type"] for r in rules("B", "A")], ["5"])
+            self.assertEqual(rules("A", "C"), [])
+            with ZipFile(path, "w") as feed:
+                feed.writestr("transfers.txt", "from_stop_id,to_stop_id,transfer_type\nX,Y,2\n")
+            self.assertEqual(rules("A", "B"), [])
+
+
 class DepartureSurveyTest(unittest.TestCase):
     def test_missing_field_and_blank_departure(self):
         with tempfile.TemporaryDirectory() as tmp:

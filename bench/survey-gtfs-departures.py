@@ -91,6 +91,15 @@ def active_services(archive, day):
     return active
 
 
+def trip_transfers(path, from_trip, to_trip):
+    if not from_trip.strip() or not to_trip.strip():
+        raise ValueError("Both trip IDs must be nonblank")
+    with ZipFile(path) as archive:
+        matches = [row for row in records(archive, "transfers.txt", ("transfer_type",))
+                   if row.get("from_trip_id") == from_trip and row.get("to_trip_id") == to_trip]
+    return dict(fromTripId=from_trip, toTripId=to_trip, exactTripPairRules=matches)
+
+
 def station_visits(path, station_id):
     children = {}
     direct = 0
@@ -242,6 +251,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--trip-transfers", nargs=2, metavar=("FROM_TRIP_ID", "TO_TRIP_ID"),
+                      help="List raw transfers.txt rules naming this exact ordered pair of trips")
     mode.add_argument("--station-visits", metavar="STATION_ID",
                       help="Count scheduled records on a station ID and its direct child stops or platforms")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
@@ -258,17 +269,20 @@ if __name__ == "__main__":
         parser.error("--service-date requires --route-stops")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.station_visits is not None or args.stop_visits or args.route_stops:
+    if args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers:
         try:
             if args.station_visits is not None:
                 result = station_visits(args.archive, args.station_visits)
+            elif args.trip_transfers:
+                result = trip_transfers(args.archive, *args.trip_transfers)
             elif args.route_stops:
                 result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,
                                      service_date=args.service_date)
             else:
                 result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
-            parser.exit(1, f"Could not read stop visits: {error}\n")
+            label = "trip transfers" if args.trip_transfers else "stop visits"
+            parser.exit(1, f"Could not read {label}: {error}\n")
     else:
         result = survey(args.archive, args.date)
     print(json.dumps(result, indent=2))
