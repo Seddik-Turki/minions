@@ -3273,6 +3273,17 @@ test('first-worker demo quotes all four cited build records through the MCP serv
   assert.deepEqual(receipt.attempts[0].tools,['read_file']);
   const rows=terminalOutput.split(/\r?\n/);
   assert.deepEqual(receipt.sourceLines,[7,8,10,4].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+  const checker=fileURLToPath(new URL('./bench/check-build-log-citations.mjs',import.meta.url));
+  const saved=path.join(home,'demo-reply.json');
+  for(const value of [receipt,reply.result,reply]) {
+    await writeFile(saved,JSON.stringify(value));
+    assert.match(execFileSync(process.execPath,[checker,saved],{encoding:'utf8'}),/Verified quotes/);
+  }
+  for(const value of [{...reply.result,isError:true},{...reply,error:{code:-32603}},
+    {content:[...reply.result.content,...reply.result.content]}]) {
+    await writeFile(saved,JSON.stringify(value));
+    assert.equal(spawnSync(process.execPath,[checker,saved]).status,1);
+  }
   assert.match(rows[6],/missing: assets\/icons\/pause\.svg/);
   assert.match(rows[7],/asset-manifest failed with exit code 2/);
   assert.match(rows[9],/package-web skipped/);
