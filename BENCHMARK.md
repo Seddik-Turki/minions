@@ -4220,6 +4220,52 @@ if flips:
     print(flips[0], sorted(times[flips[0]].items()))
 ```
 
+Can a timetable reviewer collapse simultaneous trips into one departure when checking where a rider can go? Across the 412 tied slots, 281 had identical sets of later regular drop-off stop IDs. In 37 more, the sets differed but one trip covered their entire union. In the remaining 94 slots, choosing any one visit would lose at least one reachable stop. The comparison counts scheduled, single-seat destinations by exact stop ID on the same trip after the boarding visit. Travel time, transfers and platform interchange are outside its scope.
+
+For example, the two route 134 departures at 07:12 from stop 15002 serve 8 and 49 later regular drop-off stops. Only the shorter list includes stop 91771, and only the longer includes stop 10016. Keeping the trip with the most stops would give the wrong answer to a rider asking about 91771. To reproduce, continue the preceding replay with:
+
+```python
+tied = {(*group, second) for group, counter in times.items()
+        for second, n in counter.items() if n > 1}
+trips = defaultdict(list)
+with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
+    for r in csv.DictReader(TextIOWrapper(raw)):
+        if r["trip_id"] in routes:
+            trips[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], r["departure_time"],
+                                        r["pickup_type"], r["drop_off_type"]))
+options = defaultdict(list)
+for trip, visits in trips.items():
+    downstream = set()
+    for seq, stop, clock, pickup, drop in sorted(visits, reverse=True):
+        if clock and pickup in ("", "0"):
+            h, m, s = map(int, clock.split(":"))
+            key = (*routes[trip], stop, h, 60*m + s)
+            if key in tied:
+                options[key].append((trip, seq, frozenset(downstream)))
+        if drop in ("", "0"):
+            downstream.add(stop)
+counts = Counter()
+example = None
+for key in sorted(tied):
+    choices = options[key]
+    assert len(choices) == times[key[:-1]][key[-1]]
+    sets = {destinations for _, _, destinations in choices}
+    if len(sets) == 1:
+        counts["identical"] += 1
+    elif any(all(other <= candidate for other in sets) for candidate in sets):
+        counts["one covers union"] += 1
+    else:
+        counts["multiple required"] += 1
+        if example is None:
+            example = (key, [(trip, seq, len(stops)) for trip, seq, stops in sorted(choices)])
+print(dict(counts), example)
+if example:
+    key, _ = example
+    all_stops = frozenset().union(*(stops for _, _, stops in options[key]))
+    for trip, seq, stops in sorted(options[key]):
+        print(trip, "examples missing from this trip:", sorted(all_stops - stops)[:3])
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
