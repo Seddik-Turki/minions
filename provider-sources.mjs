@@ -505,6 +505,9 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const baselineIds=new Set(searches.flatMap(search=>[...search.baselineIds]));
   const newIds=[...hits.keys()].filter(id=>!baselineIds.has(id));
   const repositorySearch={observedAt:dates.at(-1) ?? null,stale:searches.some(s=>s.stale),
+    coverage:{queries:searches.length,withSnapshot:dates.length,
+      failedWithoutSnapshot:searches.filter(s=>!s.observedAt && s.lastFailure).length,
+      staleSnapshots:searches.filter(s=>s.observedAt && s.stale).length},
     newIds:searches.every(s=>s.newIds===null)?null:newIds,entries:[...hits.values()],
     searches:searches.map(({entries,baselineIds,...status})=>({...status,count:status.observedAt ? entries.length : null,
       distinctCount:status.observedAt ? new Set(entries.map(entry=>entry.id)).size : null,limit:1000}))};

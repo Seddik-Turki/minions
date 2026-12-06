@@ -656,9 +656,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(coldSummary.catalogCoverage,{catalogs:4,withSnapshot:0,staleSnapshots:0,failedWithoutSnapshot:0,candidateCount:null});
   assert.deepEqual(cold.catalogCoverage,coldSummary.catalogCoverage);
   assert.equal(coldSummary.repositorySearch.count,null);
+  assert.deepEqual(coldSummary.repositorySearch.coverage,{queries:4,withSnapshot:0,failedWithoutSnapshot:0,staleSnapshots:0});
   assert.ok(coldSummary.repositorySearch.searches.every(row=>row.count===null && row.distinctCount===null));
   const fresh=await providerScout({due:true,models:['Example Family','Fixture-2']});
   assert.equal(fresh.repositorySearch.entries[0].queries.length,3);
+  assert.deepEqual(fresh.repositorySearch.coverage,{queries:4,withSnapshot:4,failedWithoutSnapshot:0,staleSnapshots:0});
   assert.deepEqual((await providerScout({summary:true})).huggingFacePromotions.listedToolModelsByProvider,{worker:1});
   assert.deepEqual(fresh.catalogCoverage,{catalogs:4,withSnapshot:4,staleSnapshots:0,failedWithoutSnapshot:0,candidateCount:fresh.candidates.length});
   assert.equal(fresh.repositorySearch.entries.find(row=>row.id==='fixture/established-gateway').queries.length,1);
@@ -852,6 +854,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(hit.description,'Updated service description');
   assert.deepEqual(hit.queries,fresh.repositorySearch.entries[0].queries);
   assert.equal(mixed.repositorySearch.stale,true);
+  assert.deepEqual(mixed.repositorySearch.coverage,{queries:4,withSnapshot:4,failedWithoutSnapshot:0,staleSnapshots:3});
   largeInventory=true;
   const nextSearchDay=new Date(Date.now()+2*86400000);
   const capped=await providerScout({refresh:true,now:nextSearchDay});
@@ -1362,6 +1365,7 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
     assert.equal(result.readError,'Invalid JSON in saved provider snapshot directory-feed/'+latest);
   }
   assert.equal(summary.changelog.recentEventCounts,null);
+  assert.deepEqual(summary.repositorySearch.coverage,{queries:4,withSnapshot:0,failedWithoutSnapshot:4,staleSnapshots:0});
   assert.equal(announcements.entries,null);
   assert.ok(summary.searchBrief.queries.length);
   const validEntry=baseline.entries[0];
