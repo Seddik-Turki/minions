@@ -863,6 +863,30 @@ WHERE total > 0 AND 2 * (covered - alerts) < total
 ORDER BY review_order;
 ```
 
+### Does one unusually busy day determine the busiest hour of the day?
+
+An on-call team considering extra coverage at a fixed UTC hour can first check how much the historical ranking depends on one date. Across 215 UTC dates in the [bundled BGL counts](demo/bgl-hourly-counts.csv), 16:00 led with 44,660 tagged records. June 14, 2005 supplied 40,960 of them (91.7%). Leaving that date out dropped 16:00 to 3,700 alerts and made 03:00 the unique leader with 32,317. Leaving out any of the other 214 dates kept 16:00 first. This measures sensitivity of recorded volume. A staffing decision would also need evidence about distinct incidents and time spent responding.
+
+Import the CSV into SQLite as `hours(hourStart INTEGER, alerts INTEGER, records INTEGER)`. The replay ranks UTC hours by their remaining alert counts after omitting each observed date. It includes hours with zero recorded alerts on the omitted date and counts each tied leader if a tie occurs.
+
+```sql
+WITH daily AS (
+  SELECT date(hourStart,'unixepoch') AS day,
+         strftime('%H',hourStart,'unixepoch') AS hour, sum(alerts) AS alerts
+  FROM hours GROUP BY day, hour
+), totals AS (
+  SELECT hour, sum(alerts) AS alerts FROM daily GROUP BY hour
+), ranked AS (
+  SELECT d.day, t.hour, t.alerts - coalesce(x.alerts,0) AS remaining,
+         rank() OVER (PARTITION BY d.day
+                      ORDER BY t.alerts - coalesce(x.alerts,0) DESC) AS place
+  FROM (SELECT DISTINCT day FROM daily) AS d CROSS JOIN totals AS t
+  LEFT JOIN daily AS x ON x.day = d.day AND x.hour = t.hour
+)
+SELECT hour, count(*) AS dates_left_out, min(remaining) AS lowest_winning_count
+FROM ranked WHERE place = 1 GROUP BY hour ORDER BY hour;
+```
+
 ### Which 64-hour review window covers the most alert tags?
 
 The June window containing 55.4% of tagged BGL records contained only 5 of the archive's 41 distinct alert tags. Two tags accounted for 191,900 of its 192,925 alerts. All 49,651 `APPSEV` records fell outside it. A reviewer surveying failure categories can use the same 64-hour budget and choose the interval with the most distinct tags. The earliest maximizing window began at 00:00 UTC on November 16, 2005. It contained 14 tags across 6,879 alerts. There were 21 equally diverse starts. Even the best continuous 64 hours left 27 tags for a separate review.
