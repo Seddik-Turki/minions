@@ -388,3 +388,19 @@ For a retrieval audit, run `node bench/score-benchmark-discovery.mjs --heldout -
 For a new evaluation, pass a JSON file as the second argument. Supply an array of objects with `question` and `expectedUri`. The replay prints both ranked URI lists and each expected topic’s position, with null for a top-five miss. Freeze the questions and expected URIs before running the comparison.
 
 Groq can reject a tool call with HTTP 400 and the provider code `tool_use_failed`. The usage dashboard and feedback evidence report that reason separately from other rejected requests when the receipt records it. For failed attempts, feedback evidence includes the one-based `failedRound` when recorded. A missing field leaves the round unknown. For a recognized Groq tool-call rejection, new attempt receipts also include `failedRequestTools`: the number of tool definitions sent and the literal choice mode (`omitted`, `none` or `required`). After a successful route switch, the compact receipt includes these fields when the Groq rejection is among the last three earlier attempts. Feedback evidence also includes the validated count and mode. Older records leave the request mode unknown. Check that round and the receipt’s partial usage before retrying. Only a completed answer can receive an answer review.
+
+### Investigating duplicate rows in a CSV join
+
+From a project with Minions installed locally, search for a runnable study.
+
+```sh
+node node_modules/free-sidekick/bin/free-sidekick.mjs benchmarks suggest "why did my CSV join duplicate rows" --replays
+```
+
+Select **Which flight identifiers multiply rows in a join?** and pass its full returned URI to `benchmarks read <topic-uri> --replays`. The returned path, `bench/check-csv-lookup.py`, is relative to the Minions package. With Python installed, run the checker from the project root. Replace the filenames and join column with yours.
+
+```sh
+python node_modules/free-sidekick/bench/check-csv-lookup.py queue.csv lookup.csv --key id --top-expansion 3 --require-at-most-one-match
+```
+
+For a queue containing A, A, B, C and a lookup containing A, A, B, the report puts A first. Its two queue rows each match two lookup rows, adding two extra pairs. C has zero matches. The checker prints the report and exits 3 because A makes the enrichment ambiguous. Both commands run locally.
