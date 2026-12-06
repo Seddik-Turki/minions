@@ -8488,6 +8488,8 @@ Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
 
+For the eight reports still over 1,024 tokens, selecting one whole case at a time brought 58 of 65 cases within budget. Two of the eight reports could be covered in full this way. Seven cases across the other six reports still exceeded the limit, with the largest at 11,950 tokens. Use `--index` to locate a case, then `--case SUITE CASE` with the same retry settings to return its ordered diagnostics. If a single case exceeds budget, keep its full evidence locally and label any excerpt sent to the worker. These counts assume one packet per selected case and exclude the index and per-request overhead.
+
 Across all 169 eligible reports, including empty outputs, ordinary rows used 65,372 `o200k_base` tokens, shared bodies used 53,442, and `--smallest-bytes` used 51,425. The byte selector matched the lower token count for every report in this fixture set. That agreement is empirical. When a report is near a model's limit, tokenize the actual packet with its tokenizer before sending it.
 
 Replay from the checkout with Python 3.10+, the two pinned ZIP paths (junitparser first), and Node able to resolve `js-tiktoken@1.0.21`. Each report is tokenized separately, including its output line endings.
@@ -8521,11 +8523,29 @@ for filename, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
             rows = list(helper["failure_rows"](root, include_retries=True, require_complete=True))
             plain = b"".join(map(helper["json_line"], rows))
             shared = helper["json_line"](helper["shared_bodies"](rows))
-            packets.append([rel, plain.decode(), shared.decode()])
+            cases = {}
+            for row in rows:
+                key = (row["suiteIndex"], row["caseIndex"])
+                cases.setdefault(key, []).append(helper["json_line"](row))
+            case_packets = [b"".join(lines).decode() for lines in cases.values()]
+            packets.append([rel, plain.decode(), shared.decode(), case_packets])
 script = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const packets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 let flat = 0, shared = 0, byteChoice = 0, tokenChoice = 0;
+const cases = {oversizedReports:0, completeAfterSplit:0, all:0, fit:0, stillOversized:0, largestTokens:0};
+for (const [, a, b, groups] of packets) {
+  const selected = Buffer.byteLength(b) < Buffer.byteLength(a) ? b : a;
+  if (enc.encode(selected, [], []).length <= 1024) continue;
+  cases.oversizedReports++;
+  const sizes = groups.map(text => enc.encode(text, [], []).length);
+  cases.completeAfterSplit += Number(sizes.every(n => n <= 1024));
+  cases.all += sizes.length;
+  cases.fit += sizes.filter(n => n <= 1024).length;
+  cases.stillOversized += sizes.filter(n => n > 1024).length;
+  cases.largestTokens = Math.max(cases.largestTokens, ...sizes);
+}
+console.log(JSON.stringify(cases));
 const misses = [];
 const budgets = [512,1024,2048].map(limit => ({limit, flatFit:0, selectedFit:0}));
 for (const [path, a, b] of packets) {
