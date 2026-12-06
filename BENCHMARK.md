@@ -3554,6 +3554,8 @@ Across the 16 carriers, 94 of 120 pairwise rankings held for every assignment of
 
 Ask workers for integer counts when the parent must certify a ranking. EV's minimum was 16,399 / 54,173 and 9E's maximum was 5,588 / 18,460. Both display as 30.27%, yet EV's minimum is strictly higher. Exact fractions in the [flight replay](bench/survey-flight-delay-rates.py) and a separate SQLite check using integer cross-products agreed on all three category totals.
 
+Averaging daily rates also changes which dates contribute. The pinned CSV has 5,432 distinct carrier-days with scheduled flights, but only 5,419 have any recorded arrival delay. The other 13 contain 21 scheduled flights. A report built by filtering blank delays before grouping makes those days disappear. To audit an equal-day average, have each shard return the scheduled count, observed count and late count per carrier and date. Sum matching groups before counting days with zero observations, since a second shard can supply a delay for the same day. The flight delay replay prints both day counts.
+
 ### Which carriers keep a top-three place with incomplete arrival data?
 
 Rank carriers by the share of all scheduled flights arriving less than 15 minutes late, using the same missing-outcome assumptions as above. Count only strictly better rivals so tied carriers share a rank. HA always ranks first and AS always ranks second. Four other carriers can place third: AA, DL, US and VX. Each can also fall to sixth. A shortlist that must include every possible top-three carrier therefore needs six names. The remaining ten carriers cannot reach third.

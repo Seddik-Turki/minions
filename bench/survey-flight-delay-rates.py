@@ -65,6 +65,7 @@ def replay(path, transitions=False, threshold_packets=False):
         threshold_packet_sizes(path)
         return
     daily = {}
+    scheduled_days = Counter()
     totals = Counter()
     paired = Counter()
     strict_pairs = Counter()
@@ -92,8 +93,9 @@ def replay(path, transitions=False, threshold_packets=False):
                 continue
             carrier = row["carrier"]
             totals[carrier] += 1
+            key = (carrier, row["year"], row["month"], row["day"])
+            scheduled_days[key] += 1
             if row["arr_delay"]:
-                key = (carrier, row["year"], row["month"], row["day"])
                 counts = daily.setdefault(key, [0, 0])
                 counts[0] += int(row["arr_delay"]) >= 15
                 counts[1] += 1
@@ -119,6 +121,10 @@ def replay(path, transitions=False, threshold_packets=False):
         print(f"Pairs changing category: {boundary['changed']}; "
               f"left recovery: {boundary['left_recovery']}; entered recovery: {boundary['entered_recovery']}")
         return
+    unobserved_days = scheduled_days.keys() - daily.keys()
+    print(f"Scheduled carrier-days: {len(scheduled_days)}, with observed delays {len(daily)}, "
+          f"without observed delays {len(unobserved_days)} "
+          f"({sum(scheduled_days[key] for key in unobserved_days)} scheduled flights)")
     rates = {}
     bounds = {}
     for carrier in sorted(totals):
