@@ -12896,6 +12896,60 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
             print(split, width, contexts, len(truth), len(bare), sorted(truth - bare)[:3])
 ```
 
+#### Which rounded sensor changes need an exact-value follow-up?
+
+For the same first-feature review, rounding each value to three decimals before comparing adjacent rows missed **11 of 1,465 flags**. A parent with access to the original export can identify the comparisons that need more precision from the rounded values alone. Across both splits this required **75 distinct original feature values for 38 comparisons** out of 9,899 eligible comparisons. Rechecking those pairs recovered every flagged row ID.
+
+| Split | Decimal places | Eligible pairs | Exact flags | Missed by direct rounded comparison | Extra flags | Pairs to recheck | Distinct source rows to fetch |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Train | 2 | 7,072 | 1,092 | 76 | 0 | 258 | 497 |
+| Test | 2 | 2,827 | 373 | 29 | 0 | 120 | 226 |
+| Train | 3 | 7,072 | 1,092 | 7 | 0 | 27 | 54 |
+| Test | 3 | 2,827 | 373 | 4 | 0 | 11 | 21 |
+
+Each value rounded to the nearest unit has error at most half that unit. The absolute difference between two values can therefore change by at most one unit. For a strict threshold, flag a pair when its rounded gap minus one unit exceeds the threshold. Clear it when its rounded gap plus one unit is at or below the threshold. Fetch both original values for the remaining pairs, deduplicating by split and row number. This conservative rule applies when rounding is the only loss of precision. The table measures source values requested, with no provider calls.
+
+```python
+import hashlib, io, sys
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+limit = Decimal("0.1")
+with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+    for split in ("train", "test"):
+        def lines(name):
+            return archive.read(f"UCI HAR Dataset/{split}/{name}_{split}.txt").splitlines()
+        rows = [(p, a, Decimal(x.split()[0].decode())) for p, a, x in
+                zip(lines("subject"), lines("y"), lines("X"), strict=True)]
+        for unit in map(Decimal, ("0.01", "0.001")):
+            misses = extras = eligible = 0
+            uncertain, needed, truth, resolved = set(), set(), set(), set()
+            for i, (left, right) in enumerate(zip(rows, rows[1:]), start=2):
+                if left[:2] != right[:2]:
+                    continue
+                eligible += 1
+                a, b = left[2], right[2]
+                exact = abs(b-a) > limit
+                gap = abs(b.quantize(unit, ROUND_HALF_EVEN) - a.quantize(unit, ROUND_HALF_EVEN))
+                misses += exact and gap <= limit
+                extras += not exact and gap > limit
+                if exact:
+                    truth.add(i)
+                if gap - unit > limit:
+                    resolved.add(i)
+                elif gap + unit > limit:
+                    uncertain.add(i)
+                    needed.update((i-1, i))
+            for i in uncertain:
+                if abs(rows[i-1][2] - rows[i-2][2]) > limit:
+                    resolved.add(i)
+            assert resolved == truth
+            print(split, unit, eligible, len(truth), misses, extras, len(uncertain), len(needed))
+```
+
 #### How large can a review sample be with equal coverage per person and activity?
 
 Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
