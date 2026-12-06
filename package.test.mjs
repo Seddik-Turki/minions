@@ -323,6 +323,15 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {cwd:sibling,env:isolated,encoding:'utf8'}));
     assert.deepEqual(inspectReport.localInvocation,{command:process.execPath,args:[cli,'keys','login','openrouter']});
     assert.deepEqual(mcpSetup.localInvocation,inspectReport.localInvocation);
+    const partial=JSON.parse(readBenchmark('sidekick://providers/setup/cloudflare').result.contents[0].text);
+    const cliPartial=JSON.parse(execFileSync(process.execPath,[cli,'providers','setup','cloudflare'],
+      {cwd:sibling,env:isolated,encoding:'utf8'}));
+    assert.deepEqual(partial.partialLocalInvocations,{
+      whenOnlyKeyIsMissing:{command:process.execPath,args:[cli,'keys','set','cloudflare']},
+      whenOnlyAccountIdIsMissing:{command:process.execPath,args:[cli,'keys','set-account','cloudflare','--account','<id>']}
+    });
+    assert.deepEqual(cliPartial.partialLocalInvocations,partial.partialLocalInvocations);
+    assert.equal(mcpSetup.partialLocalInvocations,undefined);
     const catalogStub=path.join(dir,'catalog-stub.mjs');
     await writeFile(catalogStub,`globalThis.fetch=async()=> {
       const id=process.env.FIXTURE_MODEL;

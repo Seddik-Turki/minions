@@ -631,13 +631,21 @@ export function providerRoutes(platform) {
     capabilities:r.capabilities??[],source:r.source??null}));
 }
 
-function setupFields(curated,selectable) {
-  const userActionToEnable=curated?enableStep(curated):null;
+function localSetupInvocation(action) {
   // Catalog commands contain fixed tokens and may include the documented <id> placeholder.
-  const tokens=userActionToEnable?.split(' ');
-  const localInvocation=tokens?.[0]==='free-sidekick'
+  const tokens=action?.split(' ');
+  return tokens?.[0]==='free-sidekick'
     ? {command:process.execPath,args:[fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url)),...tokens.slice(1)]}
     : null;
+}
+
+function setupFields(curated,selectable) {
+  const userActionToEnable=curated?enableStep(curated):null;
+  const localInvocation=localSetupInvocation(userActionToEnable);
+  const partialSetup=curated?.keyEnv && curated.accountEnv ? {
+    whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
+    whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'
+  } : null;
   return {
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,
       ...(curated.accountLimitsUrl?{accountLimitsUrl:curated.accountLimitsUrl}:{}),
@@ -650,9 +658,9 @@ function setupFields(curated,selectable) {
       key:curated.keyEnv, minionsEnvFileAliases:curated.aliasEnv ?? [],
       ...(curated.accountEnv ? {account:curated.accountEnv, minionsEnvFileAccountAliases:curated.accountAliasEnv ?? []} : {})
     }} : {}),
-    ...(curated?.keyEnv && curated.accountEnv ? {partialSetup:{
-      whenOnlyKeyIsMissing:'free-sidekick keys set '+curated.id,
-      whenOnlyAccountIdIsMissing:'free-sidekick keys set-account '+curated.id+' --account <id>'
+    ...(partialSetup ? {partialSetup,partialLocalInvocations:{
+      whenOnlyKeyIsMissing:localSetupInvocation(partialSetup.whenOnlyKeyIsMissing),
+      whenOnlyAccountIdIsMissing:localSetupInvocation(partialSetup.whenOnlyAccountIdIsMissing)
     }} : {})
   };
 }
