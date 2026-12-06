@@ -7777,6 +7777,35 @@ FROM ordered WHERE prior_month IS NOT NULL
 GROUP BY m - prior_month ORDER BY month_gap;
 ```
 
+### Which aircraft records need review, and how many flights does each represent?
+
+A worker checking an aircraft attribute can inspect each matched plane once. To report how many flights have that attribute, keep the number of flights attached to each plane. In the pinned nycflights13 tables, 284,170 of 336,776 flight rows matched a single aircraft. Those matches covered all 3,322 plane records. Tail `N711MQ` alone accounted for 486 flights. A further 50,094 flights had a tail absent from the lookup and 2,512 lacked a tail.
+
+The unit of counting changes the result. Using manufacturer strings exactly as recorded, AIRBUS INDUSTRIE ranked second by matched aircraft (400), while EMBRAER ranked second by matched flights (66,068). BOEING led both counts with 1,630 aircraft and 82,912 flights. AIRBUS and AIRBUS INDUSTRIE remain separate labels in this replay. The flight counts describe the matched rows only.
+
+From the checkout, export the verified pairs locally and aggregate by lookup ID. The Python block takes the saved JSON and the pinned planes CSV as its two arguments.
+
+```sh
+python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --one-match-pairs rownames tailnum > pairs.json
+```
+
+```python
+import csv, json, sys
+from collections import Counter
+from pathlib import Path
+
+report = json.loads(Path(sys.argv[1]).read_bytes())
+uses = Counter(tail for flight, tail in report["oneMatchPairs"])
+with open(sys.argv[2], encoding="utf-8-sig", newline="") as stream:
+    manufacturer = {r["tailnum"]: r["manufacturer"] for r in csv.DictReader(stream)}
+aircraft = Counter(manufacturer[tail] for tail in uses)
+flights = Counter()
+for tail, count in uses.items():
+    flights[manufacturer[tail]] += count
+print(sum(uses.values()), len(uses), uses.most_common(1))
+print(aircraft.most_common(2), flights.most_common(2))
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
