@@ -522,7 +522,10 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
-    actions:['Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
+    actions:[...(changelog.stale ? [changelog.observedAt
+      ? 'The directory feed is stale. Date cached announcements by changelog.observedAt and inspect lastFailure or readError before reporting new activity.'
+      : 'The directory feed is unavailable. Report its announcement count as unknown and inspect changelog.lastFailure or changelog.readError.'] : []),
+      'Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
       'For Free Inferencing, filter its index locally by model and freeKind. Open the matching provider record by its exact directory ID and verify the linked primary sources. Check the record date as well as the index asOf.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
       'When official terms give a scheduled end date, include --scheduled-end YYYY-MM-DD on the offer note. For multiple promotions on one source page, reuse a distinct --offer-id for each promotion across updates. Record the offer with --offer renewable, trial, paused_or_ended, paid, or unknown, based on official API terms. Use unknown for unresolved conflicts or inaccessible terms.',

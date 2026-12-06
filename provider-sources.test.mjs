@@ -1294,7 +1294,11 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
     ? new Response(feed) : new Response(null,{status:503}));
   const now=new Date('2026-12-03T23:59:59Z');
   async function scan() {
-    await providerScout({refresh:true,now});
+    const {changelog,searchBrief}=await providerScout({refresh:true,summary:true,now});
+    const warning=searchBrief.actions.find(action=>action.startsWith('The directory feed'));
+    if(feed===valid) assert.equal(warning,undefined);
+    else if(changelog.observedAt) assert.match(warning,/stale.*cached announcements.*observedAt/);
+    else assert.match(warning,/unavailable.*count as unknown/);
     return savedAnnouncements('provider_removed',now);
   }
   const first=await scan();
