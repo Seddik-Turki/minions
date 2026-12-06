@@ -6561,6 +6561,8 @@ Of the 68 model IDs listed by multiple directories, 66 also appeared under a com
 
 A host deciding whether to refresh a saved directory can measure how often copying the previous inventory would miss a change. In the pinned mnfst Git history, compare adjacent revisions by exact provider display name and case-sensitive model ID. Across 39 comparisons, 3,839 previously listed pairs persisted and 252 disappeared. Carrying forward the previous inventory therefore retained a correct listing for 93.8% of its predictions. It covered 94.3% of the next revisions' listed pairs, missing 232 additions. Only eight comparisons reproduced the entire next inventory.
 
+One of those eight comparisons changed two model quotas. At revision `534997a4`, the directory cut both Google Gemini Flash-Lite listings from 30 RPM and 1,500 RPD to 15 RPM and 500 RPD. A cache keyed only by provider and model names would miss a threefold reduction in the stated daily allowance. The other seven comparisons preserved all listed per-model quota text after whitespace and unknown-value normalization.
+
 These totals count a pair once per revision comparison. They describe this directory's updates, whose spacing varies. A disappearance triggers a source recheck; testing actual provider availability requires separate evidence.
 
 Run this Python replay with a local clone of `mnfst/awesome-free-llm-apis` as its first argument:
@@ -6572,6 +6574,10 @@ from collections import Counter
 def git(*args):
     return subprocess.check_output(["git", "-C", sys.argv[1], *args], encoding="utf-8")
 
+def quota(value):
+    text = " ".join((value or "").split())
+    return None if text.casefold() in ("", "-", "\u2013", "\u2014", "not published") else text
+
 tip = "96fcf4a2f93050b545eb35cca4d568cebf80d1e2"
 revs = git("rev-list", "--reverse", "--first-parent", tip, "--", "data.json").splitlines()
 counts = Counter()
@@ -6581,14 +6587,18 @@ for rev in revs:
         previous = None
         continue
     rows = json.loads(git("show", rev + ":data.json"))["providers"]
-    current = {(p["name"], m["id"]) for p in rows for m in p["models"]
+    current = {(p["name"], m["id"]): quota(m.get("rateLimit")) for p in rows for m in p["models"]
                if isinstance(m.get("id"), str) and m["id"]}
     if previous is not None:
         counts["comparisons"] += 1
-        counts["retained"] += len(previous & current)
-        counts["dropped"] += len(previous - current)
-        counts["added"] += len(current - previous)
-        counts["exact"] += current == previous
+        counts["retained"] += len(previous.keys() & current.keys())
+        counts["dropped"] += len(previous.keys() - current.keys())
+        counts["added"] += len(current.keys() - previous.keys())
+        if current.keys() == previous.keys():
+            counts["exact"] += 1
+            for key in sorted(current):
+                if previous[key] != current[key]:
+                    print(rev[:8], key, previous[key], "->", current[key])
     previous = current
 print(dict(counts))
 ```
