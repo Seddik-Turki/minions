@@ -39,6 +39,20 @@ class HourlyAlertTest(unittest.TestCase):
                 self.assertEqual(rank_hours([path], minimum, limit)["omittedAtCutoff"],
                                  {"byAlertCount": 0, "byAlertShare": 0})
 
+    def test_distinct_shares_that_round_to_the_same_float(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "near-ties.csv"
+            # The middle hour exceeds one third. Both other hours equal one third.
+            path.write_text("hourStart,alerts,records\n"
+                            "0,1,3\n"
+                            "3600,333333333333333333,999999999999999998\n"
+                            "7200,333333333333333333,999999999999999999\n")
+            for limit, expected_hours, omitted in ((1, [3600], 0), (2, [3600, 0], 1)):
+                with self.subTest(limit=limit):
+                    report = rank_hours([path], 1, limit)
+                    self.assertEqual([row["hourStart"] for row in report["byAlertShare"]], expected_hours)
+                    self.assertEqual(report["omittedAtCutoff"]["byAlertShare"], omitted)
+
     def test_disjoint_slices_in_one_file_and_invalid_api_limits(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "combined.csv"
