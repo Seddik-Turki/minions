@@ -13131,6 +13131,54 @@ How much of a cited passage do its opening and closing excerpts actually show? T
 
 Across 2,766 cited body texts counted once per paper, the first eight words (or the full shorter text) uniquely located 2,743 within the originating paper. Removing the paper ID reduced this to 2,733 across the archive. Ten excerpts therefore lost unique attribution when the search broadened. Adding the local paragraph ID resolved eight of those ten excerpts. In the other two, the same quote appeared at the same coordinate in two or three papers. Replay with `--quote-prefix-words 8 --archive-scope` to see the originating paper, quote, total matching paragraphs and matches at that coordinate for each of the ten. These are opening quotes from the annotated corpus; workers may select different words.
 
+#### Does a full paragraph identify its source paper?
+
+An evidence cache keyed by paragraph text can reuse the bytes across assignments. To cite that text, keep the original paper and paragraph coordinates on each assignment. The 416-paper Qasper test archive contained 19,817 nonblank body positions and 19,645 distinct exact strings. Of those strings, 49 occurred in multiple papers and another 38 occurred several times within one paper.
+
+For the narrower question of **actually cited exact text**, count each originating paper and verbatim body text once. Of 2,638 such pairs, 2,633 identified one body position globally, three had multiple positions in one paper, and two matched multiple papers. Both cross-paper cases cited the same formatting fragment, `[leftmargin=*]`. It appears at 13 positions in five papers and was cited as evidence in two. A fragment match alone gives a worker no basis for choosing one of those locations or inferring an answer. Collapsing internal whitespace on this same exact-match cohort left the three counts unchanged.
+
+Replay with the pinned Qasper archive as the first argument. This cohort includes evidence from all annotations and requires an exact nonblank body match in the originating paper before testing global uniqueness.
+
+```python
+import json, sys, tarfile
+from collections import defaultdict, Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+locations = defaultdict(list)
+for pid, paper in papers.items():
+    for i, section in enumerate(paper["full_text"], 1):
+        for j, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                locations[text].append((pid, f"S{i}P{j}"))
+cited = set()
+for pid, paper in papers.items():
+    for q in paper["qas"]:
+        for annotation in q["answers"]:
+            for text in annotation["answer"]["evidence"]:
+                if any(p == pid for p, loc in locations.get(text, ())):
+                    cited.add((pid, text))
+
+def classify(matches):
+    if len(matches) == 1:
+        return "unique"
+    if len({pid for pid, loc in matches}) == 1:
+        return "within paper"
+    return "across papers"
+
+print("body", sum(map(len, locations.values())), len(locations), Counter(classify(v) for v in locations.values()))
+print("cited", len(cited), Counter(classify(locations[t]) for p, t in cited))
+for text, matches in locations.items():
+    if classify(matches) == "across papers":
+        origins = sorted({pid for pid, loc in matches if (pid, text) in cited})
+        if origins:
+            print(repr(text), len(matches), len({p for p, loc in matches}), origins)
+norm = defaultdict(list)
+for text, matches in locations.items():
+    norm[" ".join(text.split())].extend(matches)
+print("same cited cohort, whitespace collapsed", Counter(classify(norm[" ".join(t.split())]) for p, t in cited))
+```
+
 #### Do two excerpts identify the paper even when the paragraph is ambiguous?
 
 Searching all 416 papers by the opening eight words uniquely located 2,733 of 2,766 cited body texts counted once per originating paper. For the 33 ambiguous openings, requiring the closing eight words in the same paragraph recovered 22 exact locations. Of the 11 still ambiguous, six matched several paragraphs in just one paper, and five matched across papers. In total the pair identified a single paragraph for 2,755 texts and a single paper for 2,761. A host can therefore report a verified paper while leaving the paragraph unresolved in those six cases.
