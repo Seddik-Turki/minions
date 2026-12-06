@@ -2971,6 +2971,63 @@ print(dict(outcomes), sum(outcomes.values()))
 print(examples)
 ```
 
+#### Can a reviewer reuse a Python declaration's line citation after upgrading pip?
+
+For each adjacent pair of pinned wheels, inspect byte-changed Python files present at the same path under `pip/_internal/`. Take each physical line that begins a function declaration and occurs exactly once in that earlier file. Search the later file for the exact quoted line, including indentation. This produced 18,824 citations across 26 upgrades; the same declaration can contribute again at another upgrade.
+
+| What a reviewer can verify in the later file | Citations |
+| --- | ---: |
+| The original line number still holds the quote | 4,411 |
+| The quote moved and has exactly one matching line | 12,536 |
+| The quote moved and matches several lines | 10 |
+| The quoted line is absent | 1,867 |
+
+For example, `def main(args=None):` in `pip/_internal/__init__.py` moved from line 9 in pip 20.0 to line 8 in 20.1. A host can check the original coordinate first, then search the same file for an exact quote before asking a worker to revisit it. A unique hit recovers the text location. Checking whether the function's behavior or the worker's original conclusion still holds requires reading the new implementation. The counts cover declaration-opening text, including the first lines of multiline signatures, and exclude files that disappeared.
+
+```python
+from collections import defaultdict, Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys
+from zipfile import ZipFile
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+import re
+previous = None
+counts = Counter()
+example = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as z:
+        files = {p: z.read(p) for p in z.namelist() if p.startswith("pip/_internal/") and p.endswith(".py")}
+    if previous:
+        old_name, old_files = previous
+        for path in sorted(files.keys() & old_files.keys()):
+            if old_files[path] == files[path]:
+                continue
+            old, new = ([line.removesuffix(b"\r") for line in data.split(b"\n")]
+                        for data in (old_files[path], files[path]))
+            frequency = Counter(old)
+            locations = defaultdict(list)
+            for n, line in enumerate(new, 1):
+                locations[line].append(n)
+            for n, line in enumerate(old, 1):
+                if frequency[line] != 1 or not re.match(rb"^[ \t]*(?:async[ \t]+)?def[ \t]+[A-Za-z_]\w*\(", line):
+                    continue
+                hits = locations.get(line, [])
+                if n in hits:
+                    state = "same line"
+                elif len(hits) == 1:
+                    state = "unique elsewhere"
+                    if example is None:
+                        example = (old_name, name, path, n, hits[0], line.decode())
+                else:
+                    state = "ambiguous elsewhere" if hits else "absent"
+                counts[state] += 1
+    previous = name, files
+print(dict(counts), sum(counts.values()), example)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
