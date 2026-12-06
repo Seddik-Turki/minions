@@ -13392,6 +13392,8 @@ Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-duplicate-content`
 
 This replay retains the first path in lexical order for each nonempty payload, as in the preceding study. For each subsequent copy it counts the span from its local header to the next local header or central directory, plus its own central directory entry. It leaves the ZIP end records in the remainder. These are bytes in the published archives. Predicting the download size of a rebuilt wheel would also require accounting for changes such as its rewritten RECORD manifest.
 
+In a [single worker trial](bench/receipts/wheel-zip-record-attribution.json), Gemini Lite received the two release rows and total growth. It computed both signed remainders correctly and left removal safety undetermined. The review marked the answer incorrect on citation coverage. The task required `terminal:N` for each input row. The worker wrote `terminal:2, 3` and used the correct numbers from row 3, but never supplied `terminal:3`. Its description of the +910 bytes as growth in non-repeated files also overlooks ZIP overhead in that remainder. Two requests used 666 input and 459 output tokens.
+
 Run from the checkout with the pinned wheel directory as the first argument. Output columns are release, repeated members, compressed data bytes and bytes including ZIP records. Only releases with repeated nonempty members print a row.
 
 ```python

@@ -482,6 +482,7 @@
     "bench/receipts/npm-joint-removal.json",
     "bench/receipts/git-binary-growth.json",
     "bench/receipts/wheel-download-release-note.json",
+    "bench/receipts/wheel-zip-record-attribution.json",
     "bench/receipts/directory-notice-scope.json",
     "bench/survey-sqlite-fk-impact.py",
     "bench/receipts/sqlite-foreign-key-violations.json",
