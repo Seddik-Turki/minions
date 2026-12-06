@@ -8905,6 +8905,69 @@ WITH active AS (
 SELECT carrier, dest FROM regional EXCEPT SELECT carrier, dest FROM local;
 ```
 
+#### Is it cheaper to ask airports for month counts before requesting their month masks?
+
+Among 314 observed carrier–destination pairs, 197 had a twelve-month count at one airport and 105 had fewer than twelve months even after summing the airport counts. The remaining 12 needed their actual month sets. Fetching 24 masks for those pairs confirmed seven and ruled out five. This recovers all 204 regional pairs if every airport supplied its complete inventory and each reply follows the request order.
+
+| Handoff for the same result | Rounds | Compact JSON payload bytes |
+|---|---:|---:|
+| Send every nonempty mask as a decimal integer | 1 | 7,781 |
+| Send counts, then request masks for unresolved pairs | 2 | 6,867 + 438 = 7,305 |
+| Send every mask, encoding a full year as zero | 1 | 7,037 |
+
+The last encoding can reserve zero because the inventory omits pairs with no service. It used 268 fewer bytes than the selective method and avoided a second round. Byte totals include follow-up query keys and replies. They exclude transport framing, common task instructions and provider tokenization. Replay with the pinned flights CSV as the first argument.
+
+```python
+import csv
+import json
+import sys
+from collections import defaultdict
+
+local = defaultdict(dict)
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as stream:
+    for row in csv.DictReader(stream):
+        if row["year"] == "2013":
+            key = (row["carrier"], row["dest"])
+            origin = row["origin"]
+            bit = 1 << (int(row["month"]) - 1)
+            local[origin][key] = local[origin].get(key, 0) | bit
+
+def packet_bytes(rows):
+    return len(json.dumps(rows, separators=(",", ":")).encode("utf-8"))
+
+counts = defaultdict(list)
+truth = defaultdict(int)
+sentinel_bytes = 0
+direct_bytes = first_bytes = followup_bytes = lookups = 0
+for origin, masks in sorted(local.items()):
+    rows = sorted(masks.items())
+    direct_bytes += packet_bytes([[*key, mask] for key, mask in rows])
+    encoded = [[*key, 0 if mask == 4095 else mask] for key, mask in rows]
+    assert all((value or 4095) == masks[(carrier, dest)] for carrier, dest, value in encoded)
+    sentinel_bytes += packet_bytes(encoded)
+    first_bytes += packet_bytes([[*key, mask.bit_count()] for key, mask in rows])
+    for key, mask in rows:
+        counts[key].append(mask.bit_count())
+        truth[key] |= mask
+
+certain = {key for key, c in counts.items() if max(c) == 12}
+excluded = {key for key, c in counts.items() if sum(c) < 12}
+pending = counts.keys() - certain - excluded
+resolved = defaultdict(int)
+for origin, masks in sorted(local.items()):
+    query = sorted(pending.intersection(masks))
+    if query:
+        reply = [masks[key] for key in query]
+        followup_bytes += packet_bytes(query) + packet_bytes(reply)
+        lookups += len(query)
+        for key, mask in zip(query, reply):
+            resolved[key] |= mask
+found = {key for key, mask in resolved.items() if mask == 4095}
+assert certain | found == {key for key, mask in truth.items() if mask == 4095}
+print(len(counts), len(certain), len(excluded), len(pending), len(found), lookups)
+print(direct_bytes, sentinel_bytes, first_bytes, followup_bytes, first_bytes + followup_bytes)
+```
+
 Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
 
 Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
