@@ -595,6 +595,12 @@ To investigate an actual skipped or duplicated job, match scheduled instants wit
 
 Build the old and proposed indexes with the same source records and the insertion order used by the application. Query both with the original labels and compare the returned record IDs. Count shared keys, overwritten records and queries that changed result separately. If insertion order can vary, replay an alternate order. To estimate how often users encounter a changed result, weight the affected queries by observed usage.
 
+## Checking lookup keys for a filtered queue
+
+Before splitting a queue of missing outcomes among workers, count each proposed lookup key across the full source table. For each queued row, retain its stable row ID and the number of full-source matches. A filter can hide a competing record whose outcome is already known. For example, date, origin and flight number identify one flight 133 in the missing-delay queue at JFK on January 2, but the full schedule contains two airlines using that number.
+
+Check the candidate key on the destination table too. Report zero, one and multiple destination matches separately. Send ambiguous cases with their candidate IDs and an additional discriminator such as carrier. Attach an outcome only when the evidence identifies the intended row. [Flight lookup replay](sidekick://benchmarks/topics/which-airport-had-the-most-late-departures-and-which-accumulated-the-most-delay-minutes/is-a-flight-lookup-key-unique-only-because-the-queue-was-filtered)
+
 ## Reviewing aggregate-rate claims
 
 Calculate crude rates from summed numerators and denominators. For a comparison under a common mix, apply the same explicit group weights to each set of within-group rates. For a short table, do the arithmetic locally. If the interpretation is disputed, give the worker the verified rates, weights and study design, and ask which claims those observations support.
