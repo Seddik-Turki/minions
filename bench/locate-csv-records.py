@@ -121,13 +121,20 @@ def locate(stream, field, value, id_field, limit, *, delimiter=","):
     return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
 
 
+def positive_int(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be positive")
+    return value
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
-    mode.add_argument("--chunk-records", type=int, metavar="N", help="plan inclusive line ranges of up to N data records")
-    mode.add_argument("--max-chunks", type=int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
+    mode.add_argument("--chunk-records", type=positive_int, metavar="N", help="plan inclusive line ranges of up to N data records")
+    mode.add_argument("--max-chunks", type=positive_int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
     parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")

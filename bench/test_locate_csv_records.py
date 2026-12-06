@@ -2,6 +2,9 @@
 import csv
 import io
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -42,6 +45,23 @@ class RecordSpanTest(unittest.TestCase):
             plan(io.StringIO(text + "x,y|z\n"), 3, group_field=groups)
         with self.assertRaisesRegex(ValueError, "exactly one header"):
             plan(io.StringIO(text), 3, group_field=["a", "missing"])
+
+    def test_cli_validates_budget_before_opening_file(self):
+        script = Path(__file__).with_name("locate-csv-records.py")
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.csv"
+            for flag in ("--chunk-records", "--max-chunks"):
+                for value in ("0", "-1"):
+                    with self.subTest(flag=flag, value=value):
+                        result = subprocess.run([sys.executable, script, missing, flag, value],
+                                                capture_output=True, text=True)
+                        self.assertEqual(result.returncode, 2)
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn(f"{flag}: must be positive", result.stderr)
+                result = subprocess.run([sys.executable, script, missing, flag, "1"],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Could not read CSV", result.stderr)
 
     def test_fixed_assignment_budget(self):
         plan = module["plan_chunks"]
