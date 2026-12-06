@@ -12328,6 +12328,48 @@ We also tested a pair where both papers had a named dataset. We supplied one ann
 
 Two fresh single-paper delegations on the same route received the same paragraphs separately. Both named the correct dataset. Only the Craigslist answer included its full passage ID. The PDTB answer gave S8P1 without the paper ID. Grouping used 863 worker input tokens versus 1,384 separately (38% fewer), and 102 output tokens versus 75. Across input and output the totals were 965 versus 1,459 (34% fewer). The grouped answer supplied both exact citations. These figures cover one pair of short passages and exclude parent tokens. The separate inputs were 866 and 447 UTF-8 bytes, each including its full passage ID. The grouped input joined them with one newline (1,314 bytes). The receipt includes the input lines, task text for each arm, answers, usage and SHA-256 hashes for all three worker inputs.
 
+#### Can reviewers share evidence text while keeping question assignments separate?
+
+In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
+
+Sending one compact UTF-8 JSON packet per paper with the passages inline took 1,917,943 bytes in total. A per-paper passage table plus integer references took 1,637,488 bytes, **14.6% fewer**. The shared layout was smaller for only 191 papers and larger for 223. Choosing the smaller encoding per paper took 1,634,014 bytes before any format tag or transport framing. These sizes cover question IDs and annotated evidence. The packets pool evidence across answerable annotations for each question; a review of annotator agreement needs separate annotation IDs and evidence lists. Worker token usage and answer quality were unmeasured.
+
+Run the following on the pinned Qasper test tarball. The equality check reconstructs the original per-question passage lists before counting either packet.
+
+```python
+import json
+import sys
+import tarfile
+from collections import Counter
+
+def packet_bytes(value):
+    return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+totals = Counter()
+for paper, record in papers.items():
+    inline, links, passages = [], [], {}
+    for qa in record["qas"]:
+        texts = list(dict.fromkeys(text for annotation in qa["answers"]
+                                   if not annotation["answer"]["unanswerable"]
+                                   for text in annotation["answer"]["evidence"] if text.strip()))
+        if texts:
+            inline.append([qa["question_id"], texts])
+            links.append([qa["question_id"], [passages.setdefault(t, len(passages)) for t in texts]])
+    if not inline:
+        continue
+    table = list(passages)
+    assert inline == [[qid, [table[i] for i in ids]] for qid, ids in links]
+    direct = packet_bytes([paper, inline])
+    shared = packet_bytes([paper, table, links])
+    totals.update(papers=1, questions=len(inline), assignments=sum(len(texts) for _, texts in inline),
+                  distinct_within_paper=len(table), inline_bytes=direct, shared_bytes=shared,
+                  smaller=int(shared < direct), larger=int(shared > direct),
+                  selected_bytes=min(shared, direct))
+print(dict(totals))
+```
+
 #### Will three research passages fit the worker's input budget?
 
 We rendered 1,451 Qasper questions with their three highest-ranked BM25 body paragraphs, in rank order. Each payload contains the question, paper-qualified passage IDs and paragraph text separated by newlines. With the o200k_base encoding, the median was 401 tokens, the 95th percentile 721, the 99th percentile 943 and the maximum 1,690 (nearest rank).
