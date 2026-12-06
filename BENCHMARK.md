@@ -1805,6 +1805,39 @@ Run `python bench/replay-csv-spectrum.py ARCHIVE --compare-cuts`. This fixture r
 
 Run `python bench/locate-csv-records.py export.csv --chunk-records 100` to plan assignments of up to 100 complete data records. Supply the header (lines 1 through `headerLastLine`) with each inclusive chunk range. Blank physical records are skipped. One quoted record can span many lines, so the record limit alone gives no byte or token bound. Across the twelve fixtures, reopening every range for chunk sizes 1, 2 and 3 reconstructed the original records in order in all 36 plans.
 
+### Can workers add up distinct IDs from record-aligned CSV chunks?
+
+In the pinned MBTA schedule, splitting `stop_times.txt` into assignments of 10,000 complete records produced 243 chunks from 2,423,398 visits. Summing distinct trip IDs within each chunk gave **98,199**, while the whole file contained **97,969** distinct trips. Trip `77656155`, for example, appears on both sides of the first boundary (physical lines 10,001 and 10,002).
+
+There were 97,969 consecutive runs of trip IDs, exactly as many as distinct IDs, so every trip occupied one contiguous run in this file. Of the 242 boundaries, 230 split a trip. Given that grouping guarantee, each worker can return its distinct count and its first and last ID. Merge chunks in file order and subtract one for every matching boundary: 98,199 − 230 = 97,969. Without contiguous IDs this correction can undercount the overlap. Two chunks containing `A,B` and `C,A` have different boundary IDs but share A. For unordered exports, merge distinct keys or partition by key before counting.
+
+To replay on the archive identified in the overnight transit study, pass its path to this Python snippet. It checks contiguity against an independent set of all IDs.
+
+```python
+import csv
+import sys
+from io import TextIOWrapper
+from zipfile import ZipFile
+
+seen, chunk = set(), set()
+previous = None
+runs = repeated_boundaries = completed_counts = 0
+with ZipFile(sys.argv[1]) as feed, TextIOWrapper(
+    feed.open("stop_times.txt"), encoding="utf-8-sig", newline=""
+) as stream:
+    for index, row in enumerate(csv.DictReader(stream)):
+        trip = row["trip_id"]
+        if index and index % 10_000 == 0:
+            completed_counts += len(chunk)
+            chunk.clear()
+            repeated_boundaries += trip == previous
+        runs += trip != previous
+        previous = trip
+        chunk.add(trip)
+        seen.add(trip)
+print(completed_counts + len(chunk), repeated_boundaries, runs, len(seen))
+```
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
