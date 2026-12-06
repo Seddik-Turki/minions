@@ -163,28 +163,36 @@ def main():
                 parser.error(str(error))
             print(json.dumps({"split": split, **result}))
             return
-        train = list(windows(data, "train"))
-        test = list(windows(data, "test"))
+        if args.centroid_errors:
+            subjects = list(map(int, data.read("UCI HAR Dataset/test/subject_test.txt").split()))
+            split_sizes = {}
+        else:
+            train = list(windows(data, "train"))
+            test = list(windows(data, "test"))
+            split_sizes = {"train": len(train), "test": len(test)}
         if args.label_lookup or args.centroid or args.balanced_review or args.centroid_errors:
             labels = []
-            for split, records in (("train", train), ("test", test)):
+            for split in ("train", "test"):
                 raw = data.read(f"UCI HAR Dataset/{split}/y_{split}.txt")
                 values = list(map(int, raw.split()))
-                if len(values) != len(records):
+                if split in split_sizes and len(values) != split_sizes[split]:
                     raise ValueError(f"{split} label count differs from its window count")
+                split_sizes[split] = len(values)
                 labels.extend(values)
         if args.centroid or args.centroid_errors:
             features = []
-            for split, records in (("train", train), ("test", test)):
+            for split, size in split_sizes.items():
                 with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
                     vectors = [array("d", map(float, line.split())) for line in source]
-                if len(vectors) != len(records) or any(len(row) != 561 for row in vectors):
+                if len(vectors) != size or any(len(row) != 561 for row in vectors):
                     raise ValueError(f"Unexpected {split} feature dimensions")
                 features.extend(vectors)
     if args.centroid_errors:
-        held_out = set(range(len(train), len(features)))
-        predictions = centroid_predictions(features, labels, held_out)
-        print(json.dumps(confusion_report(predictions, labels, [row[0] for row in test], len(train))))
+        if len(subjects) != split_sizes["test"]:
+            raise ValueError("Test participant count differs from the test label count")
+        offset = split_sizes["train"]
+        predictions = centroid_predictions(features, labels, set(range(offset, len(features))))
+        print(json.dumps(confusion_report(predictions, labels, subjects, offset)))
         return
     if args.balanced_review:
         print("Training balanced review:", balanced_review(train, labels[:len(train)]))

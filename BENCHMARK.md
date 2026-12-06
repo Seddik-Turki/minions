@@ -10685,6 +10685,8 @@ On the published test split, the fixed nearest-centroid model made 456 errors ac
 
 Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors` for all eleven observed error pairs, participant counts within each pair, and the first one-based test row for inspection. The 129 sitting-to-standing errors spanned all nine test participants, starting at row 32. Walking downstairs classified as walking occurred for six participants, starting at row 110. For a more concentrated example, participant 18 supplied 53 of the 59 downstairs-to-upstairs errors. The counts describe misclassified windows; attributing an error to a sensor or participant characteristic needs separate evidence.
 
+The error report reads five inner archive members: the training and test feature matrices, both activity label files, and the test participant manifest. In the pinned archive these total 92,492,954 uncompressed bytes. Replaying with only those five members produced byte-identical JSON and avoided reading 63,359,002 uncompressed bytes of training participant IDs and raw acceleration signals. The outer archive download is the same size; this comparison measures inner member reads.
+
 #### Who had the most sitting-to-standing errors, and who had the highest rate?
 
 Participant 20 had the most sitting windows classified as standing: 27 errors out of 66 actual sitting windows (40.9%). Participant 9 had the highest rate: 23 of 50 (46.0%). The ranking also changes for the reverse mistake. Participant 4 had 17 of 56 standing windows classified as sitting (30.4%), while participant 9 had 16 of 45 (35.6%).
