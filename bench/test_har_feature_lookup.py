@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ class SplitManifestTest(unittest.TestCase):
     def test_manifest_only_archive_and_mismatched_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / "download.zip"
-            for labels in ("1 2 2", "1"):
+            for labels in ("1 2 2", "2 2 1", "1"):
                 inner = io.BytesIO()
                 with ZipFile(inner, "w") as data:
                     for split, subjects, activities in (("train", "7 8", "1 1"), ("test", "7 9 7", labels)):
@@ -34,8 +35,10 @@ class SplitManifestTest(unittest.TestCase):
                     report = json.loads(run.stdout)
                     self.assertEqual(report["sharedParticipantIds"], [7])
                     self.assertEqual(report["testWindowsFromTrainingParticipants"], 2)
+                    pairs = b"7,1\n9,2\n7,2\n" if labels.startswith("1") else b"7,2\n9,2\n7,1\n"
                     self.assertEqual(report["test"], {"windows": 3, "participantIds": [7, 9],
-                                                      "activityCounts": {"1": 1, "2": 2}})
+                                                      "activityCounts": {"1": 1, "2": 2},
+                                                      "orderedSubjectActivitySha256": hashlib.sha256(pairs).hexdigest()})
 
 
 class IndividualReviewQueueTest(unittest.TestCase):

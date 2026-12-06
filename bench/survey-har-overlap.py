@@ -1,5 +1,6 @@
 """Count same-participant, exact half-window matches across UCI HAR splits."""
 import argparse
+import hashlib
 import io
 import json
 import random
@@ -21,9 +22,13 @@ def split_manifest(data):
         labels = list(map(int, data.read(f"{base}/y_{split}.txt").split()))
         if len(subjects) != len(labels):
             raise ValueError(f"{split} manifest length mismatch: {len(subjects)} subjects, {len(labels)} labels")
+        digest = hashlib.sha256()
+        for subject, label in zip(subjects, labels):
+            digest.update(f"{subject},{label}\n".encode("ascii"))
         participants[split] = Counter(subjects)
         report[split] = {"windows": len(subjects), "participantIds": sorted(participants[split]),
-                         "activityCounts": dict(sorted(Counter(labels).items()))}
+                         "activityCounts": dict(sorted(Counter(labels).items())),
+                         "orderedSubjectActivitySha256": digest.hexdigest()}
     shared = sorted(participants["train"].keys() & participants["test"].keys())
     report["sharedParticipantIds"] = shared
     report["testWindowsFromTrainingParticipants"] = sum(participants["test"][p] for p in shared)
