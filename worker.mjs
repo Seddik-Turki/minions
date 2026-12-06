@@ -2055,7 +2055,7 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
           if(receipt[key]!==undefined) accounting[key]=receipt[key];
         }
         if(e.reason==='paid_usage_reported') accounting.reason=e.reason;
-        await recordQuietly(r,{kind:'route_cancelled',delegationId,turn,name,platform:r.platform,
+        await recordQuietly(r,{kind:'route_cancelled',delegationId,turn,name,platform:r.platform,startedAt:receipt.startedAt,
           ...accounting,usageComplete:false});
         signal.throwIfAborted();
       }

@@ -2837,6 +2837,9 @@ test('cancellation retains tool evidence and usage from acknowledged responses',
   const cancelled=records.find(row=>row.kind==='route_cancelled' && row.delegationId===handle.delegationId);
   assert.deepEqual([cancelled.requests,cancelled.httpAttempts,cancelled.inputTokens,cancelled.outputTokens,
     cancelled.inputTokensReported,cancelled.outputTokensReported,cancelled.usageComplete],[1,2,12,4,true,true,false]);
+  assert.equal(new Date(attempt.startedAt).toISOString(),attempt.startedAt);
+  assert.equal(attempt.startedAt,live.activeWorkers[0].activeRoute.startedAt);
+  assert.equal(cancelled.startedAt,attempt.startedAt);
   assert.equal('targetedFiles' in cancelled,false);
   assert.deepEqual(jobs.session_usage().total,{responses:1,inputTokens:12,outputTokens:4,inputReportedResponses:1,outputReportedResponses:1,incompleteResponses:0});
 });
