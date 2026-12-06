@@ -61,8 +61,9 @@ class AnnotationEvidenceTest(unittest.TestCase):
         question = {"question_id": "q", "answers": [answer]}
         papers = {"p": {"qas": [question], "full_text": [{"paragraphs": ["", "X", "X"]}]}}
         evidence = find(papers, "p", "q", "a")["evidence"]
-        self.assertEqual(evidence, [{"text": t, "exactBodyLocations": ids} for t, ids in
-                                    [("X", ["S1P2", "S1P3"]), ("X ", []), ("X", ["S1P2", "S1P3"])]])
+        exact = {"text": "X", "exactBodyLocations": ["S1P2", "S1P3"]}
+        self.assertEqual(evidence, [exact, {"text": "X ", "exactBodyLocations": [],
+                                            "whitespaceEquivalentBodyLocations": ["S1P2", "S1P3"]}, exact])
         for ids in (("other", "q", "a"), ("p", "other", "a"), ("p", "q", "other")):
             with self.assertRaises(ValueError):
                 find(papers, *ids)
