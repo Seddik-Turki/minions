@@ -1026,7 +1026,7 @@ Commands:
   providers leads replacements [--source ID]   Read possible same-name ID replacements
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
-  demo                                         Replay the bundled build-log answer offline
+  demo [--json]                                Replay the bundled build-log answer offline
   --version                                    Print the installed Minions package version
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -1046,13 +1046,18 @@ if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'demo': {
-    if (rest.length) fail('Usage: free-sidekick demo');
+    const json = rest.length === 1 && rest[0] === '--json';
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--json]');
     try {
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, 'bench/receipts/bundled-demo-stdio.json'), 'utf8'));
       const trial = receipt.runs.find(run => run.status === 'completed');
       const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8');
       const {replayTerminalCitations} = await import('../worker.mjs');
       const {sourceLines} = replayTerminalCitations(trial.answer, log, trial.sourceLines);
+      if (json) {
+        console.log(JSON.stringify({replay: true, served: trial.served, answer: trial.answer, sourceLines}, null, 2));
+        break;
+      }
       console.log(`Offline build-log demo · saved answer from ${trial.served.provider}/${trial.served.model}\n`);
       console.log(trial.answer);
       console.log('\nCited build-log lines');
