@@ -8907,6 +8907,26 @@ SELECT COUNT(*) AS exits, COUNT(next_m) AS seen_again,
 FROM followup WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3);
 ```
 
+**Did the same airline return?** For each of the 20 observed route returns, compare carrier codes in the last active month before the gap with those in the first active month afterward. Thirteen returns had identical carrier sets. Four retained the prior carrier and added a second. Three had entirely different carriers on return, even though each month had exactly one carrier. Those three were LGA–JAX (EV to 9E), LGA–IND (DL to 9E), and the July-to-November LGA–GRR return (9E to EV). For LGA–JAX the export contains five EV rows in April and 34 rows for 9E in September. A worker reporting that EV resumed the route in September would misattribute the return.
+
+This comparison uses scheduled flight rows, including cancellations. Carrier codes describe the recorded endpoints of each gap. Use departure evidence for a claim that a particular flight operated. The SQL below returns each event and the three set sizes. Equal before, after and shared counts establish identical membership; a shared count of zero establishes disjoint membership.
+
+```sql
+WITH activity AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m, carrier FROM flights
+), months AS (
+  SELECT DISTINCT origin, dest, m FROM activity
+), visits AS (
+  SELECT *, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM months
+)
+SELECT origin, dest, m, next_m,
+       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.m)) AS before_count,
+       (SELECT COUNT(*) FROM activity a WHERE (a.origin,a.dest,a.m)=(v.origin,v.dest,v.next_m)) AS after_count,
+       (SELECT COUNT(*) FROM activity a JOIN activity b USING (origin,dest,carrier)
+        WHERE (a.origin,a.dest,a.m,b.m)=(v.origin,v.dest,v.m,v.next_m)) AS shared_count
+FROM visits v WHERE next_m > m+3 ORDER BY m, origin, dest;
+```
+
 **How many routes returned within three months of an exit alert?** Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
 
 Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.
