@@ -11,6 +11,17 @@ rank_hours = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py"
 
 
 class HourlyAlertTest(unittest.TestCase):
+    def test_bundled_bgl_review_window(self):
+        root = Path(__file__).resolve().parents[1]
+        report = subprocess.check_output(
+            [sys.executable, "bench/rank-hourly-alerts.py", "--half-alert-window", "demo/bgl-hourly-counts.csv"],
+            cwd=root, text=True)
+        self.assertEqual(json.loads(report), {
+            "totalAlerts": 348460, "totalRecords": 4747963, "requiredAlerts": 174230,
+            "window": {"start": 1118538000, "endExclusive": 1118768400, "elapsedHours": 64,
+                       "alerts": 192925, "records": 279481},
+        })
+
     def test_half_alert_window_elapsed_time_and_ties(self):
         window = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["half_alert_window"]
         self.assertIsNone(window({0: (0, 10)})["window"])
