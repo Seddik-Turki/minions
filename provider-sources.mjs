@@ -124,8 +124,12 @@ function validFeedLink(url) {
   return url.origin==='https://free-llm.com' && !url.username && !url.password;
 }
 
+function validAnnouncementId(id) {
+  return typeof id==='string' && Boolean(id.trim()) && !/[\x00-\x1f\x7f]/.test(id);
+}
+
 function validSavedFeedEntry(entry) {
-  if(typeof entry?.id!=='string' || !entry.id.trim() || typeof entry.title!=='string' || !entry.title.trim()) return false;
+  if(!validAnnouncementId(entry?.id) || typeof entry.title!=='string' || !entry.title.trim()) return false;
   if(typeof entry.url!=='string' || !URL.canParse(entry.url) || !validFeedLink(new URL(entry.url))) return false;
   if(typeof entry.publishedAt!=='string') return false;
   const time=Date.parse(entry.publishedAt);
@@ -157,7 +161,7 @@ export function parseDiscoveryFeed(xml) {
   for(const [item] of markup.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item\s*>/g)) {
     const id=textValue(item,'guid'),title=textValue(item,'title'),url=new URL(textValue(item,'link'));
     const publishedAt=feedTimestamp(textValue(item,'pubDate').trim());
-    if(ids.has(id) || !title.trim() || !id.trim() || !validFeedLink(url)) throw Error('Invalid discovery feed entry');
+    if(ids.has(id) || !title.trim() || !validAnnouncementId(id) || !validFeedLink(url)) throw Error('Invalid discovery feed entry');
     ids.add(id);
     const description=textValue(item,'description',true)?.trim();
     const chars=description ? Array.from(description) : [];
@@ -418,7 +422,7 @@ function recentFeedEntries(feed,now) {
 
 export async function savedAnnouncements(type,now=new Date(),id) {
   if(!announcementTypes.includes(type)) throw Error('Expected announcement type: '+announcementTypes.join(', '));
-  if(id!==undefined && (typeof id!=='string' || !id.trim() || /[\x00-\x1f\x7f]/.test(id))) throw Error('Expected a nonempty announcement ID');
+  if(id!==undefined && !validAnnouncementId(id)) throw Error('Expected a nonempty announcement ID');
   const feed=await scoutEvidence('directory-feed',feedUrl,false,false,now);
   return {type,...(id!==undefined && {id}),...announcementEvidence,url:feed.url,observedAt:feed.observedAt,stale:feed.stale,lastFailure:feed.lastFailure,...(feed.readError && {readError:feed.readError}),
     entries:feed.observedAt ? recentFeedEntries(feed,now).filter(row=>announcementType(row)===type && (id===undefined || row.id===id))

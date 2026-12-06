@@ -491,6 +491,10 @@ test('public changelog distinguishes additions and ended offers and rejects inco
   assert.ok(entries.some(e=>e.title.includes('no longer free')));
   assert.match(entries.find(row=>row.title==='Kimi K3 is no longer free').directoryDescription,/Novita AI/);
   assert.match(entries.find(row=>row.title==='Mistral (La Plateforme) is no longer free').directoryDescription,/community reports/);
+  for(const id of ['event\t42','event\n42','event\x7f42']) {
+    const invalid=xml.replace(/(<guid\b[^>]*>)[^<]*(<\/guid>)/,(_,open,close)=>open+id+close);
+    assert.throws(()=>parseDiscoveryFeed(invalid),/Invalid discovery feed entry/);
+  }
   const firstItem=xml.indexOf('<item>');
   const changeDescription=value=>xml.slice(0,firstItem)+xml.slice(firstItem).replace(/<description>[\s\S]*?<\/description>/,value);
   for(const replacement of ['', '<description><b>Nested</b></description>']) {
@@ -1333,7 +1337,7 @@ test('ambiguous announcement metadata preserves the last verified feed until rec
   assert.equal(announcements.entries,null);
   assert.ok(summary.searchBrief.queries.length);
   const validEntry=baseline.entries[0];
-  for(const entries of [[], [null], [validEntry,validEntry], [{...validEntry,url:'not a URL'}],
+  for(const entries of [[], [null], [validEntry,validEntry], [{...validEntry,id:'event\t42'}], [{...validEntry,url:'not a URL'}],
     [{...validEntry,publishedAt:'2'}], [{...validEntry,url:'https://secret@free-llm.com/changelog'}]]) {
     await writeFile(join(folder,latest),JSON.stringify({observedAt:baseline.observedAt,entries}));
     const result=await savedAnnouncements('provider_removed',now);
