@@ -12370,6 +12370,55 @@ for paper, record in papers.items():
 print(dict(totals))
 ```
 
+#### Did any one annotator cite the entire pooled evidence set?
+
+Among the 1,352 eligible Qasper questions, 1,204 had multiple answerable annotations with nonblank evidence. For 783 of those questions the annotators' exact evidence sets differed. For **491 questions**, no individual annotation contained the full union. For example, question `2849c2944c47cf1de62b539c5d3c396a3e8d283a` in paper `1904.09131` had three annotations, each citing one passage. Pooling them produced two distinct passages. Reporting both as the evidence supplied by any one annotator would misattribute the citations.
+
+For an agreement review, key each list by paper, question and annotation ID. Sharing exact passage strings within each paper then reduced the serialized evidence from 3,047,833 to 1,787,975 bytes (41.3%) while preserving all 3,110 eligible annotations, including passage order and repetitions. Both layouts contain the same identifiers and evidence. This comparison excludes answer text, annotations with no eligible evidence, task framing and model usage.
+
+Run with the pinned Qasper test tarball. Set comparisons answer the union question; the round-trip check compares ordered lists.
+
+```python
+import json
+import sys
+import tarfile
+from collections import Counter
+
+def size(packet):
+    return len(json.dumps(packet, ensure_ascii=False, separators=(",", ":")).encode())
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+totals = Counter()
+for paper, record in papers.items():
+    direct, links, ids = [], [], {}
+    for qa in record["qas"]:
+        lists = []
+        for ann in qa["answers"]:
+            texts = [s for s in ann["answer"]["evidence"] if s.strip()]
+            if texts and not ann["answer"]["unanswerable"]:
+                lists.append([ann["annotation_id"], texts])
+        if not lists:
+            continue
+        sets = [set(texts) for _, texts in lists]
+        union = set.union(*sets)
+        totals["multi"] += len(lists) > 1
+        totals["different_sets"] += any(s != sets[0] for s in sets)
+        totals["union_cited_by_none"] += union not in sets
+        totals["annotations"] += len(lists)
+        totals["questions"] += 1
+        direct.append([qa["question_id"], lists])
+        links.append([qa["question_id"], [[aid, [ids.setdefault(s, len(ids)) for s in texts]]
+                                         for aid, texts in lists]])
+    if direct:
+        table = list(ids)
+        assert direct == [[qid, [[aid, [table[i] for i in idx]] for aid, idx in lists]]
+                          for qid, lists in links]
+        totals["inline_bytes"] += size([paper, direct])
+        totals["shared_bytes"] += size([paper, table, links])
+print(dict(totals))
+```
+
 #### Does choosing the smaller evidence packet also minimize input tokens?
 
 Tokenizing the same 414 paper packets separately with `o200k_base` gave **423,872 tokens inline** and **368,639 with a passage table**. Sharing saved 55,233 serialized input tokens (13.0%) across the corpus. Choosing per paper reduced the total further. Choosing by bytes used 366,702 tokens; choosing by token count used 366,659. The byte rule cost 43 extra tokens across four papers. For 410 papers it selected a token-minimal layout, including ties. The measured difference applies to these serialized payloads and this encoding; the replay excludes task instructions, replies, and provider framing.
