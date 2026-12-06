@@ -3527,6 +3527,37 @@ for (airport, day, block), ids in windows.items():
 print(len(windows), dict(sizes))
 ```
 
+#### Which aircraft reports fit a worker's token budget?
+
+With 256 tokens available for one report body, **3,973 of 5,624** four-hour airport reports fit in at least one of the two formats. Choosing the shorter JSON body by bytes admitted only 3,103, overlooking 870 that fit in the alternate format. At 128 tokens, either policy admitted 684 reports. At 512 tokens, both admitted all 5,624.
+
+Using `o200k_base`, choosing by tokens reduced the sum from 1,378,029 to 1,244,354 tokens. The byte-selected body had strictly more tokens in 2,540 windows. These counts cover each compact JSON body encoded separately, with the ordered dictionary already shared. Reserve room separately for instructions, tool schemas and output before applying a report-body allowance. A different tokenizer requires a fresh measurement.
+
+To reproduce, save the two UTF-8 report strings from each iteration of the preceding four-hour loop as one JSON array per line: open `packets.jsonl` once for writing, then call `print(json.dumps([flat.decode(), hybrid.decode()]), file=output)` inside the loop. Save the following as `count.cjs` and run `node count.cjs packets.jsonl` with `js-tiktoken@1.0.21` available.
+
+```javascript
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+let rows = 0, shorterSwitches = 0, bytePolicy = 0, tokenPolicy = 0;
+const budgets = [128, 256, 512].map(limit => ({limit, eitherFits: 0, missed: 0}));
+for (const line of fs.readFileSync(process.argv[2], 'utf8').trimEnd().split(/\r?\n/)) {
+  const bodies = JSON.parse(line);
+  const counts = bodies.map(text => enc.encode(text).length);
+  const byteChoice = Number(Buffer.byteLength(bodies[1]) < Buffer.byteLength(bodies[0]));
+  const fewest = Math.min(...counts);
+  rows++;
+  bytePolicy += counts[byteChoice];
+  tokenPolicy += fewest;
+  if (fewest < counts[byteChoice]) shorterSwitches++;
+  for (const item of budgets) {
+    if (fewest <= item.limit) item.eitherFits++;
+    if (fewest <= item.limit && counts[byteChoice] > item.limit) item.missed++;
+  }
+}
+console.log({rows, shorterSwitches, bytePolicy, tokenPolicy, budgets});
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
