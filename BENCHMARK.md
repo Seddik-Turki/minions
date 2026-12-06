@@ -3012,7 +3012,7 @@ Of the exact stop names used at multiple scheduled stop/platform IDs, the pinned
 
 For `Washington St @ School St`, route 42 direction 0 resolves to stop 11187 and direction 1 to stop 35236. Route 34E direction 0 still returns two stops. Even asking for the trip ID would leave this example ambiguous: all 214 trips serving either stop called at both in the same order. Trip 78896276 called at stop 13618 at sequence 30 and at 90620 at sequence 44. A host can return those candidates and ask for a stop ID or check another location detail before selecting a boarding time.
 
-Run with the pinned schedule ZIP as the first argument.
+Use `python bench/survey-gtfs-departures.py ARCHIVE --route-stops 34E 0 "Washington St @ School St"` to retrieve the candidate IDs and scheduled row counts directly. Run with the pinned schedule ZIP as the first argument.
 
 ```python
 import csv, io, sys

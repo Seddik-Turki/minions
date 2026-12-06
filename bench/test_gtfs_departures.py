@@ -67,6 +67,24 @@ class StopVisitsTest(unittest.TestCase):
             self.assertIsNone(visit["dropOffType"])
 
 
+class RouteStopsTest(unittest.TestCase):
+    def test_only_scheduled_exact_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name,location_type,parent_station\n"
+                              "2,Main,0,P\n01,Main,,\nP,Main,1,\nU,Main,0,\nL,main,0,\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id\nT,R,0\nD,R,1\nA,A,0\n")
+                feed.writestr("stop_times.txt", "stop_id,trip_id\n2,T\n01,T\n2,T\nP,T\nL,T\nU,D\nU,A\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--route-stops", "R", "0"]
+            result = json.loads(subprocess.check_output(cmd + ["Main"]))
+            self.assertEqual(result, dict(routeId="R", directionId="0", stopName="Main", stops=[
+                dict(stopId="01", parentStation=None, scheduledRows=1),
+                dict(stopId="2", parentStation="P", scheduledRows=2)]))
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["MAIN"]))["stops"], [])
+
+
 class StationVisitsTest(unittest.TestCase):
     def test_station_scope_and_missing_station(self):
         with tempfile.TemporaryDirectory() as tmp:

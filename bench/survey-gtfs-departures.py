@@ -104,6 +104,25 @@ def station_visits(path, station_id):
                 childStops=[dict(stopId=key, rows=children[key]) for key in sorted(children)])
 
 
+def route_stops(path, route, direction, name):
+    if direction not in ("0", "1"):
+        raise ValueError("Direction must be 0 or 1")
+    with ZipFile(path) as archive:
+        candidates = {r["stop_id"]: r.get("parent_station") or None
+                      for r in records(archive, "stops.txt", ("stop_id", "stop_name"))
+                      if r["stop_name"] == name and r.get("location_type", "") in ("", "0")}
+        trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "route_id", "direction_id"))
+                 if r["route_id"] == route and r["direction_id"] == direction}
+        counts = {}
+        for r in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
+            stop = r["stop_id"]
+            if stop in candidates and r["trip_id"] in trips:
+                counts[stop] = counts.get(stop, 0) + 1
+    return dict(routeId=route, directionId=direction, stopName=name,
+                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=counts[stop])
+                       for stop in sorted(counts)])
+
+
 def stop_visits(path, trip_id, stop_id):
     visits = []
     with ZipFile(path) as archive:
@@ -180,14 +199,18 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--station-visits", metavar="STATION_ID",
                       help="Count scheduled records on a station ID and its direct child stops or platforms")
+    mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
+                      help="List scheduled stop/platform IDs matching the exact name, route and direction")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
     args = parser.parse_args()
-    if args.station_visits is not None or args.stop_visits:
+    if args.station_visits is not None or args.stop_visits or args.route_stops:
         try:
             if args.station_visits is not None:
                 result = station_visits(args.archive, args.station_visits)
+            elif args.route_stops:
+                result = route_stops(args.archive, *args.route_stops)
             else:
                 result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
