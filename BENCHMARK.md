@@ -3503,6 +3503,29 @@ GROUP BY st.pickup_type, t.wheelchair_accessible
 ORDER BY st.pickup_type, t.wheelchair_accessible;
 ```
 
+#### Can a rider board at an accessible platform and alight at another?
+
+A journey planner that checks wheelchair access only at boarding would retain **2,419,875 ordered visit pairs** in the pinned MBTA schedule. Checking the destination platform as well leaves **2,146,574**. The other 273,301 pairs, spread over 9,732 trip templates, end at a platform with boarding code `2`. For a worker reviewing an itinerary, supply the destination platform ID and its flag alongside the origin, trip and pickup/drop-off permissions. These static flags alone cannot establish current elevator availability.
+
+The denominator here is regular pickups at code-`1` child platforms on trips marked wheelchair accessible, paired with later regular drop-offs at distinct child platforms on the same trip. Repeat visits are separate opportunities. Counts cover the published trip templates across the feed. All child platforms have explicit flags in this snapshot. Using the same text-column imports as above, the following query reports all four origin/destination code combinations.
+
+```sql
+WITH platforms AS (
+  SELECT p.stop_id, p.wheelchair_boarding AS code
+  FROM stops p JOIN stops s ON s.stop_id = p.parent_station
+  WHERE p.location_type IN ('', '0') AND s.location_type = '1'
+), visits AS (
+  SELECT st.trip_id, CAST(st.stop_sequence AS INTEGER) AS seq, p.stop_id, p.code,
+         st.pickup_type, st.drop_off_type
+  FROM stop_times st JOIN platforms p ON p.stop_id = st.stop_id
+  JOIN trips t ON t.trip_id = st.trip_id WHERE t.wheelchair_accessible = '1'
+)
+SELECT a.code, b.code, COUNT(*) AS visit_pairs, COUNT(DISTINCT a.trip_id) AS trip_templates
+FROM visits a JOIN visits b ON b.trip_id = a.trip_id AND a.seq < b.seq AND a.stop_id <> b.stop_id
+WHERE a.pickup_type IN ('', '0') AND b.drop_off_type IN ('', '0')
+GROUP BY a.code, b.code ORDER BY a.code, b.code;
+```
+
 #### Do two stations on the same route and direction share a direct trip?
 
 In the pinned MBTA feed, route `CR-Providence`, direction `0`, had 170 trip templates. Pooling the 23 stations with regular pickup and the 24 with regular drop-off gives 530 distinct ordered origin–destination pairs after excluding same-station journeys. **Only 190 pairs** have a regular pickup followed by a regular drop-off on the same trip. Another 138 have service only in reverse order within this direction, and 202 have neither order. Readville to Fairmount is one of those 202. A rider asking for a direct trip needs a common trip ID and increasing stop sequence. For a travel date, also apply the service calendar. This replay covers single-trip journeys across the published templates and excludes transfers and through-service across trip IDs.
