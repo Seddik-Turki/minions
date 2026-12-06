@@ -5654,6 +5654,28 @@ Task: Use read_file. Give all tied row IDs for the latest strictly earlier sched
 
 The `gemini-lite` route served `gemini-3.5-flash-lite`. It used `read_file` and returned both Q1 and Q8 at 09:59, selected Q1 for the recorded-departure subset, and said merge order cannot identify the physical predecessor. The receipt quoted lines 2 and 5 exactly. The parent accepted the answer after checking both quotes and the time cutoff against the input. This single completed run used two requests, 688 reported input tokens and 76 output tokens.
 
+#### Does filtering a worker log by aircraft preserve tied candidates?
+
+In one matched pair, the parent supplied either all 60 synthetic records or the four records with the requested tail, preserving their order and IDs. The same `gemini-lite` route served `gemini-3.5-flash-lite` on both fresh delegations with native fallback disabled. The task in both was: Read the input with read_file. For tail SYN-31, list every tied row ID at the latest scheduled minute strictly before 10:00, then the subset marked departed=yes at that minute. Cite each retained row as terminal:LINE. Under 50 words.
+
+| Supplied rows | Requests | Reported input tokens | Reported output tokens | Cited input lines for Q8 and Q1 |
+| --- | ---: | ---: | ---: | --- |
+| All 60 | 2 | 2,020 | 88 | 9 and 53 |
+| Four matching the tail | 2 | 689 | 67 | 1 and 4 |
+
+Both workers used `read_file`, returned Q8 and Q1 at 09:59, and identified Q1 alone as departed. Both answers were accepted after checking the cited numbers directly against the supplied rows. The receipts omitted `sourceLines`. The filtered call used 1,331 fewer reported worker input tokens (65.9%) on this pair. This comparison excludes parent work, and a caller that already has these structured fields can compute the answer locally.
+
+Rebuild the full and filtered inputs with the following Python. Send each as newline-joined text without a trailing newline. Keep the original row IDs when a filtered excerpt renumbers citations.
+
+```python
+rows = [f"id=F{i+1} tail=OTHER-{i%7} scheduled=09:59 departed=yes" for i in range(60)]
+for i, name, minute, departed in [(8,"Q8","09:59","no"), (23,"Q2","09:58","yes"),
+                                  (39,"Q9","10:00","yes"), (52,"Q1","09:59","yes")]:
+    rows[i] = f"id={name} tail=SYN-31 scheduled={minute} departed={departed}"
+filtered = [row for row in rows if row.split()[1] == "tail=SYN-31"]
+assert [rows.index(row) + 1 for row in filtered] == [9, 24, 40, 53]
+```
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
