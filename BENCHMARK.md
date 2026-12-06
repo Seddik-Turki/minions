@@ -14266,6 +14266,29 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(outer.rea
     print(counts, len(flagged_columns), len(flagged_rows), len(missed_rows), first)
 ```
 
+#### How much precision does a sensor exception packet need?
+
+Suppose a worker receives a test measurement and the training endpoint it crossed, both displayed at the same fixed number of decimal places. Rounding to nearest with ties to even preserves order but can turn a strict exceedance into equality. On the pinned HAR split, the resulting queue changes as follows.
+
+| Decimal places | Detectable exceptions out of 521 | Test windows still flagged out of 211 |
+|---:|---:|---:|
+| 2 | 431 | 170 |
+| 4 | 485 | 196 |
+| 6 | 511 | 207 |
+| 8 | 521 | 211 |
+
+At test row 2,552, column 42, the recorded value was `-0.54382286` and the training minimum was `-0.53522237`. Both display as `-0.54` at two places, hiding a gap of 0.00860049. At six places ten exceptions still disappeared, including row 1,080, column 177, where the value and minimum were `-1.0000000` and `-0.99999952`. For an auditable handoff, filter with the recorded decimals and supply the original value and endpoint for each selected cell. Eight places reproduced all decisions in this export.
+
+To replay, in the preceding [range check](#which-held-out-sensor-measurements-fall-outside-the-training-range) replace the exact interval comparison inside the test-row loop with the following lines. Use one precision per run and read the sum of the below and above counts and the number of flagged rows. Leave the training extrema and the direction check at full precision.
+
+```python
+places = 2  # Repeat with 4, 6 and 8.
+def shown(x):
+    return Decimal(format(x, f".{places}f"))
+if shown(lo[j]) <= shown(value) <= shown(hi[j]):
+    continue
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
