@@ -778,7 +778,7 @@ The five rows below show the exact occupied ranges in the follow-up packet. Expa
 
 ### Which log hours should a reviewer inspect for alert volume or alert share?
 
-To rank your own logs, export one CSV row per UTC hour per disjoint slice with columns `hourStart,alerts,records`. Use Unix epoch seconds at the hour boundary. Run `python bench/rank-hourly-alerts.py slice-a.csv slice-b.csv --min-records 1000 --top 10`. The [local checker](bench/rank-hourly-alerts.py) merges counts and reports both shortlists with their denominators. Supply each underlying record once across all slices.
+To rank your own logs, export one CSV row per UTC hour per disjoint slice with columns `hourStart,alerts,records`. Use Unix epoch seconds at the hour boundary. Run `python bench/rank-hourly-alerts.py slice-a.csv slice-b.csv --min-records 1000 --top 10`. The [local checker](bench/rank-hourly-alerts.py) merges counts and reports both shortlists with their denominators. Supply each underlying record once across all slices. One CSV can contain several disjoint slices, so repeated hour keys are summed even within a file. The checker rejects a repeated file path. Overlapping slices and renamed copies cannot be distinguished from independent counts using these three columns.
 
 In the pinned BGL log, 348,460 of 4,747,963 records carry an alert tag. The largest hourly alert count was 40,960 alerts in 91,369 records (44.8%, hour starting at Unix second 1118764800). The earliest hour with a 100% alert share had 23,848 alerts in 23,848 records (1118545200). That hour ranked third by alert count. These shares describe emitted log records; inferring incident frequency or machine uptime requires other evidence.
 

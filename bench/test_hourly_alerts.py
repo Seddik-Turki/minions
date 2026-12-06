@@ -38,3 +38,13 @@ class HourlyAlertTest(unittest.TestCase):
             for minimum, limit in ((1, 3), (10, 1)):
                 self.assertEqual(rank_hours([path], minimum, limit)["omittedAtCutoff"],
                                  {"byAlertCount": 0, "byAlertShare": 0})
+
+    def test_disjoint_slices_in_one_file_and_invalid_api_limits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "combined.csv"
+            path.write_text("hourStart,alerts,records\n0,0,0\n3600,2,5\n3600,2,5\n")
+            self.assertEqual(rank_hours([path], 10, 1)["byAlertCount"],
+                             [{"hourStart": 3600, "alerts": 4, "records": 10}])
+            for minimum, limit in ((0, 1), (1, 0), (-1, 1), (1, 1.5), (True, 1)):
+                with self.assertRaisesRegex(ValueError, "positive integers"):
+                    rank_hours([path], minimum, limit)

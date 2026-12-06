@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 def rank_hours(paths, minimum, limit):
+    if any(type(value) is not int or value < 1 for value in (minimum, limit)):
+        raise ValueError("minimum and limit must be positive integers")
     hours = defaultdict(lambda: [0, 0])
     seen = set()
     for path in paths:
