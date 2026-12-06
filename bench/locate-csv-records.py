@@ -4,6 +4,7 @@ import csv
 import json
 from itertools import groupby
 from operator import itemgetter
+from os.path import sameopenfile
 from pathlib import Path
 
 
@@ -128,9 +129,9 @@ def rewind_for_bytes(stream, header_end):
     return sum(len(next(stream).encode("utf-8")) for _ in range(header_end))
 
 
-def range_bytes(stream, header_end, ranges):
+def measured_ranges(stream, header_end, ranges):
     line_number = header_end
-    for start, end in ranges:
+    for start, end, item in ranges:
         gap = body = 0
         while line_number < end:
             line = stream.readline()
@@ -141,15 +142,15 @@ def range_bytes(stream, header_end, ranges):
                 gap += len(line.encode("utf-8"))
             else:
                 body += len(line.encode("utf-8"))
-        yield gap, body
+        yield start, end, item, gap, body
 
 
 def measure_packet_bytes(stream, plan):
     end = plan["headerLastLine"]
     plan["headerBytes"] = rewind_for_bytes(stream, end)
     chunks = plan["chunks"]
-    ranges = ((chunk["firstLine"], chunk["lastLine"]) for chunk in chunks)
-    for chunk, (_, body) in zip(chunks, range_bytes(stream, end, ranges)):
+    ranges = ((chunk["firstLine"], chunk["lastLine"], chunk) for chunk in chunks)
+    for _, _, chunk, _, body in measured_ranges(stream, end, ranges):
         chunk["packetBytes"] = plan["headerBytes"] + body
 
 
@@ -159,21 +160,25 @@ def plan_byte_chunks(stream, cap, delimiter, group_field):
     if not header:
         raise ValueError("Expected a header row")
     end = reader.line_num
-    groups = list(record_groups(reader, header, group_field, None))
-    header_bytes = rewind_for_bytes(stream, end)
-    ranges = ((first, last) for first, last, _ in groups)
+    groups = record_groups(reader, header, group_field, None)
     chunks = []
-    for (first, last, count), (gap, body) in zip(groups, range_bytes(stream, end, ranges)):
-        size = header_bytes + body
-        if size > cap:
-            raise ValueError(f"Lines {first}-{last} with header require {size} bytes (cap {cap})")
-        if not chunks or chunks[-1]["packetBytes"] + gap + body > cap:
-            chunks.append(dict(firstLine=first, lastLine=last, records=count, packetBytes=size))
-        else:
-            chunk = chunks[-1]
-            chunk["lastLine"] = last
-            chunk["records"] += count
-            chunk["packetBytes"] += gap + body
+    # The CSV parser can read ahead to identify a group boundary. A separate
+    # cursor measures original bytes while consuming those groups in order.
+    with open(stream.name, encoding="utf-8", newline="") as raw_text:
+        if not sameopenfile(stream.fileno(), raw_text.fileno()):
+            raise ValueError("CSV was replaced while opening it for byte measurement")
+        header_bytes = sum(len(next(raw_text).encode("utf-8")) for _ in range(end))
+        for first, last, count, gap, body in measured_ranges(raw_text, end, groups):
+            size = header_bytes + body
+            if size > cap:
+                raise ValueError(f"Lines {first}-{last} with header require {size} bytes (cap {cap})")
+            if not chunks or chunks[-1]["packetBytes"] + gap + body > cap:
+                chunks.append(dict(firstLine=first, lastLine=last, records=count, packetBytes=size))
+            else:
+                chunk = chunks[-1]
+                chunk["lastLine"] = last
+                chunk["records"] += count
+                chunk["packetBytes"] += gap + body
     return dict(headerLastLine=end, headerBytes=header_bytes,
                 records=sum(c["records"] for c in chunks), chunks=chunks)
 
