@@ -154,7 +154,11 @@ if __name__ == "__main__":
                       help="emit one compact alert-count packet from one slice CSV, using --top as the depth")
     mode.add_argument("--verify-shortlists", action="store_true",
                         help="verify top alert-count membership from range-aware JSONL packets")
+    parser.add_argument("--require-certified", action="store_true",
+                        help="with --verify-shortlists, exit 3 if membership is uncertified")
     args = parser.parse_args()
+    if args.require_certified and not args.verify_shortlists:
+        parser.error("--require-certified requires --verify-shortlists")
     if min(args.min_records, args.top) < 1:
         parser.error("--min-records and --top must be positive")
     try:
@@ -171,3 +175,5 @@ if __name__ == "__main__":
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")) if args.emit_shortlist else json.dumps(result, indent=2))
+    if args.require_certified and not result["certified"]:
+        parser.exit(3)

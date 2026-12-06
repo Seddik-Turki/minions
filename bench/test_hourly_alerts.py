@@ -1,6 +1,8 @@
 import csv
 import json
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +11,28 @@ rank_hours = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py"
 
 
 class HourlyAlertTest(unittest.TestCase):
+    def test_require_certified_exit_codes(self):
+        script = Path(__file__).with_name("rank-hourly-alerts.py")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "packets.jsonl"
+            command = [sys.executable, str(script), str(path), "--top", "1"]
+
+            def run(*flags):
+                return subprocess.run(command + list(flags), capture_output=True, text=True)
+
+            for cap, expected in [(6, 3), (5, 0)]:
+                path.write_text(json.dumps(dict(hours=[[0, 6]], maxOmitted=cap, minHour=0, maxHour=3600)))
+                plain = run("--verify-shortlists")
+                gated = run("--verify-shortlists", "--require-certified")
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+                self.assertEqual(gated.returncode, expected, gated.stderr)
+                self.assertEqual(plain.stdout, gated.stdout)
+                self.assertEqual(json.loads(gated.stdout)["certified"], expected == 0)
+            path.write_text("{}")
+            malformed = run("--verify-shortlists", "--require-certified")
+            self.assertEqual((malformed.returncode, malformed.stdout), (1, ""))
+            self.assertEqual(run("--require-certified").returncode, 2)
+
     def test_merge_before_filter_and_exact_share_ties(self):
         with tempfile.TemporaryDirectory() as directory:
             paths = [Path(directory) / name for name in ("a.csv", "b.csv")]
