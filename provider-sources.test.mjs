@@ -885,6 +885,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(ledger.ledgerFile.sha256,createHash('sha256').update(wire).digest('hex'));
   assert.deepEqual(ledger.ledgerFile,fresh.omniRouteEvidence.ledgerFile);
   assert.equal(cold.omniRouteEvidence.ledgerFile,null);
+  assert.equal(fresh.omniRouteEvidence.previousLedgerFile,null);
   assert.equal(ledger.observedAt,fresh.omniRouteEvidence.observedAt);
   assert.deepEqual(ledger.claims[0].providerTerms,{
     provider:'sambanova',text:"SambaNova Cloud's Free plan requires a payment method and a credit purchase to run the first API requests.",
@@ -958,6 +959,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   const modelUpdate=(await findModelLeads('exact/id')).omniRouteEvidence;
   const otherModel=(await findModelLeads('Exact/id')).omniRouteEvidence;
   assert.equal(modelUpdate.previousObservedAt,mixed.omniRouteEvidence.previousObservedAt);
+  assert.deepEqual(modelUpdate.previousLedgerFile,fresh.omniRouteEvidence.ledgerFile);
+  assert.deepEqual(modelUpdate.ledgerFile,mixed.omniRouteEvidence.ledgerFile);
+  assert.notEqual(modelUpdate.ledgerFile.sha256,modelUpdate.previousLedgerFile.sha256);
   for(const field of ['claimChanges','summaryChanges']) {
     assert.equal(ledger[field],null);
     assert.deepEqual(modelUpdate[field],mixed.omniRouteEvidence[field]);
