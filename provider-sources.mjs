@@ -357,9 +357,16 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok) throw Error('HTTP '+response.status);
-      let entries,firstPageTotal,coverage,sourceUrls;
+      let entries,firstPageTotal,coverage,sourceUrls,ledgerDigest;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
-      else if(id==='omniroute-evidence') entries=omniEvidenceProviders(await response.json());
+      else if(id==='omniroute-evidence') {
+        const bytes=Buffer.from(await response.arrayBuffer());
+        entries=omniEvidenceProviders(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+        ledgerDigest={
+          sha256:createHash('sha256').update(bytes).digest('hex'),
+          gitBlob:createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),
+        };
+      }
       else if(id==='groq-deprecations') entries=groqDeprecationEntries(await response.text());
       else if(id==='nvidia-inventory') {
         entries=(await inventoryRows(response,url)).map(({id})=>({id}));
@@ -454,7 +461,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
         }
       }
-      await recordObservation(id,{entries,...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
+      await recordObservation(id,{entries,...(ledgerDigest && {ledgerDigest}),...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   let history;
@@ -511,7 +518,9 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const before=new Set(previous.sourceUrls),after=new Set(latest.sourceUrls);
     sourceUrlChanges={added:[...after].filter(url=>!before.has(url)),removed:[...before].filter(url=>!after.has(url))};
   }
-  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  const digest=latest?.ledgerDigest;
+  const ledgerFile=digest ? {sha256:digest.sha256,blobUrl:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+digest.gitBlob} : null;
+  return {url:latest?.url ?? url,...(id==='omniroute-evidence' && {ledgerFile}),...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
@@ -853,7 +862,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const groqDeprecations={source:groqDeprecationsUrl,observedAt:groq.observedAt,stale:groq.stale,
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
     notices:groq.observedAt ? notices : null};
-  const omniRouteEvidence={source:omniEvidenceUrl,observedAt:omni.observedAt,stale:omni.stale,
+  const omniRouteEvidence={source:omniEvidenceUrl,ledgerFile:omni.ledgerFile,observedAt:omni.observedAt,stale:omni.stale,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
     claims:omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
       claims.filter(claim=>claim.model===model).map(claim=>{
@@ -1172,6 +1181,9 @@ async function readObservation(id,name,cutoff) {
     }
   }
   if(id==='omniroute-evidence' && !name.endsWith('.failed.json')) {
+    if(Object.hasOwn(observation,'ledgerDigest') &&
+        (!/^[0-9a-f]{64}$/.test(observation.ledgerDigest?.sha256) || !/^[0-9a-f]{40}$/.test(observation.ledgerDigest?.gitBlob)))
+      throw new InvalidSnapshotError('Invalid OmniRoute ledger digest in '+id+'/'+name);
     const entries=observation.entries;
     if(!Array.isArray(entries) || !entries.length || !entries.every(entry=>validProviderId(entry?.id) &&
         Array.isArray(entry.claims) && entry.claims.length && entry.claims.every(claim=>

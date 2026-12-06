@@ -561,9 +561,9 @@ test('scouting reuses recent observations and retains independent search evidenc
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
-    if(url.endsWith('/quality/free-catalog-evidence.json')) return Response.json({schemaVersion:1,
+    if(url.endsWith('/quality/free-catalog-evidence.json')) return new Response('  '+JSON.stringify({schemaVersion:1,
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
-        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))});
+        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
@@ -877,6 +877,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(failed.groqDeprecations.bundledRouteMatches,fresh.groqDeprecations.bundledRouteMatches);
   const ledger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(ledger.stale,true);
+  const wire='  '+JSON.stringify({schemaVersion:1,evidence:['sambanova','fixture-before'].map(provider=>({
+    provider,modelId:'exact/id',checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))})+'\r\n';
+  assert.equal(ledger.ledgerFile.sha256,createHash('sha256').update(wire).digest('hex'));
+  assert.deepEqual(ledger.ledgerFile,fresh.omniRouteEvidence.ledgerFile);
+  assert.equal(cold.omniRouteEvidence.ledgerFile,null);
   assert.equal(ledger.observedAt,fresh.omniRouteEvidence.observedAt);
   assert.deepEqual(ledger.claims[0].providerTerms,{
     provider:'sambanova',text:"SambaNova Cloud's Free plan requires a payment method and a credit purchase to run the first API requests.",
