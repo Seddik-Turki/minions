@@ -6569,6 +6569,8 @@ These totals count a pair once per revision comparison. They describe this direc
 
 Run this Python replay with a local clone of `mnfst/awesome-free-llm-apis` as its first argument:
 
+When a provider drops a model, can the same directory point the host to another provider? Across the 39 comparisons, 17 of the 252 removed provider/model listings still had the exact model ID at another provider in the new snapshot. For 16, an alternative provider already listed the ID in the previous snapshot. For one, every alternative was newly listed. The other 235 removals left no exact-ID alternative in this directory. Count each removal per revision and provider. Before using a candidate, verify its current availability, free quota and data policy.
+
 ```python
 import json, subprocess, sys
 from collections import Counter
@@ -6592,6 +6594,11 @@ for rev in revs:
     current = {(p["name"], m["id"]): quota(m.get("rateLimit")) for p in rows for m in p["models"]
                if isinstance(m.get("id"), str) and m["id"]}
     if previous is not None:
+        for provider, model in previous.keys() - current.keys():
+            alternatives = {p for p, m in current if m == model}
+            if alternatives:
+                retained = any((p, model) in previous for p in alternatives)
+                counts["alternative_retained" if retained else "alternative_new_only"] += 1
         counts["comparisons"] += 1
         counts["retained"] += len(previous.keys() & current.keys())
         counts["dropped"] += len(previous.keys() - current.keys())
