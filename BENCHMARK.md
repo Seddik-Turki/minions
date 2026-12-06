@@ -9220,6 +9220,42 @@ for k in ("America/Santiago", "America/Punta_Arenas"):
     print(k, len(moved), moved[:1], moved[-1:], len(resized))
 ```
 
+#### Can a daily job finish before a downstream UTC cutoff?
+
+Suppose a downstream import needs a daily 02:30 local job to finish by 06:00 UTC on the same calendar date. Each date in the pinned Santiago-to-Coyhaique comparison has one scheduled start under each configuration. On **154 dates**, the Santiago start is 06:30Z, already 30 minutes past the cutoff, while the Coyhaique start is 05:30Z, leaving 30 minutes. On the other 211 dates, both start at 05:30Z.
+
+For a job that starts on schedule and runs exactly 30 minutes, an inclusive 06:00 deadline is achievable on **211 dates before the migration and all 365 after it**. With a 31-minute runtime, neither configuration meets it on any date. An actual deadline audit needs completion receipts or measured runtime and start-delay evidence. The schedule supplies the available time.
+
+Run from the repository root with the pinned old and new wheels as arguments:
+
+```python
+import runpy, sys
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+api = runpy.run_path("bench/survey-tzdata.py")
+zones = []
+for path, digest, name in zip(sys.argv[1:], api["DIGESTS"],
+                              ("America/Santiago", "America/Coyhaique"), strict=True):
+    files = api["zone_files"](Path(path), digest)
+    zones.append(ZoneInfo.from_file(BytesIO(files[name])))
+slack_minutes = Counter()
+for day in range(365):
+    local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+    deadline = local.replace(hour=6, minute=0, tzinfo=timezone.utc)
+    starts = [api["utc_candidates"](local, z) for z in zones]
+    assert all(len(candidates) == 1 for candidates in starts)
+    margins = tuple((deadline - next(iter(c))).total_seconds() / 60 for c in starts)
+    slack_minutes[margins] += 1
+print(slack_minutes)
+for duration in (0, 30, 31):
+    print(duration, [sum(count for margins, count in slack_minutes.items() if margins[i] >= duration)
+                     for i in (0, 1)])
+```
+
 ### Distinguishing duplicate dispatch from a retried attempt
 
 In a complete synthetic 600-row log, exact job and slot matching selected eight records. The [local replay](bench/replay-scheduler-dispatch.mjs) counted two candidate rows, one dispatch ID, two distinct started attempts and one successful attempt. Lines 80 and 129 repeat the same start record. Attempt A1 failed on line 208, A2 started on 415, and A2 completed on 596.
