@@ -947,7 +947,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
       /【read_file line=([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/g,
-      /(?:^|[\s(;`,|\[])(\*\*|["'])?terminal:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\1(?=$|[\s;!?)`|\]]|,(?!\d)|\.(?=\s|$))/gi,
+      /(?:^|[\s(;`,|\[])(\*\*|["'])?terminal:(?<first>[1-9]\d*)(?:[-\u2010\u2011\u2013](?<last>[1-9]\d*)|:(?<column>\d+))?\1(?=$|[\s;!?)`|\]]|,(?!\d)|\.(?=\s|$))/gi,
       /\(terminal(?::[^\S\r\n]+lines?)?[^\S\r\n]+([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /\(term:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /【1†L([1-9]\d*)(?:[-\u2010\u2011\u2013]L([1-9]\d*))?】/g,
@@ -956,8 +956,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
     ];
     for(const pattern of ranges) {
       for(const match of answer.matchAll(pattern)) {
-        // The final two groups are the first and optional last line.
-        const first=Number(match.at(-2)),last=Number(match.at(-1) ?? first);
+        const first=Number(match.groups ? match.groups.first : match.at(-2));
+        if(match.groups?.column!==undefined) {
+          addStart('<terminal>',first,undefined,match.index,Number(match.groups.column));
+          continue;
+        }
+        const last=Number((match.groups ? match.groups.last : match.at(-1)) ?? first);
         if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
         addStart('<terminal>',first,last,match.index);
         if(last-first<6) {

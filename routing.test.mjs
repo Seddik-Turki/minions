@@ -2298,6 +2298,16 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual(quota.sourceLines,[{file:'<terminal>',line:3,text:quotaRows[2]}]);
   answer=String.raw`Ignore 【\<terminal>:2】 and 【<terminal\>:1】.`;
   assert.equal((await delegate(args)).sourceLines,undefined);
+  const longCapture='first\n'+'a'.repeat(350)+'checkpoint';
+  answer='See **terminal:2:351**.';
+  const column=await delegate({...args,terminalOutput:longCapture});
+  assert.deepEqual(column.sourceLines,[{file:'<terminal>',line:2,column:351,text:'checkpoint',truncated:true}]);
+  answer='terminal:2:800';
+  const pastColumn=await delegate({...args,terminalOutput:longCapture});
+  assert.equal(pastColumn.outOfRangeColumnCitations,1);
+  assert.equal(pastColumn.sourceLines,undefined);
+  answer='Ignore /tmp/terminal:2:351 and terminal:2:351-extra and terminal:2:351:7.';
+  assert.equal((await delegate({...args,terminalOutput:longCapture})).sourceLines,undefined);
   answer='Check (terminal:3,1), then (terminal:2,3).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[3,1,2]);
   answer='Maximum +9 [terminal:2,4,6]. Minimum -2 [terminal:2,5].';
