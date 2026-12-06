@@ -2905,6 +2905,8 @@ To inspect one compiled catalog locally, run `python bench/survey-django-transla
 
 To model an explicit lookup chain, add `--fallback-catalog BASE.mo` and repeat the option for further catalogs in lookup order. The result names the first supplying file and its plural index. When every catalog misses, both fields are null and the result contains the source template. In this archive, nine underscore-qualified core locales also had a catalog for their base language. Probing the day message at the same seven counts with each regional catalog followed by its base gave 21 regional hits, 28 base hits and 14 source fallbacks. The base supplied all seven counts for ar_DZ, es_CO, es_MX and es_VE. These are explicitly constructed lookup chains. An application can configure additional catalogs or a different order.
 
+For a CI coverage check, add `--require-catalog-entry`. The lookup prints the same JSON and exits 3 if any requested count uses source-language fallback. A translation supplied by an explicitly configured base catalog passes. To require coverage in the regional file itself, supply only that file. The check uses the lookup source, so a stored translation identical to the original text also passes.
+
 Run with the same pinned archive. The fallback below records when gettext asks it for the message, then returns the standard source-language result.
 
 ```python

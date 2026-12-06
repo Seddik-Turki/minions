@@ -75,11 +75,18 @@ if __name__ == "__main__":
     parser.add_argument("--context", help="exact gettext message context")
     parser.add_argument("--fallback-catalog", action="append", type=Path, default=[], metavar="FILE",
                         help="try an additional compiled catalog in argument order; repeat for multiple files")
+    parser.add_argument("--require-catalog-entry", action="store_true",
+                        help="exit 3 if any requested count falls through all supplied catalogs")
     args = parser.parse_args()
     if args.lookup_plural:
         if not args.count:
             parser.error("--lookup-plural requires at least one --count")
-        print(json.dumps(lookup_plural(args.input, *args.lookup_plural, args.count, args.context, args.fallback_catalog), indent=2))
+        results = lookup_plural(args.input, *args.lookup_plural, args.count, args.context, args.fallback_catalog)
+        print(json.dumps(results, indent=2))
+        if args.require_catalog_entry and any(row["source"] == "fallback" for row in results):
+            parser.exit(3)
+    elif args.require_catalog_entry:
+        parser.error("--require-catalog-entry requires --lookup-plural")
     elif args.count is not None or args.context is not None or args.fallback_catalog:
         parser.error("--count, --context and --fallback-catalog require --lookup-plural")
     else:
