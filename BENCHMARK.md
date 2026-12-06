@@ -4727,6 +4727,8 @@ SELECT sum(max(a-b, 0)) AS minimum_without_shift_rule,
 FROM inferred;
 ```
 
+In a synthetic four-bucket trial, a Groq GPT-OSS 120B worker read the two histograms and returned all three feasible move vectors. Enumerating all 144 outgoing vectors within the original counts confirmed totals of 2, 6 and 10. The worker correctly narrowed the total to 6 when one original D record was known to have moved. Its four numbered citations corresponded to the supplied lines on inspection, although the receipt included no extracted source lines. This single trial used two requests, 813 input tokens and 1,848 output tokens. [Trial input, answer and verification](bench/receipts/hourly-move-audit.json)
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.

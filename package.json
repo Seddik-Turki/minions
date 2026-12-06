@@ -135,6 +135,7 @@
     "bench/receipts/batch-retry.json",
     "bench/receipts/pooled-latency.json",
     "bench/receipts/flight-percentiles.json",
+    "bench/receipts/hourly-move-audit.json",
     "bench/receipts/supplier-eligibility.json",
     "bench/survey-flight-order-digests.py",
     "bench/survey-flight-percentiles.py",
