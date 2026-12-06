@@ -8979,6 +8979,38 @@ SELECT COUNT(*) AS pairs, SUM(single_origin_days = 0) AS covered_on_every_schedu
 FROM per_pair;
 ```
 
+#### How often did a scheduled backup airport also record a departure?
+
+Keep the same 41 carrier and destination pairs and all 14,947 scheduled pair-days from the daily coverage check. Of the 33 pairs with at least two scheduled origins on every scheduled day, **18** had a recorded departure at two or more origins every such day. On 119 pair-days, at least two origins were scheduled but only one (116 days) or zero (three days) had a departure time. Another six single-origin pair-days also lacked any departure time.
+
+For this question, have each worker keep both the scheduled origins and the origins with a nonblank departure time. Filtering out blank times before grouping would erase all nine zero-departure pair-days. The query measures evidence of departure in the export; it cannot establish whether passengers completed a trip.
+
+```sql
+WITH monthly AS (
+  SELECT carrier, dest, month, COUNT(DISTINCT origin) AS airports
+  FROM flights WHERE CAST(year AS INTEGER) = 2013 GROUP BY carrier, dest, month
+), eligible AS (
+  SELECT carrier, dest FROM monthly GROUP BY carrier, dest
+  HAVING COUNT(*) = 12 AND MIN(airports) >= 2
+), daily AS (
+  SELECT carrier, dest, month, day, COUNT(DISTINCT origin) AS scheduled,
+         COUNT(DISTINCT CASE WHEN NULLIF(TRIM(dep_time), '') IS NOT NULL
+                             THEN origin END) AS departed
+  FROM flights JOIN eligible USING (carrier, dest)
+  WHERE CAST(year AS INTEGER) = 2013 GROUP BY carrier, dest, month, day
+)
+SELECT COUNT(*) AS scheduled_pairs, SUM(min_scheduled >= 2) AS scheduled_backup,
+       SUM(min_departed >= 2) AS recorded_backup,
+       SUM(zero_days) AS days_without_recorded_departure,
+       SUM(lost_backup_days) AS days_losing_scheduled_backup
+FROM (
+  SELECT carrier, dest, MIN(scheduled) AS min_scheduled, MIN(departed) AS min_departed,
+         SUM(departed = 0) AS zero_days,
+         SUM(scheduled >= 2 AND departed < 2) AS lost_backup_days
+  FROM daily GROUP BY carrier, dest
+);
+```
+
 #### Is it cheaper to ask airports for month counts before requesting their month masks?
 
 Among 314 observed carrier–destination pairs, 197 had a twelve-month count at one airport and 105 had fewer than twelve months even after summing the airport counts. The remaining 12 needed their actual month sets. Fetching 24 masks for those pairs confirmed seven and ruled out five. This recovers all 204 regional pairs if every airport supplied its complete inventory and each reply follows the request order.
