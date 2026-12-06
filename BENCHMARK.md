@@ -3765,6 +3765,47 @@ for dimensions in (0, 1, 2):
         print(k, sorted(collisions[k]))
 ```
 
+#### Do four scheduled stop visits give riders four different departure times?
+
+For the December 7, 2026 service date in the pinned MBTA feed, group regular-pickup visits by route, direction, stop ID and service-day hour. The 416,452 timed visits occupied 415,993 distinct departure seconds across 171,934 nonempty groups. At 412 departure seconds, multiple visits shared the same group and time. Counting visits instead of distinct times changed the answer for 48 groups at a threshold of four times per hour.
+
+One example is route 134, direction 0, stop 15002. In the 07:00 hour its four visits were scheduled at 07:02, 07:12, 07:12 and 07:22. A count of four visits is accurate for the schedule; a passenger choosing a departure time has three choices. To audit this threshold, return each distinct scheduled time with its multiplicity. Counting four distinct times also leaves the spacing between them open.
+
+Run this replay from the checkout with the pinned schedule ZIP as its first argument. Hours above 23 stay on their originating service date.
+
+```python
+import csv
+import runpy
+import sys
+from collections import Counter, defaultdict
+from datetime import date
+from io import TextIOWrapper
+from zipfile import ZipFile
+
+active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+with ZipFile(sys.argv[1]) as feed:
+    active = active_services(feed, date(2026, 12, 7))
+    with feed.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
+    times = defaultdict(Counter)
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            clock = r["departure_time"]
+            if r["trip_id"] not in routes or not clock or r["pickup_type"] not in ("", "0"):
+                continue
+            h, m, s = map(int, clock.split(":"))
+            key = (*routes[r["trip_id"]], r["stop_id"], h)
+            times[key][60*m + s] += 1
+slots = sum(map(len, times.values()))
+rows = sum(c.total() for c in times.values())
+flips = sorted(k for k, c in times.items() if len(c) < 4 <= c.total())
+print("groups, visits, slots, tied slots, threshold changes", len(times), rows, slots,
+      sum(n > 1 for c in times.values() for n in c.values()), len(flips))
+if flips:
+    print(flips[0], sorted(times[flips[0]].items()))
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
