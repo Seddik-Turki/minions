@@ -16956,6 +16956,31 @@ A second [sensor-window replay](bench/survey-har-overlap.py) compares all 64 con
 
 A free worker received five public summary lines, including an explicit statement that accuracy was unmeasured. Groq's `openai/gpt-oss-120b` cited the four count lines correctly and calculated 1,345 test windows matching on exactly one half, 2,600 on either and 347 on neither. Its answer went on to characterize overall performance without predictions or labels. The parent marked the answer incorrect for that inference. The worker used two requests, 785 input tokens and 1,014 output tokens. When reviewing a split, check numerical agreement and performance claims separately.
 
+#### Can two sensor columns verify that a scored export kept its window order?
+
+For a scored copy of the pinned HAR matrix that carries the original feature values alongside its predictions, compare ordered feature keys against the reference split. Across the 2,947 test rows the first printed feature alone is unique. In training it gives 7,347 distinct keys for 7,352 rows: ten rows belong to five colliding pairs. For example, one-based rows 228 and 6,492 both start with `2.6963511e-001`. Their second values differ. The first two printed features together identify every row within each published split.
+
+Run the replay below with the outer ZIP path. For a scored export, extract the same two fields in row order and compare the full sequence with the reference, including length. A mismatch locates a missing, changed or reordered key; further inspection distinguishes those causes. This check assumes the two columns travel with their windows and retain their printed values. It cannot detect predictions independently shuffled alongside an intact feature matrix, or edits limited to other features.
+
+```python
+import io
+import sys
+from collections import Counter
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        base = f"UCI HAR Dataset/{split}"
+        with data.open(f"{base}/X_{split}.txt") as matrix:
+            pairs = [tuple(line.split(None, 2)[:2]) for line in matrix]
+        first = Counter(x for x, _ in pairs)
+        both = Counter(pairs)
+        print(split, len(pairs), len(first), sum(n for n in first.values() if n > 1), len(both))
+        repeated = next((x for x in first if first[x] > 1), None)
+        if repeated is not None:
+            print([(i, pair) for i, pair in enumerate(pairs, 1) if pair[0] == repeated])
+```
+
 #### Does sorting a sensor export preserve its held-out evaluation?
 
 A worker receives the same 10,299 UCI HAR windows and reserves the last 2,947 for testing. Before accepting this as the published evaluation, check which field ordered the export. Concatenate the published train and test manifests, use a stable ascending sort where specified, and cut after row 7,352 in each case.
