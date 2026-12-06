@@ -4901,6 +4901,30 @@ python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month 
 
 The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
 
+#### Can a join preserve the row count while losing queued records?
+
+Suppose a reviewer wants to attach the previous day's flights for the same carrier and aircraft to each departure. On the pinned flights CSV, 25 carrier-days with recorded tail numbers produced as many inner-join pairs as queued flights even though some flights had no match. This replay compares adjacent calendar dates and excludes blank tail numbers on both sides.
+
+The largest example was carrier EV on October 15, 2013. Both daily extracts contained 172 eligible flights, and the join produced 172 pairs. Of the 172 queued flights, **76 had zero matches, 47 had one, and 49 had multiple matches**. The multiple matches added exactly 76 extra rows. Aircraft N21197 alone occurred four times on each side, producing 16 pairs for four queued rows. If the task requires a single prior flight per departure, comparing input and output counts would accept this result. The CSV checker's `--require-one-match` gate exits 3.
+
+Run this in SQLite on the imported flights CSV to find every carrier-day where the counts cancel.
+
+```sql
+WITH frequency AS (
+  SELECT date(printf('%04d-%02d-%02d', year, month, day)) AS d,
+         carrier, tailnum, count(*) AS n
+  FROM flights WHERE tailnum <> '' GROUP BY d, carrier, tailnum
+), daily AS (
+  SELECT c.d, c.carrier, sum(c.n) AS queued,
+         sum(c.n * coalesce(p.n, 0)) AS pairs,
+         sum(CASE WHEN p.n IS NULL THEN c.n ELSE 0 END) AS missing
+  FROM frequency c LEFT JOIN frequency p
+    ON p.d = date(c.d, '-1 day') AND p.carrier = c.carrier AND p.tailnum = c.tailnum
+  GROUP BY c.d, c.carrier
+)
+SELECT * FROM daily WHERE queued = pairs AND missing > 0 ORDER BY queued DESC, d, carrier;
+```
+
 #### Can monthly worker counts recover the annual number of destinations?
 
 Across 336,776 flights, the annual union contained **105 destinations**. Adding the twelve exact monthly distinct counts gave **1,113**. Even retaining a year-long set on each worker gave a sum of **642** under monthly reassignment. A destination could enter several workers' sets as its owner changed. With a fixed CRC32 owner and a year-long set on each worker, the twelve counts summed to **105**.
