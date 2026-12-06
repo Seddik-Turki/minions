@@ -1,0 +1,74 @@
+{
+  "sourceSha256": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42",
+  "terminalOutput": "{\"oldWindow\":[\"2013-01\",\"2013-03\"],\"newWindow\":[\"2013-02\",\"2013-04\"],\"oldDistinct\":93,\"newDistinct\":95,\"added\":[\"BGR\",\"CHO\"],\"removed\":[],\"minActiveMonths\":2,\"activeMonthEvidence\":{\"BGR\":[{\"month\":\"2013-03\",\"csvEndLine\":137483},{\"month\":\"2013-04\",\"csvEndLine\":172462}],\"CHO\":[{\"month\":\"2013-03\",\"csvEndLine\":137122},{\"month\":\"2013-04\",\"csvEndLine\":166010}]}}",
+  "task": "Explain the change in qualifying destinations between the two windows. Give the net count, threshold, IDs added or removed, both month/CSV-end-line pairs for each addition, and whether this establishes that either destination launched service in April. Cite the input as terminal:N. Keep it under 120 words.",
+  "guidedSuffix": " Distinguish the date a key meets a reporting threshold from the date its service began. Replace N in the terminal citation with the actual input line number.",
+  "onlyRoute": "gemini-lite",
+  "nativeFallback": false,
+  "runs": [
+    {
+      "arm": "baseline",
+      "answer": "Based on terminal:N, the qualifying destinations changed with a net count of +2. The threshold is 2 active months. The IDs added are BGR and CHO (none removed). \n\nAdditions and their month/CSV-end-line pairs:\n- **BGR**: 2013-03 (line 137483), 2013-04 (line 172462)\n- **CHO**: 2013-03 (line 137122), 2013-04 (line 166010)\n\nThis data establishes that both destinations launched service in April (as well as March), fulfilling the minimum active months threshold across the new window.",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "delegationId": "a6ed49af-8fc5-4dfc-8cef-fddbf0761934",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 770,
+          "outputTokens": 181,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1797
+        }
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "arm": "guided",
+      "answer": "The net count is +2. The threshold is minActiveMonths: 2. Added IDs: BGR, CHO (none removed). Additions: BGR (2013-03/137483, 2013-04/172462), CHO (2013-03/137122, 2013-04/166010). This does not establish that either destination launched service in April; meeting the reporting threshold in March and April only shows active status during those months, not the exact date service began (terminal:1).",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "delegationId": "159a48c8-eed8-4456-b972-c3b7f2943706",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 830,
+          "outputTokens": 155,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1610
+        }
+      ],
+      "verdict": "accepted"
+    }
+  ]
+}
