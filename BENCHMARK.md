@@ -2907,6 +2907,45 @@ for renderer in (MarkdownIt("default"), MarkdownIt("commonmark").disable("refere
     print(len(cases), len(groups), mixed, false_pass, false_fail)
 ```
 
+#### Which Markdown fixtures distinguish six candidate renderer settings?
+
+Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
+
+| CommonMark example | CommonMark | Default | Reference definitions off | Escapes off | Fences off | Indented code off |
+|---|---|---|---|---|---|---|
+| 1, tab-indented code | P | P | P | P | P | F |
+| 16, backslash line break | P | F | P | F | P | P |
+| 19, fenced code with backslashes | P | P | P | P | F | P |
+| 194, escaped reference label | P | P | F | F | P | P |
+
+The last four columns each disable one rule in the CommonMark preset. Read down a column to get its signature. For example, a failure on 16 alone matches Default; failures on 16 and 194 together match the escapes-off configuration. An unlisted configuration can share one of these signatures. Use the four outcomes to narrow a known candidate list, and run the full corpus when making a conformance claim.
+
+Replay on the [CommonMark 0.31.2 fixtures](https://spec.commonmark.org/0.31.2/spec.json) with `markdown-it-py==4.0.0`:
+
+```python
+import json, sys
+from itertools import combinations
+from markdown_it import MarkdownIt
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    cases = json.load(stream)
+renderers = [MarkdownIt("commonmark"), MarkdownIt("default")]
+renderers += [MarkdownIt("commonmark").disable(rule) for rule in ("reference", "escape", "fence", "code")]
+patterns = {}
+for case in cases:
+    signature = tuple(r.render(case["markdown"]) == case["html"] for r in renderers)
+    patterns.setdefault(signature, case["example"])
+for size in range(1, len(patterns)+1):
+    winners = [group for group in combinations(patterns, size)
+               if len(set(zip(*group))) == len(renderers)]
+    if winners:
+        selected = min(winners, key=lambda g: tuple(sorted(patterns[p] for p in g)))
+        for pattern in sorted(selected, key=patterns.get):
+            print(patterns[pattern], "".join("P" if ok else "F" for ok in pattern))
+        print("patterns",len(patterns),"minimum",size,"winning pattern sets",len(winners))
+        break
+```
+
 ### Isolating Markdown preset differences before delegation
 
 The replay also holds the default preset fixed and restores two settings from the commonmark preset. On the 652 published examples, restoring raw HTML handling (`html=True`) reduced the 72 parsed-tree differences to zero, leaving 58 serialization differences. Restoring only void-element formatting (`xhtmlOut=True`) left 72 differences, all of which changed the parsed tree. Restoring both gave byte-identical output to the commonmark preset on every example. These are controlled measurements on public fixtures, not guidance to enable raw HTML in an application.
