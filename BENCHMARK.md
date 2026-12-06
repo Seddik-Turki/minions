@@ -11683,6 +11683,8 @@ For a worker asked to explain *all* edits, compare the full files locally and in
 
 The same `--compare-excerpt-coverage` report includes the line counts. Read `beyondFirstWindow` for edits outside the first changed line and the following three lines.
 
+For the 21 aligned file pairs with separated edits, a parent holding the old file can reconstruct the new one from a JSON list of replacement blocks. Each block gives its one-based starting line and replacement text. Sending one block from the first changed line through the last took 53,747 bytes across the 21 files. Sending a block per consecutive run of changed lines took 3,553 bytes, smaller for every file. The replay decodes both packets and reconstructs each new file byte for byte. Read `replacementPackets` for totals. This measures compact JSON with one final LF per packet and excludes file identifiers shared by both layouts. A worker explaining the edits may also need surrounding source.
+
 #### Which changed file replaced the most lines of source?
 
 Does the largest file explain why a release grew? Across 26 adjacent pairs of the 27 pinned pip wheels, the total uncompressed size of files under `pip/` increased in 19 pairs. In just one of those 19 did a largest file in the later wheel also have the largest positive byte change. For 20.1 to 20.2 the package tree grew by 41,800 bytes. The largest final file was `pip/_vendor/certifi/cacert.pem` at 282,394 bytes. The largest increase belonged to `pip/_internal/resolution/resolvelib/factory.py` at 9,595 bytes.

@@ -527,6 +527,7 @@ def compare_excerpt_coverage(wheels):
     counts = Counter(shared=0, changed=0, equalSize=0, aligned=0,
                      singleLine=0, multipleLines=0, separateRuns=0, beyondFirstWindow=0)
     missed = dict.fromkeys((64, 256, 1024), 0)
+    packet_sizes = Counter(files=0, continuousBytes=0, separateBytes=0, separateSmaller=0)
     examples = {}
     previous = {}
     for wheel in wheels:
@@ -556,10 +557,29 @@ def compare_excerpt_coverage(wheels):
             counts["aligned"] += 1
             lines = [i for i, (a, b) in enumerate(zip(before, after), 1) if a != b]
             counts["singleLine" if len(lines) == 1 else "multipleLines"] += 1
-            counts["separateRuns"] += any(b > a + 1 for a, b in zip(lines, lines[1:]))
+            breaks = [i for i in range(1, len(lines)) if lines[i] > lines[i - 1] + 1]
+            counts["separateRuns"] += bool(breaks)
             counts["beyondFirstWindow"] += lines[-1] > lines[0] + 3
+            if breaks:
+                cuts = [0, *breaks, len(lines)]
+                spans = [(lines[a], lines[b - 1]) for a, b in zip(cuts, cuts[1:])]
+                sizes = []
+                for layout in ([(lines[0], lines[-1])], spans):
+                    packet = [[first, b"\n".join(after[first-1:last]).decode("utf-8", "surrogateescape")]
+                              for first, last in layout]
+                    wire = json.dumps(packet, separators=(",", ":")).encode("ascii") + b"\n"
+                    restored = before.copy()
+                    for first, payload in json.loads(wire):
+                        replacement = payload.encode("utf-8", "surrogateescape").split(b"\n")
+                        restored[first-1:first-1+len(replacement)] = replacement
+                    if b"\n".join(restored) != new:
+                        raise ValueError(f"Replacement packet did not reconstruct {wheel.name}: {name}")
+                    sizes.append(len(wire))
+                continuous, separate = sizes
+                packet_sizes.update(files=1, continuousBytes=continuous, separateBytes=separate,
+                                    separateSmaller=int(separate < continuous))
         previous, prior_version = current, version
-    return {"counts": dict(counts), "missedByEdgeBytes": missed, "firstMissByEdgeBytes": examples}
+    return {"counts": dict(counts), "replacementPackets": dict(packet_sizes), "missedByEdgeBytes": missed, "firstMissByEdgeBytes": examples}
 
 
 def compare_newlines(wheels):
