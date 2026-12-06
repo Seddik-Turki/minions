@@ -8887,6 +8887,24 @@ To track routes, replace `--key dest` with `--key origin --key dest`. The same J
 
 For the related worker comparisons, see the [fleet turnover summary](#how-much-worker-input-does-a-fleet-turnover-summary-save-over-the-full-aircraft-id-report) and the [recurring activity threshold](#which-destinations-crossed-the-recurring-activity-threshold-this-quarter).
 
+#### Which carrier and destination pairs had scheduled service every month across NYC airports?
+
+In the pinned 2013 flights export, 204 carrier and destination pairs had at least one scheduled flight from the region in every month. Asking each airport worker for pairs present in all twelve of its months and combining the answers recovered 197. The seven missed pairs were 9E to CLT, JAX, ORF and RIC, and EV to BTV, ROC and SYR. For example, 9E to CLT appeared only at JFK from January through September, only at LGA in October, and at both airports in November and December. A January–April spot check gave 221 pairs with either method and concealed the annual discrepancy.
+
+An airport worker can send each carrier and destination pair with a twelve-bit month mask. The parent combines masks for the same pair with bitwise OR before testing for all twelve months. This preserves regional coverage even when service changes airports. The SQL replay lists the discrepant pairs using scheduled rows, including flights with missing departure times.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT origin, carrier, dest, CAST(month AS INTEGER) AS m
+  FROM flights WHERE CAST(year AS INTEGER) = 2013
+), regional AS (
+  SELECT carrier, dest FROM active GROUP BY carrier, dest HAVING COUNT(DISTINCT m) = 12
+), local AS (
+  SELECT DISTINCT carrier, dest FROM active GROUP BY origin, carrier, dest HAVING COUNT(*) = 12
+)
+SELECT carrier, dest FROM regional EXCEPT SELECT carrier, dest FROM local;
+```
+
 Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
 
 Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
