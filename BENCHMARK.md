@@ -8741,6 +8741,30 @@ for start in range(10):
           sum(map(len,first_month_remote)))
 ```
 
+#### Which destinations actually entered or left a rolling quarterly dashboard?
+
+From January–March to February–April 2013, the number of destinations in the flight records rose from **96 to 97**. ABQ was the only addition and none left. Comparing April directly with January would have reported three additions and four losses, predicting a decrease. The two months retained in both quarters explain the disagreement.
+
+Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
+
+Append this to the [monthly destination counts replay](#can-last-months-counts-balance-the-next-months-workers). Each row reports the starting month of the old quarter, both totals, the exact additions and losses, and the two false-positive counts from using endpoints alone.
+
+```python
+totals = Counter()
+for i in range(len(months)-3):
+    outgoing, mid1, mid2, incoming = (set(m) for m in months[i:i+4])
+    retained = mid1 | mid2
+    old, new = outgoing | retained, retained | incoming
+    gained = incoming - outgoing - retained
+    lost = outgoing - incoming - retained
+    assert gained == new-old and lost == old-new
+    totals.update(gained=len(gained), lost=len(lost), falseGains=len(incoming-outgoing-gained),
+                  falseLosses=len(outgoing-incoming-lost))
+    print(i+1, len(old), len(new), sorted(gained), sorted(lost),
+          len(incoming-outgoing-gained), len(outgoing-incoming-lost))
+print(totals)
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
