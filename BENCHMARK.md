@@ -4195,6 +4195,41 @@ How much does that result depend on the service date? Run the three blocks toget
 
 On Thursday the previous call resolved 44 additional lookups beyond the next call alone. On Sunday neither eligible lookup could be resolved even with both calls. A reviewer needs the service date before estimating how useful a follow-up question will be. These three dates describe one pinned schedule.
 
+#### Can an arrival clock identify a trip when departure times tie?
+
+On December 7, 2026 in the pinned MBTA schedule, all 412 ambiguous regular-pickup lookups had recorded arrivals for every candidate. Within each lookup, every candidate had the same arrival clock. Asking for arrival at the same stop resolved zero ties. The adjacent-call study above gives examples of clues that distinguish trips.
+
+Of the 416,452 timed regular-pickup visits, 34 had different arrival and departure clocks. For every one, a departure lookup using its arrival time returned zero visits for that route, direction and stop. For example, trip 78259563 on route 101, direction 1, arrived at stop 91771 at 14:30 and departed at 14:35. Preserve the clock field when handing a timetable question to a worker.
+
+Run the replay from the repository root with the pinned feed ZIP as its first argument.
+
+```python
+from collections import defaultdict, Counter
+from datetime import date
+import runpy
+import sys
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-gtfs-departures.py")
+with ZipFile(sys.argv[1]) as feed:
+    active = survey["active_services"](feed, date(2026, 12, 7))
+    rows = survey["records"]
+    routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+              for r in rows(feed, "trips.txt") if r["service_id"] in active}
+    matches = defaultdict(list)
+    for r in rows(feed, "stop_times.txt"):
+        trip = r["trip_id"]
+        if trip in routes and r["departure_time"] and r["pickup_type"] in ("", "0"):
+            key = (*routes[trip], r["stop_id"], r["departure_time"])
+            matches[key].append((trip, r["arrival_time"]))
+ambiguous = {k: v for k, v in matches.items() if len({t for t, a in v}) > 1}
+split = {k: v for k, v in ambiguous.items() if len({a for t, a in v}) > 1}
+print(len(ambiguous), len(split), sum(not a for v in ambiguous.values() for _, a in v))
+different = [(k, t, a) for k, v in matches.items() for t, a in v if a and a != k[-1]]
+print(len(different), sum(not matches.get((*k[:-1], a)) for k, t, a in different))
+print(min(different))
+```
+
 #### Can two individually valid timetable clues identify a nonexistent trip?
 
 For a route 66 lookup on the December 7 service date, two trips called at stop 11149 at 06:18 in direction 0. A previous departure from stop 1148 at 06:17 selected trip `78174749`. A next departure from stop 11148 at 06:19 selected trip `78172213`. Supplying both clues returned zero matching visits. When evidence comes from separate workers, ask each to retain the trip and visit identifiers so the parent can check that both clues apply to the same visit.
