@@ -3766,6 +3766,8 @@ for dimensions in (0, 1, 2):
 
 #### Can the next scheduled stop distinguish otherwise identical timetable matches?
 
+To inspect one entry directly, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 39 1 10642 06:44:00`. Each regular-pickup match includes its trip ID, stop sequence and next scheduled call. A terminal visit has `nextCall: null`. Times are exact strings on the service date.
+
 For each of the 412 ambiguous stop/time/route/direction lookups above, compare the very next scheduled call on each candidate trip, ordered by numeric stop sequence. All 871 candidate matches had a next stop with a departure time. A detail resolves every candidate in a lookup when each candidate gives a different answer. Partial resolution means at least one answer identifies a single trip and another answer still matches several trips.
 
 | Additional timetable detail | All candidates distinguishable | Only some distinguishable | No candidate distinguishable |

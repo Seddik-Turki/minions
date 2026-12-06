@@ -7,6 +7,27 @@ import unittest
 from zipfile import ZipFile
 
 
+class ScheduledTripMatchTest(unittest.TestCase):
+    def test_repeated_boardings_and_next_call_in_numeric_sequence_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,1,S\nU,R,1,X\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,departure_time,pickup_type\n"
+                              "T,20,A,25:00:00,0\nT,10,B,,1\nT,2,A,25:00:00,\nU,1,A,25:00:00,0\n"
+                              "T,15,A,25:00:00,2\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--trip-matches", "R", "1", "A", "25:00:00"]
+            self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 2)
+            report = json.loads(subprocess.check_output(cmd + ["--service-date", "2026-12-07"]))
+            self.assertEqual(report["distinctTrips"], 1)
+            self.assertEqual([v["stopSequence"] for v in report["visits"]], [2, 20])
+            self.assertEqual(report["visits"][0]["nextCall"],
+                             {"stopSequence": 10, "stopId": "B", "departureTime": None})
+            self.assertIsNone(report["visits"][1]["nextCall"])
+
+
 class TripTransferTest(unittest.TestCase):
     def test_only_returns_rules_for_the_ordered_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
