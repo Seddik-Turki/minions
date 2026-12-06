@@ -1,0 +1,52 @@
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+
+SCRIPT = Path(__file__).with_name("survey-har-overlap.py")
+
+
+class FeatureLookupTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.archive = Path(directory.name) / "download.zip"
+        inner = io.BytesIO()
+        with ZipFile(inner, "w") as data:
+            data.writestr("UCI HAR Dataset/features.txt", "1 band\n2 Band\n3 band\n")
+            data.writestr("UCI HAR Dataset/train/X_train.txt", "0 1 2\n-0.000 4 5.00e-03\n")
+            data.writestr("UCI HAR Dataset/test/X_test.txt", "7 8 9\n")
+        with ZipFile(self.archive, "w") as outer:
+            outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+
+    def lookup(self, split, row, name):
+        return subprocess.run(
+            [sys.executable, SCRIPT, self.archive, "--feature-values", split, str(row), name],
+            capture_output=True, text=True,
+        )
+
+    def test_exact_columns_and_decimal_text(self):
+        for split, row, name, expected in [
+            ("train", 2, "band", [(1, "-0.000"), (3, "5.00e-03")]),
+            ("test", 1, "Band", [(2, "8")]),
+            ("train", 1, "BAND", []),
+        ]:
+            with self.subTest(split=split, row=row, name=name):
+                result = self.lookup(split, row, name)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), {
+                    "split": split, "row": row, "feature": name,
+                    "matches": [{"column": c, "value": v} for c, v in expected],
+                })
+
+    def test_absent_feature_still_requires_valid_row(self):
+        for split, row in [("train", 0), ("train", 3), ("test", 2)]:
+            with self.subTest(split=split, row=row):
+                result = self.lookup(split, row, "absent")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
