@@ -43,6 +43,21 @@ def lookup_case(path, dialect, filename, group_index, test_index, show_expected)
     return result
 
 
+def lookup_remote(path, reference):
+    base = "http://localhost:1234/"
+    document, _, fragment = reference.partition("#")
+    if not document.startswith(base):
+        raise ValueError(f"Expected a fixture URI beginning with {base}")
+    verify_archive(path)
+    prefix = f"JSON-Schema-Test-Suite-{REVISION}/remotes/"
+    with ZipFile(path) as archive:
+        member = prefix + document[len(base):]
+        if not member.endswith(".json") or member not in archive.namelist():
+            raise ValueError(f"No pinned remote document for {document}")
+        schema = json.loads(archive.read(member))
+    return dict(revision=REVISION, documentUri=document, fragment=fragment, schema=schema)
+
+
 def replay(path):
     from jsonschema import Draft7Validator, Draft202012Validator
     from referencing import Registry
@@ -93,17 +108,21 @@ def check_repairs():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--case", nargs=4, metavar=("DIALECT", "FILE", "GROUP", "TEST"),
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--remote", metavar="URI", help="read the full pinned remote document for a suite fixture URI")
+    mode.add_argument("--case", nargs=4, metavar=("DIALECT", "FILE", "GROUP", "TEST"),
                         help="export one top-level suite fixture by zero-based indices")
     parser.add_argument("--show-expected", action="store_true", help="include the suite verdict in --case output")
     args = parser.parse_args()
-    if args.case:
+    if args.show_expected and not args.case:
+        parser.error("--show-expected requires --case")
+    if args.case or args.remote is not None:
         try:
-            print(json.dumps(lookup_case(args.archive, *args.case, args.show_expected)))
+            result = (lookup_case(args.archive, *args.case, args.show_expected) if args.case
+                      else lookup_remote(args.archive, args.remote))
+            print(json.dumps(result))
         except (ValueError, OSError) as error:
             parser.error(str(error))
     else:
-        if args.show_expected:
-            parser.error("--show-expected requires --case")
         replay(args.archive)
         check_repairs()

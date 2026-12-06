@@ -1783,6 +1783,16 @@ print(sorted(counts.items()))
 print(first)
 ```
 
+### Where does a worker find the schema behind a suite fixture URI?
+
+A worker reading the Draft 2020-12 `refRemote.json` fixture can encounter `http://localhost:1234/draft2020-12/subSchemas.json#/$defs/refToInteger`. Run the following from the checkout to retrieve the full document from the pinned ZIP, including the second reference from `refToInteger` to the integer definition. The command preserves the requested fragment separately so the reviewer can follow the pointer or inspect an anchor. It performs no network requests.
+
+```sh
+python bench/replay-schema-dialects.py SUITE.zip --remote 'http://localhost:1234/draft2020-12/subSchemas.json#/$defs/refToInteger'
+```
+
+Across top-level test files, 22 Draft 2019-09 cases and 24 Draft 2020-12 cases have an absolute suite-localhost `$ref` directly on the root schema. Exact archive-path lookup supplied the referenced document for 18 and 20 cases respectively, including 10 and 12 cases with fragments. Four cases per draft had no directly corresponding remote file. A schema identifier can be declared within a compound document, so a missing file alone cannot establish a broken reference. This inventory covers direct root references only. The lookup returns document evidence and leaves dialect-specific resolution and validation to the caller.
+
 ## Does a spreadsheet formula really evaluate to the stored zero?
 
 Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/XlsxWriter/tree/f5f7ecdb62c1b26bfb5d92f438557c54a635188c/xlsxwriter/test), 38 workbooks contained 115 worksheet cells with a formula element. All 115 had a nonempty stored value. In 64 cells the stored value was the literal numeric zero; 51 had other stored values. The fixtures exercise writer behavior and give no estimate of how often production spreadsheets have stale results.
