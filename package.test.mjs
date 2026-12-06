@@ -49,6 +49,19 @@ test('a fresh install of the tarball can start MCP and open the README reference
     await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,scripts:{probe:'free-sidekick serve'}}));
     npm(['install','--offline','--ignore-scripts','--no-audit','--no-fund','--prefix',dir,path.join(dir,packed.filename)],dir);
     const installed=path.join(dir,'node_modules','free-sidekick');
+    const crlfShebang = Buffer.from('#!/usr/bin/env node\r\n');
+    const lfShebang = Buffer.from('#!/usr/bin/env node\n');
+    for (const file of sourceManifest.files) {
+      let expected = await readFile(path.join(root, file));
+      let actual = await readFile(path.join(installed, file));
+      // npm can convert the launcher's CRLF shebang to LF when installing its bin.
+      if (file === 'bin/free-sidekick.mjs' && expected.subarray(0, crlfShebang.length).equals(crlfShebang)
+          && actual.subarray(0, lfShebang.length).equals(lfShebang)) {
+        expected = expected.subarray(crlfShebang.length);
+        actual = actual.subarray(lfShebang.length);
+      }
+      assert.ok(actual.equals(expected), `Installed release file differs: ${file}`);
+    }
     const runDiscoveryReplay=base=>JSON.parse(execFileSync(process.execPath,
       [path.join(base,'bench','survey-topic-discovery.mjs'),'--replays'],{cwd:dir,encoding:'utf8',timeout:60000}));
     const packagedDiscovery=runDiscoveryReplay(installed);
