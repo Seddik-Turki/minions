@@ -2044,6 +2044,54 @@ for (const run of receipt.runs) {
 }
 ```
 
+#### Which missing outcomes can change a monthly service decision?
+
+Suppose a month passes when a **strict majority of its dates** meet the daily 75% target above. Across the same 365 dates, eight months already passed and three already failed under every assignment of the missing flight outcomes. Only April remained open: 15 of its 30 dates definitely passed, and three more could pass. Establishing one more passing date would settle April as a pass. Establishing all three as failures would settle it as a failure. This policy weights each date equally.
+
+For a reviewer asked only for the twelve monthly verdicts, the follow-up queue shrinks from 1,259 flights on 13 unresolved dates to **59 flights on three April dates**. On April 14, 17 and 20, the numbers of missing flights were 7, 40 and 12 respectively. February alone had 951 queued flights across five unresolved dates, but 16 of its 28 dates had already passed. Fetching those February records cannot change its monthly verdict. They still matter to a reviewer who needs each daily result.
+
+To reproduce the monthly counts, keep the `daily` CTE from the preceding SQLite replay and replace everything after its closing parenthesis with:
+
+```sql
+, months AS (
+  SELECT year, month, count(*) AS dates,
+         sum(4 * qualifying >= 3 * scheduled) AS passing,
+         sum(4 * (qualifying + missing) >= 3 * scheduled) AS possible,
+         sum(CASE WHEN 4 * qualifying < 3 * scheduled
+                   AND 4 * (qualifying + missing) >= 3 * scheduled
+                  THEN missing ELSE 0 END) AS daily_queue
+  FROM daily GROUP BY year, month
+)
+SELECT year, month, dates, passing, possible, daily_queue,
+       CASE WHEN 2 * passing > dates THEN 'pass'
+            WHEN 2 * possible <= dates THEN 'fail'
+            ELSE 'unresolved' END AS verdict
+FROM months ORDER BY year, cast(month AS INTEGER);
+```
+
+**What if a worker sends no report for a date?** Mark that date unknown and keep the expected calendar denominator. Withhold each of the 365 daily reports in turn and recompute its own month. Dropping the date entirely gave **15 unsupported passes**, all in April. For example, without April 1, 15 of the remaining 29 dates definitely passed. That is a strict majority of the reports received. The policy still covers 30 dates, so 15 definite passes leave the monthly decision open.
+
+Both methods agreed on the other 350 omissions (243 passes, 92 failures and 15 unresolved). Each scenario removes one complete report, including its counts; the underlying flight records remain unchanged. This replay assumes the parent has the expected dates independently. If an entire date is absent from the input, grouping the received rows cannot discover it.
+
+To replay the omissions, keep the `daily` and `months` CTEs above and replace their final SELECT with:
+
+```sql
+, withheld AS (
+  SELECT m.dates,
+         m.passing - (4 * d.qualifying >= 3 * d.scheduled) AS low,
+         m.possible - (4 * (d.qualifying + d.missing) >= 3 * d.scheduled) AS high
+  FROM daily AS d JOIN months AS m USING (year, month)
+), outcomes AS (
+  SELECT CASE WHEN 2 * low > dates - 1 THEN 'pass'
+              WHEN 2 * high <= dates - 1 THEN 'fail' ELSE 'unknown' END AS received_dates,
+         CASE WHEN 2 * low > dates THEN 'pass'
+              WHEN 2 * (high + 1) <= dates THEN 'fail' ELSE 'unknown' END AS expected_dates
+  FROM withheld
+)
+SELECT received_dates, expected_dates, count(*) AS omissions
+FROM outcomes GROUP BY received_dates, expected_dates ORDER BY 1, 2;
+```
+
 #### Which carrier comparisons survive missing arrival outcomes?
 
 A different operational question includes every flight with a recorded departure delay. In the pinned export, 328,521 flights met that rule, 80,100 had a recorded arrival delay of at least 15 minutes, and 1,175 had an unknown arrival outcome. Count each unknown as either late or on time for this sensitivity check. The resulting bounds establish a strict order for **116 of 120 carrier pairs**. Either order is attainable for 9E/WN, DL/US, DL/VX and US/VX. Each flight belongs to one carrier, so opposing bounds for a pair can be attained together.
