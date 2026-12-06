@@ -6,7 +6,7 @@ from hashlib import file_digest
 from io import TextIOWrapper
 import json
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 def records(archive, name):
@@ -34,6 +34,26 @@ def active_services(archive, day):
     elif "calendar.txt" not in archive.namelist():
         raise ValueError("date comparison requires a GTFS service calendar")
     return active
+
+
+def stop_visits(path, trip_id, stop_id):
+    visits = []
+    with ZipFile(path) as archive, archive.open("stop_times.txt") as stream:
+        reader = csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
+        required = {"trip_id", "stop_id", "stop_sequence"}
+        if not required <= set(reader.fieldnames or []):
+            raise ValueError("stop_times.txt needs trip_id, stop_id and stop_sequence")
+        for row in reader:
+            if row["trip_id"] != trip_id or row["stop_id"] != stop_id:
+                continue
+            sequence = row["stop_sequence"] or ""
+            if not sequence.isascii() or not sequence.isdecimal():
+                raise ValueError(f"invalid stop_sequence at line {reader.line_num}")
+            visits.append(dict(stopSequence=int(sequence), arrivalTime=row.get("arrival_time") or None,
+                               departureTime=row.get("departure_time") or None,
+                               pickupType=row.get("pickup_type") or None))
+    visits.sort(key=lambda visit: visit["stopSequence"])
+    return dict(tripId=trip_id, stopId=stop_id, visits=visits)
 
 
 def survey(path, day=None):
@@ -91,6 +111,16 @@ def survey(path, day=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
+                      help="List scheduled occurrences in sequence order with raw times and pickup codes")
+    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
     args = parser.parse_args()
-    print(json.dumps(survey(args.archive, args.date), indent=2))
+    if args.stop_visits:
+        try:
+            result = stop_visits(args.archive, *args.stop_visits)
+        except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
+            parser.exit(1, f"Could not read stop visits: {error}\n")
+    else:
+        result = survey(args.archive, args.date)
+    print(json.dumps(result, indent=2))

@@ -2687,6 +2687,8 @@ A timetable import that keeps one row per trip and stop loses **203 scheduled vi
 
 For trip `78515525` at stop `57400`, sequence 18 has departure `25:02:00` and regular pickup. Eight minutes later, sequence 28 has departure `25:10:00` and prohibits pickup. For a stop lookup, return both occurrences in sequence order and apply the pickup rule to the requested visit. Across this archive, every trip and sequence pair was unique. The records describe scheduled visits.
 
+Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --stop-visits 78515525 57400` to retrieve both visits directly from the archive. Trip and stop IDs match exactly, including leading zeros. The command preserves raw service-day times and pickup codes, with null for an unreported field. An empty visits list means this trip and stop pair had no matching record in the table.
+
 Import `stop_times.txt` into SQLite as `stop_times`, keeping the ID columns as text. This query reports total rows, distinct pairs, excess rows, trips with revisits, and pairs whose pickup rules differ.
 
 ```sql
