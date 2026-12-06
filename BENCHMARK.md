@@ -7827,6 +7827,24 @@ With js-tiktoken installed, count the packet with the command below. For either 
 node -e "const s=require('fs').readFileSync(process.argv[1],'utf8').trimEnd(); console.log(require('js-tiktoken').getEncoding('o200k_base').encode(s).length)" manufacturers.json
 ```
 
+### Could the unmatched flights change the leading manufacturer?
+
+BOEING leads the matched flights with 82,912. For a claim covering all 336,776 flight rows, 52,606 manufacturer assignments remain unknown. Keeping the recorded manufacturer labels separate, four labels can finish strictly first under some assignment of those flights. Giving every unknown to BOEING, EMBRAER, AIRBUS or AIRBUS INDUSTRIE brings the respective label to 135,518, 118,674, 99,908 or 93,497. Each is a separate possible outcome. Assigning all unknowns to one manufacturer also gives every repeated unknown tail a consistent manufacturer.
+
+Every other recorded label is ruled out: even the next highest, BOMBARDIER INC, reaches only 80,878 with all unknowns. A previously unseen label could reach at most 52,606. These are bounds from the two input tables; identifying the actual leader across all flights would require more aircraft information.
+
+Append this to the aircraft-pair replay above. The strict comparison asks who can win outright. A label whose maximum equals its strongest rival's known count could only tie that rival.
+
+```python
+unknown = report["queueRows"] - sum(flights.values())
+possible = {}
+for name, known in flights.items():
+    strongest_rival = max(n for other, n in flights.items() if other != name)
+    if known + unknown > strongest_rival:
+        possible[name] = known + unknown
+print(unknown, sorted(possible.items(), key=lambda row: -row[1]))
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
