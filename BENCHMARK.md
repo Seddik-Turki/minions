@@ -613,6 +613,23 @@ for month in range(8, 13):
 print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
 ```
 
+**How many days elapsed before the monthly absence alert?** Using the recorded date field, subtract the node's last alert date in the prior month from the last date of its first empty calendar month. Among 11,580 events the difference ranged from 30 to 61 days. Four events reached the month-end trigger exactly 30 days after the last alert date; 11,576 reached it later. For 500 events, the difference was 61 days. For example, `R02-M1-N0-C:J02-U01` last alerted on July 1, had no August alert, and triggered at August 31. Adding 30 calendar days to its last alert date gives July 31. This comparison uses dates and the configured trigger rule. A notification delivery time would require a delivery record.
+
+To reproduce with the archive loop above, initialize `last_day = {}` before reading. For each accepted alert-tagged row, set `key = (int(date[5:7]), node)` and update `last_day[key] = max(last_day.get(key, 0), int(date[8:10]))`. Use the exact event keys already computed:
+
+```python
+from calendar import monthrange
+from collections import Counter
+from datetime import date as calendar_date
+
+delay = Counter()
+for month, node in seen | silent:
+    last = calendar_date(2005, month-1, last_day[month-1, node])
+    cutoff = calendar_date(2005, month, monthrange(2005, month)[1])
+    delay[(cutoff-last).days] += 1
+print(sorted(delay.items()))
+```
+
 **Did an ordinary record in the trigger month establish daily activity?** Of the 3,898 gap events with an exact-ID ordinary record, 3,541 had records on just one date and 357 on multiple dates. The maximum was 18 dates. None had a record on every calendar day of its trigger month. Across all 11,580 events, ordinary records covered 4,750 of 354,276 possible node-days, counting each node and recorded date once. This measures log coverage. Inferring uptime would require a source with known reporting intervals and completeness.
 
 To replay from the archive loop above, initialize `days = defaultdict(set)` before the scan. Within the accepted date and ID branch, add `date` to `days[int(date[5:7]), node]` when `tag == b"-"`. After the scan, the following counts use each trigger month's actual calendar length.
