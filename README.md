@@ -197,6 +197,8 @@ Try this request from a Minions checkout with Python installed:
 
 > Use the Minions [sample JUnit report](demo/export-tests.xml). Run `python bench/survey-junit-duplicates.py --report demo/export-tests.xml --include-retries --require-complete --smallest-bytes` locally. Give only its output to a free worker with native fallback disabled. Ask which tests finally failed, which recovered on retry, and what evidence supports each answer. Verify the reply against the XML.
 
+To try a focused lookup, replace `--smallest-bytes` in the command above with `--ambiguous-messages`. The three failures say `export failed`. The index shows two distinct bodies. Rerun with `--body 0` to read the timeout seen twice, or `--body 1` to read the missing-manifest error seen once.
+
 The CSV and JSON export tests both timed out waiting for acknowledgement. The ZIP export test failed on a missing manifest. The retry test recovered from a temporary lock. The report gives no CI job exit status. For a project report, substitute its path and choose a report you can share with the selected provider. [Input-token measurements](BENCHMARK.md#will-a-complete-junit-diagnostic-report-fit-the-workers-input-budget)
 
 ## Find new free providers
