@@ -591,6 +591,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const found=JSON.parse(benchmarkCli('search','format','checker','registry'));
     assert.deepEqual(found.items,related('format checker registry').items);
     assert.equal(found.nextPage,null);
+    const ciCoverage=JSON.parse(benchmarkCli('search','--whole-words','CI coverage'));
+    assert.ok(ciCoverage.total > 0 && ciCoverage.total < JSON.parse(benchmarkCli('search','CI coverage')).total);
+    assert.deepEqual(ciCoverage,JSON.parse(benchmarkCli('search','CI coverage','--whole-words')));
     assert.match(benchmarkCli('read',found.items[0].uri),/explicitly supplying a format checker/i);
     const secondPage=JSON.parse(benchmarkCli('search','worker','--page','2'));
     const mcpPage=JSON.parse(readBenchmark('sidekick://benchmarks/related-page/2/worker').result.contents[0].text);

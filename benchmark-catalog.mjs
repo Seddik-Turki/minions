@@ -159,7 +159,7 @@ export function suggestBenchmarks(sections,question,{requireReceipts=false,requi
     .map(({uri,title,matched,resourceBytes,receiptCount,replayCount})=>({uri,title,matched,resourceBytes,receiptCount,replayCount}));
 }
 
-export function matchingBenchmarks(sections,query,related) {
+export function matchingBenchmarks(sections,query,related,{wholeWordsOnly=false}={}) {
   const terms=query.toLowerCase().normalize('NFC').match(benchmarkWords);
   if(!terms || query.length>512) throw new Error('Expected search words in a query of up to 512 characters.');
   const words=[...new Set(terms)];
@@ -167,7 +167,10 @@ export function matchingBenchmarks(sections,query,related) {
   for(const section of sections) {
     const title=section.lowerTitle;
     const searchable=related ? section.searchMarkdown : title;
-    if(!words.every(word=>searchable.includes(word))) continue;
+    if(wholeWordsOnly) {
+      const tokens=related ? section.bodyWords : section.titleWords;
+      if(!words.every(word=>tokens.has(word))) continue;
+    } else if(!words.every(word=>searchable.includes(word))) continue;
     matches.push({uri:section.uri,title:section.title,
       titleMatches:words.filter(word=>title.includes(word)).length,
       wholeWords:words.filter(word=>section.titleWords.has(word)).length});

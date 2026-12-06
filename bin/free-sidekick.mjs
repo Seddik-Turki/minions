@@ -76,12 +76,13 @@ function saveSetting(name, value) {
 const isWindows = process.platform === 'win32';
 const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
-function parseArgs(argv) {
+function parseArgs(argv,booleanFlags=[]) {
   const options = {_: []};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { options._.push(arg); continue; }
     const [name, inline] = arg.slice(2).split(/=(.*)/s);
+    if (inline === undefined && booleanFlags.includes(name)) { options[name] = true; continue; }
     options[name] = inline ?? (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true);
   }
   return options;
@@ -973,7 +974,7 @@ Commands:
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
   reference search <words> | find <phrase> | read <uri>  Look up installed workflow guidance offline
   benchmarks suggest <question> [--receipts | --replays]                 Suggest up to five topics and show matching terms
-  benchmarks search <words> [--page N]          Find studies containing all query words
+  benchmarks search <words> [--page N] [--whole-words]  Find studies by substring or whole-word matches
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
   benchmarks read <topic-uri> [--receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
@@ -1021,7 +1022,7 @@ const isHelpFlag = arg => arg === '--help' || arg === '-h';
 const separator = command === 'benchmarks' && rest[0] === 'find' ? rest.indexOf('--') : -1;
 const optionArgs = separator < 0 ? rest : rest.slice(0, separator);
 const helpRequested = command === 'help' || isHelpFlag(command) || optionArgs.some(isHelpFlag);
-const options = parseArgs(optionArgs);
+const options = parseArgs(optionArgs, command === 'benchmarks' && rest[0] === 'search' ? ['whole-words'] : []);
 if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
@@ -1132,13 +1133,15 @@ else switch (command) {
       catch (error) { fail(error.message); }
       break;
     }
-    if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !['_', 'page'].includes(key)))
+    const searchFlags = action === 'search' ? ['_', 'page', 'whole-words'] : ['_', 'page'];
+    if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !searchFlags.includes(key)) ||
+        (options['whole-words'] !== undefined && options['whole-words'] !== true))
       fail('Use benchmarks suggest <question>, benchmarks search <words>, benchmarks find <phrase>, benchmarks read <topic-uri>, or benchmarks receipt <path-or-uri>');
     const page = Number(options.page ?? 1);
     if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
     try {
       const query = words.join(' ');
-      const matches = action === 'find' ? findBenchmarks(sections, query) : matchingBenchmarks(sections, query, true);
+      const matches = action === 'find' ? findBenchmarks(sections, query) : matchingBenchmarks(sections, query, true, {wholeWordsOnly:options['whole-words']});
       const start = (page - 1) * 10;
       const items = matches.slice(start, start + 10).map(({title, uri}) => ({title, uri}));
       console.log(JSON.stringify({total: matches.length, items, nextPage: start + 10 < matches.length ? page + 1 : null}, null, 2));
