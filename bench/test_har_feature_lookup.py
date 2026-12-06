@@ -22,7 +22,7 @@ class FeatureLookupTest(unittest.TestCase):
             data.writestr("UCI HAR Dataset/train/subject_train.txt", "1\n1\n")
             data.writestr("UCI HAR Dataset/train/y_train.txt", "2\n2\n")
             data.writestr("UCI HAR Dataset/train/X_train.txt", "0 1 2\n-0.000 4 5.00e-03\n")
-            data.writestr("UCI HAR Dataset/test/X_test.txt", "7 8 9\n")
+            data.writestr("UCI HAR Dataset/test/X_test.txt", "7 8 9\n0 3 2\n")
         with ZipFile(self.archive, "w") as outer:
             outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
 
@@ -38,9 +38,17 @@ class FeatureLookupTest(unittest.TestCase):
         self.assertEqual([(e["column"], e["value"], e["trainingLimit"], e["trainingRow"]) for e in row],
                          [(1, "7", "0", 1), (2, "8", "4", 2), (3, "9", "2", 1)])
         self.assertTrue(all(e["direction"] == "above" for e in row))
-        for invalid in ("0", "2"):
+        for invalid in ("0", "3"):
             result = subprocess.run([*cmd, invalid], capture_output=True)
             self.assertEqual((result.returncode, result.stdout), (2, b""))
+
+    def test_batch_matches_single_rows_in_request_order(self):
+        cmd = [sys.executable, SCRIPT, self.archive, "--training-range-exceptions"]
+        first = json.loads(subprocess.check_output([*cmd, "1"]))
+        second = dict(split="test", row=2, exceptions=[])
+        self.assertEqual(json.loads(subprocess.check_output([*cmd, "2", "1", "2"])), [second, first, second])
+        invalid = subprocess.run([*cmd, "1", "3"], capture_output=True)
+        self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
 
     def test_strict_feature_changes(self):
         cmd = [sys.executable, SCRIPT, self.archive, "--feature-changes", "train", "2"]
@@ -73,7 +81,7 @@ class FeatureLookupTest(unittest.TestCase):
         self.assertIn("positive one-based row number", result.stderr)
 
     def test_absent_feature_still_requires_valid_row(self):
-        for split, row in [("train", 0), ("train", 3), ("test", 2)]:
+        for split, row in [("train", 0), ("train", 3), ("test", 3)]:
             with self.subTest(split=split, row=row):
                 result = self.lookup(split, row, "absent")
                 self.assertEqual(result.returncode, 2)

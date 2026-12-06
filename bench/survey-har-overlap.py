@@ -179,9 +179,12 @@ def finite_decimal(token):
     return value
 
 
-def training_range_exceptions(data, row_number):
-    names, tokens = feature_row(data, "test", row_number)
-    values = [finite_decimal(token) for token in tokens]
+def training_range_exceptions(data, row_number, *more_rows):
+    requested = (row_number, *more_rows)
+    pending = set(requested)
+    if min(pending) < 1:
+        raise ValueError("Expected a positive one-based test row")
+    names = feature_names(data)
     lows, highs = [], []
     with data.open("UCI HAR Dataset/train/X_train.txt") as source:
         for index, line in enumerate(source, 1):
@@ -200,17 +203,34 @@ def training_range_exceptions(data, row_number):
                     highs[j] = value, token, index
     if not lows:
         raise ValueError("Training matrix has no measurements")
-    exceptions = []
-    for j, value in enumerate(values):
-        if value < lows[j][0]:
-            direction, bound = "below", lows[j]
-        elif value > highs[j][0]:
-            direction, bound = "above", highs[j]
-        else:
-            continue
-        exceptions.append(dict(column=j+1, feature=names[j], value=tokens[j], direction=direction,
-                               trainingLimit=bound[1], trainingRow=bound[2]))
-    return dict(split="test", row=row_number, exceptions=exceptions)
+    results = {}
+    with data.open("UCI HAR Dataset/test/X_test.txt") as source:
+        for index, line in enumerate(source, 1):
+            if index not in pending:
+                continue
+            tokens = line.decode("ascii").split()
+            if len(tokens) != len(names):
+                raise ValueError(f"Feature count differs from dictionary at test row {index}")
+            exceptions = []
+            for j, token in enumerate(tokens):
+                value = finite_decimal(token)
+                if value < lows[j][0]:
+                    direction, bound = "below", lows[j]
+                elif value > highs[j][0]:
+                    direction, bound = "above", highs[j]
+                else:
+                    continue
+                exceptions.append(dict(column=j+1, feature=names[j], value=token, direction=direction,
+                                       trainingLimit=bound[1], trainingRow=bound[2]))
+            results[index] = dict(split="test", row=index, exceptions=exceptions)
+            pending.remove(index)
+            if not pending:
+                break
+    if pending:
+        raise ValueError(f"Row {min(pending)} is outside the test matrix")
+    if not more_rows:
+        return results[row_number]
+    return [results[index] for index in requested]
 
 
 def feature_changes(data, split, column, threshold):
@@ -275,7 +295,7 @@ def main():
                          help="list later row IDs where a same-person, same-activity adjacent change exceeds THRESHOLD")
     lookups.add_argument("--feature-interval", nargs=4, metavar=("SPLIT", "ROW", "LOWER", "UPPER"),
                          help="list one-based columns with LOWER <= recorded decimal < UPPER")
-    lookups.add_argument("--training-range-exceptions", type=int, metavar="TEST_ROW",
+    lookups.add_argument("--training-range-exceptions", nargs="+", type=int, metavar="TEST_ROW",
                          help="show test values outside training ranges and their first training witnesses")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
                         help="show all exact-name columns and their recorded values at one matrix row")
@@ -295,7 +315,7 @@ def main():
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
         if args.training_range_exceptions is not None:
             try:
-                result = training_range_exceptions(data, args.training_range_exceptions)
+                result = training_range_exceptions(data, *args.training_range_exceptions)
             except ValueError as error:
                 parser.error(str(error))
             print(json.dumps(result))
