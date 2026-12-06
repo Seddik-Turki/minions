@@ -336,6 +336,12 @@ For a question scoped to multiple field values, append `--where-equals FIELD VAL
 
 Use a CSV parser on the original stream to filter records by field value. Keep the record ID and its physical source line span when preparing evidence for a worker. A quoted field can span multiple lines or contain text that resembles another record. Check a cited record against its parsed fields before including it in the answer. For a suspected import regression, compare field values through the original and transformed inputs, including embedded line endings.
 
+### Explaining rolling-window membership changes
+
+For a CSV dashboard comparing windows one calendar month apart, run the [rolling-window checker](sidekick://benchmarks/replays/compare-csv-windows.py) from the Minions installation. For example, `python bench/compare-csv-windows.py export.csv --year year --month month --key dest --start 2013-01 --months 3 --min-active-months 2 --evidence` compares January–March with February–April. Replace the column names and start month for the export. Omit `--min-active-months` when one observed month qualifies a key.
+
+Use the returned additions and removals to explain the change. For recurring activity, cite the distinct months and the first matching record's physical end line for each. Repeated rows within one month count once. A newly qualifying key can have earlier activity. Check the export's coverage before using missing rows as evidence, and seek a separate source for a launch or closure date.
+
 ### Splitting CSV work across assignments
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
