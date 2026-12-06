@@ -317,6 +317,8 @@ When the user asks to discover a provider or adapt to a change, lead the investi
 
 ## Provider research and integration
 
+When a user needs several conditions at once, check endpoint scope, signup and tier on the same provider's exact-model claim. Keep the provider ID with each qualifying model so the user can verify that specific offer. Combining labels across providers can invent an offer. [Shortlist replay](sidekick://benchmarks/topics/can-a-provider-scout-deduplicate-local-runtimes-by-api-address/can-separate-providers-satisfy-one-model-shortlist-by-accident)
+
 When a catalog changes a display name, compare the provider and exact API ID across the two observations. If both match, keep the route ID. If the new name mentions deprecation, check the provider’s official retirement date and whether it offers a replacement before proposing a migration.
 
 When the model is still listed, check `free-sidekick providers leads quotas --source mnfst` for changed per-model quota claims. Compare each unit and reset window separately. For a parallel batch, budget the requests and metered tokens per worker turn against each available allowance. Treat shared provider limits as a single budget. A lower request limit can coincide with a higher token allowance. When the account tier or listed units change, carry both original claims into verification. Check the observation dates and confirm current limits with the provider before using the route.

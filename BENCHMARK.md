@@ -7789,6 +7789,37 @@ for (const scopes of byModel.values()) {
 console.log(byModel.size, Object.fromEntries(counts));"
 ```
 
+#### Can separate providers satisfy one model shortlist by accident?
+
+Suppose the user wants a remote API with no signup. Pooling conditions by exact model ID produces 125 candidates from this 375-ID directory fixture. Requiring both conditions on one provider listing gives 124. For the extra ID, `gpt-oss-20b`, Jan AI and LM Studio supply the no-signup label on local endpoints, while OVH AI supplies the remote endpoint with registration.
+
+Adding the directory's `truly_free` label as a third requirement gives 106 pooled candidates and 104 with a qualifying listing. The second false hit is `deepseek-ai/DeepSeek-V4-Pro-0813`. Baseten supplies the no-signup claim under trial credits; ModelScope supplies the free-tier claim with signup required. Every condition appears somewhere, but the user cannot select a single listing with that combination. Keep the qualifying provider ID with the exact model when handing a lead to the agent for official verification.
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {parseProviderSource} from './provider-sources.mjs';
+const doc = JSON.parse(fs.readFileSync('bench/fixtures/free-llm-com.catalog.json'));
+const claims = new Map();
+for (const row of parseProviderSource('free-llm-com', doc)) {
+  for (const id of row.models) {
+    if (!claims.has(id)) claims.set(id, []);
+    claims.get(id).push(row);
+  }
+}
+const checks = [r => r.listedLoopbackEndpoint === false,
+  r => r.listedSignupRequirement === 'no', r => r.listedFreeTier === 'truly_free'];
+for (const predicates of [checks.slice(0, 2), checks]) {
+  let eligible = 0;
+  const falseHits = [];
+  for (const [id, rows] of claims) {
+    if (rows.some(row => predicates.every(check => check(row)))) eligible++;
+    else if (predicates.every(check => rows.some(check))) falseHits.push(id);
+  }
+  console.log(eligible, falseHits.sort());
+}"
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
