@@ -14300,6 +14300,30 @@ print("reach histogram", sorted(Counter(map(len, people.values())).items()))
 print("ties", [c for c in by_volume if counts[c]==counts[by_volume[0]]], [c for c in by_reach if len(people[c])==len(people[by_reach[0]])])
 ```
 
+#### Which two test windows expose the most distinct sensor exceptions?
+
+Suppose a reviewer can inspect two complete test windows and wants examples of as many distinct out-of-range feature columns as possible. Choosing the two windows with the most exceptions gives rows 1,486 and 1,485 (20 and 12 flagged columns, ties broken by earlier row). They share ten columns, leaving **22 distinct columns** in the assignment. Keeping row 1,486 and selecting a complementary window raises coverage to **29**.
+
+Across all 22,155 unordered pairs of the 211 flagged windows, exactly two pairs reach 29: (1,080, 1,486) and (1,486, 1,751). Both cover 29 of the 182 flagged feature columns in the split. Counting each column once rewards breadth; a review concerned with repeated failures can use a different selection rule. To inspect one winning pair with its exact values and training limits, run the [sensor lookup](bench/survey-har-overlap.py) with `ARCHIVE.zip --training-range-exceptions 1080 1486`.
+
+Continue the preceding participant replay after it has loaded `reports`:
+
+```python
+from itertools import combinations
+features = {r["row"]: {e["column"] for e in r["exceptions"]} for r in reports if r["exceptions"]}
+ranked = sorted(features, key=lambda r: (-len(features[r]), r))
+a,b = ranked[:2]
+def coverage(a,b):
+    return len(features[a] | features[b])
+second = min(ranked[1:], key=lambda r: (-coverage(a,r), r))
+scores = Counter(coverage(x,y) for x,y in combinations(features,2))
+best = max(scores)
+pair = min((x,y) for x,y in combinations(sorted(features),2) if coverage(x,y)==best)
+print("individual", a,b,len(features[a]),len(features[b]),coverage(a,b))
+print("marginal", a,second,coverage(a,second))
+print("optimal", pair, best, scores[best], sum(scores.values()))
+```
+
 #### Can sensor exceptions share the training evidence behind them?
 
 For a review of all 521 out-of-range cells, 204 distinct training references suffice. Each reference identifies the feature column, direction, first training row attaining the crossed limit, and original limit text. The most reused reference supports 67 test measurements. Group the test row numbers and original measurement strings under each reference. Expanding and sorting by test row and column recovers the complete ordered flat packet.
