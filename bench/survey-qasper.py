@@ -153,6 +153,7 @@ def capture_window_coverage(papers):
 
 def preview_coverage(papers):
     counts = Counter()
+    layouts = dict.fromkeys(("both", "leadingOnly", "endsOnly", "neither"), 0)
     for paper in papers.values():
         rows = {}
         for section_no, section in enumerate(paper["full_text"], 1):
@@ -175,11 +176,23 @@ def preview_coverage(papers):
                 if not all(any(span in body for body in bodies) for span in spans):
                     continue
                 counts["allSpansInFullEvidence"] += 1
+                leading, ends = [], []
+                for body in bodies:
+                    words = body.split()
+                    leading.append(" ".join(words[:16]))
+                    if len(words) <= 16:
+                        ends.append(body)
+                    else:
+                        ends.extend((" ".join(words[:8]), " ".join(words[-8:])))
+                in_leading = all(any(span in text for text in leading) for span in spans)
+                in_ends = all(any(span in text for text in ends) for span in spans)
+                layout = ("both" if in_ends else "leadingOnly") if in_leading else ("endsOnly" if in_ends else "neither")
+                layouts[layout] += 1
                 # A location label is metadata; only the visible paragraph text counts.
                 previews = [prefix.split(": ", 1)[1] for text in evidence for prefix in rows[text]]
                 visible = sum(any(span in prefix for prefix in previews) for span in spans)
                 counts["allVisible" if visible == len(spans) else "partlyVisible" if visible else "noneVisible"] += 1
-    return dict(counts)
+    return {**counts, "allSpansVisibleAt16WordsPerParagraph": layouts}
 
 
 def visual_evidence(papers):
