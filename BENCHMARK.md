@@ -3002,6 +3002,53 @@ for _, (origin, _), dep, _, trip, (_, later_dep, later_trip) in sorted(examples)
     print(later_dep - dep, len(pair), len(exact))
 ```
 
+#### Does a transfer require both trips to have the same service ID?
+
+A schedule audit that required identical service IDs would discard **70 of 5,473 trip-specific transfer rules** in the pinned MBTA feed. Across the full published calendar, all 70 pairs of differently labeled services ran on identical sets of dates. Requiring ID equality would lose **174 of 16,697** combinations of a transfer rule and a date on which both trips were scheduled. For a date-specific lookup, join each trip to its own service calendar and check the requested date on both sides. Checking either side happened to give the same count on this feed.
+
+The denominator includes every transfer row with both trip IDs, including in-seat transfers. It excludes stop-only rules. Each count establishes same-service-date coverage for the named trips. Boarding conditions, elapsed time and platform access are separate checks. Run this against the pinned ZIP:
+
+```python
+import csv, io, sys
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as feed:
+    def rows(name):
+        with feed.open(name + ".txt") as f:
+            yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig"))
+
+    service = {r["trip_id"]: r["service_id"] for r in rows("trips")}
+    rules = [(r["from_trip_id"], r["to_trip_id"]) for r in rows("transfers")
+             if r["from_trip_id"] and r["to_trip_id"]]
+    def as_date(s):
+        return date.fromisoformat(s[:4]+"-"+s[4:6]+"-"+s[6:])
+    days = defaultdict(set)
+    weekdays = "monday tuesday wednesday thursday friday saturday sunday".split()
+    for r in rows("calendar"):
+        d, end = as_date(r["start_date"]), as_date(r["end_date"])
+        while d <= end:
+            if r[weekdays[d.weekday()]] == "1":
+                days[r["service_id"]].add(d)
+            d += timedelta(days=1)
+    for r in rows("calendar_dates"):
+        dates = days[r["service_id"]]
+        (dates.add if r["exception_type"] == "1" else dates.discard)(as_date(r["date"]))
+    counts = Counter()
+    for a,b in rules:
+        x,y = days[service[a]],days[service[b]]
+        counts["differentServiceIds"] += service[a] != service[b]
+        if service[a] != service[b]:
+            counts["datesLostByIdEquality"] += len(x & y)
+        counts["differentDateSets"] += x != y
+        counts["disjoint"] += not (x & y)
+        counts["both"] += len(x & y)
+        counts["fromOnly"] += len(x-y)
+        counts["toOnly"] += len(y-x)
+    print(len(rules),dict(counts))
+```
+
 #### Can a worker match a timed transfer when both train IDs occur in other rules?
 
 One synthetic trial tested whether a worker would join on both trip IDs. The complete terminal input was:
