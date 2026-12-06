@@ -12970,6 +12970,51 @@ for filename in sorted(helpers["PUBLISHED"], key=lambda n: tuple(map(int, n.spli
 print(dict(counts), dict(sorted(changed.items())))
 ```
 
+#### Did the changed pip hash implementation alter its output?
+
+Of the 26 adjacent pip releases in the wheel survey, only 20.1 to 20.2 changed the body of `HashCommand.run`. To check the user-visible effect, we ran both digest-verified wheels with Windows CPython 3.11.18. The six paired invocations used a three-byte file containing `abc` or no file, each at normal verbosity, `-q` and `-qq`. For every pair, the exit status, complete stdout and complete stderr were identical across releases.
+
+With the file at normal verbosity, each command returned zero and printed the filename and the independently verified SHA-256 digest. Both quiet modes returned zero with empty stdout and stderr. With no file, all three modes returned one and wrote usage to stderr. A worker auditing a downstream checksum parser should therefore check for a hash line as well as a successful exit. These six cases cover the default hash algorithm on this interpreter.
+
+Save the replay as a Python script and pass the pinned wheel directory and the path to the target Python executable. Each child reads pip from its own extracted wheel with site initialization disabled.
+
+```python
+import hashlib, runpy, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    (base / "sample.bin").write_bytes(b"abc")
+    digest = hashlib.sha256(b"abc").hexdigest()
+    baseline = {}
+    for version in ("20.1", "20.2"):
+        wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
+        root = base / version
+        with ZipFile(wheel) as archive:
+            archive.extractall(root)
+        launcher = "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('pip',run_name='__main__')"
+        for flags in ([], ["-q"], ["-qq"]):
+            for files in (["sample.bin"], []):
+                cmd = [sys.argv[2], "-I", "-S", "-B", "-c", launcher, str(root),
+                       "--isolated", "--disable-pip-version-check", *flags, "hash", *files]
+                result = subprocess.run(cmd, cwd=base, capture_output=True, timeout=30)
+                observed = result.returncode, result.stdout, result.stderr
+                case = tuple(flags), tuple(files)
+                if version == "20.1":
+                    baseline[case] = observed
+                else:
+                    print(case, "identical streams and exit:", baseline[case] == observed)
+                if files and not flags:
+                    assert result.stdout.decode().splitlines() == ["sample.bin:", "--hash=sha256:" + digest]
+                    assert result.returncode == 0 and not result.stderr
+                elif files:
+                    assert observed == (0, b"", b"")
+                else:
+                    assert result.returncode == 1 and not result.stdout and b"Usage:" in result.stderr
+```
+
 #### Did the CLI reject a missing subcommand or fail during startup?
 
 Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-subcommand-help inspect` under the interpreter being evaluated. It checks the source registry, then runs top-level help and command-specific help in separate processes from each extracted, digest-verified wheel with site packages disabled. The output includes both exit codes and the final diagnostic on failure. A successful command-specific probe must also show the requested command in its usage.
