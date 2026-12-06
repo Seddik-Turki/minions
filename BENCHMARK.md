@@ -6392,6 +6392,30 @@ console.log(counts);
 
 Model IDs in this replay are case-sensitive. To measure the effect of ignoring case, replace `row.models` in the inner loop with `row.models.map(id => id.toLowerCase())`. The denominator changes from 56 exact IDs to 58 lowercase keys. Of those keys, 30 have zero providers corroborated by another directory, 20 have one, and eight have at least two. For example, free-llm-com lists `stepfun-ai/Step-5-Preview` at ModelScope and `stepfun-ai/step-5-preview` at NVIDIA. Lowercasing makes those entries look like a two-provider fallback. Preserve each provider's published spelling when constructing a request. Whether either endpoint accepts the other spelling requires a live check.
 
+### Can the listed fallback handle the same request schedule?
+
+The pinned mnfst fixture lists six exact model IDs under two providers each. Four are shared by Kilo Code and OpenRouter. For all four, Kilo Code lists `200 req/hr` and OpenRouter lists `20 RPM, 50 RPD`. Consider 60 calls during one hour wholly within one daily quota period, starting with unused allowance. One call per minute fits Kilo Code's stated hourly count. At OpenRouter the same schedule fits the minute limit but exceeds the daily limit by ten requests. Converting each headline rate to requests per hour would miss that constraint. Actual account eligibility and unused quota need a separate check.
+
+For the other two IDs, Runcrate lists a shared weekly allowance with no amount. Groq gives numeric request and token limits for `openai/gpt-oss-120b`. Gonka Broker gives an approximate shared monthly token allowance for `zai-org/GLM-5.3-Flash`. Neither pair supplies enough information to promise that Runcrate can absorb the scheduled calls. A host can still suggest the fallback and identify the missing amount before handing over the workload.
+
+Reproduce the six pairs from the checkout root with Python:
+
+```python
+import json
+from collections import defaultdict
+from pathlib import Path
+
+path = Path("bench/fixtures/provider-sources/mnfst.data.json")
+claims = defaultdict(dict)
+for provider in json.loads(path.read_text(encoding="utf-8"))["providers"]:
+    for model in provider["models"]:
+        if model["id"]:
+            claims[model["id"]][provider["name"]] = model.get("rateLimit")
+for model, providers in sorted(claims.items()):
+    if len(providers) > 1:
+        print(model, providers)
+```
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
