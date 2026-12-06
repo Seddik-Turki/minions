@@ -3642,6 +3642,55 @@ for verdict, tail in examples.items():
     print(tail, {k: sorted(v) for k, v in observed[tail].items()})
 ```
 
+#### Is it cheaper to ask for counts before requesting the missing month details?
+
+On these flights, resolving two thirds of the tails from counts still left the two-round handoff **13,307 bytes larger** than sending exact coverage once. In one round, each airport returned sorted pairs of tail number and a twelve-bit integer (January is the low bit). The three replies totaled 124,259 bytes. The count-first replies used 106,201 bytes. Asking for the unresolved tails by zero-based position in each airport's original report added 15,416 bytes, and the ordered mask replies added 15,949. The two-round total was 137,566 bytes. Both methods recovered exactly the same 1,792 year-round tails.
+
+This comparison assumes the airport can reuse the same sorted snapshot for the follow-up and that the host associates each reply with its airport. Sizes are compact UTF-8 JSON bodies. They exclude the initial task instructions, protocol framing and model tokens. The positional request avoids repeating tail numbers, but its size still matters when choosing a handoff format.
+
+Continue with the preceding airport-by-tail `observed` mapping:
+
+```python
+import json
+from collections import Counter, defaultdict
+
+def packet(value):
+    return json.dumps(value, separators=(",", ":")).encode("utf-8")
+
+sizes = Counter()
+counts = defaultdict(list)
+all_masks = defaultdict(int)
+local = {}
+for airport in ("EWR", "JFK", "LGA"):
+    rows = sorted((tail, sum(1 << (m - 1) for m in places[airport]))
+                  for tail, places in observed.items() if airport in places)
+    local[airport] = rows
+    one = packet([[tail, mask] for tail, mask in rows])
+    sizes["one_round"] += len(one)
+    for tail, mask in json.loads(one):
+        all_masks[tail] |= mask
+    first = packet([[tail, mask.bit_count()] for tail, mask in rows])
+    sizes["first_reply"] += len(first)
+    for tail, count in json.loads(first):
+        counts[tail].append(count)
+
+unresolved = {t for t, ns in counts.items() if max(ns) < 12 <= sum(ns)}
+resolved_present = {t for t, ns in counts.items() if max(ns) == 12}
+partial = defaultdict(int)
+for rows in local.values():
+    request = packet([i for i, (t, _) in enumerate(rows) if t in unresolved])
+    positions = json.loads(request)
+    reply = packet([rows[i][1] for i in positions])
+    sizes["followup_request"] += len(request)
+    sizes["followup_reply"] += len(reply)
+    for i, mask in zip(positions, json.loads(reply), strict=True):
+        partial[rows[i][0]] |= mask
+reconstructed = resolved_present | {t for t, mask in partial.items() if mask == 4095}
+assert reconstructed == {t for t, mask in all_masks.items() if mask == 4095}
+assert reconstructed == {t for t, places in observed.items() if len(set.union(*places.values())) == 12}
+print("verified tails", len(reconstructed), dict(sizes))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
