@@ -17330,6 +17330,34 @@ Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors` for 
 
 The error report reads five inner archive members: the training and test feature matrices, both activity label files, and the test participant manifest. In the pinned archive these total 92,492,954 uncompressed bytes. Replaying with only those five members produced byte-identical JSON and avoided reading 63,359,002 uncompressed bytes of training participant IDs and raw acceleration signals. The outer archive download is the same size; this comparison measures inner member reads.
 
+#### Which two activity errors leave the fewest unchecked mistakes for the worst-served participant?
+
+On the 2,947 held-out HAR windows, choosing two confusion categories by total volume covers 229 of 456 mistakes but leaves one participant with 63 unchecked windows. If the review goal is to minimize the largest remaining count for any participant, the unique best choice among all 55 pairs is sitting classified as standing plus walking downstairs classified as walking upstairs. Together they cover 188 mistakes and leave at most 52 unchecked for anyone. That trades 41 reviewed windows overall for 11 fewer in the worst remaining count. These are counts of test windows; participant error rates require separate denominators.
+
+Use this when the budget permits inspecting **two entire confusion categories**. Have workers return counts by actual label, predicted label and participant. Add those counts across disjoint input shards before selecting categories. For the pinned HAR replay, pipe the JSON from `--centroid-errors` into this Python script. It prints the selected label pairs, windows reviewed and largest remaining count, first for the participant objective and then for total coverage.
+
+```python
+import json
+import sys
+from collections import Counter
+from itertools import combinations
+
+report = json.load(sys.stdin)
+totals = Counter()
+for pair in report["pairs"]:
+    totals.update(pair["participantCounts"])
+
+candidates = []
+for left, right in combinations(report["pairs"], 2):
+    covered = Counter(left["participantCounts"]) + Counter(right["participantCounts"])
+    worst = max(totals[p] - covered[p] for p in totals)
+    labels = sorted((row["actual"], row["predicted"]) for row in (left, right))
+    candidates.append((worst, -sum(covered.values()), labels))
+
+for worst, negative_total, labels in (min(candidates), min(candidates, key=lambda row: (row[1], row[0], row[2]))):
+    print(labels, -negative_total, worst)
+```
+
 #### Who had the most sitting-to-standing errors, and who had the highest rate?
 
 Participant 20 had the most sitting windows classified as standing: 27 errors out of 66 actual sitting windows (40.9%). Participant 9 had the highest rate: 23 of 50 (46.0%). The ranking also changes for the reverse mistake. Participant 4 had 17 of 56 standing windows classified as sitting (30.4%), while participant 9 had 16 of 45 (35.6%).
