@@ -120,8 +120,10 @@ def balanced_review(rows, labels, cell=None):
 
 def confusion_report(predictions, labels, subjects, offset):
     errors = defaultdict(list)
+    actual_counts = defaultdict(Counter)
     for i in sorted(predictions):
         actual, predicted = labels[i], predictions[i]
+        actual_counts[actual][subjects[i - offset]] += 1
         if actual != predicted:
             errors[actual, predicted].append(i - offset + 1)
     pairs = []
@@ -129,7 +131,8 @@ def confusion_report(predictions, labels, subjects, offset):
         people = Counter(subjects[row - 1] for row in ids)
         pairs.append(dict(actual=actual, predicted=predicted, windows=len(ids),
                           participantCounts=dict(sorted(people.items())), firstTestRow=ids[0]))
-    return dict(testWindows=len(predictions), errors=sum(len(ids) for ids in errors.values()), pairs=pairs)
+    return dict(testWindows=len(predictions), errors=sum(len(ids) for ids in errors.values()),
+                actualParticipantWindows=dict(sorted(actual_counts.items())), pairs=pairs)
 
 
 def main():
