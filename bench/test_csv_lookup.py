@@ -42,6 +42,21 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate ID"):
                 audit(queue, lookup, ["answer"], ["dest"], one_match_pairs=("ticket", "record"), index_queue=True)
 
+    def test_cover_unmatched_stops_at_target_and_reports_shortfall(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            queue.write_text("id\nB\nB\nA\nA\nC\nD\n\n")
+            lookup.write_text("id\nD\n")
+            for indexed in (False, True):
+                for target, keys, total in [(2, ["A"], 2), (3, ["A", "B"], 4), (6, ["A", "B", "C"], 5)]:
+                    result = audit(queue, lookup, ["id"], cover_unmatched=target, index_queue=indexed)
+                    coverage = result["unmatchedCoverage"]
+                    self.assertEqual([row["key"][0] for row in coverage["keys"]], keys)
+                    self.assertEqual(coverage["coveredRows"], total)
+                    self.assertEqual(coverage["targetReached"], total >= target)
+            with self.assertRaisesRegex(ValueError, "positive"):
+                audit(queue, lookup, ["id"], cover_unmatched=0)
+
     def test_one_match_counts_are_queue_row_weights_in_lookup_order(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"

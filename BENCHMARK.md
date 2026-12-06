@@ -7845,6 +7845,12 @@ for name, known in flights.items():
 print(unknown, sorted(possible.items(), key=lambda row: -row[1]))
 ```
 
+### How many missing aircraft records should a reviewer look up first?
+
+Of 52,606 flights without an aircraft match, 50,094 have one of 721 nonblank missing tail numbers. The other 2,512 flights have no tail to research. With one lookup per distinct tail and equal lookup effort, the smallest research queue covering half of all 52,606 flights has **135 tails**. The first 134 cover 26,240 flights, below the 26,303 target. Adding the next tail brings coverage to 26,322. If the target is half of the 50,094 flights with a usable identifier, **120 tails** suffice (24,977 flights at 119 tails and 25,063 at 120).
+
+Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --cover-unmatched 26303`. The report lists keys by descending frequency, breaking ties by key. No equally sized selection can cover more rows. For an unreachable target the report returns every complete unmatched key and `targetReached: false`. Coverage counts rows a successful lookup could resolve; some records may still be unavailable.
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.

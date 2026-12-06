@@ -36,7 +36,9 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None, one_match_counts=None):
+          one_match_pairs=None, one_match_counts=None, cover_unmatched=None):
+    if cover_unmatched is not None and cover_unmatched < 1:
+        raise ValueError("--cover-unmatched must be positive")
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
@@ -79,7 +81,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             matched_keys.add(key)
         if count == 0:
             zero += frequency
-            if top_unmatched or distinct_keys:
+            if top_unmatched or distinct_keys or cover_unmatched is not None:
                 unmatched[key] += frequency
         elif count == 1:
             one += frequency
@@ -99,6 +101,16 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["distinctUnmatchedKeys"] = len(unmatched)
         report["topUnmatched"] = [{"key": list(k), "rows": unmatched[k]} for k in ranked]
+    if cover_unmatched is not None:
+        selected = []
+        covered = 0
+        for key in sorted(unmatched, key=lambda k: (-unmatched[k], k)):
+            selected.append({"key": list(key), "rows": unmatched[key]})
+            covered += unmatched[key]
+            if covered >= cover_unmatched:
+                break
+        report["unmatchedCoverage"] = {"targetRows": cover_unmatched, "coveredRows": covered,
+                                       "targetReached": covered >= cover_unmatched, "keys": selected}
     if top_expansion:
         def extra_rows(key):
             return expanding[key] * (candidates[key] - 1)
@@ -181,6 +193,8 @@ if __name__ == "__main__":
                         help="match differently named columns; repeat for composite keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
+    parser.add_argument("--cover-unmatched", type=int, metavar="ROWS",
+                        help="list the fewest complete unmatched keys covering at least ROWS queue rows")
     parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
                         help="rank matched keys by extra output rows beyond one match per queued row")
     parser.add_argument("--one-match-counts", metavar="LOOKUP_ID_COLUMN",
@@ -211,7 +225,7 @@ if __name__ == "__main__":
     try:
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
-                       args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
+                       args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched, cover_unmatched=args.cover_unmatched,
                        distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
