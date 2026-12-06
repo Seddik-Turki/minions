@@ -3720,6 +3720,35 @@ print("extra reviews:", len(reviewed) - initial, "total:", len(reviewed))
 assert all(covered[g] - largest[g] >= target[g] for g in target)
 ```
 
+#### Can four equal-sized worker batches tolerate one lost batch?
+
+Assign all 80,100 late arrivals in numeric CSV row ID order to four workers, 20,025 flights each. Suppose any one whole batch may be lost and every month and carrier needs to retain at least half its original delay minutes. With four contiguous blocks, none of the 12 months and only 14 of 16 carriers met that guarantee. Round-robin assignment protected all months and 15 carriers. HA remained exposed: one worker held 1,836 of its 3,013 minutes.
+
+A single swap fixed this instance while preserving the batch sizes. Move HA row 7,073 (1,272 minutes) from the second worker to the third, and B6 row 7 (19 minutes) back to the second. The largest HA batch then held 1,446 minutes. Checking all four loss scenarios left all 28 groups above or at half. For a handoff, retain the worker ID alongside each group's minute total. A group's worst single loss is its largest batch contribution. The calculation assumes the other three batches complete and gives no guarantee for two lost batches.
+
+```python
+import csv, sys
+from collections import defaultdict
+
+with open(sys.argv[1], encoding="utf-8", newline="") as stream:
+    rows = sorted((int(r["rownames"]), int(r["arr_delay"]), int(r["month"]), r["carrier"])
+                  for r in csv.DictReader(stream) if r["arr_delay"] and int(r["arr_delay"]) >= 15)
+assert len(rows) == 80100
+for layout in ("contiguous", "round-robin", "swapped"):
+    minutes = defaultdict(lambda: [0] * 4)
+    sizes = [0] * 4
+    for i, (row_id, delay, month, carrier) in enumerate(rows):
+        worker = i // 20025 if layout == "contiguous" else i % 4
+        if layout == "swapped":
+            worker = {7073: 2, 7: 1}.get(row_id, worker)
+        sizes[worker] += 1
+        for group in (month, carrier):
+            minutes[group][worker] += delay
+    assert sizes == [20025] * 4
+    passing = [g for g, batch in minutes.items() if 2 * max(batch) <= sum(batch)]
+    print(layout, sum(isinstance(g, int) for g in passing), sum(isinstance(g, str) for g in passing))
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
