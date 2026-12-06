@@ -11710,6 +11710,30 @@ print(shared, changed, equal_size_edits, dict(misses))
 print(examples)
 ```
 
+#### Does one changed line give a worker enough evidence to review a file?
+
+Of the 251 same-size edits in the preceding replay, 235 kept every LF separator at the same byte offset. Direct line comparison found a single changed line in 192 of those file pairs and multiple changed lines in 43. In 21 pairs, at least one unchanged line separated two groups of edits. A packet containing the first changed line and the next three lines would still omit a change in 20 pairs. For example, between pip 21.3 and 22.0, `pip/_internal/resolution/resolvelib/requirements.py` changed at lines 24 and 29.
+
+For a worker asked to explain *all* edits, compare the full files locally and include the source range for each changed region. This replay measures coverage of edited lines. Even when a packet includes every edit, understanding a change can require surrounding code. The 16 same-size pairs with different line layouts are outside this positional comparison.
+
+To reproduce, initialize `counts = Counter()` and `example = None` before the preceding release loop. Insert this block immediately after `equal_size_edits += 1`, at the same indentation. Run this as a separate pass because the `continue` below skips the head-and-tail comparison for unaligned files. After the release loop, print `counts` and `example`.
+
+```python
+before, after = old.split(b"\n"), new.split(b"\n")
+if list(map(len, before)) != list(map(len, after)):
+    continue
+counts["aligned"] += 1
+lines = [i for i, (a, b) in enumerate(zip(before, after), 1) if a != b]
+counts["one changed line" if len(lines) == 1 else "multiple changed lines"] += 1
+runs = 1 + sum(b != a + 1 for a, b in zip(lines, lines[1:]))
+if runs > 1:
+    counts["separate runs"] += 1
+    if example is None:
+        example = prior_version, version, name, lines
+if lines[-1] > lines[0] + 3:
+    counts["outside first line plus three"] += 1
+```
+
 #### Which changed file replaced the most lines of source?
 
 Does the largest file explain why a release grew? Across 26 adjacent pairs of the 27 pinned pip wheels, the total uncompressed size of files under `pip/` increased in 19 pairs. In just one of those 19 did a largest file in the later wheel also have the largest positive byte change. For 20.1 to 20.2 the package tree grew by 41,800 bytes. The largest final file was `pip/_vendor/certifi/cacert.pem` at 282,394 bytes. The largest increase belonged to `pip/_internal/resolution/resolvelib/factory.py` at 9,595 bytes.
