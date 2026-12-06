@@ -15269,6 +15269,44 @@ Use the wheel member path and verified payload digest to select same-path change
 
 For a review focused on Python syntax, a second pass can group the 3,448 byte changes. On Python 3.12.16, parsing both revisions with type comments enabled and comparing AST dumps without position attributes gave 2,880 different trees and 568 equal trees. Every changed pair parsed. Repeating the comparison with the default parser made 21 of the 2,880 different pairs compare equal, bringing the equal-tree count to 589. After zeroing only the line-number field on type-ignore directives, eight of those 21 pairs compared equal and 13 still differed. In pip 20.2 to 20.3, three unchanged expressions carrying ignore directives in wheel_builder.py moved from lines 277, 300 and 305 to 275, 298 and 303. Check the affected statement before dismissing a location-only difference. To retrieve the six cited rows with their exact text, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --type-ignore-lines 20.2 20.3 pip/_internal/wheel_builder.py`. For that member pair, the two raw sources totalled 19,027 bytes. The indented JSON report with LF newlines used 1,213 bytes; a literal search for `# type: ignore` returned the same six lines in 498 bytes formatted as `version:line:original text` plus LF. Across all 11,548 Python file occurrences in the 27 wheels, that literal matched 2,691 parser-recognized directive lines, missed nine and added five. Repeated releases count separately. Run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-type-ignore-search` to retrieve all 14 disagreements with release, path, line number and source text. For example, pip 24.2 pkg_resources/__init__.py line 3319 uses `# type:ignore[arg-type]` without the space, and pip 22.0 rich/repr.py line 73 uses a double comment marker `## type: ignore` that matches the substring. The byte measurements describe input representations only. File scope also changes the result. The 27 pinned pip wheels contained no .pyi files. In the separately pinned NumPy 2.1.3 CPython 3.12 Windows x64 wheel, Python 3.12.16 parsed all 405 .py members and all 196 .pyi members. One .py member contained eight type-ignore directives; 20 stub members contained 335. A source-only scan would therefore omit 335 of 343 recorded directives in that artifact. This inventory includes every matching member in the wheel, including typing tests. Splitting by exact directory component `tests` placed 229 implementation files and 108 stubs inside those directories, with zero directives in either group. All 343 directives occurred outside that path scope. Seven directives had an empty tag and 336 named a single code. Of those, 302 named `misc`. The replay preserves the exact tag strings, including eight `[type-var]` entries and one `[typevar]` entry. These are annotations in source; their presence does not establish that a checker would emit those errors. Replay with `python bench/replay-pip-candidates.py --typing-inventory numpy-2.1.3-cp312-cp312-win_amd64.whl`. Directory membership alone does not establish public API status. For a typing review, retain the type-comment-aware comparison and inspect the source diff: the AST also records the line number of a type-ignore directive, so a moved directive alone can change this result. An equal tree can still conceal a relevant release change: between pip 20.0 and 20.1, `pip/_internal/__init__.py` lost its interpreter shebang. Keep the equal-tree group available for packaging, launcher and tooling reviews. These results do not establish runtime equivalence. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-syntax`.
 
+#### Can a reviewer inspect only the newest files in a wheel?
+
+For each adjacent pair, take the latest ZIP timestamp among shared Python paths in the new wheel and keep all ties. Across 10,866 same-path comparisons this shortcut removed just 58 from the queue. Of the 58 it discarded, 35 had changed contents and only 23 were unchanged. It still sent 7,395 unchanged files to review. All 35 misses occurred on the transition from pip 20.1 to 20.2. Even `pip/__init__.py` changed outside the newest timestamp group.
+
+For a worker tasked with reviewing release changes, select files by a local payload comparison. Archive timestamps can still be reported when the question concerns how the artifact was packaged. Replay from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import runpy
+import sys
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+previous = {}
+totals = Counter()
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with ZipFile(wheel) as archive:
+        rows = {z.filename: (z.date_time, sha256(archive.read(z)).digest())
+                for z in archive.infolist() if z.filename.startswith("pip/") and z.filename.endswith(".py")}
+    if previous:
+        shared = rows.keys() & previous.keys()
+        changed = {p for p in shared if previous[p][1] != rows[p][1]}
+        newest = max(rows[p][0] for p in shared)
+        candidates = {p for p in shared if rows[p][0] == newest}
+        totals.update(shared=len(shared), changed=len(changed), selected=len(candidates),
+                      caught=len(changed & candidates), missed=len(changed - candidates),
+                      unchanged_selected=len(candidates - changed))
+        if changed - candidates:
+            print(version, len(shared), len(candidates), len(changed), len(changed & candidates),
+                  sorted(changed - candidates)[:1])
+    previous = rows
+print(dict(totals))
+```
+
 #### Does a suppression code cover the diagnostic the checker emits?
 
 A synthetic control used mypy 1.13.0 targeting Python 3.12 with `--warn-unused-ignores`. Given the function below, run each call on its own, first unannotated, then with `# type: ignore[type-var]`, then with `# type: ignore[typevar]`.
