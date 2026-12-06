@@ -13321,6 +13321,44 @@ When preparing a figure for a worker, check what else the same annotator cited. 
 
 For those eight unresolved annotations, collapsing whitespace gives a unique paragraph in the same paper for three. The other five contain seven companion excerpts that match section headings verbatim in their own papers. The lookup reports these under `exactSectionHeadings`. For example, two selections in paper `1911.10742` name the sections on automatic and human evaluation metrics. Run `python bench/survey-qasper.py ARCHIVE --section-passages 1911.10742 S13` to read the three automatic-evaluation paragraphs. Use `S14` for the six human-evaluation paragraphs. Each returned paragraph has a paper-qualified ID for the worker to cite. To inspect one annotation, run `--annotation-evidence PAPER QUESTION ANNOTATION`. The lookup preserves the original excerpt and its exact matches. For unmatched body text it also lists any `whitespaceEquivalentBodyLocations` in source order. Several locations mean the excerpt alone cannot identify the paragraph.
 
+### Does opening every cited section recover the annotation's other paragraphs?
+
+Across 416 Qasper papers, 108 answerable annotations selected text matching a section heading verbatim. Of these, 103 also cited at least one other distinct excerpt matching a body paragraph. Reading every section with a cited heading recovered all those companion paragraphs for 56 annotations, some for 43 and none for four. A section-only handoff would therefore omit cited body text for **47 of the 103**. Five further annotations had no exact body companion to score. Match within the same paper, include every occurrence of a repeated heading, and count a companion text as recovered if any copy occurs in the selected sections. The check excludes marked visual evidence and unmatched text.
+
+For example, in paper `1911.10742`, annotation `457dbb5fc71932d1c6ef2a76c81b080c105b6944` on question `cc8b4ed3985f9bfbe1b5d7761b31d9bd6a965444` has three distinct exact body companions. Only one lies in a section whose heading was cited. Before submitting a section to a worker, use `--annotation-evidence` to find companion citations elsewhere in the paper. Replay on the pinned archive:
+
+```python
+import json, sys, tarfile
+from collections import Counter
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for paper_id, paper in papers.items():
+    sections = paper["full_text"]
+    all_body = {p for s in sections for p in s["paragraphs"] if p.strip()}
+    for question in paper["qas"]:
+        for annotation in question["answers"]:
+            answer = annotation["answer"]
+            if answer["unanswerable"]:
+                continue
+            texts = {t for t in answer["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED: ")}
+            hits = [s for s in sections if s["section_name"] in texts]
+            if not hits:
+                continue
+            counts["headingAnnotations"] += 1
+            companions = (texts - {s["section_name"] for s in hits}) & all_body
+            if not companions:
+                counts["noExactBodyCompanion"] += 1
+                continue
+            selected = {p for s in hits for p in s["paragraphs"]}
+            inside = companions & selected
+            state = "all" if inside == companions else "some" if inside else "none"
+            if not counts[state]:
+                print(state, paper_id, question["question_id"], annotation["annotation_id"], len(inside), len(companions))
+            counts[state] += 1
+print(dict(counts))
+```
+
 Can several questions share one image? For 201 questions, all answerable annotations with visual evidence pointed to a single distinct caption per question. Grouping by paper ID and resolved image filename produced 186 groups: 174 singletons, ten pairs, one triple and one group of four. In paper `1603.00957`, three questions cited Table 1 for the baselines, previous best system and improvement. A worker could inspect the table once and return three separately keyed answers with their row or column evidence. Under one transmission per group this would use 186 image attachments instead of 201. The grouping uses annotation labels retrospectively; accuracy, actual transmissions and token savings remain unmeasured. A separate [synthetic image trial](bench/receipts/shared-image-questions.json) compared two questions about the same six digits. We ran left alone, both together, then right alone on Groq qwen/qwen3.8-27b. All three replies gave the expected values; only right alone returned raw JSON. The combined reply used 1,436 input and 22 output tokens. The two successful individual attempts together used 2,850 input and 22 output tokens. The right-only run also had an earlier attempt with incomplete usage. The 1,414-input-token difference compares successful worker attempts on one synthetic figure. We did not measure parent usage or research-table accuracy.
 
 For a live replication on the real table, score three answers separately. Table 1 on PDF page 6 has twelve prior-system rows above the authors' four configurations. For the list question, compare author/year pairs, preserving distinct works by the same authors. For the previous-best question, require Yih et al. (2015), with average question-wise F1 of 52.5 if a score is given. For the improvement, the authors' best row is 53.3, an absolute gain of 0.8 F1 points. Comparing 53.3 with their own 44.1 configuration answers a different question. One Qasper annotation spells Bordes as Border; accept the spelling printed in the table. These checks establish a reference for scoring future image trials. [Original table and discussion](https://arxiv.org/pdf/1603.00957#page=6)
