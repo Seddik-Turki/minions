@@ -12,6 +12,8 @@ For a failed tool call, inspect the full attempt receipt (`compact: false`). `to
 
 ## Reviewing research papers
 
+Use the citation preview to locate the passage, then read enough of it to verify the population, metric and direction of each comparison. If accuracy was measured for one language and only latency for another, report the second language's accuracy comparison as unknown. A contrary verdict requires evidence about that same metric and population. Check the worker's verdict against its cited line even when its explanation quotes the limitation correctly.
+
 When many records share a reading, include it once per worker packet with the IDs of the records it serves. Preserve multiplicities for counts and weights. Budget each serialized packet separately because workers in different batches can need the same reading.
 
 If several questions about one paper exceed the packet budget, split them by question first. Keep each question's retrieved passages and measure the serialized packets again. If one question still exceeds the allowance, check what evidence a shorter packet would drop. For example, a related-work passage can support a comparison of methods. To claim the authors tested against an earlier system, locate the experiment or results table. If the supplied passages only support the methodological comparison, say so and identify the empirical comparison as unresolved.
