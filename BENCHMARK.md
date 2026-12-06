@@ -7381,6 +7381,47 @@ FROM combined WHERE origins_without_scores > 0
 GROUP BY serving_origins, origins_without_scores ORDER BY 1, 2;
 ```
 
+#### When can an airport worker stop checking a missing-score flag?
+
+Once the three airports have each returned their complete list of locally flagged destination-days, the parent already knows two things about every candidate: at least one flight was scheduled, and the flagging origins had zero scores. For each remaining origin, ask whether it recorded **any** arrival-delay score for that date and destination. A single positive answer rules out the gap. Confirm the gap only after every remaining origin has answered negatively. An unavailable report leaves the candidate open.
+
+Across the 663 candidates, asking all remaining origins requires 1,293 airport-by-candidate checks. Stopping at the first score took 934 checks in EWR–JFK–LGA order and 1,104 in LGA–JFK–EWR order, the extremes among the six fixed orders on this export. Each recovered the same 245 destination-days as a full-table sum. The best observed order avoided 359 checks (27.8%). This counts individual lookup results; a worker can batch many results into one request. The replay assumes a common snapshot and complete local tables, so an absent key at an airport means zero scheduled flights there.
+
+```python
+import csv, hashlib, itertools, sys
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+scored = defaultdict(dict)
+with path.open(newline="") as f:
+    for r in csv.DictReader(f):
+        counts = scored[r["year"], r["month"], r["day"], r["dest"]]
+        origin = r["origin"]
+        counts[origin] = counts.get(origin, 0) + bool(r["arr_delay"])
+
+flags = {key: {o for o, n in counts.items() if n == 0} for key, counts in scored.items()}
+flags = {key: origins for key, origins in flags.items() if origins}
+origins = sorted({o for counts in scored.values() for o in counts})
+truth = {key for key, counts in scored.items() if sum(counts.values()) == 0}
+exhaustive = sum(len(origins) - len(known) for known in flags.values())
+for order in itertools.permutations(origins):
+    checks = 0
+    confirmed = set()
+    for key, known in flags.items():
+        for origin in order:
+            if origin in known:
+                continue
+            checks += 1
+            if scored[key].get(origin, 0) > 0:
+                break
+        else:
+            confirmed.add(key)
+    assert confirmed == truth
+    print(order, checks, exhaustive, len(confirmed))
+```
+
 #### Were arrival delays missing for two consecutive calendar days?
 
 In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
