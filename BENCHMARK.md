@@ -13618,6 +13618,51 @@ console.log(bytes.length, enc.encode(bytes.toString('utf8')).length);"""
     print(name, result.decode().strip())
 ```
 
+#### Can a unique filename citation be reused after upgrading pip?
+
+Across 27 pinned pip wheels, 7,443 filenames each identified exactly one member under `pip/` in the earlier wheel of an adjacent release pair. Looking up those same filenames in the next release gave 7,229 matches at the original path, 190 missing names, 21 ambiguous names and **three unique matches at a different path**. The unit is a filename per adjacent pair. Matching is case-sensitive and covers all non-directory members under `pip/`.
+
+For example, in 20.0, `requirements.py` identified only the vendored packaging module. In 20.1 it also matched pip's internal resolver module. A subtler change occurred between 21.0 and 21.1. In both releases `_in_process.py` had a single match, but its containing directory changed from `pep517` to `pep517/in_process`. A reviewer carrying a worker citation into a new release should resolve the filename again and compare its full path with the recorded one. Reusing a content judgment also requires checking the bytes.
+
+Pass the wheel directory to this replay from the checkout. It verifies each archive against its pinned digest.
+
+```python
+from collections import Counter, defaultdict
+from pathlib import Path
+import runpy, sys, zipfile
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+versions = sorted((name.split("-")[1] for name in helpers["PUBLISHED"]),
+                  key=lambda v: tuple(map(int, v.split("."))))
+previous = None
+counts, examples = Counter(), {}
+for version in versions:
+    wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
+    current = defaultdict(list)
+    with zipfile.ZipFile(wheel) as archive:
+        for item in archive.infolist():
+            if item.filename.startswith("pip/") and not item.is_dir():
+                current[item.filename.rsplit("/", 1)[-1]].append(item.filename)
+    if previous is not None:
+        for name, paths in previous.items():
+            if len(paths) != 1:
+                continue
+            matches = current.get(name, [])
+            if not matches:
+                state = "missing"
+            elif len(matches) > 1:
+                state = "ambiguous"
+            elif matches == paths:
+                state = "same path"
+            else:
+                state = "different path"
+            counts[state] += 1
+            examples.setdefault(state, (prior_version, version, paths, matches))
+    previous, prior_version = current, version
+print(len(versions), sum(counts.values()), dict(counts))
+print(examples["different path"], examples["ambiguous"])
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
