@@ -184,32 +184,41 @@ export function matchingBenchmarks(sections,query,related,{wholeWordsOnly=false}
 
 export {benchmarkUri, readmePrefix, receiptPrefix, receiptFiles, replayPrefix, replayFiles, sourcePrefix, sourceFiles, markdownSections, topicId, benchmarkSections};
 
+let referenceCache;
 export async function referenceSections() {
   const document=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
-  return markdownSections(document,2).map(({title,markdown})=>{
+  if(referenceCache?.document===document) return referenceCache.sections;
+  const sections=markdownSections(document,2).map(({title,markdown})=>{
     const uri='sidekick://reference/'+topicId(title);
     const subsections=markdownSections(markdown).slice(1).map(child=>({
       title:child.title,uri:uri+'/'+topicId(child.title),markdown:child.markdown
     }));
     return {title,uri,markdown,subsections};
   });
+  referenceCache={document,sections};
+  return sections;
 }
 
 export function searchReference(sections,query,related) {
   const phrase=query.trim().normalize('NFC').toLowerCase();
   if(!phrase || phrase.length>512) throw Error('Expected a search phrase of 1 to 512 characters');
   // Match each nested workflow independently of its parent and siblings.
-  const parts=sections.flatMap(section=>[
-    {...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections
-  ]);
+  let indexed=referenceCache?.sections===sections && referenceCache.indexed;
+  if(!indexed) {
+    const parts=sections.flatMap(section=>[
+      {...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections
+    ]);
+    indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown),
+      literalMarkdown:part.markdown.normalize('NFC').toLowerCase()}));
+    if(referenceCache?.sections===sections) referenceCache.indexed=indexed;
+  }
   let matches;
   if(related) {
-    const indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown)}));
     const ranked=matchingBenchmarks(indexed,phrase,true);
     const exact=part=>part.title.trim().normalize('NFC').toLowerCase()===phrase;
     matches=[...ranked.filter(exact),...ranked.filter(part=>!exact(part))].slice(0,10);
   } else {
-    matches=parts.filter(part=>part.markdown.normalize('NFC').toLowerCase().includes(phrase));
+    matches=indexed.filter(part=>part.literalMarkdown.includes(phrase));
   }
   return matches.map(({title,uri})=>({title,uri}));
 }

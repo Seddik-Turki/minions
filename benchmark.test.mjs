@@ -31,6 +31,24 @@ test('a running catalog reloads a same-size replacement with the original modifi
   assert.match((await readBenchmarkTopic('#bravo')).text,/later/);
 });
 
+test('workflow searches reflect edits to a nested guide without restarting',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-guide-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const modulePath=join(dir,'benchmark-catalog.mjs'), guideDir=join(dir,'skills','free-sidekick');
+  await mkdir(guideDir,{recursive:true});
+  await copyFile(new URL('./benchmark-catalog.mjs',import.meta.url),modulePath);
+  await writeFile(join(dir,'package.json'),'{"files":[]}');
+  const {referenceSections,searchReference}=await import(pathToFileURL(modulePath));
+  for(const [current,absent] of [['alpha','bravo'],['bravo','alpha']]) {
+    await writeFile(join(guideDir,'REFERENCE.md'),'## Parent\n\n### Child\n\n'+current+'\n');
+    const sections=await referenceSections();
+    for(const related of [true,false]) {
+      assert.deepEqual(searchReference(sections,current,related),[{title:'Child',uri:'sidekick://reference/parent/child'}]);
+      assert.deepEqual(searchReference(sections,absent,related),[]);
+    }
+  }
+});
+
 test('a topic can return just its packaged evidence paths',()=>{
   const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
   const read=(topic,...flags)=>execFileSync(process.execPath,[cli,'benchmarks','read',
