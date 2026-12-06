@@ -10255,6 +10255,59 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print('comparable release pairs:', comparable)
 ```
 
+#### How many wheel payloads need reading for a permission-only diff?
+
+For each adjacent pair of pinned pip releases, first compare the archived Unix permission bits for shared `pip/` paths. Equal modes rule a path out immediately. For the rest, a different uncompressed length or CRC rules out identical bytes. Confirm the remaining candidates by reading both payloads; equal length and CRC alone cannot establish equality.
+
+A pair-by-pair comparison covered 7,263 shared path pairs with Unix metadata on both sides. Of these, 1,743 had different modes and 1,197 survived the length and CRC checks. All 1,197 had identical bytes on direct comparison. The filtered pass requested **21,950,878 uncompressed payload bytes**, versus **188,617,455** for reading both sides of every comparable pair (88.4% fewer). Both methods returned the same path set for each release pair. The totals count a wheel member again if it participates in two comparisons and exclude the common archive-digest verification. They measure payload volume, not elapsed time or worker tokens.
+
+Run from the checkout with the pinned wheel directory as the argument:
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+paths = sorted((Path(sys.argv[1]) / n for n in pins),
+               key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+for path in paths:
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[path.name]
+
+def entries(wheel):
+    return {m.filename: m for m in wheel.infolist()
+            if m.create_system == 3 and not m.is_dir() and m.filename.startswith("pip/")}
+
+counts, sizes = Counter(), Counter()
+for old, new in zip(paths, paths[1:]):
+    with ZipFile(old) as a, ZipFile(new) as b:
+        left, right = entries(a), entries(b)
+        expected, candidates = set(), set()
+        for p in left.keys() & right.keys():
+            x, y = left[p], right[p]
+            size = x.file_size + y.file_size
+            changed = ((x.external_attr ^ y.external_attr) >> 16) & 0o777
+            counts["all"] += 1
+            sizes["all"] += size
+            # Exhaustive reference checks both payloads even when modes agree.
+            if a.read(x) == b.read(y) and changed:
+                expected.add(p)
+            if not changed:
+                continue
+            counts["mode"] += 1
+            sizes["mode"] += size
+            if (x.file_size, x.CRC) != (y.file_size, y.CRC):
+                continue
+            counts["verify"] += 1
+            sizes["verify"] += size
+            if a.read(x) == b.read(y):
+                candidates.add(p)
+        assert candidates == expected
+        counts["confirmed"] += len(candidates)
+print(dict(counts), dict(sizes))
+```
+
 #### Does pip preserve the wheel's execute bits after installation?
 
 In six offline target installs on Ubuntu 24.04 under WSL, pip 24.0 running on Python 3.12.3 installed `pip/_internal/__init__.py` with execute bits from the 25.3 wheel under every tested umask. The same path from the 25.2 wheel had no execute bits. The ordinary module `pip/__main__.py` served as a control. Its archived mode was `0644` in both wheels, and its installed mode followed the umask.
