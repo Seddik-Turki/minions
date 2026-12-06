@@ -1049,13 +1049,17 @@ else switch (command) {
     const json = rest.length === 1 && rest[0] === '--json';
     if (rest.length && !json) fail('Usage: free-sidekick demo [--json]');
     try {
-      const receipt = JSON.parse(readFileSync(path.join(packageRoot, 'bench/receipts/bundled-demo-stdio.json'), 'utf8'));
+      const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
+      const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
       const trial = receipt.runs.find(run => run.status === 'completed');
       const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8');
       const {replayTerminalCitations} = await import('../worker.mjs');
       const {sourceLines} = replayTerminalCitations(trial.answer, log, trial.sourceLines);
       if (json) {
-        console.log(JSON.stringify({replay: true, served: trial.served, answer: trial.answer, sourceLines}, null, 2));
+        console.log(JSON.stringify({
+          replay: true, receiptFile, served: trial.served, recordedAttempts: trial.attempts,
+          answer: trial.answer, sourceLines
+        }, null, 2));
         break;
       }
       console.log(`Offline build-log demo · saved answer from ${trial.served.provider}/${trial.served.model}\n`);

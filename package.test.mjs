@@ -141,7 +141,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const demoTrial=demoReceipt.runs.find(run=>run.status==='completed');
     const demoLogLines=(await readFile(path.join(installed,'demo/asset-build.log'),'utf8')).split(/\r?\n/);
     const demoJson=JSON.parse(execFileSync(process.execPath,[cli,'demo','--json'],{env:isolated,cwd:dir,encoding:'utf8'}));
-    assert.deepEqual(demoJson,{replay:true,served:demoTrial.served,answer:demoTrial.answer,
+    assert.deepEqual(demoJson,{replay:true,receiptFile:'bench/receipts/bundled-demo-stdio.json',
+      served:demoTrial.served,recordedAttempts:demoTrial.attempts,answer:demoTrial.answer,
       sourceLines:[4,7,8,10].map(line=>({file:'<terminal>',line,text:demoLogLines[line-1]}))});
     assert.ok(demoOutput.includes(demoTrial.answer));
     assert.ok(demoOutput.includes(demoTrial.served.model));

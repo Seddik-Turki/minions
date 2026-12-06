@@ -18,7 +18,7 @@ In one build-log pilot, Claude Code used **48,091 host tokens with Minions versu
 node bin/free-sidekick.mjs demo
 ```
 
-With the CLI on your PATH, run `free-sidekick demo` from any directory. Compare the saved answer with its four quoted lines. Line 4 shows the cache retry succeeded, line 7 names the missing `assets/icons/pause.svg`, line 8 shows the failing stage, and line 10 explains why packaging was skipped. This replay works without an API key or network connection. Use `free-sidekick demo --json` to read the saved answer, serving model, and cited log lines from a script.
+With the CLI on your PATH, run `free-sidekick demo` from any directory. Compare the saved answer with its four quoted lines. Line 4 shows the cache retry succeeded, line 7 names the missing `assets/icons/pause.svg`, line 8 shows the failing stage, and line 10 explains why packaging was skipped. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. Open the file named by `receiptFile` for the full trial.
 
 To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
