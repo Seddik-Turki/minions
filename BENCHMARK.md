@@ -741,6 +741,28 @@ for (const rows of packets) {
 subprocess.run(["node", "-e", script], input=json.dumps(packets).encode(), check=True)
 ```
 
+### Can a worker read the smaller alert packet?
+
+In a synthetic follow-up to the BGL replay, a Groq `openai/gpt-oss-120b` worker read five tag-minute rows and reported the longest run of occupied seconds in each. All three delegations used `read_file`, took two requests, and cited the correct row for every tag. Two values in the mixed packet were wrong despite those citations.
+
+| Worker input | Returned run lengths, A through E | Exact | Reported worker input / output tokens |
+| --- | --- | ---: | ---: |
+| Offset arrays | 9, 10, 1, 7, 11 | 5/5 | 918 / 371 |
+| Shorter of offset array or hexadecimal mask | 8, 10, 1, 6, 11 | 3/5 | 835 / 2204 |
+| Inclusive ranges | 9, 10, 1, 7, 11 | 5/5 | 841 / 417 |
+
+The reference runs are 9, 10, 1, 7, 11 seconds. The array and mixed arms received the same prompt. After seeing the two errors, we tried inclusive ranges and changed the encoding description in the prompt. Each arm ran once. For this task a parent can compute run lengths locally and ask a worker to interpret the result, or send inclusive ranges when the worker needs to inspect the gaps. The hexadecimal packet reduced input here but used the most total worker tokens.
+
+The five rows below show the exact occupied ranges in the follow-up packet. Expand each range inclusively for the offset arm. For the mixed arm use the shorter-row rule above; only C stays an array. The task requested the longest consecutive run per tag in this minute with a terminal line citation for each finding.
+
+```jsonl
+["A",500,[[15,23],[40,40]]]
+["B",500,[[45,54]]]
+["C",500,[[3,3],[54,54]]]
+["D",500,[[5,11],[13,18]]]
+["E",500,[[0,0],[3,3],[7,7],[27,37]]]
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
