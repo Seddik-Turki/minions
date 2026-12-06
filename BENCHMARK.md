@@ -5738,6 +5738,43 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').trimEnd().split(/\r?
 console.log({rows, shorterSwitches, bytePolicy, tokenPolicy, budgets});
 ```
 
+### Does a later test month measure performance on unfamiliar aircraft?
+
+A team evaluating arrival-delay predictions can split the pinned nycflights13 flights by month and still test predominantly on familiar aircraft. Taking January through November as training and December as evaluation, keep rows with a recorded arrival delay in each split. The training set has 300,326 flights. December has 27,020 eligible flights, all with a tail number, and 1,115 more with no arrival-delay label.
+
+Of the 27,020 evaluation flights, **26,830 (99.3%)** had a tail number seen in training. Counting distinct aircraft identifiers gives **3,064 of 3,101 (98.8%)** seen. A claim about performance on unfamiliar tails would therefore need its own score on the **190 flights from 37 unseen tails**. The overlap measures the composition of this split. Whether a model benefits from prior exposure depends on its features and predictions.
+
+Replay with Python 3.10 or later and the pinned flights CSV as the argument. Tail numbers are matched exactly and the training set stays fixed throughout December.
+
+```python
+import csv, hashlib, sys
+from collections import Counter
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+training, evaluation = set(), Counter()
+missing_id = missing_label = before = 0
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        train = int(row["month"]) <= 11
+        tail = row["tailnum"]
+        if not row["arr_delay"]:
+            missing_label += not train
+            continue
+        if train:
+            before += 1
+            if tail:
+                training.add(tail)
+        elif tail:
+            evaluation[tail] += 1
+        else:
+            missing_id += 1
+seen = training.intersection(evaluation)
+print(before, missing_label, missing_id, len(seen), len(evaluation),
+      sum(evaluation[t] for t in seen), evaluation.total())
+```
+
 ### Can January and December flight records establish monthly aircraft presence?
 
 Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
