@@ -7150,6 +7150,39 @@ Two further replay cases add a second check limiting retries to three. In both c
 
 The replay runs both checks on all four states and verifies the failed IDs. A local set difference distinguishes these two controlled cases without inference. For real CI, establish that the same checks ran with comparable inputs before interpreting a missing failure. A repeated test ID can also fail for a different reason, so retain its assertion or diagnostic when attributing a regression.
 
+## Can a changed-file list establish that three shipped guides agree?
+
+Minions ships the same worker instructions under `skills`, `.agents/skills` and `.claude/skills`. A release reviewer can compare their three Git blob IDs in the candidate tree before assigning anyone to read the guides. Matching IDs establish identical committed bytes. When the IDs differ, request a diff between one representative of each distinct blob. A path missing from the tree needs its own finding.
+
+We replayed 2,287 consecutive first-parent revisions after `94d62eaf` through `09302cf2` in this repository. All six paths existed throughout. The three REFERENCE.md copies differed at 58 revisions. A rule that flags a revision when exactly one or two copies changed content would flag 40 revisions. It caught 35 of the 58, missed 23 that inherited drift without editing any copy, and flagged five revisions that restored agreement by updating two copies. For SKILL.md the same rule caught five of nine divergent revisions, missed four inherited states and flagged four repairs. These are counts of repository snapshots; a discrepancy can persist across commits.
+
+At `a7a9eb4a`, no reference copy changed, yet the host copies shared blob `e89a5dd5` and the packaged copy still had `5c6c31b3`. At `875d9928` two copies changed and all three ended at `c53d7c19`. For a release check, compare the resulting tree. Use changes relative to the parent when the question is which commit introduced or repaired a difference.
+
+The replay runs locally in a Minions clone containing both revisions. Each tally key is the number of changed blobs followed by whether all three copies agree.
+
+```python
+import subprocess
+from collections import Counter
+base, tip = "94d62eaf", "09302cf2"
+def git(*args, data=None):
+    return subprocess.check_output(["git", *args], input=data, text=True)
+revs = [base] + git("rev-list", "--first-parent", "--reverse", base+".."+tip).splitlines()
+for name in ("SKILL.md", "REFERENCE.md"):
+    paths = [f"{d}/skills/free-sidekick/{name}" for d in (".agents", ".claude")] + [f"skills/free-sidekick/{name}"]
+    query = "".join(f"{rev}:{path}\n" for rev in revs for path in paths)
+    blobs = git("cat-file", "--batch-check=%(objecttype) %(objectname)", data=query).splitlines()
+    assert len(blobs) == len(revs)*3 and all(row.startswith("blob ") for row in blobs)
+    states = [blobs[i:i+3] for i in range(0,len(blobs),3)]
+    tally = Counter()
+    examples = {}
+    for rev, old, new in zip(revs[1:], states, states[1:]):
+        edits = sum(a!=b for a,b in zip(old,new))
+        same = len(set(new))==1
+        tally[edits,same]+=1
+        examples.setdefault((edits,same),rev[:8])
+    print(name, sorted(tally.items()), examples)
+```
+
 ## Reviewing Git line-ending policy across checkouts
 
 Of 41 named templates in the pinned gitattributes corpus, 18 had a noncomment rule line with an explicit eol=lf or eol=crlf token. The Common template requests CRLF for CSV and LF for shell scripts. The replay applies that template in a temporary repository with core.autocrlf=false. It creates a CSV with LF and a shell script with CRLF, stages them and writes a fresh copy from the index to a separate directory. Run `python bench/survey-git-eol.py ARCHIVE.zip` with the [pinned template archive](https://codeload.github.com/gitattributes/gitattributes/zip/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4).
