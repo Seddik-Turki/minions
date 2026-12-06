@@ -92,6 +92,54 @@ def active_services(archive, day):
     return active
 
 
+def accessibility_shortlist(path, day, limit):
+    with ZipFile(path) as archive:
+        if declared_coverage(archive, day, day)["status"] == "outside":
+            raise ValueError("service date outside declared coverage")
+        active = active_services(archive, day)
+        trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "service_id"))
+                 if r["service_id"] in active}
+        stops = {}
+        for r in records(archive, "stops.txt", ("stop_id",)):
+            sid = r["stop_id"]
+            if not sid or sid in stops:
+                raise ValueError(f"empty or duplicate stop_id {sid!r}")
+            stops[sid] = r
+        visits = Counter()
+        for r in records(archive, "stop_times.txt", ("trip_id",)):
+            sid = r.get("stop_id")
+            if r["trip_id"] not in trips or not sid or r.get("start_pickup_drop_off_window"):
+                continue
+            pickup = r.get("pickup_type") or "0"
+            if pickup not in ("0", "1", "2", "3"):
+                raise ValueError(f"invalid pickup_type {pickup!r}")
+            if pickup == "0":
+                visits[sid] += 1
+    unknown = {}
+    for sid, count in visits.items():
+        current = sid
+        seen = set()
+        while current:
+            if current in seen or current not in stops:
+                raise ValueError(f"unresolved stop hierarchy for {sid!r} at {current!r}")
+            seen.add(current)
+            stop = stops[current]
+            flag = stop.get("wheelchair_boarding") or "0"
+            if flag not in ("0", "1", "2"):
+                raise ValueError(f"invalid wheelchair_boarding {flag!r} at {current!r}")
+            if flag != "0":
+                break
+            current = stop.get("parent_station")
+        else:
+            unknown[sid] = count
+    ranked = sorted(unknown, key=lambda sid: (-unknown[sid], sid))[:limit]
+    return {"serviceDate": day.isoformat(), "regularPickupRows": sum(visits.values()),
+            "unknownStops": len(unknown), "unknownPickupRows": sum(unknown.values()),
+            "selectedPickupRows": sum(unknown[sid] for sid in ranked),
+            "stops": [{"stopId": sid, "name": stops[sid].get("stop_name"), "pickupRows": unknown[sid]}
+                      for sid in ranked]}
+
+
 def trip_transfers(path, from_trip, to_trip):
     if not from_trip.strip() or not to_trip.strip():
         raise ValueError("Both trip IDs must be nonblank")
@@ -429,6 +477,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--accessibility-shortlist", type=int, metavar="N",
+                      help="Rank stops with unknown wheelchair boarding by regular fixed-stop pickup rows")
     mode.add_argument("--trip-transfers", nargs=2, metavar=("FROM_TRIP_ID", "TO_TRIP_ID"),
                       help="List raw transfers.txt rules naming this exact ordered pair of trips")
     mode.add_argument("--station-visits", metavar="STATION_ID",
@@ -455,7 +505,7 @@ if __name__ == "__main__":
     parser.add_argument("--next-call", nargs=2, metavar=("STOP_ID", "TIME"),
                         help="With --trip-matches, require this exact following scheduled call")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
-                        help="With --route-stops or --trip-matches, include only trips scheduled on this service date")
+                        help="Select trips scheduled on this service date for route, trip or accessibility lookups")
     parser.add_argument("--boarding-stops", action="store_true",
                         help="With --date, count distinct stops by the best pickup available in the window")
     parser.add_argument("--boarding-places", action="store_true",
@@ -475,13 +525,18 @@ if __name__ == "__main__":
         parser.error("--arrivals requires --trip-matches")
     if args.trip_matches and not args.service_date:
         parser.error("--trip-matches requires --service-date")
-    if args.service_date and not (args.route_stops or args.trip_matches):
-        parser.error("--service-date requires --route-stops or --trip-matches")
+    if args.accessibility_shortlist is not None and (args.accessibility_shortlist < 1 or not args.service_date):
+        parser.error("--accessibility-shortlist requires a positive N and --service-date")
+    if args.service_date and not (args.route_stops or args.trip_matches or args.accessibility_shortlist):
+        parser.error("--service-date requires --route-stops, --trip-matches or --accessibility-shortlist")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
+    if args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
         try:
-            if args.station_visits is not None:
+            if args.accessibility_shortlist is not None:
+                label = "accessibility shortlist"
+                result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist)
+            elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
             elif args.compare_trip_visits:

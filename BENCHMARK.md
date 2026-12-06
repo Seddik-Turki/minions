@@ -5180,7 +5180,9 @@ On the December 7, 2026 service day in the pinned MBTA feed, 480 of 7,110 stops 
 
 For a team with time to investigate ten stops, ranking the unknowns by scheduled pickup frequency put **2,466 visits (12.6% of visits with unknown labels)** in the review queue. The first stop, `11323` (Malcolm X Blvd opp O'Bryant HS), had 542 visits, boarding code `0` and no parent station. A missing label calls for verification. The counts measure scheduled opportunities to board. Actual ridership and conditions at the stop require separate evidence. [GTFS stop fields](https://gtfs.org/documentation/schedule/reference/#stopstxt)
 
-Run from the checkout with the pinned schedule ZIP as the first argument. Each eligible stop-time row counts once, including repeat visits by a trip. The denominator excludes visits that prohibit pickup or require special arrangements.
+For the ranked stop IDs and their row counts, run `python bench/survey-gtfs-departures.py schedule.zip --service-date 2026-12-07 --accessibility-shortlist 10`. The command counts fixed-stop rows in active trip templates. It excludes pickup windows and does not expand frequency-based service.
+
+Run the independent replay below from the checkout with the pinned schedule ZIP as the first argument. Each eligible stop-time row counts once, including repeat visits by a trip. The denominator excludes visits that prohibit pickup or require special arrangements.
 
 ```python
 import csv, io, runpy, sys, zipfile

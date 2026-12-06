@@ -8,6 +8,24 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_accessibility_shortlist_counts_active_regular_rows_and_inherits_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "service_id,trip_id\nS,T\nOFF,U\n")
+                feed.writestr("stops.txt", "stop_id,parent_station,wheelchair_boarding\n"
+                              "A,,0\nB,,\nP,,1\nC,P,0\nD,P,2\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type\n"
+                              "T,B,0\nT,A,\nT,B,0\nT,A,0\nT,C,0\nT,D,0\nT,B,2\nU,B,0\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--accessibility-shortlist", "1", "--service-date", "2026-12-07"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result["regularPickupRows"], 6)
+            self.assertEqual((result["unknownStops"], result["unknownPickupRows"]), (2, 4))
+            self.assertEqual(result["stops"], [{"stopId": "A", "name": None, "pickupRows": 2}])
+            self.assertEqual(result["selectedPickupRows"], 2)
+
     def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
