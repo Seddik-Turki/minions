@@ -16,6 +16,18 @@ votes = survey["abstention_votes"]
 
 
 class AnnotationEvidenceTest(unittest.TestCase):
+    def test_heading_evidence_preserves_repeated_sections_and_paragraph_matches(self):
+        answer = {"unanswerable": False, "evidence": ["Metrics", "metrics", "Setup"]}
+        question = {"question_id": "q", "answers": [{"annotation_id": "a", "answer": answer}]}
+        sections = [{"section_name": "Metrics", "paragraphs": ["Setup"]},
+                    {"section_name": "Setup", "paragraphs": []},
+                    {"section_name": "Metrics", "paragraphs": []}]
+        rows = survey["annotation_evidence"]({"p": {"qas": [question], "full_text": sections}},
+                                             "p", "q", "a")["evidence"]
+        self.assertEqual(rows, [{"text": "Metrics", "exactBodyLocations": [], "exactSectionHeadings": ["S1", "S3"]},
+                                {"text": "metrics", "exactBodyLocations": []},
+                                {"text": "Setup", "exactBodyLocations": ["S1P1"], "exactSectionHeadings": ["S2"]}])
+
     def test_reference_packet_requires_one_question(self):
         first, second = ({"question_id": "q", "answers": [{"answer": {"evidence": [text]}}]}
                          for text in ("first", "second"))

@@ -715,7 +715,11 @@ def annotation_evidence(papers, paper_id, question_id, annotation_id):
         raise ValueError(f"expected one annotation {annotation_id} for {question_id}, found {len(matches)}")
     positions = {}
     normalized_positions = {}
+    headings = {}
     for sec, section in enumerate(paper["full_text"], 1):
+        heading = section.get("section_name")
+        if heading and heading.strip():
+            headings.setdefault(heading, []).append(f"S{sec}")
         for para, text in enumerate(section["paragraphs"], 1):
             if text.strip():
                 location = f"S{sec}P{para}"
@@ -736,6 +740,8 @@ def annotation_evidence(papers, paper_id, question_id, annotation_id):
             candidates = normalized_positions.get(" ".join(text.split()))
             if candidates:
                 entry["whitespaceEquivalentBodyLocations"] = candidates
+        if text in headings and not text.startswith(marker):
+            entry["exactSectionHeadings"] = headings[text]
         evidence.append(entry)
     return {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id,
             "unanswerable": answer["unanswerable"], "evidence": evidence}
@@ -1890,7 +1896,7 @@ if __name__ == "__main__":
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
     parser.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
-                        help="show recorded evidence, exact matches, and whitespace-equivalent candidates for unmatched body text")
+                        help="show recorded evidence, exact paragraph, heading and caption matches, and whitespace-equivalent body candidates")
     parser.add_argument("--reference-packet", metavar="QUESTION_ID", help="Write the smaller UTF-8 JSON evidence packet for one question")
     parser.add_argument("--reference-packet-tokens", action="store_true", help="Include o200k_base token counts in the reference packet comparison")
     parser.add_argument("--reference-packet-sizes", action="store_true", help="Measure lossless per-question evidence indexing in compact JSON bytes")
