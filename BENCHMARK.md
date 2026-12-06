@@ -13172,6 +13172,49 @@ for filename in survey["PUBLISHED"]:
     previous, last = current, version
 ```
 
+#### Which callers followed a module to its new path?
+
+For the two unique content matches above, inspect the import statements inside each enclosing package. In pip 20.0, line 1 of `pip/_internal/distributions/__init__.py` imported `SourceDistribution` from `.source` by its absolute module name. The same file and line in 20.1 imported it from `.sdist`. This identifies a caller that adopted the new path and connects the file comparison to the import failure.
+
+The 138-byte compatibility helper tells a different story. In pip 22.3, three modules under `pip/_vendor/pep517/` imported `tomllib` from `._compat`: `build.py:9`, `check.py:15`, and `envbuild.py:12`. In 23.0, none of the five Python files under `pip/_vendor/pyproject_hooks/` contained a static import naming the helper, and the three former caller filenames were absent from that package. A worker can cite both the copied helper and the changed callers. Dynamic imports and callers elsewhere in the wheel remain outside this check.
+
+Replay from the repository root with the pinned wheel directory as the first argument. The output gives the version, number of Python files inspected, and matching import locations.
+
+```python
+import ast
+import runpy
+import sys
+from importlib.util import resolve_name
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for version, target in [
+    ("20.0", "pip._internal.distributions.source"),
+    ("20.1", "pip._internal.distributions.sdist"),
+    ("22.3", "pip._vendor.pep517._compat"),
+    ("23.0", "pip._vendor.pyproject_hooks._compat"),
+]:
+    prefix = target.rsplit(".", 1)[0].replace(".", "/") + "/"
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    sites = []
+    with ZipFile(wheel) as archive:
+        files = sorted(p for p in archive.namelist() if p.startswith(prefix) and p.endswith(".py"))
+        for path in files:
+            package = path.rsplit("/", 1)[0].replace("/", ".")
+            for node in ast.walk(ast.parse(archive.read(path))):
+                if isinstance(node, ast.Import):
+                    names = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    base = resolve_name("." * node.level + (node.module or ""), package)
+                    names = [base] + [base + "." + a.name for a in node.names]
+                else:
+                    continue
+                if target in names:
+                    sites.append((path, node.lineno))
+    print(version, len(files), sites)
+```
+
 The sample uses the PyPI wheel from each exact two-component pip release numbered 20.0 through 26.2 inclusive, including historical releases regardless of yanked status. The downloads were checked against the SHA-256 values from PyPI. Run `python bench/survey-pip-vendoring.py DIRECTORY --download` to fetch the published sample into an empty directory. To replay offline, use `--published` with the same directory. Both modes verify all 27 filenames and pinned SHA-256 digests. Omit the flags to inventory a custom sample. The replay reads ZIP members and Python syntax without installing or importing the wheels. It prints each archive digest, dependency declarations, file count, Requests pin and packaged version assignment. [PyPI release files and hashes](https://pypi.org/pypi/pip/json)
 
 In 26 wheels the Requests pin agreed with the packaged version assignment. The pip 20.0 wheel omitted `pip/_vendor/vendor.txt`, but line 8 of its `pip/_vendor/requests/__version__.py` declared 2.22.0. The 20.1 manifest pinned 2.23.0. A Gemini 3.5 Flash Lite worker read four extracted evidence lines and correctly identified that 20.0 bundled Requests and that the 20.1 pin could not establish the earlier version. Its receipt cited lines 2 and 4 and recorded 639 input and 134 output tokens. The parent verified those lines and read the 20.0 version file independently. No parent-token comparison was run.
