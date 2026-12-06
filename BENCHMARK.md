@@ -676,6 +676,38 @@ When the event ID is unknown, run the same script on one CSV with `--top-events 
 
 Can a 250-record excerpt identify the most frequent event in a 2,000-record sample? For each file the recurrence replay compares the complete set of tied leaders with the leaders of each of eight consecutive excerpts. The first excerpt agreed in nine files and had no leader in common in seven. Across all 128 excerpts the sets matched in 73, overlapped partially in three and were disjoint in 52. The first excerpts also omitted 866 of the 1,363 dataset-scoped event IDs. Preserve the scope of a frequency claim when giving a worker examples. For a file-wide claim, supply full-file counts. The samples retain their published order and establish no guarantee for another sampling scheme.
 
+### Did the alerts continue for ten seconds within the same minute?
+
+Across the pinned BGL log, 2,110 combinations of alert tag and Unix epoch minute contained at least one alert. For 958, the first and last occupied seconds spanned at least ten seconds inclusive. Only 804 had an alert in each of ten consecutive seconds. For example, APPSEV appeared at offsets 25 and 56 in the minute starting at epoch 1127987400. Reporting just those endpoints could make two isolated seconds look like a sustained burst.
+
+A worker can return a 60-bit presence mask per tag and minute, with bit zero representing the first second. Combining masks for the same key across chunks uses bitwise OR. The mask preserves every occupied second and discards within-second multiplicity. Use it for continuity questions within a minute. For runs crossing minute boundaries, also join adjacent masks for the same tag. Compact JSON Lines took 82,867 bytes with fixed-width hexadecimal masks versus 168,857 bytes with offset arrays for the same keys. This measures packet bytes only.
+
+Replay with Python and the pinned `BGL.zip` path as the first argument.
+
+```python
+import collections, json, sys, zipfile
+from pathlib import Path
+archive = Path(sys.argv[1])
+
+masks = collections.defaultdict(int)
+with zipfile.ZipFile(archive) as z, z.open("BGL.log") as log:
+    for row in log:
+        tag, epoch, *_ = row.split(None, 2)
+        if tag != b"-":
+            minute, second = divmod(int(epoch), 60)
+            masks[tag.decode(), minute] |= 1 << second
+
+totals = [0, 0]
+span_hits = sustained = 0
+for (tag, minute), mask in masks.items():
+    seconds = [s for s in range(60) if mask >> s & 1]
+    span_hits += seconds[-1] - seconds[0] + 1 >= 10
+    sustained += "1" * 10 in format(mask, "b")
+    for i, value in enumerate((seconds, f"{mask:015x}")):
+        totals[i] += len(json.dumps([tag, minute, value], separators=(",", ":")).encode()) + 1
+print(len(masks), span_hits, sustained, totals)
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
