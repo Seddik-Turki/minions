@@ -2313,7 +2313,9 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   answer='Wheel delta (terminal:2, 3) and remainder [terminal:3,\t1].';
   assert.deepEqual((await delegate(args)).sourceLines.map(row=>row.line),[2,3,1]);
   answer='Other quantities (terminal:1, 2,345) and link [terminal:1, 3](report.csv).';
-  assert.ok((await delegate(args)).sourceLines?.every(row=>row.line===1) ?? true);
+  assert.equal((await delegate(args)).sourceLines,undefined);
+  answer='Linked [terminal:2](report.csv) and [terminal:1][other]. Actual evidence: terminal:3, see below.';
+  assert.deepEqual((await delegate(args)).sourceLines.map(row=>row.line),[3]);
   answer='Maximum +9 [terminal:2,4,6]. Minimum -2 [terminal:2,5].';
   const suppliers=['supplier','A','B','C','D','E'];
   const bounds=await delegate({...args,terminalOutput:suppliers.join('\n')});

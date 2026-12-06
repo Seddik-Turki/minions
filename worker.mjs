@@ -956,6 +956,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
     ];
     for(const pattern of ranges) {
       for(const match of answer.matchAll(pattern)) {
+        if(match.groups && (match[0].startsWith('[') || match[0].startsWith('('))) {
+          const end=match.index+match[0].length;
+          // Let the delimited-list parser validate the whole numeric list.
+          if(answer[end]===',' && /^,[ \t]*\d/.test(answer.slice(end))) continue;
+          if(match[0].startsWith('[') && answer[end]===']' && ['(', '['].includes(answer[end+1])) continue;
+        }
         const first=Number(match.groups ? match.groups.first : match.at(-2));
         if(match.groups?.column!==undefined) {
           addStart('<terminal>',first,undefined,match.index,Number(match.groups.column));
