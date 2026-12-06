@@ -1742,6 +1742,8 @@ Suppose a review of Draft 2019-09 has finished and a worker receives a Draft 202
 | Changed schema, same input | 82 | 4 |
 | Changed schema and input | 22 | 21 |
 
+Use `python bench/replay-schema-dialects.py SUITE.zip --case draft2019-09 items.json 1 1` to export the schema and input for a worker. The packet includes its pinned coordinate. Add `--show-expected` for the parent-side answer key. This lookup uses the Python standard library and preserves the declared dialect inside the schema.
+
 The remaining 101 new-draft cases have no old coordinate, and 76 old coordinates have no new counterpart. For a cross-draft review, record the dialect with each result and compare the actual fixtures before interpreting a disagreement as changed validator behavior. Here the schema comparison drops only the root `$schema` declaration, and the input and schema comparisons serialize parsed JSON with sorted object keys. That measures structural agreement under this comparison rule. Semantic equivalence, reference resolution and validator execution require separate checks.
 
 ```python

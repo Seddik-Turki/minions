@@ -6,19 +6,49 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
-from jsonschema import Draft7Validator, Draft202012Validator
-from referencing import Registry
-
 REVISION = "3fd78f0414f164251f040e7aa9c0b386ebc06971"
 FILES = ("type", "properties", "required", "enum", "const", "anyOf", "allOf",
          "oneOf", "not", "items", "contains", "patternProperties", "additionalProperties")
 
 
-def replay(path):
-    if version("jsonschema") != "4.25.1":
-        raise ValueError("Expected jsonschema 4.25.1")
+def verify_archive(path):
     if hashlib.sha256(path.read_bytes()).hexdigest() != "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7":
         raise ValueError("Expected pinned JSON-Schema-Test-Suite archive")
+
+
+def lookup_case(path, dialect, filename, group_index, test_index, show_expected):
+    if Path(filename).name != filename or "/" in filename or "\\" in filename or not filename.endswith(".json"):
+        raise ValueError("Expected a top-level suite JSON filename")
+    if not dialect or not all(c.isalnum() or c == "-" for c in dialect):
+        raise ValueError("Invalid suite dialect")
+    group_index, test_index = int(group_index), int(test_index)
+    if min(group_index, test_index) < 0:
+        raise ValueError("Group and test indices must be zero or greater")
+    verify_archive(path)
+    with ZipFile(path) as archive:
+        member = f"JSON-Schema-Test-Suite-{REVISION}/tests/{dialect}/{filename}"
+        if member not in archive.namelist():
+            raise ValueError(f"No suite file {dialect}/{filename}")
+        groups = json.loads(archive.read(member))
+    if group_index >= len(groups):
+        raise ValueError(f"Group index {group_index} outside {filename}")
+    group = groups[group_index]
+    if test_index >= len(group["tests"]):
+        raise ValueError(f"Test index {test_index} outside group {group_index}")
+    case = group["tests"][test_index]
+    result = dict(revision=REVISION, dialect=dialect, file=filename, groupIndex=group_index,
+                  testIndex=test_index, schema=group["schema"], data=case["data"])
+    if show_expected:
+        result["expectedValid"] = case["valid"]
+    return result
+
+
+def replay(path):
+    from jsonschema import Draft7Validator, Draft202012Validator
+    from referencing import Registry
+    if version("jsonschema") != "4.25.1":
+        raise ValueError("Expected jsonschema 4.25.1")
+    verify_archive(path)
     with ZipFile(path) as archive:
         for dialect, validator in (("draft7", Draft7Validator), ("draft2020-12", Draft202012Validator)):
             total = matched = 0
@@ -40,6 +70,8 @@ def replay(path):
 
 
 def check_repairs():
+    from jsonschema import Draft7Validator, Draft202012Validator
+    from referencing import Registry
     definition = {"amount": {"type": "integer"}}
     worker = {"$defs": definition, "definitions": definition,
               "$ref": "#/$defs/amount", "minimum": 10}
@@ -61,5 +93,17 @@ def check_repairs():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    replay(parser.parse_args().archive)
-    check_repairs()
+    parser.add_argument("--case", nargs=4, metavar=("DIALECT", "FILE", "GROUP", "TEST"),
+                        help="export one top-level suite fixture by zero-based indices")
+    parser.add_argument("--show-expected", action="store_true", help="include the suite verdict in --case output")
+    args = parser.parse_args()
+    if args.case:
+        try:
+            print(json.dumps(lookup_case(args.archive, *args.case, args.show_expected)))
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+    else:
+        if args.show_expected:
+            parser.error("--show-expected requires --case")
+        replay(args.archive)
+        check_repairs()
