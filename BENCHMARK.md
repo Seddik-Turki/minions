@@ -2838,6 +2838,8 @@ SELECT position, missing, covered, total,
 FROM ranked r WHERE 2*covered >= total AND 2*(covered-missing) < total;
 ```
 
+With one worker per month, all 1,095 named day/origin/count rows used 14,161 bytes. The 12 frequency tables used 1,836 bytes. Requesting every row at or above the cutoff added 1,168 bytes for 83 candidates, including all seven tied days. Sorting by missing count, then date and origin, reproduced the same 78 assignments in order. The two rounds used 3,004 response bytes, 78.8% fewer than the single full return. This measures compact JSON arrays with one newline per monthly response. The caller knows the month from the assignment. Prompts, transport and latency are outside the byte counts. [Replay the packet comparison](bench/survey-flight-backlog-packets.py) with `python bench/survey-flight-backlog-packets.py flights.csv` on Python 3.11 or later.
+
 ### Which airport needs the most departure records checked today?
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
