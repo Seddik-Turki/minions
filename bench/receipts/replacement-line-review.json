@@ -1,0 +1,52 @@
+{
+  "runs": [
+    {
+      "id": "replacementOnly",
+      "task": "Read the packet. Give each replacement value and its destination file line, with terminal:N citations to the packet. Can we determine whether either value increased? Explain briefly.",
+      "terminalOutput": "Replacement packet for synthetic config.py. Each row is [one-based destination line, new text].\n[14,\"max_jobs = 7\"]\n[119,\"retry_delay = 3\"]",
+      "answer": "Based on the packet in the terminal, here are the replacement values and their destination file lines:\n\n* Line 14: `max_jobs = 7` (Citation: terminal:2)\n* Line 119: `retry_delay = 3` (Citation: terminal:3)\n\n**Can we determine whether either value increased?**\nNo, we cannot determine if either value increased. The packet only provides the new replacement values (7 and 3), but it does not supply the original or prior values that were in the destination file for comparison.",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 598,
+          "outputTokens": 137,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "id": "withPrior",
+      "task": "Read the packet. Give each replacement value and its destination file line, with terminal:N citations to the packet. Can we determine whether either value increased? Explain briefly. For each setting give the signed change (new minus old) and cite the prior line too.",
+      "terminalOutput": "Replacement packet for synthetic config.py. Each row is [one-based destination line, new text].\n[14,\"max_jobs = 7\"]\n[119,\"retry_delay = 3\"]\nPrior values from the same destination file:\n[119,\"retry_delay = 5\"]\n[14,\"max_jobs = 4\"]",
+      "answer": "Based on the packet provided in the terminal, here are the replacement values, destination file lines, and the changes:\n\n* **Line 14:** New value `max_jobs = 7` (Terminal:2). \n  * Prior value: `max_jobs = 4` (Terminal:6).\n  * Signed change: $7 - 4 = +3$.\n* **Line 119:** New value `retry_delay = 3` (Terminal:3).\n  * Prior value: `retry_delay = 5` (Terminal:5).\n  * Signed change: $3 - 5 = -2$.\n\n**Can we determine whether either value increased?**\nYes. `max_jobs` increased (from 4 to 7), while `retry_delay` decreased (from 5 to 3).",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 676,
+          "outputTokens": 200,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "accepted"
+    }
+  ]
+}
