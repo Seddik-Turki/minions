@@ -3607,6 +3607,42 @@ SELECT SUM(1 + CAST((julianday(last_day)-julianday(first_day))/7 AS INTEGER)
 FROM windows;
 ```
 
+### Can last week's service predict which carrier dates will have a flight row?
+
+Freeze the carrier roster after the first 28 days of the pinned 2013 nycflights13 CSV. Score each of those 15 carriers on each of the remaining 337 dates, using only earlier weekdays for prediction. The outcome is whether the file contains a scheduled flight row for that carrier and date.
+
+| Prediction rule | Predicted and present | Predicted but absent | Missed present date | Correctly predicted absent |
+| --- | ---: | ---: | ---: | ---: |
+| Expect a row daily | 4,986 | 69 | 0 | 0 |
+| Row on the same weekday last week | 4,972 | 15 | 14 | 54 |
+| Row on at least three of the previous four matching weekdays | 4,964 | 15 | 22 | 54 |
+
+For a dashboard forecasting file coverage, last week's rule avoided 54 false alarms relative to expecting a row daily, at the price of missing 14 dates that had rows. The three-of-four rule missed eight additional dates with the same number of false alarms on this cohort. Roster coverage is a separate failure mode: OO first appeared on January 30 and had 32 recorded dates, all outside the 5,055 scored carrier-dates. Report newly appearing entities separately when evaluating a fixed roster.
+
+Run this Python replay with the pinned flights CSV as its first argument:
+
+```python
+import csv, sys
+from collections import Counter
+from datetime import date, timedelta
+with open(sys.argv[1], newline="", encoding="utf-8") as f:
+    seen = {(r["carrier"], date(int(r["year"]), int(r["month"]), int(r["day"])))
+            for r in csv.DictReader(f)}
+start = date(2013, 1, 29)
+roster = sorted({c for c, d in seen if d < start})
+for label in ("daily", "last_week", "three_of_four"):
+    outcomes = Counter()
+    for i in range((date(2013, 12, 31) - start).days + 1):
+        day = start + timedelta(days=i)
+        for carrier in roster:
+            history = [(carrier, day - timedelta(weeks=w)) in seen for w in (1, 2, 3, 4)]
+            predict = {"daily": True, "last_week": history[0], "three_of_four": sum(history) >= 3}[label]
+            outcomes[predict, (carrier, day) in seen] += 1
+    print(label, *(outcomes[key] for key in ((True,True),(True,False),(False,True),(False,False))))
+late = Counter(c for c, d in seen if d >= start and c not in roster)
+print("Recorded dates outside the initial roster:", dict(late))
+```
+
 ### Can a worker certify a carrier-day with no recorded delay from one shard?
 
 With consecutive 1,000-row shards in the pinned flights CSV, workers would find 124 carrier-day fragments with zero recorded arrival delays. Deduplicating the flagged dates by carrier still flags 123 carrier-days. Another shard holds a recorded delay for 110 of them. Only 13 carrier-days lack a recorded delay across the whole file. At 10,000 rows per shard there are 20 false alarms, and at 50,000 there is still one.
