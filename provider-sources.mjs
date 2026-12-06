@@ -805,9 +805,18 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     nvidiaInventory.comparison=nvidiaInventory.listing==='listed' ? 'listed_in_both' :
       nvidiaInventory.listing==='absent_from_snapshot' ? 'directory_only_in_compared_snapshots' : 'unavailable';
   }
+  const groqNotices=new Map(groq.entries.map(row=>[row.id,row.notices]));
+  const notices=(groqNotices.get(model) ?? []).map(notice=>{
+    const tokens=new Set(notice.replacementText.match(/[\w./:-]+/g) ?? []);
+    const replacementNotices=[];
+    for(const id of tokens) {
+      if(groqNotices.has(id)) replacementNotices.push({model:id,notices:groqNotices.get(id)});
+    }
+    return replacementNotices.length ? {...notice,replacementNotices} : notice;
+  });
   const groqDeprecations={source:groqDeprecationsUrl,observedAt:groq.observedAt,stale:groq.stale,
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
-    notices:groq.observedAt ? (groq.entries.find(row=>row.id===model)?.notices ?? []) : null};
+    notices:groq.observedAt ? notices : null};
   return {model,sources,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),

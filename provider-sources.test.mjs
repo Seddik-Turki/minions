@@ -565,7 +565,8 @@ test('scouting reuses recent observations and retains independent search evidenc
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
       groqChange==='edited' ? '| older | 1/8/25 | next |' : '| older | 1/6/25 | newer or other (text only) |',
-      '| older | 2/6/25 | — |'
+      '| older | 2/6/25 | — |',
+      '| newer | 3/6/25 | older |','| old-prefix | 4/6/25 | xyz/newer newer:free NEWER |'
     ].join('\n'));
     if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
@@ -854,9 +855,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   const migration=(await findModelLeads('older')).groqDeprecations;
   assert.equal(migration.stale,true);
   assert.deepEqual(migration.notices,[
-    {shutdownDate:'2025-01-06',replacementText:'newer or other (text only)',sourceLine:3},
+    {shutdownDate:'2025-01-06',replacementText:'newer or other (text only)',sourceLine:3,
+      replacementNotices:[{model:'newer',notices:[{shutdownDate:'2025-03-06',replacementText:'older',sourceLine:5}]}]},
     {shutdownDate:'2025-02-06',replacementText:'—',sourceLine:4}
   ]);
+  assert.equal((await findModelLeads('old-prefix')).groqDeprecations.notices[0].replacementNotices,undefined);
   assert.deepEqual((await findModelLeads('Older')).groqDeprecations.notices,[]);
   assert.equal(failed.huggingFacePromotions.stale,true);
   assert.deepEqual((await providerScout({summary:true})).huggingFacePromotions.listedToolModelsByProvider,{worker:1});
