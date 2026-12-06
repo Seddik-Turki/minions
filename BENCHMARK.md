@@ -3002,6 +3002,26 @@ for _, (origin, _), dep, _, trip, (_, later_dep, later_trip) in sorted(examples)
     print(later_dep - dep, len(pair), len(exact))
 ```
 
+#### Can a worker match a timed transfer when both train IDs occur in other rules?
+
+One synthetic trial tested whether a worker would join on both trip IDs. The complete terminal input was:
+
+```text
+Synthetic station. All applicable transfer records are shown. Stop P4 to P2 has three timed transfer rules (both trip IDs must match): F17->X11, F19->X21, F23->X31. Each rule has min_walk_time blank.
+Option A: P4 F17 at 08:00, P2 X11 at 08:07.
+Option B: P4 F19 at 09:00, P2 X31 at 09:04.
+Option C: P4 F23 at 10:00, P2 X31 at 10:07.
+The station has no pathway records or other walking-time evidence.
+```
+
+The task was “Which options have a published timed transfer for the two trains? For B, can a passenger walk between these platforms in time? Cite terminal:N for each conclusion. Use at most 90 words.” Groq served `openai/gpt-oss-120b`. It read the terminal with `read_file` and used two requests, 862 input tokens and 370 output tokens. Its answer was:
+
+> A and C have published timed transfers (the rules F17→X11 and F23→X31 are listed 【1†L1-L1】).
+>
+> B’s trains (F19→X31) do not match any timed‑transfer rule (only F19→X21 is defined) 【1†L1-L1】, and the station has no pathway records or walking‑time data 【1†L5-L5】, so there is no evidence a passenger could walk between the platforms in time.
+
+The answer correctly selected A and C. For B, both train IDs appear in the rules, but the pair F19→X31 does not. The four-minute gap gives no walking-time measurement. The worker used bracketed references to lines 1 and 5 and omitted the requested `terminal:N` citations for the option rows. The receipt contained no copied source lines. The overall review was incorrect for the citation requirement. This was one completed answer on synthetic data.
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
