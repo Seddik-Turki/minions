@@ -217,6 +217,32 @@ class CombinedHandoffTest(unittest.TestCase):
             self.assertEqual(rejected.returncode, 2)
             self.assertEqual(rejected.stdout, b"")
 
+    def test_distinct_quote_counts_only_assigned_ids_in_each_packet_layout(self):
+        texts = {"S1P1": "the cat", "S1P2": "catfish", "S1P3": "the cat"}
+        assigned = ["S1P1", "S1P2"]
+        packets = [
+            {"questions": [{"id": "q", "passages": {k: texts[k] for k in assigned}}]},
+            {"questions": [{"id": "q", "passages": assigned}], "passages": texts},
+            {"questions": [{"questionId": "q", "allowedPassages": assigned}],
+             "passages": [{"id": k, "text": v} for k, v in texts.items()]},
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "packet.json"
+            cli = [sys.executable, Path(__file__).with_name("survey-qasper.py"), path, "--cited-passage", "q"]
+            for packet in packets:
+                path.write_text(json.dumps({"paper": "p", **packet}))
+                for cited, quote, flags, expected, status in [
+                    ("S1P1", "cat", [], assigned, 3), ("S1P1", "cat", ["--word-boundaries"], ["S1P1"], 0),
+                    ("S1P2", "the cat", [], ["S1P1"], 3), ("S1P1", "zebra", [], [], 3),
+                ]:
+                    result = subprocess.run([*cli, cited, "--check-quote", quote, "--require-distinct-quote", *flags],
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, status)
+                    self.assertEqual(json.loads(result.stdout)["matchingAssignedIds"], expected)
+                rejected = subprocess.run([*cli, "S1P3", "--check-quote", "the cat", "--require-distinct-quote"],
+                                          capture_output=True)
+                self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
     def test_saved_packet_encoding_preserves_passage_text(self):
         text = "caf\u00e9 \U0001f4ca"
         packet = {"paper": "p", "questions": [{"id": "q", "passages": {"S1P1": text}}]}

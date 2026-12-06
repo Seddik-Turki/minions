@@ -1107,7 +1107,7 @@ def word_bounded_quote(text, quote):
     return re.search(left + re.escape(quote) + right, text) is not None
 
 
-def cited_packet_passage(path, question_id, passage_id):
+def assigned_packet_texts(path, question_id, passage_id=None):
     def unique_fields(pairs):
         result = {}
         for key, value in pairs:
@@ -1121,31 +1121,40 @@ def cited_packet_passage(path, question_id, passage_id):
     packet = json.loads(raw.decode(encoding), object_pairs_hook=unique_fields)
     if not isinstance(packet, dict) or not isinstance(packet.get("paper"), str) or not isinstance(packet.get("questions"), list):
         raise ValueError("invalid review packet")
-    if isinstance(packet.get("passages"), list):
-        # Batch exports use an array of passage rows and question-local permissions.
-        matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get("questionId") == question_id]
-        if len(matches) != 1:
-            raise ValueError("expected exactly one matching question in batch packet")
-        allowed = matches[0].get("allowedPassages")
-        if not isinstance(allowed, list) or passage_id not in allowed:
-            raise ValueError("no supplied passage with that ID for this question")
-        rows = [r for r in packet["passages"] if isinstance(r, dict) and r.get("id") == passage_id]
-        if len(rows) != 1 or not isinstance(rows[0].get("text"), str):
-            raise ValueError("expected exactly one matching passage with text in batch packet")
-        return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": rows[0]["text"]}
-    matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get("id") == question_id]
+    source = packet.get("passages")
+    batch = isinstance(source, list)
+    id_field = "questionId" if batch else "id"
+    matches = [q for q in packet["questions"] if isinstance(q, dict) and q.get(id_field) == question_id]
     if len(matches) != 1:
         raise ValueError("expected exactly one matching question in review packet")
-    refs = matches[0].get("passages")
-    if isinstance(refs, list) and passage_id in refs:
-        source = packet.get("passages")
-    elif isinstance(refs, dict) and "passages" not in packet:
+    refs = matches[0].get("allowedPassages" if batch else "passages")
+    if not batch and isinstance(refs, dict) and "passages" not in packet:
         source = refs
-    else:
-        source = None
-    if not isinstance(source, dict) or not isinstance(source.get(passage_id), str):
+    elif not isinstance(refs, list):
         raise ValueError("no supplied passage with that ID for this question")
-    return {"paper": packet["paper"], "questionId": question_id, "passageId": passage_id, "text": source[passage_id]}
+    if passage_id is not None and passage_id not in refs:
+        raise ValueError("no supplied passage with that ID for this question")
+    wanted = [passage_id] if passage_id is not None else refs
+    if any(not isinstance(key, str) for key in wanted):
+        raise ValueError("invalid assigned passage ID")
+    if batch:
+        ids = set(wanted)
+        texts = {}
+        for row in source:
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] not in ids:
+                continue
+            if row["id"] in texts:
+                raise ValueError("expected exactly one matching passage with text in batch packet")
+            texts[row["id"]] = row.get("text")
+        source = texts
+    if not isinstance(source, dict) or any(not isinstance(source.get(key), str) for key in wanted):
+        raise ValueError("no supplied passage with that ID for this question")
+    return packet["paper"], {key: source[key] for key in wanted}
+
+
+def cited_packet_passage(path, question_id, passage_id):
+    paper, texts = assigned_packet_texts(path, question_id, passage_id)
+    return {"paper": paper, "questionId": question_id, "passageId": passage_id, "text": texts[passage_id]}
 
 
 def exclude_writer_answer(question):
@@ -1980,6 +1989,8 @@ if __name__ == "__main__":
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--word-boundaries", action="store_true",
                         help="with --check-quote, also test whether word-character ends meet Unicode word boundaries")
+    parser.add_argument("--require-distinct-quote", action="store_true",
+                        help="with --check-quote, list matching assigned IDs and exit 3 unless only the cited ID matches")
     parser.add_argument("--require-quote-match", action="store_true",
                         help="with --check-quote, exit 3 if the excerpt fails the selected matching rule")
     parser.add_argument("--check-quote", metavar="TEXT",
@@ -2064,6 +2075,8 @@ if __name__ == "__main__":
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     if args.group_wording and not args.evidence_folds:
         parser.error("--group-wording requires --evidence-folds")
+    if args.require_distinct_quote and args.check_quote is None:
+        parser.error("--require-distinct-quote requires --check-quote")
     if args.require_quote_match and args.check_quote is None:
         parser.error("--require-quote-match requires --check-quote")
     if args.word_boundaries and args.check_quote is None:
@@ -2105,13 +2118,25 @@ if __name__ == "__main__":
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
         try:
-            passage = cited_packet_passage(args.archive, *args.cited_passage)
+            question_id, cited_id = args.cited_passage
+            if args.require_distinct_quote:
+                paper, texts = assigned_packet_texts(args.archive, question_id)
+                if cited_id not in texts:
+                    raise ValueError("no supplied passage with that ID for this question")
+                matching = [key for key, text in texts.items()
+                            if (word_bounded_quote(text, args.check_quote) if args.word_boundaries else args.check_quote in text)]
+                passage = {"paper": paper, "questionId": question_id, "passageId": cited_id,
+                           "text": texts[cited_id], "matchingAssignedIds": matching}
+            else:
+                passage = cited_packet_passage(args.archive, question_id, cited_id)
             if args.check_quote is not None:
                 text = passage.pop("text")
                 passage["quoteMatches"] = args.check_quote in text
                 if args.word_boundaries:
                     passage["wordBoundedMatch"] = word_bounded_quote(text, args.check_quote)
             print(json.dumps(passage))
+            if args.require_distinct_quote and matching != [cited_id]:
+                sys.exit(3)
             if args.require_quote_match and not passage["wordBoundedMatch" if args.word_boundaries else "quoteMatches"]:
                 sys.exit(3)
         except (OSError, ValueError) as error:

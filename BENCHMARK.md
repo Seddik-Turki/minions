@@ -13142,7 +13142,7 @@ For each of 1,451 questions, take the three highest-ranked nonblank body paragra
 | 4 | 56 | 38 |
 | 8 | 5 | 3 |
 
-In paper `1702.02367`, question `272defe245d1c5c091d3bc51399181da2da5e5f0`, “In this work we propose a novel model” passes the gated quote check for both `S8P1` and `S1P4`. For attribution, compare the quote against the other supplied passages and request a distinguishing excerpt if needed. To judge the factual claim, read the surrounding paragraph. The counts measure mechanically chosen openings and cannot estimate the error rate of quotes selected by a worker.
+In paper `1702.02367`, question `272defe245d1c5c091d3bc51399181da2da5e5f0`, “In this work we propose a novel model” passes the gated quote check for both `S8P1` and `S1P4`. For a saved review packet, add `--require-distinct-quote` to `--cited-passage QUESTION ID --check-quote EXCERPT`. The checker lists `matchingAssignedIds` for that question and exits 3 unless the cited ID is the sole match. Add `--word-boundaries` to use the rule in this study. Request a distinguishing excerpt when several assigned IDs match. To judge the factual claim, read the surrounding paragraph. The counts measure mechanically chosen openings and cannot estimate the error rate of quotes selected by a worker.
 
 Replay from the checkout with the pinned Qasper archive as the first argument.
 
