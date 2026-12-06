@@ -157,13 +157,22 @@ def read_trip_visits(path, *trip_ids):
     return {trip: sorted(rows.items()) for trip, rows in visits.items()}
 
 
+def read_comparison_trip(path, trip, side):
+    try:
+        return read_trip_visits(path, trip)[trip]
+    except OSError as error:
+        raise ValueError(f"{side} feed: {error.strerror}") from error
+    except (ValueError, KeyError, BadZipFile, csv.Error) as error:
+        raise ValueError(f"{side} feed: {error}") from error
+
+
 def compare_trip_visits(path, left, right, against_feed=None):
     if against_feed is None:
         visits = read_trip_visits(path, left, right)
         before, after = visits[left], visits[right]
     else:
-        before = read_trip_visits(path, left)[left]
-        after = read_trip_visits(against_feed, right)[right]
+        before = read_comparison_trip(path, left, "left")
+        after = read_comparison_trip(against_feed, right, "right")
     result = dict(leftTrip=left, rightTrip=right, leftVisits=len(before), rightVisits=len(after),
                   firstDifference=None)
     for position, (a, b) in enumerate(zip_longest(before, after), 1):

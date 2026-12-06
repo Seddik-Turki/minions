@@ -46,6 +46,26 @@ class ScheduledTripMatchTest(unittest.TestCase):
             self.assertEqual((diff["left"]["arrival_time"], diff["right"]["arrival_time"]),
                              ("24:01:00", "24:03:00"))
 
+    def test_cross_feed_errors_identify_the_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            valid, empty, missing = (Path(tmp) / name for name in ("ok.zip", "empty.zip", "missing.zip"))
+            header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
+            for path, row in ((valid, "T,1,A,08:00:00,08:00:00\n"), (empty, "")):
+                with ZipFile(path, "w") as feed:
+                    feed.writestr("stop_times.txt", header + row)
+            for left, right, side in ((empty, valid, "left"), (valid, empty, "right"),
+                                      (missing, valid, "left"), (valid, missing, "right")):
+                with self.subTest(left=left, right=right):
+                    run = subprocess.run([sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"),
+                                          left, "--compare-trip-visits", "T", "T", "--against-feed", right],
+                                         capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertEqual(run.stdout, "")
+                    self.assertIn(f"{side} feed:", run.stderr)
+                    self.assertNotIn(tmp, run.stderr)
+                    if empty in (left, right):
+                        self.assertIn("no stop times for trip 'T'", run.stderr)
+
     def test_adjacent_constraints_apply_to_one_visit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
