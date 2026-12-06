@@ -5020,6 +5020,39 @@ SELECT COUNT(delay) AS known, SUM(delay=guess) AS reproduced,
 FROM estimates;
 ```
 
+#### Does anchoring on departure delay settle the arrival day?
+
+Choose the arrival delay consistent with the two arrival clocks that is closest to the recorded departure delay. This assumes the change in delay during the flight lies within half a day. On all 327,346 flights with recorded arrival delays the estimate agreed exactly, recovering all 29 errors from the zero-centered rule. Actual arrival delay minus departure delay ranged from -109 to +196 minutes in that cohort.
+
+The 717 flights with a departure delay, two arrival clocks and a blank arrival delay tell a different story. For 150 of them the estimated change falls outside that entire observed range (one below, 149 above). For row 95,944 the departure delay is +143 minutes and the anchored estimate is +720, implying a +577-minute change. These are candidates for source review. The 150 flags measure extrapolation; their true arrival delays remain unknown.
+
+Run with the pinned flights CSV as the first argument. The interval convention selects the earlier candidate in a half-day tie.
+
+```python
+import csv, sys
+
+def minutes(hhmm):
+    hours, minute = divmod(int(hhmm), 100)
+    return hours * 60 + minute
+
+known, missing_changes = [], []
+with open(sys.argv[1], newline="") as stream:
+    for row in csv.DictReader(stream):
+        if not all(row[key] for key in ("dep_delay", "arr_time", "sched_arr_time")):
+            continue
+        departure = int(row["dep_delay"])
+        clock_delta = minutes(row["arr_time"]) - minutes(row["sched_arr_time"])
+        change = (clock_delta - departure + 720) % 1440 - 720
+        if row["arr_delay"]:
+            known.append((change, int(row["arr_delay"]) - departure))
+        else:
+            missing_changes.append(change)
+low = min(actual for _, actual in known)
+high = max(actual for _, actual in known)
+print(len(known), sum(est == actual for est, actual in known), low, high)
+print(len(missing_changes), sum(c < low for c in missing_changes), sum(c > high for c in missing_changes))
+```
+
 ### Could missing arrivals reverse the comparison?
 
 Suppose every departure with a recorded delay is in scope and each unknown arrival outcome may count either way. Define a late arrival as at least 15 minutes late, including exactly 15. Among departures delayed at least an hour, 26,768 of 27,059 were known late arrivals and 257 had unknown outcomes. Their late-arrival share therefore falls between 98.92% and 99.87%. For departures delayed less than an hour, the corresponding counts were 53,332 known late and 918 unknown out of 301,462, giving 17.69% to 18.00%.
