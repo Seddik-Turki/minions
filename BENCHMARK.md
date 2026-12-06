@@ -4697,6 +4697,8 @@ Suppose two workers count the same flights by hour, one using the recorded local
 
 The conversion supplies another constraint: each record stays in its original hour or moves one hour earlier, wrapping at midnight. Let `x[h]` be the number leaving original hour `h`. The reported count at hour `h` equals its original count minus `x[h]` plus `x[h+1]`. No flight was scheduled in the local midnight hour, so `x[0] = 0` anchors the recurrence. The two 24-bin histograms then recover **222,819** moved flights and the number leaving every hour. At noon, 12,046 departed the bucket and 13,254 entered it, so the dashboard shows a net increase of only 1,208. The histograms do not identify individual flights.
 
+If every bucket is populated, the totals may admit several explanations. For example, four buckets of two records each can keep the same histogram with zero, four or eight moved records. To compute all feasible totals, start a provisional recurrence at zero and call its outgoing counts `d[h]`. Every solution adds one common integer `k` to these counts. Require `0 <= d[h] + k <= original[h]` in every bucket. Each surviving integer gives one attainable total, since the corresponding number of records can move from each bucket independently. One worker can settle the ambiguity by reporting how many records actually left any one specified bucket.
+
 Use this reconstruction when the workers counted the same population and the conversion establishes the permitted moves. The SQLite replay independently checks the rule and the empty midnight bucket against the paired records. With unrestricted moves, only the first column gives the guaranteed minimum.
 
 ```sql
