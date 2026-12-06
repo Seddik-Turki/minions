@@ -4644,6 +4644,28 @@ Run `python bench/survey-flight-retry-keys.py flights.csv` with the pinned file 
 
 A synthetic worker test also checked whether the reported overlap count was feasible. Batch L counted six hits in rows 1–7 and batch R counted five in rows 3–10, with one binary outcome per row. Only two rows belong exclusively to L, so at least four of its hits must lie in the overlap. Enumerating all 1,024 assignments gave three answers: without an overlap count the union can contain six or seven hits, four shared hits fixes the union at seven, and three shared hits is inconsistent. In one grouped request, a Groq worker got all three answers and the constraint right. It cited the correct row numbers using spaces where the prompt asked for `terminal:N`. The live receipt supplied no source-line quotes. Replaying that same answer and five-row capture through the release worker with a mocked provider returned all five original rows in order. The release parser accepts parenthesized references such as `(terminal 3)`, including with a narrow no-break space. The trial did not record the live server fingerprint, so the reason for the difference is unknown. The run used two provider requests, 896 input tokens and 1,851 output tokens. [Worker input, answer and separate scores](bench/receipts/batch-overlap-feasibility.json)
 
+#### Can a unique flight key join to the wrong day?
+
+A schedule worker and an outcomes worker can each produce one row per flight and still disagree about which date identifies it. In the pinned NYC flights export, the year, month and day columns give the local departure date. The scheduled hour in `time_hour` is expressed in UTC. We simulated a parent joining the UTC date from the schedule to the local date in the outcomes, with the same origin, carrier and flight number on both sides.
+
+The left join returned exactly 336,776 rows. Comparing the original row IDs found **32,003 flights joined to another flight**, 6,441 without a match and 298,332 correct. For example, FL 645 from LGA on January 1 (row 682) has scheduled UTC hour `2013-01-02T00:00:00Z`. The join attached the January 2 flight’s departure delay of −8 minutes (row 1611) to a flight that departed 11 minutes early. An unmatched-row count catches only part of the error. Carry the source row ID when splitting this export, or agree on the service date before workers generate join keys.
+
+Replay in SQLite after importing the pinned CSV as `flights`. The two row IDs let the parent distinguish a successful lookup from a correct pairing.
+
+```sql
+WITH matched AS (
+  SELECT a.rownames AS expected, b.rownames AS actual
+  FROM flights AS a LEFT JOIN flights AS b
+    ON substr(a.time_hour, 1, 10) =
+       printf('%04d-%02d-%02d', b.year, b.month, b.day)
+   AND a.origin = b.origin AND a.carrier = b.carrier AND a.flight = b.flight
+)
+SELECT count(*) AS output_rows, count(*) FILTER (WHERE actual = expected) AS correct,
+       count(*) FILTER (WHERE actual <> expected) AS wrong,
+       count(*) FILTER (WHERE actual IS NULL) AS unmatched
+FROM matched;
+```
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.
