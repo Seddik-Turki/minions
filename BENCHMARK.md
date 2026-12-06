@@ -3232,6 +3232,52 @@ for change in [(2, 1), (1, 0), (2, 0)]:
     print(change, examples.get(change))
 ```
 
+#### How much evidence identifies a stop with trip-dependent drop-off?
+
+For each mixed stop above, a reviewer needs to see which codes occur, how often, and an actual visit exhibiting each code. Across 159 stops grouped by exact name, route and direction and distinguished by stop ID, sending all 37,614 visits used 809,147 bytes. Sending the count and first trip/sequence example for each code used **18,097 bytes across 318 examples (97.8% fewer bytes)**. The group identifiers are present in both layouts. Each example resolves to a visit in the full packet, and the counts reproduce the full distribution at every stop.
+
+Use the compact packet when the question is whether permissions vary. A passenger asking about a particular trip still needs a lookup for that trip and sequence. The byte comparison covers compact JSON rows with one LF each. Provider token usage and answer quality were unmeasured.
+
+Append this block to the preceding Python replay to reproduce the comparison:
+
+```python
+import json
+
+wanted = set(mixed)
+all_rows = defaultdict(list)
+by_code = defaultdict(dict)
+with ZipFile(sys.argv[1]) as feed:
+    for row in rows(feed, "stop_times"):
+        stop = row["stop_id"]
+        if stop not in names:
+            continue
+        group = ((names[stop], *trips[row["trip_id"]]), stop)
+        if group not in wanted:
+            continue
+        code = row["drop_off_type"] or "0"
+        visit = [row["trip_id"], int(row["stop_sequence"])]
+        all_rows[group].append([code, *visit])
+        entry = by_code[group].setdefault(code, [0, *visit])
+        entry[0] += 1
+
+def packet_size(group, body):
+    key, stop = group
+    return len((json.dumps([*key, stop, body], ensure_ascii=False,
+                           separators=(",", ":")) + "\n").encode("utf-8"))
+
+full_bytes = example_bytes = examples = 0
+for group in mixed:
+    visits_for_stop = all_rows[group]
+    counts = Counter(row[0] for row in visits_for_stop)
+    evidence = [[code, *entry] for code, entry in sorted(by_code[group].items())]
+    assert {code: count for code, count, *_ in evidence} == counts
+    assert all([code, trip, seq] in visits_for_stop for code, _, trip, seq in evidence)
+    full_bytes += packet_size(group, visits_for_stop)
+    example_bytes += packet_size(group, evidence)
+    examples += len(evidence)
+print(len(mixed), sum(map(len, all_rows.values())), examples, full_bytes, example_bytes)
+```
+
 #### How much boarding-time ambiguity can remain on a known trip?
 
 In the pinned MBTA timetable, 4,975 of 97,969 scheduled trip templates visited different stop IDs with the same exact stop name. Counting successive occurrences of each name in trip sequence order gave 5,526 transitions between distinct IDs. Stops with other names can intervene. This count gives each trip template one pass, regardless of how many service dates use it.
