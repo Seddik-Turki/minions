@@ -64,10 +64,23 @@ function catalogReadError(error) {
   throw Object.assign(new Error('BENCHMARK.md is missing. Restore it from this Minions version or reinstall the package.'),
     {code:'BENCHMARK_CATALOG_MISSING'});
 }
-async function benchmarkSections() {
+async function benchmarkSnapshot() {
   const {dev,ino,size,mtimeNs,ctimeNs}=await stat(benchmarkPath,{bigint:true}).catch(catalogReadError);
   const signature=[dev,ino,size,mtimeNs,ctimeNs].join('/');
-  if(benchmarkCache?.signature===signature) return benchmarkCache.sections;
+  if(benchmarkCache?.signature===signature) return benchmarkCache.pending;
+  const pending=loadBenchmarkSnapshot();
+  benchmarkCache={signature,pending};
+  try {
+    return await pending;
+  } catch(error) {
+    if(benchmarkCache?.pending===pending) benchmarkCache=undefined;
+    throw error;
+  }
+}
+async function benchmarkSections() {
+  return (await benchmarkSnapshot()).sections;
+}
+async function loadBenchmarkSnapshot() {
   const document=await readFile(benchmarkPath,'utf8').catch(catalogReadError);
   const topics=markdownSections(document).flatMap(parent=>{
     const uri=benchmarkUri+'/topics/'+topicId(parent.title);
@@ -99,8 +112,7 @@ async function benchmarkSections() {
     return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
       replayCount:linkedUris(text,replayFiles).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
-  benchmarkCache={signature,sections,fragments};
-  return sections;
+  return {sections,fragments};
 }
 
 export function nestedTopicUri(sections, target) {
@@ -111,9 +123,9 @@ export function nestedTopicUri(sections, target) {
 }
 
 export async function readBenchmarkTopic(target) {
-  const sections = await benchmarkSections();
+  const {sections,fragments} = await benchmarkSnapshot();
   const anchor = /^(?:BENCHMARK\.md)?#([^#]+)$/.exec(target);
-  const uri = anchor ? benchmarkCache.fragments.get(anchor[1]) : target;
+  const uri = anchor ? fragments.get(anchor[1]) : target;
   return sections.find(section => section.uri === uri);
 }
 
@@ -128,9 +140,9 @@ export async function readmeSectionText(id) {
   if(!section) return null;
   let text=section.markdown.replace(/\]\(#([a-z0-9-]+)\)/g,(_,target)=>']('+readmePrefix+target+')');
   if(text.includes('](BENCHMARK.md')) {
-    await benchmarkSections();
+    const {fragments}=await benchmarkSnapshot();
     text=text.replace(/\]\(BENCHMARK\.md(?:#([\w-]+))?\)/g,(link,fragment)=>{
-      const uri=fragment ? benchmarkCache.fragments.get(fragment) : benchmarkUri;
+      const uri=fragment ? fragments.get(fragment) : benchmarkUri;
       return uri ? ']('+uri+')' : link;
     });
   }

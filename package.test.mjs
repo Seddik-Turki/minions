@@ -136,6 +136,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const offline=path.join(dir,'offline.mjs');
     await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')};\n");
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
+    const demoOutput=execFileSync(process.execPath,[cli,'demo'],{env:isolated,cwd:dir,encoding:'utf8'}).replaceAll('\r\n','\n');
+    const demoReceipt=JSON.parse(await readFile(path.join(installed,'bench/receipts/bundled-demo-stdio.json'),'utf8'));
+    const demoTrial=demoReceipt.runs.find(run=>run.status==='completed');
+    const demoLogLines=(await readFile(path.join(installed,'demo/asset-build.log'),'utf8')).split(/\r?\n/);
+    assert.ok(demoOutput.includes(demoTrial.answer));
+    assert.ok(demoOutput.includes(demoTrial.served.model));
+    assert.deepEqual(demoOutput.split('Cited build-log lines\n')[1]?.trimEnd().split('\n'),
+      [4,7,8,10].map(line=>`${line}: ${demoLogLines[line-1]}`));
     const doctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],{env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.match(doctor,/node node_modules\/free-sidekick\/bin\/free-sidekick\.mjs keys set groq/);
     assert.doesNotMatch(doctor,/from the Minions checkout root/i);
