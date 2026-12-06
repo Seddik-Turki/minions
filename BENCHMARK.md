@@ -12505,6 +12505,56 @@ for layout in layouts:
     subprocess.run(["node", "-e", counter], input=wire.encode(), check=True)
 ```
 
+### Can whole JUnit reports fit into bounded worker packets?
+
+With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
+
+Both runs omitted the same Boost.Test fixture, `boosttest/testcase17/result.xml`. Its single distinct body and report metadata take 11,960 tokens alone. Splitting by testcase or assigning one body per worker still leaves an oversized input. Keep the report on the outstanding-work list and use a targeted excerpt when the question permits one. The 4,096-token ceiling here covers the serialized evidence; a deployment also needs room for instructions, tools and the response.
+
+To reproduce, write the preceding Python replay's `reports` list to `reports.json` with `Path("reports.json").write_text(json.dumps(reports, sort_keys=True, ensure_ascii=False), encoding="utf-8")`. Save the block below as `pack.cjs` and run it with that JSON on standard input and `js-tiktoken@1.0.21` available. The greedy procedure closes the current packet at the first overflow. It checks that every admitted report appears exactly once, in order, and that each measured packet fits.
+
+```js
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const reports = JSON.parse(fs.readFileSync(0, 'utf8'));
+const size = packet => enc.encode(JSON.stringify(packet) + '\n').length;
+function packet(batch, adaptive) {
+  const plain = size({reports: batch});
+  if (!adaptive) return plain;
+  const bodies = [], index = new Map();
+  const refs = batch.map(([path, entries]) => [path, entries.map(([body, count]) => {
+    const key = JSON.stringify(body);
+    if (!index.has(key)) { index.set(key, bodies.length); bodies.push(body); }
+    return [index.get(key), count];
+  })]);
+  assert.deepEqual(refs.map(([p, entries]) => [p, entries.map(([i,n]) => [bodies[i],n])]), batch);
+  return Math.min(plain, size({bodies, reports: refs}));
+}
+for (const adaptive of [false, true]) {
+  const cap = 4096, skipped = [], sent = [];
+  let batch = [], tokens = 0;
+  function flush() {
+    if (batch.length) { sent.push([batch, tokens]); batch = []; tokens = 0; }
+  }
+  for (const report of reports) {
+    const joined = packet([...batch, report], adaptive);
+    if (joined <= cap) { batch.push(report); tokens = joined; continue; }
+    flush();
+    const single = packet([report], adaptive);
+    if (single > cap) skipped.push(report[0]);
+    else { batch = [report]; tokens = single; }
+  }
+  flush();
+  const omitted = new Set(skipped);
+  assert.deepEqual(sent.flatMap(([b]) => b), reports.filter(([p]) => !omitted.has(p)));
+  assert(sent.every(([b,n]) => n <= cap && packet(b,adaptive) === n));
+  console.log(adaptive, sent.length, sent.reduce((s,[,n]) => s+n,0), Math.max(...sent.map(([,n])=>n)), skipped);
+}
+const oversized = reports.find(([p]) => p.endsWith('boosttest/testcase17/result.xml'));
+console.log('oversized tokens and distinct bodies', packet([oversized], true), oversized[1].length);
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
