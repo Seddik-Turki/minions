@@ -1688,6 +1688,50 @@ A fresh Gemini Flash Lite worker received the original schema and the three obse
 
 The locally checked repair keeps the original definitions entry and puts its reference and the minimum constraint in separate allOf branches. It matched all eleven expected outcomes under each validator, including the threshold, an integral float, a fractional number, a string, a boolean, null, an array and an object. The same replay command now prints the failing inputs for both proposals. When evaluating a worker edit, run the original failure against every supported dialect; checking that the candidate schema is itself valid missed the defect.
 
+### Can workers merge schema test results by description?
+
+A parent collecting expected verdicts from the 46 top-level Draft 2020-12 test files needs to distinguish 1,245 cases. A dictionary keyed by the test description alone loses 526 case identities. Twelve description keys even combine expected-valid and expected-invalid cases. For example, `minContains.json` uses `empty data` in both group 1 and group 6 (zero-based), with expected answers false and true respectively. Adding just the filename leaves this collision intact.
+
+| Worker result key | Distinct keys | Cases overwritten | Keys with both verdicts | Wrong verdicts on reading back every case |
+|---|---:|---:|---:|---:|
+| Test description | 719 | 526 | 12 | 21 |
+| Filename and test description | 892 | 353 | 11 | 19 |
+| Filename, group description and test description | 1,245 | 0 | 0 | 0 |
+| Filename, group index and test index | 1,245 | 0 | 0 | 0 |
+
+The last column uses last-write-wins in filename order, then source array order. Changing the order can change that column. For a parallel review, pin the suite revision and dialect once per batch and send the relative filename and both zero-based array indices with each verdict. This makes keys reproducible even when replies arrive out of order. The replay checks identity and expected verdicts on the pinned archive. It excludes optional subdirectories and does not run a validator.
+
+```python
+import hashlib, json, sys
+from collections import defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7"
+prefix = "JSON-Schema-Test-Suite-3fd78f0414f164251f040e7aa9c0b386ebc06971/tests/draft2020-12/"
+rows = []
+with ZipFile(path) as archive:
+    for member in sorted(archive.namelist()):
+        if not member.startswith(prefix):
+            continue
+        name = member[len(prefix):]
+        if "/" in name or not name.endswith(".json"):
+            continue
+        for g, group in enumerate(json.loads(archive.read(member))):
+            for t, case in enumerate(group["tests"]):
+                rows.append((name, g, t, group["description"], case["description"], case["valid"]))
+print("files, cases", len({r[0] for r in rows}), len(rows))
+for key in (lambda r: r[4], lambda r: (r[0], r[4]), lambda r: (r[0], r[3], r[4]),
+            lambda r: r[:3]):
+    buckets = defaultdict(list)
+    for r in rows:
+        buckets[key(r)].append(r)
+    mixed = [v for v in buckets.values() if len({r[-1] for r in v}) > 1]
+    wrong = sum(r[-1] != v[-1][-1] for v in buckets.values() for r in v)
+    print(len(buckets), len(rows)-len(buckets), len(mixed), wrong)
+```
+
 ## Does a spreadsheet formula really evaluate to the stored zero?
 
 Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/XlsxWriter/tree/f5f7ecdb62c1b26bfb5d92f438557c54a635188c/xlsxwriter/test), 38 workbooks contained 115 worksheet cells with a formula element. All 115 had a nonempty stored value. In 64 cells the stored value was the literal numeric zero; 51 had other stored values. The fixtures exercise writer behavior and give no estimate of how often production spreadsheets have stale results.
