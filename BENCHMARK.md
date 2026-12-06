@@ -3571,7 +3571,7 @@ Of the 56 route, direction and stop combinations left open in the preceding Dece
 
 The shortest observed wait was 23 hours 14 minutes on route 741, direction 1, stop 17096, from Monday 01:27 to Tuesday 00:41. The longest observed wait was 5 days 6 hours 5 minutes on route 426, direction 0, stop 4733, from Monday 01:13 to Saturday 07:18. Both compare consecutive scheduled regular pickups for the same route, direction and stop. A search starting at Tuesday's service date would skip the 19 Monday-service results.
 
-Append this to the preceding replay. It retains the earliest scheduled clock per service ID and lookup key, then converts that clock to a civil instant for each date when the service is active. The cutoff is midnight immediately after the last covered civil date.
+Append this to the [overnight service-gap replay](#how-long-is-the-gap-between-yesterdays-last-service-and-todays-first-at-the-same-stop). It retains the earliest scheduled clock per service ID and lookup key, then converts that clock to a civil instant for each date when the service is active. The cutoff is midnight immediately after the last covered civil date.
 
 ```python
 from collections import Counter
@@ -4383,7 +4383,7 @@ For example, two route 10 trips in direction 0 reached stop 16 at 14:05 and stop
 
 For lookups with multiple remaining trips, the CLI lists the usable sides in `tripResolvingCalls`. An empty list means that neither single question distinguishes every trip. The calculation uses the visits remaining after any supplied call filters.
 
-Append this to the preceding pickup-permission replay to reproduce the four counts.
+Append this to the [pickup-permission replay](#can-pickup-permission-answer-where-a-rider-can-get-off) to reproduce the four counts.
 
 ```python
 amb = {k for k, (_, ids) in results.items() if len(ids) > 1}
@@ -5076,7 +5076,7 @@ print(len(examples), len({e[1] for e in examples}), max(examples, default=None))
 
 Check the boarding stop on both trips before telling a rider where to wait. In the seven Readville examples above, the earlier departure used published platform 4. The faster train used platform 5 four times and platform 2 three times. The departures were two to seven minutes apart. At South Station all five pairs shared stop ID `NEC-2287`, whose `platform_code` was blank. That includes the one-minute choice with the ten-minute arrival advantage. The feed establishes a shared origin for those five pairs, but leaves the boarding track unknown. Across the 12 comparisons, **seven specify different platforms and five leave the platform comparison unresolved**.
 
-Append this to the preceding replay to inspect the original boarding rows. Each trip, station and departure time identifies exactly one boarding row in these examples. The final two numbers are scheduled minutes between departures and scheduled minutes gained at the destination.
+Append this to the [later-train replay](#when-does-waiting-for-a-later-train-get-you-there-earlier) to inspect the original boarding rows. Each trip, station and departure time identifies exactly one boarding row in these examples. The final two numbers are scheduled minutes between departures and scheduled minutes gained at the destination.
 
 ```python
 with ZipFile(sys.argv[1]) as z:
@@ -5279,7 +5279,7 @@ Across the 4,688 eligible route-pattern and stop pairs in the preceding replay, 
 
 For a gap of 30 minutes, riders arriving in its first 15 minutes wait over the threshold. More generally, a gap of length *g* seconds contributes max(*g* − 900, 0) seconds of exposure to a wait over 15 minutes. At the East Boston boat stop all nine gaps exceeded 15 minutes, yet the probability of waiting longer than that was **70%**: 18,900 of 27,000 seconds. This assumes a uniform arrival time and access to the next listed departure. The feed provides no observed rider arrival distribution.
 
-Append this to the preceding Python replay. The first Boolean in each count tests the mean and the second tests the 90% target. Equality passes both tests.
+Append this to the [passenger-wait replay](#is-half-the-average-departure-gap-a-good-estimate-of-passenger-wait). The first Boolean in each count tests the mean and the second tests the 90% target. Equality passes both tests.
 
 ```python
 from collections import Counter
@@ -8667,7 +8667,7 @@ Across 336,776 flights, the annual union contained **105 destinations**. Adding 
 
 For a recurring job, choose the counting period before dispatch. When monthly rebalancing is necessary, workers can emit each month's unique keys to a second stage with stable ownership for annual deduplication. Here that stage would receive 1,113 destination entries across the year. This count excludes protocol overhead.
 
-Append this to the preceding replay. January uses CRC32 because no earlier month's counts are available.
+Append this to the [previous-month worker assignment replay](#can-last-months-counts-balance-the-next-months-workers), which defines `months`, `assignment` and `zlib`. January uses CRC32 because no earlier month's counts are available.
 
 ```python
 rolling = [set() for _ in range(12)]
@@ -16668,7 +16668,7 @@ Suppose a worker receives a window of 561 sensor features printed as decimals. K
 
 Some changed predictions remain incorrect under both representations. All byte counts use one ASCII space between values and one LF per window. The experiment measures serialized size and the predictions of this fixed nearest-centroid classifier. Other classifiers, future windows and model token usage need separate measurements.
 
-Append this to the preceding feature-name replay. Each row is classified from the values parsed back out of its packet.
+Append this to the [sensor feature-name replay](#can-sensor-feature-names-serve-as-unique-column-ids). Each row is classified from the values parsed back out of its packet.
 
 ```python
 with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
