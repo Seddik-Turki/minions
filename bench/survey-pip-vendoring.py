@@ -446,6 +446,56 @@ def compare_module_imports(wheels, module='subprocess'):
             "twoLiteralErrors": dict(disagreements), "examples": examples}
 
 
+def module_function_defaults(data, path):
+    functions = {}
+    for node in ast.parse(data, filename=path).body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name in functions:
+            functions[node.name] = None
+            continue
+        args = node.args
+        layout = tuple((kind, param.arg) for kind, params in (
+            ("posonly", args.posonlyargs), ("positional", args.args),
+            ("varargs", [args.vararg] if args.vararg else []), ("keyword", args.kwonlyargs),
+            ("kwargs", [args.kwarg] if args.kwarg else [])) for param in params)
+        positional = args.posonlyargs + args.args
+        values = [None] * (len(positional) - len(args.defaults)) + args.defaults + args.kw_defaults
+        defaults = {arg.arg: ast.unparse(value) if value is not None else None
+                    for arg, value in zip(positional + args.kwonlyargs, values, strict=True)}
+        functions[node.name] = layout, defaults
+    return {name: row for name, row in functions.items() if row is not None}
+
+
+def compare_function_defaults(wheels):
+    cache, previous = {}, {}
+    paired = same_layout = 0
+    changes = []
+    for wheel in wheels:
+        version = wheel.name.split("-")[1]
+        current = {}
+        with ZipFile(wheel) as archive:
+            for path in sorted(archive.namelist()):
+                if path.startswith("pip/_internal/") and path.endswith(".py"):
+                    data = archive.read(path)
+                    digest = hashlib.sha256(data).digest()
+                    if digest not in cache:
+                        cache[digest] = module_function_defaults(data, path)
+                    current.update(((path, name), row) for name, row in cache[digest].items())
+        for path, name in sorted(previous.keys() & current.keys()):
+            paired += 1
+            old_layout, old = previous[path, name]
+            new_layout, new = current[path, name]
+            if old_layout == new_layout:
+                same_layout += 1
+                edits = {param: {"before": value, "after": new[param]}
+                         for param, value in old.items() if value != new[param]}
+                if edits:
+                    changes.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
+        previous, prior_version = current, version
+    return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes}
+
+
 def compare_syntax(wheels):
     fingerprints = {}
     plain_fingerprints = {}
@@ -1952,6 +2002,7 @@ if __name__ == "__main__":
         ("--compare-startup", compare_startup, "exercise pip --version on the current interpreter"),
         ("--compare-python-classifiers", compare_python_classifiers, "compare explicit minor classifiers and interpreter constraints per wheel"),
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
+        ("--compare-function-defaults", compare_function_defaults, "find changed defaults under stable internal function parameter layouts"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),

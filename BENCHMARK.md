@@ -11734,6 +11734,14 @@ Historical co-change found more changed files on one query, tied on 355, and fou
 
 For a release already on disk, check the actual changed paths before sending a worker three files based on history. This exploratory comparison used one project and did not measure review quality or host tokens. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-cochanges` to see the counts for each test release.
 
+#### Can unchanged parameter names conceal a newly required argument?
+
+Across 27 pinned pip wheels, 10,649 module-level function declarations under `pip/_internal/` paired by path and unique name across adjacent releases. Of those, 10,532 kept the same parameter names, order and kinds. Four of those pairs changed a default expression. Between 21.1 and 21.2, `print_results` kept both `list_files` and `verbose` but removed their `False` defaults. A caller omitting either argument would need inspection. The scan does not establish that any shipped caller omitted one.
+
+For release triage, hand the worker the affected function, parameter and both declarations. When a default changes from one constant name to another, include their definitions before asking about the effective value. The report also identifies two such changes in 24.2. A stable expression can refer to a constant whose value changed elsewhere.
+
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-function-defaults` on the pinned wheels. The scan reads top-level definitions directly in the module body, excluding names defined more than once. It compares normalized default expressions without importing pip. JSON null means the parameter is required, while the string `"None"` denotes an explicit Python default.
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
