@@ -8951,6 +8951,34 @@ SELECT COUNT(*) AS total, SUM(without_ewr), SUM(without_jfk), SUM(without_lga),
 FROM year_round;
 ```
 
+#### Does monthly airport coverage preserve every scheduled day after one airport export is lost?
+
+Of the 41 carrier–destination pairs served from at least two NYC airports every month in 2013, **33** had that coverage on every date they were scheduled. The other eight had 495 single-origin pair-days among the cohort's 14,947 scheduled pair-days. Each exposed pair-day loses all its evidence if its sole origin drops out. The relevant origin can differ by date, so 495 counts exposures across all three possible outages. For example, 9E to CVG was scheduled from JFK and EWR during January, but only JFK on January 1. Across its 363 scheduled dates, that pair had 30 single-origin days.
+
+For a daily coverage question, each airport worker should report the service dates for each carrier and destination. The parent can then count distinct origins per date. The denominator here counts each scheduled carrier, destination and date once, including schedules whose departure time was missing. Dates without any scheduled row are outside the denominator. This study measures schedule evidence, not passenger rebooking capacity.
+
+```sql
+WITH daily AS (
+  SELECT carrier, dest, month, day, COUNT(DISTINCT origin) AS airports
+  FROM flights WHERE CAST(year AS INTEGER) = 2013
+  GROUP BY carrier, dest, month, day
+), monthly AS (
+  SELECT carrier, dest, month, COUNT(DISTINCT origin) AS airports
+  FROM flights WHERE CAST(year AS INTEGER) = 2013
+  GROUP BY carrier, dest, month
+), eligible AS (
+  SELECT carrier, dest FROM monthly GROUP BY carrier, dest
+  HAVING COUNT(*) = 12 AND MIN(airports) >= 2
+), per_pair AS (
+  SELECT carrier, dest, COUNT(*) AS scheduled_days,
+         SUM(airports = 1) AS single_origin_days
+  FROM daily JOIN eligible USING (carrier, dest) GROUP BY carrier, dest
+)
+SELECT COUNT(*) AS pairs, SUM(single_origin_days = 0) AS covered_on_every_scheduled_day,
+       SUM(scheduled_days) AS pair_days, SUM(single_origin_days) AS exposed_pair_days
+FROM per_pair;
+```
+
 #### Is it cheaper to ask airports for month counts before requesting their month masks?
 
 Among 314 observed carrier–destination pairs, 197 had a twelve-month count at one airport and 105 had fewer than twelve months even after summing the airport counts. The remaining 12 needed their actual month sets. Fetching 24 masks for those pairs confirmed seven and ruled out five. This recovers all 204 regional pairs if every airport supplied its complete inventory and each reply follows the request order.
