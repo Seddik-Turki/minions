@@ -2868,6 +2868,45 @@ FROM ranked yesterday JOIN ranked today
 WHERE yesterday.pos = 1;
 ```
 
+### Does moving the reviewer between airports earn back the switching cost?
+
+The previous-calendar-day rule with alphabetical ties required 202 switches across 364 assignments. Its 65 extra missing records over always choosing EWR amount to 0.322 extra records per switch. It led EWR in six months and trailed in six. July alone contributed a gain of 151, so the other months together fell 86 short. The first assignment incurs no switch in this comparison.
+
+One alternative is to stay at the current airport whenever it ties for yesterday's largest backlog. Use alphabetical order when the current airport is outside that tie. This covered 3,328 records with 181 switches, gaining 90 over EWR. Under a constant penalty measured in equivalent records per switch, its break-even penalty is 90/181, about 0.497. Both policies were evaluated on the same historical year. Travel time, actual review throughput and performance on future dates are unmeasured.
+
+Keep the last assigned airport when splitting this replay across monthly workers. Resetting it in January is correct for this study; resetting at every month would change the decision rule and omit cross-month switches. Run this Python replay beside the pinned CSV.
+
+```python
+import csv
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+
+daily = defaultdict(Counter)
+with open("flights.csv", newline="", encoding="utf-8-sig") as flights:
+    for row in csv.DictReader(flights):
+        day = date(int(row["year"]), int(row["month"]), int(row["day"]))
+        daily[day][row["origin"]] += row["dep_time"] == ""
+
+for keep_on_tie in (False, True):
+    previous = None
+    switches = covered = 0
+    monthly_gain = Counter()
+    for day in sorted(daily):
+        yesterday = daily.get(day - timedelta(days=1))
+        if yesterday is None:
+            previous = None
+            continue
+        leaders = sorted(origin for origin, count in yesterday.items()
+                         if count == max(yesterday.values()))
+        origin = previous if keep_on_tie and previous in leaders else leaders[0]
+        switches += previous is not None and origin != previous
+        covered += daily[day][origin]
+        monthly_gain[day.month] += daily[day][origin] - daily[day]["EWR"]
+        previous = origin
+    print(keep_on_tie, covered, switches, sum(monthly_gain.values()),
+          sorted(monthly_gain.items()))
+```
+
 ### Which airport needs the most departure records checked today?
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
