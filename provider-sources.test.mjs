@@ -554,6 +554,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   const catalog=JSON.parse(readFileSync(new URL('./bench/fixtures/free-llm-com.catalog.json',import.meta.url),'utf8'));
   let pageMode=null, successorLimits={context_length:"64000",max_completion_tokens:0};
   let promoted='worker', successorPricing={type:'per_token',coefficient:8};
+  let corruptLedger=false;
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
@@ -603,6 +604,13 @@ test('scouting reuses recent observations and retains independent search evidenc
     }
     for(const [file,revision] of [['freeModelCatalog.data.ts',routerOnly?'d':'b'],['freeModelCatalog.retired.data.ts','c']]) {
       const path='open-sse/config/'+file;
+      if(url.endsWith('/contents/'+path) && file.includes('.retired.')) {
+        const page=routerOnly?'next':'prior';
+        const bytes=Buffer.from('evidence: "public-page https://example.test/'+page+' (dated)",\n'+
+          '// https://example.test/shared https://example.test/shared https://example.test/path?token=private');
+        const sha=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+        return Response.json({type:'file',path,sha,encoding:'base64',content:corruptLedger?'':bytes.toString('base64')});
+      }
       if(url.endsWith('/contents/'+path)) return Response.json({type:'file',path,sha:revision.repeat(40)});
     }
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
@@ -876,7 +884,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(mixed.omniRouteCatalog.previousRevision,fresh.omniRouteCatalog.entries[0]);
   assert.deepEqual(mixed.omniRouteCatalog.newIds,['d'.repeat(40)]);
   assert.deepEqual(mixed.omniRouteGuide.newIds,[]);
-  assert.deepEqual(mixed.omniRouteRetired.newIds,[]);
+  assert.equal(fresh.omniRouteRetired.sourceUrlChanges,null);
+  assert.deepEqual(mixed.omniRouteRetired.newIds,[mixed.omniRouteRetired.entries[0].id]);
+  assert.deepEqual(mixed.omniRouteRetired.sourceUrlChanges,{
+    added:['https://example.test/next'],removed:['https://example.test/prior']
+  });
+  assert.deepEqual((await providerScout({summary:true})).omniRouteRetired.sourceUrlChanges,mixed.omniRouteRetired.sourceUrlChanges);
   assert.deepEqual((await providerScout({summary:true})).omniRouteCatalog.entries,mixed.omniRouteCatalog.entries);
   assert.deepEqual(mixed.nvidiaInventory.noLongerListedIds,['nvidia/prior']);
   assert.deepEqual(mixed.nvidiaInventory.newIds,['nvidia/next']);
@@ -1021,6 +1034,17 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.deepEqual(incomplete.coverage,paged.coverage);
     assert.deepEqual(incomplete.noLongerListedIds,paged.noLongerListedIds);
   }
+  const beforeCorruption=(await providerScout({summary:true})).omniRouteRetired;
+  assert.deepEqual(beforeCorruption.sourceUrlChanges,{added:[],removed:[]});
+  corruptLedger=true;
+  const corrupt=(await providerScout({refresh:true,summary:true})).omniRouteRetired;
+  assert.equal(corrupt.stale,true);
+  assert.equal(corrupt.observedAt,beforeCorruption.observedAt);
+  assert.deepEqual(corrupt.sourceUrlChanges,beforeCorruption.sourceUrlChanges);
+  corruptLedger=false;
+  const restored=(await providerScout({refresh:true,summary:true})).omniRouteRetired;
+  assert.equal(restored.stale,false);
+  assert.deepEqual(restored.sourceUrlChanges,{added:[],removed:[]});
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
   assert.equal(transfer.searches.find(s=>s.query.startsWith('gateway models')).distinctCount,2);

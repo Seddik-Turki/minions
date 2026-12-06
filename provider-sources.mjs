@@ -1,7 +1,7 @@
 import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 import {catalogJson,checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
 
@@ -268,12 +268,27 @@ async function inventoryRows(response,url) {
   }
 }
 
+function ledgerSourceUrls(file) {
+  if(file.encoding!=='base64' || typeof file.content!=='string')
+    throw Error('OmniRoute ledger content unavailable');
+  const bytes=Buffer.from(file.content,'base64');
+  const digest=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  if(digest!==file.sha) throw Error('OmniRoute ledger content differs from its revision');
+  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const urls=new Set();
+  for(const [literal] of source.matchAll(/https:\/\/[^\s"'<>\x60)\\]+/g)) {
+    const url=researchSource(literal);
+    if(url) urls.add(url);
+  }
+  return [...urls].sort();
+}
+
 async function scoutEvidence(id,url,refresh,due,now,query) {
   if(refresh || (due && await needsScoutRefresh(id,now))) {
     try {
       const response=await fetch(url,{headers:{'User-Agent':'free-sidekick-research/1.0'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok) throw Error('HTTP '+response.status);
-      let entries,firstPageTotal,coverage;
+      let entries,firstPageTotal,coverage,sourceUrls;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
       else if(id==='nvidia-inventory') {
         entries=(await inventoryRows(response,url)).map(({id})=>({id}));
@@ -346,6 +361,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       else if(Object.hasOwn(omniFiles,id)) {
         const file=await response.json();
         if(file.type!=='file' || file.path!==omniFiles[id].path || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Invalid OmniRoute file metadata');
+        if(id==='omniroute-retired') sourceUrls=ledgerSourceUrls(file);
         entries=[{id:file.sha,url:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+file.sha,
           title:omniFiles[id].title,path:file.path}];
       }
@@ -367,7 +383,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
         }
       }
-      await recordObservation(id,{entries,...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
+      await recordObservation(id,{entries,...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   let history;
@@ -419,7 +435,12 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const key=identity(row);
     if(!currentIds.has(key)) currentIds.set(key,row.id);
   }
-  return {url:latest?.url ?? url,...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  let sourceUrlChanges=null;
+  if(id==='omniroute-retired' && previous?.sourceUrls && latest?.sourceUrls) {
+    const before=new Set(previous.sourceUrls),after=new Set(latest.sourceUrls);
+    sourceUrlChanges={added:[...after].filter(url=>!before.has(url)),removed:[...before].filter(url=>!after.has(url))};
+  }
+  return {url:latest?.url ?? url,...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
@@ -1033,6 +1054,9 @@ async function readObservation(id,name,cutoff) {
         new Set(entries.map(entry=>entry.id)).size!==entries.length)
       throw new InvalidSnapshotError('Invalid announcements in saved provider snapshot '+id+'/'+name);
   }
+  if(id==='omniroute-retired' && Object.hasOwn(observation,'sourceUrls') &&
+      !(Array.isArray(observation.sourceUrls) && observation.sourceUrls.every(url=>typeof url==='string' && researchSource(url)===url)))
+    throw new InvalidSnapshotError('Invalid OmniRoute ledger source URLs in '+id+'/'+name);
   return observation;
 }
 
