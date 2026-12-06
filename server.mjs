@@ -10,7 +10,7 @@ import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,ca
 import {countCaptureText,readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {providerDeadlines,providerScout,savedAnnouncements,validAnnouncementId,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import './bin/network-defaults.mjs';
 import {getDefaultAutoSelectFamily, getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -504,7 +504,7 @@ async function respond(msg){
         let id;
         try { if(encoded!==undefined) id=decodeURIComponent(encoded); }
         catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid announcement ID encoding'}}; }
-        if(extra.length || (id!==undefined && (!id.trim() || /[\x00-\x1f\x7f]/.test(id)))) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid announcement ID'}};
+        if(extra.length || (id!==undefined && !validAnnouncementId(id))) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid announcement ID'}};
         if(!announcementTypes.includes(type)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Unknown announcement type'}};
         result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedAnnouncements(type,undefined,id))}]};
         break;

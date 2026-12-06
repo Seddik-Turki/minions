@@ -2158,7 +2158,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   const feedDir=path.join(home,'.free-sidekick','provider-sources','directory-feed');
   await mkdir(feedDir,{recursive:true});
   const publishedAt=new Date().toISOString();
-  const eventId='release/été %2F #2';
+  const eventId='release/été %2F #2 \u{1f680}';
   const entries=[eventId,'release/été / #2'].map(id=>({id,title:'Same headline',publishedAt,
     url:'https://free-llm.com/changelog?type=model_added'}));
   await writeFile(path.join(feedDir,'1700000000000-abc.json'),JSON.stringify({observedAt:publishedAt,entries}));
@@ -2168,7 +2168,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     {env:childEnv,encoding:'utf8'});
   assert.deepEqual(exact,JSON.parse(cliEvent));
   assert.deepEqual(exact.entries,[entries[0]]);
-  for(const suffix of ['%ZZ','%00','', 'unencoded/slash'])
+  for(const suffix of ['%ZZ','%00','', 'unencoded/slash','\ud800','\udc00','%ED%A0%80'])
     assert.equal(readResource(eventPrefix+suffix).error.code,-32602);
   for(const id of ['groq','mistral','nosuch']) {
     const setup=JSON.parse(readResource('sidekick://providers/setup/'+id).result.contents[0].text);

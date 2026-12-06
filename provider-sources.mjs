@@ -124,8 +124,8 @@ function validFeedLink(url) {
   return url.origin==='https://free-llm.com' && !url.username && !url.password;
 }
 
-function validAnnouncementId(id) {
-  return typeof id==='string' && Boolean(id.trim()) && !/[\x00-\x1f\x7f]/.test(id);
+export function validAnnouncementId(id) {
+  return typeof id==='string' && id.isWellFormed() && Boolean(id.trim()) && !/[\x00-\x1f\x7f]/.test(id);
 }
 
 function validSavedFeedEntry(entry) {
