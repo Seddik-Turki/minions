@@ -16991,6 +16991,37 @@ for name, ordered in (("published", rows),
           len(people & {p for p, _ in test}), sum(p in people for p, _ in test))
 ```
 
+#### Can a reviewer recover the published test cohort from split sizes?
+
+After sorting all rows by participant, the nearest whole-participant cut to 7,352 training windows is at 7,260. Moving the cut back 92 rows removes the participant overlap and leaves 3,039 test windows from eight people. The next cut, at 7,632, leaves 2,667 test windows from seven. Both test sets cover all six activities. Each shares just one participant (ID 24) with the published test set.
+
+Even the exact published counts are insufficient to recover the cohort. Among the 30 recorded participants, **18,768 different sets of nine people** supply exactly 2,947 test windows. Each set would leave 21 training participants and 7,352 training windows. For a published-split replication, compare the actual participant IDs with the reference manifest before scoring predictions.
+
+Append this to the preceding replay. The counter counts selections of distinct participants, including participants with equal window counts.
+
+```python
+ordered = sorted(rows, key=lambda r: r[0])
+target = 7352
+boundaries = [i for i in range(1, len(ordered)) if ordered[i-1][0] != ordered[i][0]]
+for cut in (max(i for i in boundaries if i <= target), min(i for i in boundaries if i >= target)):
+    train, test = ordered[:cut], ordered[cut:]
+    test_people = {p for p, _ in test}
+    original_test_people = {p for p, _ in rows[target:]}
+    print(cut, len(test), len(test_people), sorted(Counter(a for _, a in test).items()),
+          sorted(test_people & original_test_people))
+    assert test_people.isdisjoint(p for p, _ in train)
+
+sizes = Counter(p for p, _ in rows)
+ways = Counter({(0, 0): 1})
+for size in sizes.values():
+    additions = Counter()
+    for (people, windows), count in ways.items():
+        if people < 9 and windows + size <= 2947:
+            additions[people + 1, windows + size] += count
+    ways.update(additions)
+print("nine-participant cohorts with exactly 2947 windows:", ways[9, 2947])
+```
+
 #### How many contiguous row ranges does a sharded review queue need?
 
 Suppose a reviewer needs one inclusive source-row range per uninterrupted run of a participant/activity pair. The pinned UCI HAR manifests contain **280 training ranges and 120 test ranges** in file order. A pair can recur after other labels, so the 126 distinct training pairs and 54 distinct test pairs undercount the work. Splitting the manifests into consecutive files creates the opposite error when a run crosses a split.
