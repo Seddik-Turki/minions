@@ -600,6 +600,10 @@ test('scouting reuses recent observations and retains independent search evidenc
         {status:'live',is_free:true,provider:'missing-tool-flag'}, {...live,provider:'string-tool-flag',supports_tools:'true'}
       ]}]});
     }
+    for(const [file,revision] of [['freeModelCatalog.data.ts',routerOnly?'d':'b'],['freeModelCatalog.retired.data.ts','c']]) {
+      const path='open-sse/config/'+file;
+      if(url.endsWith('/contents/'+path)) return Response.json({type:'file',path,sha:revision.repeat(40)});
+    }
     if(url.endsWith('/FREE_TIERS.md')) return Response.json({type:'file',path:'docs/reference/FREE_TIERS.md',sha:'a'.repeat(40)});
     if(url.startsWith('https://api.github.com/search/')) {
       const params=new URL(url).searchParams;
@@ -676,7 +680,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(fresh.searchBrief.modelNameSource,'requested');
   assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
-  assert.equal(requests,13);
+  assert.equal(requests,15);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
@@ -791,7 +795,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(Object.values(expired.changelog.recentEventCounts),[0,0,0,0,0]);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,13);
+  assert.equal(requests,15);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -814,6 +818,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(failed.huggingFacePromotions.stale,true);
   assert.deepEqual((await providerScout({summary:true})).huggingFacePromotions.listedToolModelsByProvider,{worker:1});
   assert.deepEqual(failed.huggingFacePromotions.entries,fresh.huggingFacePromotions.entries);
+  for(const key of ['omniRouteCatalog','omniRouteRetired']) {
+    assert.equal(failed[key].stale,true);
+    assert.deepEqual(failed[key].entries,fresh[key].entries);
+  }
   assert.equal(failed.changelog.stale,true);
   assert.equal(failed.repositorySearch.stale,true);
   assert.deepEqual(failed.repositorySearch.entries,fresh.repositorySearch.entries);
@@ -839,6 +847,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(runtime.daily_limit,'Unlimited');
   runtime.base_url='https://example.test/api';
   const mixed=await providerScout({refresh:true});
+  assert.equal(fresh.omniRouteCatalog.previousRevision,null);
+  assert.deepEqual(mixed.omniRouteCatalog.previousRevision,fresh.omniRouteCatalog.entries[0]);
+  assert.deepEqual(mixed.omniRouteCatalog.newIds,['d'.repeat(40)]);
+  assert.deepEqual(mixed.omniRouteGuide.newIds,[]);
+  assert.deepEqual(mixed.omniRouteRetired.newIds,[]);
+  assert.deepEqual((await providerScout({summary:true})).omniRouteCatalog.entries,mixed.omniRouteCatalog.entries);
   const offerEdit=[
     {provider:runtime.slug,field:'listedLoopbackEndpoint',before:true,after:false},
     {provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'},

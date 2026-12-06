@@ -95,7 +95,11 @@ const huggingFaceInventoryUrl='https://router.huggingface.co/v1/models';
 // This feed records directory claims, including descriptions that quote providers.
 const announcementEvidence={sourceKind:'community_directory',firstPartyCheck:'not_performed_by_lookup'};
 const feedUrl='https://free-llm.com/changelog-feed';
-const omniGuideUrl='https://api.github.com/repos/cheaper-inference/OmniRoute/contents/docs/reference/FREE_TIERS.md';
+const omniFiles={
+  'omniroute-guide':{path:'docs/reference/FREE_TIERS.md',title:'OmniRoute free-tier guide'},
+  'omniroute-catalog':{path:'open-sse/config/freeModelCatalog.data.ts',title:'OmniRoute active model budgets'},
+  'omniroute-retired':{path:'open-sse/config/freeModelCatalog.retired.data.ts',title:'OmniRoute retired offers'}
+};
 function repositoryQueries(now) {
   const since=new Date(now.getTime()-365*86400000).toISOString().slice(0,10);
   return [
@@ -335,11 +339,11 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
           }
         }
       }
-      else if(id==='omniroute-guide') {
+      else if(Object.hasOwn(omniFiles,id)) {
         const file=await response.json();
-        if(file.type!=='file' || file.path!=='docs/reference/FREE_TIERS.md' || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Invalid OmniRoute guide metadata');
+        if(file.type!=='file' || file.path!==omniFiles[id].path || !/^[a-f0-9]{40}$/.test(file.sha)) throw Error('Invalid OmniRoute file metadata');
         entries=[{id:file.sha,url:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+file.sha,
-          title:'OmniRoute free-tier guide',path:file.path}];
+          title:omniFiles[id].title,path:file.path}];
       }
       else {
         entries=[];
@@ -411,7 +415,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const key=identity(row);
     if(!currentIds.has(key)) currentIds.set(key,row.id);
   }
-  return {url:latest?.url ?? url,...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  return {url:latest?.url ?? url,...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
@@ -488,9 +492,10 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const leads=await uncataloguedProviderLeads();
   const today=now.toISOString().slice(0,10);
   const month=today.slice(0,7);
-  const [changelog,omniRouteGuide,huggingFacePromotions,electronHubTools,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
-    scoutEvidence('omniroute-guide',omniGuideUrl,refresh,due,now),
+    ...['omniroute-guide','omniroute-catalog','omniroute-retired'].map(id=>scoutEvidence(id,
+      'https://api.github.com/repos/cheaper-inference/OmniRoute/contents/'+omniFiles[id].path,refresh,due,now)),
     scoutEvidence('huggingface-promotions',huggingFaceInventoryUrl,refresh,due,now),
     scoutEvidence('electronhub-tools',electronInventoryUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
@@ -539,7 +544,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
-  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
