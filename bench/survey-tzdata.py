@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 import hashlib
+import json
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -22,6 +23,36 @@ def zone_files(path, digest):
                 for name in wheel.read("tzdata/zones").decode().splitlines()}
 
 
+def utc_candidates(local, zone):
+    candidates = set()
+    for fold in (0, 1):
+        utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+        if utc.astimezone(zone).replace(tzinfo=None) == local:
+            candidates.add(utc)
+    return candidates
+
+
+def compare_schedule(old, new):
+    ranges = []
+    changed = count_changed = 0
+    previous = None
+    for day in range(365):
+        local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+        before, after = utc_candidates(local, old), utc_candidates(local, new)
+        if before == after:
+            continue
+        changed += 1
+        count_changed += len(before) != len(after)
+        stamp = local.date().isoformat()
+        if previous == day - 1:
+            ranges[-1]["lastDate"] = stamp
+        else:
+            ranges.append({"firstDate": stamp, "lastDate": stamp})
+        previous = day
+    return dict(oldZone=old.key, newZone=new.key, localTime="02:30", year=2025, comparedDates=365,
+                changedDates=changed, candidateCountChangedDates=count_changed, changedRanges=ranges)
+
+
 def survey_daily_schedule(files):
     """Count UTC candidates for each 02:30 local schedule slot in 2025."""
     counts = Counter()
@@ -31,11 +62,7 @@ def survey_daily_schedule(files):
         gap_days, overlap_days = [], []
         for day in range(365):
             local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
-            candidates = set()
-            for fold in (0, 1):
-                utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
-                if utc.astimezone(zone).replace(tzinfo=None) == local:
-                    candidates.add(utc)
+            candidates = utc_candidates(local, zone)
             if not candidates:
                 gap_days.append(local.date().isoformat())
             elif len(candidates) == 2:
@@ -95,9 +122,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path)
-    parser.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare-schedule", nargs=2, metavar=("OLD_ZONE", "NEW_ZONE"),
+                      help="compare UTC instants for the 2025 daily 02:30 schedule and report changed date ranges")
+    mode.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
     args = parser.parse_args()
     old_files, new_files = (zone_files(path, digest) for path, digest in zip([args.old, args.new], DIGESTS))
+    if args.compare_schedule:
+        old_name, new_name = args.compare_schedule
+        for name, files, release in ((old_name, old_files, "old"), (new_name, new_files, "new")):
+            if name not in files:
+                parser.error(f"Unknown zone ID {name!r} in {release} wheel")
+        old_zone = ZoneInfo.from_file(BytesIO(old_files[old_name]), key=old_name)
+        new_zone = ZoneInfo.from_file(BytesIO(new_files[new_name]), key=new_name)
+        print(json.dumps(compare_schedule(old_zone, new_zone), indent=2))
+        raise SystemExit(0)
     if args.daily_schedule:
         survey_daily_schedule(new_files)
         raise SystemExit(0)
