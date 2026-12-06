@@ -9010,6 +9010,12 @@ In a synthetic replay of this three-row pattern, two tickets independently confi
 
 A fresh run on the same route received the same nine lines and one additional instruction to retain the original candidates when an answer is missing. It reported the correct candidate set for every ticket, including all three rows for T7. It then closed T5 despite listing two LAX rows, giving three closures where the input supports two. This run used two requests, 702 input tokens and 291 output tokens. Each prompt was tried once. A reviewer can check both decisions locally: preserve candidates when an answer is absent, then count the remaining candidates for each ticket before accepting a closure.
 
+To check the proposed ticket IDs locally, put the original key in both CSVs under `flight`, the queue response under `answer`, and the lookup destination under `dest`. Leave an unanswered response empty. The command below returns `oneMatchIds` in queue order. For the saved trial these are T4 and T6, even though both match the same lookup row. T5 has multiple matches and T7 has an incomplete key.
+
+```sh
+python bench/check-csv-lookup.py queue.csv lookup.csv --key flight --key-pair answer dest --one-match-ids ticket
+```
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python

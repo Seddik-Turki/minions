@@ -11,6 +11,22 @@ audit = runpy.run_path(str(Path(__file__).with_name("check-csv-lookup.py")))["au
 
 
 class LookupTest(unittest.TestCase):
+    def test_one_match_ids_verify_individual_ticket_decisions(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            queue.write_text("ticket,answer\nT6,CLT\nT5,LAX\nT4,CLT\nT7,\nT8,ORD\n")
+            lookup.write_text("dest\nCLT\nLAX\nLAX\n")
+            for indexed in (False, True):
+                report = audit(queue, lookup, ["answer"], ["dest"], one_match_ids="ticket",
+                               ambiguous_ids="ticket", index_queue=indexed)
+                self.assertEqual(report["oneMatchIds"], ["T6", "T4"])
+                self.assertEqual(report["ambiguousIds"], ["T5"])
+                self.assertEqual(report["incompleteQueueKeys"], 1)
+                self.assertEqual(report["zeroMatches"], 1)
+            queue.write_text("ticket,answer\nT4,CLT\nT4,ORD\n")
+            with self.assertRaisesRegex(ValueError, "duplicate ID"):
+                audit(queue, lookup, ["answer"], ["dest"], one_match_ids="ticket")
+
     def test_distinguishing_field_requires_all_candidates_to_have_unique_nonempty_values(self):
         with tempfile.TemporaryDirectory() as root:
             q, d = Path(root) / "q.csv", Path(root) / "d.csv"

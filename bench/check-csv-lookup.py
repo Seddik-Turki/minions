@@ -35,7 +35,7 @@ def keys(path, fields, *, unique_id=None):
 
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
-          index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None):
+          index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
@@ -130,6 +130,11 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
                 "missingAndRepeatedNonempty": len(missing & repeated),
             },
         }
+    if one_match_ids is not None:
+        report["oneMatchIds"] = [
+            row_id for *parts, row_id in keys(queue, [*fields, one_match_ids], unique_id=one_match_ids)
+            if candidates[tuple(parts)] == 1
+        ]
     for path, key_fields, id_field, output in (
         (queue, fields, ambiguous_ids, "ambiguousIds"),
         (lookup, lookup_fields, ambiguous_lookup_ids, "ambiguousLookupIds"),
@@ -155,6 +160,8 @@ if __name__ == "__main__":
                         help="list up to N complete unmatched keys by queue-row count, then key")
     parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
                         help="rank matched keys by extra output rows beyond one match per queued row")
+    parser.add_argument("--one-match-ids", metavar="QUEUE_ID_COLUMN",
+                        help="list queue row IDs with exactly one lookup match, in queue order")
     parser.add_argument("--ambiguous-ids", metavar="QUEUE_ID_COLUMN",
                         help="list queue row IDs needing disambiguation in input order")
     parser.add_argument("--ambiguous-lookup-ids", metavar="LOOKUP_ID_COLUMN",
@@ -180,7 +187,7 @@ if __name__ == "__main__":
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
                        distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
-                       distinguish_by=args.distinguish_by)
+                       distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
