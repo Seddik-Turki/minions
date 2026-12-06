@@ -8485,6 +8485,8 @@ In the [synthetic export-test demo](demo/export-tests.xml), one Groq `openai/gpt
 
 In the two pinned JUnit fixture archives, 84 of 169 eligible reports had at least one failure, error or retry diagnostic. The 227 occurrences had 182 distinct projected bodies when deduplicated within each report. In 11 reports, grouping by kind and message alone would have merged different bodies. The CppTest testcase2 result, for example, contained ten distinct bodies for the failure message `Access violation exception [CPPTEST_ACCESS_VIOLATION]`.
 
+Use `--ambiguous-messages` in place of `--shared-bodies` to locate these cases. Across all 169 reports with retries included, the lookup returned 11 ambiguous kind/message groups covering 37 distinct bodies within reports and 51 diagnostic occurrences. Each variant gives its zero-based shared body index, occurrence count, and first suite and case coordinates for `--case SUITE CASE`. An empty result means each observed kind/message pair had at most one distinct body.
+
 Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Add `--smallest-bytes` to select locally before sending a packet. Across all 169 eligible reports it returned 186,300 bytes, choosing shared bodies in ten and ordinary rows in the rest. With no diagnostics it emitted zero bytes. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
 
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
