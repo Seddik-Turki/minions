@@ -5699,6 +5699,42 @@ with tempfile.TemporaryDirectory() as tmp:
             {"file": "<terminal>", "line": n, "text": log[n-1]} for n in expected]
 ```
 
+#### Which previous flight had a recorded departure?
+
+Two requests that sound similar need different worker instructions. To check *whether the previous scheduled flight departed*, select the latest strictly earlier scheduled minute and inspect every row tied there. To find *the latest scheduled flight with a recorded departure*, filter on the departure field first. Both lookups order by scheduled minute and return all qualifying ties. Actual departure chronology is a separate question.
+
+Across 334,264 rows with a tail number, 4,043 had no earlier scheduled minute in the extract. For 324,573 rows the latest prior minute contained at least one recorded departure. For **5,587 rows**, the latest prior minute had none, but filtering first returned a flight at an older minute. For another 61, earlier scheduled rows existed and none had a recorded departure.
+
+For tail N0EGMQ and query row 25727 (January 30 at 21:25 UTC), the immediately preceding scheduled minute was 17:00 UTC that day. Its Nashville row 26065 had a blank departure. The latest earlier scheduled row with a recorded departure was Columbus row 24969 at 23:05 UTC on January 29. A report that supplies only the Columbus row hides the intervening schedule entry.
+
+Continue the tied-minute replay using its `groups` map. Count each current flight once, including rows tied at the current minute.
+
+```python
+from collections import Counter
+
+outcomes = Counter()
+example = None
+for tail, times in sorted(groups.items()):
+    previous = last_departed = None
+    for stamp, current in sorted(times.items()):
+        if previous is None:
+            case = "no earlier scheduled minute"
+        elif previous == last_departed:
+            case = "same minute"
+        elif last_departed is None:
+            case = "no recorded predecessor yet"
+        else:
+            case = "older recorded predecessor"
+            if example is None:
+                example = (tail, current[0][0], times[previous][0][0],
+                           next(r[0] for r in times[last_departed] if r[3]))
+        outcomes[case] += len(current)
+        previous = stamp
+        if any(row[3] for row in current):
+            last_departed = stamp
+print(dict(outcomes), example)
+```
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
