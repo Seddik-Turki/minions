@@ -2969,6 +2969,43 @@ In the pinned MBTA archive, none of the 275 station IDs appeared directly in the
 
 Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. A header-only stop-time table with a stop ID column yields zero scheduled records. Missing required columns, duplicate headers or inconsistent row widths make the lookup exit 1 before printing a count. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
 
+#### Does an exact stop name identify one boarding location?
+
+A rider asking about `Washington St @ School St` gets six exact matches in the pinned MBTA feed. All six are stop/platform records with distinct IDs and no parent station. The first ID in file order, 11187, has 314 scheduled stop-time rows. Across the six IDs there are 1,558. Neither number answers a question about a particular boarding location until the rider identifies the stop. Ask for a stop ID, route or nearby landmark and check which candidates it resolves. These are scheduled rows across feed templates, before date or pickup filtering.
+
+Of 10,332 rows in `stops.txt`, 7,756 were named stop/platform records (location type 0 or blank), with 6,457 distinct exact names. **940 names matched multiple records**. Grouping each record by its declared parent station, falling back to its own stop ID, resolved 214 of those names to one identifier and left 726 with multiple identifiers. This is an identifier count. Separate IDs can still refer to nearby boarding locations.
+
+Park Street shows why the requested level matters. Eight platform IDs share one parent, `place-pktrm`. Seven have scheduled rows, totaling 6,941. The eighth, 71199, has zero. The parent identifies the station for a station-wide count. A platform-specific answer still needs the platform ID.
+
+Run this replay with the pinned schedule ZIP as its first argument.
+
+```python
+import csv, io, sys
+from collections import Counter, defaultdict
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as z, z.open("stops.txt") as raw:
+    rows = list(csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")))
+by_name = defaultdict(list)
+for r in rows:
+    if r["location_type"] in ("", "0") and r["stop_name"]:
+        by_name[r["stop_name"]].append(r)
+multi = {name: rs for name, rs in by_name.items() if len(rs) > 1}
+def places(rs):
+    return {r["parent_station"] or r["stop_id"] for r in rs}
+ambiguous = {name: rs for name, rs in multi.items() if len(places(rs)) > 1}
+print(len(rows), sum(map(len, by_name.values())), len(by_name), len(multi), len(ambiguous))
+visits = Counter()
+with ZipFile(sys.argv[1]) as z, z.open("stop_times.txt") as raw:
+    for r in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+        visits[r["stop_id"]] += 1
+for name in ("Washington St @ School St", "Park Street"):
+    rs = by_name[name]
+    print(name, [(r["stop_id"], visits[r["stop_id"]]) for r in rs],
+          "total", sum(visits[r["stop_id"]] for r in rs))
+
+```
+
 #### Can a station-level accessibility filter hide a platform with an accessible path?
 
 In the pinned MBTA schedule, **31 of 922 child platforms** explicitly report an accessible path from outside while their 16 parent stations carry wheelchair boarding code `2`. For example, Windsor Gardens platform `FB-0166-B1` carries code `1` and its parent `place-FB-0166` carries code `2`. Filtering stations first would discard that platform. For a specific platform, read its own flag first. Only a zero or blank child flag calls for inheriting the station value. All 922 platforms in this release had explicit values. A trip-specific accessibility answer also needs vehicle information and current service conditions. [GTFS stops.txt reference](https://gtfs.org/documentation/schedule/reference/#stopstxt)
