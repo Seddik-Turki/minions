@@ -5174,6 +5174,48 @@ GROUP BY st.pickup_type, t.wheelchair_accessible
 ORDER BY st.pickup_type, t.wheelchair_accessible;
 ```
 
+#### Which missing stop accessibility labels affect the most scheduled pickups?
+
+On the December 7, 2026 service day in the pinned MBTA feed, 480 of 7,110 stops allowing regular pickup had no recorded wheelchair boarding information (6.8%). Those stops accounted for 19,594 of 416,452 scheduled regular-pickup visits (4.7%). Two more stops with unknown labels belonged to the full stop inventory and had no regular pickup that day.
+
+For a team with time to investigate ten stops, ranking the unknowns by scheduled pickup frequency put **2,466 visits (12.6% of visits with unknown labels)** in the review queue. The first stop, `11323` (Malcolm X Blvd opp O'Bryant HS), had 542 visits, boarding code `0` and no parent station. A missing label calls for verification. The counts measure scheduled opportunities to board. Actual ridership and conditions at the stop require separate evidence. [GTFS stop fields](https://gtfs.org/documentation/schedule/reference/#stopstxt)
+
+Run from the checkout with the pinned schedule ZIP as the first argument. Each eligible stop-time row counts once, including repeat visits by a trip. The denominator excludes visits that prohibit pickup or require special arrangements.
+
+```python
+import csv, io, runpy, sys, zipfile
+from collections import Counter
+from datetime import date
+
+def rows(z, name):
+    with z.open(name + ".txt") as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
+
+active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+with zipfile.ZipFile(sys.argv[1]) as z:
+    active = active_services(z, date(2026, 12, 7))
+    trips = {r["trip_id"] for r in rows(z, "trips") if r["service_id"] in active}
+    stops = {r["stop_id"]: r for r in rows(z, "stops")}
+    visits = Counter(r["stop_id"] for r in rows(z, "stop_times")
+                    if r["trip_id"] in trips and r["pickup_type"] in ("", "0"))
+
+def code(stop):
+    value = stop["wheelchair_boarding"]
+    if value in ("", "0") and stop["parent_station"]:
+        value = stops[stop["parent_station"]]["wheelchair_boarding"]
+    return value or "0"
+
+by_stop, by_visit = Counter(), Counter()
+for stop_id, n in visits.items():
+    value = code(stops[stop_id])
+    by_stop[value] += 1
+    by_visit[value] += n
+unknown = sorted((k for k in visits if code(stops[k]) == "0"), key=lambda k: (-visits[k], k))
+print(by_stop, by_visit)
+print("top ten", sum(visits[k] for k in unknown[:10]), "first", unknown[0], visits[unknown[0]])
+print("full inventory unknown", sum(code(r) == "0" for r in stops.values() if r["location_type"] in ("", "0")))
+```
+
 #### Can a rider board at an accessible platform and alight at another?
 
 A journey planner that checks wheelchair access only at boarding would retain **2,419,875 ordered visit pairs** in the pinned MBTA schedule. Checking the destination platform as well leaves **2,146,574**. The other 273,301 pairs, spread over 9,732 trip templates, end at a platform with boarding code `2`. For a worker reviewing an itinerary, supply the destination platform ID and its flag alongside the origin, trip and pickup/drop-off permissions. These static flags alone cannot establish current elevator availability.
