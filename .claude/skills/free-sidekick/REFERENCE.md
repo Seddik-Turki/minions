@@ -252,6 +252,8 @@ To measure hindsight bias, apply the historical and full-period thresholds to ex
 
 ## Checking a scheduled transit transfer
 
+For a rider asking whether they can get off at a named stop, run the packaged lookup from the Minions package root. For example, `python bench/survey-gtfs-departures.py ARCHIVE --route-stops CR-Foxboro 1 Mansfield --service-date 2026-12-10 --drop-off-examples` checks the service calendar and returns trip and stop-sequence evidence. Read `dropOffTypeCounts` for each candidate stop. In the pinned feed the only Mansfield visit in that direction on December 10 prohibits drop-off. If regular and other codes both occur, ask which trip the rider means and check its sequence with `--stop-visits TRIP_ID STOP_ID`. A stop with no scheduled visit on that service day has no entry in the result.
+
 For a GTFS timed transfer, start with the service date and the two trip IDs. Look up each trip's service in `calendar.txt` and apply additions and removals in `calendar_dates.txt`. Match the boarding and alighting visits by stop ID and sequence. A station can contain several platforms, and a trip can visit a stop twice. For a direct journey, check pickup at the origin and drop-off at the destination.
 
 Read the transfer row's restrictions on trips and routes. When both trip IDs are specified, both must match in the stated direction. For a walking-time question, keep the scheduled gap, published minimum time and any directed pathway evidence separate. A blank duration leaves the walking time unknown. For example, a four-minute departure gap can coexist with timed transfer rules for other trains using the same platforms.
