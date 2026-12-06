@@ -7820,6 +7820,35 @@ for (const predicates of [checks.slice(0, 2), checks]) {
 }"
 ```
 
+#### Which three provider offers cover the most distinct model IDs?
+
+A host has time to review three provider offers and wants the widest model coverage. Apply the non-loopback, no-signup and `truly_free` directory filters to each listing first. The pinned fixture leaves 16 providers with named models, 116 provider/model pairs and 104 distinct exact IDs. Of those IDs, 92 appear at just one qualifying provider and 12 appear at two.
+
+Ranking providers by individual inventory size picks Cloudflare Workers AI (22), OpenRouter (14) and Kilo Gateway (11). Their union covers 39 IDs: OpenRouter and Kilo share eight. Replacing Kilo with Cohere (10) covers **46 IDs**. This was the unique largest union among all 560 three-provider combinations. For full coverage all 16 providers are necessary, because each supplies at least one ID absent from every other qualifying listing.
+
+When assigning provider research to workers, rank candidate sets by the union of exact IDs if the goal is breadth. Redundancy for a particular model is a different goal and can favor an overlapping offer. This exercise treats each provider review as one slot and measures directory coverage; actual verification effort and live availability were unmeasured.
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {parseProviderSource} from './provider-sources.mjs';
+const doc = JSON.parse(fs.readFileSync('bench/fixtures/free-llm-com.catalog.json'));
+const rows = parseProviderSource('free-llm-com', doc).filter(r => r.models.length &&
+  r.listedLoopbackEndpoint === false && r.listedSignupRequirement === 'no' && r.listedFreeTier === 'truly_free');
+const coverage = group => new Set(group.flatMap(r => r.models)).size;
+const ranked = [...rows].sort((a, b) => b.models.length - a.models.length);
+const triples = [];
+for (let i = 0; i < rows.length; i++)
+  for (let j = i + 1; j < rows.length; j++)
+    for (const third of rows.slice(j + 1)) {
+      const group = [rows[i], rows[j], third];
+      triples.push({providers:group.map(r => r.provider), ids:coverage(group)});
+    }
+const best = Math.max(...triples.map(t => t.ids));
+console.log(coverage(rows), coverage(ranked.slice(0, 3)), triples.filter(t => t.ids === best));
+console.log(rows.filter(row => coverage(rows.filter(r => r !== row)) < coverage(rows)).length);"
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
