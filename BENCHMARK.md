@@ -4807,6 +4807,24 @@ To list an example as well, append `--top-unmatched 1` to the forward command. I
 
 A fresh trial on the same Groq model used the identical prompt and a single forward report with `--distinct-keys`. The worker calculated flight-row coverage (97.7%) and distinct-destination coverage (96.2%) correctly. For directory utilization it divided all 105 flight codes by 1,458, counting the four absent codes as directory entries in use. The correct numerator is the intersection, 101. It also cited terminal row 1, the input description; row 2 held the numeric report. We marked the answer incorrect. Both required counts were present. For this handoff, the parent can compute both code percentages locally from the shared numerator and give the worker a separate interpretation question. The trial used two requests, 907 reported input tokens and 943 output tokens. [Follow-up prompt, input, answer and review](bench/receipts/airport-distinct-key-coverage.json)
 
+#### Can workers add distinct destination counts across monthly exports?
+
+Twelve monthly runs of the CSV checker each used the same 1,458-code directory. Summing their row counts recovered 329,174 matched flights of 336,776. Summing the distinct counts gave 1,065 matched destination-month pairs out of 1,113 (95.7%). The annual measure counts each code once and gives 101 of 105 (96.2%). Eighty-four destinations occurred in every month, and all four unmatched destinations appeared in all twelve. A monthly coverage report alone loses the identities needed to eliminate that overlap.
+
+For an annual count-only handoff, route every occurrence of a destination to the same worker. In a second replay, assigning rows to twelve buckets with `zlib.crc32(dest.encode("utf-8")) % 12` and running the same checker in each bucket made the local distinct counts sum exactly to 101 and 105. Hash collisions between different codes merely put them in the same bucket: the checker still compares the original code strings. Count the shared directory denominator once. This partitioning check measured aggregation accuracy only.
+
+To reproduce the monthly and annual denominators in SQLite, compare these two projections of the same scheduled flights:
+
+```sql
+WITH monthly AS (SELECT DISTINCT month, dest FROM flights),
+     annual AS (SELECT DISTINCT dest FROM flights)
+SELECT 'destination-month' AS unit, count(*) AS total, count(a.faa) AS matched
+FROM monthly LEFT JOIN airports AS a ON a.faa=monthly.dest
+UNION ALL
+SELECT 'destination', count(*), count(a.faa)
+FROM annual LEFT JOIN airports AS a ON a.faa=annual.dest;
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
