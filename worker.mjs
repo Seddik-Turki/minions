@@ -929,8 +929,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
     // after a comma because they could be thousands separators.
     const lineLists=[
       /\(lines[^\S\r\n]+([1-9]\d*(?:,[^\S\r\n]+[1-9]\d*)+)\)/gi,
-      /\(terminal:([1-9]\d*(?:,(?!\d{3}[,)])[1-9]\d*)+)\)/gi,
-      /\[terminal:([1-9]\d*(?:,(?!\d{3}[,\]])[1-9]\d*)+)\](?![\[(])/gi,
+      /\(terminal:([1-9]\d*(?:,(?!\d{3}[,)])[ \t]*[1-9]\d*)+)\)/gi,
+      /\[terminal:([1-9]\d*(?:,(?!\d{3}[,\]])[ \t]*[1-9]\d*)+)\](?![\[(])/gi,
     ];
     for(const pattern of lineLists) {
       for(const match of answer.matchAll(pattern)) {

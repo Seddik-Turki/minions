@@ -13394,6 +13394,8 @@ This replay retains the first path in lexical order for each nonempty payload, a
 
 In a [single worker trial](bench/receipts/wheel-zip-record-attribution.json), Gemini Lite received the two release rows and total growth. It computed both signed remainders correctly and left removal safety undetermined. The review marked the answer incorrect on citation coverage. The task required `terminal:N` for each input row. The worker wrote `terminal:2, 3` and used the correct numbers from row 3, but never supplied `terminal:3`. Its description of the +910 bytes as growth in non-repeated files also overlooks ZIP overhead in that remainder. Two requests used 666 input and 459 output tokens.
 
+Replay the saved answer with `node bench/replay-terminal-citations.mjs bench/receipts/wheel-zip-record-attribution.json`. The parser recovers the shorthand and quotes lines 4, 2 and 3 in first-citation order. The original verdict also evaluated the requested citation format and the scope of the remainder.
+
 Run from the checkout with the pinned wheel directory as the first argument. Output columns are release, repeated members, compressed data bytes and bytes including ZIP records. Only releases with repeated nonempty members print a row.
 
 ```python
