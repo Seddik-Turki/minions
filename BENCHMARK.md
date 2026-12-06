@@ -17404,7 +17404,7 @@ for cap in (0, 50, 100, *range(150, 189)):
 
 If each known mistake can be reviewed independently, 187 slots are enough to keep every participant's unchecked mistakes at or below **3/32 of their test windows (9.375%)**. The best two-whole-category assignment at that budget leaves 31/182 (17.0%). Individual allocation can draw from any category and assumes the labeled errors are already identified. This is a retrospective review queue; inspecting unlabeled windows to discover errors has a different cost.
 
-Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors --individual-review-budget 187` to export the 186 one-based test row IDs. The queue takes the earliest misclassified rows within each participant's allocation, then sorts the selected IDs in archive order. The two integers in `worstRemainingRate` are the exact numerator and denominator.
+For the row IDs, see the [individual sensor review queue](#how-do-i-export-test-row-ids-for-an-individual-sensor-error-review-budget).
 
 For a target rate, multiply it by each participant's window count and round down. Any errors beyond that allowance must be reviewed. Summing those excesses gives both a necessary budget and a feasible allocation because each window belongs to one participant. At 3/32 the minimum is 186 reviews. Getting strictly below 3/32 takes at least 188, so spending the 187th slot cannot improve the worst rate. At 188 slots it falls to 17/182 (9.34%).
 
@@ -17425,6 +17425,18 @@ for budget in (50, 100, 150, 187, 188):
     assert sum(needed.values()) <= budget < strict_cost
     print(budget, rate, sum(needed.values()), strict_cost)
 ```
+
+#### How do I export test row IDs for an individual sensor error review budget?
+
+From the checkout or installed package directory, run the [sensor review replay](bench/survey-har-overlap.py) on the outer UCI HAR download ZIP:
+
+```sh
+python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --centroid-errors --individual-review-budget 187
+```
+
+Read `rows` as one-based row numbers in the published test split's `X_test.txt`. The same row numbers identify the activity in `y_test.txt` and the participant in `subject_test.txt`. On the pinned archive, the command returns 186 sorted row IDs, `budget: 187`, `selected: 186` and `worstRemainingRate: [3, 32]`. The last field is the exact fraction of unchecked mistakes among all test windows for the participant with the highest remaining rate.
+
+The queue uses the fewest slots needed to reach that rate and selects the earliest misclassified rows for each participant's allocation. For a new budget, change the final integer. To review those rows with a worker, supply their row IDs alongside the matching evidence and keep the IDs in its answer.
 
 #### How much extra sensor data does a limit on contiguous reads bring into review?
 
