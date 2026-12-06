@@ -3810,6 +3810,30 @@ for trip, visits in sorted(trips.items()):
 print(len(trips), sum(map(len, trips.values())), after, mixed, comparisons, backwards, inverted)
 ```
 
+For a date-specific dispatch report, count each affected trip only on dates when its service is active. Across the feed's 19 service dates (November 24 through December 12, 2026), all 1,573 affected trip IDs ran on at least one date. They accounted for 4,306 scheduled trip-days. The daily count ranged from 193 on November 26 to 238 on December 3. Assign the crossing to its originating service date when reporting this count. The feed describes planned departures and contains no evidence here of actual operations.
+
+Continue the preceding replay from the repository root. Its visit lists are already sorted by stop sequence. Aggregate the crossing trips by service ID once, then apply the [calendar and exception reader](bench/survey-gtfs-departures.py) for each date.
+
+```python
+from collections import Counter
+from datetime import date, timedelta
+import runpy
+
+active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+crossing = {trip for trip, visits in trips.items() if visits[0][1] < 86400 <= visits[-1][1]}
+with ZipFile(feed) as archive:
+    with archive.open("trips.txt") as raw:
+        counts = Counter(row["service_id"] for row in csv.DictReader(TextIOWrapper(raw))
+                         if row["trip_id"] in crossing)
+    assert sum(counts.values()) == len(crossing)
+    day = date(2026, 11, 24)
+    daily = {}
+    while day <= date(2026, 12, 12):
+        daily[day] = sum(counts[s] for s in active_services(archive, day))
+        day += timedelta(days=1)
+    print(sum(daily.values()), min(daily.values()), max(daily.values()))
+```
+
 #### Can the next scheduled stop distinguish otherwise identical timetable matches?
 
 To inspect one entry directly, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 39 1 10642 06:44:00`. Each regular-pickup match includes its trip ID, stop sequence and next scheduled call. A terminal visit has `nextCall: null`. Times are exact strings on the service date.
