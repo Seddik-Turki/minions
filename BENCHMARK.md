@@ -5676,6 +5676,29 @@ filtered = [row for row in rows if row.split()[1] == "tail=SYN-31"]
 assert [rows.index(row) + 1 for row in filtered] == [9, 24, 40, 53]
 ```
 
+The live receipts omitted the excerpts, but the checkout at `1567025e` recovered both quotes from each saved answer offline. In both inputs the quoted text identified Q8 as `departed=no` and Q1 as `departed=yes`. This establishes what the checkout parser can recover with the exact input. The cause of the omission in the serving runtime remains unverified.
+
+To repeat the citation check from the checkout, continue the fixture above:
+
+```python
+import json, subprocess, tempfile
+from pathlib import Path
+
+full_answer = ("Latest minute strictly before 10:00 for tail SYN-31 is 09:59 (rows Q8, Q1). \n"
+               "All tied row IDs: Q8, Q1 (terminal:9, terminal:53). \n"
+               "Departed=yes subset: Q1 (terminal:53).")
+filtered_answer = ("Latest minute before 10:00 is 09:59.\n"
+                   "Tied row IDs: terminal:1 (Q8), terminal:4 (Q1).\n"
+                   "Departed subset: terminal:4 (Q1).")
+with tempfile.TemporaryDirectory() as tmp:
+    saved = Path(tmp) / "trial.json"
+    for answer, log, expected in [(full_answer, rows, [9, 53]), (filtered_answer, filtered, [1, 4])]:
+        saved.write_text(json.dumps({"answer": answer, "terminalOutput": "\n".join(log)}), encoding="utf-8")
+        report = json.loads(subprocess.check_output(["node", "bench/replay-terminal-citations.mjs", saved]))
+        assert report["sourceLines"] == [
+            {"file": "<terminal>", "line": n, "text": log[n-1]} for n in expected]
+```
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
