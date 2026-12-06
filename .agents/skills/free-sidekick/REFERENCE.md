@@ -649,6 +649,12 @@ Collect the local schedule, IANA timezone, scheduler version and gap/overlap set
 
 To investigate an actual skipped or duplicated job, match scheduled instants with dispatch records and job or attempt IDs. A worker can review a large execution log for those IDs and cite the matching lines. With only schedule calculations, report which times the scheduler returned and leave the execution count open.
 
+### Checking a UTC deadline after a timezone migration
+
+Record the old and new zone IDs, daily local start time, and the date and timezone that define the deadline. For the pinned 2025 migration replay, run `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL --compare-schedule OLD_ZONE NEW_ZONE --local-time HH:MM` from the package root with tzdata 2025.1 and 2025.2 respectively. Add `--slot-date YYYY-MM-DD` to see both UTC candidate lists for a local date in 2025. A change in UTC start time can cross a deadline even when both lists contain one instant.
+
+For a start deadline, compare every candidate with the cutoff and use the scheduler's selection policy if the candidates give different verdicts. For a finish deadline, subtract each candidate start from the cutoff to find the time available for startup delay and execution. To establish what happened, give the worker the relevant job ID, UTC interval and dispatch or completion records. A missing local slot also requires the scheduler's skipped-time policy. [Repeated local starts and a UTC cutoff](sidekick://benchmarks/topics/reviewing-recurring-jobs-at-clock-changes/which-repeated-local-starts-straddle-a-utc-cutoff)
+
 ## Reviewing a normalized lookup key
 
 Build the old and proposed indexes with the same source records and the insertion order used by the application. Query both with the original labels and compare the returned record IDs. Count shared keys, overwritten records and queries that changed result separately. If insertion order can vary, replay an alternate order. To estimate how often users encounter a changed result, weight the affected queries by observed usage.
