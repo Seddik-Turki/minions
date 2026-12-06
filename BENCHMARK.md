@@ -6337,6 +6337,56 @@ print(len(known), sum(est == actual for est, actual in known), low, high)
 print(len(missing_changes), sum(c < low for c in missing_changes), sum(c > high for c in missing_changes))
 ```
 
+#### Would route-specific ranges change which missing flight outcomes a reviewer inspects?
+
+For the same 717 missing arrival delays with usable clocks, compare the estimated change in delay with recorded changes on flights from the same origin to the same destination. **440 estimates fall outside their route's range**, including all 150 outside the fleet range and 290 inside the fleet range. Every candidate had a route with recorded outcomes. A reviewer with capacity to inspect 150 cases would face 290 additional flags under the route rule.
+
+How often can a genuine recorded value trigger that check? Hide each recorded change in turn and build its route's range from the other flights. Among 327,346 recorded changes on 223 routes, four belonged to single-observation routes and had no comparator. Of the remaining 327,342, **393 fell strictly outside their peers' range**. These are the unique minimum or maximum on their route. This retrospective check demonstrates why a flag merits inspection. It does not validate the missing arrival delays or simulate which data were available on the flight date.
+
+Run on the pinned flights CSV. The replay counts each uniquely held extreme once, even on a two-flight route.
+
+```python
+import csv, sys
+from collections import defaultdict
+
+def minute(clock):
+    hour, minute = divmod(int(clock), 100)
+    return (hour * 60 + minute) % 1440
+
+observed = defaultdict(list)
+pending = []
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as source:
+    for r in csv.DictReader(source):
+        if not all(r[k] for k in ("dep_delay", "arr_time", "sched_arr_time")):
+            continue
+        route = (r["origin"], r["dest"])
+        dep = int(r["dep_delay"])
+        if r["arr_delay"]:
+            observed[route].append(int(r["arr_delay"]) - dep)
+        else:
+            change = (minute(r["arr_time"]) - minute(r["sched_arr_time"]) - dep + 720) % 1440 - 720
+            pending.append((route, change))
+
+for values in observed.values():
+    values.sort()
+all_min = min(v[0] for v in observed.values())
+all_max = max(v[-1] for v in observed.values())
+outside = extra = unseen = 0
+for route, value in pending:
+    if route not in observed:
+        unseen += 1
+        continue
+    values = observed[route]
+    if not values[0] <= value <= values[-1]:
+        outside += 1
+        extra += all_min <= value <= all_max
+singletons = sum(len(v) == 1 for v in observed.values())
+held_out = sum(int(v[0] != v[1]) + int(v[-1] != v[-2])
+               for v in observed.values() if len(v) > 1)
+print(len(pending), outside, extra, unseen)
+print(sum(map(len, observed.values())), len(observed), singletons, held_out)
+```
+
 #### How many flight records would have triggered review at the time?
 
 A data-quality reviewer can flag an estimated delay change outside the range previously observed on completed flights. To replay a monthly review, freeze the range on the first day of each month using recorded outcomes from earlier months of the same 2013 archive. January supplies the initial history (26,398 known outcomes and 70 estimates with no earlier reference). Use the same 647 February-December estimates for both comparisons.
