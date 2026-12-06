@@ -3,7 +3,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 
-import {catalogJson,checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,scoutModelExamples} from './discovery.mjs';
+import {catalogJson,checkEndpointBudget,realDate,researchSource,validProviderId,recordedProviderLeads,providerRoutes,scoutModelExamples} from './discovery.mjs';
 
 const catalog=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
 const defaultSource='free-llm-api-hub';
@@ -611,6 +611,12 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     else if(offers.size>1) recordedOfferCounts.multiple++;
     else recordedOfferCounts[offers.values().next().value]++;
   }
+  const groqRoutes=providerRoutes('groq');
+  const groqRows=new Map(groqDeprecations.entries.map(entry=>[entry.id,entry.notices]));
+  groqDeprecations.bundledRouteCount=groqRoutes.length;
+  groqDeprecations.bundledRouteMatches=groqDeprecations.observedAt ? groqRoutes
+    .filter(route=>groqRows.has(route.model))
+    .map(({id,model})=>({route:id,model,notices:groqRows.get(model)})) : null;
   const modelNames=models.length?[...new Set(models.map(m=>m.trim()))]:scoutModelExamples();
   const snapshots=leads.sources.filter(source=>source.observedAt);
   const unreadableCatalogs=leads.sources.filter(source=>source.readError).length;

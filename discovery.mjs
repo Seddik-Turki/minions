@@ -626,7 +626,7 @@ export async function recordedProviderLeads(asOf=new Date().toISOString().slice(
   return leads.sort((a,b)=>b.latestFinding.checkedAt.localeCompare(a.latestFinding.checkedAt) || a.provider.localeCompare(b.provider));
 }
 
-function providerRoutes(platform) {
+export function providerRoutes(platform) {
   return routes.filter(r=>r.platform===platform).map(r=>({id:r.id,model:r.model,transport:r.transport,tier:r.tier??null,
     capabilities:r.capabilities??[],source:r.source??null}));
 }

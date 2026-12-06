@@ -571,7 +571,8 @@ test('scouting reuses recent observations and retains independent search evidenc
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       '| scoped | 1/1/26 | next |', '', '### [External link](https://example.test/other)',
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
-      '| unscoped | 1/2/26 | next |'
+      '| unscoped | 1/2/26 | next |','| qwen/qwen3.8-27b | 1/3/26 | next |',
+      '| OPENAI/GPT-OSS-120B | 1/4/26 | next |','| gpt-oss-120b | 1/5/26 | next |'
     ].join('\n'));
     if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
@@ -660,6 +661,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   await saveProviderFinding('only-in-web-search',finding);
   await saveProviderFinding('groq',finding);
   const cold=await providerScout();
+  assert.equal(cold.groqDeprecations.bundledRouteMatches,null);
   assert.deepEqual(cold.recordedLeads,[{provider:'only-in-web-search',latestFinding:finding,findingCount:1,
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
   assert.equal(requests,0);
@@ -857,6 +859,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(!recovered.rows.find(r=>r.provider===provider.slug).models.includes(removed.id));
   offline=true;
   const failed=await providerScout({refresh:true});
+  assert.deepEqual(fresh.groqDeprecations.bundledRouteMatches,[{
+    route:'groq-vision',model:'qwen/qwen3.8-27b',notices:fresh.groqDeprecations.entries.find(e=>e.id==='qwen/qwen3.8-27b').notices
+  }]);
+  assert.deepEqual((await providerScout({summary:true})).groqDeprecations.bundledRouteMatches,
+    fresh.groqDeprecations.bundledRouteMatches);
+  assert.equal(failed.groqDeprecations.stale,true);
+  assert.deepEqual(failed.groqDeprecations.bundledRouteMatches,fresh.groqDeprecations.bundledRouteMatches);
   const migration=(await findModelLeads('older')).groqDeprecations;
   assert.equal(migration.stale,true);
   assert.deepEqual(migration.notices,[
