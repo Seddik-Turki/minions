@@ -135,8 +135,8 @@ def stop_sequence(row):
     return int(sequence)
 
 
-def compare_trip_visits(path, left, right):
-    visits = {left: {}, right: {}}
+def read_trip_visits(path, *trip_ids):
+    visits = {trip: {} for trip in trip_ids}
     required = ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time")
     with ZipFile(path) as archive:
         for row in records(archive, "stop_times.txt", required):
@@ -154,7 +154,16 @@ def compare_trip_visits(path, left, right):
     for trip, rows in visits.items():
         if not rows:
             raise ValueError(f"no stop times for trip {trip!r}")
-    before, after = (sorted(visits[trip].items()) for trip in (left, right))
+    return {trip: sorted(rows.items()) for trip, rows in visits.items()}
+
+
+def compare_trip_visits(path, left, right, against_feed=None):
+    if against_feed is None:
+        visits = read_trip_visits(path, left, right)
+        before, after = visits[left], visits[right]
+    else:
+        before = read_trip_visits(path, left)[left]
+        after = read_trip_visits(against_feed, right)[right]
     result = dict(leftTrip=left, rightTrip=right, leftVisits=len(before), rightVisits=len(after),
                   firstDifference=None)
     for position, (a, b) in enumerate(zip_longest(before, after), 1):
@@ -401,11 +410,13 @@ if __name__ == "__main__":
                       help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
+    parser.add_argument("--against-feed", type=Path, metavar="ZIP",
+                        help="read the right trip of --compare-trip-visits from a second feed")
     mode.add_argument("--compare-trip-visits", nargs=2, metavar=("LEFT_TRIP", "RIGHT_TRIP"),
                       help="show the first differing stop visit in numeric sequence order")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
-    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00â€“26:00 and same-day 00:00â€“02:00 stop records")
+    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00Ã¢â‚¬â€œ26:00 and same-day 00:00Ã¢â‚¬â€œ02:00 stop records")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
@@ -425,6 +436,8 @@ if __name__ == "__main__":
         parser.error("--boarding-places requires --date")
     if args.boarding_stops and not args.date:
         parser.error("--boarding-stops requires --date")
+    if args.against_feed is not None and not args.compare_trip_visits:
+        parser.error("--against-feed requires --compare-trip-visits")
     if args.headsigns and not args.stop_visits:
         parser.error("--headsigns requires --stop-visits")
     if (args.previous_call or args.next_call) and not args.trip_matches:
@@ -442,7 +455,7 @@ if __name__ == "__main__":
                 result = station_visits(args.archive, args.station_visits)
             elif args.compare_trip_visits:
                 label = "trip visit comparison"
-                result = compare_trip_visits(args.archive, *args.compare_trip_visits)
+                result = compare_trip_visits(args.archive, *args.compare_trip_visits, against_feed=args.against_feed)
             elif args.trip_transfers:
                 label = "trip transfers"
                 result = trip_transfers(args.archive, *args.trip_transfers)

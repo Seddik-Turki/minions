@@ -8,6 +8,22 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_compare_same_trip_id_in_separate_feeds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = (Path(tmp) / name for name in ("old.zip", "new.zip"))
+            for path, time in ((old, "24:01:00"), (new, "24:03:00")):
+                with ZipFile(path, "w") as feed:
+                    feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
+                                  f"T,20,B,{time},{time}\nT,5,A,23:57:00,23:57:00\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), old,
+                   "--compare-trip-visits", "T", "T"]
+            self.assertIsNone(json.loads(subprocess.check_output(cmd))["firstDifference"])
+            result = json.loads(subprocess.check_output(cmd + ["--against-feed", new]))
+            diff = result["firstDifference"]
+            self.assertEqual((diff["position"], diff["left"]["stop_id"]), (2, "B"))
+            self.assertEqual((diff["left"]["arrival_time"], diff["right"]["arrival_time"]),
+                             ("24:01:00", "24:03:00"))
+
     def test_adjacent_constraints_apply_to_one_visit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
