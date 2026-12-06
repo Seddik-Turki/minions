@@ -7484,6 +7484,45 @@ subprocess.run(["node", "-e", counter], input=json.dumps([full, compact, located
                text=True, check=True)
 ```
 
+#### Does a correct total prove that every weekly worker reported?
+
+Dropping one weekly report at a time from the 2013 flight replay still produced the correct total of 22 gaps in **39 of 53** omissions. The other 14 totals fell between 17 and 21. Even dropping the first partial week left 22 and a continuous sequence of report dates. An adjacency check alone cannot detect that omission.
+
+A retry can also leave the total unchanged. The reducer below counts each supplied local subtotal and joins each Sunday to the following week's opening set by date. Appending a duplicate report left 22 in **41 of 53** trials and raised the total in the other 12. Before accepting the result, compare the returned week IDs and their multiplicities against the original assignment list. This detected all 106 single-report omissions and duplications and accepted all 53 reports delivered in reverse order.
+
+Run this after the weekly packet replay. The expected Mondays cover the requested calendar year independently of which reports arrive.
+
+```python
+from collections import Counter
+
+def available_count(packets):
+    openings = {date.fromisoformat(m): set(start) for m, _, start, _ in packets}
+    return sum(local + len(set(end) & openings.get(date.fromisoformat(m) + week, set()))
+               for m, local, _, end in packets)
+
+first_monday = date(2012, 12, 31)
+expected = {(first_monday + i * week).isoformat() for i in range(53)}
+
+def checked_count(packets):
+    counts = Counter(p[0] for p in packets)
+    if set(counts) != expected or any(n != 1 for n in counts.values()):
+        raise ValueError("Expected exactly one report for each assigned week")
+    return available_count(packets)
+
+assert checked_count(compact[::-1]) == 22
+omissions = Counter()
+duplicates = Counter()
+for i, packet in enumerate(compact):
+    for batch, totals in ((compact[:i] + compact[i+1:], omissions), (compact + [packet], duplicates)):
+        totals[available_count(batch)] += 1
+        try:
+            checked_count(batch)
+        except ValueError:
+            continue
+        raise AssertionError("Incomplete or duplicate batch accepted")
+print(sorted(omissions.items()), sorted(duplicates.items()))
+```
+
 ### Does every blank date on a reporting calendar need a missing-data alert?
 
 Build a 2013 calendar for each of the 16 carriers appearing in the pinned nycflights13 flights CSV. Of the 5,840 carrier-date slots, 5,419 have a recorded arrival delay, 13 have scheduled flight rows with every delay blank, and 408 have no flight row. A dashboard that labels all 421 empty slots as missing delay reports conflates two questions. Carrier OO illustrates the difference: 333 dates have no flight row and three have flight rows with no recorded delay.
