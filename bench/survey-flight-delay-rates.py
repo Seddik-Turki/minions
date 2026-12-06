@@ -234,6 +234,11 @@ def replay(path, transitions=False, threshold_packets=False, joint_review_plan=F
         low_b, high_b = bounds[b]
         gap_at_zero = low_a - low_b
         gap_at_one = high_a - high_b
+        if gap_at_zero and high_a > low_b and high_b > low_a:
+            lower, higher = (a, b) if low_a < low_b else (b, a)
+            gap_in_flights = abs(gap_at_zero) * totals[lower]
+            needed = gap_in_flights.numerator // gap_in_flights.denominator + 1
+            print(f"Minimum missing arrivals assigned late: {lower} above {higher}: {needed}")
         if gap_at_zero * gap_at_one < 0:
             probability = gap_at_zero / (gap_at_zero - gap_at_one)
             shared_crossings.append((probability, a, b))
