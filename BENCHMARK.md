@@ -2433,6 +2433,20 @@ Taking the smallest 600 *occurrences* from the two replies produced only 596 dis
 
 Replay with `python bench/survey-flight-retry-keys.py flights.csv`. Use the same priority rule and source revision across workers, and rank distinct IDs inside each shard if its input can itself contain retries. The test establishes sample membership under overlap and redelivery. Estimating the population rate from those records requires a separate sampling analysis.
 
+#### When can the parent stop paging an overlapping audit sample?
+
+The two workers above can expose their locally sorted candidates in pages. Request one page from each in parallel. While fewer than 600 distinct records have arrived, advance the open shard with the smallest last-returned priority/ID pair. Once 600 are present, advance every open shard whose last-returned pair precedes the current 600th pair. Stop when none does. Because each shard returns distinct records in strict priority/ID order, every remaining record must then follow the cutoff. The parent needs only the returned pairs and whether the shard has more candidates.
+
+| Candidates per page | Left returned | Right returned | Total returned | Request rounds |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 176 | 432 | 608 | 37 |
+| 32 | 192 | 448 | 640 | 19 |
+| 64 | 192 | 448 | 640 | 9 |
+| 128 | 256 | 512 | 768 | 5 |
+| Entire local shortlist | 600 | 600 | 1,200 | 1 |
+
+Every row reproduces the same 600 IDs in order on the pinned flight export. Pages of 64 matched the candidate count for pages of 32 in ten fewer rounds. This measures candidate pairs transferred and simulated request rounds. Both workers must still compute or index their local priorities. The replay makes no latency or token-saving claim. Run the same flight retry-key script above to reproduce all four page sizes.
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.

@@ -24,6 +24,26 @@ def report_retry_sample(db):
         assert merged == reference
         print(f"Sample {label}: {len(set(naive))} distinct IDs before deduplication, "
               f"{len(merged)} after deduplicating candidates before selection")
+    shards = (left, right)
+    for page_size in (16, 32, 64, 128):
+        offsets = [0, 0]
+        seen = set()
+        pending = [0, 1]
+        rounds = 0
+        while pending:
+            rounds += 1
+            for i in pending:
+                page = shards[i][offsets[i]:offsets[i] + page_size]
+                seen.update(page)
+                offsets[i] += len(page)
+            winners = heapq.nsmallest(size, seen)
+            open_shards = [i for i, shard in enumerate(shards) if offsets[i] < len(shard)]
+            if len(winners) < size:
+                pending = sorted(open_shards, key=lambda i: shards[i][offsets[i]-1])[:1]
+            else:
+                pending = [i for i in open_shards if shards[i][offsets[i]-1] < winners[-1]]
+        assert winners == reference
+        print(f"Page size {page_size}: {offsets} candidates, {rounds} rounds")
     ordered_ids = "".join(f"{row_id}\n" for _, row_id in reference)
     print("Ordered sample SHA-256:", hashlib.sha256(ordered_ids.encode()).hexdigest())
 
