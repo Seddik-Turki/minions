@@ -5405,6 +5405,29 @@ In one synthetic worker trial, Groq `openai/gpt-oss-120b` identified both misass
 
 To reproduce the payloads, reuse `rows`, `ambiguous` and `request` from the preceding replay. Serialize each of `[r["carrier"] for r in rows]`, `request`, and `[r["carrier"] for r in ambiguous]` with `json.dumps(value, separators=(",", ":"))`. Count UTF-8 bytes and encode each entire string separately with `o200k_base` (js-tiktoken 1.0.21), excluding trailing newlines.
 
+#### When can a reviewer infer the last carrier in a lookup group?
+
+The flight replay uses two complete projections of the same departures. Within each date/origin/flight-number group, every lookup row has a different carrier and each lookup row must be used exactly once. Under those conditions, resolving all but one queue row leaves a single candidate for the last row.
+
+Of the 13,063 ambiguous groups, 12,804 had two rows, 258 had three, and one had four. Requesting carriers for all but the last row in each group took **13,323 clarifications instead of 26,386**. The remaining 13,063 matches were inferred and every inferred source row ID agreed with the original. In queue order, the compact request and reply arrays used 115,643 and 66,616 bytes respectively.
+
+A partial queue changes the answer. For example, lookup rows 18 (B6) and 770 (AA) share the same key. If only one of those departures enters the queue, either carrier fits that key and the remaining row still needs clarification. Equal group sizes in separate exports also need an independent reason to trust that both cover exactly the same departures.
+
+```python
+# rows, groups and key() come from the flight lookup replay above.
+omitted = {g[-1]["rownames"] for g in groups.values() if len(g) > 1}
+asked = [r for r in rows if len(groups[key(r)]) > 1 and r["rownames"] not in omitted]
+answers = {r["rownames"]: r["carrier"] for r in asked}
+for group in groups.values():
+    remaining = {r["carrier"]: r["rownames"] for r in group}
+    assert len(remaining) == len(group)
+    for row in group[:-1]:
+        selected = remaining.pop(answers[row["rownames"]])
+        assert selected == row["rownames"]
+    assert list(remaining.values()) == [group[-1]["rownames"]]
+print(len(asked), len(omitted))
+```
+
 #### How often does a random sample miss a duplicate flight key?
 
 A researcher checking the dated flight number on 10,000 uniformly sampled records would see a duplicate in only **2.09%** of samples. Across the full 336,776 rows, 336,728 keys occur once and 24 keys occur twice. Detecting a collision within a sample requires drawing both rows of at least one pair. Sampling 50,000 rows raises the detection probability to **41.43%**. The smallest sample with at least a 95% detection probability is **115,364 rows**.
