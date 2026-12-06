@@ -1811,6 +1811,8 @@ In the pinned MBTA schedule, splitting `stop_times.txt` into assignments of 10,0
 
 There were 97,969 consecutive runs of trip IDs, exactly as many as distinct IDs, so every trip occupied one contiguous run in this file. Of the 242 boundaries, 230 split a trip. Given that grouping guarantee, each worker can return its distinct count and its first and last ID. Merge chunks in file order and subtract one for every matching boundary: 98,199 − 230 = 97,969. Without contiguous IDs this correction can undercount the overlap. Two chunks containing `A,B` and `C,A` have different boundary IDs but share A. For unordered exports, merge distinct keys or partition by key before counting.
 
+To assign each trip to a single worker, run `python bench/locate-csv-records.py stop_times.txt --chunk-records 10000 --keep-group trip_id` on the extracted table. The planner returned 243 chunks covering all 2,423,398 visits. Reading the ranges back yielded 97,969 distinct trips with zero overlap between assignments. Each chunk contained at most 10,000 records. The planner compares field values exactly and stops with an error if a key reappears after another group or if one group exceeds the record limit.
+
 To replay on the archive identified in the overnight transit study, pass its path to this Python snippet. It checks contiguity against an independent set of all IDs.
 
 ```python

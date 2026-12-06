@@ -21,6 +21,17 @@ class RecordSpanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 2"):
             module["plan_chunks"](io.StringIO("a,b\n1,2\n3\n"), 1)
 
+    def test_keep_group_respects_capacity_and_rejects_split_keys(self):
+        def plan(keys):
+            return module["plan_chunks"](io.StringIO("k\n" + "\n".join(keys)), 3, group_field="k")
+        chunks = plan("AABBC")["chunks"]
+        self.assertEqual([(c["firstLine"], c["lastLine"], c["records"]) for c in chunks],
+                         [(2, 3, 2), (4, 6, 3)])
+        with self.assertRaisesRegex(ValueError, "Nonconsecutive"):
+            plan("ABA")
+        with self.assertRaisesRegex(ValueError, "exceeds 3"):
+            plan("AAAA")
+
     def test_counts_need_only_the_matching_field(self):
         text = "status,note\npending,one\ndone,two\npending,three\n"
         self.assertEqual(locate(io.StringIO(text), "status", "pending", None, 0),

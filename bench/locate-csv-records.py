@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+from itertools import groupby
 from pathlib import Path
 
 
@@ -16,7 +17,30 @@ def record_spans(reader, header):
         yield start, end, row
 
 
-def plan_chunks(stream, size, *, delimiter=","):
+def record_groups(reader, header, group_field, size):
+    spans = record_spans(reader, header)
+    if group_field is None:
+        for start, end, _ in spans:
+            yield start, end, 1
+        return
+    if header.count(group_field) != 1:
+        raise ValueError(f"Expected exactly one header named {group_field!r}")
+    column = header.index(group_field)
+    seen = set()
+    for key, group in groupby(spans, key=lambda span: span[2][column]):
+        start, end, _ = next(group)
+        if key in seen:
+            raise ValueError(f"Nonconsecutive {group_field!r} group at line {start}")
+        seen.add(key)
+        count = 1
+        for _, end, _ in group:
+            count += 1
+            if count > size:
+                raise ValueError(f"Group starting on line {start} exceeds {size} records")
+        yield start, end, count
+
+
+def plan_chunks(stream, size, *, delimiter=",", group_field=None):
     if size < 1:
         raise ValueError("--chunk-records must be positive")
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
@@ -26,12 +50,12 @@ def plan_chunks(stream, size, *, delimiter=","):
     header_end = reader.line_num
     chunks = []
     total = 0
-    for start, end, _ in record_spans(reader, header):
-        if total % size == 0:
+    for start, end, count in record_groups(reader, header, group_field, size):
+        if not chunks or chunks[-1]["records"] + count > size:
             chunks.append({"firstLine": start, "lastLine": end, "records": 0})
         chunks[-1]["lastLine"] = end
-        chunks[-1]["records"] += 1
-        total += 1
+        chunks[-1]["records"] += count
+        total += count
     return {"headerLastLine": header_end, "records": total, "chunks": chunks}
 
 
@@ -62,11 +86,14 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
     mode.add_argument("--chunk-records", type=int, metavar="N", help="plan inclusive line ranges of up to N data records")
+    parser.add_argument("--keep-group", metavar="FIELD", help="keep each contiguous field group in one chunk")
     parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
+    if args.keep_group is not None and args.chunk_records is None:
+        parser.error("--keep-group requires --chunk-records")
     if args.field is not None and args.equals is None:
         parser.error("--field requires --equals")
     if args.chunk_records is not None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
@@ -77,7 +104,7 @@ if __name__ == "__main__":
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
             delimiter = "\t" if args.tsv else ","
             if args.chunk_records is not None:
-                result = plan_chunks(stream, args.chunk_records, delimiter=delimiter)
+                result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group)
             else:
                 limit = 20 if args.limit is None else args.limit
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter)
