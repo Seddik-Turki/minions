@@ -37,6 +37,17 @@ class LimitTest(unittest.TestCase):
                 self.assertEqual(report["groupsWithoutObservations"], 1)
                 self.assertEqual([list(row["key"]) for row in report["groups"]], [["B"]])
 
+    def test_strict_comparison_preserves_inclusive_verdict(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "threshold.csv"
+            path.write_text("g,v\n" + "A,-5\n" * 19 + "A,6\nB,\nC,0\n")
+            check = checker["check"]
+            rows = check(path, ["g"], "v", 5, absolute=True, compare_strict=True)["groups"]
+            for row, expected in zip(rows, [(True, 19, 0, False), (None, 0, 0, None), (True, 0, 1, True)], strict=True):
+                comp = row["strictComparison"]
+                self.assertEqual((row["nearestRankPass"], comp["atLimit"], comp["belowLimit"], comp["nearestRankPass"]), expected)
+            self.assertNotIn("strictComparison", check(path, ["g"], "v", 5)["groups"][0])
+
     def test_fixed_sample_margins(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "counts.csv"

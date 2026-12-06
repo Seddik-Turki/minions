@@ -14,11 +14,13 @@ class Counts:
     qualifying: int = 0
     largest_within: int | None = None
     smallest_above: int | None = None
+    at_limit: int = 0
 
     def add(self, value, limit):
         self.observed += 1
         if value <= limit:
             self.qualifying += 1
+            self.at_limit += value == limit
             if self.largest_within is None or self.largest_within < value:
                 self.largest_within = value
         elif self.smallest_above is None or value < self.smallest_above:
@@ -134,7 +136,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False, compare_strict=False):
     excluded = 0
     groups = {}
     seen = set()
@@ -158,6 +160,13 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
             bounds = row["allRowsNearestRank"]
             if bounds["passIfAllMissingAbove"] == bounds["passIfAllMissingWithin"]:
                 continue
+        if compare_strict:
+            counts = groups[key]
+            below = counts.qualifying - counts.at_limit
+            row["strictComparison"] = {
+                "atLimit": counts.at_limit, "belowLimit": below,
+                "nearestRankPass": 100 * below >= 95 * counts.observed if counts.observed else None,
+            }
         if fixed_sample_margins:
             n, k = row["observed"], row["atOrBelow"]
             required = n - n // 20
@@ -204,9 +213,11 @@ if __name__ == "__main__":
                         help="return groups whose nearest-rank p95 exceeds the limit on recorded measurements; count groups with no observations separately")
     parser.add_argument("--fixed-sample-margins", action="store_true",
                         help="minimum existing measurements that must cross the limit to pass or fail nearest-rank p95; blanks stay missing")
+    parser.add_argument("--compare-strict", action="store_true",
+                        help="also compare observed nearest-rank p95 with a strict upper limit and report the number exactly at the limit")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 
