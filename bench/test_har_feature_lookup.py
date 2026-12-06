@@ -56,3 +56,22 @@ class FeatureLookupTest(unittest.TestCase):
                 result = self.lookup(split, row, "absent")
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
+
+    def test_interval_at_original_precision(self):
+        for lower, upper, expected in [
+            ("0", "0.005", [1]), ("0.005", "4", [3]), ("4", "4.000000000000000001", [2]),
+            ("0.0050000000000000001", "4", []),
+        ]:
+            result = subprocess.run([sys.executable, SCRIPT, self.archive, "--feature-interval",
+                                     "train", "2", lower, upper], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), dict(split="train", row=2,
+                             lowerInclusive=lower, upperExclusive=upper, columns=expected))
+
+    def test_interval_rejects_invalid_bounds(self):
+        for lower, upper in [("5", "5"), ("6", "5"), ("NaN", "5"), ("0", "Infinity"), ("x", "2")]:
+            result = subprocess.run([sys.executable, SCRIPT, self.archive, "--feature-interval",
+                                     "test", "1", lower, upper], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertNotIn("Traceback", result.stderr)

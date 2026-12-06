@@ -11171,6 +11171,8 @@ The decimal run read the table once and used two requests (869 input, 396 output
 
 Apply the preceding trial’s interval [−0.037, 0.105) to each of the 561 columns in each published test window. This is a synthetic selection rule, used to audit serialization. Of 1,653,267 values, 101,961 originally qualified. Rounding to three decimals admitted 379 and excluded 342. The total rose by only 37, but **721 membership decisions changed across 627 windows**. In 21 windows the selected count stayed the same while the selected columns changed.
 
+Retrieve the exact qualifying columns for one window with `python bench/survey-har-overlap.py ARCHIVE --feature-interval test 3 -0.037 0.105`. The JSON lists one-based column IDs in archive order and records which endpoint is inclusive.
+
 For example, test row 3, column 250 was −0.037066469. Rounding moved it onto the inclusive lower boundary. Test row 8, column 146 was 0.10476556 and rounded onto the excluded upper boundary. A worker asked to return matching columns needs the original decision on each value, even though the activity classifier tolerated the same rounding.
 
 A targeted fix on this dataset was to keep the original numeric string whenever its rounded value equaled either boundary. This retained extra precision for **1,422 values**, added **12,798 ASCII bytes** to the three-decimal packets, and reproduced every original membership decision. This check assumes the same two thresholds when the packet is consumed. Run with the pinned archive path:

@@ -5,6 +5,7 @@ import json
 import random
 from array import array
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 from math import dist
 from contextlib import ExitStack
 from zipfile import ZipFile
@@ -135,27 +136,51 @@ def confusion_report(predictions, labels, subjects, offset):
                 actualParticipantWindows=dict(sorted(actual_counts.items())), pairs=pairs)
 
 
-def feature_values(data, split, row_number, name):
+def feature_row(data, split, row_number):
     if split not in ("train", "test") or row_number < 1:
         raise ValueError("Expected train or test and a positive one-based row")
-    columns = []
-    width = 0
+    names = []
     with data.open("UCI HAR Dataset/features.txt") as source:
         for width, line in enumerate(source, 1):
             position, feature = line.decode("utf-8").split()
             if int(position) != width:
                 raise ValueError(f"Unexpected feature position on dictionary line {width}")
-            if feature == name:
-                columns.append(width)
+            names.append(feature)
     with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
         for index, line in enumerate(source, 1):
             if index == row_number:
                 values = line.decode("ascii").split()
-                if len(values) != width:
+                if len(values) != len(names):
                     raise ValueError(f"Feature count differs from dictionary at {split} row {index}")
-                matches = [dict(column=c, value=values[c - 1]) for c in columns]
-                return dict(split=split, row=index, feature=name, matches=matches)
+                return names, values
     raise ValueError(f"Row {row_number} is outside the {split} matrix")
+
+
+def feature_values(data, split, row_number, name):
+    names, values = feature_row(data, split, row_number)
+    matches = [dict(column=i, value=value) for i, (feature, value)
+               in enumerate(zip(names, values), 1) if feature == name]
+    return dict(split=split, row=row_number, feature=name, matches=matches)
+
+
+def finite_decimal(token):
+    try:
+        value = Decimal(token)
+    except InvalidOperation:
+        raise ValueError(f"Expected a finite decimal, got {token!r}") from None
+    if not value.is_finite():
+        raise ValueError(f"Expected a finite decimal, got {token!r}")
+    return value
+
+
+def feature_interval(data, split, row_number, lower, upper):
+    lo, hi = finite_decimal(lower), finite_decimal(upper)
+    if lo >= hi:
+        raise ValueError("Lower bound must be less than upper bound")
+    _, values = feature_row(data, split, row_number)
+    columns = [i for i, token in enumerate(values, 1) if lo <= finite_decimal(token) < hi]
+    return dict(split=split, row=row_number, lowerInclusive=lower, upperExclusive=upper,
+                columns=columns)
 
 
 def main():
@@ -168,25 +193,30 @@ def main():
                         help="export one balanced review cell as one-based archive row numbers")
     parser.add_argument("--centroid-errors", action="store_true",
                         help="export published-split error counts by actual and predicted activity")
-    parser.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
+    lookups = parser.add_mutually_exclusive_group()
+    lookups.add_argument("--feature-interval", nargs=4, metavar=("SPLIT", "ROW", "LOWER", "UPPER"),
+                         help="list one-based columns with LOWER <= recorded decimal < UPPER")
+    lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
                         help="show all exact-name columns and their recorded values at one matrix row")
     args = parser.parse_args()
-    if args.feature_values and any((args.centroid_errors, args.review_rows, args.centroid,
+    lookup = args.feature_values or args.feature_interval
+    if lookup and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
-        parser.error("--feature-values is a standalone lookup")
+        parser.error("Feature lookups must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--centroid-errors is a standalone export")
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
-        if args.feature_values:
-            split, row, name = args.feature_values
+        if lookup:
+            split, row, *criteria = lookup
             try:
                 row_number = int(row)
             except ValueError:
-                parser.error("--feature-values expects a positive one-based row number")
+                parser.error("Feature lookup expects a positive one-based row number")
             try:
-                result = feature_values(data, split, row_number, name)
+                operation = feature_values if args.feature_values else feature_interval
+                result = operation(data, split, row_number, *criteria)
             except ValueError as error:
                 parser.error(str(error))
             print(json.dumps(result))
