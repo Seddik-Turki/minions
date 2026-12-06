@@ -13015,6 +13015,59 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert result.returncode == 1 and not result.stdout and b"Usage:" in result.stderr
 ```
 
+#### Can a failed checksum batch print the same digests as a successful one?
+
+Yes. On Windows CPython 3.11.18, all 27 pinned pip wheels printed the same two filename/digest pairs for `pip hash a b` and `pip hash a b missing`. The first command exited 0 with empty stderr. The second exited 2 and named the missing file on stderr. A worker given only the two digest lines cannot tell whether the original request was complete. Supply the requested file list and the process exit status alongside the output.
+
+| File arguments, in order | Verified digest pairs on stdout | Exit status | Releases matching |
+|---|---:|---:|---:|
+| a, b | 2 | 0 | 27 |
+| missing, a, b | 0 | 2 | 27 |
+| a, missing, b | 1 | 2 | 27 |
+| a, b, missing | 2 | 2 | 27 |
+
+The offline replay used one-byte files with distinct contents and independently computed their SHA-256 values. Across 108 invocations, every printed pair matched the prefix of available files before the first missing argument. Those hashes remain valid evidence for their individual files. For the batch verdict, check that every requested file has its expected digest and that the process completed successfully.
+
+Run the following script from the checkout with the pinned wheel directory and target Python executable as its arguments.
+
+```python
+import hashlib, runpy, subprocess, sys, tempfile
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+orders = [("a", "b"), ("missing", "a", "b"), ("a", "missing", "b"), ("a", "b", "missing")]
+totals = Counter()
+with tempfile.TemporaryDirectory() as tmp:
+    base = Path(tmp)
+    for name in ("a", "b"):
+        (base / name).write_bytes(name.encode("ascii"))
+    for filename in helpers["PUBLISHED"]:
+        version = filename.split("-")[1]
+        wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
+        with tempfile.TemporaryDirectory(dir=base) as root:
+            with ZipFile(wheel) as archive:
+                archive.extractall(root)
+            launcher = "import runpy,sys;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('pip',run_name='__main__')"
+            for order in orders:
+                cmd = [sys.argv[2], "-I", "-S", "-B", "-c", launcher, root, "--isolated",
+                       "--disable-pip-version-check", "hash", *order]
+                run = subprocess.run(cmd, cwd=base, capture_output=True, timeout=30)
+                prefix = order[:order.index("missing")] if "missing" in order else order
+                expected = []
+                for name in prefix:
+                    expected.extend([name + ":", "--hash=sha256:" + hashlib.sha256(name.encode()).hexdigest()])
+                assert run.stdout.decode().splitlines() == expected, (version, order, run.stdout)
+                if "missing" in order:
+                    assert run.returncode != 0 and b"missing" in run.stderr, (version, order, run.stderr)
+                else:
+                    assert run.returncode == 0 and not run.stderr, (version, order)
+                totals[order, run.returncode, len(prefix)] += 1
+for case, count in totals.items():
+    print(case, count)
+```
+
 #### Did the CLI reject a missing subcommand or fail during startup?
 
 Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-subcommand-help inspect` under the interpreter being evaluated. It checks the source registry, then runs top-level help and command-specific help in separate processes from each extracted, digest-verified wheel with site packages disabled. The output includes both exit codes and the final diagnostic on failure. A successful command-specific probe must also show the requested command in its usage.
