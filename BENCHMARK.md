@@ -7300,6 +7300,24 @@ Run `python bench/compare-csv-windows.py flights.csv --year year --month month -
 
 For aggregate questions add `--summary`. On the pinned BGL system log, we tracked months in which each recorded node ID had at least one alert-tagged row from July through December 2005, using the date field in the log. One absent month triggered a monitoring event. The node could return in either of the next two months. Among 11,580 events, 663 returned within the deadline, 6,209 expired and 4,708 were unresolved at the cutoff. These are changes in observed alert activity. A node can appear in several events, and silence alone cannot establish node health.
 
+How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
+
+To reproduce the distinct counts, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
+
+```python
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+report = json.loads(Path("events.json").read_bytes())
+by_key = defaultdict(list)
+for event in report["events"]:
+    key = event["key"]
+    by_key[tuple(key) if isinstance(key, list) else key].append(event["outcome"])
+print(len(by_key), Counter(map(len, by_key.values())))
+print(Counter(tuple(sorted(set(outcomes))) for outcomes in by_key.values()))
+```
+
 The full JSON used 1,662,565 bytes and the summary used 177, excluding the terminal newline. All aggregate fields were identical. The size comparison measures checker output; neither packet was sent to a worker. To replay, prepare the node-month CSV from BGL.zip with the snippet below, then run `python bench/compare-csv-windows.py nodes.csv --year y --month m --key node --start 2005-07 --through 2005-12 --absent-months 1 --followup-months 2 --summary`. Omit `--summary` for individual event dates and keys.
 
 ```python
