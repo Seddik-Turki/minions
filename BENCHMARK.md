@@ -13384,6 +13384,45 @@ Across the 27 pinned wheels, 21 contained no repeated nonempty file payloads. Be
 
 For pip 26.2, 22 repeated nonempty members occupied 63,167 bytes uncompressed and 25,159 bytes of compressed member data. One pair was the distlib license under the distribution metadata and the vendored library. Identical content can serve different path-based consumers. Establish which paths are required before proposing removal. Reproduce with `python bench/survey-pip-vendoring.py DIRECTORY --compare-duplicate-content`. A Gemini Lite worker given the 25.2 and 25.3 totals correctly calculated both deltas, cited both releases and left safe removal undetermined. Two requests used 1,021 input and 245 output tokens. Local arithmetic also answers this comparison.
 
+#### How much wheel growth belongs to repeated files once their ZIP records count?
+
+Between pip 25.2 and 25.3, the repeated members' compressed data grew by 25,155 bytes. Counting their local ZIP records and central directory entries as well gives a larger increase: **28,023 bytes**, from 985 to 29,008. The download grew by 26,065 bytes overall, so the rest of the archive shrank by 1,958 bytes on balance. A reviewer who assigns all ZIP headers to general overhead instead gets a positive 910-byte remainder. State which accounting rule a size report uses.
+
+This replay retains the first path in lexical order for each nonempty payload, as in the preceding study. For each subsequent copy it counts the span from its local header to the next local header or central directory, plus its own central directory entry. It leaves the ZIP end records in the remainder. These are bytes in the published archives. Predicting the download size of a rebuilt wheel would also require accounting for changes such as its rewritten RECORD manifest.
+
+Run from the checkout with the pinned wheel directory as the first argument. Output columns are release, repeated members, compressed data bytes and bytes including ZIP records. Only releases with repeated nonempty members print a row.
+
+```python
+import runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+from collections import defaultdict
+from struct import unpack_from
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for name in sorted(survey["PUBLISHED"]):
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), name.split("-")[1])
+    with ZipFile(wheel) as z, wheel.open("rb") as raw:
+        entries = z.infolist()
+        offsets = sorted([i.header_offset for i in entries] + [z.start_dir])
+        local = {a: b-a for a, b in zip(offsets, offsets[1:])}
+        groups = defaultdict(list)
+        raw.seek(z.start_dir)
+        for i in entries:
+            header = raw.read(46)
+            assert header[:4] == b"PK\x01\x02"
+            assert unpack_from("<I", header, 42)[0] == i.header_offset
+            variable = sum(unpack_from("<HHH", header, 28))
+            raw.seek(variable, 1)
+            if i.file_size and not i.is_dir():
+                groups[z.read(i)].append((i.filename, i.compress_size,
+                                          local[i.header_offset] + 46 + variable))
+        repeats = [row for group in groups.values() for row in sorted(group)[1:]]
+        if repeats:
+            print(name.split("-")[1], len(repeats), sum(r[1] for r in repeats),
+                  sum(r[2] for r in repeats))
+```
+
 ### Can executable permissions identify wheel commands?
 
 Across the same 27 pinned pip wheels, 23 had zero Unix executable file members. The other four (25.3 through 26.2 in this corpus) marked only `pip/_internal/__init__.py` executable. All 27 declared both `pip` and `pip3` as console scripts. For a packaging investigation, read the console-script declarations to identify advertised commands. To answer which launchers a particular installer creates, use the installation replay above.
