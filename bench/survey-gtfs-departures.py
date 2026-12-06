@@ -134,7 +134,7 @@ def stop_sequence(row):
     return int(sequence)
 
 
-def trip_matches(path, route, direction, stop, clock, service_date):
+def trip_matches(path, route, direction, stop, clock, service_date, *, previous_call=None, next_call=None):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     if not clock:
@@ -177,8 +177,22 @@ def trip_matches(path, route, direction, stop, clock, service_date):
                 return dict(stopSequence=adjacent, stopId=stop_id, departureTime=departure or None)
             visits.append(dict(tripId=trip, serviceId=trips[trip], stopSequence=seq,
                                previousCall=call_at(i - 1), nextCall=call_at(i + 1)))
-    return dict(serviceDate=service_date.isoformat(), declaredCoverage=coverage, routeId=route,
-                directionId=direction, stopId=stop, departureTime=clock, distinctTrips=len(matches), visits=visits)
+    result = dict(serviceDate=service_date.isoformat(), declaredCoverage=coverage, routeId=route,
+                  directionId=direction, stopId=stop, departureTime=clock)
+    filters = {}
+    for field, pair in (("previousCall", previous_call), ("nextCall", next_call)):
+        if pair is not None:
+            stop_id, departure = pair
+            if not stop_id or not departure:
+                raise ValueError("Adjacent call filters require a nonempty stop ID and departure time")
+            filters[field] = dict(stopId=stop_id, departureTime=departure)
+    if filters:
+        result.update(callFilters=filters, unfilteredTrips=len(matches), unfilteredVisits=len(visits))
+        visits = [v for v in visits if all(v[field] is not None and
+                  v[field]["stopId"] == call["stopId"] and v[field]["departureTime"] == call["departureTime"]
+                  for field, call in filters.items())]
+    result.update(distinctTrips=len({v["tripId"] for v in visits}), visits=visits)
+    return result
 
 
 def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None):
@@ -362,6 +376,10 @@ if __name__ == "__main__":
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
+    parser.add_argument("--previous-call", nargs=2, metavar=("STOP_ID", "TIME"),
+                        help="With --trip-matches, require this exact preceding scheduled call")
+    parser.add_argument("--next-call", nargs=2, metavar=("STOP_ID", "TIME"),
+                        help="With --trip-matches, require this exact following scheduled call")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="With --route-stops or --trip-matches, include only trips scheduled on this service date")
     parser.add_argument("--boarding-stops", action="store_true",
@@ -375,6 +393,8 @@ if __name__ == "__main__":
         parser.error("--boarding-stops requires --date")
     if args.headsigns and not args.stop_visits:
         parser.error("--headsigns requires --stop-visits")
+    if (args.previous_call or args.next_call) and not args.trip_matches:
+        parser.error("--previous-call and --next-call require --trip-matches")
     if args.trip_matches and not args.service_date:
         parser.error("--trip-matches requires --service-date")
     if args.service_date and not (args.route_stops or args.trip_matches):
@@ -391,7 +411,8 @@ if __name__ == "__main__":
                 result = trip_transfers(args.archive, *args.trip_transfers)
             elif args.trip_matches:
                 label = "scheduled trip matches"
-                result = trip_matches(args.archive, *args.trip_matches, args.service_date)
+                result = trip_matches(args.archive, *args.trip_matches, args.service_date,
+                                      previous_call=args.previous_call, next_call=args.next_call)
             elif args.route_stops:
                 label = "route stops"
                 result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,

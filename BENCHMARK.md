@@ -3814,6 +3814,8 @@ print(follow.get(("10033", "06:36:00", "9", "1"), {}))
 print("end or blank", sum(s is None or t == "" for cand in follow.values() for s,t in cand.values()))
 ```
 
+To apply observed timetable details locally, append `--previous-call STOP_ID TIME`, `--next-call STOP_ID TIME`, or both to the trip lookup. Each returned visit must match every supplied detail at its own sequence position. The report includes the original trip and visit counts. Zero matches means no recorded visit satisfied the exact filters; a blank adjacent departure time cannot confirm a time constraint.
+
 For the route 9 pair, the preceding call separates the trips: both came from stop 33, but trip `78172089` listed 06:35 there and trip `78180924` listed 06:36. The lookup returns `previousCall` alongside `nextCall` so the reviewer can ask about the call that differs.
 
 In two live runs a worker read the two route 9 candidate rows, once in each order. Both times it returned both IDs when given the shared next call and selected only `78180924` when given the 06:36 departure from stop 33. Its citation for the unique match moved from terminal line 3 to line 2 when the rows were reversed. Both answers passed content review. Each run on gemini-lite (`gemini-3.5-flash-lite`) used two requests and 765 input tokens; the replies used 81 and 113 output tokens respectively. These trials checked the same two timetable questions. [Worker prompts, answers and usage](bench/receipts/gtfs-adjacent-calls.json)

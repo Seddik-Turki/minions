@@ -8,6 +8,28 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_adjacent_constraints_apply_to_one_visit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,1,S\nU,R,1,S\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,departure_time\n"
+                              "T,1,P,08:00:00\nT,2,A,08:00:00\nT,3,X,08:00:00\n"
+                              "T,4,A,08:00:00\nT,5,N,08:00:00\n"
+                              "U,1,P,08:00:00\nU,2,A,08:00:00\nU,3,Y,08:00:00\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path),
+                   "--trip-matches", "R", "1", "A", "08:00:00", "--service-date", "2026-12-07"]
+            def find(*args):
+                return json.loads(subprocess.check_output(cmd + list(args)))
+            prev = ["--previous-call", "P", "08:00:00"]
+            nxt = ["--next-call", "N", "08:00:00"]
+            self.assertEqual(find(*prev)["distinctTrips"], 2)
+            self.assertEqual(find(*nxt)["visits"][0]["stopSequence"], 4)
+            combined = find(*prev, *nxt)
+            self.assertEqual((combined["unfilteredTrips"], combined["unfilteredVisits"]), (2, 3))
+            self.assertEqual((combined["distinctTrips"], combined["visits"]), (0, []))
+
     def test_repeated_boardings_and_next_call_in_numeric_sequence_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
