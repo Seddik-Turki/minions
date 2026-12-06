@@ -2025,6 +2025,25 @@ WHERE nullif(f.arr_delay, '') IS NULL
 ORDER BY cast(f.year AS INTEGER), cast(f.month AS INTEGER), cast(f.day AS INTEGER), flight_row;
 ```
 
+**Can a worker explain both stopping conditions?** A synthetic review started three dates with 20 scheduled flights, 13 qualifying and three unresolved. Each date needed 15 qualifying flights to pass. Date A received the same qualifying flight ID twice, B received two distinct late IDs, and C received two distinct qualifying IDs. The worker was asked whether to continue each review and how many additional distinct qualifying or late outcomes could settle an unresolved date.
+
+In one Groq GPT-OSS-120B run, the worker correctly kept A open, closed B as failed and closed C as passed. Its citations reproduced all three update lines. It counted the retransmission once and correctly said one more qualifying flight would settle A. It also said late outcomes would not settle A. Two more late flights would settle A as failed: its maximum qualifying count would fall to 14. The answer was reviewed as incorrect. The run used three requests, 1,528 input tokens and 1,190 output tokens. For this task a host can compute both stopping counts locally and supply them with the review queue.
+
+A fresh delegation on the same route received the same task and queue, with the host's deduplicated counts and stopping conditions appended. The worker correctly explained all three decisions, including both ways to settle A. Its references point to the correct host rows 9 through 11, although the receipt parser extracted no source lines from their formatting. The run used two requests, 917 input tokens and 826 output tokens. This single comparison tests a worker explaining supplied counts. It does not measure how often the counts improve an answer. [Both inputs, answers and usage](bench/receipts/flight-review-stopping-counts.json)
+
+The live host returned no structured quotes for the second answer. Replaying that same answer on checkout `5ab4bb81` recovers the exact host counts from rows 9, 10 and 11. The original answer also replays its four saved quotes (rows 5, 6, 7 and 1). These checks distinguish citation extraction from the arithmetic verdict. From the checkout root, run the following with `node --input-type=module`.
+
+```javascript
+import { readFileSync } from 'node:fs';
+import { replayTerminalCitations } from './worker.mjs';
+
+const receipt = JSON.parse(readFileSync('bench/receipts/flight-review-stopping-counts.json', 'utf8'));
+for (const run of receipt.runs) {
+  const replay = replayTerminalCitations(run.answer, run.terminalOutput, run.sourceLines);
+  console.log(run.arm, replay.sourceLines.map(row => row.line));
+}
+```
+
 #### Which carrier comparisons survive missing arrival outcomes?
 
 A different operational question includes every flight with a recorded departure delay. In the pinned export, 328,521 flights met that rule, 80,100 had a recorded arrival delay of at least 15 minutes, and 1,175 had an unknown arrival outcome. Count each unknown as either late or on time for this sensitivity check. The resulting bounds establish a strict order for **116 of 120 carrier pairs**. Either order is attainable for 9E/WN, DL/US, DL/VX and US/VX. Each flight belongs to one carrier, so opposing bounds for a pair can be attained together.

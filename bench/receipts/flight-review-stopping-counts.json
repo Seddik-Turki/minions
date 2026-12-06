@@ -1,0 +1,70 @@
+{
+  "task": "Read the synthetic queue. For each date say whether to stop or continue after the updates, and why. Give the remaining number of new distinct qualifying or late outcomes that could settle each unresolved date. Cite terminal lines.",
+  "expected": {
+    "A": {
+      "decision": "continue",
+      "qualifyingNeeded": 1,
+      "lateNeeded": 2
+    },
+    "B": {
+      "decision": "fail"
+    },
+    "C": {
+      "decision": "pass"
+    }
+  },
+  "runs": [
+    {
+      "arm": "raw",
+      "terminalOutput": "Policy: pass requires at least 75% of all scheduled arrivals qualifying. Each missing flight ID represents one unknown outcome. Repeated updates for an ID are retransmissions.\nA: scheduled=20 originally qualifying=13 originally missing=3\nB: scheduled=20 originally qualifying=13 originally missing=3\nC: scheduled=20 originally qualifying=13 originally missing=3\nA updates: a07 qualifies; a07 qualifies\nB updates: b01 late; b02 late\nC updates: c02 qualifies; c03 qualifies",
+      "answer": "**Policy** – A date passes only if at least 75 % of the 20 scheduled arrivals qualify (≥ 15 qualifying). Each “missing” flight ID is an unknown that could turn out qualifying or late; retransmissions do not change the count.\n\n| Date | What the updates tell us | Decision (stop / continue) | Why | Remaining distinct outcomes that could still change the result |\n|------|--------------------------|----------------------------|-----|-------------------------------------------------------------------|\n| **A** | Line 5: “a07 qualifies; a07 qualifies” – one of the three originally‑missing flights is now known to qualify. | **Continue** | After the update we have 14 qualifying (13 original + a07) and 2 still‑unknown flights. We still need **one more qualifying** to reach 15, so the date is unresolved. | **2** – either of the two still‑unknown flights could qualify and settle the date (late outcomes would not). |\n| **B** | Line 6: “b01 late; b02 late” – two of the three originally‑missing flights are now known to be late. | **Stop** | We remain at 13 qualifying with only **one unknown** left, but we need 2 more qualifying to reach 15. Because it is now impossible to meet the 75 % threshold, the date can be stopped (fail). | **0** – no further distinct outcome can make the date pass. |\n| **C** | Line 7: “c02 qualifies; c03 qualifies” – two of the three originally‑missing flights are now known to qualify. | **Stop** | We now have 15 qualifying (13 original + c02 + c03), exactly the 75 % required, so the date passes and no further information is needed. | **0** – the date is already settled. |\n\n**Cited terminal lines**\n\n- Policy definition (line 1).  \n- Updates for A (line 5).  \n- Updates for B (line 6).  \n- Updates for C (line 7).",
+      "verdict": "incorrect",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 3,
+      "inputTokens": 1528,
+      "outputTokens": 1190,
+      "tools": [
+        "read_file",
+        "read_file"
+      ],
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 5,
+          "text": "A updates: a07 qualifies; a07 qualifies"
+        },
+        {
+          "file": "<terminal>",
+          "line": 6,
+          "text": "B updates: b01 late; b02 late"
+        },
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "C updates: c02 qualifies; c03 qualifies"
+        },
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "Policy: pass requires at least 75% of all scheduled arrivals qualifying. Each missing flight ID represents one unknown outcome. Repeated updates for an ID are retransmissions."
+        }
+      ]
+    },
+    {
+      "arm": "host_counts",
+      "terminalOutput": "Policy: pass requires at least 75% of all scheduled arrivals qualifying. Each missing flight ID represents one unknown outcome. Repeated updates for an ID are retransmissions.\nA: scheduled=20 originally qualifying=13 originally missing=3\nB: scheduled=20 originally qualifying=13 originally missing=3\nC: scheduled=20 originally qualifying=13 originally missing=3\nA updates: a07 qualifies; a07 qualifies\nB updates: b01 late; b02 late\nC updates: c02 qualifies; c03 qualifies\nHost counts after deduplicating updates:\nA: qualifying=14, unresolved=2, additional qualifying needed for pass=1, additional late needed for failure=2\nB: qualifying=13, unresolved=1, failure established\nC: qualifying=15, unresolved=1, pass established",
+      "answer": "**Date A** – *continue*  \n- After the updates the host reports “A: qualifying = 14, unresolved = 2, additional qualifying needed for pass = 1, additional late needed for failure = 2”【\\u003cterminal\\u003e:9】.  \n- Because the policy requires at least 75 % (≥ 15 of 20) qualifying arrivals, A is still undecided: one more qualifying outcome would meet the pass threshold, while both remaining outcomes being late would keep qualifying at 14 (70 %) and cause failure.  \n- **Remaining distinct outcomes that could settle the date:** 1 qualifying outcome or 2 late outcomes.\n\n**Date B** – *stop* (failure)  \n- The host shows “B: qualifying = 13, unresolved = 1, failure established”【\\u003cterminal\\u003e:10】.  \n- Even if the single unresolved flight turned out qualifying, the total would be at most 14, still below the required 15, so failure is already guaranteed.  \n- **Remaining distinct outcomes that could settle the date:** 0 (the result is already fixed).\n\n**Date C** – *stop* (pass)  \n- The host shows “C: qualifying = 15, unresolved = 1, pass established”【\\u003cterminal\\u003e:11】.  \n- With 15 qualifying arrivals, the 75 % threshold is already met; any outcome of the remaining flight cannot change the pass status.  \n- **Remaining distinct outcomes that could settle the date:** 0 (the result is already fixed).",
+      "verdict": "accepted",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 917,
+      "outputTokens": 826,
+      "tools": [
+        "read_file"
+      ],
+      "sourceLines": []
+    }
+  ]
+}
