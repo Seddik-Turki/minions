@@ -100,10 +100,18 @@ def count_leaf_suite_totals(root, counts):
         durations = [seconds(case.get("time", "")) for case in cases]
         if reported is not None and any(value is not None and value > reported for value in durations):
             counts["suite_below_individual_case"] += 1
-        if reported is None or None in durations:
+        if reported is None:
             counts["suite_total_incomplete"] += 1
+            counts["suite_time_unavailable"] += 1
             continue
-        total = sum(Fraction(value) for value in durations)
+        total = sum(Fraction(value) for value in durations if value is not None)
+        if None in durations:
+            counts["suite_total_incomplete"] += 1
+            if total > reported:
+                counts["partial_case_sum_already_exceeds_suite"] += 1
+            else:
+                counts["partial_case_sum_inconclusive"] += 1
+            continue
         if total == reported:
             counts["suite_total_equal"] += 1
         elif total < reported:

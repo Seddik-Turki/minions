@@ -23,7 +23,19 @@ class TimingCoverageTest(unittest.TestCase):
                                       '<testsuite time="1"><testcase/></testsuite></testsuite>')
         counts = Counter()
         survey["count_leaf_suite_totals"](root, counts)
-        self.assertEqual(counts, {"suite_total_equal": 1, "suite_total_incomplete": 1})
+        self.assertEqual(counts, {"suite_total_equal": 1, "suite_total_incomplete": 1,
+                                  "partial_case_sum_inconclusive": 1})
+
+    def test_incomplete_suite_sum_uses_recorded_cases_as_lower_bound(self):
+        for reported, expected in [(".29", "partial_case_sum_already_exceeds_suite"),
+                                   (".30", "partial_case_sum_inconclusive"),
+                                   ("invalid", "suite_time_unavailable")]:
+            with self.subTest(reported=reported):
+                root = ElementTree.fromstring(f'<testsuite time="{reported}"><testcase time=".1"/>'
+                                              '<testcase time=".2"/><testcase/></testsuite>')
+                counts = Counter()
+                survey["count_leaf_suite_totals"](root, counts)
+                self.assertEqual(counts, {"suite_total_incomplete": 1, expected: 1})
 
     def test_overall_ranking_requires_complete_coverage(self):
         tied = '<testcase time="7.2"/><testcase time="7.20"/>'
