@@ -7937,6 +7937,33 @@ assert len(witness) == 172 and coverage == [2957, 8569, 14795]
 assert all(n >= goal for n, goal in zip(coverage, targets))
 ```
 
+### Will the research queue still cover half of each airport if one lookup fails?
+
+Every one of the 172 selected tails is critical to the minimum queue. Dropping any one leaves at least one airport short. To plan for an unavailable record, give the reviewer ten additional tails. In the resulting 182-tail queue, losing any single tail leaves at least 2,954 covered flights at EWR, 8,588 at JFK and 15,087 at LGA. Different failed tails can give the minimum at different airports. This is a feasible backup plan under a one-failure assumption; whether fewer than ten additions suffice is open.
+
+For each airport, the guaranteed coverage is its selected flight count minus the largest contribution from one selected tail. Adding a tail improves this guarantee by the smaller of its own count and the previous largest contribution. Choose additions by how much of the remaining shortfall they cover. Append this replay to the preceding minimum-queue calculation.
+
+```python
+def guaranteed(queue, origin):
+    weights = [counts[origin][tail] for tail in queue]
+    return sum(weights) - max(weights, default=0)
+
+protected = set(witness)
+while True:
+    floors = [guaranteed(protected, o) for o in airports]
+    deficits = [max(0, goal - floor) for goal, floor in zip(targets, floors)]
+    if not any(deficits):
+        break
+    maxima = [max(counts[o][t] for t in protected) for o in airports]
+    def useful(t):
+        return sum(min(deficit, peak, counts[o][t])
+                   for o, deficit, peak in zip(airports, deficits, maxima))
+    candidate = min(tails - protected, key=lambda t: (-useful(t), t))
+    assert useful(candidate) > 0
+    protected.add(candidate)
+print(len(protected), floors)
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
