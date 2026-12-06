@@ -1068,7 +1068,11 @@ else switch (command) {
         }, null, 2));
         break;
       }
-      console.log(`Offline build-log demo · saved answer from ${trial.served.provider}/${trial.served.model}\n`);
+      console.log(`Offline build-log demo · saved answer from ${trial.served.provider} (model ${trial.served.model})`);
+      for (const attempt of trial.attempts) {
+        console.log(`Recorded worker usage (${attempt.route}): requests ${attempt.requests ?? 'unreported'}, input tokens ${attempt.inputTokens ?? 'unreported'}, output tokens ${attempt.outputTokens ?? 'unreported'}`);
+      }
+      console.log();
       console.log(trial.answer);
       console.log('\nCited build-log lines');
       for (const row of sourceLines) console.log(`${row.line}: ${row.text}`);

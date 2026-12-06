@@ -166,7 +166,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(rejectedQuote.stdout,'');
     assert.match(rejectedQuote.stderr,/Quoted text differs from demo log line 7/);
     assert.ok(demoOutput.includes(demoTrial.answer));
-    assert.ok(demoOutput.includes(demoTrial.served.model));
+    assert.ok(demoOutput.includes(`saved answer from ${demoTrial.served.provider} (model ${demoTrial.served.model})`));
+    for (const a of demoTrial.attempts) {
+      assert.ok(demoOutput.includes(`Recorded worker usage (${a.route}): requests ${a.requests}, input tokens ${a.inputTokens}, output tokens ${a.outputTokens}`));
+    }
     assert.deepEqual(demoOutput.split('Cited build-log lines\n')[1]?.trimEnd().split('\n'),
       [4,7,8,10].map(line=>`${line}: ${demoLogLines[line-1]}`));
     const doctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],{env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
