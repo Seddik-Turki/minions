@@ -11,6 +11,33 @@ from zipfile import ZipFile
 SCRIPT = Path(__file__).with_name("survey-har-overlap.py")
 
 
+class SplitManifestTest(unittest.TestCase):
+    def test_manifest_only_archive_and_mismatched_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "download.zip"
+            for labels in ("1 2 2", "1"):
+                inner = io.BytesIO()
+                with ZipFile(inner, "w") as data:
+                    for split, subjects, activities in (("train", "7 8", "1 1"), ("test", "7 9 7", labels)):
+                        data.writestr(f"UCI HAR Dataset/{split}/subject_{split}.txt", subjects)
+                        data.writestr(f"UCI HAR Dataset/{split}/y_{split}.txt", activities)
+                with ZipFile(archive, "w") as outer:
+                    outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+                run = subprocess.run([sys.executable, SCRIPT, archive, "--split-manifest"],
+                                     capture_output=True, text=True)
+                if labels == "1":
+                    self.assertEqual(run.returncode, 2)
+                    self.assertEqual(run.stdout, "")
+                    self.assertIn("test manifest length mismatch", run.stderr)
+                else:
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    report = json.loads(run.stdout)
+                    self.assertEqual(report["sharedParticipantIds"], [7])
+                    self.assertEqual(report["testWindowsFromTrainingParticipants"], 2)
+                    self.assertEqual(report["test"], {"windows": 3, "participantIds": [7, 9],
+                                                      "activityCounts": {"1": 1, "2": 2}})
+
+
 class IndividualReviewQueueTest(unittest.TestCase):
     def test_tied_participant_rates_and_one_based_test_rows(self):
         with tempfile.TemporaryDirectory() as tmp:

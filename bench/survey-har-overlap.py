@@ -12,6 +12,24 @@ from contextlib import ExitStack
 from zipfile import ZipFile
 
 
+def split_manifest(data):
+    report = {}
+    participants = {}
+    for split in ("train", "test"):
+        base = f"UCI HAR Dataset/{split}"
+        subjects = list(map(int, data.read(f"{base}/subject_{split}.txt").split()))
+        labels = list(map(int, data.read(f"{base}/y_{split}.txt").split()))
+        if len(subjects) != len(labels):
+            raise ValueError(f"{split} manifest length mismatch: {len(subjects)} subjects, {len(labels)} labels")
+        participants[split] = Counter(subjects)
+        report[split] = {"windows": len(subjects), "participantIds": sorted(participants[split]),
+                         "activityCounts": dict(sorted(Counter(labels).items()))}
+    shared = sorted(participants["train"].keys() & participants["test"].keys())
+    report["sharedParticipantIds"] = shared
+    report["testWindowsFromTrainingParticipants"] = sum(participants["test"][p] for p in shared)
+    return report
+
+
 def windows(archive, split):
     base = f"UCI HAR Dataset/{split}"
     with ExitStack() as stack:
@@ -312,6 +330,8 @@ def main():
     parser.add_argument("--individual-review-budget", type=int, metavar="WINDOWS",
                         help="with --centroid-errors, return the shortest test-row queue attaining the best worst participant rate")
     lookups = parser.add_mutually_exclusive_group()
+    lookups.add_argument("--split-manifest", action="store_true",
+                         help="report participant IDs, activity counts and cross-split participant overlap")
     lookups.add_argument("--feature-changes", nargs=3, metavar=("SPLIT", "COLUMN", "THRESHOLD"),
                          help="list later row IDs where a same-person, same-activity adjacent change exceeds THRESHOLD")
     lookups.add_argument("--feature-interval", nargs=4, metavar=("SPLIT", "ROW", "LOWER", "UPPER"),
@@ -328,14 +348,21 @@ def main():
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
-    if (lookup or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
+    if (lookup or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
-        parser.error("Feature lookups must run standalone")
+        parser.error("Feature lookups must run standalone" if not args.split_manifest else "--split-manifest must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--centroid-errors is a standalone export")
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        if args.split_manifest:
+            try:
+                result = split_manifest(data)
+            except (ValueError, KeyError) as error:
+                parser.error(str(error))
+            print(json.dumps(result))
+            return
         if args.training_range_exceptions is not None:
             try:
                 result = training_range_exceptions(data, *args.training_range_exceptions)
