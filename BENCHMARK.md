@@ -4793,6 +4793,33 @@ FROM flights AS f LEFT JOIN airports AS a ON a.faa=f.dest
 WHERE a.faa IS NULL GROUP BY f.dest ORDER BY flights DESC;
 ```
 
+#### Can missing airport metadata reverse a carrier comparison?
+
+For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
+
+In May, B6 went from 936 late arrivals in 4,537 recorded arrivals to 897 in 4,279. WN stayed at 207 in 988. B6's late share rose from below WN's to above it even though its late count fell. An airport directory enriches a flight with metadata. When the question covers all recorded arrivals, retaining unmatched flight rows preserves the requested population.
+
+This SQLite replay assumes the verified unique airport codes from the preceding check. It uses integer cross-products to compare rates before and after requiring a directory match.
+
+```sql
+WITH rates AS (
+  SELECT CAST(f.month AS INTEGER) AS m, carrier,
+         count(*) AS n, sum(CAST(arr_delay AS INTEGER)>=15) AS late,
+         count(a.faa) AS kept, sum(a.faa IS NOT NULL AND CAST(arr_delay AS INTEGER)>=15) AS kept_late
+  FROM flights AS f LEFT JOIN airports AS a ON a.faa=f.dest
+  WHERE nullif(arr_delay,'') IS NOT NULL GROUP BY f.month, carrier
+), pairs AS (
+  SELECT x.m, x.carrier AS first, y.carrier AS second,
+         x.late*y.n-y.late*x.n AS before_join,
+         x.kept_late*y.kept-y.kept_late*x.kept AS after_join
+  FROM rates AS x JOIN rates AS y ON x.m=y.m AND x.carrier<y.carrier
+  WHERE x.kept>0 AND y.kept>0
+)
+SELECT m, first, second FROM pairs
+WHERE (before_join>0 AND after_join<0) OR (before_join<0 AND after_join>0)
+ORDER BY m, first, second;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
