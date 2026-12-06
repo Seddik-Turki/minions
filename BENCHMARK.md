@@ -4729,6 +4729,36 @@ FROM inferred;
 
 In a synthetic four-bucket trial, a Groq GPT-OSS 120B worker read the two histograms and returned all three feasible move vectors. Enumerating all 144 outgoing vectors within the original counts confirmed totals of 2, 6 and 10. The worker correctly narrowed the total to 6 when one original D record was known to have moved. Its four numbered citations corresponded to the supplied lines on inspection, although the receipt included no extracted source lines. This single trial used two requests, 813 input tokens and 1,848 output tokens. [Trial input, answer and verification](bench/receipts/hourly-move-audit.json)
 
+#### Which grouping should workers keep when auditing a dashboard?
+
+When the two reports cover the same records, keeping a stable group label can expose changes that cancel across groups. In the five-hour offset replay, the original 10:00 bucket exceeded the reported count by 1,196 flights at EWR and 1,318 at JFK. At LGA it was smaller by 2,041. Pooling the airports left a deficit of only 473, concealing 2,041 of the 2,514 departures the two shrinking airport buckets must have lost.
+
+| Fields kept with hour | Bins occupied in either report | Minimum flights that changed hour |
+| --- | ---: | ---: |
+| Hour alone | 22 | 27,375 |
+| Origin airport | 61 | 35,778 |
+| Origin and service month | 684 | 38,183 |
+| Origin and service date | 20,212 | 39,811 |
+
+With matching populations and unrestricted movement among hours within each group, these minima are attainable. Sum positive deficits **within each group** before pooling. Keeping the airport exposed 8,403 more moved flights for 39 additional occupied bins. Refining airport-month to airport-day exposed another 1,628 for 19,528 additional bins. Bin counts measure the number of grouped values a parent must compare; there was no token or latency measurement. Even the daily bound is well below the 222,819 changes measured from paired rows. Use the source service date on both sides so the partition itself stays fixed.
+
+```sql
+WITH hourly AS (
+  SELECT origin, month, day, CAST(hour AS INTEGER) AS h, count(*) AS delta
+  FROM flights GROUP BY 1, 2, 3, 4
+  UNION ALL
+  SELECT origin, month, day, CAST(strftime('%H', time_hour, '-5 hours') AS INTEGER), -count(*)
+  FROM flights GROUP BY 1, 2, 3, 4
+), levels AS (
+  SELECT 'pooled' AS scope, sum(delta) AS change FROM hourly GROUP BY h
+  UNION ALL SELECT 'airport', sum(delta) FROM hourly GROUP BY origin, h
+  UNION ALL SELECT 'airport-month', sum(delta) FROM hourly GROUP BY origin, month, h
+  UNION ALL SELECT 'airport-day', sum(delta) FROM hourly GROUP BY origin, month, day, h
+)
+SELECT scope, count(*) AS occupied_bins, sum(max(change, 0)) AS minimum_moved
+FROM levels GROUP BY scope ORDER BY occupied_bins;
+```
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.
