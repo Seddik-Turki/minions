@@ -8711,6 +8711,36 @@ print("same-month planning: counted, missed:", sum(map(len,control)),len(missing
 print("first missing:", sorted(missing)[:5])
 ```
 
+#### Can a quarterly dashboard keep last month's worker assignments and still count distinct destinations?
+
+Starting a fresh count in February while keeping January's routing plan, the home workers saw only **21 of 97** destinations served during February through April. The January-through-March count was exact at 96. In every one of the nine later three-month windows, the home counts missed between 68 and 76 destinations. Resetting the counting sets and retaining the routing plan changes which first appearances reach their designated home.
+
+Workers can keep their existing assignments. In the opening month, each worker forwards one copy of each distinct destination it handles away from that destination's home. Each home takes the union of the forwarded IDs and the IDs it observes locally during the period. For February through April, this sent **84 destination IDs** and recovered all 97. Eight of those 84 also reached home naturally. Across the nine later windows, the correction sent 81 to 85 IDs per window and recovered the exact set in every case. The figures count ID entries for one window at a time and exclude message headers.
+
+Only opening-month IDs need this extra step under the previous-month assignment rule. A destination first seen later in the period was absent the month before, so the fallback already sends it home. This lets the parent sum twelve corrected counts without collecting every monthly destination list.
+
+Append this to the [previous-month assignment replay](#can-last-months-counts-balance-the-next-months-workers). Each output row gives the starting month, true distinct count, uncorrected count, missed destinations and forwarded IDs.
+
+```python
+plans = [{}] + [assignment(month) for month in months[:-1]]
+for start in range(10):
+    seen_at_home = [set() for _ in range(12)]
+    first_month_remote = [set() for _ in range(12)]
+    for m in range(start, start+3):
+        for dest in months[m]:
+            home = zlib.crc32(dest.encode()) % 12
+            if plans[m].get(dest, home) == home:
+                seen_at_home[home].add(dest)
+            elif m == start:
+                first_month_remote[home].add(dest)
+    truth = set().union(*months[start:start+3])
+    natural = set().union(*seen_at_home)
+    corrected = [seen | forwarded for seen,forwarded in zip(seen_at_home,first_month_remote)]
+    assert set.union(*corrected) == truth and sum(map(len,corrected)) == len(truth)
+    print(start+1, len(truth), len(natural), len(truth-natural),
+          sum(map(len,first_month_remote)))
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
