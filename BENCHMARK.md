@@ -7422,6 +7422,39 @@ for order in itertools.permutations(origins):
     print(order, checks, exhaustive, len(confirmed))
 ```
 
+#### Which missing-score findings survive an unavailable airport worker?
+
+Suppose all three workers delivered complete local flag lists, then one became unavailable for follow-up. Keep using its original flags from the same snapshot. A positive score from either reachable origin rules out a candidate. If both reachable origins report zero, confirm the gap only when the unavailable worker already flagged that destination-day. Otherwise leave it unresolved.
+
+| Unavailable for follow-up | Confirmed gaps | Unresolved | Ruled out by another origin |
+| --- | ---: | ---: | ---: |
+| Newark | 171 | 251 | 241 |
+| JFK | 27 | 287 | 349 |
+| LaGuardia | 67 | 207 | 389 |
+
+For JFK, treating silence as zero would report 314 gaps. Only 245 were genuine. A smaller follow-up can settle every unresolved case: consult the schedule for whether the unavailable origin served that destination-day. No service contributes zero. If service existed, absence from its **complete** flag list implies at least one scored flight. This inference requires a schedule and flag list for the same snapshot; a worker that never supplied its initial list does not support it.
+
+Run this after the early-stopping replay. The schedule membership map uses only the presence of an airport key. The final assertion checks the full set of destination-days for each outage.
+
+```python
+service = {key: set(counts) for key, counts in scored.items()}
+for offline in origins:
+    confirmed, unresolved, ruled_out = set(), set(), set()
+    for key, known_zero in flags.items():
+        if any(scored[key].get(o, 0) > 0 for o in origins if o != offline):
+            ruled_out.add(key)
+        elif offline in known_zero:
+            confirmed.add(key)
+        else:
+            unresolved.add(key)
+    assert confirmed <= truth and not (ruled_out & truth)
+    assert confirmed | unresolved | ruled_out == set(flags)
+    print(offline, len(confirmed), len(unresolved), len(ruled_out), len(unresolved & truth))
+    # Independent schedule membership is sufficient for the unresolved cases.
+    fixed = confirmed | {key for key in unresolved if offline not in service[key]}
+    assert fixed == truth
+```
+
 #### Were arrival delays missing for two consecutive calendar days?
 
 In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
