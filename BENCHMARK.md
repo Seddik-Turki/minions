@@ -14615,6 +14615,51 @@ A Groq openai/gpt-oss-120b worker read a four-row extract including the header a
 
 The size replay also returns signed byte changes for each changed group in `groupDeltas`. Across 24 of the 26 release pairs, at least one group grew and another shrank. In 26.2, group increases totaled 29,941 bytes and reductions totaled 26,270 bytes, yielding only 3,671 bytes of net growth. The certifi payload shrank by 20,395 compressed bytes and idna by 5,376. These figures use library-level net changes; changes among files within one library can offset each other. A second reader of the ZIP central directories independently reproduced every group delta across all 26 pairs.
 
+#### Would inspecting only new wheel members find the largest download increase?
+
+Of 26 adjacent pairs in the 27-wheel pinned pip corpus, 20 downloads grew. Among those 20, the largest positive change in compressed bytes at a single member path was unique each time. A newly listed path led in 14 releases; a path already present in the previous wheel led in six. For a worker reviewing a size regression, shortlist by signed compressed-byte change across all paths. Preserve deleted paths and ZIP overhead separately when reconciling the net download change.
+
+For example, pip 26.1 grew by 25,240 bytes. Its largest new member, `pip/_vendor/urllib3/contrib/emscripten/fetch.py`, added 6,246 compressed bytes. The existing `pip/_vendor/packaging/specifiers.py` grew from 8,881 to 15,736 bytes, a larger increase of 6,855. The amount attributable to one path and the total across a vendored library answer different questions.
+
+Run from the checkout with the pinned wheel directory as the first argument. Align the release-specific top-level dist-info directories before comparing paths. Other renames count as an addition and a removal; this replay measures changes by path and does not infer source-code lineage.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+wins = Counter()
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    version = name.split("-")[1]
+    prefix = f"pip-{version}.dist-info/"
+    members = {}
+    with ZipFile(path) as wheel:
+        for entry in wheel.infolist():
+            key = entry.filename
+            if key.startswith(prefix):
+                key = ".dist-info/" + key[len(prefix):]
+            assert key not in members
+            members[key] = entry.compress_size
+    size = path.stat().st_size
+    if previous is not None and size > old_size:
+        increases = {key: n - previous.get(key, 0) for key, n in members.items()
+                     if n > previous.get(key, 0)}
+        peak = max(increases.values())
+        leaders = sorted(key for key, delta in increases.items() if delta == peak)
+        classes = {"existing" if key in previous else "new" for key in leaders}
+        wins["+".join(sorted(classes))] += 1
+        print(version, size - old_size, peak, leaders)
+    previous, old_size = members, size
+print(wins)
+```
+
 ### Can a stable model list hide a quota change?
 
 Across 39 adjacent valid comparisons in the pinned mnfst catalog, 81 provider/model observations kept the same model ID while the published per-model quota wording changed. In 19 of those observations the provider's entire set of listed model IDs stayed identical. Those 19 observations span six providers and five revision pairs. Counts are model observations; one provider-wide wording change can affect several models.
