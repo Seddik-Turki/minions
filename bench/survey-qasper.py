@@ -1203,6 +1203,7 @@ def quote_prefix_survey(papers, width, archive_scope=False):
     count = unique = ambiguous_full = 0
     unique_lengths = Counter()
     local_matches = {}
+    omitted_words = []
     fixed_words_for_unique = 0
     example = None
     for pid, paper in papers.items():
@@ -1211,7 +1212,9 @@ def quote_prefix_survey(papers, width, archive_scope=False):
         cited = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
                  if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
         for text in sorted(cited.intersection(body_texts)):
-            words = text.split()[:width]
+            full_words = text.split()
+            omitted_words.append(max(0, len(full_words) - 2 * width))
+            words = full_words[:width]
             matches = quote_locations(body, words)
             count += 1
             if len(matches) == 1:
@@ -1223,7 +1226,14 @@ def quote_prefix_survey(papers, width, archive_scope=False):
             ambiguous_full += body_texts[text] > 1
             if example is None and len(matches) > 1 and body_texts[text] == 1:
                 example = {"paper": pid, "quote": " ".join(words), "matchingParagraphs": matches}
-    result = {"maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
+    omitted_words.sort()
+    result = {"openingClosingOmittedWords": {
+                "fullyCovered": omitted_words.count(0),
+                "over100": sum(n > 100 for n in omitted_words),
+                "medianNearestRank": omitted_words[(count - 1) // 2] if count else None,
+                "p95NearestRank": omitted_words[(95 * count - 1) // 100] if count else None,
+                "maximum": omitted_words[-1] if count else None},
+            "maxWords": width, "citedBodyTexts": count, "uniqueQuoteLocation": unique,
             "multipleQuoteLocations": count - unique, "duplicateFullParagraph": ambiguous_full,
             "uniquePrefixLengths": dict(sorted(unique_lengths.items())),
             "fixedWordsForUnique": fixed_words_for_unique,
