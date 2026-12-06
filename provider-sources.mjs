@@ -964,9 +964,10 @@ async function readObservation(id,name,cutoff) {
   let observation;
   try { observation=JSON.parse(text); }
   catch { throw new InvalidSnapshotError('Invalid JSON in saved provider snapshot '+id+'/'+name); }
-  if(typeof observation?.observedAt!=='string' || !Number.isFinite(Date.parse(observation.observedAt)))
+  const observedTime=quotaCutoffTime(observation?.observedAt);
+  if(!Number.isFinite(observedTime))
     throw new InvalidSnapshotError('Missing or invalid observation time in saved provider snapshot '+id+'/'+name);
-  if(cutoff!==undefined && Date.parse(observation.observedAt)>cutoff) return null;
+  if(cutoff!==undefined && observedTime>cutoff) return null;
   if(!name.endsWith('.failed.json') && communitySources.some(source=>source.id===id)) {
     const rows=observation.rows;
     if(!Array.isArray(rows) || !rows.every(row=>validProviderId(row?.provider) &&

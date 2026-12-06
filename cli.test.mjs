@@ -2089,6 +2089,12 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     assert.ok(error.message.includes('Invalid provider listings in saved provider snapshot mnfst/'+corrupt));
     assert.ok(!error.message.includes(privateText));
   }
+  for(const invalidTime of ['2026-02-30T00:00:00Z','12','2026-12-06T10:00:00']) {
+    await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt:invalidTime,rows:[]}));
+    const message='Missing or invalid observation time in saved provider snapshot mnfst/'+corrupt;
+    assert.throws(()=>read('--as-of',cutoff),error=>error.status===1 && error.stderr.includes(message));
+    assert.ok(resource(asOfPath+'/summary').error.message.includes(message));
+  }
   await writeFile(path.join(dir,corrupt),JSON.stringify({rows:[]}));
   assert.match(resource('mnfst/groq').error.message,/observation time/);
   await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:[]}));
