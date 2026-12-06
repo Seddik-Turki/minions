@@ -34,9 +34,9 @@ For an unattended setup, check access to the exact HTTPS invitation URL before c
 
 If you received a tester `.tgz` package, open your project in Codex or Claude Code and paste:
 
-> Use Minions from the local npm package at "<full path to the .tgz>". Install it in a separate folder I can keep. Connect this project to the current host with FreeOnly fallback, then run the build-log demo and verify its cited lines.
+> Use Minions from the local npm package at "<full path to the .tgz>". Install it in a separate folder I can keep. Show me the saved build-log replay first and verify its four cited lines. Then connect this project to the current host with FreeOnly fallback and run a fresh delegation. Tell me which worker served that new request.
 
-For this package path, run `npm install --offline --ignore-scripts --no-audit --no-fund --prefix "<stable-install-folder>" "<absolute-path-to-tgz>"`. Use a fresh install folder outside the project. The Minions installation is now `<stable-install-folder>/node_modules/free-sidekick`. From that directory, run `node bin/free-sidekick.mjs connect --workspace "<absolute-project-path>" --host codex --fallback FreeOnly` (use `--host claude` for Claude Code). Follow the connection receipt and the [build-log demo](#try-a-build-log-investigation). The package installation works offline. A hosted demo requires provider access.
+For this package path, run `npm install --offline --ignore-scripts --no-audit --no-fund --prefix "<stable-install-folder>" "<absolute-path-to-tgz>"`. Use a fresh install folder outside the project. The Minions installation is now `<stable-install-folder>/node_modules/free-sidekick`. From your project, run `node "<stable-install-folder>/node_modules/free-sidekick/bin/free-sidekick.mjs" demo --json`. The saved result has `replay: true` and quotes lines 4, 7, 8 and 10. This step works before provider setup. For the live check, change to the Minions installation directory and run `node bin/free-sidekick.mjs connect --workspace "<absolute-project-path>" --host codex --fallback FreeOnly` (use `--host claude` for Claude Code). Follow the connection receipt and the [build-log demo](#try-a-build-log-investigation). The package installation works offline. A hosted demo requires provider access.
 
 **For the agent handling that request:**
 
