@@ -11,6 +11,31 @@ from zipfile import ZipFile
 SCRIPT = Path(__file__).with_name("survey-har-overlap.py")
 
 
+class IndividualReviewQueueTest(unittest.TestCase):
+    def test_tied_participant_rates_and_one_based_test_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "download.zip"
+            inner = io.BytesIO()
+            vector = " ".join(["0"] * 561) + "\n"
+            with ZipFile(inner, "w") as data:
+                # The sole training class predicts 1 for all eight test rows.
+                data.writestr("UCI HAR Dataset/train/y_train.txt", "1\n")
+                data.writestr("UCI HAR Dataset/train/X_train.txt", vector)
+                data.writestr("UCI HAR Dataset/test/y_test.txt", "2 2 2 2 2 1 1 1")
+                data.writestr("UCI HAR Dataset/test/subject_test.txt", "1 2 1 2 1 2 1 2")
+                data.writestr("UCI HAR Dataset/test/X_test.txt", vector * 8)
+            with ZipFile(archive, "w") as outer:
+                outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+            cmd = [sys.executable, SCRIPT, archive, "--centroid-errors", "--individual-review-budget"]
+            cases = [(0, [], [3, 4]), (1, [1], [1, 2]), (2, [1], [1, 2]),
+                     (3, [1, 2, 3], [1, 4]), (20, [1, 2, 3, 4, 5], [0, 1])]
+            for budget, rows, rate in cases:
+                with self.subTest(budget=budget):
+                    report = json.loads(subprocess.check_output([*cmd, str(budget)]))
+                    self.assertEqual(report, dict(split="test", budget=budget, selected=len(rows),
+                                                  rows=rows, worstRemainingRate=rate))
+
+
 class FeatureLookupTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
