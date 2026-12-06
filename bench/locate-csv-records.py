@@ -229,6 +229,7 @@ if __name__ == "__main__":
                         help="group matching spans by whether the field is nonempty (repeatable)")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
+    parser.add_argument("--json-lines", action="store_true", help="write the summary first, then one match, group or chunk per line")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
     if args.keep_group is not None and args.field is not None:
@@ -261,4 +262,10 @@ if __name__ == "__main__":
                                 group_by=args.group_by, group_presence=args.group_presence, where_equals=args.where_equals)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
-    print(json.dumps(result, ensure_ascii=True))
+    if args.json_lines:
+        rows = result.pop("items" if args.field is not None else "chunks")
+        print(json.dumps(result, separators=(",", ":")))
+        for row in rows:
+            print(json.dumps(row, separators=(",", ":")))
+    else:
+        print(json.dumps(result, ensure_ascii=True))
