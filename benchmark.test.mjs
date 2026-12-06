@@ -22,13 +22,22 @@ test('a running catalog reloads a same-size replacement with the original modifi
   await writeFile(doc,'## Alpha\n\nfirst\n');
   await utimes(doc,fixedTime,fixedTime);
   const {readBenchmarkTopic}=await import(pathToFileURL(modulePath));
-  assert.match((await readBenchmarkTopic('#alpha')).text,/first/);
+  async function concurrentTopic(anchor) {
+    const topics=await Promise.all(Array.from({length:16},()=>readBenchmarkTopic(anchor)));
+    assert.ok(topics[0]);
+    for(const topic of topics) assert.strictEqual(topic,topics[0],'Parallel readers should share one parsed topic');
+    return topics[0];
+  }
+  const first=await concurrentTopic('#alpha');
+  assert.match(first.text,/first/);
   const replacement=join(dir,'replacement.md');
   await writeFile(replacement,'## Bravo\n\nlater\n');
   await utimes(replacement,fixedTime,fixedTime);
   await rename(replacement,doc);
+  const later=await concurrentTopic('#bravo');
+  assert.match(later.text,/later/);
+  assert.notStrictEqual(later,first);
   assert.equal(await readBenchmarkTopic('#alpha'),undefined);
-  assert.match((await readBenchmarkTopic('#bravo')).text,/later/);
   await rename(doc,replacement);
   await assert.rejects(readBenchmarkTopic('#bravo'),{code:'BENCHMARK_CATALOG_MISSING'});
   await rename(replacement,doc);
