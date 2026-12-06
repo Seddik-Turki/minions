@@ -27,6 +27,20 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nonnegative"):
                 audit(*args, top_unmatched=-1)
 
+    def test_rank_expansion_by_extra_output_rows(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"
+            queue.write_text("id\nB\nB\nB\nA\nC\nD\n\n")
+            lookup.write_text("id\nA\nA\nA\nA\nB\nB\nC\nE\nE\n")
+            baseline = audit(queue, lookup, ["id"])
+            report = audit(queue, lookup, ["id"], top_expansion=1)
+            self.assertEqual(report.pop("extraMatchRows"), 6)
+            self.assertEqual(report.pop("topExpansion"),
+                             [{"key": ["A"], "queueRows": 1, "lookupRows": 4, "extraRows": 3}])
+            self.assertEqual(report, baseline)
+            with self.assertRaisesRegex(ValueError, "nonnegative"):
+                audit(queue, lookup, ["id"], top_expansion=-1)
+
     def test_distinct_keys_count_intersection_once(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"

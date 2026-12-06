@@ -4890,6 +4890,17 @@ for month in range(1, 12):
           peak(current, assignment(previous)), peak(current, assignment(current)))
 ```
 
+#### Which flight identifiers multiply rows in a join?
+
+Before reconciling two flight extracts, check whether the proposed key identifies one flight on each side. Using the pinned 336,776-row flights CSV on both sides isolates key collisions from differences between extracts. Joining on carrier and flight number would produce 58,527,898 pairs, including 58,191,122 extra rows beyond one match per matched input. AA flight 119 occurs 365 times and contributes 132,860 extra rows by itself. Adding the calendar date reduces the excess to 48 rows. Even that key leaves 48 input records with two candidates apiece.
+
+```sh
+python bench/check-csv-lookup.py flights.csv flights.csv --key carrier --key flight --top-expansion 3
+python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month --key day --key carrier --key flight --top-expansion 1
+```
+
+The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
+
 #### Can monthly worker counts recover the annual number of destinations?
 
 Across 336,776 flights, the annual union contained **105 destinations**. Adding the twelve exact monthly distinct counts gave **1,113**. Even retaining a year-long set on each worker gave a sum of **642** under monthly reassignment. A destination could enter several workers' sets as its owner changed. With a fixed CRC32 owner and a year-long set on each worker, the twelve counts summed to **105**.

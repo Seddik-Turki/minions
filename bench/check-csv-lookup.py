@@ -25,9 +25,11 @@ def keys(path, fields):
             yield tuple(row[column] for column in columns)
 
 
-def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False):
+def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
+    if top_expansion < 0:
+        raise ValueError("--top-expansion must be nonnegative")
     candidates = Counter()
     blank_lookup = 0
     for key in keys(lookup, fields if lookup_fields is None else lookup_fields):
@@ -38,6 +40,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
 
     matched_keys = set()
     unmatched = Counter()
+    expanding = Counter()
     empty = zero = one = many = pairs = 0
     for key in keys(queue, fields):
         if "" in key:
@@ -55,6 +58,8 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             one += 1
         else:
             many += 1
+            if top_expansion:
+                expanding[key] += 1
     report = {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
@@ -65,6 +70,14 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["distinctUnmatchedKeys"] = len(unmatched)
         report["topUnmatched"] = [{"key": list(k), "rows": unmatched[k]} for k in ranked]
+    if top_expansion:
+        def extra_rows(key):
+            return expanding[key] * (candidates[key] - 1)
+
+        ranked = nsmallest(top_expansion, expanding, key=lambda k: (-extra_rows(k), k))
+        report["extraMatchRows"] = pairs - one - many
+        report["topExpansion"] = [{"key": list(k), "queueRows": expanding[k],
+                                   "lookupRows": candidates[k], "extraRows": extra_rows(k)} for k in ranked]
     return report
 
 
@@ -77,6 +90,8 @@ if __name__ == "__main__":
                         help="match differently named columns; repeat for composite keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
+    parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
+                        help="rank matched keys by extra output rows beyond one match per queued row")
     parser.add_argument("--distinct-keys", action="store_true",
                         help="count distinct complete queue keys, lookup keys and keys common to both")
     parser.add_argument("--require-one-match", action="store_true",
@@ -88,7 +103,7 @@ if __name__ == "__main__":
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
-                       distinct_keys=args.distinct_keys)
+                       distinct_keys=args.distinct_keys, top_expansion=args.top_expansion)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))

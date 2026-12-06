@@ -605,6 +605,8 @@ Check the candidate key on the destination table too. Report zero, one and multi
 
 From the Minions installation, run `python bench/check-csv-lookup.py queue.csv lookup.csv --key ID --distinct-keys`. For different column names use `--key-pair QUEUE_COLUMN LOOKUP_COLUMN`. Calculate the requested fraction locally before asking a worker to interpret it.
 
+Before materializing a join, add `--top-expansion N` to identify keys that multiply the most rows. The report includes the queue and lookup frequencies for each listed key and the extra output row count across all matched keys. Check unmatched rows separately when explaining a change in total row count.
+
 For recurring batches, choose the full reporting period before adding distinct counts. Give each key a stable owner for that period and retain its seen set across batches. If workers rebalance between batches, merge their distinct keys locally or send those keys to stable owners for a final deduplication. Monthly counters alone cannot recover an annual union.
 
 | Question | Numerator | Denominator |
