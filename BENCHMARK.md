@@ -2952,6 +2952,29 @@ print(len(trips), len(choices), sum(len({d for d, _, _ in opts}) for opts in cho
 print(len(examples), len({e[1] for e in examples}), max(examples, default=None))
 ```
 
+#### Can a rider wait on the same platform for the faster train?
+
+Check the boarding stop on both trips before telling a rider where to wait. In the seven Readville examples above, the earlier departure used published platform 4. The faster train used platform 5 four times and platform 2 three times. The departures were two to seven minutes apart. At South Station all five pairs shared stop ID `NEC-2287`, whose `platform_code` was blank. That includes the one-minute choice with the ten-minute arrival advantage. The feed establishes a shared origin for those five pairs, but leaves the boarding track unknown. Across the 12 comparisons, **seven specify different platforms and five leave the platform comparison unresolved**.
+
+Append this to the preceding replay to inspect the original boarding rows. Each trip, station and departure time identifies exactly one boarding row in these examples. The final two numbers are scheduled minutes between departures and scheduled minutes gained at the destination.
+
+```python
+with ZipFile(sys.argv[1]) as z:
+    codes = {r["stop_id"]: r["platform_code"] for r in rows("stops")}
+
+def boarding_stop(trip, station, departure):
+    stop, = [r["stop_id"] for _, r in visits[trip]
+             if parents[r["stop_id"]] == station and r["departure_time"]
+             and seconds(r["departure_time"]) == departure]
+    return stop
+
+for gain, (origin, _), dep, _, trip, (_, later_dep, later_trip) in sorted(examples):
+    first = boarding_stop(trip, origin, dep)
+    later = boarding_stop(later_trip, origin, later_dep)
+    print(first, later, repr(codes[first]), repr(codes[later]),
+          (later_dep - dep) / 60, gain / 60)
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
