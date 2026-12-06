@@ -1,6 +1,7 @@
 """Audit service-day departure times in a local GTFS Schedule ZIP."""
 import argparse
 import csv
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from hashlib import file_digest
 from io import TextIOWrapper
@@ -113,13 +114,17 @@ def route_stops(path, route, direction, name):
                       if r["stop_name"] == name and r.get("location_type", "") in ("", "0")}
         trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "route_id", "direction_id"))
                  if r["route_id"] == route and r["direction_id"] == direction}
-        counts = {}
+        counts = defaultdict(Counter)
         for r in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
             stop = r["stop_id"]
             if stop in candidates and r["trip_id"] in trips:
-                counts[stop] = counts.get(stop, 0) + 1
+                pickup = r.get("pickup_type") or "0"
+                if pickup not in ("0", "1", "2", "3"):
+                    raise ValueError(f"Unknown pickup_type {pickup!r} at stop {stop}")
+                counts[stop][pickup] += 1
     return dict(routeId=route, directionId=direction, stopName=name,
-                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=counts[stop])
+                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=sum(counts[stop].values()),
+                            pickupTypeCounts=dict(sorted(counts[stop].items())))
                        for stop in sorted(counts)])
 
 

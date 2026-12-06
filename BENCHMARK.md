@@ -3057,6 +3057,51 @@ print("example trips", len(example_trips), "both in order",
 print("trip 78896276", sorted(example_trips["78896276"]))
 ```
 
+#### Can a scheduled stop match have no regular pickup?
+
+Across the pinned MBTA feed, 13,978 distinct (exact stop name, route ID, direction ID) combinations had scheduled stop/platform visits. **908 combinations had no regular pickup anywhere in their listed visits.** Of these, 823 had only prohibited pickup (code 1) and 85 had only driver-coordinated pickup (code 3). Blank pickup codes count as regular (code 0). Each combination counts once, regardless of service frequency.
+
+Among the 101 combinations with several scheduled stop IDs, filtering to IDs with at least one regular pickup left zero IDs for 3 combinations, one for 14, and several for 84. For route 19 direction 1 at `Ave Louis Pasteur @ Longwood Ave`, stop 11780 had six prohibited visits and stop 11802 had 68 regular visits. A host can now retrieve these counts with `python bench/survey-gtfs-departures.py ARCHIVE --route-stops 19 1 "Ave Louis Pasteur @ Longwood Ave"`. For a particular departure, check its date, trip and pickup code before answering.
+
+Run this replay with the pinned schedule ZIP as its first argument. In the transition counts, 2 denotes two or more IDs.
+
+```python
+import csv, io, sys
+from collections import Counter, defaultdict
+from zipfile import ZipFile
+
+def rows(feed, table):
+    with feed.open(table + ".txt") as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+with ZipFile(sys.argv[1]) as feed:
+    names = {r["stop_id"]: r["stop_name"] for r in rows(feed, "stops")
+             if r["location_type"] in ("", "0") and r["stop_name"]}
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows(feed, "trips")}
+    visits = defaultdict(Counter)
+    for r in rows(feed, "stop_times"):
+        stop = r["stop_id"]
+        if stop in names:
+            key = (names[stop], *trips[r["trip_id"]])
+            visits[key][stop, r["pickup_type"] or "0"] += 1
+
+transitions = Counter()
+empty_types = Counter()
+examples = {}
+for key, counts in sorted(visits.items()):
+    scheduled = {stop for stop, code in counts}
+    regular = {stop for stop, code in counts if code == "0"}
+    transition = (min(2, len(scheduled)), min(2, len(regular)))
+    transitions[transition] += 1
+    examples.setdefault(transition, (key, sorted(counts.items())))
+    if not regular:
+        empty_types[tuple(sorted({code for stop, code in counts}))] += 1
+print("keys", len(visits), "transitions", sorted(transitions.items()))
+print("no regular pickup by code set", sorted(empty_types.items()))
+for change in [(2, 1), (1, 0), (2, 0)]:
+    print(change, examples.get(change))
+```
+
 #### How much boarding-time ambiguity can remain on a known trip?
 
 In the pinned MBTA timetable, 4,975 of 97,969 scheduled trip templates visited different stop IDs with the same exact stop name. Counting successive occurrences of each name in trip sequence order gave 5,526 transitions between distinct IDs. Stops with other names can intervene. This count gives each trip template one pass, regardless of how many service dates use it.
