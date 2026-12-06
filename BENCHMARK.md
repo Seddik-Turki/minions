@@ -7906,7 +7906,7 @@ For each month from July through December, select 50 aircraft identifiers from f
 | Previous month | 1,278 | 1,372 | 1,085 | 1,312 | 1,131 | 1,172 | 7,350 | 98 | 9,946 |
 | Previous six months | 1,307 | 1,475 | 1,308 | 1,201 | 954 | 990 | 7,235 | 68 | 7,961 |
 
-Among 24,959 later misses, the shorter lookback covered 115 more flights on the active lists, but would require researching 30 more distinct identifiers if each were investigated once. The longer lookback led in July through September and the shorter one led in October through December. For a team maintaining a reusable lookup, the last column counts flights from each identifier's **first selection onward**, assuming every investigation succeeds. Rankings still use the original missing-record stream. A system that removes resolved keys and fills those slots with new work would need a separate replay.
+Among 24,959 later misses, the shorter lookback covered 115 more flights on the active lists, but would require researching 30 more distinct identifiers if each were investigated once. The longer lookback led in July through September and the shorter one led in October through December. For a team maintaining a reusable lookup, the last column counts flights from each identifier's **first selection onward**, assuming every investigation succeeds. Rankings still use the original missing-record stream. The next comparison fills released slots with new research.
 
 Run with the same two CSV arguments as the preceding study.
 
@@ -7937,6 +7937,39 @@ for lookback in (1, 6):
         reusable += sum(months[month][tail] for tail in ever_selected)
     print(lookback, scores, sum(scores), len(ever_selected), reusable)
 print("all missing rows", sum(sum(c.values()) for c in months[7:]))
+```
+
+### What if each worker researches a new identifier?
+
+Give the team 50 **new** tail numbers each month. Assume each lookup succeeds before that month's flights and stays usable through December. Remove previously assigned identifiers before ranking candidates, fill the available slots, and count each later flight at most once. Both policies now require exactly 300 distinct investigations.
+
+| Ranking history | Flights covered in the identifier’s first month | Flights covered by earlier investigations | Total of 24,959 misses covered |
+| --- | ---: | ---: | ---: |
+| Previous month | 3,309 | 10,139 | 13,448 (53.9%) |
+| Previous six months | 3,245 | 9,804 | 13,049 (52.3%) |
+
+The one-month policy reached 399 more flight rows at equal effort measured in identifiers. Of that difference, 64 came from the selection month and 335 from subsequent reuse. In July the six-month policy led by 29 flights. The one-month policy covered more in each of the remaining five months. These counts assume equally costly, successful investigations and measure potential coverage in one year. For a real queue, retain the identifier and verification date so the next worker can skip completed research and its later uses can be counted.
+
+Append this block to the monthly replay above:
+
+```python
+for lookback in (1, 6):
+    resolved = set()
+    monthly = []
+    new_record_hits = 0
+    reused_record_hits = 0
+    for month in range(7, 13):
+        history = sum(months[month-lookback:month], Counter())
+        eligible = {tail: n for tail, n in history.items() if tail not in resolved}
+        batch = top50(eligible)
+        assert len(batch) == 50 and batch.isdisjoint(resolved)
+        current = sum(months[month][tail] for tail in batch)
+        previous = sum(months[month][tail] for tail in resolved)
+        monthly.append(current + previous)
+        new_record_hits += current
+        reused_record_hits += previous
+        resolved.update(batch)
+    print(lookback, len(resolved), monthly, new_record_hits, reused_record_hits, sum(monthly))
 ```
 
 ### Does a shared research queue cover half the missing flights at each airport?
