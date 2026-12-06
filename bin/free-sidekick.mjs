@@ -1027,6 +1027,7 @@ Commands:
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
+  demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
   --version                                    Print the installed Minions package version
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -1047,7 +1048,14 @@ if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'demo': {
     const json = rest.length === 1 && rest[0] === '--json';
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--json]');
+    if (rest.length === 2 && rest[0] === '--verify') {
+      const checker = path.join(packageRoot, 'bench/check-build-log-citations.mjs');
+      const result = spawnSync(process.execPath, [checker, rest[1]], {stdio: 'inherit'});
+      if (result.error) fail(result.error.message);
+      process.exitCode = result.status ?? 1;
+      break;
+    }
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--json | --verify RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
