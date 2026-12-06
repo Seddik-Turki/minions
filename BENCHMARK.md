@@ -2792,6 +2792,22 @@ FROM possible p LEFT JOIN served f ON f.origin = p.origin AND f.dest = p.dest
 LEFT JOIN served r ON r.origin = p.dest AND r.dest = p.origin;
 ```
 
+#### Which direct train journeys are scheduled on both Friday and Saturday?
+
+Of the 190 direct station pairs above, **182 were scheduled on Friday, December 4, 2026, and 66 on Saturday, December 5**. Friday had 37 active trip templates in this route and direction, Saturday had ten, and every Saturday pair also appeared on Friday. Readville to Stoughton was one of 116 Friday-only pairs in this comparison. Eight of the 190 appeared on neither date. These are scheduled journeys on the service dates shown. Actual train operation requires separate evidence.
+
+To reproduce the daily counts, also import `calendar.txt` and `calendar_dates.txt` as text. Append the following predicate inside the preceding query's `visits` WHERE clause. Bind the text parameters `(:day, :weekday)` to `('20261204', 'friday')` and then `('20261205', 'saturday')`. Compare the two sets from `SELECT origin, dest FROM served` to identify Friday-only pairs.
+
+```sql
+AND t.service_id IN (
+      SELECT service_id FROM calendar
+      WHERE :day BETWEEN start_date AND end_date
+        AND CASE :weekday WHEN 'friday' THEN friday WHEN 'saturday' THEN saturday END = '1'
+      UNION SELECT service_id FROM calendar_dates WHERE date = :day AND exception_type = '1'
+      EXCEPT SELECT service_id FROM calendar_dates WHERE date = :day AND exception_type = '2'
+    )
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
