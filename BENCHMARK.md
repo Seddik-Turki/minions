@@ -3556,6 +3556,33 @@ Ask workers for integer counts when the parent must certify a ranking. EV's mini
 
 Averaging daily rates also changes which dates contribute. The pinned CSV has 5,432 distinct carrier-days with scheduled flights, but only 5,419 have any recorded arrival delay. The other 13 contain 21 scheduled flights. A report built by filtering blank delays before grouping makes those days disappear. To audit an equal-day average, have each shard return the scheduled count, observed count and late count per carrier and date. Sum matching groups before counting days with zero observations, since a second shard can supply a delay for the same day. The flight delay replay prints both day counts.
 
+### Does every blank date on a reporting calendar need a missing-data alert?
+
+Build a 2013 calendar for each of the 16 carriers appearing in the pinned nycflights13 flights CSV. Of the 5,840 carrier-date slots, 5,419 have a recorded arrival delay, 13 have scheduled flight rows with every delay blank, and 408 have no flight row. A dashboard that labels all 421 empty slots as missing delay reports conflates two questions. Carrier OO illustrates the difference: 333 dates have no flight row and three have flight rows with no recorded delay.
+
+For an arrival-delay audit, flag the 13 scheduled carrier-days. For a schedule-completeness audit, compare the 408 slots with an independent service roster before flagging omissions. The flight file alone cannot establish that a carrier was expected to operate on every date.
+
+After importing the pinned CSV as `flights`, this SQLite query generates the calendar separately. It counts scheduled groups before the left join so a date with no matching flight stays distinguishable from a date with zero observed delays.
+
+```sql
+WITH RECURSIVE calendar(day) AS (
+  VALUES('2013-01-01')
+  UNION ALL SELECT date(day, '+1 day') FROM calendar WHERE day < '2013-12-31'
+), carriers AS (
+  SELECT DISTINCT carrier FROM flights
+), daily AS (
+  SELECT carrier, printf('%04d-%02d-%02d', year, month, day) AS flight_date,
+         COUNT(*) AS scheduled, COUNT(NULLIF(arr_delay, '')) AS observed
+  FROM flights GROUP BY carrier, flight_date
+)
+SELECT COUNT(*) AS calendar_slots,
+       SUM(d.scheduled IS NULL) AS no_flight_row,
+       SUM(d.observed IS 0) AS scheduled_without_delay,
+       COUNT(CASE WHEN d.observed > 0 THEN 1 END) AS with_delay
+FROM carriers c CROSS JOIN calendar
+LEFT JOIN daily d ON d.carrier = c.carrier AND d.flight_date = calendar.day;
+```
+
 ### Can a worker certify a carrier-day with no recorded delay from one shard?
 
 With consecutive 1,000-row shards in the pinned flights CSV, workers would find 124 carrier-day fragments with zero recorded arrival delays. Deduplicating the flagged dates by carrier still flags 123 carrier-days. Another shard holds a recorded delay for 110 of them. Only 13 carrier-days lack a recorded delay across the whole file. At 10,000 rows per shard there are 20 false alarms, and at 50,000 there is still one.
