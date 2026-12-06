@@ -1,0 +1,62 @@
+{
+  "task": "Read the sensor rows with read_file. Return raw JSON with two keys: selected (IDs in input order with reading >= -0.037 and < 0.105) and spread (maximum minus minimum across all readings, in decoded units).",
+  "expected": {
+    "selected": [
+      "B",
+      "C",
+      "D",
+      "E"
+    ],
+    "spread": 0.145
+  },
+  "runs": [
+    {
+      "encoding": "decimal",
+      "terminalOutput": "Readings in decoded units.\nA -0.038\nB -0.037\nC -0.000\nD 0.001\nE 0.104\nF 0.105\nG 0.107",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "```json\n{\n  \"selected\": [\"B\", \"C\", \"D\", \"E\"],\n  \"spread\": 0.145\n}\n```",
+      "sourceLines": [],
+      "requests": 2,
+      "inputTokens": 869,
+      "outputTokens": 396,
+      "tools": [
+        "read_file"
+      ],
+      "contentCorrect": true,
+      "rawJson": false
+    },
+    {
+      "encoding": "thousandths",
+      "terminalOutput": "Divide each value by 1000.\nA -38\nB -37\nC -0\nD 1\nE 104\nF 105\nG 107",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "{\n  \"selected\": [\"B\", \"C\", \"D\", \"E\"],\n  \"spread\": 0.145\n}\n\n/* Evidence:\n- Instruction to divide each value by 1000 (line 1) <terminal>:1\n- Sensor rows with IDs and raw values (lines 2‑8) <terminal>:2‑8 */",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "Divide each value by 1000."
+        },
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "A -38"
+        }
+      ],
+      "requests": 3,
+      "inputTokens": 1549,
+      "outputTokens": 793,
+      "tools": [
+        "read_file",
+        "read_file"
+      ],
+      "contentCorrect": true,
+      "rawJson": false
+    }
+  ]
+}

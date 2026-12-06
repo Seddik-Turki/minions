@@ -11161,6 +11161,12 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
 print(cells, negative_zeros)
 ```
 
+#### Can a worker apply decimal thresholds to readings sent in thousandths?
+
+One matched trial used seven synthetic readings and asked Groq `openai/gpt-oss-120b` to select readings in the half-open interval [−0.037, 0.105) and report the spread in decoded units. Both the decimal and scaled-integer answers selected B, C, D and E and returned 0.145. Both included the lower boundary and excluded the upper one. Neither entire reply parsed as the requested raw JSON: the decimal answer used a Markdown fence, and the integer answer appended a comment.
+
+The decimal run read the table once and used two requests (869 input, 396 output tokens). The integer run read it twice and used three requests (1,549 input, 793 output tokens). On this short task the compact representation preserved the decisions, while the extra tool round increased measured usage. The preceding 2,947-window tokenizer measurement covers input text only. [Exact inputs, answers and reported usage](bench/receipts/sensor-scale-thresholds.json)
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
