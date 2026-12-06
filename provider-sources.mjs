@@ -856,7 +856,12 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const omniRouteEvidence={source:omniEvidenceUrl,observedAt:omni.observedAt,stale:omni.stale,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
     claims:omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
-      claims.filter(claim=>claim.model===model).map(claim=>({provider:id,...claim}))) : null};
+      claims.filter(claim=>claim.model===model).map(claim=>{
+        const provider=knownProvider(id);
+        const terms=provider?.termsSource && provider.freeTier ? {provider:provider.id,text:provider.freeTier,
+          sourceUrl:provider.termsSource,checkedAt:provider.termsCheckedAt ?? null} : null;
+        return {provider:id,...claim,...(terms && {providerTerms:terms})};
+      })) : null};
   return {model,sources,omniRouteEvidence,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),

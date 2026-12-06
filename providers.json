@@ -501,6 +501,15 @@
     "trainsOnData": null
   },
   {
+    "id": "sambanova",
+    "label": "SambaNova Cloud",
+    "researchOnly": true,
+    "freeTier": "SambaNova Cloud's Free plan requires a payment method and a credit purchase to run the first API requests.",
+    "termsSource": "https://cloud.sambanova.ai/plans",
+    "termsCheckedAt": "2026-12-06",
+    "trainsOnData": null
+  },
+  {
     "id": "ollama-cloud",
     "label": "Ollama Cloud",
     "researchOnly": true,

@@ -562,7 +562,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/quality/free-catalog-evidence.json')) return Response.json({schemaVersion:1,
-      evidence:['groq',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
+      evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
         checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))});
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
@@ -878,7 +878,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   const ledger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(ledger.stale,true);
   assert.equal(ledger.observedAt,fresh.omniRouteEvidence.observedAt);
-  assert.deepEqual(ledger.claims,['groq','fixture-before'].map(provider=>({provider,model:'exact/id',
+  assert.deepEqual(ledger.claims[0].providerTerms,{
+    provider:'sambanova',text:"SambaNova Cloud's Free plan requires a payment method and a credit purchase to run the first API requests.",
+    sourceUrl:'https://cloud.sambanova.ai/plans',checkedAt:'2026-12-06'});
+  assert.equal(ledger.claims[1].providerTerms,undefined);
+  assert.deepEqual(ledger.claims.map(({providerTerms,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
     claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01'})));
   assert.deepEqual((await findModelLeads('Exact/id')).omniRouteEvidence.claims,[]);
   const migration=(await findModelLeads('older')).groqDeprecations;
