@@ -13219,6 +13219,43 @@ for depth in (5, 10, 20):
     print("Newly reached by rank", depth, sum(n for rank, n in first_evidence_rank.items() if rank <= depth))
 ```
 
+#### How much text does an incremental research follow-up save?
+
+For each of 1,451 Qasper questions, start with BM25 ranks 1-3, then expand the same question to rank 10. Every paper had at least four ranked body paragraphs and every question ID was unambiguous. Across all questions, the first packet used 822,681 tokens. The second packet used 1,747,667 tokens when it contained only ranks 4-10, versus 2,449,013 when it repeated ranks 1-10. The incremental follow-up saved 701,346 serialized input tokens across the corpus (28.6% of follow-up input). Its UTF-8 size was 7,692,204 bytes versus 10,911,235.
+
+If every question needs the wider search, fetching ranks 1-10 once uses 2,449,013 tokens. Sending the two disjoint packets uses 2,570,348 because each packet carries its own question, metadata and JSON structure. The incremental comparison applies when the reviewer already has ranks 1-3. These totals measure standalone packet inputs with LF endings and exclude conversation history, tool framing, worker outputs and provider billing.
+
+Replay from the checkout with the pinned archive as the first argument and `js-tiktoken@1.0.21` available to Node. The assertion checks the ordered passage contents question by question.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+ids = Counter(q["question_id"] for p in papers.values() for q in p["qas"])
+payloads = []
+skipped = Counter()
+for pid, paper in papers.items():
+    index = survey["paper_index"](paper)
+    for q in paper["qas"]:
+        if ids[q["question_id"]] != 1:
+            skipped["ambiguous"] += 1
+            continue
+        if len(index[0]) < 4:
+            skipped["no follow-up"] += 1
+            continue
+        packets = [survey["indexed_handoff"](pid, q, index, "bm25", ranks)
+                   for ranks in [(1, 3), (4, 10), (1, 10)]]
+        assert packets[0]["passages"] + packets[1]["passages"] == packets[2]["passages"]
+        payloads.extend(json.dumps(packet, indent=2) + "\n" for packet in packets)
+n = len(payloads) // 3
+sizes = survey["payload_token_counts"](payloads)
+print(n, dict(skipped))
+for counts in ([len(s.encode("utf8")) for s in payloads], sizes):
+    print([sum(counts[i::3]) for i in range(3)])
+```
+
 #### Can the same quote pass at two assigned paragraph IDs?
 
 For each of 1,451 questions, take the three highest-ranked nonblank body paragraphs from that paper using BM25 with source-order ties. For each of the resulting 4,353 question–paragraph assignments, copy the first words verbatim and check the other two assigned passages under the packet checker's case-sensitive `--word-boundaries` rule. A row counts once if either other passage also contains the excerpt. The prefix uses all available words when the paragraph is shorter than requested.
