@@ -2867,6 +2867,44 @@ with tempfile.TemporaryDirectory() as tmp:
         assert z.read("demo/Index.txt") != z.read("demo/index.txt")
 ```
 
+Can a worker cite a shorter label while the reviewer keeps the original archive? Within each pinned wheel, count how many members end in the same case-folded sequence of path components. Of 12,279 member occurrences, 7,866 had a unique basename, 4,135 needed two components, 114 needed three and 82 needed five. Another 82 lacked a unique suffix even at their full length: a longer member path ended in the entire shorter path. Those labels need an explicit archive-root lookup. For example, in pip 25.3 the vendored `pip/_vendor/cachecontrol/LICENSE.txt` is also the ending of a notice under the distribution metadata.
+
+Using the shortest unique suffix for each member, and prefixing the exact path with `/` for the 82 exceptions, reduced newline-delimited UTF-8 labels from 423,542 to 190,255 bytes. The leading slash is a lookup convention within a named wheel. A reviewer needs that same wheel inventory to resolve the labels; the size calculation excludes its transfer and measures no model usage. Continue the preceding Python replay with:
+
+```python
+depths = Counter()
+rooted = 0
+full_bytes = label_bytes = 0
+examples = {}
+for name, digest in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as z:
+        paths = [i.filename for i in z.infolist() if not i.is_dir()]
+    owners = defaultdict(list)
+    for path in paths:
+        parts = path.casefold().split("/")
+        for depth in range(1, len(parts) + 1):
+            owners["/".join(parts[-depth:])].append(path)
+    for path in paths:
+        parts = path.split("/")
+        for depth in range(1, len(parts) + 1):
+            label = "/".join(parts[-depth:])
+            if owners[label.casefold()] == [path]:
+                depths[depth] += 1
+                examples.setdefault(depth, (name, path, label))
+                break
+        else:
+            rooted += 1
+            label = "/" + path  # Leading slash denotes an exact archive-root lookup.
+            assert label[1:] in paths
+        full_bytes += len((path + "\n").encode())
+        label_bytes += len((label + "\n").encode())
+print("unique suffix lengths", sorted(depths.items()), "need archive-root lookup", rooted)
+print("deepest example", examples[max(depths)])
+print("UTF-8 path-list bytes", full_bytes, label_bytes)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
