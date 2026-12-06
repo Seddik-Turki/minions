@@ -221,6 +221,24 @@ The panel shows completed delegations, retry attempts, reported worker tokens, O
 
 **The baseline matters.** In two Claude Code pilots through a free model gateway, replacing a native subagent with a free worker used 72% fewer host tokens on the build log (both scored 3/3) and 50% fewer on the timer bug (the Minions fix preserved the helper). Each arm ran once per task. The bars count host input and output tokens. The free workers used another 2,027 tokens on the log and 2,776 on the bug. [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 
+<details>
+<summary>Reproduce the build-log result offline</summary>
+
+From the Minions checkout or installed package directory, run:
+
+```sh
+node -e "const {arms}=require('./build-log-pilot.json'); for (const [arm,run] of Object.entries(arms)) { const host=run.hostInputTokens+run.hostOutputTokens; const worker=run.workerAttempts.reduce((sum,a)=>sum+a.inputTokens+a.outputTokens,0); console.log({arm,host,worker,seconds:run.durationMs/1000}); }"
+```
+
+| Build-log run | Host tokens | Reported free-worker tokens | Elapsed time |
+| --- | ---: | ---: | ---: |
+| Native subagent | 169,836 | 0 | 29.9 s |
+| Minions | 48,091 | 2,027 | 17.0 s |
+
+The receipt includes both answers and every worker attempt, including retries. Each arm ran once. Timing and usage on another account can differ. [Task and scoring criteria](BENCHMARK.md#build-log-diagnosis--20-november-2026)
+
+</details>
+
 **When the parent can search locally, start there.** In 54 matched Sonnet sessions on one request-trace task, each arm passed the citation rubric in 17 of 18 runs. These Sonnet totals include cache reads and cache creation. Across the three fixtures, explicitly delegating used 63% to 137% more host tokens at the median than letting the installed parent choose. That parent searched locally in all 18 runs. These figures measure token usage. Billing and weekly-limit savings depend on the host and were not measured here. [Matched experiment](BENCHMARK.md#matched-direct-local-search-and-delegated-runs-on-one-host-model-2026-11-29)
 
 Direct reads also varied by task. On the timer bug, a direct read preserved the helper using 71,985 host tokens, and Minions used 33% fewer. In a separate build-log comparison, direct reading scored 3/3 using 48,067 host tokens and delegation scored 2/3 using 48,182. Three later Opus pairs scored equally, with delegation using 135%, 34% and 1% more host tokens on a 480-line log, a 5,000-line log and a three-file trace, respectively. [Measurements](BENCHMARK.md)
