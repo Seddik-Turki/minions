@@ -6866,6 +6866,47 @@ print(size(all_values))
 print(len(full), size(report["ambiguousIds"]), size(full), size(packet))
 ```
 
+#### Which lookup rows should a reviewer open for a single-airport queue?
+
+A JFK-only queue has 111,279 unique dated carrier and flight-number keys. Joining those keys to all 336,776 departures yields 111,269 single matches and **10 ambiguous tickets with 20 candidate lookup rows**. For example, queue ticket `J-291414` needs lookup rows `291414` and `292205`. Reversing the join would miss every ambiguity because each key occurs only once in the JFK queue. Request `--ambiguous-ids ticket` and `--ambiguous-lookup-ids rownames` together to address both exports. The returned lists follow their respective file orders. Use the join key to associate candidates with tickets.
+
+The replay creates the queue from the pinned export and checks both ID sets by grouping the lookup rows independently:
+
+```python
+import csv, hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+
+flights = Path(sys.argv[1])
+assert hashlib.sha256(flights.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+key = ["year", "month", "day", "carrier", "flight"]
+args = [arg for field in key for arg in ("--key", field)]
+with tempfile.TemporaryDirectory() as tmp:
+    queue = Path(tmp) / "jfk.csv"
+    with flights.open(newline="") as src, queue.open("w", newline="") as dst:
+        writer = csv.writer(dst)
+        writer.writerow(["ticket", *key])
+        for row in csv.DictReader(src):
+            if row["origin"] == "JFK":
+                writer.writerow(["J-" + row["rownames"], *[row[k] for k in key]])
+    report = json.loads(subprocess.check_output([
+        sys.executable, "bench/check-csv-lookup.py", queue, flights, *args,
+        "--ambiguous-ids", "ticket", "--ambiguous-lookup-ids", "rownames"]))
+    with queue.open(newline="") as stream:
+        tickets = {tuple(r[k] for k in key): r["ticket"] for r in csv.DictReader(stream)}
+    assert len(tickets) == report["queueRows"]
+    matches = {}
+    with flights.open(newline="") as stream:
+        for r in csv.DictReader(stream):
+            ticket = tickets.get(tuple(r[k] for k in key))
+            if ticket:
+                matches.setdefault(ticket, []).append(r["rownames"])
+    ambiguous = {t: ids for t, ids in matches.items() if len(ids) > 1}
+    assert set(report["ambiguousIds"]) == set(ambiguous)
+    assert sorted(report["ambiguousLookupIds"]) == sorted(i for ids in ambiguous.values() for i in ids)
+    print(report["queueRows"], report["oneMatch"], report["multipleMatches"],
+          len(report["ambiguousLookupIds"]), next(iter(ambiguous.items())))
+```
+
 #### How much extra data resolves ambiguous flight matches?
 
 Suppose a reviewer already has a lookup and a queue containing local date, origin and flight number. The queue owner can supply carrier on request. Only **26,386 of 336,776 rows** needed that follow-up when matching the pinned flights export against a second projection of itself. Every enriched key resolved to its original row. The replay uses the queue's CSV row ID to address the follow-up and independently verify the result. Candidate selection on the lookup side uses the flight fields alone.
