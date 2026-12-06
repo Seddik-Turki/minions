@@ -14211,6 +14211,61 @@ for sample in (set(range(len(windows))), early, late, early & late):
     print(len(sample & correct), len(sample))
 ```
 
+#### Which held-out sensor measurements fall outside the training range?
+
+A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
+
+Pooling training ranges by display name hides **48 exceptions across 29 windows**. Twelve of those windows disappear entirely from the review queue. For example, test row 9, column 342 records `-1.0000000`. Its training minimum was `-0.99999706`, while the pooled minimum for `fBodyAcc-bandsEnergy()-49,64` was `-1.0000000`. Preserve the numbered column in each worker assignment. An exceedance flags a measurement for inspection; its size and relevance to model performance need further evidence.
+
+Replay with the pinned UCI HAR download as the first argument. Comparisons use the recorded decimals.
+
+```python
+import io, sys, zipfile
+from collections import Counter
+from decimal import Decimal
+
+with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+    base = "UCI HAR Dataset/"
+    names = [line.split(maxsplit=1)[1].strip() for line in archive.read(base+"features.txt").splitlines()]
+    def rows(split):
+        with archive.open(base+f"{split}/X_{split}.txt") as stream:
+            for line in stream:
+                values = [Decimal(word.decode("ascii")) for word in line.split()]
+                assert len(values) == len(names)
+                yield values
+
+    lo = [Decimal("Infinity")] * len(names)
+    hi = [Decimal("-Infinity")] * len(names)
+    for row in rows("train"):
+        lo = list(map(min, lo, row))
+        hi = list(map(max, hi, row))
+    pooled = {}
+    for name, a, b in zip(names, lo, hi):
+        lower, upper = pooled.get(name, (a, b))
+        pooled[name] = min(lower, a), max(upper, b)
+    counts = Counter()
+    flagged_columns, flagged_rows, missed_rows = set(), set(), set()
+    pooled_rows = set()
+    first = None
+    for r, row in enumerate(rows("test"), 1):
+        for j, value in enumerate(row):
+            if lo[j] <= value <= hi[j]:
+                continue
+            counts["below" if value < lo[j] else "above"] += 1
+            flagged_columns.add(j+1)
+            flagged_rows.add(r)
+            lower, upper = pooled[names[j]]
+            if lower <= value <= upper:
+                counts["hidden"] += 1
+                missed_rows.add(r)
+                if first is None:
+                    first = r, j+1, names[j], value, lo[j], hi[j], lower, upper
+            else:
+                pooled_rows.add(r)
+    print("Windows entirely lost:", len(flagged_rows - pooled_rows))
+    print(counts, len(flagged_columns), len(flagged_rows), len(missed_rows), first)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
