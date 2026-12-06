@@ -45,6 +45,8 @@ The native trace showed a child Read and two additional parent Read calls. The S
 
 Including worker attempts, the Sidekick arm used **50,118 reported tokens** against **169,836** for the native arm, a 70.5% reduction. Groq used 440 tokens before its follow-up request was rejected. NVIDIA used 1,587 tokens to finish the task. The DeepSeek and Cohere attempts recorded zero tokens. The [build-log receipt](build-log-pilot.json) includes both final answers, host usage, tool calls and usage by worker route. These totals sum the counts reported by each provider, whose tokenizers can differ.
 
+A later tester-branch check read the bundled log through MCP from an empty project with existing provider credentials. Groq opened the log, then its follow-up request was rejected. A separate pinned NVIDIA Nemotron run completed in two requests (1,968 input and 335 output tokens). The full receipt quoted lines 4, 7, 8 and 10 verbatim. This exercised the server directly over stdio. First-time host registration and provider sign-in remain separate checks. [Both demo attempts and verified lines](bench/receipts/bundled-demo-stdio.json).
+
 ## Other live checks
 
 ### UTF-8 quota repair

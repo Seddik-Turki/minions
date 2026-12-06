@@ -1,0 +1,85 @@
+{
+  "commit": "c067fbf8",
+  "input": "sidekick://benchmarks/sources/demo%2Fasset-build.log",
+  "task": "Use read_file to open the supplied build log. Return four findings: cache retry outcome, exact missing input path, failed stage and skipped downstream stage. Give the exact value and a terminal:LINE citation for each.",
+  "host": "Direct MCP stdio in a separate empty project with existing provider credentials",
+  "nativeFallback": false,
+  "runs": [
+    {
+      "status": "unavailable",
+      "reason": "routes_exhausted",
+      "served": null,
+      "answer": null,
+      "runtime": {
+        "version": "0.3.0",
+        "runtimeSha256": "d6ed7af8be36d1b02dbb976bf60f8a57289e98622e199b6cae16e9b2128a59ba"
+      },
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "reason": "request_rejected",
+          "tools": [
+            "read_file"
+          ],
+          "requests": 1,
+          "inputTokens": 331,
+          "outputTokens": 44,
+          "usageComplete": false
+        }
+      ],
+      "verified": false
+    },
+    {
+      "status": "completed",
+      "reason": null,
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "answer": "{\n  \"cacheRetryOutcome\": {\n    \"value\": \"cache restore succeeded\",\n    \"citation\": \"<terminal>:4\"\n  },\n  \"missingInputPath\": {\n    \"value\": \"assets/icons/pause.svg\",\n    \"citation\": \"<terminal>:7\"\n  },\n  \"failedStage\": {\n    \"value\": \"asset-manifest\",\n    \"citation\": \"<terminal>:8\"\n  },\n  \"skippedDownstreamStage\": {\n    \"value\": \"package-web\",\n    \"citation\": \"<terminal>:10\"\n  }\n}",
+      "runtime": {
+        "version": "0.3.0",
+        "runtimeSha256": "d6ed7af8be36d1b02dbb976bf60f8a57289e98622e199b6cae16e9b2128a59ba"
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 4,
+          "text": "09:41:03 cache restore succeeded"
+        },
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "09:41:06 manifest input missing: assets/icons/pause.svg"
+        },
+        {
+          "file": "<terminal>",
+          "line": 8,
+          "text": "09:41:06 asset-manifest failed with exit code 2"
+        },
+        {
+          "file": "<terminal>",
+          "line": 10,
+          "text": "09:41:08 package-web skipped: prerequisite asset-manifest failed"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "reason": null,
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 1968,
+          "outputTokens": 335,
+          "usageComplete": true
+        }
+      ],
+      "verified": true
+    }
+  ]
+}
