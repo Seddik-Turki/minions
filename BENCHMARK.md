@@ -17012,6 +17012,34 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
             print(split, places, len(counts), sum(n for n in counts.values() if n > 1))
 ```
 
+#### Can an approximate row position disambiguate a rounded sensor key?
+
+Suppose a scored window carries its first two features rounded to four decimal places and an integer estimate of its one-based source row. The exporter independently guarantees that the true row is within two positions of that estimate in the same split. Search the inclusive five-row interval, clamped to the split. Every valid key has exactly one candidate in that interval on the pinned HAR data. Increasing the radius to three loses this guarantee in **both** splits.
+
+| Split and decimal places | Closest equal-key rows | Distance | Largest radius guaranteeing at most one match |
+| --- | --- | ---: | ---: |
+| Train, 4 | 5,085 and 5,091 | 6 | 2 |
+| Test, 4 | 2,298 and 2,303 | 5 | 2 |
+| Train, 5 | 12 and 1,505 | 1,493 | 746 |
+
+For example, an estimate of train row 5,088 with radius three admits both rows 5,085 and 5,091. An interval of radius `r` spans at most `2*r` positions between its endpoints. If the minimum distance between equal keys is `d`, the largest integer radius with a uniqueness guarantee is `(d-1)//2`. At five decimal places the test keys are globally unique. A unique local result identifies the true row only when the displacement bound is trustworthy and the scored and reference keys use the same rounding rule.
+
+Run the following inside the preceding replay's precision loop, after constructing `keys`. The scan compares each occurrence with its immediately preceding occurrence, which suffices to find the minimum spacing.
+
+```python
+previous = {}
+closest = None
+for pos, key in enumerate(keys, 1):
+    if key in previous:
+        candidate = (pos - previous[key], previous[key], pos)
+        if closest is None or candidate < closest:
+            closest = candidate
+    previous[key] = pos
+if closest is not None:
+    gap, left, right = closest
+    print(split, places, left, right, gap, (gap - 1) // 2)
+```
+
 #### Does sorting a sensor export preserve its held-out evaluation?
 
 A worker receives the same 10,299 UCI HAR windows and reserves the last 2,947 for testing. Before accepting this as the published evaluation, check which field ordered the export. Concatenate the published train and test manifests, use a stable ascending sort where specified, and cut after row 7,352 in each case.
