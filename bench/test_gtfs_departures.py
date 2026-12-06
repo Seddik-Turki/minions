@@ -58,6 +58,23 @@ class ScheduledTripMatchTest(unittest.TestCase):
                     self.assertEqual(result.stdout, "")
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_destination_must_allow_regular_dropoff_after_this_boarding_visit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,0,S\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,departure_time,drop_off_type\n"
+                              "T,22,D,,3\nT,20,A,08:00,0\nT,10,D,,\nT,2,A,08:00,1\nT,1,D,,0\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--trip-matches", "R", "0", "A", "08:00", "--service-date", "2026-12-07", "--drop-off-stop", "D"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result["unfilteredVisits"], 2)
+            visit, = result["visits"]
+            self.assertEqual((visit["stopSequence"], visit["lastRegularDropOffSequence"]), (2, 10))
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["--previous-call", "A", "08:00"]))["visits"], [])
+            self.assertEqual(subprocess.run(cmd + ["--arrivals"], capture_output=True).returncode, 2)
+
     def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

@@ -4222,7 +4222,7 @@ if flips:
 
 Can a timetable reviewer collapse simultaneous trips into one departure when checking where a rider can go? Across the 412 tied slots, 281 had identical sets of later regular drop-off stop IDs. In 37 more, the sets differed but one trip covered their entire union. In the remaining 94 slots, choosing any one visit would lose at least one reachable stop. The comparison counts scheduled, single-seat destinations by exact stop ID on the same trip after the boarding visit. Travel time, transfers and platform interchange are outside its scope.
 
-For example, the two route 134 departures at 07:12 from stop 15002 serve 8 and 49 later regular drop-off stops. Only the shorter list includes stop 91771, and only the longer includes stop 10016. Keeping the trip with the most stops would give the wrong answer to a rider asking about 91771. To reproduce, continue the preceding replay with:
+For example, the two route 134 departures at 07:12 from stop 15002 serve 8 and 49 later regular drop-off stops. Only the shorter list includes stop 91771, and only the longer includes stop 10016. Verify the exact boarding visit with `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 134 0 15002 07:12:00 --drop-off-stop 91771`. The output identifies the boarding sequence and the last regular drop-off sequence for that destination on the same trip. Keeping the trip with the most stops would give the wrong answer to a rider asking about 91771. To reproduce, continue the preceding replay with:
 
 ```python
 tied = {(*group, second) for group, counter in times.items()
