@@ -3854,6 +3854,42 @@ for a, b in pairs:
 print(len(selected), [len(shard) for shard in shards])
 ```
 
+#### How small can the backup budget be with cyclic placement?
+
+For the same fixed primary batches and cyclic backup destinations, **any feasible plan needs at least 215 backups**. Consider the survivor pair immediately following each primary around the four-worker cycle. Only that primary can send the pair a record it would otherwise lose. For each carrier, subtract the minutes already on the pair from its half-coverage target. Count how many of that primary's longest delays are needed to cover the deficit. Even the best selection needs at least that many records for this carrier. Each flight belongs to one carrier and one primary, so these lower bounds add without double counting.
+
+The four primaries required at least 39, 56, 33 and 87 backups by this argument. Repeating the count by month gave 38, 17, 18 and 19. A flight contributes to both a month and a carrier, so take the larger bound for each primary. Together with the verified 313-backup assignment, this brackets the minimum between **215 and 313 inclusive**. The remaining gap includes constraints from other surviving pairs and the need for one assignment to cover both sets of groups.
+
+Continue the preceding replay:
+
+```python
+from collections import defaultdict
+
+by_group = defaultdict(list)
+for _, delay, month, carrier, primary in flights:
+    for g in (month, carrier):
+        by_group[primary, g].append(delay)
+
+bounds = [0, 0]
+combined = 0
+for primary in range(4):
+    pair = ((primary + 1) % 4, (primary + 2) % 4)
+    required = [0, 0]
+    for g, needed in target.items():
+        deficit = needed - sum(minutes[g][w] for w in pair)
+        for delay in sorted(by_group[primary, g], reverse=True):
+            if deficit <= 0:
+                break
+            required[1 if isinstance(g, str) else 0] += 1
+            deficit -= delay
+        assert deficit <= 0
+    print("primary", primary + 1, "month/carrier bounds", required)
+    for j in range(2):
+        bounds[j] += required[j]
+    combined += max(required)
+print("partition totals", bounds, "combined lower bound", combined)
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
