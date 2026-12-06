@@ -95,6 +95,17 @@ def replay(path):
                     "year,month,day,carrier,flight,origin,dest,sched_dep_time", "rownames"):
             query = f"select count(*) from (select {key} from {table} group by {key})"
             print(key, db.execute(query).fetchone()[0])
+    # rowid starts at one and follows CSV insertion order in the flights table.
+    for width in (100, 1000, 10000):
+        repeated, visible = db.execute("""
+            select count(*), count(case when rows_in_key > chunks then 1 end)
+            from (
+                select count(*) as rows_in_key, count(distinct ((rowid - 1) / ?)) as chunks
+                from flights group by year, month, day, carrier, flight having count(*) > 1
+            )
+        """, (width,)).fetchone()
+        print(f"{width} rows per chunk: {visible} repeated keys visible locally, "
+              f"{repeated - visible} visible only across chunks")
     # Two projections from this same export have a known one-to-one correspondence.
     # Returning the first lookup row prevents fanout, but can silently select another departure.
     pair_counts = db.execute("""
