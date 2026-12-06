@@ -1993,7 +1993,11 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     ...options,input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{
       uri:'sidekick://providers/leads/model/fx%2Fmodel/quota-history/'+suffix}})+'\n'}));
   assert.deepEqual(JSON.parse(resource('mnfst/groq').result.contents[0].text),result);
-  for(const suffix of ['mnfst','unknown/groq','mnfst/..','mnfst/groq/extra'])
+  const asOfPath='mnfst/groq/as-of/'+encodeURIComponent(cutoff);
+  assert.deepEqual(JSON.parse(resource(asOfPath).result.contents[0].text),read('--as-of',cutoff));
+  assert.deepEqual(JSON.parse(resource(asOfPath+'/summary').result.contents[0].text),historical);
+  for(const suffix of ['mnfst','unknown/groq','mnfst/..','mnfst/groq/extra','mnfst/groq/as-of/',
+    'mnfst/groq/as-of/%','mnfst/groq/as-of/2023-02-30T00:00:00Z',asOfPath+'/extra'])
     assert.equal(resource(suffix).error.code,-32602);
   const {transitions,...common}=result;
   const summary={...common,transitionCount:transitions.length,latestTransition:transitions.at(-1)};
@@ -2263,6 +2267,8 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/announcements/{type}/{id}','application/json'],
     ['sidekick://providers/announcements/{type}','application/json'],
     ['sidekick://providers/leads/model/{model}/budget/{promptTokens}/{outputTokens}','application/json'],
+    ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}/as-of/{utc}','application/json'],
+    ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}/as-of/{utc}/summary','application/json'],
     ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}/summary','application/json'],
     ['sidekick://providers/leads/model/{model}/quota-history/{source}/{provider}','application/json'],
     ['sidekick://providers/leads/model/{model}','application/json'],

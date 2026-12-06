@@ -975,15 +975,20 @@ async function latestObservations(id) {
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
 }
 
+export function quotaCutoffTime(value) {
+  const time=typeof value==='string' ? Date.parse(value) : NaN;
+  const iso=Number.isFinite(time) ? new Date(time).toISOString() : '';
+  return iso.length===24 && (value===iso || value===iso.replace('.000Z','Z')) ? time : NaN;
+}
+
 export async function savedModelQuotaHistory(sourceId, provider, model, {summary=false,asOf}={}) {
   communitySource(sourceId);
   if(!validProviderId(provider)) throw Error('Invalid source provider ID');
   if(!validListedModel(model)) throw Error('Invalid model ID');
   let cutoff;
   if(asOf!==undefined) {
-    cutoff=typeof asOf==='string' ? Date.parse(asOf) : NaN;
-    const iso=Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : '';
-    if(iso.length!==24 || (asOf!==iso && asOf!==iso.replace('.000Z','Z')))
+    cutoff=quotaCutoffTime(asOf);
+    if(!Number.isFinite(cutoff))
       throw Error('Expected --as-of UTC timestamp YYYY-MM-DDTHH:mm:ss[.sss]Z');
   }
   const files=await observationFiles(sourceId);

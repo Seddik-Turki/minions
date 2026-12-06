@@ -10,7 +10,7 @@ import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,ca
 import {countCaptureText,readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {providerDeadlines,providerScout,savedAnnouncements,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import './bin/network-defaults.mjs';
 import {getDefaultAutoSelectFamily, getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -137,6 +137,8 @@ const resourceTemplates=[
   {uriTemplate:announcementPrefix+'{type}/{id}',name:'directory-announcement-by-id',description:'Read one recent saved announcement by type and exact encoded event ID.',mimeType:'application/json'},
   {uriTemplate:announcementPrefix+'{type}',name:'directory-announcements',description:'Read saved announcements from the last 30 days by type: '+announcementTypes.join(', '),mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/budget/{promptTokens}/{outputTokens}',name:'saved-huggingface-budget',description:'Check published endpoint limits offline. Encode the exact model ID as one segment and supply positive input and output token counts.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}/as-of/{utc}',name:'saved-model-quota-history-as-of',description:'Read saved observations through the inclusive UTC timestamp.',mimeType:'application/json'},
+  {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}/as-of/{utc}/summary',name:'saved-model-quota-history-as-of-summary',description:'Summarize saved quota observations through the inclusive UTC timestamp.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}/summary',name:'saved-model-quota-history-summary',description:'Read the latest quota transition and listing history summary for an exact provider/model pair.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}/quota-history/{source}/{provider}',name:'saved-model-quota-history',description:'Read chronological quota observations for one exact model and provider from a saved community catalog. Encode the model as one path segment.',mimeType:'application/json'},
   {uriTemplate:leadModelPrefix+'{model}',name:'exact-model-community-claims',description:'Find an exact model across saved catalogs. Percent-encode the model ID as one path segment.',mimeType:'application/json'},
@@ -513,10 +515,17 @@ async function respond(msg){
         if(!validListedModel(model)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an encoded model ID'}};
         if(view==='quota-history') {
           const [, , source,provider]=parts;
-          const summary=parts.length===5 && parts[4]==='summary';
-          if((parts.length!==4 && !summary) || !communitySources.some(item=>item.id===source) || !validProviderId(provider))
+          const summary=parts.length>4 && parts.at(-1)==='summary';
+          const pathLength=parts.length-Number(summary);
+          let asOf;
+          if(pathLength===6 && parts[4]==='as-of') {
+            try { asOf=decodeURIComponent(parts[5]); } catch {}
+            if(!Number.isFinite(quotaCutoffTime(asOf)))
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a UTC quota-history cutoff'}};
+          }
+          if((pathLength!==4 && asOf===undefined) || !communitySources.some(item=>item.id===source) || !validProviderId(provider))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected quota-history/{source}/{provider}'}};
-          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedModelQuotaHistory(source,provider,model,{summary}))}]};
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(await savedModelQuotaHistory(source,provider,model,{summary,asOf}))}]};
           break;
         }
         let budget;
