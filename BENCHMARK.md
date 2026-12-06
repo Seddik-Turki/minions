@@ -4981,6 +4981,49 @@ for path in sys.argv[1:]:
         print([(name, oct(mode)) for name, mode in group])
 ```
 
+#### Which files does an npm package actually declare as commands?
+
+For a CLI migration, start the worker's review queue at the explicit `bin` declarations in the root and bundled package manifests. Resolve each target relative to its own manifest directory. A mode-bit scan and a search for leading `#!` bytes answer different questions.
+
+| npm version | Distinct declared target paths | With any executable bit | Other executable paths | Declared targets with a shebang | Other paths with a shebang |
+|---|---:|---:|---:|---:|---:|
+| 8.19.4 | 17 | 17 | 31 | 16 | 27 |
+| 10.9.2 | 18 | 18 | 25 | 18 | 28 |
+| 11.0.0 | 17 | 17 | 25 | 17 | 28 |
+| 11.1.0 | 17 | 17 | 25 | 17 | 28 |
+
+In 8.19.4, the bundled `@npmcli/installed-package-contents` manifest points to `index.js`, which starts with a JavaScript comment. A shebang-only scan misses that declared target. The executable paths outside the declarations include launchers such as `package/bin/npm.cmd`. They can matter to a launcher review even though they fall outside a manifest-target inventory. This replay checks the published tar metadata and file bytes; it does not install or execute those commands.
+
+Pass the same four registry tarballs as in the preceding study. Count only regular files and manifests at package roots, including nested and scoped dependencies.
+
+```python
+import json, posixpath, re, sys, tarfile
+from pathlib import Path
+
+manifest = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
+for archive_path in sys.argv[1:]:
+    with tarfile.open(archive_path) as archive:
+        files = {m.name: m for m in archive if m.isfile()}
+        targets = set()
+        commands = 0
+        for path, member in files.items():
+            if not manifest.fullmatch(path):
+                continue
+            pkg = json.load(archive.extractfile(member))
+            bins = pkg.get("bin", {})
+            if isinstance(bins, str):
+                bins = {pkg["name"].split("/")[-1]: bins}
+            for rel in bins.values():
+                commands += 1
+                targets.add(posixpath.normpath(posixpath.join(posixpath.dirname(path), rel)))
+        executable = {path for path, m in files.items() if m.mode & 0o111}
+        shebang = {p for p, m in files.items() if archive.extractfile(m).read(2) == b"#!"}
+        assert targets <= files.keys()
+        print(Path(archive_path).name, len(targets), len(targets & executable),
+              len(executable - targets), len(targets & shebang), len(shebang - targets))
+        print("Declared paths without a leading shebang:", sorted(targets - shebang))
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
