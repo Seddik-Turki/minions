@@ -7738,6 +7738,27 @@ for i in range(len(history)-3):
             print([rev[:8] for rev, _ in window], key, values)
 ```
 
+### Can a provider scout deduplicate local runtimes by API address?
+
+A parent assembling a shortlist from the pinned free-llm.com catalog has two different counting tasks: identifying listed products and identifying distinct endpoint addresses. Of the 85 product listings, 84 supply a base URL. Nine list local runtimes, all with hostname `localhost`. Keeping the port yields eight distinct origins among those nine. Keeping the full path still yields eight URLs: both `llama-cpp` and `llamafile` list `http://localhost:8080/v1`. Conversely, the two entries on ports 5000 and 5001 belong to different products. These directory entries describe configurations; they provide no observation of what is running on the tester's machine.
+
+When workers return candidate products, keep the source provider ID with each claim. To group identical advertised addresses, retain all associated product IDs. Minions marks all nine rows as loopback and withholds their base URLs from the hosted endpoint field. The raw fixture preserves the original addresses for this offline replay.
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {parseProviderSource} from './provider-sources.mjs';
+const doc = JSON.parse(fs.readFileSync('bench/fixtures/free-llm-com.catalog.json'));
+const rows = parseProviderSource('free-llm-com', doc);
+const local = new Set(rows.filter(r => r.listedLoopbackEndpoint === true).map(r => r.provider));
+const groups = new Map();
+for (const p of doc.providers.filter(p => local.has(p.slug))) {
+  const url = new URL(p.base_url).href;
+  groups.set(url, [...(groups.get(url) ?? []), p.slug]);
+}
+console.log(local.size, groups.size, [...groups].filter(([, ids]) => ids.length > 1));"
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
