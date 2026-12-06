@@ -613,6 +613,21 @@ for month in range(8, 13):
 print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
 ```
 
+**Did an ordinary record in the trigger month establish daily activity?** Of the 3,898 gap events with an exact-ID ordinary record, 3,541 had records on just one date and 357 on multiple dates. The maximum was 18 dates. None had a record on every calendar day of its trigger month. Across all 11,580 events, ordinary records covered 4,750 of 354,276 possible node-days, counting each node and recorded date once. This measures log coverage. Inferring uptime would require a source with known reporting intervals and completeness.
+
+To replay from the archive loop above, initialize `days = defaultdict(set)` before the scan. Within the accepted date and ID branch, add `date` to `days[int(date[5:7]), node]` when `tag == b"-"`. After the scan, the following counts use each trigger month's actual calendar length.
+
+```python
+from calendar import monthrange
+from collections import Counter
+
+coverage = Counter(len(days.get(event, ())) for event in seen | silent)
+possible = sum(monthrange(2005, m)[1] for m, node in seen | silent)
+observed = sum(n * events for n, events in coverage.items())
+full = sum(len(days.get((m, node), ())) == monthrange(2005, m)[1] for m, node in seen | silent)
+print(sorted(coverage.items()), observed, possible, full)
+```
+
 **Would searching only INFO find every node that still logged something?** Among the 3,898 gap events with an ordinary row for the same ID in the trigger month, 3,895 had at least one row whose severity field was `INFO`. Three had ordinary records only at other levels. For `R06-M1-NF` in August and `R03-M1-NC` in December, the levels were `ERROR`, `SEVERE` and `WARNING`. For `R63-M0-L2` in December the only level was `WARNING`. Archive line 4,651,491 is a December 8 hardware warning naming that link card. It records a shutdown message, so it is evidence of a log entry at that time and supplies no assurance of subsequent operation.
 
 To reproduce the severity filter in the preceding replay, initialize `info = defaultdict(set)` before reading the archive. Inside the accepted date and ID branch, add the following after recording the monthly membership. Then count `sum(node in info[m] for m, node in seen)`. The short RAS KERNEL header omits the repeated ID after the timestamp.
