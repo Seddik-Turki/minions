@@ -76,14 +76,24 @@ class PinnedWheelTest(unittest.TestCase):
                 archive.writestr(extra, b"")
         return hashlib.sha256(self.wheel.read_bytes()).hexdigest()
 
-    def check(self, pin, exit_code, message):
-        proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin],
+    def check(self, pin, exit_code, message, *flags):
+        proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin, *flags],
                               text=True, capture_output=True, check=False)
         self.assertEqual(proc.returncode, exit_code, proc.stderr)
         self.assertIn(message, proc.stderr if exit_code else proc.stdout)
         if exit_code:
             self.assertEqual(proc.stdout, "")
             self.assertNotIn("Traceback", proc.stderr)
+
+    def test_casefold_gate_compares_full_member_paths(self):
+        empty = base64.urlsafe_b64encode(hashlib.sha256(b"").digest()).decode().rstrip("=")
+        for extra in [PAYLOAD.upper(), "other/" + PAYLOAD.split("/")[1]]:
+            pin = self.build([*self.rows, (extra, "sha256=" + empty, "0")], extra=extra)
+            self.check(pin, 0, "2 size/hash matches")
+            if extra == PAYLOAD.upper():
+                self.check(pin, 2, f"{PAYLOAD!r} and {extra!r}", "--require-casefold-unique")
+            else:
+                self.check(pin, 0, "2 size/hash matches", "--require-casefold-unique")
 
     def test_multichunk_payload_and_mutation(self):
         class BoundedReader(io.BytesIO):

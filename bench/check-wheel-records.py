@@ -31,7 +31,7 @@ def payload_digest(stream, mutate=False):
     return size, original, altered
 
 
-def verify_inventory(archive, record, path):
+def verify_inventory(archive, record, path, *, require_casefold_unique=False):
     members = Counter(entry.filename for entry in archive.infolist() if not entry.is_dir())
     declarations = Counter()
     with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
@@ -44,6 +44,12 @@ def verify_inventory(archive, record, path):
             if members[name] != 1 or declarations[name] != 1:
                 raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
                                  f"(ZIP {members[name]}, RECORD {declarations[name]})")
+    if require_casefold_unique:
+        folded = {}
+        for name in members:
+            prior = folded.setdefault(name.casefold(), name)
+            if prior != name:
+                raise ValueError(f"{path.name}: full member paths collide under case folding: {prior!r} and {name!r}")
     return len(members) - 1
 
 
@@ -89,7 +95,7 @@ def compare_permissions(before, after):
     return result
 
 
-def audit(path, pin=None):
+def audit(path, pin=None, *, require_casefold_unique=False):
     with path.open('rb') as stream:
         digest = payload_digest(stream)[1].hexdigest()
     if pin is None:
@@ -106,7 +112,7 @@ def audit(path, pin=None):
         if len(records) != 1:
             raise ValueError("Expected one top-level .dist-info/RECORD")
         record = records[0]
-        payload_count = verify_inventory(archive, record, path)
+        payload_count = verify_inventory(archive, record, path, require_casefold_unique=require_casefold_unique)
         mutations = []
         empty_payloads = 0
         with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as manifest:
@@ -151,6 +157,8 @@ def audit(path, pin=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wheels", type=Path, nargs="*")
+    parser.add_argument("--require-casefold-unique", action="store_true",
+                        help="also require unique full non-directory member paths under Python Unicode case folding")
     parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels and run their same-size mutation controls")
     parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
     parser.add_argument("--compare-permissions", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
@@ -161,7 +169,7 @@ if __name__ == "__main__":
     if args.group_permissions and not args.compare_permissions:
         parser.error("--group-permissions requires --compare-permissions")
     if args.compare_permissions:
-        if args.wheels or args.pip_directory or args.expected_sha256 is not None:
+        if args.wheels or args.pip_directory or args.expected_sha256 is not None or args.require_casefold_unique:
             parser.error("--compare-permissions takes only the two archive paths")
         try:
             report = compare_permissions(*args.compare_permissions)
@@ -185,11 +193,13 @@ if __name__ == "__main__":
     try:
         if args.pip_directory:
             pins = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["PUBLISHED"]
-            total = sum(audit(args.pip_directory / name, (digest, "pip/__init__.py"))
+            total = sum(audit(args.pip_directory / name, (digest, "pip/__init__.py"),
+                              require_casefold_unique=args.require_casefold_unique)
                         for name, digest in pins.items())
             print(f"{len(pins)} pinned wheels, {total} verified payloads")
         else:
             for wheel in args.wheels:
-                audit(wheel, (args.expected_sha256.lower(), None) if args.expected_sha256 else None)
+                audit(wheel, (args.expected_sha256.lower(), None) if args.expected_sha256 else None,
+                      require_casefold_unique=args.require_casefold_unique)
     except (OSError, BadZipFile, ValueError, csv.Error) as error:
         parser.error(str(error))
