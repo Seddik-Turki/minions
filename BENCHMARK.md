@@ -5775,6 +5775,36 @@ print(before, missing_label, missing_id, len(seen), len(evaluation),
       sum(evaluation[t] for t in seen), evaluation.total())
 ```
 
+#### How much does an overall delay score say about unfamiliar aircraft?
+
+Predict zero minutes of arrival delay for every eligible December flight. An early arrival and a late arrival of the same magnitude contribute equally to mean absolute error (MAE). With each flight weighted equally, the overall score of **27.456 minutes** is within 0.010 minutes of the seen-tail score at the displayed precision. The 190 flights on previously unseen tails have an MAE of **28.853 minutes**. Giving each of those 37 tails equal weight raises their score to **30.181 minutes**.
+
+| December group | Tails | Flights | Total absolute error (minutes) | MAE per flight | Mean of per-tail MAEs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 3,101 | 27,020 | 741,871 | 27.456 | 27.270 |
+| Seen in January–November | 3,064 | 26,830 | 736,389 | 27.446 | 27.235 |
+| Unseen in January–November | 37 | 190 | 5,482 | 28.853 | 30.181 |
+
+For a review covering a typical flight, pool absolute-error minutes and flight counts before dividing. For a review covering a typical tail, compute each tail's MAE first and average those values. The constant forecast uses no aircraft information. The group difference describes the sampled flights and cannot establish an effect of prior exposure.
+
+Continue the preceding Python replay with:
+
+```python
+from collections import defaultdict
+from fractions import Fraction
+
+errors = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["month"] == "12" and row["arr_delay"] and row["tailnum"]:
+            errors[row["tailnum"]].append(abs(int(row["arr_delay"])))
+for label, tails in [("all", set(errors)), ("seen", seen), ("unseen", set(errors) - seen)]:
+    minutes = sum(sum(errors[t]) for t in tails)
+    flights = sum(len(errors[t]) for t in tails)
+    per_tail = sum(Fraction(sum(errors[t]), len(errors[t])) for t in tails) / len(tails)
+    print(label, len(tails), flights, minutes, round(minutes / flights, 3), round(float(per_tail), 3))
+```
+
 ### Can January and December flight records establish monthly aircraft presence?
 
 Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
