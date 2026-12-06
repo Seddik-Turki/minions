@@ -1844,6 +1844,44 @@ print(completed_counts + len(chunk), repeated_boundaries, runs, len(seen))
 
 The pinned NYC flights CSV stores the departure date in three columns. Run `python bench/locate-csv-records.py flights.csv --chunk-records 10000 --keep-group year --keep-group month --keep-group day`. Each key is the tuple of the three original field values. On 336,776 records this produced **36 assignments for 365 whole dates**, with at most 9,972 records per worker. Reading back all ranges found zero dates shared between assignments. Fixed 10,000-record chunks took 34 assignments and repeated a date across 33 boundaries. Using only `--keep-group day` failed at physical line 27,006 when a day number reappeared. Use all columns that identify the unit of review.
 
+### What row budget lets 34 assignments cover every whole flight day?
+
+For 34 assignments in file order, **10,421 rows is the smallest per-assignment limit** that keeps every flight day together in the pinned export. The average rounded up is 9,906 rows, but individual days are indivisible. Using the preceding planner command with `--chunk-records 10420` takes 35 assignments. Raising it by one row produces 34 assignments, covers all 336,776 records and puts exactly 10,421 rows in the largest assignment.
+
+For a fixed limit, pack consecutive days until the next day would exceed it. Each greedy cut reaches at least as far as any feasible cut using the same number of assignments: the first cut is maximal, and starting the next assignment farther along can only reduce the rows it must cover. The 35 assignments at 10,420 therefore rule out every smaller limit. This bound applies to consecutive ranges in the original file order.
+
+To find the limit for this fixture, run the snippet with the flights CSV path. It scans the file once and searches the 365 daily counts locally.
+
+```python
+import csv, sys
+from itertools import groupby
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as stream:
+    rows = csv.DictReader(stream)
+    key = lambda row: (row["year"], row["month"], row["day"])
+    days = [(date, sum(1 for _ in group)) for date, group in groupby(rows, key)]
+assert len({date for date, _ in days}) == len(days)
+sizes = [size for _, size in days]
+
+def assignments(cap):
+    count = used = 0
+    for size in sizes:
+        if used == 0 or used + size > cap:
+            count += 1
+            used = 0
+        used += size
+    return count
+
+low, high = max(sizes), sum(sizes)
+while low < high:
+    mid = (low + high) // 2
+    if assignments(mid) <= 34:
+        high = mid
+    else:
+        low = mid + 1
+print(low, assignments(low), assignments(low - 1))
+```
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
