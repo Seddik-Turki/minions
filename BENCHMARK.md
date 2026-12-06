@@ -4820,6 +4820,23 @@ WHERE (before_join>0 AND after_join<0) OR (before_join<0 AND after_join>0)
 ORDER BY m, first, second;
 ```
 
+#### Which directory repairs restore the monthly carrier rankings first?
+
+If a reviewer can verify metadata for only two airports, ranking unmatched codes by flight count gives a shortlist. Test the downstream decision as well. In this replay a simulated repair admits flights to the matched population for the chosen code. Real airport metadata still needs a verified source.
+
+| Simulated repair | Scheduled flights restored | Monthly carrier pairs still reversed |
+| --- | ---: | ---: |
+| None | 0 | 4 |
+| SJU alone | 5,819 | 1 |
+| BQN alone | 896 | 3 |
+| STT alone | 522 | 4 |
+| PSE alone | 365 | 2 |
+| SJU and BQN | 6,715 | 0 |
+
+Of all six two-code combinations, only SJU with BQN restored the full-schedule ordering for all 1,335 comparable pairs. That leaves 887 scheduled flights outside the matched population, so reporting the actual rates or coverage still requires the omitted rows. PSE illustrates why row volume alone can be misleading: restoring 365 flights corrected two pair orderings while restoring 522 STT flights corrected none.
+
+To replay any subset without editing the airport directory, extend the preceding query's airport join to use a derived table. For the winning pair replace `LEFT JOIN airports AS a` with `LEFT JOIN (SELECT faa FROM airports UNION SELECT 'SJU' UNION SELECT 'BQN') AS a`. Omit either added code to replay a single repair. For the four absent codes, the counts of reversed pairs by number of repairs (zero through four) have minima 4, 1, 0, 0, 0 over the 16 subsets. No tied rates occurred in these comparisons.
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
