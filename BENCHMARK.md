@@ -6800,6 +6800,42 @@ Adding the origin airport to the dated flight number gave exactly one candidate 
 
 The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
 
+#### Can a one-to-one match preserve every delay and still blame the wrong airport?
+
+Suppose a schedule worker and an outcomes worker both use date, carrier and flight number as their key. Require every outcome to be used exactly once, then deliberately swap the two arrival delays within each of the 24 colliding keys in the pinned export. Every per-key and fleet-wide delay histogram, including the missing count, survives this substitution. **All 48 affected rows receive a different delay value.** Thirteen pairs have two recorded outcomes on opposite sides of the late threshold (arrival delay greater than zero). One other pair moves a missing outcome to the other airport.
+
+For WN 2269 on June 15, LaGuardia row 235372 arrived four minutes early and Newark row 235857 arrived 19 minutes late. A swapped match retains the same two values and assigns the late arrival to LaGuardia. For an airport-specific conclusion, verify the origin on each matched row or carry a stable source-row identifier through the handoff. This is a constructed reconciliation error on one export.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict, Counter
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(list)
+with path.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        key = tuple(row[k] for k in ("year","month","day","carrier","flight"))
+        delay = int(row["arr_delay"]) if row["arr_delay"] else None
+        groups[key].append((row["origin"], row["rownames"], delay))
+counts = Counter()
+example = None
+for key, rows in groups.items():
+    if len(rows) == 1:
+        continue
+    assert len(rows) == 2 and rows[0][0] != rows[1][0]
+    a, b = (r[2] for r in rows)
+    counts["pairs"] += 1
+    counts["different_delay"] += a != b
+    counts["different_missingness"] += (a is None) != (b is None)
+    if a is not None and b is not None and (a > 0) != (b > 0):
+        counts["opposite_late_status"] += 1
+        if example is None:
+            example = key, rows
+print(dict(counts), example)
+```
+
 #### How much extra data resolves ambiguous flight matches?
 
 Suppose a reviewer already has a lookup and a queue containing local date, origin and flight number. The queue owner can supply carrier on request. Only **26,386 of 336,776 rows** needed that follow-up when matching the pinned flights export against a second projection of itself. Every enriched key resolved to its original row. The replay uses the queue's CSV row ID to address the follow-up and independently verify the result. Candidate selection on the lookup side uses the flight fields alone.
