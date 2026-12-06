@@ -11046,6 +11046,41 @@ for keep in (0, -1):
           sum(pred[i] != full[i] for i in held))
 ```
 
+#### How far can a sensor packet be rounded before activity predictions change?
+
+Suppose a worker receives a window of 561 sensor features printed as decimals. Keep the classifier trained on the original 7,352 training rows and round only the 2,947 test windows. On this split, **three decimal places preserved every prediction** and reduced the serialized test input from 26,130,725 to 11,251,322 bytes. Two decimal places produced one different prediction. It happened to correct an error, so a check based solely on total accuracy would accept a changed result.
+
+| Decimal places in packet | Input bytes | Predictions changed | Errors corrected | Correct answers lost | Total correct |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original strings | 26,130,725 | 0 | 0 | 0 | 2,491 |
+| 3 | 11,251,322 | 0 | 0 | 0 | 2,491 |
+| 2 | 9,598,055 | 1 | 1 | 0 | 2,492 |
+| 1 | 7,944,788 | 16 | 4 | 10 | 2,485 |
+| 0 | 4,638,254 | 206 | 57 | 140 | 2,408 |
+
+Some changed predictions remain incorrect under both representations. All byte counts use one ASCII space between values and one LF per window. The experiment measures serialized size and the predictions of this fixed nearest-centroid classifier. Other classifiers, future windows and model token usage need separate measurements.
+
+Append this to the preceding feature-name replay. Each row is classified from the values parsed back out of its packet.
+
+```python
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with data.open("UCI HAR Dataset/test/X_test.txt") as stream:
+        print("original bytes", sum(len(b" ".join(line.split())) + 1 for line in stream))
+for precision in (3, 2, 1, 0):
+    trial = features[:offset]
+    packet_bytes = 0
+    for row in features[offset:]:
+        packet = " ".join(format(x, f".{precision}f") for x in row) + "\n"
+        packet_bytes += len(packet.encode("ascii"))
+        trial.append(array("d", map(float, packet.split())))
+    predictions = predict(trial, labels, held)
+    changed = [i for i in held if predictions[i] != full[i]]
+    gains = sum(predictions[i] == labels[i] for i in changed)
+    losses = sum(full[i] == labels[i] for i in changed)
+    print(precision, packet_bytes, len(changed), gains, losses,
+          sum(predictions[i] == labels[i] for i in held))
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
