@@ -4592,6 +4592,28 @@ SELECT COUNT(*) AS paired_groups, SUM(earlier), SUM(missing_earlier),
 FROM paired;
 ```
 
+### Could missing arrivals reverse the comparison?
+
+Suppose every departure with a recorded delay is in scope and each unknown arrival outcome may count either way. Define a late arrival as at least 15 minutes late, including exactly 15. Among departures delayed at least an hour, 26,768 of 27,059 were known late arrivals and 257 had unknown outcomes. Their late-arrival share therefore falls between 98.92% and 99.87%. For departures delayed less than an hour, the corresponding counts were 53,332 known late and 918 unknown out of 301,462, giving 17.69% to 18.00%.
+
+Ask workers for three counts per cohort: eligible departures, known late arrivals and unknown outcomes. The host can test the most favorable assignment for a reversal by counting every unknown in the hour-late cohort as on time and every unknown in the other cohort as late. Even under that assignment, the hour-late cohort had the higher late-arrival share in all 36 airport-month pairs. The smallest remaining gap was 68.30 percentage points. This comparison uses the recorded departure delay to group flights and leaves the causes of missing arrival outcomes open.
+
+```sql
+WITH counts AS (
+  SELECT origin, month, CAST(dep_delay AS INTEGER) >= 60 AS hour_late,
+         COUNT(*) AS n,
+         SUM(CASE WHEN CAST(NULLIF(arr_delay, '') AS INTEGER) >= 15 THEN 1 ELSE 0 END) AS late,
+         SUM(NULLIF(arr_delay, '') IS NULL) AS missing
+  FROM flights WHERE NULLIF(dep_delay, '') IS NOT NULL
+  GROUP BY origin, month, hour_late
+)
+SELECT COUNT(*) AS pairs,
+       SUM(b.late * a.n > (a.late + a.missing) * b.n) AS separated,
+       MIN(100.0 * b.late / b.n - 100.0 * (a.late + a.missing) / a.n) AS min_gap_pp
+FROM counts a JOIN counts b USING (origin, month)
+WHERE a.hour_late = 0 AND b.hour_late = 1;
+```
+
 After importing the pinned CSV as `flights`, this SQLite check counts clock fields within the missing-delay group (9,430 / 1,175 / 717):
 
 ```sql
