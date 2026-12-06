@@ -3642,6 +3642,17 @@ same_block = {a["block_id"] for a, b in cross_route if a["block_id"] and a["bloc
 print(len(rules), len(cross_route), len(same_block), len(same_block & (ever - within)))
 ```
 
+#### Can I stay on the train when it changes routes?
+
+For a specific journey, look up the arriving and departing **trip IDs in travel order**. In the pinned MBTA schedule, `78950731_1` followed by `78950731_2` has an explicit type-4 in-seat transfer at stop `10642`. Reversing the IDs yields no exact-pair rule. The schedule lookup therefore confirms that a rider may stay aboard in the first direction and leaves the return direction unresolved.
+
+```sh
+python bench/survey-gtfs-departures.py schedule.zip --trip-transfers 78950731_1 78950731_2
+python bench/survey-gtfs-departures.py schedule.zip --trip-transfers 78950731_2 78950731_1
+```
+
+When the question supplies only a route or vehicle block, use the [service-date block study](#does-a-vehicle-block-serve-two-routes-under-the-same-service-id) to narrow the candidates before checking the exact transfer. [Offline transfer lookup](bench/survey-gtfs-departures.py)
+
 #### Which direct train journeys are scheduled on both Friday and Saturday?
 
 Of the 190 direct station pairs above, **182 were scheduled on Friday, December 4, 2026, and 66 on Saturday, December 5**. Friday had 37 active trip templates in this route and direction, Saturday had ten, and every Saturday pair also appeared on Friday. Readville to Stoughton was one of 116 Friday-only pairs in this comparison. Eight of the 190 appeared on neither date. These are scheduled journeys on the service dates shown. Actual train operation requires separate evidence.
