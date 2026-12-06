@@ -1,0 +1,22 @@
+{
+  "task": "Using only the supplied reports, give numerator, denominator and percentage to one decimal for (1) flight rows with an airport match, (2) directory codes used by at least one flight, (3) distinct flight destination codes with a directory match. For each measure say what can be established and what additional statistic, if any, would complete it. Cite terminal:N. Be concise.",
+  "terminalOutput": "One directory row per airport code. Each flight has one destination code.\nFlights looked up in airport directory: {\"queueRows\": 336776, \"lookupRows\": 1458, \"incompleteQueueKeys\": 0, \"incompleteLookupKeys\": 0, \"zeroMatches\": 7602, \"oneMatch\": 329174, \"multipleMatches\": 0, \"candidatePairs\": 329174}\nAirport directory looked up in flights: {\"queueRows\": 1458, \"lookupRows\": 336776, \"incompleteQueueKeys\": 0, \"incompleteLookupKeys\": 0, \"zeroMatches\": 1357, \"oneMatch\": 2, \"multipleMatches\": 99, \"candidatePairs\": 329174}",
+  "answer": "**1. Flight rows with an airport match**  \n- Numerator: 329 174 (flights that found exactly one airport)  \n- Denominator: 336 776 (total flight rows)  \n- % = 329 174 ÷ 336 776 × 100 ≈ **97.7 %**【<terminal>:2】  \n*What can be established*: the proportion of all flight records that successfully match an airport.  \n*Missing statistic*: the count (or %) of flights that match **multiple** airports – not needed here because the report shows zero multiple‑match rows.\n\n**2. Directory codes used by at least one flight**  \n- Numerator: 101 (2 codes with one match + 99 codes with multiple matches)  \n- Denominator: 1 458 (total airport‑directory rows)  \n- % = 101 ÷ 1 458 × 100 ≈ **6.9 %**【<terminal>:3】  \n*What can be established*: the share of airport codes that appear in at least one flight record.  \n*Missing statistic*: the exact number of distinct flight destination codes overall (to express usage as a proportion of distinct destinations rather than of all directory rows).\n\n**3. Distinct flight destination codes with a directory match**  \n- Numerator: 101 (the same 101 airport codes that have ≥ 1 matching flight)  \n- Denominator: *unknown* – we need the total count of distinct destination codes appearing in the flight data.  \n- % cannot be computed without that denominator.  \n*What can be established*: we know there are 101 distinct destination codes that find a match in the airport directory.  \n*Additional statistic needed*: the total number of distinct destination codes across all flights (or the total number of flight rows, if we accept that as a proxy) to express the match rate as a percentage.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 970,
+      "outputTokens": 1388,
+      "tools": [
+        "read_file"
+      ],
+      "usageComplete": true
+    }
+  ],
+  "review": "incorrect",
+  "reason": "Correctly identified the unknown distinct-code denominator, then proposed flight-row count as a proxy for it."
+}

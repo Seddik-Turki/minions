@@ -4799,6 +4799,10 @@ Three coverage questions give three answers from the same join. For this schedul
 
 To reproduce directory utilization, reverse both the files and the key mapping: `python bench/check-csv-lookup.py airports.csv flights.csv --key-pair faa dest`. The report gives 1,357 directory rows with zero flights, two with exactly one (LEX and LGA), and 99 with multiple flights. Add `oneMatch` and `multipleMatches` to count directory rows used. The 329,174 candidate pairs stay the same in both directions. A request for a coverage percentage should name the population being counted before a worker summarizes these totals.
 
+In a tool-backed trial we supplied only the two default lookup reports and the one-code-per-directory-row rule. Groq `openai/gpt-oss-120b` correctly cited the forward and reverse reports for 97.7% flight coverage and 6.9% directory utilization. It also recovered the 101 matched distinct destinations and correctly identified their denominator as unknown. We scored the overall answer incorrect because its final sentence offered total flight rows as a proxy for distinct codes. Repeated destinations make that substitution invalid.
+
+To complete the evidence, append `--top-unmatched 1` to the forward command. Its `distinctUnmatchedKeys` counts all four unmatched codes even though it names only one. The full denominator is 101 + 4 = 105. The trial used two requests, 970 reported input tokens and 1,388 output tokens. [Prompt, aggregate inputs, answer and review](bench/receipts/airport-lookup-denominators.json)
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
