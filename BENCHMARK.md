@@ -11081,6 +11081,43 @@ for precision in (3, 2, 1, 0):
           sum(predictions[i] == labels[i] for i in held))
 ```
 
+#### Does dropping another decimal place save worker tokens?
+
+With `o200k_base`, the original sensor strings occupied **14,879,412 tokens** across 2,947 test windows. Three decimal places needed **6,613,077 tokens** and preserved all predictions in the preceding classifier replay. Dropping to two decimal places saved zero tokens in every individual window and changed one prediction. One decimal place also totaled 6,613,077 tokens and changed 16 predictions. On this tokenizer and packet format, the smaller file at two decimals offered no context-budget benefit over three.
+
+Count each window as a separate plain-text input, with one space between its 561 values and an LF at the end. These counts exclude instructions, tool schemas and responses. The tokenizer was `js-tiktoken` 1.0.21. Run the following with the pinned archive as the first argument and that module available to Node:
+
+```python
+import io, json, subprocess, sys
+from zipfile import ZipFile
+
+counter = """
+const {getEncoding} = require('js-tiktoken');
+const encoder = getEncoding('o200k_base');
+const totals = [0, 0, 0, 0];
+let windows = 0;
+let twoEqualsThree = 0;
+require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+  const counts = JSON.parse(line).map(packet => encoder.encode(packet).length);
+  for (let i = 0; i < counts.length; i++) totals[i] += counts[i];
+  if (counts[1] === counts[2]) twoEqualsThree++;
+  windows++;
+}).on('close', () => console.log(JSON.stringify({windows, totals, twoEqualsThree})));
+"""
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with subprocess.Popen(["node", "-e", counter], stdin=subprocess.PIPE) as child:
+        with data.open("UCI HAR Dataset/test/X_test.txt") as matrix:
+            for row in matrix:
+                raw = row.decode("ascii").split()
+                values = list(map(float, raw))
+                packets = [" ".join(raw) + "\n"]
+                packets.extend(" ".join(format(v, f".{p}f") for v in values) + "\n" for p in (3, 2, 1))
+                child.stdin.write((json.dumps(packets) + "\n").encode("ascii"))
+        child.stdin.close()
+        if child.wait():
+            raise SystemExit("Tokenizer failed")
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
