@@ -44,6 +44,12 @@ class FeatureLookupTest(unittest.TestCase):
                     "matches": [{"column": c, "value": v} for c, v in expected],
                 })
 
+    def test_mistyped_row_reports_expected_input(self):
+        result = self.lookup("train", "x", "band")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("positive one-based row number", result.stderr)
+
     def test_absent_feature_still_requires_valid_row(self):
         for split, row in [("train", 0), ("train", 3), ("test", 2)]:
             with self.subTest(split=split, row=row):

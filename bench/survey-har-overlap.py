@@ -182,7 +182,11 @@ def main():
         if args.feature_values:
             split, row, name = args.feature_values
             try:
-                result = feature_values(data, split, int(row), name)
+                row_number = int(row)
+            except ValueError:
+                parser.error("--feature-values expects a positive one-based row number")
+            try:
+                result = feature_values(data, split, row_number, name)
             except ValueError as error:
                 parser.error(str(error))
             print(json.dumps(result))

@@ -10983,7 +10983,7 @@ for sample in (set(range(len(windows))), early, late, early & late):
 
 #### Can sensor feature names serve as unique column IDs?
 
-The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row these hold -0.99996279, -0.99965680 and -0.99359234 respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
+The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
 
 To inspect a measurement, run `python bench/survey-har-overlap.py ARCHIVE.zip --feature-values train 1 "fBodyAcc-bandsEnergy()-1,8"`. The JSON lists all three one-based column numbers and their original decimal strings. Choose `train` or `test` and a one-based row. An unknown name returns an empty match list for a valid row.
 
