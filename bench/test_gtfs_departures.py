@@ -33,6 +33,31 @@ class ScheduledTripMatchTest(unittest.TestCase):
             empty = json.loads(subprocess.check_output(cmd))
             self.assertEqual((empty["cutoffPickupRows"], empty["omittedAtCutoff"]), (None, 0))
 
+    def test_accessibility_shortlist_rejects_unresolvable_trip_joins(self):
+        cases = [
+            ("T,S", "missing", "stop_times.txt: unknown trip_id 'missing'"),
+            ("T,S", "", "stop_times.txt: unknown trip_id ''"),
+            ("T,S\nT,OFF", "T", "trips.txt: duplicate trip_id 'T'"),
+            ("T,S\nT,S", "T", "trips.txt: duplicate trip_id 'T'"),
+            (",S", "", "trips.txt: empty trip_id"),
+            ("T,", "T", "trips.txt: empty service_id for trip 'T'"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--accessibility-shortlist", "1", "--service-date", "2026-12-07"]
+            for roster, referenced, diagnostic in cases:
+                with self.subTest(roster=roster, referenced=referenced):
+                    with ZipFile(path, "w") as feed:
+                        feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                        feed.writestr("trips.txt", f"trip_id,service_id\n{roster}\n")
+                        feed.writestr("stops.txt", "stop_id\nA\n")
+                        feed.writestr("stop_times.txt", f"trip_id,stop_id\n{referenced},A\n")
+                    result = subprocess.run(cmd, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn(diagnostic, result.stderr)
+
     def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

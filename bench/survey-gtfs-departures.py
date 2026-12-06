@@ -97,8 +97,16 @@ def accessibility_shortlist(path, day, limit):
         if declared_coverage(archive, day, day)["status"] == "outside":
             raise ValueError("service date outside declared coverage")
         active = active_services(archive, day)
-        trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "service_id"))
-                 if r["service_id"] in active}
+        trip_active = {}
+        for row in records(archive, "trips.txt", ("trip_id", "service_id")):
+            trip = row["trip_id"]
+            if not trip:
+                raise ValueError("trips.txt: empty trip_id")
+            if trip in trip_active:
+                raise ValueError(f"trips.txt: duplicate trip_id {trip!r}")
+            if not row["service_id"]:
+                raise ValueError(f"trips.txt: empty service_id for trip {trip!r}")
+            trip_active[trip] = row["service_id"] in active
         stops = {}
         for r in records(archive, "stops.txt", ("stop_id",)):
             sid = r["stop_id"]
@@ -108,7 +116,10 @@ def accessibility_shortlist(path, day, limit):
         visits = Counter()
         for r in records(archive, "stop_times.txt", ("trip_id",)):
             sid = r.get("stop_id")
-            if r["trip_id"] not in trips or not sid or r.get("start_pickup_drop_off_window"):
+            trip = r["trip_id"]
+            if trip not in trip_active:
+                raise ValueError(f"stop_times.txt: unknown trip_id {trip!r}")
+            if not trip_active[trip] or not sid or r.get("start_pickup_drop_off_window"):
                 continue
             pickup = r.get("pickup_type") or "0"
             if pickup not in ("0", "1", "2", "3"):
