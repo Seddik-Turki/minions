@@ -3535,6 +3535,26 @@ ORDER BY a.carrier, b.carrier;
 
 A Groq GPT-OSS 120B worker read the six 9E and UA count pairs, identified both winners, gave all four percentages correctly to one decimal place and cited all six rows. It cautioned against inferring a carrier effect. It also expanded 9E as Envoy Air. The dataset assigns 9E to Endeavor Air Inc. and MQ to Envoy Air. The six count rows contained codes only. We marked the answer incorrect for that added claim. Groq used three requests and 1,622 input / 1,591 output tokens after an OpenCode Nemotron timeout reported one request and 7,434 input / 28 output tokens. This single trial measured answer quality and worker usage. [Worker receipt](bench/receipts/carrier-airport-mix.json) · [Pinned carrier lookup](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/airlines.csv)
 
+### Which carrier accounted for the most arrival-delay minutes?
+
+On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
+
+The carrier with the most late flights also had the largest sum of delay minutes in 11 of 12 months. December was the exception. B6 had 1,877 late arrivals totaling 103,797 minutes. EV had 1,614 totaling 120,194 minutes. UA had 1,719 totaling 88,963 minutes. A handoff that returned only the two December leaders by count would omit the leader by minutes.
+
+Ask each worker to return a count and a sum for every eligible carrier in its shard. Add the counts and sums separately before ranking. To report a carrier's share of all late flights or its share of all delay minutes, use the corresponding fleet total as the denominator. This SQLite replay uses the pinned CSV imported as `flights`:
+
+```sql
+WITH late AS (
+  SELECT CAST(month AS INTEGER) AS month, carrier, CAST(arr_delay AS INTEGER) AS minutes
+  FROM flights
+  WHERE NULLIF(arr_delay, '') IS NOT NULL AND CAST(arr_delay AS INTEGER) >= 15
+)
+SELECT month, carrier, COUNT(*) AS flights_late, SUM(minutes) AS delay_minutes,
+       SUM(minutes - 15) AS minutes_beyond_threshold
+FROM late GROUP BY month, carrier
+ORDER BY month, flights_late DESC, carrier;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
