@@ -844,6 +844,40 @@ For an incident review with a limited timeline, merge the hourly alert counts fr
 
 The [bundled hourly counts](demo/bgl-hourly-counts.csv) contain one row per observed UTC hour. To regenerate them, use the BGL scan in the hourly ranking section above and write the sorted `hours` entries as `hourStart,alerts,records`. In the 4,747,963-record BGL archive, the target was 174,230 of 348,460 tagged records. Two whole-hour windows tied at 64 hours. The earlier window ran from 2005-06-12 01:00 UTC through 2005-06-14 17:00 UTC (exclusive) and contained 192,925 alerts. The window held 279,481 of all 4,747,963 records (5.9%) and 55.4% of tagged records. The window record count includes quiet hours between the first and last alerts. Every shorter whole-hour window fell below half. These counts describe recorded alert volume across nodes and alert types. Determining whether the records share a cause requires separate evidence.
 
+### Which 64-hour review window covers the most alert tags?
+
+The June window containing 55.4% of tagged BGL records contained only 5 of the archive's 41 distinct alert tags. Two tags accounted for 191,900 of its 192,925 alerts. All 49,651 `APPSEV` records fell outside it. A reviewer surveying failure categories can use the same 64-hour budget and choose the interval with the most distinct tags. The earliest maximizing window began at 00:00 UTC on November 16, 2005. It contained 14 tags across 6,879 alerts. There were 21 equally diverse starts. Even the best continuous 64 hours left 27 tags for a separate review.
+
+To reproduce, run the following with the pinned `BGL.zip` as the first argument. Each candidate begins on a UTC hour boundary and fits between the first and last hours with tagged records. The archive's first field supplies the tag.
+
+```python
+import sys
+from collections import Counter, defaultdict
+from zipfile import ZipFile
+
+hourly = defaultdict(Counter)
+with ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as records:
+    for record in records:
+        tag, epoch, _ = record.split(None, 2)
+        if tag != b"-":
+            hourly[int(epoch) // 3600][tag] += 1
+
+def window(start):
+    counts = Counter()
+    for hour in range(start, start + 64):
+        counts.update(hourly.get(hour, {}))
+    return counts
+
+all_tags = sum(hourly.values(), Counter())
+june = window(1118538000 // 3600)
+print(len(all_tags), len(june), june.most_common(2), all_tags[b"APPSEV"], june[b"APPSEV"])
+starts = range(min(hourly), max(hourly) - 64 + 2)
+scores = [len(window(start)) for start in starts]
+best = max(scores)
+earliest = starts[scores.index(best)]
+print(earliest * 3600, best, scores.count(best), sum(window(earliest).values()))
+```
+
 ### How many local alert hours establish the global top ten?
 
 A reviewer needs the ten UTC hours with the largest alert counts across the full BGL log. Keep the same 48 disjoint slices of 100,000 records (the final slice is shorter) and apply no minimum volume. Each slice returns up to the requested number of hours in descending alert count, breaking ties by earliest hour, plus the largest omitted count or zero if it omitted nothing.

@@ -167,7 +167,7 @@ Look for `matchingLines: 2`, `occurrences: 3` and `scannedLines: 4` in the same 
 python bench/rank-hourly-alerts.py --half-alert-window demo/bgl-hourly-counts.csv
 ```
 
-The bundled hourly counts reproduce the earliest qualifying 64-hour window, with 192,925 of 348,460 alerts. Opening that interval brings 279,481 records into scope, or 5.9% of the full log. [Data and verification method](BENCHMARK.md#what-is-the-shortest-continuous-window-containing-half-the-recorded-alerts)
+The bundled hourly counts reproduce the earliest qualifying 64-hour window, with 192,925 of 348,460 alerts. Opening that interval brings 279,481 records into scope, or 5.9% of the full log. Those hours cover 5 of the 41 recorded alert types. [Compare windows by alert type](BENCHMARK.md#which-64-hour-review-window-covers-the-most-alert-tags). [Data and verification method](BENCHMARK.md#what-is-the-shortest-continuous-window-containing-half-the-recorded-alerts)
 
 ### Pick a first task in your project
 
