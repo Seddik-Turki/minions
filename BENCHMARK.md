@@ -4825,6 +4825,32 @@ SELECT 'destination', count(*), count(a.faa)
 FROM annual LEFT JOIN airports AS a ON a.faa=annual.dest;
 ```
 
+#### Can count-only workers keep destination keys together and balance their workloads?
+
+The twelve CRC32 buckets above preserved exact distinct-key counts, but their workload ranged from 6,597 to 45,561 flight rows. If the host already has a destination frequency table, assign each whole destination in descending row-count order to the least-loaded worker. Break equal destination counts by code and equal worker loads by worker index. On the same 336,776 rows this produced a range of 28,023 to 28,165 rows. The busiest assignment shrank by 17,396 rows (38.2%). All 105 destination codes still belonged to exactly one worker each.
+
+Even with perfect balance the largest assignment must contain at least 28,065 rows (the rounded-up mean). The greedy plan came within 100 rows of that lower bound. It needs frequencies before dispatch, whereas the hash rule can route the first row immediately. These are measures of row workload; per-row token costs and elapsed worker times were not measured.
+
+Run this with the pinned flights CSV. On a second pass, use `assignment[row["dest"]]` to dispatch rows to their workers.
+
+```python
+import csv, sys, zlib
+from collections import Counter
+
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    frequency = Counter(row["dest"] for row in csv.DictReader(stream))
+
+hashed = [0] * 12
+balanced = [0] * 12
+assignment = {}
+for code, rows in sorted(frequency.items(), key=lambda item: (-item[1], item[0])):
+    hashed[zlib.crc32(code.encode("utf-8")) % 12] += rows
+    bucket = min(range(12), key=lambda i: (balanced[i], i))
+    assignment[code] = bucket
+    balanced[bucket] += rows
+print(min(hashed), max(hashed), min(balanced), max(balanced))
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
