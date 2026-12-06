@@ -310,6 +310,12 @@ Read the transfer row's restrictions on trips and routes. When both trip IDs are
 
 Filter the feed locally. Give the worker a small table containing the candidate trips, stops, times, applicable rules and any missing fields. Ask it to cite the rule and the candidate row for each conclusion. For an audit of the whole schedule, count missed and extra rule-and-date pairs separately so replacements remain visible.
 
+### Matching timetable clues to the same visit
+
+For an exact boarding lookup, use the service date, route, direction, stop ID and recorded departure time. Run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 66 0 11149 06:18:00`. Add `--previous-call 1148 06:17:00` and `--next-call 11148 06:19:00` together when both clues describe the same journey. Each clue alone selects a trip in the pinned feed. Together they leave zero visits. A missing recorded time can also prevent an exact match. [Timetable evidence replay](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/can-two-individually-valid-timetable-clues-identify-a-nonexistent-trip)
+
+If workers check different clues, have each return every matching `(tripId, stopSequence)` from the same feed revision and service date. Intersect those pairs before counting distinct surviving trips. One trip may visit the same stop twice. If either worker returned only examples, request its full candidate set before concluding that the intersection is empty.
+
 ### Comparing coverage from changed counts
 
 When a worker reviews changes between two inventories, give each changed ID its old and new counts. Establish that both inventories cover the requested scope before treating a missing ID as zero. For nonnegative counts, a change from zero to positive adds one covered ID, and positive to zero removes one. A change from two visits to five adds three visits and keeps the same ID covered. Compute the net change in covered IDs and the sum of the visit differences locally. Include both figures with the rows for the worker to explain.
@@ -752,6 +758,8 @@ For a nearest-rank p95 review, run `python bench/check-percentile-limit.py FILE.
 To choose a group for one follow-up measurement, read `allRowsNearestRank.oneMissingValueCanEstablish` on its row. Both `pass` and `fail` mean either recovered value settles the decision. A single listed outcome means only a measurement on that side of the limit settles it. An empty list means one measurement cannot suffice. For a larger follow-up, use the two `missingWithinNeededToPass` and `missingAboveNeededToFail` counts. These thresholds alone give no probability of recovering a value on either side.
 
 ## Reviewing a data join
+
+When two conditions must hold for one record, join worker findings on the original record ID or occurrence key. A shared entity ID can link evidence from different occurrences. For example, an earlier stop and a later stop must bracket the same scheduled visit. [Same-visit check](sidekick://reference/checking-a-scheduled-transit-transfer/matching-timetable-clues-to-the-same-visit)
 
 For keep-first or keep-last deduplication split across workers, attach the global position from the requested input order to each candidate. Have the parent select the minimum or maximum position per key locally and carry its record ID and value together. Worker replies can arrive out of order.
 
