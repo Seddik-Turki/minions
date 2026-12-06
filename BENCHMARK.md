@@ -1797,6 +1797,12 @@ Run the included bench/replay-csv-spectrum.py with the upstream ZIP path as its 
 
 On all twelve fixtures, feeding the CSV reader physical lines with their original endings preserved produced exactly the same records as reading the original stream. Dropping line endings with splitlines() changed a quoted field in three fixtures: newlines.csv (LF), newlines_crlf.csv (CRLF) and quotes_and_newlines.csv (embedded quotes and LF). All three parsed successfully and retained their row counts of 3, 3 and 2. The parsed field values lost their embedded line breaks. A check limited to parse errors or row counts would pass all three. For this symptom, compare the exact field value from the original stream and from the preprocessing step before delegating. Add `--compare-lines` to the replay command above. The pre-existing expected-record discrepancy is scored separately.
 
+### Can workers parse CSV chunks split at arbitrary line breaks?
+
+Splitting a CSV stream resets the parser's knowledge of whether a quoted field is still open. The twelve pinned CSV Spectrum fixtures have **13 possible two-way cuts** between physical body lines, excluding cuts that leave either side empty. With line endings preserved and one shared header, nine cuts reproduced the full-stream records exactly. The other four fell inside quoted records. Strict parsing with a field-count check rejected all four. Python's default CSV reader returned rows for all four and changed the records every time.
+
+Run `python bench/replay-csv-spectrum.py ARCHIVE --compare-cuts`. This fixture replay compares the concatenated parsed chunks with the original parsed rows in order. To split a larger export, parse it once and end each worker's assignment after a complete record. Keep the original physical line span when the worker needs to cite the source. The thirteen cuts describe this fixture collection; their failure rate is specific to its examples.
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
