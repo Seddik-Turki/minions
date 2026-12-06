@@ -8,6 +8,28 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,0,S\nU,R,0,S\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,arrival_time,departure_time,pickup_type,drop_off_type\n"
+                              "T,1,A,08:00:00,08:02:00,0,0\nT,2,B,08:10:00,,1,0\n"
+                              "U,1,B,08:10:00,08:10:00,0,1\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--trip-matches", "R", "0", "B", "08:10:00", "--service-date", "2026-12-07"]
+            departure, = json.loads(subprocess.check_output(cmd))["visits"]
+            self.assertEqual(departure["tripId"], "U")
+            def arrivals(previous):
+                return json.loads(subprocess.check_output(cmd + ["--arrivals", "--previous-call", "A", previous]))
+            result = arrivals("08:00:00")
+            self.assertEqual(result["arrivalTime"], "08:10:00")
+            visit, = result["visits"]
+            self.assertEqual(visit["tripId"], "T")
+            self.assertEqual(visit["previousCall"]["arrivalTime"], "08:00:00")
+            self.assertEqual(arrivals("08:02:00")["visits"], [])
+
     def test_compare_same_trip_id_in_separate_feeds(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = (Path(tmp) / name for name in ("old.zip", "new.zip"))

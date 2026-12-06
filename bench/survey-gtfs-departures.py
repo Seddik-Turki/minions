@@ -175,11 +175,14 @@ def compare_trip_visits(path, left, right, against_feed=None):
     return result
 
 
-def trip_matches(path, route, direction, stop, clock, service_date, *, previous_call=None, next_call=None):
+def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=False, previous_call=None, next_call=None):
+    clock_field = "arrival_time" if arrivals else "departure_time"
+    clock_key = "arrivalTime" if arrivals else "departureTime"
+    permission_field = "drop_off_type" if arrivals else "pickup_type"
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     if not clock:
-        raise ValueError("Expected a nonempty scheduled departure time")
+        raise ValueError(f"Expected a nonempty {clock_field}")
     with ZipFile(path) as archive:
         coverage = declared_coverage(archive, service_date, service_date)
         if coverage["status"] == "outside":
@@ -190,19 +193,19 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, previous_
                  if r["route_id"] == route and r["direction_id"] == direction and r["service_id"] in active}
         schedules = defaultdict(dict)
         matches = defaultdict(set)
-        for r in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence", "departure_time")):
+        for r in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence", clock_field)):
             trip = r["trip_id"]
             if trip not in trips:
                 continue
             seq = stop_sequence(r)
             if seq in schedules[trip]:
                 raise ValueError(f"Duplicate stop_sequence {seq} for trip {trip}")
-            schedules[trip][seq] = (r["stop_id"], r["departure_time"])
+            schedules[trip][seq] = (r["stop_id"], r[clock_field])
             if schedules[trip][seq] == (stop, clock):
-                pickup = r.get("pickup_type") or "0"
-                if pickup not in ("0", "1", "2", "3"):
-                    raise ValueError(f"Unknown pickup_type {pickup!r} at stop {stop}")
-                if pickup == "0":
+                permission = r.get(permission_field) or "0"
+                if permission not in ("0", "1", "2", "3"):
+                    raise ValueError(f"Unknown {permission_field} {permission!r} at stop {stop}")
+                if permission == "0":
                     matches[trip].add(seq)
     visits = []
     for trip in sorted(matches):
@@ -214,23 +217,24 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, previous_
                 if not 0 <= position < len(sequence):
                     return None
                 adjacent = sequence[position]
-                stop_id, departure = schedules[trip][adjacent]
-                return dict(stopSequence=adjacent, stopId=stop_id, departureTime=departure or None)
+                stop_id, time = schedules[trip][adjacent]
+                return {"stopSequence": adjacent, "stopId": stop_id, clock_key: time or None}
             visits.append(dict(tripId=trip, serviceId=trips[trip], stopSequence=seq,
                                previousCall=call_at(i - 1), nextCall=call_at(i + 1)))
     result = dict(serviceDate=service_date.isoformat(), declaredCoverage=coverage, routeId=route,
-                  directionId=direction, stopId=stop, departureTime=clock)
+                  directionId=direction, stopId=stop)
+    result[clock_key] = clock
     filters = {}
     for field, pair in (("previousCall", previous_call), ("nextCall", next_call)):
         if pair is not None:
-            stop_id, departure = pair
-            if not stop_id or not departure:
-                raise ValueError("Adjacent call filters require a nonempty stop ID and departure time")
-            filters[field] = dict(stopId=stop_id, departureTime=departure)
+            stop_id, time = pair
+            if not stop_id or not time:
+                raise ValueError("Adjacent call filters require a nonempty stop ID and scheduled time")
+            filters[field] = {"stopId": stop_id, clock_key: time}
     if filters:
         result.update(callFilters=filters, unfilteredTrips=len(matches), unfilteredVisits=len(visits))
         visits = [v for v in visits if all(v[field] is not None and
-                  v[field]["stopId"] == call["stopId"] and v[field]["departureTime"] == call["departureTime"]
+                  v[field]["stopId"] == call["stopId"] and v[field][clock_key] == call[clock_key]
                   for field, call in filters.items())]
     result.update(distinctTrips=len({v["tripId"] for v in visits}), visits=visits)
     return result
@@ -416,11 +420,13 @@ if __name__ == "__main__":
                       help="show the first differing stop visit in numeric sequence order")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
-    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00Ã¢â‚¬â€œ26:00 and same-day 00:00Ã¢â‚¬â€œ02:00 stop records")
+    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“26:00 and same-day 00:00ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“02:00 stop records")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
+    parser.add_argument("--arrivals", action="store_true",
+                        help="with --trip-matches, match arrival clocks and regular drop-off; adjacent clues use arrival clocks too")
     parser.add_argument("--previous-call", nargs=2, metavar=("STOP_ID", "TIME"),
                         help="With --trip-matches, require this exact preceding scheduled call")
     parser.add_argument("--next-call", nargs=2, metavar=("STOP_ID", "TIME"),
@@ -442,6 +448,8 @@ if __name__ == "__main__":
         parser.error("--headsigns requires --stop-visits")
     if (args.previous_call or args.next_call) and not args.trip_matches:
         parser.error("--previous-call and --next-call require --trip-matches")
+    if args.arrivals and not args.trip_matches:
+        parser.error("--arrivals requires --trip-matches")
     if args.trip_matches and not args.service_date:
         parser.error("--trip-matches requires --service-date")
     if args.service_date and not (args.route_stops or args.trip_matches):
@@ -462,7 +470,7 @@ if __name__ == "__main__":
             elif args.trip_matches:
                 label = "scheduled trip matches"
                 result = trip_matches(args.archive, *args.trip_matches, args.service_date,
-                                      previous_call=args.previous_call, next_call=args.next_call)
+                                      arrivals=args.arrivals, previous_call=args.previous_call, next_call=args.next_call)
             elif args.route_stops:
                 label = "route stops"
                 result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,
