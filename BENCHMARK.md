@@ -7842,12 +7842,25 @@ for (let i = 0; i < rows.length; i++)
   for (let j = i + 1; j < rows.length; j++)
     for (const third of rows.slice(j + 1)) {
       const group = [rows[i], rows[j], third];
-      triples.push({providers:group.map(r => r.provider), ids:coverage(group)});
+      const survivors = group.map(lost => new Set(group.filter(r => r !== lost).flatMap(r => r.models)));
+      const protectedIds = [...survivors[0]].filter(id => survivors.every(ids => ids.has(id)));
+      triples.push({providers:group.map(r => r.provider), ids:coverage(group),
+        floor:Math.min(...survivors.map(ids => ids.size)), protectedCount:protectedIds.length});
     }
 const best = Math.max(...triples.map(t => t.ids));
 console.log(coverage(rows), coverage(ranked.slice(0, 3)), triples.filter(t => t.ids === best));
-console.log(rows.filter(row => coverage(rows.filter(r => r !== row)) < coverage(rows)).length);"
+console.log(rows.filter(row => coverage(rows.filter(r => r !== row)) < coverage(rows)).length);
+const floor = Math.max(...triples.map(t => t.floor));
+const protectedCount = Math.max(...triples.map(t => t.protectedCount));
+console.log(triples.filter(t => t.floor === floor));
+console.log(protectedCount, triples.filter(t => t.protectedCount === protectedCount).length);"
 ```
+
+#### After one provider drops out, which exact model IDs are protected?
+
+The three-provider replay above distinguishes two promises a host might make. Cloudflare Workers AI, Cohere and OpenRouter retain 24, 36 or 32 listed IDs respectively when each provider is removed in turn. Across all 560 triples, theirs is the unique highest worst-case count: **at least 24 IDs remain**. Yet **zero specific IDs** appear in all three surviving inventories. Each of the 46 IDs depends on one member of that shortlist.
+
+For a workload pinned to named models, intersect the three surviving inventories. The largest such intersection in this fixture contains eight IDs, achieved by 14 triples, each pairing Kilo Gateway and OpenRouter with a different third provider. Choosing Cloudflare as the third gives 39 IDs before loss, at least 17 afterward, and the same eight protected under every loss. Of all 560 triples, 505 protect no specific ID. The result assumes loss of one directory-listed provider at a time; correlated upstream failures and live route eligibility would require separate evidence.
 
 ### Can a second directory corroborate a fallback provider?
 
