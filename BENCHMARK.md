@@ -2895,6 +2895,63 @@ AND t.service_id IN (
     )
 ```
 
+#### When does waiting for a later train get you there earlier?
+
+On Friday, December 4, 2026, the pinned MBTA schedule offered **12 departures where waiting for a later direct train would get a rider to the same station earlier**. Seven were from Readville to South Station and five in the reverse direction. The largest difference was ten minutes. At South Station the 17:47 Fairmount train reached Readville at 18:19. The 17:48 Franklin train reached it at 18:09. A route-by-route search missed every example.
+
+The replay uses 546 active commuter-rail trips. Across routes there were 1,977 ordered station pairs and 24,207 distinct departure times counted separately per pair. For simultaneous departures it credits the earliest arrival available at that time. It includes regular pickup and drop-off only, combines platforms by parent station, and assumes a passenger can board either service. These are scheduled times. Platform access time and actual train performance could change the choice.
+
+Run this with the pinned MBTA ZIP as the first argument. To check the route-by-route result, include `trips[tid]` as the first element of the `choices` key. Scanning from the latest departure backwards keeps the best arrival among all later trains, including ones beyond the very next departure.
+
+```python
+import csv, io, sys
+from collections import defaultdict
+from itertools import combinations
+from zipfile import ZipFile
+
+def seconds(t):
+    h, m, s = map(int, t.split(":"))
+    return 3600*h + 60*m + s
+
+day = "20261204"
+with ZipFile(sys.argv[1]) as z:
+    def rows(name):
+        with z.open(name + ".txt") as f:
+            yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig"))
+    active = {r["service_id"] for r in rows("calendar") if r["start_date"] <= day <= r["end_date"] and r["friday"] == "1"}
+    for r in rows("calendar_dates"):
+        if r["date"] == day:
+            (active.add if r["exception_type"] == "1" else active.discard)(r["service_id"])
+    rail = {r["route_id"] for r in rows("routes") if r["route_type"] == "2"}
+    trips = {r["trip_id"]: r["route_id"] for r in rows("trips") if r["service_id"] in active and r["route_id"] in rail}
+    visits = defaultdict(list)
+    for r in rows("stop_times"):
+        if r["trip_id"] in trips:
+            visits[r["trip_id"]].append((int(r["stop_sequence"]), r))
+    parents = {r["stop_id"]: r["parent_station"] or r["stop_id"] for r in rows("stops")}
+    choices = defaultdict(set)
+    for tid, stops in visits.items():
+        for (_, a), (_, b) in combinations(sorted(stops, key=lambda x: x[0]), 2):
+            if a["stop_id"] == b["stop_id"] or a["pickup_type"] not in ("", "0") or b["drop_off_type"] not in ("", "0"):
+                continue
+            if a["departure_time"] and b["arrival_time"]:
+                choices[parents[a["stop_id"]], parents[b["stop_id"]]].add((seconds(a["departure_time"]), seconds(b["arrival_time"]), tid))
+
+examples = []
+for key, options in choices.items():
+    by_departure = defaultdict(list)
+    for dep, arr, tid in options:
+        by_departure[dep].append((arr, tid))
+    best_later = None
+    for dep in sorted(by_departure, reverse=True):
+        arr, tid = min(by_departure[dep])
+        if best_later and best_later[0] < arr:
+            examples.append((arr-best_later[0], key, dep, arr, tid, best_later))
+        best_later = min((arr, dep, tid), best_later) if best_later else (arr, dep, tid)
+print(len(trips), len(choices), sum(len({d for d, _, _ in opts}) for opts in choices.values()))
+print(len(examples), len({e[1] for e in examples}), max(examples, default=None))
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
