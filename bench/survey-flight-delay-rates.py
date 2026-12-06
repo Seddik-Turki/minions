@@ -147,10 +147,16 @@ def replay(path, transitions=False, threshold_packets=False):
         best = 1 + sum(rival_high < low for _, rival_high in rivals)
         worst = 1 + sum(rival_low < high for rival_low, _ in rivals)
         print(f"On-time rank bounds: {carrier} {best} to {worst}")
+    shared_crossings = []
     strict = reversible = touching = 0
     for a, b in combinations(rates, 2):
         low_a, high_a = bounds[a]
         low_b, high_b = bounds[b]
+        gap_at_zero = low_a - low_b
+        gap_at_one = high_a - high_b
+        if gap_at_zero * gap_at_one < 0:
+            probability = gap_at_zero / (gap_at_zero - gap_at_one)
+            shared_crossings.append((probability, a, b))
         if high_a < low_b or high_b < low_a:
             strict += 1
         elif high_a > low_b and high_b > low_a:
@@ -159,6 +165,9 @@ def replay(path, transitions=False, threshold_packets=False):
             touching += 1
         if (rates[a][0] - rates[b][0]) * (rates[a][1] - rates[b][1]) < 0:
             print(f"Ranking reversal: {a}, {b}")
+    print(f"Shared missing-flight late probability: {len(shared_crossings)} pairs reverse")
+    for probability, a, b in sorted(shared_crossings):
+        print(f"  {a}, {b}: tie at {probability} ({float(probability):.2%})")
     print(f"All-record comparisons: {strict} fixed strict orders, "
           f"{reversible} admit both strict orders, {touching} other (tie possible)")
 
