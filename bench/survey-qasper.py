@@ -2004,6 +2004,8 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
     parser.add_argument("--exact-paragraph", action="store_true",
                         help="with --locate-quote, match the complete body paragraph including whitespace")
+    parser.add_argument("--require-unique-paragraph", action="store_true",
+                        help="with a quote lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
     parser.add_argument("--max-gap-words", type=int, metavar="N",
@@ -2066,6 +2068,8 @@ if __name__ == "__main__":
         parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
     if args.exact_paragraph and (args.locate_quote is None or args.also_contains is not None or args.followed_by is not None):
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
+    if args.require_unique_paragraph and args.locate_quote is None:
+        parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or args.followed_by or "").split()
@@ -2298,3 +2302,7 @@ if __name__ == "__main__":
     if result is None:
         parser.error("unknown Qasper question ID")
     print(json.dumps(result, indent=2))
+    if args.require_unique_paragraph:
+        count = result["matchingParagraphCount"] if args.quote_summary else len(result["matchingParagraphs"])
+        if count != 1:
+            sys.exit(3)

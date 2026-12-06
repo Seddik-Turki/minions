@@ -331,6 +331,13 @@ class QuoteScopeTest(unittest.TestCase):
             self.assertEqual(json.loads(subprocess.check_output(file_cmd))["uniqueParagraph"], "b/S1P2")
             source.write_bytes((multiline + "\n").encode())
             self.assertEqual(json.loads(subprocess.check_output(file_cmd))["matchingParagraphCount"], 0)
+            for flags, expected in [([], 3), (["a", "--exact-paragraph"], 0), (["--quote-summary"], 3)]:
+                regular = subprocess.check_output(cmd + flags)
+                gated = subprocess.run(cmd + flags + ["--require-unique-paragraph"], capture_output=True)
+                self.assertEqual((gated.returncode, gated.stdout, gated.stderr), (expected, regular, b""))
+            missing = subprocess.run(file_cmd + ["--require-unique-paragraph"], capture_output=True)
+            self.assertEqual(missing.returncode, 3)
+            self.assertEqual(json.loads(missing.stdout)["matchingParagraphCount"], 0)
             source.write_bytes(b"\xff")
             failed = subprocess.run(file_cmd, capture_output=True)
             self.assertEqual((failed.returncode, failed.stdout), (2, b""))
