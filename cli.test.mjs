@@ -3294,6 +3294,13 @@ test('first-worker demo quotes all four cited build records through the MCP serv
     assert.equal(spawnSync(process.execPath,[checker,saved]).status,1);
     assert.equal(spawnSync(process.execPath,[replay,saved,logPath]).status,1);
   }
+  await writeFile(saved,JSON.stringify(receipt));
+  await writeFile(logPath,terminalOutput.replace('assets/icons/pause.svg','assets/icons/play.svg'));
+  const changed=spawnSync(process.execPath,[replay,saved,logPath],{encoding:'utf8'});
+  assert.equal(changed.status,1);
+  assert.equal(changed.stdout,'');
+  assert.match(changed.stderr,/saved quote at terminal:7/);
+  await writeFile(logPath,terminalOutput);
   await writeFile(saved,JSON.stringify({answer:receipt.answer,terminalOutput:'different log'}));
   const mismatch=spawnSync(process.execPath,[replay,saved,logPath],{encoding:'utf8'});
   assert.equal(mismatch.status,1);

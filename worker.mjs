@@ -763,9 +763,24 @@ function publicDocumentAliases(filenames) {
   }
   return publicAliases;
 }
-export function replayTerminalCitations(answer, terminalOutput) {
+export function replayTerminalCitations(answer, terminalOutput, savedSourceLines) {
+  const capture=terminalRecords(terminalOutput);
+  if (Array.isArray(savedSourceLines)) {
+    const lines=sourceRecords(capture);
+    for (const row of savedSourceLines) {
+      if (row?.file!=='<terminal>') continue;
+      const column=row.column ?? 1;
+      if (!Number.isSafeInteger(row.line) || row.line<1 || !Number.isSafeInteger(column) ||
+          column<1 || typeof row.text!=='string') throw Error('Invalid saved terminal quote.');
+      const record=lines[row.line-1];
+      const matches=record!==undefined && (row.truncated===true
+        ? column-1<=record.length && record.startsWith(row.text,column-1)
+        : column===1 && record===row.text);
+      if (!matches) throw Error('The supplied log differs from the saved quote at terminal:'+row.line+'.');
+    }
+  }
   return citedSourceLines(answer, {
-    items:new Map([['<terminal>',terminalRecords(terminalOutput)]]), lineStarts:new Map()
+    items:new Map([['<terminal>',capture]]), lineStarts:new Map()
   });
 }
 function citedSourceLines(answer,{items,lineStarts}) {

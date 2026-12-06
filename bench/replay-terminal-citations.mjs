@@ -15,7 +15,7 @@ try {
   if (typeof terminalOutput !== 'string') throw Error('Supply the original log file or a saved terminalOutput string.');
   if (logPath && typeof trial.terminalOutput === 'string' && trial.terminalOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
-  const evidence = replayTerminalCitations(trial.answer, terminalOutput);
+  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines);
   console.log(JSON.stringify({replayed:true, ...evidence}, null, 2));
 } catch (error) {
   console.error(error.message);
