@@ -587,6 +587,14 @@ For a before-and-after question such as how many late flights arrived on time, k
 
 If every missing outcome could count either way and the question includes every record, use the full count as the denominator. The minimum counts only known events. The maximum also counts every missing outcome as an event. Compare one group's minimum with the other's maximum using exact counts before rounding. Ask what a missing outcome means in the source before interpreting these bounds. The worked example is available through `sidekick://benchmarks/search/which%20delay%20rankings%20survive`.
 
+### Ranking groups under a shared missing-outcome probability
+
+When the user specifies one hypothetical event probability for all missing outcomes, ask workers for each group's eligible count, known events and missing count. Sum the counts across disjoint shards first. For each group with a positive denominator, its expected event rate is `(known events + p * missing) / eligible`. Label the result as conditional on the chosen probability.
+
+For two groups, the difference between those rates is linear in `p`. For a full ranking, collect the endpoints of the requested probability range and every pairwise tie within it. Rank at those points using the requested tie rule, then rank once between each adjacent pair. Use exact fractions for the crossing points. Two groups with identical rates throughout the range remain tied.
+
+For example, three groups each have 100 eligible records. Their (known events, missing) counts are A (20, 40), B (30, 10) and C (5, 70). With the lowest rate ranked first, A ranks second at both `p = 0` and `p = 1`. At `p = 0.4` the expected rates are A 36%, B 34% and C 33%, so A ranks third. [Flight-data replay](sidekick://benchmarks/topics/which-delay-rankings-survive-missing-outcomes)
+
 ## Reviewing percentile targets with missing measurements
 
 Specify the population, percentile convention and threshold. For nearest-rank p95, count records at or below the target and compare with the required rank. If unknown records are included in the denominator, compute the verdict with all unknowns below the target and again with all above it. When these differ, report how many unknown records would have to meet the target. A worker can explain the bounds from those counts. If the target must hold on a fraction of days, decide each measured day first and count passing days. Report days with no measurements separately. For an all-scheduled-days target, bound each day using its missing measurements before counting the minimum and maximum possible passing days. Calculate displayed ratios locally from the cited counts, even when the worker classified the threshold correctly.
