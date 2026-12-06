@@ -9266,6 +9266,41 @@ Could workers check that flight key independently on consecutive chunks? At 100 
 
 A two-pass check can narrow the cross-worker comparison. Have each worker check local duplicates and return one row count per service date. Request full keys only for dates present in more than one chunk. Since the proposed key includes the date, equal keys in different chunks must pass this screen, even if the file is unsorted. At 10,000 rows per chunk, 398 chunk/date counts narrowed the comparison to 30,641 of 336,776 source rows across 33 dates. At 1,000 rows per chunk, 701 counts still left 311,584 rows across 335 dates. At 100 rows per chunk every date was shared and all rows needed comparison. The counts measure the follow-up workload in source rows. Token cost depends on how the counts and keys are encoded.
 
+With a fixed assignment count, the planner can keep each service date whole before workers test the five-field key. The following results use the inclusive line ranges returned by the shipped planner. Each flight occupies one physical CSV line in this export.
+
+| Assignment cap | Grouping | Assignments | Largest assignment (rows) | Dates shared across assignments | Repeated keys found locally (of 24) |
+|---:|---|---:|---:|---:|---:|
+| 34 | By row | 34 | 9,906 | 33 | 23 |
+| 34 | Whole service dates | 34 | 10,421 | 0 | 24 |
+| 337 | By row | 337 | 1,000 | 335 | 9 |
+| 337 | Whole service dates | 337 | 1,640 | 0 | 24 |
+
+At 34 assignments the extra 515 rows of peak capacity buy a global duplicate check with no exchange of keys between workers. This guarantee requires complete local checks, coverage of every input row, and a partition field contained in the proposed key. The planner rejects a service date that reappears after another date. Replay from the checkout with the pinned CSV as `flights.csv`:
+
+```python
+import csv, json, subprocess, sys
+from collections import Counter
+
+fields = ("year", "month", "day", "carrier", "flight")
+with open("flights.csv", newline="") as source:
+    keys = [tuple(row[field] for field in fields) for row in csv.DictReader(source)]
+for cap in (34, 337):
+    for grouped in (False, True):
+        args = [sys.executable, "bench/locate-csv-records.py", "flights.csv", "--max-chunks", str(cap)]
+        if grouped:
+            for field in fields[:3]:
+                args.extend(["--keep-group", field])
+        chunks = json.loads(subprocess.check_output(args))["chunks"]
+        dates, repeated = Counter(), set()
+        for chunk in chunks:
+            local = keys[chunk["firstLine"] - 2:chunk["lastLine"] - 1]
+            assert len(local) == chunk["records"]
+            dates.update({key[:3] for key in local})
+            repeated.update(key for key, n in Counter(local).items() if n > 1)
+        print(cap, grouped, len(chunks), max(c["records"] for c in chunks),
+              sum(n > 1 for n in dates.values()), len(repeated))
+```
+
 For example, the two workers counted 93 and 250 HA flights. Given only those two counts and the batch ranges, anywhere from 0 through 93 HA flights could occupy the 1,000 shared rows. The combined total could therefore be any integer from 250 through 343. Counting HA flights in just the shared range returned one, yielding 93 + 250 − 1 = 342. The same check found zero shared OO flights and 169 shared B6 flights. To combine two aggregate reports exactly, request the event count on the intersection, or assign disjoint ranges before delegating.
 
 Run `python bench/survey-flight-retry-keys.py flights.csv` with the pinned file linked below (Python 3.11+). The replay measures row identity within one export.
