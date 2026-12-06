@@ -53,7 +53,7 @@ def lookup_remote(path, reference):
     with ZipFile(path) as archive:
         member = prefix + document[len(base):]
         if not member.endswith(".json") or member not in archive.namelist():
-            raise ValueError(f"No pinned remote document for {document}")
+            raise ValueError(f"No pinned remote document for {document}. Inspect the --case schema for an embedded $id.")
         schema = json.loads(archive.read(member))
     return dict(revision=REVISION, documentUri=document, fragment=fragment, schema=schema)
 

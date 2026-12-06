@@ -1793,6 +1793,50 @@ python bench/replay-schema-dialects.py SUITE.zip --remote 'http://localhost:1234
 
 Across top-level test files, 22 Draft 2019-09 cases and 24 Draft 2020-12 cases have an absolute suite-localhost `$ref` directly on the root schema. Exact archive-path lookup supplied the referenced document for 18 and 20 cases respectively, including 10 and 12 cases with fragments. Four cases per draft had no directly corresponding remote file. A schema identifier can be declared within a compound document, so a missing file alone cannot establish a broken reference. This inventory covers direct root references only. The lookup returns document evidence and leaves dialect-specific resolution and validation to the caller.
 
+### Can a schema with a localhost reference validate without a remote file?
+
+All eight missing-file cases above validated from the exported case packet alone. In both drafts, `anchor.json` group 1 declares the absolute resource ID ending in `/bar` and the anchor `foo` together under `$defs/A`. Group 2 gives `A` a relative ID of `nested.json`, resolved against the root ID, and declares `foo` on `A/$defs/B`. Both anchors select an integer schema. Each group accepts the number 1 and rejects the string `"a"`.
+
+With python-jsonschema 4.25.1, a registry callback recorded **zero retrieval requests** for the eight original cases. Removing only the resource ID from `$defs/A` caused all eight to request the corresponding document URI and fail reference resolution when retrieval was denied. For a worker investigating a missing file, open the original case and inspect the enclosing resource IDs before sending another document. A reference-resolution failure leaves the instance verdict undetermined.
+
+Run the following with the pinned outer suite ZIP as the argument from the checkout.
+
+```python
+import json, subprocess, sys
+from copy import deepcopy
+from importlib.metadata import version
+from jsonschema import Draft201909Validator, Draft202012Validator
+from referencing import Registry
+from referencing.exceptions import NoSuchResource, Unresolvable
+
+assert version("jsonschema") == "4.25.1"
+requests = []
+def deny(uri):
+    requests.append(uri)
+    raise NoSuchResource(ref=uri)
+
+for draft, validator in (("draft2019-09", Draft201909Validator), ("draft2020-12", Draft202012Validator)):
+    for group in (1, 2):
+        for test in (0, 1):
+            cmd = [sys.executable, "bench/replay-schema-dialects.py", sys.argv[1],
+                   "--case", draft, "anchor.json", str(group), str(test), "--show-expected"]
+            packet = json.loads(subprocess.check_output(cmd))
+            schema = packet["schema"]
+            registry = Registry(retrieve=deny)
+            requests.clear()
+            actual = validator(schema, registry=registry).is_valid(packet["data"])
+            assert actual == packet["expectedValid"] and not requests
+            altered = deepcopy(schema)
+            del altered["$defs"]["A"]["$id"]
+            try:
+                validator(altered, registry=registry).is_valid(packet["data"])
+            except Unresolvable:
+                assert requests == [schema["$ref"].split("#")[0]]
+            else:
+                raise AssertionError("Expected unresolved reference after removing the resource ID")
+            print(draft, group, test, actual, requests[0])
+```
+
 ## Does a spreadsheet formula really evaluate to the stored zero?
 
 Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/XlsxWriter/tree/f5f7ecdb62c1b26bfb5d92f438557c54a635188c/xlsxwriter/test), 38 workbooks contained 115 worksheet cells with a formula element. All 115 had a nonempty stored value. In 64 cells the stored value was the literal numeric zero; 51 had other stored values. The fixtures exercise writer behavior and give no estimate of how often production spreadsheets have stale results.
