@@ -3492,6 +3492,41 @@ for unit, groups in slices.items():
     print(unit, len(groups), dict(totals))
 ```
 
+#### Does the smaller JSON report stay smaller after gzip?
+
+For four-hour airport handoffs, the preferred format changed after compression in **1,085 of 5,624 observed windows**. A bitmap with explicit out-of-register IDs beat the list in 1,082 windows where the raw-size rule had selected the list. Three windows switched the other way. Choosing by raw JSON size and then gzipping produced 1,507,431 bytes. Choosing the smaller compressed body per report produced 1,494,437 bytes, a saving of 12,994 bytes (0.86%). A frequent change of winner can have a small effect on total traffic.
+
+The replay uses UTC four-hour blocks starting at midnight, one gzip member per report, compression level 6, and an already shared aircraft dictionary. Exact sizes above were measured on Python 3.12.16 with zlib 1.3.2. Compare compressed sizes when transport bytes are the constraint. For a worker's context budget, measure the decoded prompt with its tokenizer.
+
+Continue the preceding replay with the hourly sets in `slices`:
+
+```python
+import gzip
+from datetime import datetime
+
+windows = defaultdict(set)
+for (airport, stamp), ids in slices["hour"].items():
+    dt = datetime.fromisoformat(stamp)
+    windows[airport, dt.date().isoformat(), dt.hour // 4].update(ids)
+sizes = Counter()
+for (airport, day, block), ids in windows.items():
+    header = {"airport": airport, "period": f"{day}T{4 * block:02d}:00Z"}
+    flat = wire({**header, "tails": sorted(ids)})
+    bits = bytearray(width)
+    for tail in ids.intersection(index):
+        byte, bit = divmod(index[tail], 8)
+        bits[byte] |= 1 << bit
+    hybrid = wire({**header, "dictionarySha256": dictionary_digest,
+                   "base64": base64.b64encode(bits).decode("ascii"), "extra": sorted(ids.difference(index))})
+    zipped = [gzip.compress(body, compresslevel=6, mtime=0) for body in (flat, hybrid)]
+    raw_choice = int(len(hybrid) < len(flat))
+    zip_choice = int(len(zipped[1]) < len(zipped[0]))
+    sizes.update(raw_policy=len(zipped[raw_choice]), gzip_policy=len(zipped[zip_choice]))
+    if len(zipped[zip_choice]) < len(zipped[raw_choice]):
+        sizes["switch_to_list" if zip_choice == 0 else "switch_to_bitmap"] += 1
+print(len(windows), dict(sizes))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
