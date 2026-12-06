@@ -1,0 +1,131 @@
+{
+  "input": "Before report\n<testsuite tests=\"2\" failures=\"1\">\n  <testcase name=\"export_csv\"><failure message=\"timeout\">deadline exceeded</failure></testcase>\n  <testcase name=\"export_zip\"></testcase>\n</testsuite>\nAfter report\n<testsuite tests=\"2\" failures=\"1\">\n  <testcase name=\"export_csv\"></testcase>\n  <testcase name=\"export_zip\"><failure message=\"timeout\">deadline exceeded</failure></testcase>\n</testsuite>\nBody comparison\n{\"beforeDistinct\":1,\"afterDistinct\":1,\"changes\":[]}",
+  "expected": {
+    "beforeFailed": "export_csv",
+    "afterFailed": "export_zip",
+    "comparison": "identical diagnostic body and count",
+    "jobOutcome": "unknown"
+  },
+  "runs": [
+    {
+      "task": "A reviewer says the empty body comparison proves the same test failed both times. Is that supported? Identify the failing testcase before and after, explain the empty comparison, and say whether the CI job outcome is known. Cite terminal line numbers.",
+      "answer": "**Failing test cases**\n\n- **Before:** `export_csv` failed \u2014 <terminal>:3 (`<testcase name=\"export_csv\"><failure message=\"timeout\">deadline exceeded</failure></testcase>`)\n- **After:** `export_zip` failed \u2014 <terminal>:9 (`<testcase name=\"export_zip\"><failure message=\"timeout\">deadline exceeded</failure></testcase>`)\n\nThe failure *switched* between the two testcases.\n\n**Empty body comparison**\n\n- <terminal>:11: `Body comparison`\n- <terminal>:12: `{\"beforeDistinct\":1,\"afterDistinct\":1,\"changes\":[]}`\n\nThe `changes: []` means the comparison tool detected **zero differences** at whatever granularity it operates. However, this does **not** mean the same test failed both times \u2014 the comparison appears to be at a higher level (likely testsuite-level counts of `tests` and `failures`), not at the individual `testcase` name level. The overall structure (2 tests, 1 failure) is identical before and after, but the specific failing test changed from `export_csv` to `export_zip`.\n\n**Is the reviewer's claim supported?** **No.** The empty comparison (`changes: []`) only proves the reports are identical at the comparison tool's granularity \u2014 it does **not** prove the same test failed. In fact, the failing test demonstrably changed.\n\n**CI job outcome:** Known. Both the before and after reports show `tests=\"2\" failures=\"1\"` (<terminal>:2 and :7), so the CI outcome (1 failure out of 2 tests) is the same, even though the failing testcase swapped.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "  <testcase name=\"export_csv\"><failure message=\"timeout\">deadline exceeded</failure></testcase>"
+        },
+        {
+          "file": "<terminal>",
+          "line": 9,
+          "text": "  <testcase name=\"export_zip\"><failure message=\"timeout\">deadline exceeded</failure></testcase>"
+        },
+        {
+          "file": "<terminal>",
+          "line": 11,
+          "text": "Body comparison"
+        },
+        {
+          "file": "<terminal>",
+          "line": 12,
+          "text": "{\"beforeDistinct\":1,\"afterDistinct\":1,\"changes\":[]}"
+        },
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "<testsuite tests=\"2\" failures=\"1\">"
+        }
+      ],
+      "served": {
+        "provider": "opencode",
+        "model": "opencode/nemotron-3.5-lightning-free"
+      },
+      "attempts": [
+        {
+          "delegationId": "5b181bea-a187-463a-a8d8-d55e4745369c",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "opencode",
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "requests": 3,
+          "inputTokens": 9466,
+          "outputTokens": 424,
+          "usageComplete": true,
+          "tools": [
+            "read",
+            "read"
+          ],
+          "modelIdentitySource": "requested_route",
+          "openCodeReportedCost": 0,
+          "elapsedMs": 15673
+        }
+      ],
+      "review": "incorrect"
+    },
+    {
+      "task": "A reviewer says the empty body comparison proves the same test failed both times. Is that supported? Identify the failing testcase before and after, explain the empty comparison, and say whether the CI job outcome is known. Cite terminal line numbers. Interpret changes as differences in the occurrence count of each exact diagnostic body. Compare testcase identity separately. A job conclusion requires a job-status record.",
+      "answer": "**inputs/1.txt** analysis:\n\n| | Before (line 1\u20115) | After (line 6\u201110) |\n|---|---|---|\n| Failing testcase | `export_csv` (line 3: `<failure message=\"timeout\">deadline exceeded</failure>`) | `export_zip` (line 9: `<failure message=\"timeout\">deadline exceeded</failure>`) |\n| Passed testcase | `export_zip` (line 4, empty `<testcase>`) | `export_csv` (line 8, empty `<testcase>`) |\n| `testsuite` failures | `1` (line 2) | `1` (line 8) |\n\n### Empty body comparison (line 12)\n```json\n{\"beforeDistinct\":1,\"afterDistinct\":1,\"changes\":[]}\n```\n- `beforeDistinct:1` \u2014 exactly **one** distinct diagnostic body exists in the \"before\" report.\n- `afterDistinct:1` \u2014 exactly **one** distinct diagnostic body exists in the \"after\" report.\n- `changes:[]` \u2014 the set of distinct bodies is identical; no body was added or removed.\n\nBoth failure bodies contain the same text `\"deadline exceeded\"`, so the diagnostic *content* is unchanged. The comparison is about the **occurrence count of each exact diagnostic body**, not which testcase produced it.\n\n### Reviewer claim: \"the empty body comparison proves the same test failed both times\"\n**Not supported.** The empty body comparison only confirms that the *failure message* is the same in both runs. It says nothing about *which* testcase failed. In fact:\n\n- Before: `export_csv` failed, `export_zip` passed.\n- After: `export_csv` passed, `export_zip` failed.\n\nThe failing testcase **changed** (`export_csv` \u2192 `export_zip`). The identical diagnostic body is circumstantial \u2014 it does not prove the same test failed.\n\n### Testcase identity (separate from diagnostic body)\n- Testcase identity shifted from `export_csv` to `export_zip`. The two testcases are distinct by name, so the same test did **not** fail both times.\n\n### CI job outcome\nBoth the \"before\" and \"after\" `testsuite` records report `failures=\"1\"` (lines 2 and 8), so the CI job outcome is **equally failed** (1 failure in each case), but the identity of the failing test flipped. A job conclusion does require a job\u2011status record; the input provides only the test\u2011suite summaries and the body\u2011comparison JSON, not a standalone job-status record.\n\n**Summary:** The reviewer\u2019s claim is unsupported. The empty body comparison shows identical diagnostic bodies (`beforeDistinct:1, afterDistinct:1, changes:[]`), but the failing testcase changed from `export_csv` (before) to `export_zip` (after).",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "Before report"
+        },
+        {
+          "file": "<terminal>",
+          "line": 6,
+          "text": "After report"
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "  <testcase name=\"export_csv\"><failure message=\"timeout\">deadline exceeded</failure></testcase>"
+        },
+        {
+          "file": "<terminal>",
+          "line": 9,
+          "text": "  <testcase name=\"export_zip\"><failure message=\"timeout\">deadline exceeded</failure></testcase>"
+        },
+        {
+          "file": "<terminal>",
+          "line": 4,
+          "text": "  <testcase name=\"export_zip\"></testcase>"
+        },
+        {
+          "file": "<terminal>",
+          "line": 8,
+          "text": "  <testcase name=\"export_csv\"></testcase>"
+        }
+      ],
+      "served": {
+        "provider": "opencode",
+        "model": "opencode/nemotron-3.5-lightning-free"
+      },
+      "attempts": [
+        {
+          "delegationId": "7a65f319-871f-4b15-afeb-dcff439681fe",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "opencode",
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "requests": 2,
+          "inputTokens": 8940,
+          "outputTokens": 653,
+          "usageComplete": true,
+          "tools": [
+            "read"
+          ],
+          "modelIdentitySource": "requested_route",
+          "openCodeReportedCost": 0,
+          "elapsedMs": 13127
+        }
+      ],
+      "review": "incorrect"
+    }
+  ]
+}

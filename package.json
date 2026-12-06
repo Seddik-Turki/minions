@@ -404,6 +404,7 @@
     "bench/receipts/natural-earth-joins.json",
     "bench/receipts/source-wheel-dependencies.json",
     "bench/receipts/observed-vs-missing-margins.json",
+    "bench/receipts/junit-body-attribution.json",
     "bench/receipts/junit-skip-pair.json",
     "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
