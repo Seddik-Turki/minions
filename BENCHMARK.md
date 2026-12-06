@@ -17406,7 +17406,7 @@ Keep the activity classifier and its predictions fixed. Choose the two confusion
 
 Across the nine disjoint held-out groups, the worst-rate rule covered 142 of 456 errors, compared with 186 for choosing by total volume. The largest remaining participant rate was 58/364 (15.9%) versus 63/364 (17.3%). Each rule may select different categories across folds. These totals evaluate the selection procedure on the nine observed participants. They do not describe the coverage of one fixed pair of categories.
 
-Append this to the preceding review replay. Only categories present among the eight selection participants are eligible. Break ties for the worst-rate rule by greater covered volume, then by sorted label pairs. For the volume rule, break ties by sorted label pairs. Each output row gives the held-out participant, error count, window count, and the choices and held-out coverage for each rule.
+Append this to the [two-category participant review replay](#which-two-activity-errors-leave-the-fewest-unchecked-mistakes-for-the-worst-served-participant). Only categories present among the eight selection participants are eligible. Break ties for the worst-rate rule by greater covered volume, then by sorted label pairs. For the volume rule, break ties by sorted label pairs. Each output row gives the held-out participant, error count, window count, and the choices and held-out coverage for each rule.
 
 ```python
 for held in sorted(windows, key=int):
