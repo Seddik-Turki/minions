@@ -22,10 +22,10 @@ def keys(path, fields):
             yield tuple(row[column] for column in columns)
 
 
-def audit(queue, lookup, fields):
+def audit(queue, lookup, fields, lookup_fields=None):
     candidates = Counter()
     blank_lookup = 0
-    for key in keys(lookup, fields):
+    for key in keys(lookup, fields if lookup_fields is None else lookup_fields):
         if "" in key:
             blank_lookup += 1
         else:
@@ -53,10 +53,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("queue", type=Path)
     parser.add_argument("lookup", type=Path)
-    parser.add_argument("--key", action="append", required=True, help="shared column name; repeat for composite keys")
+    parser.add_argument("--key", action="append", default=[], help="shared column name; repeat for composite keys")
+    parser.add_argument("--key-pair", nargs=2, action="append", default=[], metavar=("QUEUE", "LOOKUP"),
+                        help="match differently named columns; repeat for composite keys")
     args = parser.parse_args()
+    if not args.key and not args.key_pair:
+        parser.error("supply at least one --key or --key-pair")
     try:
-        report = audit(args.queue, args.lookup, args.key)
+        report = audit(args.queue, args.lookup,
+                       args.key + [q for q, _ in args.key_pair],
+                       args.key + [d for _, d in args.key_pair])
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))

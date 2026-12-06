@@ -4781,6 +4781,18 @@ SELECT n, count(*) AS queued_rows,
 FROM candidates GROUP BY n ORDER BY n;
 ```
 
+#### Which flight destinations are absent from the airport directory?
+
+A left join from the 336,776 scheduled flights to the [airport CSV at the same revision](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/airports.csv) uses `flights.dest` and `airports.faa`. Run `python bench/check-csv-lookup.py flights.csv airports.csv --key-pair dest faa`. The 1,458 directory codes are unique. Of 105 destination codes in the flight export, four lack a directory row: SJU (5,819 flights), BQN (896), STT (522), and PSE (365). An inner join would silently drop 7,602 flights; the other 329,174 match exactly once. A missing directory entry leaves the destination's metadata unresolved. The flight still belongs in the scheduled-flight denominator.
+
+To recover the missing codes locally, group unmatched flight rows after the left join:
+
+```sql
+SELECT f.dest, count(*) AS flights
+FROM flights AS f LEFT JOIN airports AS a ON a.faa=f.dest
+WHERE a.faa IS NULL GROUP BY f.dest ORDER BY flights DESC;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
