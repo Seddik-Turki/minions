@@ -4564,6 +4564,34 @@ An analyst can also ask how sensitive a ranking is to the 9,430 flight records w
 
 The choice of denominator starts with the field used to identify an observed outcome. Among the 9,430 rows missing arrival delay, 717 retained both departure and arrival clock times, 458 retained only departure time, and 8,255 had neither. For example, row ID 472 records departure 1525 and arrival 1934 with a blank arrival delay. Filtering on arrival time therefore admits 328,063 records for a metric observed on only 327,346. A worker auditing the 15-minute late rate should return the late count (80,100), the count with a recorded delay, and the count missing it. The clock fields alone cannot establish why a delay is missing.
 
+### Does arrival-delay coverage change with departure delay?
+
+Among the 328,521 flights with a recorded departure delay in the pinned nycflights13 data, arrival delay was missing for 257 of 27,059 departures delayed at least an hour (0.95%) and 918 of 301,462 departures below that threshold (0.30%). The missing rate was higher for the hour-late group in 31 of 36 origin-airport/month pairs and lower in five. A complete-case arrival metric therefore loses a larger fraction of hour-late departures overall. The unobserved arrival delays could fall on either side of an arrival target.
+
+To audit this with workers, ask each shard for the departure count and missing-arrival count in each delay group, keyed by origin and month. Sum the counts before comparing rates. Keep departures with unknown delay outside the comparison. This SQLite replay assumes the flights table uses SQL NULL or an empty string for missing values.
+
+```sql
+WITH cohorts AS (
+  SELECT origin, month,
+         CAST(dep_delay AS INTEGER) >= 60 AS delayed,
+         COUNT(*) AS flights,
+         SUM(NULLIF(arr_delay, '') IS NULL) AS missing
+  FROM flights
+  WHERE NULLIF(dep_delay, '') IS NOT NULL
+  GROUP BY origin, month, delayed
+), paired AS (
+  SELECT a.origin, a.month, a.flights AS earlier, a.missing AS missing_earlier,
+         b.flights AS delayed, b.missing AS missing_delayed
+  FROM cohorts a JOIN cohorts b USING (origin, month)
+  WHERE a.delayed = 0 AND b.delayed = 1
+)
+SELECT COUNT(*) AS paired_groups, SUM(earlier), SUM(missing_earlier),
+       SUM(delayed), SUM(missing_delayed),
+       SUM(missing_delayed * earlier > missing_earlier * delayed) AS higher,
+       SUM(missing_delayed * earlier < missing_earlier * delayed) AS lower
+FROM paired;
+```
+
 After importing the pinned CSV as `flights`, this SQLite check counts clock fields within the missing-delay group (9,430 / 1,175 / 717):
 
 ```sql
