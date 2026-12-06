@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import runpy
+import stat
 import re
 from zipfile import BadZipFile, ZipFile
 
@@ -59,6 +60,7 @@ def member_index(archive):
 
 def compare_permissions(before, after):
     changes = []
+    different_types = []
     comparable = 0
     with ZipFile(before) as left, ZipFile(after) as right:
         old, new = member_index(left), member_index(right)
@@ -68,7 +70,12 @@ def compare_permissions(before, after):
             if a.create_system != 3 or b.create_system != 3:
                 continue
             comparable += 1
-            old_mode, new_mode = ((e.external_attr >> 16) & 0o777 for e in (a, b))
+            old_attrs, new_attrs = a.external_attr >> 16, b.external_attr >> 16
+            old_type, new_type = stat.S_IFMT(old_attrs), stat.S_IFMT(new_attrs)
+            if old_type != new_type:
+                different_types.append(dict(path=path, beforeType=f"{old_type:06o}", afterType=f"{new_type:06o}"))
+                continue
+            old_mode, new_mode = old_attrs & 0o777, new_attrs & 0o777
             if old_mode == new_mode or (a.file_size, a.CRC) != (b.file_size, b.CRC):
                 continue
             with left.open(a) as first, right.open(b) as second:
@@ -76,7 +83,10 @@ def compare_permissions(before, after):
                 if digest == payload_digest(second)[1].hexdigest():
                     changes.append(dict(path=path, beforeMode=f"{old_mode:04o}",
                                         afterMode=f"{new_mode:04o}", sha256=digest))
-    return dict(sharedFiles=len(shared), comparableUnixFiles=comparable, permissionOnlyChanges=changes)
+    result = dict(sharedFiles=len(shared), comparableUnixFiles=comparable, permissionOnlyChanges=changes)
+    if different_types:
+        result["differentUnixTypes"] = different_types
+    return result
 
 
 def audit(path, pin=None):

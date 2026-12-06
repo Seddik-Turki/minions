@@ -32,15 +32,17 @@ class PinnedWheelTest(unittest.TestCase):
         other = self.wheel.with_name("after.whl")
         for path, mode in [(self.wheel, 0o644), (other, 0o755)]:
             with ZipFile(path, "w") as wheel:
-                for name in ("same", "edited", "unknown"):
+                for name in ("same", "edited", "unknown", "type-change"):
                     info = ZipInfo(name)
                     info.create_system = 0 if name == "unknown" and path == other else 3
-                    info.external_attr = mode << 16
+                    file_type = 0o120000 if name == "type-change" and path == other else 0o100000
+                    info.external_attr = (file_type | mode) << 16
                     wheel.writestr(info, b"xyz" if name == "edited" and path == other else b"abc")
         output = subprocess.check_output([sys.executable, str(SCRIPT), "--compare-permissions",
                                           str(self.wheel), str(other)])
         self.assertEqual(json.loads(output), {
-            "sharedFiles": 3, "comparableUnixFiles": 2,
+            "sharedFiles": 4, "comparableUnixFiles": 3,
+            "differentUnixTypes": [{"path": "type-change", "beforeType": "100000", "afterType": "120000"}],
             "permissionOnlyChanges": [{"path": "same", "beforeMode": "0644", "afterMode": "0755",
                                        "sha256": hashlib.sha256(b"abc").hexdigest()}]})
 
