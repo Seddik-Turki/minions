@@ -15269,6 +15269,47 @@ Use the wheel member path and verified payload digest to select same-path change
 
 For a review focused on Python syntax, a second pass can group the 3,448 byte changes. On Python 3.12.16, parsing both revisions with type comments enabled and comparing AST dumps without position attributes gave 2,880 different trees and 568 equal trees. Every changed pair parsed. Repeating the comparison with the default parser made 21 of the 2,880 different pairs compare equal, bringing the equal-tree count to 589. After zeroing only the line-number field on type-ignore directives, eight of those 21 pairs compared equal and 13 still differed. In pip 20.2 to 20.3, three unchanged expressions carrying ignore directives in wheel_builder.py moved from lines 277, 300 and 305 to 275, 298 and 303. Check the affected statement before dismissing a location-only difference. To retrieve the six cited rows with their exact text, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --type-ignore-lines 20.2 20.3 pip/_internal/wheel_builder.py`. For that member pair, the two raw sources totalled 19,027 bytes. The indented JSON report with LF newlines used 1,213 bytes; a literal search for `# type: ignore` returned the same six lines in 498 bytes formatted as `version:line:original text` plus LF. Across all 11,548 Python file occurrences in the 27 wheels, that literal matched 2,691 parser-recognized directive lines, missed nine and added five. Repeated releases count separately. Run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-type-ignore-search` to retrieve all 14 disagreements with release, path, line number and source text. For example, pip 24.2 pkg_resources/__init__.py line 3319 uses `# type:ignore[arg-type]` without the space, and pip 22.0 rich/repr.py line 73 uses a double comment marker `## type: ignore` that matches the substring. The byte measurements describe input representations only. File scope also changes the result. The 27 pinned pip wheels contained no .pyi files. In the separately pinned NumPy 2.1.3 CPython 3.12 Windows x64 wheel, Python 3.12.16 parsed all 405 .py members and all 196 .pyi members. One .py member contained eight type-ignore directives; 20 stub members contained 335. A source-only scan would therefore omit 335 of 343 recorded directives in that artifact. This inventory includes every matching member in the wheel, including typing tests. Splitting by exact directory component `tests` placed 229 implementation files and 108 stubs inside those directories, with zero directives in either group. All 343 directives occurred outside that path scope. Seven directives had an empty tag and 336 named a single code. Of those, 302 named `misc`. The replay preserves the exact tag strings, including eight `[type-var]` entries and one `[typevar]` entry. These are annotations in source; their presence does not establish that a checker would emit those errors. Replay with `python bench/replay-pip-candidates.py --typing-inventory numpy-2.1.3-cp312-cp312-win_amd64.whl`. Directory membership alone does not establish public API status. For a typing review, retain the type-comment-aware comparison and inspect the source diff: the AST also records the line number of a type-ignore directive, so a moved directive alone can change this result. An equal tree can still conceal a relevant release change: between pip 20.0 and 20.1, `pip/_internal/__init__.py` lost its interpreter shebang. Keep the equal-tree group available for packaging, launcher and tooling reviews. These results do not establish runtime equivalence. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-syntax`.
 
+#### Which changes disappear from a first-to-last wheel comparison?
+
+Across the 27 sampled pip wheels from 20.0 through 26.2, 676 Python paths appeared under `pip/`. Comparing presence and SHA-256 at the two endpoints showed differences for 592 paths. An audit across every sampled release found changes at 80 more paths. Of those, 79 appeared only between the endpoints. The other, `pip/_vendor/msgpack/exceptions.py`, stayed present: its bytes differed in 21.0 and returned to their starting value in 21.1. Only four paths stayed present with identical bytes throughout.
+
+For example, `pip/_internal/models/pylock.py` appeared in 25.1, changed in 25.2, and was absent by 26.0. A reviewer comparing an upgrade from 20.0 directly to 26.2 would correctly omit this file from a net diff. A worker investigating what shipped during that interval needs the intervening inventories. The release boundaries here are the sampled wheels; patch releases outside the sample may contain additional changes.
+
+Run the following from the repository root with the pinned wheel directory as the first argument. Missing paths have a distinct state from zero-byte members.
+
+```python
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+from hashlib import sha256
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+history = []
+for filename in survey["PUBLISHED"]:
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), filename.split("-")[1])
+    with ZipFile(wheel) as archive:
+        history.append({p: sha256(archive.read(p)).digest() for p in archive.namelist()
+                        if p.startswith("pip/") and p.endswith(".py")})
+paths = set().union(*history)
+def states(path):
+    return [release.get(path) for release in history]
+visible, hidden, steady = [], [], []
+for p in sorted(paths):
+    sequence = states(p)
+    if sequence[0] != sequence[-1]:
+        visible.append(p)
+    elif len(set(sequence)) > 1:
+        hidden.append(p)
+    else:
+        steady.append(p)
+temporary = [p for p in hidden if p not in history[0]]
+restored = [p for p in hidden if p in history[0]]
+print(len(paths), len(visible), len(steady), len(temporary), len(restored))
+print(temporary[:2], restored[:2])
+print("absent at least once",sum(None in states(p) for p in restored))
+```
+
 #### Can one worker review cover repeated edits across wheel releases?
 
 Across the 27 pinned pip wheels, 3,448 same-path Python file changes yielded 3,445 distinct ordered pairs of before-and-after SHA-256 digests. Only three edits repeated exactly. Each affected the same vendored distlib path in both 21.3 → 22.0 and 22.1 → 22.2: `compat.py`, `markers.py` and `util.py`. Grouping by exact transition therefore saves three file-content comparisons in this corpus. Keep both release labels when reusing a content comparison; effects can depend on other files in that release.
