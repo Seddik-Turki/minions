@@ -14,15 +14,16 @@ class LookupTest(unittest.TestCase):
     def test_distinguishing_field_requires_all_candidates_to_have_unique_nonempty_values(self):
         with tempfile.TemporaryDirectory() as root:
             q, d = Path(root) / "q.csv", Path(root) / "d.csv"
-            q.write_text("key\nA\nA\nB\nC\nD\n")
-            d.write_text("other,clue\nA,01\nA,1\nB,x\nB,x\nC,\nC,z\nD,z\nE,x\nE,y\n")
+            q.write_text("key\nA\nA\nB\nC\nD\nF\nG\n")
+            d.write_text("other,clue\nA,01\nA,1\nB,x\nB,x\nC,\nC,z\nD,z\nE,x\nE,y\nF,\nF,z\nF,z\nG,\nG,\n")
             for indexed in (False, True):
                 report = audit(q, d, ["key"], ["other"], distinguish_by="clue", index_queue=indexed)
                 self.assertEqual(report["distinguishingField"], {
-                    "column": "clue", "ambiguousKeys": 3, "fullyDistinguishedKeys": 1,
+                    "column": "clue", "ambiguousKeys": 5, "fullyDistinguishedKeys": 1,
                     "fullyDistinguishedQueueRows": 2,
+                    "unresolvedKeys": {"missingOnly": 2, "repeatedNonemptyOnly": 1, "missingAndRepeatedNonempty": 1},
                 })
-                self.assertEqual(report["multipleMatches"], 4)
+                self.assertEqual(report["multipleMatches"], 6)
             with self.assertRaisesRegex(ValueError, "expected exactly one header"):
                 audit(q, d, ["key"], ["other"], distinguish_by="absent")
 

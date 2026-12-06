@@ -105,14 +105,26 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
                                    "lookupRows": candidates[k], "extraRows": extra_rows(k)} for k in ranked]
     if distinguish_by is not None:
         values = {key: set() for key in expanding}
+        missing = set()
+        repeated = set()
         for *parts, value in keys(lookup, [*lookup_fields, distinguish_by]):
             key = tuple(parts)
-            if key in values and value != "":
+            if key not in values:
+                continue
+            if value == "":
+                missing.add(key)
+            elif value in values[key]:
+                repeated.add(key)
+            else:
                 values[key].add(value)
-        resolved = [key for key, seen in values.items() if len(seen) == candidates[key]]
+        resolved = values.keys() - missing - repeated
         report["distinguishingField"] = {
             "column": distinguish_by, "ambiguousKeys": len(values), "fullyDistinguishedKeys": len(resolved),
             "fullyDistinguishedQueueRows": sum(expanding[key] for key in resolved),
+            "unresolvedKeys": {
+                "missingOnly": len(missing - repeated), "repeatedNonemptyOnly": len(repeated - missing),
+                "missingAndRepeatedNonempty": len(missing & repeated),
+            },
         }
     for path, key_fields, id_field, output in (
         (queue, fields, ambiguous_ids, "ambiguousIds"),
