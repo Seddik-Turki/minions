@@ -144,6 +144,7 @@
     "bench/survey-flight-order-digests.py",
     "bench/survey-flight-percentiles.py",
     "bench/survey-flight-backlog-packets.py",
+    "bench/check-build-log-citations.mjs",
     "bench/survey-flight-review-schedule.py",
     "bench/survey-flight-lookup-shortlists.py",
     "bench/survey-flight-delay-rates.py",
