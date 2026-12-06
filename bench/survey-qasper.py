@@ -1061,15 +1061,18 @@ def annotation_attribution(papers, *, changes_only=False):
                                  "baselineAlwaysQueued": len(baseline - ever_left)}}
 
 
-def evidence_folds(papers):
+def evidence_folds(papers, group_wording=False):
     neighbors = {pid: set() for pid in papers}
     first_paper = {}
     for pid, paper in papers.items():
         body = {text.strip() for text in quote_body(paper).values()}
         cited = {" ".join(e.split()) for q in paper["qas"] for a in q["answers"]
                  if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]}
-        for text in cited & body:
-            other = first_paper.setdefault(text, pid)
+        keys = {("evidence", text) for text in cited & body}
+        if group_wording:
+            keys.update(("question", " ".join(q["question"].casefold().split())) for q in paper["qas"])
+        for key in keys:
+            other = first_paper.setdefault(key, pid)
             if other != pid:
                 neighbors[pid].add(other)
                 neighbors[other].add(pid)
@@ -1781,6 +1784,7 @@ if __name__ == "__main__":
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
     parser.add_argument("--quote-locations", nargs=2, metavar=("PAPER", "QUOTE"),
                         help="list body paragraph IDs containing a case-sensitive whole-word sequence; whitespace is collapsed")
+    parser.add_argument("--group-wording", action="store_true", help="with --evidence-folds, also group papers with identical case-folded, whitespace-normalized questions")
     parser.add_argument("--evidence-folds", action="store_true", help="group papers sharing cited body text into five question-balanced evaluation folds")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
@@ -1824,6 +1828,8 @@ if __name__ == "__main__":
         parser.error("--include-caption-ties requires --caption-search")
     if args.caption_packet and (len(args.caption_packet) < 2 or len(set(args.caption_packet[1:])) != len(args.caption_packet) - 1):
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
+    if args.group_wording and not args.evidence_folds:
+        parser.error("--group-wording requires --evidence-folds")
     if args.word_boundaries and args.check_quote is None:
         parser.error("--word-boundaries requires --check-quote")
     if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
@@ -2000,7 +2006,7 @@ if __name__ == "__main__":
             parser.error("--quote-locations requires a known paper and a nonblank quote")
         result = {"paper": pid, "matchingParagraphs": quote_locations(quote_body(papers[pid]), quote.split(), second_words)}
     elif args.evidence_folds:
-        result = evidence_folds(papers)
+        result = evidence_folds(papers, group_wording=args.group_wording)
     elif args.quote_prefix_words is not None:
         result = quote_prefix_survey(papers, args.quote_prefix_words, args.archive_scope)
     elif args.repeated_evidence_locations:

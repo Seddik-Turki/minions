@@ -4966,6 +4966,8 @@ for normalize in (False, True):
     print(normalize, len(shared), exposed, sum(exposed))
 ```
 
+For a partition that also holds out normalized question wording, append `--group-wording` to `--evidence-folds`. On the pinned archive this joined the 416 papers into 314 connected groups. The five folds still contained 291, 290, 290, 290 and 290 questions. Checking all exported paper IDs and comparing each fold with the other four found zero shared normalized question strings and zero shared normalized cited body texts. This lexical check leaves semantically similar questions with different wording untested.
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.

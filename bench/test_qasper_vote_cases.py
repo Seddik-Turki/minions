@@ -182,6 +182,18 @@ class CombinedHandoffTest(unittest.TestCase):
 
 
 class EvidenceFoldTest(unittest.TestCase):
+    def test_wording_can_link_evidence_groups(self):
+        def paper(question, text):
+            answer = {"unanswerable": False, "evidence": [text]}
+            return {"full_text": [{"paragraphs": [text]}],
+                    "qas": [{"question": question, "answers": [{"answer": answer}]}]}
+        papers = {"a": paper("first", "shared"), "b": paper("Which  model?", "shared"),
+                  "c": paper("WHICH model?", "third"), "d": paper("shared", "fourth")}
+        self.assertEqual(survey["evidence_folds"](papers)["components"], 3)
+        grouped = survey["evidence_folds"](papers, group_wording=True)
+        self.assertEqual(grouped["components"], 2)
+        self.assertEqual(grouped["folds"][0]["papers"], ["a", "b", "c"])
+
     def test_transitive_overlap_and_input_order(self):
         def paper(*texts):
             answer = {"unanswerable": False, "evidence": list(texts)}
