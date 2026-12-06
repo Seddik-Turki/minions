@@ -3173,6 +3173,10 @@ Among the 101 combinations with several scheduled stop IDs, filtering to IDs wit
 
 Using the regular boarding IDs to answer an alighting question changed the candidate set for **1,623 of 13,978** exact stop-name, route and direction combinations. In 826 cases the boarding set omitted at least one regular alighting ID. In 797 it added at least one ID without regular drop-off. No combination had both errors, and 12,355 had identical sets. These comparisons give each stop ID one vote if any scheduled visit allows the action; they describe the published schedule across trips and service dates.
 
+Even an exact stop ID can leave the alighting answer open. Of 14,094 route, direction and stop-ID combinations, 159 allowed regular drop-off on some visits and had another code on others. They accounted for 37,614 scheduled visits, including 24,258 with regular drop-off. Counting visits weights trip templates by their stop occurrences; service frequency by calendar date is outside this calculation.
+
+For example, route 101 direction 0 at Main St @ Henry St (stop 5306) permits regular drop-off on 254 visits and prohibits it on four. Run `--stop-visits 78064194 5306` to see regular drop-off at sequence 10, or `--stop-visits 78259565 5306` to see prohibited drop-off at sequence 1. Both visits permit regular boarding. A host can use the route lookup to identify the stop, then request the trip ID when the rider needs an answer for a specific journey.
+
 Run this replay with the pinned schedule ZIP as its first argument. In the transition counts, 2 denotes two or more IDs.
 
 ```python
@@ -3190,13 +3194,22 @@ with ZipFile(sys.argv[1]) as feed:
     trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows(feed, "trips")}
     visits = defaultdict(Counter)
     alighting = defaultdict(set)
+    visit_totals = Counter()
+    regular_drop_offs = Counter()
     for r in rows(feed, "stop_times"):
         stop = r["stop_id"]
         if stop in names:
             key = (names[stop], *trips[r["trip_id"]])
             visits[key][stop, r["pickup_type"] or "0"] += 1
+            visit_totals[key, stop] += 1
             if r["drop_off_type"] in ("", "0"):
                 alighting[key].add(stop)
+                regular_drop_offs[key, stop] += 1
+
+mixed = [k for k, total in visit_totals.items() if 0 < regular_drop_offs[k] < total]
+print("route/direction/stop IDs, mixed, mixed visits, regular mixed visits",
+      len(visit_totals), len(mixed), sum(visit_totals[k] for k in mixed),
+      sum(regular_drop_offs[k] for k in mixed))
 
 stop_set_differences = Counter()
 transitions = Counter()
