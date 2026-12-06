@@ -491,7 +491,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const before=new Set(previous.sourceUrls),after=new Set(latest.sourceUrls);
     sourceUrlChanges={added:[...after].filter(url=>!before.has(url)),removed:[...before].filter(url=>!after.has(url))};
   }
-  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries)}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
@@ -1094,6 +1094,17 @@ async function observationFiles(id) {
 
 class InvalidSnapshotError extends Error {}
 
+function validGroqSnapshot(entries) {
+  const validNotice=n=>realDate(n?.shutdownDate) && typeof n.replacementText==='string' &&
+    n.replacementText.trim().length>0 && Number.isSafeInteger(n.sourceLine) && n.sourceLine>0 &&
+    (n.sectionUrl===undefined || (typeof n.sectionUrl==='string' &&
+      /^https:\/\/console\.groq\.com\/docs\/deprecations#[A-Za-z0-9_-]+$/.test(n.sectionUrl)));
+  return Array.isArray(entries) && entries.length>0 && entries.every(row=>
+    typeof row?.id==='string' && /^[\w./:-]+$/.test(row.id) && Array.isArray(row.notices) &&
+    row.notices.length>0 && row.notices.every(validNotice)) &&
+    new Set(entries.map(row=>row.id)).size===entries.length;
+}
+
 async function readObservation(id,name,cutoff) {
   const text=await readFile(join(directory(id),name),'utf8');
   let observation;
@@ -1120,6 +1131,8 @@ async function readObservation(id,name,cutoff) {
         throw new InvalidSnapshotError('Invalid model quota mapping in saved provider snapshot '+id+'/'+name);
     }
   }
+  if(id==='groq-deprecations' && !name.endsWith('.failed.json') && !validGroqSnapshot(observation.entries))
+    throw new InvalidSnapshotError('Invalid Groq notices in saved provider snapshot '+id+'/'+name);
   if(id==='directory-feed' && !name.endsWith('.failed.json')) {
     const entries=observation.entries;
     if(!Array.isArray(entries) || !entries.length || !entries.every(validSavedFeedEntry) ||
@@ -1138,6 +1151,14 @@ async function latestObservations(id) {
   const read=name=>readObservation(id,name);
   const lastFailure=latest?.endsWith('.failed.json') ? await read(latest) : null;
   const good=files.filter(name=>!name.endsWith('.failed.json')).slice(-2);
+  if(id==='groq-deprecations' && good.length===2) {
+    const current=await read(good[1]);
+    try { return {lastFailure,snapshots:[await read(good[0]),current]}; }
+    catch(error) {
+      if(!(error instanceof InvalidSnapshotError)) throw error;
+      return {lastFailure,snapshots:[current],previousReadError:error.message};
+    }
+  }
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
 }
 

@@ -1094,6 +1094,32 @@ test('scouting reuses recent observations and retains independent search evidenc
   const staleNotice=(await providerScout({refresh:true})).groqDeprecations;
   assert.equal(staleNotice.stale,true);
   assert.deepEqual(staleNotice.noticeChanges,editedNotice.noticeChanges);
+  const noticeDir=join(home,'.free-sidekick','provider-sources','groq-deprecations');
+  const latestNoticeFile=readdirSync(noticeDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  const noticePath=join(noticeDir,latestNoticeFile);
+  const original=JSON.parse(readFileSync(noticePath,'utf8'));
+  const sample=original.entries[0], notice=sample.notices[0];
+  for(const entries of [[],[null],[sample,sample],[{id:sample.id,notices:[]}],
+    ...[{replacementText:9},{shutdownDate:'2025-02-31'},{sourceLine:0},{sectionUrl:'https://other.example/'}]
+      .map(fields=>[{id:sample.id,notices:[{...notice,...fields}]}])]) {
+    await writeFile(noticePath,JSON.stringify({...original,entries}));
+    const damaged=await providerScout({summary:true});
+    assert.equal(damaged.groqDeprecations.bundledRouteMatches,null);
+    assert.equal(damaged.groqDeprecations.stale,true);
+    assert.ok(damaged.nvidiaInventory.count>0);
+    const lookup=(await findModelLeads(sample.id)).groqDeprecations;
+    assert.equal(lookup.notices,null);
+    assert.equal(lookup.readError,'Invalid Groq notices in saved provider snapshot groq-deprecations/'+latestNoticeFile);
+  }
+  offline=false;
+  const repaired=(await providerScout({refresh:true})).groqDeprecations;
+  assert.equal(repaired.stale,false);
+  assert.equal(repaired.noticeChanges,null);
+  assert.ok(repaired.previousReadError.includes(latestNoticeFile));
+  assert.ok(repaired.entries.some(row=>row.id===sample.id));
+  const compared=(await providerScout({refresh:true})).groqDeprecations;
+  assert.deepEqual(compared.noticeChanges,{added:[],removed:[]});
+  assert.equal(compared.previousReadError,undefined);
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
   assert.equal(transfer.searches.find(s=>s.query.startsWith('gateway models')).distinctCount,2);
