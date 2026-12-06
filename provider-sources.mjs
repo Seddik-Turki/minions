@@ -154,7 +154,7 @@ export function parseDiscoveryFeed(xml) {
   };
   const entries=[];
   const ids=new Set();
-  for(const [item] of markup.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/g)) {
+  for(const [item] of markup.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<\/item\s*>/g)) {
     const id=textValue(item,'guid'),title=textValue(item,'title'),url=new URL(textValue(item,'link'));
     const publishedAt=feedTimestamp(textValue(item,'pubDate').trim());
     if(ids.has(id) || !title.trim() || !id.trim() || !validFeedLink(url)) throw Error('Invalid discovery feed entry');
@@ -165,7 +165,9 @@ export function parseDiscoveryFeed(xml) {
       ...(chars.length && {directoryDescription:chars.slice(0,512).join('')}),
       ...(chars.length>512 && {descriptionTruncated:true})});
   }
-  if(!entries.length || entries.length!==[...markup.matchAll(/<item(?=[\s>])/g)].length) throw Error('Empty or incomplete discovery feed');
+  const starts=markup.match(/<item(?=[\s/>])/g)?.length ?? 0;
+  const ends=markup.match(/<\/item\s*>/g)?.length ?? 0;
+  if(!entries.length || entries.length!==starts || entries.length!==ends) throw Error('Empty or incomplete discovery feed');
   return entries;
 }
 

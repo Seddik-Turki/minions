@@ -501,6 +501,10 @@ test('public changelog distinguishes additions and ended offers and rejects inco
   assert.equal(long.descriptionTruncated,true);
   assert.throws(()=>parseDiscoveryFeed(xml.replace('</item>','')));
   assert.throws(()=>parseDiscoveryFeed('<rss></rss>'));
+  assert.deepEqual(parseDiscoveryFeed(xml.replace('</item>','</item >')),entries);
+  for(const extra of ['<item/>','<item />','</item>']) {
+    assert.throws(()=>parseDiscoveryFeed(xml.replace('</channel>',extra+'</channel>')),/incomplete discovery feed/);
+  }
   const item=xml.replace('<item>','<item class="addition">').replace(entries[0].title,'<![CDATA[A &amp; B </item> <item>]]>');
   const literal=parseDiscoveryFeed(item);
   assert.equal(literal.length,50);
