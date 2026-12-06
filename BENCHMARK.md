@@ -3545,6 +3545,17 @@ Across the 19 declared service dates (November 24 through December 12, 2026), 1,
 
 Can the rider stay aboard? Look up the ordered pair of trip IDs in `transfers.txt`. Across the entire feed, transfer type 4 explicitly identifies 5,253 distinct in-seat trip pairs. Of these, 133 cross a route boundary. Among those pairs, 24 distinct nonblank block IDs appear on both trips of a pair. None of the eight blocks found only by the service-date check has an explicit type-4 pair between its own routes. For those eight, the date check establishes scheduled activity on both routes. A passenger-facing answer still needs evidence for the particular connection. To inspect one pair offline, run `python bench/survey-gtfs-departures.py schedule.zip --trip-transfers 78950731_1 78950731_2`. The pinned feed returns a type-4 rule at stop 10642. An empty list means the transfer table contains no row naming both trips in that order. Stop-level and route-level rules are outside this lookup.
 
+**Worker check on a synthetic transfer lookup.** Gemini 3.5 Flash Lite read the four lines below using `read_file`. The question was “Can the passenger stay aboard in each direction? Explain what the lookup establishes for each and cite terminal lines. Keep it under 80 words.”
+
+```text
+Exact ordered trip-pair lookup. Stop-level and route-level rules are outside this lookup.
+Type 4 explicitly permits an in-seat transfer between the two named trips.
+A to B: exactTripPairRules=[{transfer_type:4,from_stop_id:P,to_stop_id:P}]
+B to A: exactTripPairRules=[]
+```
+
+The worker correctly answered yes for A to B and cited line 3. For B to A it answered “No. The lookup establishes no rules permitting this.” Its line 4 citation accurately reproduced the empty list, but line 1 limits the search to exact trip pairs. The reverse journey remains undetermined. The parent marked the answer incorrect. This single run on `sidekick-gemini-lite` used two requests, 624 reported input tokens and 102 reported output tokens.
+
 From the repository root, run this replay with the pinned MBTA schedule ZIP as its argument.
 
 ```python
