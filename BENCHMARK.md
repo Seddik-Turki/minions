@@ -7638,6 +7638,8 @@ Once the three airports have each returned their complete list of locally flagge
 
 Across the 663 candidates, asking all remaining origins requires 1,293 airport-by-candidate checks. Stopping at the first score took 934 checks in EWR–JFK–LGA order and 1,104 in LGA–JFK–EWR order, the extremes among the six fixed orders on this export. Each recovered the same 245 destination-days as a full-table sum. The best observed order avoided 359 checks (27.8%). This counts individual lookup results; a worker can batch many results into one request. The replay assumes a common snapshot and complete local tables, so an absent key at an airport means zero scheduled flights there.
 
+Of the 245 confirmed gaps, 227 had flights at one airport and 16 at two. Confirming those 243 gaps uses 470 absent airport keys (227 times two plus 16). Only Boston on February 9 and Dulles on March 6 had explicit zero-score rows at all three origins. If a worker loses access after returning its flag list, keep its original flags and bound the unresolved cases. [Unavailable-worker replay](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/which-missing-score-findings-survive-an-unavailable-airport-worker)
+
 ```python
 import csv, hashlib, itertools, sys
 from collections import defaultdict
@@ -7656,6 +7658,8 @@ flags = {key: {o for o, n in counts.items() if n == 0} for key, counts in scored
 flags = {key: origins for key, origins in flags.items() if origins}
 origins = sorted({o for counts in scored.values() for o in counts})
 truth = {key for key, counts in scored.items() if sum(counts.values()) == 0}
+print("Absent airport keys needed for confirmed gaps:",
+      sum(len(origins) - len(scored[key]) for key in truth))
 exhaustive = sum(len(origins) - len(known) for known in flags.values())
 for order in itertools.permutations(origins):
     checks = 0
