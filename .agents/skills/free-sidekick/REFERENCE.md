@@ -601,6 +601,18 @@ Before splitting a queue of missing outcomes among workers, count each proposed 
 
 Check the candidate key on the destination table too. Report zero, one and multiple destination matches separately. Send ambiguous cases with their candidate IDs and an additional discriminator such as carrier. Attach an outcome only when the evidence identifies the intended row. [Flight lookup replay](sidekick://benchmarks/topics/which-airport-had-the-most-late-departures-and-which-accumulated-the-most-delay-minutes/is-a-flight-lookup-key-unique-only-because-the-queue-was-filtered)
 
+## Reporting CSV lookup coverage
+
+From the Minions installation, run `python bench/check-csv-lookup.py queue.csv lookup.csv --key ID --distinct-keys`. For different column names use `--key-pair QUEUE_COLUMN LOOKUP_COLUMN`. Calculate the requested fraction locally before asking a worker to interpret it.
+
+| Question | Numerator | Denominator |
+| --- | --- | --- |
+| What share of all queued rows have at least one candidate? | `oneMatch + multipleMatches` | `queueRows` |
+| What share of complete distinct queue keys appear in the lookup? | `distinctKeys.matched` | `distinctKeys.queue` |
+| What share of complete distinct lookup keys are used by the queue? | `distinctKeys.matched` | `distinctKeys.lookup` |
+
+The first denominator includes queued rows with incomplete keys. The two key denominators exclude incomplete keys and count repeated values once. Give each result as a fraction with its counting unit. For a zero denominator, report the counts and leave the percentage undefined. On the pinned flights these fractions are 329,174/336,776 rows, 101/105 destination codes, and 101/1,458 directory codes. [Airport coverage replay](sidekick://benchmarks/topics/which-airport-had-the-most-late-departures-and-which-accumulated-the-most-delay-minutes/what-share-of-the-airport-directory-did-the-scheduled-flights-use)
+
 ## Reviewing aggregate-rate claims
 
 Calculate crude rates from summed numerators and denominators. For a comparison under a common mix, apply the same explicit group weights to each set of within-group rates. For a short table, do the arithmetic locally. If the interpretation is disputed, give the worker the verified rates, weights and study design, and ask which claims those observations support.
