@@ -162,6 +162,7 @@ def question_window(words, query, width=16):
 
 def preview_coverage(papers):
     counts = Counter()
+    single_evidence = dict.fromkeys(("openingFits", "laterWindowOnly", "noWindowFits"), 0)
     question_layouts = dict.fromkeys(("both", "leadingOnly", "questionOnly", "neither"), 0)
     layouts = dict.fromkeys(("both", "leadingOnly", "endsOnly", "neither"), 0)
     for paper in papers.values():
@@ -197,6 +198,13 @@ def preview_coverage(papers):
                     else:
                         ends.extend((" ".join(words[:8]), " ".join(words[-8:])))
                 in_leading = all(any(span in text for text in leading) for span in spans)
+                if len(bodies) == 1:
+                    if in_leading:
+                        single_evidence["openingFits"] += 1
+                    else:
+                        later_windows = (" ".join(words[i:i + 16]) for i in range(1, len(words) - 15))
+                        fits = any(all(span in window for span in spans) for window in later_windows)
+                        single_evidence["laterWindowOnly" if fits else "noWindowFits"] += 1
                 in_ends = all(any(span in text for text in ends) for span in spans)
                 layout = ("both" if in_ends else "leadingOnly") if in_leading else ("endsOnly" if in_ends else "neither")
                 layouts[layout] += 1
@@ -210,7 +218,8 @@ def preview_coverage(papers):
                 visible = sum(any(span in prefix for prefix in previews) for span in spans)
                 counts["allVisible" if visible == len(spans) else "partlyVisible" if visible else "noneVisible"] += 1
     return {**counts, "allSpansVisibleAt16WordsPerParagraph": layouts,
-            "questionWindowVsOpeningAt16Words": question_layouts}
+            "questionWindowVsOpeningAt16Words": question_layouts,
+            "singleEvidenceTextContiguous16Words": single_evidence}
 
 
 def visual_evidence(papers):
