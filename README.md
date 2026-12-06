@@ -18,7 +18,16 @@ In one build-log pilot, Claude Code used **48,091 host tokens with Minions versu
 node bin/free-sidekick.mjs demo
 ```
 
-With the CLI on your PATH, run `free-sidekick demo` from any directory. The demo prints four findings with citations, followed by the original log lines. Line 4 shows the cache retry succeeded, line 7 names the missing `assets/icons/pause.svg`, line 8 shows the failing stage, and line 10 explains why packaging was skipped. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. The `receiptFile` path starts at the Minions installation directory. From any project with the CLI on PATH, run `free-sidekick benchmarks receipt bench/receipts/bundled-demo-stdio.json` to read the full packaged trial. If you launch Minions with Node, use the same CLI path you used for the demo and replace `demo --json` with `benchmarks receipt bench/receipts/bundled-demo-stdio.json`.
+The saved worker found the missing asset and traced its effect on the build:
+
+```text
+Failed stage: asset-manifest (<terminal>:8)
+Missing input: assets/icons/pause.svg (<terminal>:7)
+Skipped stage: package-web (<terminal>:10)
+Cache retry: cache restore succeeded (<terminal>:4)
+```
+
+With the CLI on your PATH, run `free-sidekick demo` from any directory. The demo prints the original log lines below the findings so you can check each citation. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. The `receiptFile` path starts at the Minions installation directory. From any project with the CLI on PATH, run `free-sidekick benchmarks receipt bench/receipts/bundled-demo-stdio.json` to read the full packaged trial. If you launch Minions with Node, use the same CLI path you used for the demo and replace `demo --json` with `benchmarks receipt bench/receipts/bundled-demo-stdio.json`.
 
 If you’d use this on your own build logs, [star Minions on GitHub](https://github.com/seddik-degla-ai/minions).
 
