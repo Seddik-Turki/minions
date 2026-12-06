@@ -12037,6 +12037,45 @@ for version in ("20.3", "21.0"):
             raise AssertionError("source error did not propagate")
 ```
 
+#### Does checking for any resolver candidate read the whole source?
+
+The shipped `FoundCandidates` collection exposes the iterator difference to a caller that only asks `bool(candidates)`. With an installed version of 8, an index yielding 9, 7 and 3, and no preference for the installed candidate, the first truth check returned true after reading all three index candidates in pip 20.3 and one in 21.0. An immediate second truth check on the same object read zero more in both releases. Iterating the full collection afterward read all three index candidates again and yielded `[9,8,7,3]`. The cached truth result did not cache the inventory.
+
+When the installed candidate was preferred, the first truth check read zero index candidates in both releases. Full iteration still read three and yielded `[8,9,7,3]`. For a worker comparing costs, identify the operation, preference and cache state. This fixture counts values yielded by an in-memory source.
+
+Run with CPython 3.11 (verified on 3.11.18) and the pinned wheel directory. Each subprocess imports the collection from its own wheel. On the test machine pip 20.3's vendored `six.moves` import failed under CPython 3.12.16 before the probe ran.
+
+```python
+from pathlib import Path
+import runpy, subprocess, sys
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+probe = """
+import inspect, sys
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+from pip._internal.resolution.resolvelib.found_candidates import FoundCandidates
+assert inspect.getfile(FoundCandidates).startswith(sys.argv[1])
+for prefer in (False, True):
+    seen = []
+    def source():
+        for version in (9, 7, 3):
+            seen.append(version)
+            yield SimpleNamespace(version=version)
+    candidates = FoundCandidates(source, SimpleNamespace(version=8), prefer)
+    first = bool(candidates)
+    first_reads = len(seen)
+    again = bool(candidates)
+    repeat_reads = len(seen) - first_reads
+    output = [c.version for c in candidates]
+    print(prefer, first, first_reads, again, repeat_reads, output, len(seen) - first_reads - repeat_reads)
+"""
+for version in ("20.3", "21.0"):
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version).resolve()
+    print(version, subprocess.check_output([sys.executable, "-I", "-S", "-c", probe, str(wheel)],
+                                           text=True).strip())
+```
+
 #### Reusing identical source files across releases
 
 A release reviewer extracting facts from file contents can also reuse findings across older releases. The 27 wheels contain 11,548 occurrences of Python files under `pip/` and 3,911 distinct payloads. Of the 7,637 repeat occurrences, 7,418 matched the same path in the immediately preceding release, 202 matched that path in an older release, and 17 reused bytes previously encountered at another path. The last count includes matches within a wheel, visiting paths in lexical order. Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-review-reuse` to reproduce these counts using verified RECORD digests.
