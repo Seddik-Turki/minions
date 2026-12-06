@@ -12,7 +12,15 @@ In one build-log pilot, Claude Code used **48,091 host tokens with Minions versu
 
 ## Quickstart
 
-You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
+**Try a saved worker result offline.** With Node.js 22+, run this from the Minions checkout or the installed `node_modules/free-sidekick` directory. It checks a recorded NVIDIA worker answer against the original build log on your machine.
+
+```sh
+node bench/replay-terminal-citations.mjs --run 2 bench/receipts/bundled-demo-stdio.json demo/asset-build.log
+```
+
+Look for four quoted lines. Line 4 shows the cache retry succeeded, line 7 names the missing `assets/icons/pause.svg`, line 8 shows the failing stage, and line 10 explains why packaging was skipped. This replay works without an API key or network connection.
+
+To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
 ### Ask your coding agent
 
