@@ -11750,6 +11750,12 @@ Among the 117 paired declarations whose layouts changed, 32 individual parameter
 
 The replay also found 25 declaration pairs where a retained positional parameter changed index. In `generate_metadata` between 20.0 and 20.1, removing `editable` moved `isolated` from fifth to fourth and `details` from sixth to fifth. When checking a positional call, map its arguments to both signatures before describing which values it supplies. The two counts use different units (parameters and declaration pairs) and describe signature changes. To establish an affected caller, inspect the calls in each release. The same `--compare-function-defaults` command lists 31 affected declaration pairs under `bindingChanges`. Each row identifies the two releases, source path, function, and each retained parameter that changed kind or positional slot. Across the 25 pairs with positional moves, 67 parameters changed slots. Slot numbers start at one.
 
+#### Did an upgrade add a required argument while preserving every old parameter?
+
+Across the 27 pinned pip wheels, 49 paired internal function declarations added parameters while keeping every old name, kind and relative order. Twenty pairs each added one required argument. Across all 49 pairs the additions were 20 required, 31 with defaults and one variadic. For example, `get_topological_weights` acquired the required `expected_node_count` between 20.2 and 20.3.
+
+Read `additionsPreservingOldLayout` in the `--compare-function-defaults` report for the paths and names. This condition allows insertion before an existing positional parameter. To assess an actual caller, bind its arguments to the new declaration and check both missing values and positional shifts. A new parameter with an explicit `None` default counts as optional.
+
 #### Can a caller still pass a formerly named keyword?
 
 In the 27 pinned pip wheels, 62 paired internal function declarations lost a total of 71 named keyword parameters between adjacent releases. For all 62, the new declaration had no `**kwargs` parameter. A call supplying one of those old keywords would fail argument binding against the new declaration. For example, the 20.0 declaration of `warn_deprecated_install_options` accepted `requirement_set` by name. The 20.1 declaration no longer accepts it. These counts describe declarations, and do not establish how many callers used the old keywords.

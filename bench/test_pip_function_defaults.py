@@ -42,6 +42,23 @@ class FunctionDefaultsTest(unittest.TestCase):
             "keywords": ["setting"], "variadicKeywordParameter": "extra",
         }])
 
+    def test_additions_preserve_old_names_kinds_and_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheels = []
+            for version, params, reordered in [
+                ("1", "key, *, active", "a, b"),
+                ("2", "key, *items, active, tag, fallback=None", "b, a, c"),
+            ]:
+                wheel = Path(tmp) / f"pip-{version}-test.whl"
+                with ZipFile(wheel, "w") as archive:
+                    archive.writestr("pip/_internal/example.py", f"def lookup({params}): pass\ndef other({reordered}): pass")
+                wheels.append(wheel)
+            report = survey["compare_function_defaults"](wheels)
+        self.assertEqual(report["additionsPreservingOldLayout"], [{
+            "before": "1", "after": "2", "path": "pip/_internal/example.py", "function": "lookup",
+            "required": ["tag"], "optional": ["fallback"], "variadic": ["items"],
+        }])
+
     def test_required_and_none_defaults_and_duplicate_definitions(self):
         source = b"""def repeated(a=1): pass
 def repeated(a=2): pass

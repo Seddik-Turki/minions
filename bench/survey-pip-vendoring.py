@@ -476,6 +476,7 @@ def compare_function_defaults(wheels):
     mixed_changes = []
     binding_changes = []
     lost_keywords = []
+    additions = []
     for wheel in wheels:
         version = wheel.name.split("-")[1]
         current = {}
@@ -507,6 +508,14 @@ def compare_function_defaults(wheels):
                     lost_keywords.append(dict(before=prior_version, after=version, path=path, function=name,
                                               keywords=lost, variadicKeywordParameter=catch_all))
                 prior_kinds = {param: kind for kind, param in old_layout}
+                added = [(kind, param) for kind, param in new_layout if param not in prior_kinds]
+                if added and tuple(item for item in new_layout if item[1] in prior_kinds) == old_layout:
+                    required = [param for _, param in added if param in new and new[param] is None]
+                    optional = [param for _, param in added if param in new and new[param] is not None]
+                    variadic = [param for _, param in added if param not in new]
+                    additions.append(dict(before=prior_version, after=version, path=path, function=name,
+                                          required=required, optional=optional, variadic=variadic))
+
                 kinds = {param: {"before": prior_kinds[param], "after": kind}
                          for kind, param in new_layout if param in prior_kinds and prior_kinds[param] != kind}
                 kind_changes.update(f"{edit['before']} to {edit['after']}" for edit in kinds.values())
@@ -523,7 +532,7 @@ def compare_function_defaults(wheels):
     return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes,
             "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs,
             "bindingChanges": binding_changes, "lostNamedKeywords": lost_keywords,
-            "defaultChangesWithLayoutChanges": mixed_changes}
+            "defaultChangesWithLayoutChanges": mixed_changes, "additionsPreservingOldLayout": additions}
 
 
 def compare_syntax(wheels):
