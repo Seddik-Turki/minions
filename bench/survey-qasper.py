@@ -560,6 +560,7 @@ def polarity_agreement(papers):
     counts = Counter()
     relationships = Counter()
     same_vote = Counter()
+    held_out = Counter()
     examples = []
     for paper_id, paper in papers.items():
         for question in paper["qas"]:
@@ -569,6 +570,17 @@ def polarity_agreement(papers):
                 vote = answer["yes_no"]
                 if type(vote) is bool and not answer["unanswerable"]:
                     by_vote[vote].append(frozenset(answer["evidence"]))
+            frequencies = {vote: Counter(selections) for vote, selections in by_vote.items()}
+            for vote, selections in frequencies.items():
+                for evidence, occurrences in selections.items():
+                    if not evidence:
+                        continue
+                    same = occurrences > 1  # Exclude the annotation being scored.
+                    opposite = evidence in frequencies[not vote]
+                    if opposite:
+                        held_out["both" if same else "oppositeOnly"] += occurrences
+                    else:
+                        held_out["sameOnly" if same else "unmatched"] += occurrences
             for selections in by_vote.values():
                 nonempty = [selection for selection in selections if selection]
                 if len(nonempty) >= 2:
@@ -603,7 +615,8 @@ def polarity_agreement(papers):
                 examples.append({"paper": paper_id, "questionId": question["question_id"],
                                  "oppositePairsWithSameEvidence": identical})
     return {"questions": counts, "oppositeAnnotationPairs": relationships,
-            "sameEvidenceQuestions": examples, "sameVoteFirstReference": same_vote}
+            "sameEvidenceQuestions": examples, "sameVoteFirstReference": same_vote,
+            "heldOutVoteByExactEvidence": held_out}
 
 
 VOTE_STATES = ("unreviewed", "tied", "sole", "can-tie", "stable")
