@@ -3139,6 +3139,37 @@ print(totals)
 print(sum(a for _, a, b in totals), sum(b for _, a, b in totals))
 ```
 
+#### Can weekly service counts hide which overnight trips actually run?
+
+For the same 18 dates and 00:00–02:00 window, applying only the weekday flags and calendar bounds gives **291,592 scheduled stop-time records**. Applying date-specific exceptions gives **305,009**. The weekly shortcut misses 31,956 active records and includes 18,539 inactive ones, a net undercount of 13,417. Five dates account for all differences.
+
+November 27 illustrates why checking the net count alone is insufficient. The weekly timetable overcounts by 2,667 (17,055 versus 14,388), yet it misses **14,302** active records and includes **16,969** inactive ones. For a service review, report both counts by date. Each record here belongs to a scheduled trip and stop visit on its service date; overlapping service patterns can still visit the same physical stop.
+
+Continue the preceding replay using its per-service counts:
+
+```python
+with ZipFile(path) as archive:
+    weekly_rows = list(read(archive, "calendar.txt"))
+
+def weekly_services(day):
+    stamp = day.strftime("%Y%m%d")
+    weekday = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")[day.weekday()]
+    return {r["service_id"] for r in weekly_rows
+            if r["start_date"] <= stamp <= r["end_date"] and r[weekday] == "1"}
+
+with ZipFile(path) as archive:
+    for stamp, _, _ in totals:
+        day = date.fromisoformat(stamp)
+        lost = extra = 0
+        for service_day, counts in [(day - timedelta(days=1), late), (day, early)]:
+            base = weekly_services(service_day)
+            actual = gtfs["active_services"](archive, service_day)
+            lost += sum(counts[s] for s in actual - base)
+            extra += sum(counts[s] for s in base - actual)
+        if lost or extra:
+            print(stamp, lost, extra)
+```
+
 #### Can the same trip visit a stop twice with different boarding rules?
 
 A timetable import that keeps one row per trip and stop loses **203 scheduled visits** in the pinned MBTA archive above. Among 2,423,398 stop-time rows there were 2,423,195 distinct trip and stop pairs. Each of the 203 repeated pairs appeared twice, on a different trip from every other repeated pair. In 81 pairs the visits had different pickup rules. Keeping just one row can therefore change the answer to a boarding question.
