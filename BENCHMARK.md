@@ -4968,6 +4968,46 @@ for normalize in (False, True):
 
 For a partition that also holds out normalized question wording, append `--group-wording` to `--evidence-folds`. On the pinned archive this joined the 416 papers into 314 connected groups. The five folds still contained 291, 290, 290, 290 and 290 questions. Checking all exported paper IDs and comparing each fold with the other four found zero shared normalized question strings and zero shared normalized cited body texts. This lexical check leaves semantically similar questions with different wording untested.
 
+#### Do balanced question counts give each fold the same abstention denominator?
+
+In the five Qasper folds that hold out papers, cited evidence and normalized question wording, the question counts differ by only one. The number of questions for which every available annotation says unanswerable ranges from 12 to 21. A single missed abstention therefore changes recall on that subset by 8.33 percentage points in fold 1 and 4.76 points in fold 4. When reporting recall over the pooled subset, add the correctly identified cases across folds and divide by 79. An equal-weight average of the five fold recalls answers a different question.
+
+| Fold | All annotations answerable | All annotations unanswerable | Mixed votes |
+| --- | ---: | ---: | ---: |
+| 0 | 238 | 18 | 35 |
+| 1 | 243 | 12 | 35 |
+| 2 | 253 | 12 | 25 |
+| 3 | 236 | 16 | 38 |
+| 4 | 238 | 21 | 31 |
+| Total | 1,208 | 79 | 164 |
+
+Unanimity here includes a single available vote. No question in the pinned archive lacked annotations. The 164 mixed cases are reported separately, so a reviewer can choose how to score disagreements before evaluating predictions. These are reference-label counts. Run the replay from the checkout with the archive as its argument.
+
+```python
+import json, subprocess, sys, tarfile
+from collections import Counter
+
+archive = sys.argv[1]
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile("qasper-test-v0.3.json"))
+plan = json.loads(subprocess.check_output([
+    sys.executable, "bench/survey-qasper.py", archive, "--evidence-folds", "--group-wording"
+]))
+totals = Counter()
+for fold in plan["folds"]:
+    counts = Counter()
+    for pid in fold["papers"]:
+        for q in papers[pid]["qas"]:
+            votes = {a["answer"]["unanswerable"] for a in q["answers"]}
+            label = ("answerable" if votes == {False} else "unanswerable" if votes == {True}
+                     else "mixed" if votes else "unlabeled")
+            counts[label] += 1
+    assert sum(counts.values()) == fold["questions"]
+    totals.update(counts)
+    print(fold["fold"], dict(counts))
+print("all", dict(totals))
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
