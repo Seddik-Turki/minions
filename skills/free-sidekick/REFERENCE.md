@@ -342,6 +342,8 @@ For a CSV dashboard comparing windows one calendar month apart, run the [rolling
 
 Use the returned additions and removals to explain the change. For recurring activity, cite the distinct months and the first matching record's physical end line for each. Repeated rows within one month count once. A newly qualifying key can have earlier activity. Check the export's coverage before using missing rows as evidence, and seek a separate source for a launch or closure date.
 
+For a compound key such as (node, alert tag), intersect the sets of complete pairs first, then count distinct node IDs in the intersection. Eight continuing pairs can represent one to eight nodes. If the parent needs only the node count, have the worker with the intersection return that count directly.
+
 ### Splitting CSV work across assignments
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
