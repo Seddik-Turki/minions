@@ -3923,6 +3923,34 @@ for row_id, delay, month, carrier, primary in copies:
 print("removed", len(selected - kept), "kept", len(kept))
 ```
 
+#### Does coverage for each carrier and each month protect each carrier within a month?
+
+The 263-backup plan passed all 168 checks for individual carriers and individual months. On the same flights, **181 of 184 observed carrier-months** fell below half their original delay minutes for at least one surviving worker pair. Across all six pairs, 453 of 1,104 carrier-month checks failed. These denominators include only carrier-months with at least one arrival delayed 15 minutes or more.
+
+Even copying every eligible flight to its cyclic backup left **26 carrier-months** exposed. September AS shows why placement matters. Its only eligible flight, row 318,992, contributed 36 minutes on worker 4. A cyclic backup puts it on worker 1. If only workers 2 and 3 survive, the group loses all 36 minutes. For this single-record group, any two copies can disappear in a two-worker loss. Three distinct workers must hold the record to guarantee coverage.
+
+For questions about subgroups, include the requested combinations in the coverage check before allocating workers. Testing the plan with every permitted backup gives a quick feasibility check. If that fails, selecting fewer of those same backups cannot satisfy the target.
+
+Continue with the preceding replay's `flights`, `pairs` and pruned backup IDs in `kept`:
+
+```python
+cell_total = Counter()
+plans = {"selected": kept, "all": {r[0] for r in flights}}
+for _, delay, month, carrier, _ in flights:
+    cell_total[month, carrier] += delay
+for name, backups in plans.items():
+    failures = []
+    for pair in pairs:
+        counts = Counter()
+        for row_id, delay, month, carrier, primary in flights:
+            if primary in pair or (row_id in backups and (primary + 1) % 4 in pair):
+                counts[month, carrier] += delay
+        failures.extend((pair, cell) for cell, total in cell_total.items()
+                        if 2 * counts[cell] < total)
+    print(name, "failed checks", len(failures), "exposed cells", len({c for _, c in failures}))
+print("September AS", [r for r in flights if r[2:4] == (9, "AS")])
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
