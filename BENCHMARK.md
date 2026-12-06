@@ -2875,6 +2875,38 @@ We selected three changed examples covering a thematic break, a raw HTML block a
 
 Download the linked spec.json and run `uv run --python 3.12 bench/compare-markdown-presets.py PATH_TO_SPEC_JSON`. The replay checks the corpus SHA-256 and reports every changed example ID.
 
+#### Can one Markdown example stand in for every input with the same expected HTML?
+
+The 652 CommonMark 0.31.2 fixtures contain 652 distinct Markdown inputs and 571 distinct expected HTML strings. A reviewer could save 81 renders by testing the first fixture in each output group and copying its pass/fail verdict to the others. Comparing every actual render with its published HTML shows when that shortcut gives the wrong answer.
+
+| markdown-it-py 4.0.0 configuration | Output groups with mixed verdicts | Failures reported as passes | Passes reported as failures |
+|---|---:|---:|---:|
+| Default preset | 0 | 0 | 0 |
+| CommonMark preset with reference definitions disabled | 8 | 9 | 0 |
+| CommonMark preset with backslash escapes disabled | 7 | 4 | 3 |
+
+The last two configurations are controlled regressions. Examples 22 and 23 expect exactly the same link. Example 22 uses an inline destination; example 23 puts it in a reference definition. Disabling reference definitions leaves 22 passing and breaks 23. For a Minions migration review, run each distinct input locally, then group confirmed failures for worker explanation. Retain example IDs and their individual verdicts in each group.
+
+Replay on the [pinned spec](https://spec.commonmark.org/0.31.2/spec.json) with `markdown-it-py==4.0.0`:
+
+```python
+import json, sys
+from collections import defaultdict
+from markdown_it import MarkdownIt
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    cases = json.load(stream)
+for renderer in (MarkdownIt("default"), MarkdownIt("commonmark").disable("reference"),
+                 MarkdownIt("commonmark").disable("escape")):
+    groups = defaultdict(list)
+    for case in cases:
+        groups[case["html"]].append(renderer.render(case["markdown"]) == case["html"])
+    mixed = sum(len(set(g)) > 1 for g in groups.values())
+    false_pass = sum(g.count(False) for g in groups.values() if g[0])
+    false_fail = sum(g.count(True) for g in groups.values() if not g[0])
+    print(len(cases), len(groups), mixed, false_pass, false_fail)
+```
+
 ### Isolating Markdown preset differences before delegation
 
 The replay also holds the default preset fixed and restores two settings from the commonmark preset. On the 652 published examples, restoring raw HTML handling (`html=True`) reduced the 72 parsed-tree differences to zero, leaving 58 serialization differences. Restoring only void-element formatting (`xhtmlOut=True`) left 72 differences, all of which changed the parsed tree. Restoring both gave byte-identical output to the commonmark preset on every example. These are controlled measurements on public fixtures, not guidance to enable raw HTML in an application.
