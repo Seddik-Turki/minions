@@ -4735,6 +4735,27 @@ SELECT count(*) AS missing_delays,
 FROM flights WHERE nullif(dep_delay,'') IS NULL;
 ```
 
+#### Is a flight lookup key unique only because the queue was filtered?
+
+A reviewer preparing an external lookup for the 8,255 missing departure delays might export date, origin and flight number. Within that queue, 8,203 rows have a unique key. Checking the same keys against the entire schedule leaves only 7,878 uniquely identified: 325 rows that looked unambiguous also match a flight outside the queue. Joining the queue to the full schedule on this key produces 390 extra candidate rows in total.
+
+For example, January 2 at JFK has one missing-delay flight numbered 133: AA to LAX (CSV row ID 1783). B6 flight 133 to RSW (row ID 1185) departed two minutes early that same day. Filtering to missing delays before checking uniqueness hides the second candidate. Keeping carrier alongside date, origin and flight number uniquely identifies all 8,255 target rows in this schedule. A second source still needs its own uniqueness and coverage check before attaching outcomes.
+
+This SQLite replay counts matching schedule rows before applying the queue filter. Add `carrier` to the selected key and the grouping to test the expanded key.
+
+```sql
+WITH keys AS (
+  SELECT year, month, day, origin, flight, count(*) AS scheduled,
+         count(*) FILTER (WHERE nullif(dep_delay,'') IS NULL) AS pending
+  FROM flights GROUP BY year, month, day, origin, flight
+)
+SELECT sum(pending) AS lookup_rows,
+       sum(CASE WHEN pending=1 THEN pending ELSE 0 END) AS unique_in_queue,
+       sum(CASE WHEN scheduled=1 THEN pending ELSE 0 END) AS unique_in_schedule,
+       sum(pending * (scheduled-1)) AS extra_candidates
+FROM keys;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
