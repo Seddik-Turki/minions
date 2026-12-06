@@ -3032,6 +3032,7 @@ with ZipFile(sys.argv[1]) as feed:
             if r[weekdays[d.weekday()]] == "1":
                 days[r["service_id"]].add(d)
             d += timedelta(days=1)
+    weekly = {s: set(ds) for s, ds in days.items()}
     for r in rows("calendar_dates"):
         dates = days[r["service_id"]]
         (dates.add if r["exception_type"] == "1" else dates.discard)(as_date(r["date"]))
@@ -3047,6 +3048,35 @@ with ZipFile(sys.argv[1]) as feed:
         counts["fromOnly"] += len(x-y)
         counts["toOnly"] += len(y-x)
     print(len(rules),dict(counts))
+```
+
+#### How many transfer errors can a weekly timetable hide?
+
+In the same pinned feed, checking the weekly calendar alone returned 16,058 trip-specific rule-and-date combinations. Applying the published date exceptions returned 16,697. The net increase of 639 hides **1,645 missed combinations and 1,006 extra combinations** in the weekly-only result. Exceptions changed the eligible dates for 2,517 of the 5,473 rules. To audit a proposed transfer on a particular day, compare the actual trip pair on that day. An aggregate count can conceal replacements.
+
+| Service date | Missed by weekly calendar | Extra in weekly calendar |
+| --- | ---: | ---: |
+| November 24, 2026 | 35 | 0 |
+| November 26, 2026 | 559 | 919 |
+| November 27, 2026 | 866 | 87 |
+| December 10, 2026 | 47 | 0 |
+| December 11, 2026 | 47 | 0 |
+| December 12, 2026 | 91 | 0 |
+
+Append this to the service-calendar replay above. It compares dates for each individual rule before summing across rules.
+
+```python
+missed, extra = Counter(), Counter()
+changed = 0
+for a, b in rules:
+    x, y = service[a], service[b]
+    before = weekly.get(x, set()) & weekly.get(y, set())
+    after = days[x] & days[y]
+    changed += before != after
+    missed.update(after - before)
+    extra.update(before - after)
+print("changed rules", changed, "missed", sum(missed.values()), "extra", sum(extra.values()))
+print(sorted((str(d), missed[d], extra[d]) for d in missed.keys() | extra.keys()))
 ```
 
 #### Can a worker match a timed transfer when both train IDs occur in other rules?
