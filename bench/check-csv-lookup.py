@@ -17,7 +17,9 @@ def keys(path, fields):
         columns = [header.index(field) for field in fields]
         for row in reader:
             if not row:
-                continue
+                if len(header) != 1:
+                    continue
+                row = [""]
             if len(row) != len(header):
                 raise ValueError(f"{path}:{reader.line_num}: expected {len(header)} fields, got {len(row)}")
             yield tuple(row[column] for column in columns)

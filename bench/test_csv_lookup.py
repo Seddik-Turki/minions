@@ -46,7 +46,7 @@ class LookupTest(unittest.TestCase):
             queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"
             lookup.write_text('id\nA\nB\nB\n""\n')
             cmd = [sys.executable, str(script), str(queue), str(lookup), "--key", "id"]
-            for body, status in [("", 0), ("A\nA\n", 0), ("C\n", 3), ("B\n", 3), ('""\n', 3)]:
+            for body, status in [("", 0), ("A\nA\n", 0), ("A\n\n", 3), ("C\n", 3), ("B\n", 3), ('""\n', 3)]:
                 with self.subTest(body=body):
                     queue.write_text("id\n" + body)
                     plain = subprocess.run(cmd, capture_output=True)
@@ -56,3 +56,16 @@ class LookupTest(unittest.TestCase):
             queue.write_text("id\nA,B\n")
             broken = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
             self.assertEqual((broken.returncode, broken.stdout), (1, b""))
+
+    def test_blank_single_column_record_matches_quoted_empty(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            for sep in (b"\n", b"\r\n"):
+                for empty in (b"", b'""'):
+                    contents = sep.join((b"id", b"A", empty, b""))
+                    queue.write_bytes(contents)
+                    lookup.write_bytes(contents)
+                    result = audit(queue, lookup, ["id"], distinct_keys=True)
+                    self.assertEqual((result["queueRows"], result["lookupRows"]), (2, 2))
+                    self.assertEqual((result["incompleteQueueKeys"], result["incompleteLookupKeys"]), (1, 1))
+                    self.assertEqual(result["distinctKeys"], {"queue": 1, "lookup": 1, "matched": 1})
