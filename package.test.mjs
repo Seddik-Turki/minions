@@ -148,6 +148,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const demoReceiptPath=path.join(dir,receiptName);
     const verifyDemo=()=>spawnSync(process.execPath,[cli,'demo','--verify',receiptName],
       {env:isolated,cwd:dir,encoding:'utf8'});
+    await writeFile(demoReceiptPath,JSON.stringify(demoJson));
+    const offlineReplay=verifyDemo();
+    assert.equal(offlineReplay.status,1);
+    assert.equal(offlineReplay.stdout,'');
+    assert.match(offlineReplay.stderr,/offline demo replay.*connected project chat.*compact: false/);
     await writeFile(demoReceiptPath,JSON.stringify(demoTrial));
     const verified=verifyDemo();
     assert.equal(verified.status,0,verified.stderr);

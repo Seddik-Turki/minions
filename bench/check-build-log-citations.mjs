@@ -3,6 +3,8 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 
 async function checkReceipt(path) {
   const receipt=await readSavedDelegation(path);
+  if(receipt?.replay===true)
+    throw Error('This is an offline demo replay. Run the build-log demo in your connected project chat and save the full delegation receipt with compact: false.');
   if(receipt?.status!=='completed') throw Error('Expected a completed delegation receipt.');
   if(!Array.isArray(receipt.sourceLines)) throw Error('Missing sourceLines. Save the full receipt with compact: false.');
   const log=await readFile(new URL('../demo/asset-build.log',import.meta.url),'utf8');
