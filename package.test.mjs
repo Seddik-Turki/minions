@@ -165,7 +165,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(rejectedQuote.status,1);
     assert.equal(rejectedQuote.stdout,'');
     assert.match(rejectedQuote.stderr,/Quoted text differs from demo log line 7/);
-    assert.ok(demoOutput.includes(demoTrial.answer));
+    const savedFindings=JSON.parse(demoTrial.answer);
+    const findingLines=demoOutput.split(/\r?\n/).filter(line=>/^(Failed stage|Missing input|Skipped stage|Cache retry): /.test(line));
+    assert.deepEqual(findingLines, [
+      ['Failed stage',savedFindings.failedStage], ['Missing input',savedFindings.missingInputPath],
+      ['Skipped stage',savedFindings.skippedDownstreamStage], ['Cache retry',savedFindings.cacheRetryOutcome]
+    ].map(([label,finding])=>`${label}: ${finding.value} (${finding.citation})`));
     assert.ok(demoOutput.includes(`saved answer from ${demoTrial.served.provider} (model ${demoTrial.served.model})`));
     for (const a of demoTrial.attempts) {
       assert.ok(demoOutput.includes(`Recorded worker usage (${a.route}): requests ${a.requests}, input tokens ${a.inputTokens}, output tokens ${a.outputTokens}`));

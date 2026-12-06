@@ -1073,7 +1073,14 @@ else switch (command) {
         console.log(`Recorded worker usage (${attempt.route}): requests ${attempt.requests ?? 'unreported'}, input tokens ${attempt.inputTokens ?? 'unreported'}, output tokens ${attempt.outputTokens ?? 'unreported'}`);
       }
       console.log();
-      console.log(trial.answer);
+      const findings = JSON.parse(trial.answer);
+      for (const [field, label] of [
+        ['failedStage', 'Failed stage'], ['missingInputPath', 'Missing input'],
+        ['skippedDownstreamStage', 'Skipped stage'], ['cacheRetryOutcome', 'Cache retry']
+      ]) {
+        const {value, citation} = findings[field];
+        console.log(`${label}: ${value} (${citation})`);
+      }
       console.log('\nCited build-log lines');
       for (const row of sourceLines) console.log(`${row.line}: ${row.text}`);
     } catch (error) { fail(error.message); }
