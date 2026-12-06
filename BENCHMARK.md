@@ -5362,6 +5362,8 @@ The checker counts candidates without materializing the join. For each matched k
 
 Suppose a reviewer already has a lookup and a queue containing local date, origin and flight number. The queue owner can supply carrier on request. Only **26,386 of 336,776 rows** needed that follow-up when matching the pinned flights export against a second projection of itself. Every enriched key resolved to its original row. The replay uses the queue's CSV row ID to address the follow-up and independently verify the result. Candidate selection on the lookup side uses the flight fields alone.
 
+To build the clarification queue locally, run `python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month --key day --key origin --key flight --ambiguous-ids rownames`. The report's `ambiguousIds` contains the 26,386 IDs in queue order. The ID column must identify each queue row uniquely and contain no empty values. Zero-match and incomplete lookup keys have separate counts and require different follow-up.
+
 Sending every row ID and carrier took 5,277,312 bytes of compact JSON. Requesting just the ambiguous IDs took 229,099 bytes and returning their ID/carrier pairs took 413,801 bytes, or **642,900 bytes combined (87.8% fewer)**. This compares the extra application payload after the first lookup. The selective approach adds a round trip; transport overhead, model tokens and billing were unmeasured. With two independently produced exports, also check missing keys and whether the extra field resolves each collision.
 
 ```python

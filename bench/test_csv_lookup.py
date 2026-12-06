@@ -11,6 +11,19 @@ audit = runpy.run_path(str(Path(__file__).with_name("check-csv-lookup.py")))["au
 
 
 class LookupTest(unittest.TestCase):
+    def test_ambiguous_ids_follow_queue_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            q, d = Path(root) / "q.csv", Path(root) / "d.csv"
+            q.write_text("id,key\n07,A\n02,B\n05,A\n03,\n04,C\n")
+            d.write_text("other\nB\nA\nA\n")
+            for indexed in (False, True):
+                report = audit(q, d, ["key"], ["other"], ambiguous_ids="id", index_queue=indexed)
+                self.assertEqual(report["ambiguousIds"], ["07", "05"])
+            for invalid in ("07", ""):
+                q.write_text(f"id,key\n07,A\n{invalid},B\n")
+                with self.assertRaisesRegex(ValueError, "unique nonempty"):
+                    audit(q, d, ["key"], ["other"], ambiguous_ids="id")
+
     def test_rank_complete_composite_keys_only_when_requested(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
