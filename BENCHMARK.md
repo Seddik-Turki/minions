@@ -3506,6 +3506,40 @@ For a worker answering which headsign a schedule assigns to a particular stop vi
 Across 2,423,398 stop-time rows in the pinned MBTA feed, 3,609 supplied a stop headsign. Of those, 3,487 differed from the trip default. Always using the trip label therefore loses 3,487 overrides. Carrying the last explicit sign forward introduces a different error on **5,342 blank rows across 768 trips**.
 
 For example, on `Boat-F10-1040-Lovejoy-F10-A-AM-Weekday-Fall-26`, sequence 2 at `Boat-Commonwealth` has a blank stop headsign. The recorded trip default gives `Harbor Loop`; forward-fill would give `Commonwealth Pier`. A review packet can omit earlier stop rows for this question if it preserves the trip ID, the trip default and the current row. This audit compares scheduled labels across the feed. It does not observe actual vehicle signage.
+Replay the Commonwealth Pier visit with the pinned schedule archive:
+
+```sh
+python bench/survey-gtfs-departures.py MBTA.zip --stop-visits Boat-F10-1040-Lovejoy-F10-A-AM-Weekday-Fall-26 Boat-Commonwealth --headsigns
+```
+
+Sequence 2 returns a null `stopHeadsign`, an `effectiveHeadsign` of `Harbor Loop`, and `trip_headsign` as its source.
+
+Across the pinned feed, 203 of 2,423,195 distinct trip and stop pairs visit the stop more than once. For **17 pairs covering 34 visits**, the effective destination label changes between visits. A worker answering a destination question for one of these pairs needs the stop sequence or another way to identify the visit. For example, the 09:50 visit to `Boat-Lovejoy` on `Boat-F10-0950-Lovejoy-F10-A-AM-Weekday-Fall-26` shows `Logan Airport via Commonwealth Pier` at sequence 0. The 10:40 visit shows `Commonwealth Pier` at sequence 4.
+
+Recount from the same feed with `python recount.py MBTA.zip`:
+
+```python
+import csv, io, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as feed:
+    def rows(name):
+        with feed.open(name + ".txt") as member:
+            yield from csv.DictReader(io.TextIOWrapper(member, "utf-8-sig", newline=""))
+    defaults = {r["trip_id"]: r["trip_headsign"] for r in rows("trips")}
+    first, repeats = {}, {}
+    for r in rows("stop_times"):
+        key = r["trip_id"], r["stop_id"]
+        visit = int(r["stop_sequence"]), r["stop_headsign"] or defaults[key[0]]
+        if key in first:
+            repeats.setdefault(key, [first[key]]).append(visit)
+        else:
+            first[key] = visit
+    conflicts = {k: sorted(v) for k, v in repeats.items() if len({label for _, label in v}) > 1}
+    print(len(first), len(repeats), len(conflicts), sum(map(len, conflicts.values())))
+    if conflicts:
+        example = min(conflicts)
+        print(example, conflicts[example])
+```
+
 
 ```python
 import csv, hashlib, io, sys
@@ -14054,11 +14088,3 @@ Gemini 3.5 Flash Lite chose the combined search in **3/3** runs. Each receipt co
 On the pinned Blue Gene/L archive, 708 of 4,747,963 rows contained lowercase `memory` and 427,963 contained lowercase `error`. The two markers shared 141 rows, beginning at BGL.log line 190,377. Adding the separate counts gives 428,671. Counting distinct matching rows gives **428,530**, independently reproduced by streaming the archive through ripgrep with both fixed strings. Reproduce the counts with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --marker-overlap memory error`. These are literal matches anywhere on the raw row, including headers and messages. Interpreting them as severity or incident counts would require additional evidence.
 
 For large captures with known literals, count the union directly in one local pass. With ripgrep, `rg --no-heading -F -c -e ALPHA -e BETA capture.log` counts matching lines once. Compute separate marker counts only if the question asks for them. For multiple files, preserve the per-file scope when combining counts.
-
-Replay the Commonwealth Pier visit with the pinned schedule archive:
-
-```sh
-python bench/survey-gtfs-departures.py MBTA.zip --stop-visits Boat-F10-1040-Lovejoy-F10-A-AM-Weekday-Fall-26 Boat-Commonwealth --headsigns
-```
-
-Sequence 2 returns a null `stopHeadsign`, an `effectiveHeadsign` of `Harbor Loop`, and `trip_headsign` as its source.
