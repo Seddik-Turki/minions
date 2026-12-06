@@ -264,6 +264,12 @@ Check the returned record IDs locally. If a worker resolves duplicate keys by ta
 
 When a join reuses one measurement across several events, keep the measurement ID and its assignment count in each group. Compute the mean locally using the denominator the question asks for. For an average per event, weight each measurement by its assignment count. For an average per assigned measurement, count each distinct ID once, even when two IDs have the same numeric value. Report unmatched events separately. With no eligible rows the mean is undefined. Give the worker both denominators when asking it to explain a difference.
 
+### Finding the previous record when status can be missing
+
+For “did the previous scheduled flight depart?”, take the greatest scheduled minute strictly before the query and inspect the departure field on every row tied there. For “which previous scheduled flight has a recorded departure?”, first keep rows with a recorded departure, then select the greatest eligible scheduled minute. In the pinned flight history these requests point to different minutes for 5,587 rows. [Filter-order replay](sidekick://benchmarks/topics/can-adjacent-flights-for-the-same-aircraft-establish-ground-turnaround/which-previous-flight-had-a-recorded-departure)
+
+When the input is split across workers, give each the same cutoff and eligibility rule. Ask for its latest eligible timestamp and every tied row ID, or an explicit empty result. Wait for all assigned slices before selecting the greatest timestamp and combining its tied IDs. Preserve the source IDs when filtering an excerpt locally so the parent can trace citations back to the original rows. [Tied-row worker trial](sidekick://benchmarks/topics/can-adjacent-flights-for-the-same-aircraft-establish-ground-turnaround/does-filtering-a-worker-log-by-aircraft-preserve-tied-candidates)
+
 ### Backtesting historical review thresholds
 
 Freeze each threshold using outcomes available at the decision cutoff. Keep the event timestamp and the time its outcome became available as separate fields. For monthly batches, collect the earlier eligible count, minimum and maximum locally. Record a missing baseline for the first batch. When availability timestamps are absent, state the availability assumption beside the result.
