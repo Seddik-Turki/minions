@@ -9109,6 +9109,22 @@ The [fragment replay](bench/survey-doc-fragment-scope.py) prints both rankings, 
 
 To plan both renames together, append `--impact "c-api/structures.html#c.PyObject" --impact "library/exceptions.html#ValueError"` to the replay command. The two destinations account for 1,824 link occurrences across 175 distinct referring pages. Fifteen pages link to both destinations. The JSON lists each referring page once with its combined occurrence count.
 
+### How many pages cover half the links affected by two anchor renames?
+
+A documentation team with time to review ten pages can cover at most **822 of the 1,824 affected links (45.1%)** in the two-anchor replay above. Review whole pages in descending order of affected link count. The first twelve cover 893 links, and the thirteenth raises coverage to 925, crossing the halfway mark of 912. Reaching 90% takes 75 pages (1,642 links, up from 1,638 at 74 pages). These thresholds assume equal review effort per page and count each affected link occurrence once.
+
+Save the impact JSON from the preceding command as `impact.json` and run the following to reproduce the coverage at each review budget.
+
+```python
+import json
+from pathlib import Path
+
+impact = json.loads(Path("impact.json").read_bytes())
+counts = sorted(impact["referringPages"].values(), reverse=True)
+for pages in (10, 12, 13, 74, 75):
+    print(pages, sum(counts[:pages]), impact["linkOccurrences"])
+```
+
 ### Checking a historical date-line change
 
 For a migration that groups events by local date, a timezone's base offset can give the wrong UTC boundary. We checked both sides of 2011-12-30 10:00:00 UTC in all 598 zone IDs from the digest-pinned tzdata 2025.2 wheel used by `bench/survey-tzdata.py`. Only Pacific/Apia advanced its offset by 24 hours at that instant. Its clock went from December 29 at 23:59:59 (-10:00) to December 31 at 00:00:00 (+14:00). Pacific/Pago_Pago advanced one second normally and stayed at -11:00. This check covers one transition instant.
