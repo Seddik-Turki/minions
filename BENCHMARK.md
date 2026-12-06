@@ -4994,6 +4994,32 @@ SELECT COUNT(*) AS paired_groups, SUM(earlier), SUM(missing_earlier),
 FROM paired;
 ```
 
+### Can arrival clock times fill a missing delay?
+
+A reviewer has actual and scheduled arrival clocks for 717 flights with blank arrival delays. One tempting shortcut is to choose the signed clock difference nearest zero, in the interval from -720 through +719 minutes. Test that rule on the flights whose delay was recorded before using it to fill blanks.
+
+Across 327,346 known delays in the pinned nycflights13 CSV, the shortcut reproduced 327,317 exactly. On the other 29, it understated the delay by exactly 1,440 minutes and classified a flight more than 15 minutes late as on time or early. Flight row 152 was scheduled to arrive at 19:50 and recorded arrival at 10:01. The shortcut gives -589 minutes; the recorded delay was +851. Row 472 has both clocks and a blank delay. Its +89-minute clock estimate is a candidate under the assumed day offset. Keep it outside the observed-delay count unless another source establishes the actual delay.
+
+Run this SQLite query on the imported flights CSV. It handles blank strings and SQL NULLs and converts HHMM into minutes before subtracting.
+
+```sql
+WITH clocks AS (
+  SELECT CAST(NULLIF(arr_delay, '') AS INTEGER) AS delay,
+         CAST(arr_time AS INTEGER) AS actual,
+         CAST(sched_arr_time AS INTEGER) AS scheduled
+  FROM flights
+  WHERE NULLIF(arr_time, '') IS NOT NULL AND NULLIF(sched_arr_time, '') IS NOT NULL
+), estimates AS (
+  SELECT delay, ((actual/100*60 + actual%100 - scheduled/100*60 - scheduled%100 + 2160)%1440)-720 AS guess
+  FROM clocks
+)
+SELECT COUNT(delay) AS known, SUM(delay=guess) AS reproduced,
+       SUM(delay-guess=1440) AS one_day_low,
+       SUM(delay>15 AND guess<=15) AS missed_late,
+       SUM(delay IS NULL) AS both_clocks_missing_delay
+FROM estimates;
+```
+
 ### Could missing arrivals reverse the comparison?
 
 Suppose every departure with a recorded delay is in scope and each unknown arrival outcome may count either way. Define a late arrival as at least 15 minutes late, including exactly 15. Among departures delayed at least an hour, 26,768 of 27,059 were known late arrivals and 257 had unknown outcomes. Their late-arrival share therefore falls between 98.92% and 99.87%. For departures delayed less than an hour, the corresponding counts were 53,332 known late and 918 unknown out of 301,462, giving 17.69% to 18.00%.
