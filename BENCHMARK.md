@@ -3691,6 +3691,39 @@ assert reconstructed == {t for t, places in observed.items() if len(set.union(*p
 print("verified tails", len(reconstructed), dict(sizes))
 ```
 
+#### Is an addition since last month a first appearance?
+
+Across the eleven consecutive monthly comparisons in the pinned flights CSV, **3,300 additions** were tail numbers recorded this month and absent the month before. Only **895** were appearing for the first time in the year's records. The other **2,405** were returns after an observed gap, involving 1,620 distinct tails. One tail can return more than once. January supplied the 3,148-tail baseline, so a tail present in January and again in March is a March return even if it had no February record.
+
+In December, a two-snapshot report would show 300 additions. Comparing those IDs with the full earlier history identifies 36 first appearances and 264 returns. For inventory research, keep both the previous snapshot and the union of earlier IDs. Report a first appearance relative to the dated history available. If an intervening snapshot is unavailable, the timing of a disappearance or return within that interval remains unknown. The flight data measure recorded presence at these origins and do not establish when an aircraft entered service.
+
+Replay using the source's local calendar month and nonblank tail numbers:
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+
+monthly = defaultdict(set)
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        if row["tailnum"]:
+            monthly[int(row["month"])].add(row["tailnum"])
+seen = monthly[1].copy()
+returns = Counter()
+first_total = 0
+for month in range(2, 13):
+    added = monthly[month] - monthly[month - 1]
+    first = added - seen
+    back = added & seen
+    print(month, len(added), len(first), len(back))
+    first_total += len(first)
+    returns.update(back)
+    seen.update(monthly[month])
+print("baseline", len(monthly[1]), "first after baseline", first_total,
+      "return events", returns.total(), "distinct returners", len(returns))
+print("most returns", returns.most_common(1)[0][1])
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
