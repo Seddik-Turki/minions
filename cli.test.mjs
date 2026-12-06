@@ -3275,6 +3275,21 @@ test('research demo compares the two saved answers with source excerpts offline'
   assert.ok(output.includes('494 fewer worker tokens on these two passages. Host usage was unmeasured.'));
 });
 
+test('research demo JSON reproduces saved inputs, answers and worker usage',async ()=>{
+  const read=(...flags)=>JSON.parse(execFileSync(process.execPath,[bin,'demo',...flags],{encoding:'utf8'}));
+  const report=read('--research','--json');
+  assert.deepEqual(read('--json','--research'),report);
+  const receiptFile='bench/receipts/qasper-two-datasets.json';
+  const trial=JSON.parse(await readFile(new URL('./'+receiptFile,import.meta.url),'utf8'));
+  assert.equal(report.replay,true);
+  assert.equal(report.receiptFile,receiptFile);
+  assert.deepEqual(report.rows,trial.rows);
+  assert.deepEqual(report.together,{served:trial.served,answer:trial.answer,usage:trial.usage});
+  assert.deepEqual(report.separate.runs,trial.separate.runs);
+  assert.deepEqual(report.workerTokens,{together:965,separate:1459,separateMinusTogether:494});
+  assert.equal(report.hostUsageMeasured,false);
+});
+
 test('demo verifies structured finding values and citation assignment',async t=>{
   const {dir}=await ownedTempDir(t,'minions-demo-findings-');
   const saved=path.join(dir,'receipt.json');

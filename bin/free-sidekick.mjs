@@ -1025,7 +1025,7 @@ Commands:
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
-  demo --research                              Compare grouped and separate answers on two papers offline
+  demo --research [--json]                     Compare grouped and separate answers on two papers offline
   demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
   demo --verify-findings RECEIPT.json          Check structured finding values and their citations
   --version                                    Print the installed Minions package version
@@ -1055,10 +1055,11 @@ else switch (command) {
       process.exitCode = result.status ?? 1;
       break;
     }
-    if (rest.length === 1 && rest[0] === '--research') {
+    const researchJson = rest.length === 2 && rest.includes('--research') && rest.includes('--json');
+    if (researchJson || (rest.length === 1 && rest[0] === '--research')) {
       try {
-        const file = path.join(packageRoot, 'bench/receipts/qasper-two-datasets.json');
-        const trial = JSON.parse(readFileSync(file, 'utf8'));
+        const receiptFile = 'bench/receipts/qasper-two-datasets.json';
+        const trial = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
         const runs = trial.separate.runs;
         const usageTotals = rows => rows.reduce((sum, row) => ({
           requests: sum.requests + row.requests,
@@ -1069,6 +1070,17 @@ else switch (command) {
         const separate = usageTotals(runs.map(run => run.usage));
         const togetherTokens = together.input + together.output;
         const separateTokens = separate.input + separate.output;
+        if (researchJson) {
+          console.log(JSON.stringify({
+            replay: true, receiptFile, task: trial.task, rows: trial.rows,
+            together: {served: trial.served, answer: trial.answer, usage: trial.usage},
+            separate: {runs},
+            workerTokens: {together: togetherTokens, separate: separateTokens,
+              separateMinusTogether: separateTokens - togetherTokens},
+            hostUsageMeasured: false
+          }));
+          break;
+        }
         console.log(`Offline research demo · saved answers from ${trial.served.model}`);
         console.log('Question: What datasets are used?');
         console.log('\nSource excerpts');
@@ -1088,7 +1100,7 @@ else switch (command) {
       } catch (error) { fail(error.message); }
       break;
     }
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--research | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--research [--json] | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));

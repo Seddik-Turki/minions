@@ -31,7 +31,7 @@ From the same installation directory, compare both answers with the cited passag
 node bin/free-sidekick.mjs demo --research
 ```
 
-To inspect the full passages, prompts and recorded usage, open the saved trial:
+For a machine-readable comparison, run `node bin/free-sidekick.mjs demo --research --json`. It returns the full cited passages, both sets of saved answers, recorded usage, and the difference in worker tokens. To inspect the original trial:
 
 ```sh
 node bin/free-sidekick.mjs benchmarks receipt bench/receipts/qasper-two-datasets.json
