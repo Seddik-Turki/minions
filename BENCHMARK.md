@@ -10356,6 +10356,36 @@ for (const batch of data) {
 subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
 ```
 
+#### How many tokens does the wheel audit CLI actually return?
+
+The format study above uses compact JSON for every representation. The default CLI prints indented JSON, so comparing its real stdout with `--group-permissions` measures both a formatting change and a schema change. On Windows with Python 3.12, across the 26 pinned comparisons, `o200k_base` counted **97,136 tokens in default stdout** and **58,602 in grouped stdout**. Compacting only the default JSON gave 77,750. Removing indentation accounted for 19,386 tokens of the difference. Changing the compact named rows into the CLI's grouped schema accounted for the remaining 19,148. Five comparisons contained permission-only changes; those five accounted for 96,569 default tokens and 58,245 grouped tokens.
+
+This replay counts each complete report separately and preserves its native line endings. It measures the payload a parent could send in full. A host that selects a single file or already compacts JSON has a different baseline.
+
+```python
+# Continue after the preceding replay, reusing the digest-verified paths.
+import os
+runs = []
+for left, right in zip(paths, paths[1:]):
+    cmd = [sys.executable, "bench/check-wheel-records.py", "--compare-permissions", str(left), str(right)]
+    plain, grouped = (subprocess.check_output(cmd + flags).decode("utf-8")
+                      for flags in ([], ["--group-permissions"]))
+    compact = json.dumps(json.loads(plain), separators=(",", ":")) + os.linesep
+    runs.append([plain, compact, grouped])
+
+measure = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const runs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const rows of [runs, runs.filter(([s]) => JSON.parse(s).permissionOnlyChanges.length)]) {
+    for (let i = 0; i < 3; i++) {
+        const sizes = rows.map(r => enc.encode(r[i]).length);
+        console.log(rows.length, i, sizes.reduce((a,b) => a+b,0));
+    }
+}
+"""
+subprocess.run(["node", "-e", measure], input=json.dumps(runs), text=True, check=True)
+```
+
 #### Does pip preserve the wheel's execute bits after installation?
 
 In six offline target installs on Ubuntu 24.04 under WSL, pip 24.0 running on Python 3.12.3 installed `pip/_internal/__init__.py` with execute bits from the 25.3 wheel under every tested umask. The same path from the 25.2 wheel had no execute bits. The ordinary module `pip/__main__.py` served as a control. Its archived mode was `0644` in both wheels, and its installed mode followed the umask.
