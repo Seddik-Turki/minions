@@ -7783,6 +7783,8 @@ A worker checking an aircraft attribute can inspect each matched plane once. To 
 
 The unit of counting changes the result. Using manufacturer strings exactly as recorded, AIRBUS INDUSTRIE ranked second by matched aircraft (400), while EMBRAER ranked second by matched flights (66,068). BOEING led both counts with 1,630 aircraft and 82,912 flights. AIRBUS and AIRBUS INDUSTRIE remain separate labels in this replay. The flight counts describe the matched rows only.
 
+For a review per aircraft, run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --one-match-counts tailnum`. The `oneMatchCounts` rows give each matched tail and its flight count in lookup order. The full JSON report was 53,916 UTF-8 bytes, compared with 6,156,452 bytes when listing flight-to-tail pairs (both exclude the final line ending). The weighted export preserves the manufacturer totals below. Use pairs when a reviewer needs individual flight IDs.
+
 From the checkout, export the verified pairs locally and aggregate by lookup ID. The Python block takes the saved JSON and the pinned planes CSV as its two arguments.
 
 ```sh

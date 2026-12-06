@@ -42,6 +42,21 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate ID"):
                 audit(queue, lookup, ["answer"], ["dest"], one_match_pairs=("ticket", "record"), index_queue=True)
 
+    def test_one_match_counts_are_queue_row_weights_in_lookup_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            queue.write_text("key\nB\nX\nB\nA\n\nZ\n")
+            lookup.write_text("id,key\nr1,A\nr2,B\nr3,X\nr4,X\nr5,Y\n")
+            for indexed in (False, True):
+                result = audit(queue, lookup, ["key"], one_match_counts="id", index_queue=indexed)
+                self.assertEqual(result["oneMatchCounts"], [["r1", 1], ["r2", 2]])
+                self.assertEqual(result["oneMatch"], 3)
+                self.assertNotIn("oneMatchPairs", result)
+            with lookup.open("a") as stream:
+                stream.write("r5,unused\n")
+            with self.assertRaisesRegex(ValueError, "duplicate ID"):
+                audit(queue, lookup, ["key"], one_match_counts="id")
+
     def test_distinguishing_field_requires_all_candidates_to_have_unique_nonempty_values(self):
         with tempfile.TemporaryDirectory() as root:
             q, d = Path(root) / "q.csv", Path(root) / "d.csv"

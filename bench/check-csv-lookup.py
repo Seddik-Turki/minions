@@ -36,7 +36,7 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None):
+          one_match_pairs=None, one_match_counts=None):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
@@ -57,6 +57,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         elif queued is None or key in queued:
             candidates[key] += 1
 
+    unique_uses = Counter()
     matched_keys = set()
     unmatched = Counter()
     expanding = Counter()
@@ -82,6 +83,8 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
                 unmatched[key] += frequency
         elif count == 1:
             one += frequency
+            if one_match_counts is not None:
+                unique_uses[key] += frequency
         else:
             many += frequency
             if distinguish_by is not None or top_expansion or ambiguous_ids is not None or ambiguous_lookup_ids is not None:
@@ -131,6 +134,13 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
                 "missingAndRepeatedNonempty": len(missing & repeated),
             },
         }
+    if one_match_counts is not None:
+        counts = []
+        for *parts, row_id in keys(lookup, [*lookup_fields, one_match_counts], unique_id=one_match_counts):
+            frequency = unique_uses[tuple(parts)]
+            if frequency:
+                counts.append([row_id, frequency])
+        report["oneMatchCounts"] = counts
     if one_match_pairs is not None:
         queue_id, lookup_id = one_match_pairs
         only_candidate = {}
@@ -173,6 +183,8 @@ if __name__ == "__main__":
                         help="list up to N complete unmatched keys by queue-row count, then key")
     parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
                         help="rank matched keys by extra output rows beyond one match per queued row")
+    parser.add_argument("--one-match-counts", metavar="LOOKUP_ID_COLUMN",
+                        help="list [lookup ID, uniquely matched queue rows] for used records in lookup order")
     parser.add_argument("--one-match-pairs", nargs=2, metavar=("QUEUE_ID_COLUMN", "LOOKUP_ID_COLUMN"),
                         help="list [queue ID, lookup ID] for each uniquely matched queue row in queue order")
     parser.add_argument("--one-match-ids", metavar="QUEUE_ID_COLUMN",
@@ -203,7 +215,7 @@ if __name__ == "__main__":
                        distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
-                       one_match_pairs=args.one_match_pairs)
+                       one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
