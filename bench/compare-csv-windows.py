@@ -1,5 +1,5 @@
 """Compare distinct CSV keys in two consecutive rolling calendar-month windows."""
-from collections import Counter
+from collections import Counter, defaultdict
 import argparse
 import csv
 import json
@@ -8,7 +8,7 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False, count_continuing_by=None):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False, count_continuing_by=None, member_changes_by=None):
     if evidence and summary:
         raise ValueError("Choose either evidence or summary")
     if not 1 <= min_active_months <= width:
@@ -16,6 +16,9 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     key_fields = [key_field] if isinstance(key_field, str) else list(key_field)
     if not key_fields or len(set(key_fields)) != len(key_fields):
         raise ValueError("Expected distinct key columns")
+    if member_changes_by is not None:
+        if evidence or summary or len(key_fields) < 2 or member_changes_by not in key_fields:
+            raise ValueError("--member-changes-by requires a composite key containing the group column and its own detail mode")
     if count_continuing_by is not None:
         if not summary or count_continuing_by not in key_fields:
             raise ValueError("--count-continuing-by requires --summary and a column selected by --key")
@@ -79,6 +82,23 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
                 index = key_fields.index(count_continuing_by)
                 count = len({key[index] for key in shared})
             result["continuingDistinct"] = {"column": count_continuing_by, "count": count}
+    elif member_changes_by is not None:
+        index = key_fields.index(member_changes_by)
+        def grouped(keys):
+            groups = defaultdict(set)
+            for key in keys:
+                groups[key[index]].add(key[:index] + key[index+1:])
+            return groups
+        before, after = grouped(old), grouped(new)
+        continuing_groups = before.keys() & after.keys()
+        changes = []
+        for group in sorted(continuing_groups):
+            prior, current = before[group], after[group]
+            if prior != current:
+                changes.append({"group": group, "oldCount": len(prior), "newCount": len(current),
+                                "removed": sorted(prior-current), "added": sorted(current-prior)})
+        result.update(groupColumn=member_changes_by, memberColumns=[k for k in key_fields if k != member_changes_by],
+                      continuingGroups=len(continuing_groups), changedGroups=changes)
     else:
         result.update(added=sorted(new-old), removed=sorted(old-new))
     if len(key_fields) > 1:
@@ -112,6 +132,8 @@ if __name__ == "__main__":
     parser.add_argument("--count-continuing-by", metavar="KEY_COLUMN",
                         help="with --summary, count distinct values of this column among continuing keys")
     detail = parser.add_mutually_exclusive_group()
+    detail.add_argument("--member-changes-by", metavar="KEY_COLUMN",
+                        help="show added and removed member tuples for changed groups present in both windows")
     detail.add_argument("--summary", action="store_true", help="return counts of added, removed and continuing keys")
     detail.add_argument("--evidence", action="store_true",
                         help="show the first CSV record end line for each active month of each changed key")
@@ -124,7 +146,7 @@ if __name__ == "__main__":
     try:
         result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
                          args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank, summary=args.summary,
-                         count_continuing_by=args.count_continuing_by)
+                         count_continuing_by=args.count_continuing_by, member_changes_by=args.member_changes_by)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")

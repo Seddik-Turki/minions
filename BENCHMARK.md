@@ -8885,6 +8885,8 @@ To check your own CSV, run `python bench/compare-csv-windows.py flights.csv --ye
 
 To track routes, replace `--key dest` with `--key origin --key dest`. The same January–March and February–April windows contained 200 and 201 origin–destination pairs. Four pairs entered (JFK–ABQ, JFK–IAH, JFK–SDF, LGA–AVL) and three left (EWR–AVL, JFK–MEM, LGA–BWI). AVL remained in the destination inventory while the origin serving it changed. The composite-key report returns components in argument order and keeps them separate even when a component contains punctuation.
 
+To identify the actual origins in a swap, run `python bench/compare-csv-windows.py flights.csv --year year --month month --key dest --key origin --start 2013-01 --months 3 --member-changes-by dest`. Each changed destination present in both windows has its added and removed origin tuples. The recurring-month threshold, if supplied, applies to each complete route before grouping.
+
 How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
 
 Run this SQLite query after importing the pinned CSV as `flights`. It counts each continuing destination once per shift, regardless of flight volume. The three result columns are continuing pairs, pairs with a changed origin set, and changed pairs with equal origin counts.

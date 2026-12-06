@@ -61,6 +61,11 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
                    "--year", "y", "--month", "m", "--key", "tag", "--key", "node",
                    "--start", "2026-01", "--months", "1"]
+            groups = json.loads(subprocess.check_output(cmd + ["--member-changes-by", "node"]))
+            self.assertEqual(groups["continuingGroups"], 2)
+            self.assertEqual(groups["memberColumns"], ["tag"])
+            self.assertEqual(groups["changedGroups"], [
+                {"group": "B", "oldCount": 1, "newCount": 1, "removed": [["P"]], "added": [["Q"]]}])
             for column, expected in (("node", 1), ("tag", 2)):
                 report = json.loads(subprocess.check_output(cmd + ["--summary", "--count-continuing-by", column]))
                 self.assertEqual(report["continuingCount"], 2)
