@@ -274,6 +274,10 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
 
+When a worker has a byte limit, run `python bench/locate-csv-records.py export.csv --chunk-bytes N` from the Minions checkout. Add `--keep-group FIELD` for records that must travel together, repeating the option for a composite key. Each chunk's `packetBytes` counts the original header plus its inclusive data range. Preserve the original UTF-8 bytes and line endings when assembling that input. If a group exceeds the cap, use the reported range and required bytes to decide whether to select fewer fields or raise the budget.
+
+To audit an existing row-based plan, add `--measure-bytes` to `--chunk-records` or `--max-chunks`. For a model token limit, tokenize the complete rendered request, including instructions and tool schemas, and reserve room for the response.
+
 If a worker needs every row for an entity, pass `--keep-group FIELD`. Repeat the option for each part of a composite key, such as `--keep-group year --keep-group month --keep-group day`. The planner reports an error if a group reappears later in the file. Preserve the original line references if you regroup the export. [Whole-day assignment replay](sidekick://benchmarks/topics/what-row-budget-lets-34-assignments-cover-every-whole-flight-day)
 
 ## Reviewing localized text
