@@ -11673,42 +11673,7 @@ For each pair of adjacent pinned pip wheels, compare Python files under `pip/` a
 
 For example, `pip/_internal/utils/parallel.py` in 20.2 and 20.3 had 3,404 bytes in both releases. Its first differing byte was at zero-based offset 1,030, just beyond the 1,024-byte prefix. For a worker reviewing a large release, establish which files changed locally, then send a diff excerpt that includes the changed region. A matching preview can support a claim about the displayed bytes only.
 
-Pass the pinned wheel directory to this replay. It compares the full decompressed bytes before checking what each preview would expose.
-
-```python
-from collections import Counter
-from pathlib import Path
-import runpy, sys, zipfile
-
-survey = runpy.run_path("bench/survey-pip-vendoring.py")
-versions = sorted((name.split("-")[1] for name in survey["PUBLISHED"]),
-                  key=lambda v: tuple(map(int, v.split("."))))
-previous = {}
-misses = Counter()
-examples = {}
-shared = changed = equal_size_edits = 0
-for version in versions:
-    with zipfile.ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
-        current = {name: archive.read(name) for name in archive.namelist()
-                   if name.startswith("pip/") and name.endswith(".py")}
-    for name in sorted(previous.keys() & current.keys()):
-        shared += 1
-        old, new = previous[name], current[name]
-        if old == new:
-            continue
-        changed += 1
-        if len(old) != len(new):
-            continue
-        equal_size_edits += 1
-        for width in (64, 256, 1024):
-            if old[:width] == new[:width] and old[-width:] == new[-width:]:
-                misses[width] += 1
-                examples.setdefault(width, (prior_version, version, name, len(old),
-                    next(i for i, pair in enumerate(zip(old, new)) if pair[0] != pair[1])))
-    previous, prior_version = current, version
-print(shared, changed, equal_size_edits, dict(misses))
-print(examples)
-```
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-excerpt-coverage` with the 27 pinned wheels. The command checks the archive digests and reports the first missed edit for each excerpt width, including the path and zero-based byte offset.
 
 #### Does one changed line give a worker enough evidence to review a file?
 
@@ -11716,22 +11681,7 @@ Of the 251 same-size edits in the preceding replay, 235 kept every LF separator 
 
 For a worker asked to explain *all* edits, compare the full files locally and include the source range for each changed region. This replay measures coverage of edited lines. Even when a packet includes every edit, understanding a change can require surrounding code. The 16 same-size pairs with different line layouts are outside this positional comparison.
 
-To reproduce, initialize `counts = Counter()` and `example = None` before the preceding release loop. Insert this block immediately after `equal_size_edits += 1`, at the same indentation. After the release loop, print `counts` and `example`.
-
-```python
-before, after = old.split(b"\n"), new.split(b"\n")
-if list(map(len, before)) == list(map(len, after)):
-    counts["aligned"] += 1
-    lines = [i for i, (a, b) in enumerate(zip(before, after), 1) if a != b]
-    counts["one changed line" if len(lines) == 1 else "multiple changed lines"] += 1
-    runs = 1 + sum(b != a + 1 for a, b in zip(lines, lines[1:]))
-    if runs > 1:
-        counts["separate runs"] += 1
-        if example is None:
-            example = prior_version, version, name, lines
-    if lines[-1] > lines[0] + 3:
-        counts["outside first line plus three"] += 1
-```
+The same `--compare-excerpt-coverage` report includes the line counts. Read `beyondFirstWindow` for edits outside the first changed line and the following three lines.
 
 #### Which changed file replaced the most lines of source?
 

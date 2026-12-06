@@ -523,6 +523,45 @@ def compare_timestamps(wheels):
                          for content in ("changed", "unchanged")}}
 
 
+def compare_excerpt_coverage(wheels):
+    counts = Counter(shared=0, changed=0, equalSize=0, aligned=0,
+                     singleLine=0, multipleLines=0, separateRuns=0, beyondFirstWindow=0)
+    missed = dict.fromkeys((64, 256, 1024), 0)
+    examples = {}
+    previous = {}
+    for wheel in wheels:
+        version = wheel.name.split("-")[1]
+        with ZipFile(wheel) as archive:
+            current = {name: archive.read(name) for name in archive.namelist()
+                       if name.startswith("pip/") and name.endswith(".py")}
+        for name in sorted(previous.keys() & current.keys()):
+            counts["shared"] += 1
+            old, new = previous[name], current[name]
+            if old == new:
+                continue
+            counts["changed"] += 1
+            if len(old) != len(new):
+                continue
+            counts["equalSize"] += 1
+            for width in missed:
+                if old[:width] == new[:width] and old[-width:] == new[-width:]:
+                    missed[width] += 1
+                    if width not in examples:
+                        offset = next(i for i, (a, b) in enumerate(zip(old, new)) if a != b)
+                        examples[width] = dict(before=prior_version, after=version, path=name,
+                                               size=len(old), firstChangedOffset=offset)
+            before, after = old.split(b"\n"), new.split(b"\n")
+            if list(map(len, before)) != list(map(len, after)):
+                continue
+            counts["aligned"] += 1
+            lines = [i for i, (a, b) in enumerate(zip(before, after), 1) if a != b]
+            counts["singleLine" if len(lines) == 1 else "multipleLines"] += 1
+            counts["separateRuns"] += any(b > a + 1 for a, b in zip(lines, lines[1:]))
+            counts["beyondFirstWindow"] += lines[-1] > lines[0] + 3
+        previous, prior_version = current, version
+    return {"counts": dict(counts), "missedByEdgeBytes": missed, "firstMissByEdgeBytes": examples}
+
+
 def compare_newlines(wheels):
     previous = {}
     totals = Counter()
@@ -1884,6 +1923,7 @@ if __name__ == "__main__":
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
+        ("--compare-excerpt-coverage", compare_excerpt_coverage, "measure edits hidden by head and tail or first changed-line excerpts"),
         ("--compare-newlines", compare_newlines, "count changed Python paths differing only in CRLF encoding or final LF"),
         ("--compare-line-turnover", compare_line_turnover, "compare file-size rankings with line occurrence turnover"),
         ("--compare-cochanges", compare_cochanges, "evaluate historical file co-changes on later release pairs"),
