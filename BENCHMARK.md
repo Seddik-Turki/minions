@@ -4889,6 +4889,32 @@ SELECT label, COUNT(*) AS keys, SUM(n > 1) AS repeated_keys,
 FROM sizes GROUP BY label ORDER BY label;
 ```
 
+#### Which ambiguous matches still answer the late-arrival question?
+
+Suppose a schedule worker kept local date, origin and flight number, and an outcomes worker has arrival delays from the same export. For the question "did this departure arrive at least 15 minutes late?", retain every candidate and compare its label. Of the 13,063 repeated keys, 8,744 gave the same known answer for every candidate, covering 17,601 departure rows. In 8,568 of those keys the actual delay minutes differed. The category is recoverable for those rows even though quoting a specific delay would need a stronger key.
+
+Another 26 keys (53 rows) had only missing delays. The remaining 4,293 keys (8,732 rows) had conflicting labels, counting a missing delay as a separate label. For these, request the carrier or original row ID before assigning a label to an individual departure. Keep an explicit missing label in the comparison because SQLite skips NULL in `COUNT(DISTINCT ...)`.
+
+```sql
+WITH candidates AS (
+  SELECT year, month, day, origin, flight,
+         CASE WHEN NULLIF(arr_delay, '') IS NULL THEN 'unknown'
+              WHEN CAST(arr_delay AS INTEGER) >= 15 THEN 'late'
+              ELSE 'below' END AS label
+  FROM flights
+), repeated AS (
+  SELECT COUNT(*) AS n, COUNT(DISTINCT label) AS labels,
+         MIN(label) AS first_label
+  FROM candidates GROUP BY year, month, day, origin, flight
+  HAVING COUNT(*) > 1
+)
+SELECT CASE WHEN labels > 1 THEN 'conflicting'
+            WHEN first_label = 'unknown' THEN 'all missing'
+            ELSE 'known agreement' END AS outcome,
+       COUNT(*) AS keys, SUM(n) AS departure_rows
+FROM repeated GROUP BY outcome ORDER BY outcome;
+```
+
 #### Can a unique flight key join to the wrong day?
 
 A schedule worker and an outcomes worker can each produce one row per flight and still disagree about which date identifies it. In the pinned NYC flights export, the year, month and day columns give the local departure date. The scheduled hour in `time_hour` is expressed in UTC. We simulated a parent joining the UTC date from the schedule to the local date in the outcomes, with the same origin, carrier and flight number on both sides.
