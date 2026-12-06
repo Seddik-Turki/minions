@@ -875,6 +875,12 @@ test('scouting reuses recent observations and retains independent search evidenc
     fresh.groqDeprecations.bundledRouteMatches);
   assert.equal(failed.groqDeprecations.stale,true);
   assert.deepEqual(failed.groqDeprecations.bundledRouteMatches,fresh.groqDeprecations.bundledRouteMatches);
+  const ledger=(await findModelLeads('exact/id')).omniRouteEvidence;
+  assert.equal(ledger.stale,true);
+  assert.equal(ledger.observedAt,fresh.omniRouteEvidence.observedAt);
+  assert.deepEqual(ledger.claims,['groq','fixture-before'].map(provider=>({provider,model:'exact/id',
+    claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01'})));
+  assert.deepEqual((await findModelLeads('Exact/id')).omniRouteEvidence.claims,[]);
   const migration=(await findModelLeads('older')).groqDeprecations;
   assert.equal(migration.stale,true);
   assert.deepEqual(migration.notices,[
@@ -1204,6 +1210,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.ok(cold.sources.every(s=>s.listing==='no_snapshot'));
   assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
   assert.equal(cold.documentedLeads,undefined);
+  assert.equal(cold.omniRouteEvidence.claims,null);
   assert.equal(cold.huggingFacePromotions.listing,'no_snapshot');
   const bundled=await findModelLeads('Qwen/Qwen2.5-7B-Instruct');
   assert.deepEqual(bundled.documentedLeads,[{provider:'siliconflow',status:'research_only',

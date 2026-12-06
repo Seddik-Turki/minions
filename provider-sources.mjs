@@ -818,11 +818,12 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
       ...(outcome==='incomplete_tool_round_trip' && {reason:probe.incompleteToolRoundTrip.reason}),
       dossierUri:'sidekick://providers/research/'+provider.id});
   }
-  const [huggingFacePromotions,electronHubTools,nvidia,groq]=await Promise.all([
+  const [huggingFacePromotions,electronHubTools,nvidia,groq,omni]=await Promise.all([
     savedModelOffers('huggingface-promotions',huggingFaceInventoryUrl,model),
     savedModelOffers('electronhub-tools',electronInventoryUrl,model),
     scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false),
-    scoutEvidence('groq-deprecations',groqDeprecationsUrl,false,false)
+    scoutEvidence('groq-deprecations',groqDeprecationsUrl,false,false),
+    scoutEvidence('omniroute-evidence',omniEvidenceUrl,false,false)
   ]);
   if(checkBudget) {
     huggingFacePromotions.budget={promptTokens,outputTokens};
@@ -852,7 +853,11 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const groqDeprecations={source:groqDeprecationsUrl,observedAt:groq.observedAt,stale:groq.stale,
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
     notices:groq.observedAt ? notices : null};
-  return {model,sources,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
+  const omniRouteEvidence={source:omniEvidenceUrl,observedAt:omni.observedAt,stale:omni.stale,
+    lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
+    claims:omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
+      claims.filter(claim=>claim.model===model).map(claim=>({provider:id,...claim}))) : null};
+  return {model,sources,omniRouteEvidence,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
@@ -1160,6 +1165,15 @@ async function readObservation(id,name,cutoff) {
       if(!row.modelLimits.every(limit=>remaining.delete(limit.model)))
         throw new InvalidSnapshotError('Invalid model quota mapping in saved provider snapshot '+id+'/'+name);
     }
+  }
+  if(id==='omniroute-evidence' && !name.endsWith('.failed.json')) {
+    const entries=observation.entries;
+    if(!Array.isArray(entries) || !entries.length || !entries.every(entry=>validProviderId(entry?.id) &&
+        Array.isArray(entry.claims) && entry.claims.length && entry.claims.every(claim=>
+          validListedModel(claim?.model) && realDate(claim.checkedAt) && typeof claim.claim==='string' &&
+          claim.claim.trim() && typeof claim.sourceUrl==='string' && URL.canParse(claim.sourceUrl) &&
+          new URL(claim.sourceUrl).protocol==='https:')))
+      throw new InvalidSnapshotError('Invalid OmniRoute claims in saved provider snapshot '+id+'/'+name);
   }
   if(id==='groq-deprecations' && !name.endsWith('.failed.json') && !validGroqSnapshot(observation.entries))
     throw new InvalidSnapshotError('Invalid Groq notices in saved provider snapshot '+id+'/'+name);
