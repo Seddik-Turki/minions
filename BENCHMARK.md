@@ -708,6 +708,39 @@ for (tag, minute), mask in masks.items():
 print(len(masks), span_hits, sustained, totals)
 ```
 
+Choosing the shorter JSON row per tag and minute saved another 3,591 input tokens over always sending a mask. JSON type tells the receiver whether to decode an offset array or a hexadecimal string. Both preserve all occupied seconds. Each measurement tokenizes one complete packet in first-seen order, with one LF per row. Worker accuracy and billed credits were outside this replay.
+
+| Occupied seconds per row | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Offset array | 168,857 | 104,727 |
+| 15-digit hexadecimal string | 82,867 | 32,309 |
+| Shorter serialized row, array on ties | 69,049 | 28,718 |
+
+Continue the Python replay above with Node and `js-tiktoken@1.0.21` available to `require`.
+
+```python
+import subprocess
+packets = [[], [], []]
+for (tag, minute), mask in masks.items():
+    seconds = [s for s in range(60) if mask >> s & 1]
+    offsets, bits = [json.dumps([tag, minute, value], separators=(",", ":")) + "\n"
+                     for value in (seconds, f"{mask:015x}")]
+    selected = min((offsets, bits), key=len)
+    value = json.loads(selected)[2]
+    assert (int(value, 16) if isinstance(value, str) else sum(1 << s for s in value)) == mask
+    for packet, row in zip(packets, (offsets, bits, selected)):
+        packet.append(row)
+script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const rows of packets) {
+  const text = rows.join('');
+  console.log(rows.length, Buffer.byteLength(text), enc.encode(text).length);
+}
+"""
+subprocess.run(["node", "-e", script], input=json.dumps(packets).encode(), check=True)
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
