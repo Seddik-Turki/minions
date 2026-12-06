@@ -555,6 +555,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   let pageMode=null, successorLimits={context_length:"64000",max_completion_tokens:0};
   let promoted='worker', successorPricing={type:'per_token',coefficient:8};
   let corruptLedger=false;
+  let groqChange='';
   let requests=0,offline=false,routerOnly=false,largeInventory=false,moved=false;
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     requests++;
@@ -562,7 +563,9 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(offline) return new Response(null,{status:503});
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
-      '| older | 1/6/25 | newer or other (text only) |','| older | 2/6/25 | — |'
+      ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
+      groqChange==='edited' ? '| older | 1/8/25 | next |' : '| older | 1/6/25 | newer or other (text only) |',
+      '| older | 2/6/25 | — |'
     ].join('\n'));
     if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
@@ -1056,6 +1059,21 @@ test('scouting reuses recent observations and retains independent search evidenc
   const restored=(await providerScout({refresh:true,summary:true})).omniRouteRetired;
   assert.equal(restored.stale,false);
   assert.deepEqual(restored.sourceUrlChanges,{added:[],removed:[]});
+  assert.equal(fresh.groqDeprecations.noticeChanges,null);
+  groqChange='moved';
+  const movedNotice=(await providerScout({refresh:true,summary:true})).groqDeprecations;
+  assert.deepEqual(movedNotice.noticeChanges,{added:[],removed:[]});
+  groqChange='edited';
+  const editedNotice=(await providerScout({refresh:true,summary:true})).groqDeprecations;
+  assert.deepEqual(editedNotice.newIds,[]);
+  assert.deepEqual(editedNotice.noticeChanges,{
+    added:[{model:'older',shutdownDate:'2025-01-08',replacementText:'next',sourceLine:3}],
+    removed:[{model:'older',shutdownDate:'2025-01-06',replacementText:'newer or other (text only)',sourceLine:4}]
+  });
+  offline=true;
+  const staleNotice=(await providerScout({refresh:true})).groqDeprecations;
+  assert.equal(staleNotice.stale,true);
+  assert.deepEqual(staleNotice.noticeChanges,editedNotice.noticeChanges);
   const transfer=transitioned.repositorySearch;
   assert.deepEqual(transfer.newIds,['fixture/brand-new']);
   assert.equal(transfer.searches.find(s=>s.query.startsWith('gateway models')).distinctCount,2);

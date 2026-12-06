@@ -296,6 +296,23 @@ function groqDeprecationEntries(document) {
   return [...models.values()];
 }
 
+function compareGroqNotices(previous,current) {
+  if(!previous) return null;
+  function index(entries) {
+    const facts=new Map();
+    for(const {id,notices} of entries) {
+      for(const notice of notices) {
+        const key=JSON.stringify([id,notice.shutdownDate,notice.replacementText]);
+        if(!facts.has(key)) facts.set(key,{model:id,...notice});
+      }
+    }
+    return facts;
+  }
+  const before=index(previous),after=index(current);
+  const difference=(left,right)=>[...left].filter(([key])=>!right.has(key)).map(([,row])=>row);
+  return {added:difference(after,before),removed:difference(before,after)};
+}
+
 function ledgerSourceUrls(file) {
   if(file.encoding!=='base64' || typeof file.content!=='string')
     throw Error('OmniRoute ledger content unavailable');
@@ -469,7 +486,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const before=new Set(previous.sourceUrls),after=new Set(latest.sourceUrls);
     sourceUrlChanges={added:[...after].filter(url=>!before.has(url)),removed:[...before].filter(url=>!after.has(url))};
   }
-  return {url:latest?.url ?? url,...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries)}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
