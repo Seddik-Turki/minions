@@ -11,6 +11,15 @@ rank_hours = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py"
 
 
 class HourlyAlertTest(unittest.TestCase):
+    def test_half_alert_window_elapsed_time_and_ties(self):
+        window = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["half_alert_window"]
+        self.assertIsNone(window({0: (0, 10)})["window"])
+        hours = {h * 3600: (n, n) for h, n in [(0, 3), (2, 3), (100, 3), (102, 2)]}
+        self.assertEqual(window(hours), {"totalAlerts": 11, "requiredAlerts": 6,
+                         "window": {"start": 0, "endExclusive": 10800, "elapsedHours": 3, "alerts": 6}})
+        hours[102 * 3600] = (3, 3)
+        self.assertEqual(window(hours)["window"]["start"], 0)
+
     def test_require_certified_exit_codes(self):
         script = Path(__file__).with_name("rank-hourly-alerts.py")
         with tempfile.TemporaryDirectory() as directory:

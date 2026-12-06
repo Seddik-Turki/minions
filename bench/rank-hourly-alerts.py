@@ -80,6 +80,31 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
+def half_alert_window(counts):
+    """Shortest whole-hour interval covering half the alerts, earliest on ties."""
+    total = sum(alerts for alerts, _ in counts.values())
+    required = (total + 1) // 2
+    result = {"totalAlerts": total, "requiredAlerts": required, "window": None}
+    if total == 0:
+        return result
+    hours = sorted(hour for hour in counts if counts[hour][0])
+    left = 0
+    alerts = 0
+    best_span = None
+    for end in hours:
+        alerts += counts[end][0]
+        while alerts - counts[hours[left]][0] >= required:
+            alerts -= counts[hours[left]][0]
+            left += 1
+        start = hours[left]
+        span = (end - start) // 3600 + 1
+        if alerts >= required and (best_span is None or span < best_span):
+            best_span = span
+            result["window"] = {"start": start, "endExclusive": end + 3600,
+                                "elapsedHours": span, "alerts": alerts}
+    return result
+
+
 def unique_packet_fields(pairs):
     fields = {}
     for key, value in pairs:
@@ -164,6 +189,8 @@ if __name__ == "__main__":
                         help="verify top alert-count membership from range-aware JSONL packets")
     parser.add_argument("--require-certified", action="store_true",
                         help="with --verify-shortlists, exit 3 if membership is uncertified")
+    mode.add_argument("--half-alert-window", action="store_true",
+                      help="find the earliest shortest continuous UTC interval containing at least half the recorded alerts")
     args = parser.parse_args()
     if args.require_certified and not args.verify_shortlists:
         parser.error("--require-certified requires --verify-shortlists")
@@ -174,6 +201,10 @@ if __name__ == "__main__":
             if len(args.inputs) != 1 or args.min_records != 1 or args.unique_hours_per_file:
                 parser.error("--verify-shortlists requires one JSONL file and no CSV filters")
             result = verify_shortlists(args.inputs[0], args.top)
+        elif args.half_alert_window:
+            if args.min_records != 1 or args.top != 10:
+                parser.error("--half-alert-window uses all recorded alerts and takes no ranking filters")
+            result = half_alert_window(read_hour_counts(args.inputs, args.unique_hours_per_file))
         elif args.emit_shortlist:
             if len(args.inputs) != 1 or args.min_records != 1:
                 parser.error("--emit-shortlist requires one slice CSV and no minimum-volume filter")

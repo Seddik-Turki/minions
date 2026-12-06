@@ -838,6 +838,12 @@ for floor in (1, 100, 1000):
           "top-ten overlap", len(set(count_order[:10]) & set(share_order[:10])))
 ```
 
+### What is the shortest continuous window containing half the recorded alerts?
+
+For an incident review with a limited timeline, merge the hourly alert counts from all disjoint slices. Run `python bench/rank-hourly-alerts.py --half-alert-window slice1.csv slice2.csv` with the full set of slice files. The checker measures elapsed UTC hours, including gaps, and picks the earliest start among equally short windows. A capture with zero recorded alerts yields a null window.
+
+In the 4,747,963-record BGL archive, the target was 174,230 of 348,460 tagged records. Two whole-hour windows tied at 64 hours. The earlier window ran from 2005-06-12 01:00 UTC through 2005-06-14 17:00 UTC (exclusive) and contained 192,925 alerts. Every shorter whole-hour window fell below half. These counts describe recorded alert volume across nodes and alert types. Determining whether the records share a cause requires separate evidence.
+
 ### How many local alert hours establish the global top ten?
 
 A reviewer needs the ten UTC hours with the largest alert counts across the full BGL log. Keep the same 48 disjoint slices of 100,000 records (the final slice is shorter) and apply no minimum volume. Each slice returns up to the requested number of hours in descending alert count, breaking ties by earliest hour, plus the largest omitted count or zero if it omitted nothing.
