@@ -1,0 +1,99 @@
+{
+  "sourceSha256": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42",
+  "task": "For this rolling fleet report, give five numbers: carrier/aircraft pairs in the old window and new window, pairs added, pairs removed, and pairs continuing. Do the records establish that any aircraft was acquired or disposed of? Cite the actual terminal line number. Under 90 words.",
+  "onlyRoute": "gemini-lite",
+  "nativeFallback": false,
+  "expected": {
+    "old": 3577,
+    "new": 3616,
+    "added": 127,
+    "removed": 88,
+    "continuing": 3489,
+    "ownershipChange": "undetermined"
+  },
+  "runs": [
+    {
+      "arm": "full",
+      "terminalOutput": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 3577, \"newDistinct\": 3616, \"added\": [[\"AA\", \"N3KGAA\"], [\"AA\", \"N3KHAA\"], [\"AA\", \"N3KJAA\"], [\"AS\", \"N413AS\"], [\"AS\", \"N419AS\"], [\"AS\", \"N525AS\"], [\"AS\", \"N527AS\"], [\"AS\", \"N538AS\"], [\"AS\", \"N586AS\"], [\"B6\", \"N355JB\"], [\"DL\", \"N1501P\"], [\"DL\", \"N171DZ\"], [\"DL\", \"N177DN\"], [\"DL\", \"N178DN\"], [\"DL\", \"N182DN\"], [\"DL\", \"N184DN\"], [\"DL\", \"N188DN\"], [\"DL\", \"N190DN\"], [\"DL\", \"N194DN\"], [\"DL\", \"N197DN\"], [\"DL\", \"N351NB\"], [\"DL\", \"N394DL\"], [\"DL\", \"N522US\"], [\"DL\", \"N531US\"], [\"DL\", \"N670US\"], [\"DL\", \"N675MC\"], [\"DL\", \"N757AT\"], [\"DL\", \"N762NC\"], [\"DL\", \"N766NC\"], [\"DL\", \"N770NC\"], [\"DL\", \"N774NC\"], [\"DL\", \"N777NC\"], [\"DL\", \"N779NC\"], [\"DL\", \"N786NC\"], [\"DL\", \"N787NC\"], [\"DL\", \"N903DA\"], [\"DL\", \"N917DN\"], [\"DL\", \"N944DN\"], [\"DL\", \"N964DN\"], [\"EV\", \"N146PQ\"], [\"EV\", \"N153PQ\"], [\"FL\", \"N240AT\"], [\"FL\", \"N279AT\"], [\"FL\", \"N285AT\"], [\"FL\", \"N315AT\"], [\"FL\", \"N336AT\"], [\"FL\", \"N338AT\"], [\"HA\", \"N391HA\"], [\"HA\", \"N392HA\"], [\"MQ\", \"N658MQ\"], [\"MQ\", \"N668MQ\"], [\"MQ\", \"N677MQ\"], [\"MQ\", \"N686MQ\"], [\"MQ\", \"N812MQ\"], [\"MQ\", \"N838MQ\"], [\"MQ\", \"N907MQ\"], [\"MQ\", \"N941MQ\"], [\"UA\", \"N36469\"], [\"UA\", \"N37470\"], [\"UA\", \"N37471\"], [\"UA\", \"N646UA\"], [\"UA\", \"N652UA\"], [\"UA\", \"N653UA\"], [\"UA\", \"N663UA\"], [\"UA\", \"N777UA\"], [\"UA\", \"N77867\"], [\"US\", \"N150UW\"], [\"US\", \"N151UW\"], [\"US\", \"N435US\"], [\"US\", \"N439US\"], [\"US\", \"N440US\"], [\"US\", \"N441US\"], [\"US\", \"N442US\"], [\"US\", \"N451UW\"], [\"US\", \"N456UW\"], [\"US\", \"N631AW\"], [\"US\", \"N836AW\"], [\"VX\", \"N521VA\"], [\"VX\", \"N522VA\"], [\"VX\", \"N524VA\"], [\"VX\", \"N526VA\"], [\"VX\", \"N527VA\"], [\"VX\", \"N529VA\"], [\"VX\", \"N530VA\"], [\"WN\", \"N267WN\"], [\"WN\", \"N340LV\"], [\"WN\", \"N346SW\"], [\"WN\", \"N354SW\"], [\"WN\", \"N395SW\"], [\"WN\", \"N412WN\"], [\"WN\", \"N502SW\"], [\"WN\", \"N508SW\"], [\"WN\", \"N510SW\"], [\"WN\", \"N515SW\"], [\"WN\", \"N521SW\"], [\"WN\", \"N522SW\"], [\"WN\", \"N525SW\"], [\"WN\", \"N527SW\"], [\"WN\", \"N601WN\"], [\"WN\", \"N606SW\"], [\"WN\", \"N645SW\"], [\"WN\", \"N650SW\"], [\"WN\", \"N670SW\"], [\"WN\", \"N685SW\"], [\"WN\", \"N687SW\"], [\"WN\", \"N8320J\"], [\"WN\", \"N8328A\"], [\"WN\", \"N8610A\"], [\"WN\", \"N8612K\"], [\"WN\", \"N932WN\"], [\"WN\", \"N948WN\"], [\"YV\", \"N909FJ\"], [\"YV\", \"N912FJ\"], [\"YV\", \"N915FJ\"], [\"YV\", \"N916FJ\"], [\"YV\", \"N917FJ\"], [\"YV\", \"N918FJ\"], [\"YV\", \"N919FJ\"], [\"YV\", \"N920FJ\"], [\"YV\", \"N921FJ\"], [\"YV\", \"N922FJ\"], [\"YV\", \"N925FJ\"], [\"YV\", \"N927LR\"], [\"YV\", \"N928LR\"], [\"YV\", \"N929LR\"], [\"YV\", \"N935LR\"], [\"YV\", \"N939LR\"]], \"removed\": [[\"9E\", \"N181PQ\"], [\"9E\", \"N187PQ\"], [\"9E\", \"N197PQ\"], [\"AA\", \"N322AA\"], [\"AA\", \"N325AA\"], [\"AA\", \"N384AA\"], [\"AA\", \"N395AA\"], [\"AA\", \"N455AA\"], [\"AA\", \"N4WYAA\"], [\"AA\", \"N509AA\"], [\"AA\", \"N536AA\"], [\"AA\", \"N5DFAA\"], [\"AA\", \"N5ECAA\"], [\"AA\", \"N5EHAA\"], [\"AA\", \"N7BFAA\"], [\"AS\", \"N305AS\"], [\"AS\", \"N307AS\"], [\"AS\", \"N320AS\"], [\"AS\", \"N323AS\"], [\"AS\", \"N518AS\"], [\"AS\", \"N529AS\"], [\"AS\", \"N537AS\"], [\"AS\", \"N558AS\"], [\"AS\", \"N579AS\"], [\"AS\", \"N589AS\"], [\"AS\", \"N596AS\"], [\"AS\", \"N597AS\"], [\"DL\", \"N519US\"], [\"DL\", \"N521US\"], [\"DL\", \"N540US\"], [\"DL\", \"N543US\"], [\"DL\", \"N551NW\"], [\"DL\", \"N590NW\"], [\"DL\", \"N767NC\"], [\"DL\", \"N835MH\"], [\"DL\", \"N865DA\"], [\"DL\", \"N911DA\"], [\"DL\", \"N912DN\"], [\"DL\", \"N916DN\"], [\"DL\", \"N929DN\"], [\"DL\", \"N965DN\"], [\"EV\", \"N859AS\"], [\"F9\", \"N953FR\"], [\"FL\", \"N318AT\"], [\"MQ\", \"N601MQ\"], [\"MQ\", \"N605MQ\"], [\"MQ\", \"N633MQ\"], [\"MQ\", \"N669MQ\"], [\"MQ\", \"N672MQ\"], [\"MQ\", \"N805MQ\"], [\"MQ\", \"N819MQ\"], [\"MQ\", \"N854MQ\"], [\"MQ\", \"N909MQ\"], [\"OO\", \"N978SW\"], [\"UA\", \"N14628\"], [\"UA\", \"N14629\"], [\"UA\", \"N20904\"], [\"UA\", \"N26906\"], [\"UA\", \"N45905\"], [\"UA\", \"N62631\"], [\"UA\", \"N77865\"], [\"US\", \"N624AW\"], [\"US\", \"N801AW\"], [\"US\", \"N804AW\"], [\"US\", \"N807AW\"], [\"US\", \"N812AW\"], [\"US\", \"N831AW\"], [\"US\", \"N837AW\"], [\"US\", \"N838AW\"], [\"WN\", \"N317WN\"], [\"WN\", \"N344SW\"], [\"WN\", \"N347SW\"], [\"WN\", \"N353SW\"], [\"WN\", \"N364SW\"], [\"WN\", \"N370SW\"], [\"WN\", \"N380SW\"], [\"WN\", \"N505SW\"], [\"WN\", \"N509SW\"], [\"WN\", \"N603SW\"], [\"WN\", \"N604SW\"], [\"WN\", \"N607SW\"], [\"WN\", \"N617SW\"], [\"WN\", \"N621SW\"], [\"WN\", \"N628SW\"], [\"WN\", \"N654SW\"], [\"WN\", \"N658SW\"], [\"WN\", \"N764SW\"], [\"WN\", \"N8327A\"]], \"keyColumns\": [\"carrier\", \"tailnum\"], \"requiredNonblank\": \"tailnum\"}",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "- Old window pairs: 3,577 (line 1)\n- New window pairs: 3,616 (line 1)\n- Pairs added: 122 (line 1)\n- Pairs removed: 89 (line 1)\n- Pairs continuing: 3,455 (3,577 old - 89 removed)\n\nThe records establish that aircraft were added and removed (acquired or disposed of from the rolling window), as shown by the \"added\" and \"removed\" lists on line 1.",
+      "attempts": [
+        {
+          "delegationId": "d36d2cf6-91b5-4313-a4a7-d5abc50af784",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 2870,
+          "outputTokens": 139,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1494
+        }
+      ],
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 3577, \"newDistinct\": 3616, \"added\": [[\"AA\", \"N3KGAA\"], [\"AA\", \"N3KHAA\"], [\"AA\", \"N3KJAA\"], [\"AS\", \"N413AS\"], [\"AS\", \"N419AS\"], [\"AS\", \"N525AS\"], [\"AS\", \"N527AS\"], [\"AS\", \"N538AS\"], [\"AS\", \"N586AS\"], [\"B6\", \"N35",
+          "truncated": true
+        }
+      ],
+      "correctCounts": 2,
+      "verdict": "incorrect"
+    },
+    {
+      "arm": "summary",
+      "terminalOutput": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 3577, \"newDistinct\": 3616, \"addedCount\": 127, \"removedCount\": 88, \"continuingCount\": 3489, \"keyColumns\": [\"carrier\", \"tailnum\"], \"requiredNonblank\": \"tailnum\"}",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "Carrier/aircraft pairs: old window 3,577; new window 3,616; pairs added 127; pairs removed 88; pairs continuing 3,489. \n\nThe records establish that aircraft were acquired (127 added) and disposed of (88 removed). \n\nTerminal line 1.",
+      "attempts": [
+        {
+          "delegationId": "d39392a4-ed8e-46a6-8188-1d3e8d809157",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 708,
+          "outputTokens": 93,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1207
+        }
+      ],
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 3577, \"newDistinct\": 3616, \"addedCount\": 127, \"removedCount\": 88, \"continuingCount\": 3489, \"keyColumns\": [\"carrier\", \"tailnum\"], \"requiredNonblank\": \"tailnum\"}"
+        }
+      ],
+      "correctCounts": 5,
+      "verdict": "incorrect"
+    }
+  ]
+}
