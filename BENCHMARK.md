@@ -7980,6 +7980,39 @@ for failed in witness | backups:
     assert all(sum(counts[o][t] for t in surviving) >= goal for o, goal in zip(airports, targets))
 ```
 
+### How many follow-ups are needed once the failed lookup is known?
+
+For the same fixed 172-tail queue, waiting for the results reduces the worst-case follow-up requirement from nine preselected backups to **six targeted lookups**. This assumes one original lookup fails, the parent learns which one, and all follow-ups succeed. It requires another round of research. If every original lookup succeeds, no follow-up is needed.
+
+For each possible failed tail, select unused tails by the number of flights they cover toward the remaining airport shortfalls. Break gain ties by tail number. Across the 172 possible failures, this rule selected one follow-up in 42 cases, two in 59, three in 32, four in 33, five in two and six in four. These are counts of scenarios, with no assumption about which records are most likely to be unavailable.
+
+Six is necessary in the worst case: the original queue reaches JFK's target exactly. Losing its largest JFK contributor removes 227 flights. The five biggest remaining JFK contributions together cover only 214. This lower bound applies to any follow-up rule for this starting queue. Append the replay to the minimum-queue calculation above.
+
+```python
+from collections import Counter
+
+unused = sorted(tails - witness)
+sizes = Counter()
+for failed in sorted(witness):
+    covered = [coverage[i] - counts[o][failed] for i, o in enumerate(airports)]
+    replacements = set()
+    while any(n < target for n, target in zip(covered, targets)):
+        def gain(t):
+            return sum(min(max(0, target - n), counts[o][t])
+                       for o, n, target in zip(airports, covered, targets))
+        chosen = max((t for t in unused if t not in replacements), key=gain)
+        assert gain(chosen) > 0
+        replacements.add(chosen)
+        covered = [n + counts[o][chosen] for o, n in zip(airports, covered)]
+    sizes[len(replacements)] += 1
+    assert all(sum(counts[o][t] for t in (witness - {failed}) | replacements) >= goal
+               for o, goal in zip(airports, targets))
+print(sorted(sizes.items()))
+jfk_loss = max(counts["JFK"][t] for t in witness)
+best_five = sum(sorted((counts["JFK"][t] for t in unused), reverse=True)[:5])
+print(jfk_loss, best_five, coverage[1] - jfk_loss + best_five, targets[1])
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
