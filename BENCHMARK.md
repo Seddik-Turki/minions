@@ -776,6 +776,44 @@ The five rows below show the exact occupied ranges in the follow-up packet. Expa
 ["E",500,[[0,0],[3,3],[7,7],[27,37]]]
 ```
 
+### Which log hours should a reviewer inspect for alert volume or alert share?
+
+In the pinned BGL log, 348,460 of 4,747,963 records carry an alert tag. The largest hourly alert count was 40,960 alerts in 91,369 records (44.8%, hour starting at Unix second 1118764800). The earliest hour with a 100% alert share had 23,848 alerts in 23,848 records (1118545200). That hour ranked third by alert count. These shares describe emitted log records; inferring incident frequency or machine uptime requires other evidence.
+
+| Minimum records in an hour | Eligible hours | Hours tied at 100% alerts | Common hours in the two top tens |
+| ---: | ---: | ---: | ---: |
+| 1 | 3,619 | 27 | 3 |
+| 100 | 1,419 | 13 | 3 |
+| 1,000 | 474 | 5 | 6 |
+
+Each ranking breaks ties by earliest hour. Pick the metric and minimum volume before requesting a shortlist. When multiple workers read disjoint slices of one log, have each return alert count and total records per hour. Sum both counts for each hour before applying the volume floor or ranking shares. An hour below the floor in each slice can still qualify after merging.
+
+Replay with the pinned `BGL.zip` path as the first argument.
+
+```python
+import collections, sys, zipfile
+from fractions import Fraction
+
+hours = collections.defaultdict(lambda: [0, 0])
+with zipfile.ZipFile(sys.argv[1]) as z, z.open("BGL.log") as rows:
+    for row in rows:
+        tag, epoch, _ = row.split(None, 2)
+        counts = hours[int(epoch) // 3600 * 3600]
+        counts[0] += tag != b"-"
+        counts[1] += 1
+
+for floor in (1, 100, 1000):
+    eligible = [h for h in hours if hours[h][1] >= floor]
+    count_order = sorted(eligible, key=lambda h: (-hours[h][0], h))
+    share_order = sorted(eligible, key=lambda h: (-Fraction(*hours[h]), h))
+    winner = share_order[0]
+    ties = sum(Fraction(*hours[h]) == Fraction(*hours[winner]) for h in eligible)
+    print(floor, len(eligible), "count", count_order[0], hours[count_order[0]],
+          "share", winner, hours[winner], "share ties", ties,
+          "share winner rank by count", count_order.index(winner) + 1,
+          "top-ten overlap", len(set(count_order[:10]) & set(share_order[:10])))
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
