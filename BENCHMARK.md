@@ -3171,6 +3171,8 @@ Across the pinned MBTA feed, 13,978 distinct (exact stop name, route ID, directi
 
 Among the 101 combinations with several scheduled stop IDs, filtering to IDs with at least one regular pickup left zero IDs for 3 combinations, one for 14, and several for 84. For route 19 direction 1 at `Ave Louis Pasteur @ Longwood Ave`, stop 11780 had six prohibited visits and stop 11802 had 68 regular visits. A host can now retrieve these counts with `python bench/survey-gtfs-departures.py ARCHIVE --route-stops 19 1 "Ave Louis Pasteur @ Longwood Ave"`. For alighting, read the separate `dropOffTypeCounts` field. Both IDs had regular drop-off on every scheduled visit (6 and 68 respectively), so filtering by regular pickup would hide one valid alighting candidate. These counts span the schedule. For a particular departure, check its date, trip and stop sequence before answering.
 
+Using the regular boarding IDs to answer an alighting question changed the candidate set for **1,623 of 13,978** exact stop-name, route and direction combinations. In 826 cases the boarding set omitted at least one regular alighting ID. In 797 it added at least one ID without regular drop-off. No combination had both errors, and 12,355 had identical sets. These comparisons give each stop ID one vote if any scheduled visit allows the action; they describe the published schedule across trips and service dates.
+
 Run this replay with the pinned schedule ZIP as its first argument. In the transition counts, 2 denotes two or more IDs.
 
 ```python
@@ -3187,23 +3189,30 @@ with ZipFile(sys.argv[1]) as feed:
              if r["location_type"] in ("", "0") and r["stop_name"]}
     trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows(feed, "trips")}
     visits = defaultdict(Counter)
+    alighting = defaultdict(set)
     for r in rows(feed, "stop_times"):
         stop = r["stop_id"]
         if stop in names:
             key = (names[stop], *trips[r["trip_id"]])
             visits[key][stop, r["pickup_type"] or "0"] += 1
+            if r["drop_off_type"] in ("", "0"):
+                alighting[key].add(stop)
 
+stop_set_differences = Counter()
 transitions = Counter()
 empty_types = Counter()
 examples = {}
 for key, counts in sorted(visits.items()):
     scheduled = {stop for stop, code in counts}
     regular = {stop for stop, code in counts if code == "0"}
+    drop_off = alighting[key]
+    stop_set_differences[bool(drop_off - regular), bool(regular - drop_off)] += 1
     transition = (min(2, len(scheduled)), min(2, len(regular)))
     transitions[transition] += 1
     examples.setdefault(transition, (key, sorted(counts.items())))
     if not regular:
         empty_types[tuple(sorted({code for stop, code in counts}))] += 1
+print("missing alighting IDs, extra boarding IDs:", sorted(stop_set_differences.items()))
 print("keys", len(visits), "transitions", sorted(transitions.items()))
 print("no regular pickup by code set", sorted(empty_types.items()))
 for change in [(2, 1), (1, 0), (2, 0)]:
