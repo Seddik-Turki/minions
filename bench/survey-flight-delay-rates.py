@@ -69,6 +69,20 @@ def joint_review_plans(path):
         totals[carrier] += delay
     targets = {group: (minutes + 1) // 2 for group, minutes in totals.items()}
 
+    # Fixed certificate for the digest-pinned data. Only nonnegative weights are valid.
+    weights = dict(enumerate([3538, 3943, 2099, 1753, 2099, 0, 44, 2376, 542, 5524, 7140, 3131], start=1))
+    weights.update({"9E": 7532, "AA": 9215, "AS": 8636, "B6": 9529, "DL": 8773, "EV": 7956,
+                    "F9": 7363, "FL": 7796, "HA": 3994, "MQ": 10096, "OO": 6369, "UA": 10101,
+                    "US": 12394, "VX": 6579, "WN": 7705, "YV": 7576})
+    assert weights.keys() == targets.keys() and min(weights.values()) >= 0
+    scale = 1_000_000
+    required_credit = sum(target * weights[group] for group, target in targets.items())
+    excess_credit = sum(max(0, row.delay * (weights[row.month] + weights[row.carrier]) - scale)
+                        for row in flights)
+    lower_bound = (required_credit - excess_credit + scale - 1) // scale
+    print(f"Joint lower bound: {lower_bound} reviews (required credit {required_credit}, "
+          f"excess credit {excess_credit}, scale {scale})")
+
     for order in (("month", "carrier"), ("carrier", "month")):
         chosen, covered = set(), Counter()
         sizes = []

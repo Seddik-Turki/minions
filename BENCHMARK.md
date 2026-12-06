@@ -3668,6 +3668,12 @@ Before committing review work, compare both planning orders. Month-first selecte
 
 Run `python bench/survey-flight-delay-rates.py flights.csv --joint-review-plan` to reproduce both selections. The replay recounts covered minutes from the retained IDs and checks that removing any single retained flight would violate a target. The better list proves 16,783 reviews suffice. The month-only lower bound of 16,553 leaves a gap of 230 to the best demonstrated plan. A replacement involving several flights might close some of that gap.
 
+#### Can the monthly and carrier totals prove a stronger review minimum?
+
+At least **16,686 reviews** are required to cover half the recorded delay minutes in every month and every carrier. Together with the verified 16,783-flight selection, this narrows the unresolved gap from 230 to 97 flights.
+
+The joint-review replay includes a certificate that can be checked with integer arithmetic. Give each month and carrier a fixed nonnegative weight. A reviewed flight earns its delay minutes times the sum of its two weights. Meeting every group's target therefore requires at least 28,101,430,242 units of credit. To bound what any selection can earn, allow each reviewed flight one million units plus its positive excess above one million. Even granting the selection the excess from **every** eligible flight adds only 11,415,896,336 units. With 16,685 reviews that upper bound falls 533,906 units short. The weights were chosen experimentally; verification requires only the pinned records and the published weights.
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
