@@ -10683,6 +10683,8 @@ for sample in (set(range(len(windows))), early, late, early & late):
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row these hold -0.99996279, -0.99965680 and -0.99359234 respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
 
+To inspect a measurement, run `python bench/survey-har-overlap.py ARCHIVE.zip --feature-values train 1 "fBodyAcc-bandsEnergy()-1,8"`. The JSON lists all three one-based column numbers and their original decimal strings. Choose `train` or `test` and a one-based row. An unknown name returns an empty match list for a valid row.
+
 This also matters when verifying a model reproduction. On the same 2,947 test windows, the full 561-column nearest-centroid classifier got 2,491 correct. Keeping the first column per name scored 2,496 correct but changed 29 predictions. Keeping the last scored 2,498 correct and changed 28 predictions. Both reduced models scored slightly higher on these data, so checking only that accuracy meets the original score would miss the schema change.
 
 Run this comparison with the pinned outer UCI archive. Both reductions train and evaluate on the same selected columns and use the published participant split.

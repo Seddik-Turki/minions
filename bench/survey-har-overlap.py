@@ -135,6 +135,29 @@ def confusion_report(predictions, labels, subjects, offset):
                 actualParticipantWindows=dict(sorted(actual_counts.items())), pairs=pairs)
 
 
+def feature_values(data, split, row_number, name):
+    if split not in ("train", "test") or row_number < 1:
+        raise ValueError("Expected train or test and a positive one-based row")
+    columns = []
+    width = 0
+    with data.open("UCI HAR Dataset/features.txt") as source:
+        for width, line in enumerate(source, 1):
+            position, feature = line.decode("utf-8").split()
+            if int(position) != width:
+                raise ValueError(f"Unexpected feature position on dictionary line {width}")
+            if feature == name:
+                columns.append(width)
+    with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
+        for index, line in enumerate(source, 1):
+            if index == row_number:
+                values = line.decode("ascii").split()
+                if len(values) != width:
+                    raise ValueError(f"Feature count differs from dictionary at {split} row {index}")
+                matches = [dict(column=c, value=values[c - 1]) for c in columns]
+                return dict(split=split, row=index, feature=name, matches=matches)
+    raise ValueError(f"Row {row_number} is outside the {split} matrix")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uci_download", help="UCI dataset 240 outer ZIP")
@@ -145,12 +168,25 @@ def main():
                         help="export one balanced review cell as one-based archive row numbers")
     parser.add_argument("--centroid-errors", action="store_true",
                         help="export published-split error counts by actual and predicted activity")
+    parser.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
+                        help="show all exact-name columns and their recorded values at one matrix row")
     args = parser.parse_args()
+    if args.feature_values and any((args.centroid_errors, args.review_rows, args.centroid,
+                                    args.label_lookup, args.balanced_review)):
+        parser.error("--feature-values is a standalone lookup")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--centroid-errors is a standalone export")
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        if args.feature_values:
+            split, row, name = args.feature_values
+            try:
+                result = feature_values(data, split, int(row), name)
+            except ValueError as error:
+                parser.error(str(error))
+            print(json.dumps(result))
+            return
         if args.review_rows:
             split, person, activity = args.review_rows
             if split not in ("train", "test"):
