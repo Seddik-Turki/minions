@@ -3676,6 +3676,8 @@ The joint-review replay includes a certificate that can be checked with integer 
 
 The same certificate also suggests which reviews to select first. Start with all flights whose individual credit strictly exceeds one million units (16,696 flights). That initial set left 12 of the 28 group targets unmet. Fill monthly deficits first (16,725 flights), then carrier deficits (16,734), using decreasing delay and increasing numeric row ID as above. Remove redundant flights in reverse order. The final selection again contained 16,696 flights, this time meeting all 28 targets. The replay checks the retained IDs against each target. This gives a verified interval of **16,686 to 16,696 reviews**, leaving ten reviews between the lower and upper bounds.
 
+For a review handoff, run `python bench/survey-flight-delay-rates.py flights.csv --joint-review-ids`. Its standard output is a JSON array of the selected numeric `rownames` IDs in ascending order. Join these IDs to the pinned CSV before assigning rows to reviewers. Counts and diagnostics go to standard error.
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.

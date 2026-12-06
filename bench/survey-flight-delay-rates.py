@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import subprocess
+import sys
 from collections import Counter, defaultdict, namedtuple
 from fractions import Fraction
 from itertools import combinations
@@ -57,7 +58,8 @@ def threshold_packet_sizes(path):
     subprocess.run(["node", "-e", script], input=json.dumps(packets), text=True, check=True)
 
 
-def joint_review_plans(path):
+def joint_review_plans(path, export_ids=False):
+    report = sys.stderr if export_ids else sys.stdout
     Flight = namedtuple("Flight", "delay identifier month carrier")
     with path.open(encoding="utf-8", newline="") as stream:
         flights = [Flight(int(r["arr_delay"]), int(r["rownames"]), int(r["month"]), r["carrier"])
@@ -81,10 +83,12 @@ def joint_review_plans(path):
                         for row in flights)
     lower_bound = (required_credit - excess_credit + scale - 1) // scale
     print(f"Joint lower bound: {lower_bound} reviews (required credit {required_credit}, "
-          f"excess credit {excess_credit}, scale {scale})")
+          f"excess credit {excess_credit}, scale {scale})", file=report)
 
     plans = (("month", "carrier"), ("carrier", "month"), ("weighted", "month", "carrier"))
     for order in plans:
+        if export_ids and order[0] != "weighted":
+            continue
         chosen, covered = set(), Counter()
         sizes = []
         for dimension in order:
@@ -103,7 +107,7 @@ def joint_review_plans(path):
             sizes.append(len(chosen))
             if dimension == "weighted":
                 unmet = sum(covered[g] < target for g, target in targets.items())
-                print(f"Weighted seed before repair: {unmet} unmet targets out of {len(targets)}")
+                print(f"Weighted seed before repair: {unmet} unmet targets out of {len(targets)}", file=report)
 
         for delay, identifier, month, carrier in reversed(flights):
             if (identifier in chosen and covered[month] - delay >= targets[month]
@@ -123,17 +127,19 @@ def joint_review_plans(path):
                    for row in flights if row.identifier in chosen)
         if order[0] == "weighted":
             print(f"Weighted seed: {sizes[0]} initial, {sizes[1]} after monthly deficits, "
-                  f"{sizes[2]} covering both, {len(chosen)} after pruning")
+                  f"{sizes[2]} covering both, {len(chosen)} after pruning", file=report)
+            if export_ids:
+                print(json.dumps(sorted(chosen), separators=(",", ":")))
         else:
             print(f"{order[0]} first: {sizes[0]} initial, {sizes[1]} covering both, {len(chosen)} after pruning")
 
 
-def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False):
+def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
-    if joint_review_plan:
-        joint_review_plans(path)
+    if joint_review_plan or joint_review_ids:
+        joint_review_plans(path, export_ids=joint_review_ids)
         return
     if threshold_packets:
         threshold_packet_sizes(path)
@@ -269,5 +275,7 @@ if __name__ == "__main__":
                         help="Count paired departure and arrival outcomes at the 15-minute threshold.")
     mode.add_argument("--joint-review-plan", action="store_true",
                       help="Compare and prune month-first and carrier-first delay review plans.")
+    mode.add_argument("--joint-review-ids", action="store_true",
+                      help="Print the weighted plan as a JSON array of numeric CSV row IDs, with diagnostics on stderr.")
     args = parser.parse_args()
-    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan)
+    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids)
