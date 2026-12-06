@@ -3918,6 +3918,37 @@ assert not covers_hour(sample, start)
 assert covers_hour(sample + [86400], start)
 ```
 
+For a rider asking about the civil date December 7, count departures falling between midnight and the following midnight. Using only December 7 service trips yielded 32,470 qualifying stop-hours in that interval. Bringing in December 6 trips whose scheduled clocks reached 24:00 or later raised the count to 33,843. Of the 1,373 added groups, 1,307 fell in the midnight hour and 66 in the 01:00 hour. In every added group the prior service date alone supplied at least four distinct times. At stop 1 on route 1, direction 0, all four midnight-hour departures came from December 6 service. A calendar-date query therefore needs the prior service calendar even if the requested date itself has no qualifying trips at that stop.
+
+Replay after the first code block in this topic. Union departure seconds within the same route, direction, stop and civil hour before applying the four-time threshold.
+
+```python
+current = {key: set(c) for key, c in times.items() if key[-1] < 24}
+previous = defaultdict(set)
+with ZipFile(sys.argv[1]) as feed:
+    yesterday = active_services(feed, date(2026, 12, 6))
+    with feed.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in yesterday}
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            if r["trip_id"] not in routes or not r["departure_time"] or r["pickup_type"] not in ("", "0"):
+                continue
+            h, m, s = map(int, r["departure_time"].split(":"))
+            if 24 <= h < 48:
+                previous[(*routes[r["trip_id"]], r["stop_id"], h-24)].add(60*m+s)
+new_groups = []
+for key in sorted(previous):
+    a = current.get(key, set())
+    b = previous[key]
+    if len(a) < 4 <= len(a | b):
+        new_groups.append((key, len(a), len(b), len(a | b)))
+print(sum(len(c) >= 4 for c in current.values()), len(new_groups))
+print(Counter(k[-1] for k, a, b, n in new_groups))
+print("both needed",sum(b < 4 for k, a, b, n in new_groups))
+print(new_groups[:1], next((x for x in new_groups if x[2] < 4), None))
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
