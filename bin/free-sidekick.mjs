@@ -804,11 +804,13 @@ async function doctor(options) {
   if (retiredSources.length) {
     line(null, 'Direct Codestral routing was retired. Minions ignores the Mistral credential in ' + retiredSources.join(', ') + '.');
   }
+  let keyLauncher = 'free-sidekick';
   if (keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
     if (path.relative(path.resolve('node_modules', 'free-sidekick'), packageRoot) === '') {
-      line(null, 'From this project, use node node_modules/free-sidekick/bin/free-sidekick.mjs in place of free-sidekick in the commands below. For example, run node node_modules/free-sidekick/bin/free-sidekick.mjs keys set groq.');
+      keyLauncher = 'node node_modules/free-sidekick/bin/free-sidekick.mjs';
     } else if (path.basename(path.dirname(packageRoot)) !== 'node_modules') {
-      line(null, 'From the Minions checkout root, use node bin/free-sidekick.mjs in place of free-sidekick in the commands below. For example, run node bin/free-sidekick.mjs keys set groq.');
+      keyLauncher = 'node bin/free-sidekick.mjs';
+      line(null, 'Run the provider setup commands below from the Minions checkout root.');
     }
   }
   for (const p of keyed) {
@@ -817,10 +819,10 @@ async function doctor(options) {
     const ready = hasKey && !needsAccount;
     let setup = 'key found';
     if (!ready) {
-      if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
+      if (hasKey) setup = `key found, account ID missing; ${keyLauncher} keys set-account ${p.id} --account <id>`;
       else {
         const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
-        const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
+        const command = p.keySetupCommand?.replace(/^free-sidekick /, keyLauncher + ' ') ?? `${keyLauncher} keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
         setup = `${state}, ${command}  (${p.signup})`;
       }
     }
