@@ -16950,6 +16950,47 @@ A second [sensor-window replay](bench/survey-har-overlap.py) compares all 64 con
 
 A free worker received five public summary lines, including an explicit statement that accuracy was unmeasured. Groq's `openai/gpt-oss-120b` cited the four count lines correctly and calculated 1,345 test windows matching on exactly one half, 2,600 on either and 347 on neither. Its answer went on to characterize overall performance without predictions or labels. The parent marked the answer incorrect for that inference. The worker used two requests, 785 input tokens and 1,014 output tokens. When reviewing a split, check numerical agreement and performance claims separately.
 
+#### Does sorting a sensor export preserve its held-out evaluation?
+
+A worker receives the same 10,299 UCI HAR windows and reserves the last 2,947 for testing. Before accepting this as the published evaluation, check which field ordered the export. Concatenate the published train and test manifests, use a stable ascending sort where specified, and cut after row 7,352 in each case.
+
+| Order before the cut | Test windows by activity ID (1 through 6) | Test activity IDs absent from training | Participants on both sides | Test windows from those participants |
+| --- | --- | --- | ---: | ---: |
+| Published train then test | 496, 471, 420, 491, 532, 537 | None | 0 | 0 |
+| Participant ID | 479, 446, 417, 505, 535, 565 | None | 1 | 280 |
+| Activity ID | 0, 0, 0, 0, 1,003, 1,944 | 6 | 30 | 2,947 |
+
+The participant sort retains all six activities on both sides, yet the cut divides one person's windows. The activity sort puts every window of activity 6 into testing. Both failures are visible from the participant and label manifests alone. The reviewer can check them before sending any sensor features to a worker or fitting a model. An accuracy comparison would require predictions on the respective splits.
+
+Run this replay with the pinned outer UCI ZIP as its argument (Python 3.10+).
+
+```python
+import io
+import sys
+import zipfile
+from collections import Counter
+
+rows = []
+with zipfile.ZipFile(sys.argv[1]) as outer:
+    member = next(n for n in outer.namelist() if n.endswith("UCI HAR Dataset.zip"))
+    with zipfile.ZipFile(io.BytesIO(outer.read(member))) as data:
+        for split in ("train", "test"):
+            def integers(name):
+                path = f"UCI HAR Dataset/{split}/{name}_{split}.txt"
+                return list(map(int, data.read(path).split()))
+            rows.extend(zip(integers("subject"), integers("y"), strict=True))
+
+for name, ordered in (("published", rows),
+                      ("participant", sorted(rows, key=lambda r: r[0])),
+                      ("activity", sorted(rows, key=lambda r: r[1]))):
+    train, test = ordered[:7352], ordered[7352:]
+    people = {p for p, _ in train}
+    labels = {a for _, a in train}
+    print(name, sorted(Counter(a for _, a in test).items()),
+          sorted({a for _, a in test} - labels),
+          len(people & {p for p, _ in test}), sum(p in people for p, _ in test))
+```
+
 #### How many contiguous row ranges does a sharded review queue need?
 
 Suppose a reviewer needs one inclusive source-row range per uninterrupted run of a participant/activity pair. The pinned UCI HAR manifests contain **280 training ranges and 120 test ranges** in file order. A pair can recur after other labels, so the 126 distinct training pairs and 54 distinct test pairs undercount the work. Splitting the manifests into consecutive files creates the opposite error when a run crosses a split.
