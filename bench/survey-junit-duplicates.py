@@ -109,6 +109,14 @@ def shared_bodies(rows):
     return {"bodies": bodies, "occurrences": occurrences}
 
 
+def body_digests(rows):
+    packet = shared_bodies(rows)
+    counts = Counter(row["body"] for row in packet["occurrences"])
+    for index, body in enumerate(packet["bodies"]):
+        canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        yield {"body": index, "sha256": hashlib.sha256(canonical).hexdigest(), "occurrences": counts[index]}
+
+
 def compare_bodies(before_rows, after_rows, *, by_case=False):
     def inventory(rows):
         packet = shared_bodies(rows)
@@ -166,6 +174,8 @@ def emit_rows(rows, args):
             raise ValueError(f"body index {args.body} outside selection with {len(bodies)} distinct bodies")
         sys.stdout.buffer.write(json_line(bodies[args.body]))
         return
+    if args.body_digests:
+        rows = body_digests(rows)
     if args.ambiguous_messages:
         rows = ambiguous_messages(rows)
     if args.smallest_bytes:
@@ -335,6 +345,8 @@ if __name__ == "__main__":
     selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
     selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
     view = parser.add_mutually_exclusive_group()
+    view.add_argument("--body-digests", action="store_true",
+                      help="list each report-local body index, its projected content SHA-256 and occurrence count")
     view.add_argument("--ambiguous-messages", action="store_true",
                       help="list each kind/message pair with distinct bodies and the first case for each body")
     view.add_argument("--smallest-bytes", action="store_true", help="emit the smaller UTF-8 output of ordinary rows or shared bodies; ties use ordinary rows")
@@ -349,8 +361,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.by_case and args.compare_bodies is None:
         parser.error("--by-case requires --compare-bodies")
-    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body is not None) and args.report is None and args.failure_rows is None:
-        parser.error("--index, --case, --body, --shared-bodies, --ambiguous-messages and --smallest-bytes need a local or archive report")
+    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body_digests or args.body is not None) and args.report is None and args.failure_rows is None:
+        parser.error("--index, --case, --body, --shared-bodies, --body-digests, --ambiguous-messages and --smallest-bytes need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
     if args.compare_bodies is not None and args.report is None:

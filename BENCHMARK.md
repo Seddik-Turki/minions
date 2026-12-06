@@ -12419,6 +12419,8 @@ A parent triaging a batch of reports might skip reading a diagnostic if its kind
 
 For a shared review queue, compare the full body before reusing its text and retain the report and testcase coordinates on every occurrence. Even an exact repeat of the recorded text leaves the underlying cause open. This replay visits the junitparser archive first, then the Jenkins xUnit archive, and sorts member paths within each. It updates the cache only after finishing a report. This is a simulated review order for fixture files, not a chronology of CI runs. Of the 227 projected diagnostics, 69 had absent or blank messages and were excluded from the lookup.
 
+For a batch of reports, run `python bench/survey-junit-duplicates.py --report report.xml --include-retries --require-complete --body-digests` on each file. Each JSON line gives the local body index, occurrence count and SHA-256 of the projected body (sorted JSON keys, compact separators, UTF-8 without ASCII escaping or a trailing newline). Keep the report path with the index for `--body INDEX` lookups. Across all 169 eligible reports, the 227 occurrences produced 182 report-local entries and 154 distinct content digests. Comparing bodies under each digest confirmed exact projected content equality throughout this corpus.
+
 Run from the checkout with the two pinned ZIPs in that order.
 
 ```python

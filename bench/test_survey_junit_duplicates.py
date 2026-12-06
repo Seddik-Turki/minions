@@ -51,6 +51,23 @@ class SharedBodiesTest(unittest.TestCase):
             partial = subprocess.run(cmd, capture_output=True)
             self.assertEqual((partial.returncode, partial.stdout), (3, b""))
 
+    def test_digest_identifies_content_after_reordering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "report.xml"
+            def inventory(messages):
+                path.write_text("<testsuite>" + "".join(
+                    f'<testcase><failure message="same" type="t">{text}</failure></testcase>'
+                    for text in messages) + "</testsuite>", encoding="utf-8")
+                return list(map(json.loads, run("--body-digests", report=path).splitlines()))
+            before = inventory(["caf\u00e9", "caf\u00e9", "other"])
+            after = inventory(["other", "caf\u00e9"])
+            raw = '{"attributes":{"message":"same","type":"t"},"kind":"failure","text":"caf\u00e9"}'
+            digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            self.assertEqual(before[0], {"body": 0, "sha256": digest, "occurrences": 2})
+            self.assertEqual(after[1], {"body": 1, "sha256": digest, "occurrences": 1})
+            self.assertNotEqual(after[0]["sha256"], digest)
+            self.assertEqual(before[1]["sha256"], after[0]["sha256"])
+
     def test_by_case_exposes_a_swap_with_equal_body_counts(self):
         with tempfile.TemporaryDirectory() as folder:
             before, after = (Path(folder) / name for name in ("before.xml", "after.xml"))
