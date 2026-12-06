@@ -68,6 +68,22 @@ class StopVisitsTest(unittest.TestCase):
 
 
 class RouteStopsTest(unittest.TestCase):
+    def test_conflicting_calendar_exceptions_reject_both_orders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            for codes in (("1", "2"), ("2", "1")):
+                with self.subTest(codes=codes):
+                    with ZipFile(path, "w") as feed:
+                        feed.writestr("stops.txt", "stop_id,stop_name\n01,Main\n")
+                        feed.writestr("calendar_dates.txt", "service_id,date,exception_type\n"
+                                      + "".join(f"S,20261210,{code}\n" for code in codes))
+                    cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                           str(path), "--route-stops", "R", "0", "Main", "--service-date", "2026-12-10"]
+                    result = subprocess.run(cmd, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("Conflicting calendar exceptions for service 'S' on 20261210", result.stderr)
+
     def test_service_date_applies_additions_removals_and_feed_bounds(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

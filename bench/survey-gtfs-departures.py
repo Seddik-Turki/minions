@@ -68,14 +68,19 @@ def active_services(archive, day):
             if row["start_date"] <= stamp <= row["end_date"] and row[weekday] == "1":
                 active.add(row["service_id"])
     if "calendar_dates.txt" in archive.namelist():
-        for row in records(archive, "calendar_dates.txt"):
-            if row["date"] == stamp:
-                if row["exception_type"] == "1":
-                    active.add(row["service_id"])
-                elif row["exception_type"] == "2":
-                    active.discard(row["service_id"])
-                else:
-                    raise ValueError(f"unknown calendar exception {row['exception_type']}")
+        exceptions = {}
+        for row in records(archive, "calendar_dates.txt", ("date", "service_id", "exception_type")):
+            if row["date"] != stamp:
+                continue
+            service, code = row["service_id"], row["exception_type"]
+            if code not in ("1", "2"):
+                raise ValueError(f"unknown calendar exception {code}")
+            if exceptions.setdefault(service, code) != code:
+                raise ValueError(f"Conflicting calendar exceptions for service {service!r} on {stamp}")
+            if code == "1":
+                active.add(service)
+            else:
+                active.discard(service)
     elif "calendar.txt" not in archive.namelist():
         raise ValueError("date comparison requires a GTFS service calendar")
     return active
