@@ -4646,6 +4646,30 @@ ORDER BY a.carrier, b.carrier;
 
 A Groq GPT-OSS 120B worker read the six 9E and UA count pairs, identified both winners, gave all four percentages correctly to one decimal place and cited all six rows. It cautioned against inferring a carrier effect. It also expanded 9E as Envoy Air. The dataset assigns 9E to Endeavor Air Inc. and MQ to Envoy Air. The six count rows contained codes only. We marked the answer incorrect for that added claim. Groq used three requests and 1,622 input / 1,591 output tokens after an OpenCode Nemotron timeout reported one request and 7,434 input / 28 output tokens. This single trial measured answer quality and worker usage. [Worker receipt](bench/receipts/carrier-airport-mix.json) · [Pinned carrier lookup](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/airlines.csv)
 
+### Which airport had the most late departures, and which accumulated the most delay minutes?
+
+An operations reviewer can prioritize the flights affected or the time accumulated. Across the 336,776 scheduled departures in the pinned 2013 NYC flights CSV, EWR led on both annual measures: 52,711 late departures and 2,055,092 positive departure-delay minutes, among 117,596 flights with recorded departure delay. A late departure here is any strictly positive recorded delay. Each flight contributes once to the count and its positive delay to the minute total. Early departures contribute zero minutes. Passenger impact would require occupancy data.
+
+The monthly rankings agree in 11 of 12 months. In July, EWR had 5,325 late departures accumulating 243,737 minutes. JFK had 5,045 accumulating 250,043 minutes. Asking a worker for just the airport with the most late departures would miss the July minutes leader. For a monthly handoff, return the scheduled and recorded denominators alongside both measures for each airport. The parent can rank the three rows locally and keep any ties.
+
+Run this on the pinned CSV imported into SQLite as `flights`. Blank departure delays count toward scheduled flights only.
+
+```sql
+WITH monthly AS (
+  SELECT CAST(month AS INTEGER) AS m, origin,
+         count(*) AS scheduled, count(nullif(dep_delay,'')) AS recorded,
+         sum(CASE WHEN CAST(dep_delay AS INTEGER) > 0 THEN 1 ELSE 0 END) AS late,
+         sum(CASE WHEN CAST(dep_delay AS INTEGER) > 0
+                  THEN CAST(dep_delay AS INTEGER) ELSE 0 END) AS minutes
+  FROM flights GROUP BY CAST(month AS INTEGER), origin
+), ranked AS (
+  SELECT *, rank() OVER (PARTITION BY m ORDER BY late DESC) AS by_count,
+            rank() OVER (PARTITION BY m ORDER BY minutes DESC) AS by_minutes
+  FROM monthly
+)
+SELECT * FROM ranked WHERE by_count = 1 OR by_minutes = 1 ORDER BY m, origin;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
