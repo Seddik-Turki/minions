@@ -5865,15 +5865,26 @@ by_day = defaultdict(list)
 for (day, tail), (loss, n) in sorted(daily.items()):
     by_day[day].append([tail, loss, n])
 
-buckets = [[] for _ in range(31)]
-for tail, (loss, n) in merged.items():
-    bucket = zlib.crc32(tail.encode("utf-8")) % len(buckets)
-    buckets[bucket].append((loss, n))
+buckets = [defaultdict(lambda: [0, 0]) for _ in range(31)]
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        tail = row["tailnum"]
+        if row["month"] != "12" or not tail or not row["arr_delay"]:
+            continue
+        index = zlib.crc32(tail.encode("utf-8")) % len(buckets)
+        totals = buckets[index][tail]
+        totals[0] += abs(int(row["arr_delay"]))
+        totals[1] += 1
+
 reports, loads = [], []
 for bucket in buckets:
-    subtotal = sum((Fraction(loss, n) for loss, n in bucket), Fraction())
+    subtotal = sum((Fraction(loss, n) for loss, n in bucket.values()), Fraction())
     reports.append([len(bucket), str(subtotal.numerator), str(subtotal.denominator)])
-    loads.append(sum(n for _, n in bucket))
+    loads.append(sum(n for _, n in bucket.values()))
+# Independently compare every local total to the direct flight-row calculation.
+assert sum(map(len, buckets)) == len(direct)
+assert {t: v for bucket in buckets for t, v in bucket.items()} == {
+    t: [sum(values), len(values)] for t, values in direct.items()}
 decoded = [json.loads(json.dumps(packet)) for packet in reports]
 score = sum(Fraction(int(p), int(q)) for _, p, q in decoded) / sum(k for k, _, _ in decoded)
 assert score == scores[0] and sum(loads) == 27020
