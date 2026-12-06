@@ -2447,6 +2447,33 @@ The two workers above can expose their locally sorted candidates in pages. Reque
 
 Every row reproduces the same 600 IDs in order on the pinned flight export. Pages of 64 matched the candidate count for pages of 32 in ten fewer rounds. This measures candidate pairs transferred and simulated request rounds. Both workers must still compute or index their local priorities. The replay makes no latency or token-saving claim. Run the same flight retry-key script above to reproduce all four page sizes.
 
+#### Can the workers certify the sample in one round?
+
+Give both overlapping shards the same hash cutoff and ask for **every** source ID below it. For the pinned flight sample above, let `N = 336776` distinct records and admit a SHA-256 integer `h` when `h * N < target * 2**256`. Using target 600 returned 606 candidate occurrences in one parallel round. Four were duplicates across the shards, leaving 602 distinct records. Their first 600 in priority/ID order exactly matched the single-pass sample. Every unseen ID lies at or above the cutoff if both shards fully reported the range.
+
+Target 570 returned only 580 distinct IDs in 584 occurrences. That first round cannot certify a 600-record sample. Extending the cutoff to 600 and asking only for the newly admitted interval added 22 occurrences, all distinct, and recovered the reference. This pushes variable response sizes onto workers. A truncated response or missing shard invalidates the completeness claim even if the parent has already received 600 unique IDs.
+
+The original seed happened to fill the sample at target 600. With 32 additional fixed seeds, target 600 filled it in one round for 15 seeds (556–656 distinct IDs); target 630 did so for 29 (582–681); target 660 for all 32 tested (614–710). These are empirical counts. The correctness check still depends on complete ranges and the number of distinct IDs actually received. Replay on the verified source ID range 1 through 336,776:
+
+```python
+import hashlib
+
+n = 336776
+def selected(prefix, target):
+    bound = (target << 256)  # compare integers to keep the exact cutoff
+    return {(hashlib.sha256(f"{prefix}{i}".encode()).digest(), i)
+            for i in range(1, n + 1)
+            if int.from_bytes(hashlib.sha256(f"{prefix}{i}".encode()).digest(), "big") * n < bound}
+
+prefix = "minions-flight-sample-v1/"
+for target in (570, 600):
+    hits = selected(prefix, target)
+    print(target, len(hits), len(hits) + sum(100001 <= i <= 101000 for _, i in hits))
+for target in (600, 630, 660):
+    counts = [len(selected(f"minions-flight-sample-trial/{seed}/", target)) for seed in range(32)]
+    print(target, sum(x >= 600 for x in counts), min(counts), max(counts))
+```
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.
