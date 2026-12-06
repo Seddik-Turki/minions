@@ -13015,6 +13015,43 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert result.returncode == 1 and not result.stdout and b"Usage:" in result.stderr
 ```
 
+#### Can a known checksum hide a changed or newly shipped Python path?
+
+Suppose a worker reviews a wheel upgrade and skips every file whose payload already existed anywhere in the preceding wheel. Across the 26 adjacent pairs, this shortcut would suppress **seven newly shipped paths and two retained paths whose bytes changed**. The full path-aware inventory contained 311 additions, 3,448 changes and 7,418 unchanged path/payload pairs under `pip/` ending in `.py`. These counts classify occurrences in the newer wheel; a deletion requires a separate comparison from old to new.
+
+Both retained paths became empty: `pip/_vendor/urllib3/packages/__init__.py` went from 108 bytes to zero in 22.0, and `pip/_vendor/chardet/cli/__init__.py` went from one byte to zero in 22.2. Five of the seven additions also reused an empty payload. The other two demonstrate why matching empty files alone cannot explain the result. In 20.1 the new `pip/_internal/distributions/sdist.py` had the same 4,086 bytes as the preceding wheel's `pip/_internal/distributions/source.py`. In 23.0 the new `pip/_vendor/pyproject_hooks/_compat.py` had the same 138 bytes as the prior `pip/_vendor/pep517/_compat.py`. Both old paths disappeared in their respective upgrades. Byte equality establishes reuse; it does not by itself establish the author's intent to rename a module.
+
+Use a payload fingerprint to reuse content-only review work. For an inventory or import-path question, retain the release and archive member path too. This replay verifies the archive pins and checks Python payload sizes and hashes against RECORD. Pass the directory of pinned wheels as the script argument.
+
+```python
+from collections import defaultdict, Counter
+from pathlib import Path
+import runpy, sys
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+versions = sorted((n.split("-")[1] for n in helpers["PUBLISHED"]),
+                  key=lambda v: tuple(map(int, v.split("."))))
+counts = Counter()
+examples = []
+previous = {}
+for version in versions:
+    wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
+    current = helpers["python_payloads"](wheel)
+    if previous:
+        locations = defaultdict(list)
+        for path, fingerprint in previous.items():
+            locations[fingerprint].append(path)
+        for path, fingerprint in sorted(current.items()):
+            status = "added" if path not in previous else "changed" if previous[path] != fingerprint else "same"
+            counts[status] += 1
+            if status != "same" and fingerprint in locations:
+                counts[status + " with familiar bytes"] += 1
+                examples.append((version, status, path, fingerprint[1], sorted(locations[fingerprint])[0]))
+    previous = current
+print(dict(counts))
+print(*examples, sep="\n")
+```
+
 #### Can a failed checksum batch print the same digests as a successful one?
 
 Yes. On Windows CPython 3.11.18, all 27 pinned pip wheels printed the same two filename/digest pairs for `pip hash a b` and `pip hash a b missing`. The first command exited 0 with empty stderr. The second exited 2 and named the missing file on stderr. A worker given only the two digest lines cannot tell whether the original request was complete. Supply the requested file list and the process exit status alongside the output.
