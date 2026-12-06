@@ -13256,6 +13256,65 @@ for counts in ([len(s.encode("utf8")) for s in payloads], sizes):
     print([sum(counts[i::3]) for i in range(3)])
 ```
 
+#### Should a follow-up switch retrieval methods?
+
+Start with the same three BM25 passages for every question. Compare two ways to spend seven more paragraph slots. The first continues through BM25 rank ten. The second takes the highest IDF-weighted word-overlap results, skipping coordinates already in the first packet. Both choices use only the question and paper. Score the resulting ten passages against the annotations afterward.
+
+Of 1,451 questions, 1,189 had at least one answerable annotation whose nonblank evidence texts all matched body paragraphs exactly. The first three passages already contained a complete reference set for 444. For the remaining 745, the paired outcomes were:
+
+| Where at least one complete evidence set appeared | Questions |
+| --- | ---: |
+| Both follow-ups | 275 |
+| Continuing BM25 only | 46 |
+| Switching to overlap only | 44 |
+| Neither follow-up | 380 |
+
+The totals were close (321 versus 319), yet the choice changed coverage on 90 questions. Switching found the annotated evidence for the ANTISCAM dataset-size question in paper `1911.10742`; continuing BM25 found it for the abstractive-summarization comparison in `1603.07252`. This comparison matches paragraph counts. Token budgets can differ, and the reference labels used to score completeness are generally unavailable to a worker. The replay prints the two example question IDs.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+pairs = Counter()
+examples = {}
+for pid, paper in papers.items():
+    rows, vocab, freq, lengths = survey["paper_index"](paper)
+    body = {text for _, _, text in rows}
+    for q in paper["qas"]:
+        counts["questions"] += 1
+        references = []
+        for annotation in q["answers"]:
+            a = annotation["answer"]
+            evidence = {text for text in a["evidence"] if text.strip()}
+            if not a["unanswerable"] and evidence and evidence <= body:
+                references.append(evidence)
+        if not references:
+            continue
+        counts["evaluable"] += 1
+        bm = survey["rank_paragraphs"](q, vocab, freq, lengths, "bm25")
+        overlap = survey["rank_paragraphs"](q, vocab, freq, lengths, "overlap")
+        initial = bm[:3]
+        extra = [i for i in overlap if i not in initial][:7]
+        switched = initial + extra
+        assert len(bm[:10]) == len(set(switched)) == len(switched)
+        def complete(indices):
+            selected = {rows[i][2] for i in indices}
+            return any(ref <= selected for ref in references)
+        if complete(initial):
+            counts["already complete"] += 1
+        else:
+            outcome = complete(bm[:10]), complete(switched)
+            pairs[outcome] += 1
+            if outcome[0] != outcome[1] and outcome not in examples:
+                examples[outcome] = (pid, q['question_id'], q['question'])
+print(dict(counts))
+print(sorted(pairs.items()))
+print(examples)
+```
+
 #### Can the same quote pass at two assigned paragraph IDs?
 
 For each of 1,451 questions, take the three highest-ranked nonblank body paragraphs from that paper using BM25 with source-order ties. For each of the resulting 4,353 question–paragraph assignments, copy the first words verbatim and check the other two assigned passages under the packet checker's case-sensitive `--word-boundaries` rule. A row counts once if either other passage also contains the excerpt. The prefix uses all available words when the paragraph is shorter than requested.
