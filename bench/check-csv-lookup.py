@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+from heapq import nsmallest
 from collections import Counter
 from pathlib import Path
 
@@ -22,7 +23,9 @@ def keys(path, fields):
             yield tuple(row[column] for column in columns)
 
 
-def audit(queue, lookup, fields, lookup_fields=None):
+def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0):
+    if top_unmatched < 0:
+        raise ValueError("--top-unmatched must be nonnegative")
     candidates = Counter()
     blank_lookup = 0
     for key in keys(lookup, fields if lookup_fields is None else lookup_fields):
@@ -31,6 +34,7 @@ def audit(queue, lookup, fields, lookup_fields=None):
         else:
             candidates[key] += 1
 
+    unmatched = Counter()
     empty = zero = one = many = pairs = 0
     for key in keys(queue, fields):
         if "" in key:
@@ -40,13 +44,20 @@ def audit(queue, lookup, fields, lookup_fields=None):
         pairs += count
         if count == 0:
             zero += 1
+            if top_unmatched:
+                unmatched[key] += 1
         elif count == 1:
             one += 1
         else:
             many += 1
-    return {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
+    report = {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
+    if top_unmatched:
+        ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
+        report["distinctUnmatchedKeys"] = len(unmatched)
+        report["topUnmatched"] = [{"key": list(k), "rows": unmatched[k]} for k in ranked]
+    return report
 
 
 if __name__ == "__main__":
@@ -56,13 +67,15 @@ if __name__ == "__main__":
     parser.add_argument("--key", action="append", default=[], help="shared column name; repeat for composite keys")
     parser.add_argument("--key-pair", nargs=2, action="append", default=[], metavar=("QUEUE", "LOOKUP"),
                         help="match differently named columns; repeat for composite keys")
+    parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
+                        help="list up to N complete unmatched keys by queue-row count, then key")
     args = parser.parse_args()
     if not args.key and not args.key_pair:
         parser.error("supply at least one --key or --key-pair")
     try:
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
-                       args.key + [d for _, d in args.key_pair])
+                       args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
