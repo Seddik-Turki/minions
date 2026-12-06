@@ -72,8 +72,25 @@ class ScheduledTripMatchTest(unittest.TestCase):
             self.assertEqual(result["unfilteredVisits"], 2)
             visit, = result["visits"]
             self.assertEqual((visit["stopSequence"], visit["lastRegularDropOffSequence"]), (2, 10))
+            self.assertEqual(visit["firstRegularDropOff"], {"stopSequence": 10, "arrivalTime": None})
             self.assertEqual(json.loads(subprocess.check_output(cmd + ["--previous-call", "A", "08:00"]))["visits"], [])
             self.assertEqual(subprocess.run(cmd + ["--arrivals"], capture_output=True).returncode, 2)
+
+    def test_loop_destination_arrival_uses_first_eligible_later_visit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nT,R,0,S\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,departure_time,arrival_time,drop_off_type\n"
+                              "T,30,D,24:12:00,24:10:00,0\nT,3,D,,24:01:00,1\nT,20,A,24:00:00,,0\n"
+                              "T,10,D,24:00:00,,0\nT,2,A,24:00:00,,0\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--trip-matches", "R", "0", "A", "24:00:00", "--service-date", "2026-12-07", "--drop-off-stop", "D"]
+            first, second = json.loads(subprocess.check_output(cmd))["visits"]
+            self.assertEqual(first["firstRegularDropOff"], {"stopSequence": 10, "arrivalTime": None})
+            self.assertEqual(second["firstRegularDropOff"], {"stopSequence": 30, "arrivalTime": "24:10:00"})
+            self.assertEqual([v["lastRegularDropOffSequence"] for v in (first, second)], [30, 30])
 
     def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
         with tempfile.TemporaryDirectory() as tmp:

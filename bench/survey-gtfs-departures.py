@@ -1,6 +1,7 @@
 """Audit service-day departure times in a local GTFS Schedule ZIP."""
 import argparse
 import csv
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from hashlib import file_digest
@@ -263,7 +264,7 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
         trips = {r["trip_id"]: r["service_id"]
                  for r in records(archive, "trips.txt", ("trip_id", "service_id", "route_id", "direction_id"))
                  if r["route_id"] == route and r["direction_id"] == direction and r["service_id"] in active}
-        last_drop_off = {}
+        drop_off_calls = defaultdict(list)
         schedules = defaultdict(dict)
         matches = defaultdict(set)
         for r in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence", clock_field)):
@@ -279,7 +280,7 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
                 if code not in ("0", "1", "2", "3"):
                     raise ValueError(f"Unknown drop_off_type {code!r} at stop {drop_off_stop}")
                 if code == "0":
-                    last_drop_off[trip] = max(seq, last_drop_off.get(trip, seq))
+                    drop_off_calls[trip].append((seq, r.get("arrival_time") or None))
             if schedules[trip][seq] == (stop, clock):
                 permission = r.get(permission_field) or "0"
                 if permission not in ("0", "1", "2", "3"):
@@ -314,10 +315,18 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
         result.update(unfilteredTrips=len(matches), unfilteredVisits=len(visits))
     if drop_off_stop is not None:
         result["dropOffStop"] = drop_off_stop
-        visits = [v for v in visits if v["tripId"] in last_drop_off
-                  and last_drop_off[v["tripId"]] > v["stopSequence"]]
-        for v in visits:
-            v["lastRegularDropOffSequence"] = last_drop_off[v["tripId"]]
+        for calls in drop_off_calls.values():
+            calls.sort()
+        reachable = []
+        for visit in visits:
+            calls = drop_off_calls.get(visit["tripId"], [])
+            pos = bisect_right(calls, visit["stopSequence"], key=lambda call: call[0])
+            if pos < len(calls):
+                seq, arrival = calls[pos]
+                visit["firstRegularDropOff"] = {"stopSequence": seq, "arrivalTime": arrival}
+                visit["lastRegularDropOffSequence"] = calls[-1][0]
+                reachable.append(visit)
+        visits = reachable
     if filters:
         result["callFilters"] = filters
         visits = [v for v in visits if all(v[field] is not None and
