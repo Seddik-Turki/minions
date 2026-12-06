@@ -7296,6 +7296,8 @@ Carrier attribution changed within one shared event. LGA-to-ROC had a September 
 
 #### How many routes returned within three months of an exit alert?
 
+Run `python bench/compare-csv-windows.py flights.csv --year year --month month --key origin --key dest --start 2013-01 --through 2013-12 --absent-months 3 --followup-months 3` for the event ledger. Change the cutoff to replay an earlier dashboard. Each event includes the last active month, alert month, inclusive deadline, next active month observed by the cutoff, and outcome. The input must cover every month in the range; use source-level checks to establish that each monthly export is complete.
+
 Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
 
 Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.

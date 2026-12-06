@@ -75,3 +75,25 @@ class RollingWindowEvidenceTest(unittest.TestCase):
                 failed = subprocess.run(cmd + args, capture_output=True, text=True)
                 self.assertEqual((failed.returncode, failed.stdout), (1, ""))
                 self.assertIn("--count-continuing-by", failed.stderr)
+
+    def test_alert_cutoff_deadline_and_late_return(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.csv"
+            path.write_text("y,m,k\n2025,11,A\n2025,11,A\n2025,11,B\n2025,12,C\n"
+                            "2026,1,A\n2026,2,B\n", encoding="utf8")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "y", "--month", "m", "--key", "k", "--start", "2025-11",
+                   "--absent-months", "1", "--followup-months", "1", "--through"]
+            jan = json.loads(subprocess.check_output(cmd + ["2026-01"]))
+            self.assertEqual((jan["alerts"], jan["returned"], jan["expired"], jan["unresolved"]), (3, 1, 1, 1))
+            self.assertEqual([(e["key"], e["alert"], e["deadline"], e["nextActive"], e["outcome"])
+                              for e in jan["events"]], [
+                ("A", "2025-12", "2026-01", "2026-01", "returned"),
+                ("B", "2025-12", "2026-01", None, "expired"),
+                ("C", "2026-01", "2026-02", None, "unresolved")])
+            feb = json.loads(subprocess.check_output(cmd + ["2026-02"]))
+            later = next(e for e in feb["events"] if e["key"] == "B")
+            self.assertEqual((later["nextActive"], later["outcome"]), ("2026-02", "expired"))
+            missing = subprocess.run(cmd + ["2026-03"], capture_output=True, text=True)
+            self.assertEqual((missing.returncode, missing.stdout), (1, ""))
+            self.assertIn("2026-03", missing.stderr)
