@@ -885,6 +885,36 @@ for depth in (1, 3, 4, 5, 10, 11):
           totals[top[-1]], unseen, outsider, range_bound)
 ```
 
+For the task of identifying the ten hours with the most alerts, the 48 full count packets took 25,963 tokens (56,158 bytes). The depth-eleven packets with omission caps took 3,736 tokens (8,437 bytes). At depth five with hour boundaries included, the packets took 2,915 tokens (6,977 bytes), 22.0% fewer tokens than the depth-eleven proof and 88.8% fewer than the full counts. Each packet was encoded separately with o200k_base. All three layouts used the same ordered hour/count pairs and excluded total record counts, which a share ranking would also need. These measurements cover handoff text only. End-to-end usage would also include prompts, tool calls and answers.
+
+To reproduce the payload totals, continue the preceding replay with Node and `js-tiktoken@1.0.21` available.
+
+```python
+import json, subprocess
+packets = {"all": [], "cutoff": [], "range": []}
+for counts in slice_counts.values():
+    ordered = sorted(counts, key=lambda h: (-counts[h], h))
+    for mode, depth in [("all", len(ordered)), ("cutoff", 11), ("range", 5)]:
+        packet = {"hours": [[h, counts[h]] for h in ordered[:depth]]}
+        if mode != "all":
+            packet["maxOmitted"] = counts[ordered[depth]] if len(ordered) > depth else 0
+        if mode == "range":
+            packet["minHour"], packet["maxHour"] = min(counts), max(counts)
+        packets[mode].append(json.dumps(packet, separators=(",", ":")) + "\n")
+
+tokenizer = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
+for (const [mode, texts] of Object.entries(packets)) {
+  const bytes = texts.reduce((sum, s) => sum + Buffer.byteLength(s), 0);
+  const tokens = texts.reduce((sum, s) => sum + enc.encode(s).length, 0);
+  console.log(mode, texts.length, bytes, tokens);
+}
+"""
+subprocess.run(["node", "-e", tokenizer], input=json.dumps(packets), text=True, check=True)
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
