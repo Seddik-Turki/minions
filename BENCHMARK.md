@@ -2488,7 +2488,8 @@ import csv, hashlib
 with open("flights.csv", newline="") as stream:
     ordered = sorted((hashlib.sha256(("minions-flight-sample-v1/" + r["rownames"]).encode()).digest(),
                       int(r["rownames"]), r["carrier"], int(r["month"]),
-                      "missing" if not r["dep_delay"] else "late" if int(r["dep_delay"]) >= 15 else "below")
+                      "missing" if not r["dep_delay"] else "late" if int(r["dep_delay"]) >= 15 else "below",
+                      int(r["dep_delay"]) if r["dep_delay"] else None)
                      for r in csv.DictReader(stream))
 
 def minima(rows, key):
@@ -2541,6 +2542,31 @@ For a review that needs one example from every observed carrier-month, use the p
 A tester reviewing how a dashboard handles missing delays might request one example from every carrier and month. The 600-row carrier-month sample covers all 185 observed pairs, but includes a missing-delay example in only **9 of the 139** pairs that have one. It includes a late departure in 83 of 181 eligible pairs and a recorded delay below 15 minutes in 159 of 184. Even frequent outcomes can be missed: EV had 1,596 late departures in May, yet the carrier-month sample included none of them.
 
 For a functional review, reserve one example per observed combination of carrier, month and outcome. Classify an empty departure delay separately before testing the 15-minute threshold. The pinned export has **504** such combinations, so a budget of 600 covers all of them with 96 slots left for ordinary priority selections. The distributed replay above keeps 347 rows from the carrier-month sample and replaces 253, exactly one for each previously missing combination. These samples answer whether reviewers can inspect an example of each observed outcome. For prevalence, use complete grouped counts with explicit missing-value denominators.
+
+#### Would the audit catch a strict versus inclusive threshold bug?
+
+Changing the late-departure predicate from `delay >= 15` to `delay > 15` flips exactly 2,140 source rows in 145 carrier-months. The 600-record outcome-covered sample above includes five such rows in five groups. That is enough to expose a single shared predicate defect. For a dashboard with independently configured group rules, the sample leaves 140 of the 145 affected groups without a distinguishing record.
+
+To test each affected group at the same review budget, prefer an exactly-15-minute example when reserving the late outcome for that carrier-month. Use priority/ID order to break ties and fill leftover slots as before. The revised sample has 600 rows, preserves all 504 observed outcome combinations, and includes an equality witness for all 145 affected groups. If the reviewer also requires a *separate* strictly-above example wherever one exists, reserving all four categories (missing, below, equal, above) requires at least 649 rows. State which behavior each selected row is intended to test before setting the budget.
+
+Continue the carrier sample replay above:
+
+```python
+reserved = {}
+for row in ordered:
+    group = outcome_cell(row)
+    if group not in reserved or (row[-1] == 15 and reserved[group][-1] != 15):
+        reserved[group] = row
+boundary_sample = set(reserved.values())
+for row in ordered:
+    if len(boundary_sample) == 600:
+        break
+    boundary_sample.add(row)
+for records in (ordered, by_outcome, boundary_sample):
+    witnesses = [r for r in records if r[-1] == 15]
+    print(len(witnesses), len({cell(r) for r in witnesses}))
+print(len({(*cell(r), "equal" if r[-1] == 15 else r[4]) for r in ordered}))
+```
 
 ### Which carrier has more missing departure times on a typical day?
 
