@@ -14268,6 +14268,38 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(outer.rea
     print(counts, len(flagged_columns), len(flagged_rows), len(missed_rows), first)
 ```
 
+#### Which sensor exception recurs across the most participants?
+
+If a worker can investigate one feature, the choice depends on whether the review concerns repeated windows or recurrence across people. Among the 182 numbered features with training-range exceptions, column **51** (`tGravityAcc-max()-Y`) had the largest count: 68 test windows across four participants. Participant 10 alone accounted for 43. Column **194** (`tBodyGyroJerk-arCoeff()-Z,1`) had the broadest reach: five windows from five different participants. Both leaders were unique. Column 560 illustrates the difference especially clearly: all 43 of its flagged windows came from participant 10.
+
+In total, 125 features had exceptions for one participant, 42 for two, 11 for three, three for four and one for five. When workers review disjoint windows, sum the window counts and union participant IDs per numbered feature before ranking. Adding local distinct-participant counts would double-count anyone whose windows occur in multiple assignments. The ranking describes this held-out split; a participant appearing in the queue does not establish a sensor fault.
+
+Run from the repository root with the pinned archive as the first argument. The [sensor lookup](bench/survey-har-overlap.py) returns one record per test window in request order.
+
+```python
+import io, runpy, sys
+from collections import Counter, defaultdict
+from zipfile import ZipFile
+
+lookup = runpy.run_path("bench/survey-har-overlap.py")["training_range_exceptions"]
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    subjects = data.read("UCI HAR Dataset/test/subject_test.txt").splitlines()
+    reports = lookup(data, *range(1, len(subjects)+1))
+counts = Counter()
+people = defaultdict(set)
+for report, subject in zip(reports, subjects, strict=True):
+    for hit in report["exceptions"]:
+        col = hit["column"]
+        counts[col] += 1
+        people[col].add(int(subject))
+by_volume = sorted(counts, key=lambda c: (-counts[c], c))
+by_reach = sorted(counts, key=lambda c: (-len(people[c]), c))
+for col in by_volume[:5] + by_reach[:5]:
+    print(col, counts[col], sorted(people[col]))
+print("reach histogram", sorted(Counter(map(len, people.values())).items()))
+print("ties", [c for c in by_volume if counts[c]==counts[by_volume[0]]], [c for c in by_reach if len(people[c])==len(people[by_reach[0]])])
+```
+
 #### Can sensor exceptions share the training evidence behind them?
 
 For a review of all 521 out-of-range cells, 204 distinct training references suffice. Each reference identifies the feature column, direction, first training row attaining the crossed limit, and original limit text. The most reused reference supports 67 test measurements. Group the test row numbers and original measurement strings under each reference. Expanding and sorting by test row and column recovers the complete ordered flat packet.
