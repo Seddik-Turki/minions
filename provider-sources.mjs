@@ -551,6 +551,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     actions:[...(changelog.stale ? [changelog.observedAt
       ? 'The directory feed is stale. Date cached announcements by changelog.observedAt and inspect lastFailure or readError before reporting new activity.'
       : 'The directory feed is unavailable. Report its announcement count as unknown and inspect changelog.lastFailure or changelog.readError.'] : []),
+      'On an OmniRoute retirement-ledger change, check the provider, exact model ID, reason, retiredAt and any revivedAt. Follow the cited first-party evidence. A missing ID in a public inventory establishes a listing observation for that endpoint and date; verify account eligibility and billing separately.',
       'Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
       'For Free Inferencing, filter its index locally by model and freeKind. Open the matching provider record by its exact directory ID and verify the linked primary sources. Check the record date as well as the index asOf.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
