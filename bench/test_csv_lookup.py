@@ -71,6 +71,23 @@ class LookupTest(unittest.TestCase):
             broken = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
             self.assertEqual((broken.returncode, broken.stdout), (1, b""))
 
+    def test_optional_lookup_gate(self):
+        script = Path(__file__).with_name("check-csv-lookup.py")
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"
+            lookup.write_text("id\nA\nB\nB\n")
+            cmd = [sys.executable, str(script), str(queue), str(lookup), "--key", "id"]
+            gate = ["--require-at-most-one-match"]
+            for body, expected in [("", 0), ("A\nA\nC\n\n", 0), ("B\n", 3)]:
+                with self.subTest(body=body):
+                    queue.write_text("id\n" + body)
+                    plain = subprocess.run(cmd, capture_output=True, check=True)
+                    gated = subprocess.run(cmd + gate, capture_output=True)
+                    self.assertEqual((gated.returncode, gated.stdout, gated.stderr),
+                                     (expected, plain.stdout, b""))
+            both = subprocess.run(cmd + gate + ["--require-one-match"], capture_output=True)
+            self.assertEqual((both.returncode, both.stdout), (2, b""))
+
     def test_blank_single_column_record_matches_quoted_empty(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"

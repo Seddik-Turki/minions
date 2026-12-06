@@ -4890,6 +4890,10 @@ for month in range(1, 12):
           peak(current, assignment(previous)), peak(current, assignment(current)))
 ```
 
+#### Can aircraft metadata be attached without duplicating flights?
+
+Run `python bench/check-csv-lookup.py flights.csv planes.csv --key tailnum --require-at-most-one-match` on the pinned extracts. Among 336,776 flights, 284,170 matched one aircraft, 50,094 had a tail number absent from the aircraft table, and 2,512 had an empty tail number. No flight matched multiple aircraft, so a left join retaining unmatched flights would produce 336,776 rows under the checker's exact, nonempty-key matching rule. The optional enrichment gate exits 0. Switching to `--require-one-match` produces the same counts and exits 3 because 52,606 flights have no match.
+
 #### Which flight identifiers multiply rows in a join?
 
 Before reconciling two flight extracts, check whether the proposed key identifies one flight on each side. Using the pinned 336,776-row flights CSV on both sides isolates key collisions from differences between extracts. Joining on carrier and flight number would produce 58,527,898 pairs, including 58,191,122 extra rows beyond one match per matched input. AA flight 119 occurs 365 times and contributes 132,860 extra rows by itself. Adding the calendar date reduces the excess to 48 rows. Even that key leaves 48 input records with two candidates apiece.

@@ -94,7 +94,10 @@ if __name__ == "__main__":
                         help="rank matched keys by extra output rows beyond one match per queued row")
     parser.add_argument("--distinct-keys", action="store_true",
                         help="count distinct complete queue keys, lookup keys and keys common to both")
-    parser.add_argument("--require-one-match", action="store_true",
+    gate = parser.add_mutually_exclusive_group()
+    gate.add_argument("--require-at-most-one-match", action="store_true",
+                      help="exit 3 if any queued row has multiple candidates; allow unmatched or incomplete keys")
+    gate.add_argument("--require-one-match", action="store_true",
                         help="exit 3 if any queue row lacks exactly one lookup candidate")
     args = parser.parse_args()
     if not args.key and not args.key_pair:
@@ -107,5 +110,7 @@ if __name__ == "__main__":
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
+    if args.require_at_most_one_match and report["multipleMatches"]:
+        parser.exit(3)
     if args.require_one_match and report["oneMatch"] != report["queueRows"]:
         parser.exit(3)
