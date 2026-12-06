@@ -144,6 +144,22 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(demoJson,{replay:true,receiptFile:'bench/receipts/bundled-demo-stdio.json',
       served:demoTrial.served,recordedAttempts:demoTrial.attempts,answer:demoTrial.answer,
       sourceLines:[4,7,8,10].map(line=>({file:'<terminal>',line,text:demoLogLines[line-1]}))});
+    const receiptName='worker receipt.json';
+    const demoReceiptPath=path.join(dir,receiptName);
+    const verifyDemo=()=>spawnSync(process.execPath,[cli,'demo','--verify',receiptName],
+      {env:isolated,cwd:dir,encoding:'utf8'});
+    await writeFile(demoReceiptPath,JSON.stringify(demoTrial));
+    const verified=verifyDemo();
+    assert.equal(verified.status,0,verified.stderr);
+    assert.match(verified.stdout,/Verified quotes for demo lines 4, 7, 8 and 10/);
+    const alteredTrial=structuredClone(demoTrial);
+    const alteredLine=alteredTrial.sourceLines.find(row=>row.line===7);
+    alteredLine.text+=' (altered)';
+    await writeFile(demoReceiptPath,JSON.stringify(alteredTrial));
+    const rejectedQuote=verifyDemo();
+    assert.equal(rejectedQuote.status,1);
+    assert.equal(rejectedQuote.stdout,'');
+    assert.match(rejectedQuote.stderr,/Quoted text differs from demo log line 7/);
     assert.ok(demoOutput.includes(demoTrial.answer));
     assert.ok(demoOutput.includes(demoTrial.served.model));
     assert.deepEqual(demoOutput.split('Cited build-log lines\n')[1]?.trimEnd().split('\n'),
