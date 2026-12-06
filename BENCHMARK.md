@@ -10685,6 +10685,28 @@ The pinned UCI HAR feature dictionary contains **561 numbered columns but only 4
 
 To inspect a measurement, run `python bench/survey-har-overlap.py ARCHIVE.zip --feature-values train 1 "fBodyAcc-bandsEnergy()-1,8"`. The JSON lists all three one-based column numbers and their original decimal strings. Choose `train` or `test` and a one-based row. An unknown name returns an empty match list for a valid row.
 
+How much input does this lookup save for a worker checking one named feature in one window? Across all 7,352 training and 2,947 test windows, sending the full numeric row per question takes 92,454,123 bytes, assuming the worker already has the column dictionary. Sending one lookup result per question takes 2,270,478 bytes (**97.5% fewer**). Every result carries the split, row, feature name, and all three numbered values. These are serialized input bytes with LF line endings. Worker tokens, answer quality, and billed credits were unmeasured.
+
+To reproduce the byte counts without starting a process for every window, run this from the repository root with the pinned archive path in `sys.argv[1]`:
+
+```python
+import io, json, sys, zipfile
+
+name = "fBodyAcc-bandsEnergy()-1,8"
+with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    dictionary = data.read("UCI HAR Dataset/features.txt").decode().splitlines()
+    columns = [int(line.split()[0]) for line in dictionary if line.split()[1] == name]
+    for split in ("train", "test"):
+        raw = projected = 0
+        for i, row in enumerate(data.read(f"UCI HAR Dataset/{split}/X_{split}.txt").splitlines(), 1):
+            values = row.split()
+            matches = [{"column": c, "value": values[c - 1].decode()} for c in columns]
+            report = {"split": split, "row": i, "feature": name, "matches": matches}
+            raw += len(row) + 1
+            projected += len(json.dumps(report).encode()) + 1
+        print(split, raw, projected)
+```
+
 This also matters when verifying a model reproduction. On the same 2,947 test windows, the full 561-column nearest-centroid classifier got 2,491 correct. Keeping the first column per name scored 2,496 correct but changed 29 predictions. Keeping the last scored 2,498 correct and changed 28 predictions. Both reduced models scored slightly higher on these data, so checking only that accuracy meets the original score would miss the schema change.
 
 Run this comparison with the pinned outer UCI archive. Both reductions train and evaluate on the same selected columns and use the published participant split.
