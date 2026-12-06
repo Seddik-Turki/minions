@@ -1026,6 +1026,7 @@ Commands:
   providers leads replacements [--source ID]   Read possible same-name ID replacements
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
+  demo                                         Replay the bundled build-log answer offline
   --version                                    Print the installed Minions package version
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -1044,6 +1045,21 @@ const options = parseArgs(optionArgs, command === 'benchmarks' && rest[0] === 's
 if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'demo': {
+    if (rest.length) fail('Usage: free-sidekick demo');
+    try {
+      const receipt = JSON.parse(readFileSync(path.join(packageRoot, 'bench/receipts/bundled-demo-stdio.json'), 'utf8'));
+      const trial = receipt.runs.find(run => run.status === 'completed');
+      const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8');
+      const {replayTerminalCitations} = await import('../worker.mjs');
+      const {sourceLines} = replayTerminalCitations(trial.answer, log, trial.sourceLines);
+      console.log(`Offline build-log demo · saved answer from ${trial.served.provider}/${trial.served.model}\n`);
+      console.log(trial.answer);
+      console.log('\nCited build-log lines');
+      for (const row of sourceLines) console.log(`${row.line}: ${row.text}`);
+    } catch (error) { fail(error.message); }
+    break;
+  }
   case '--version':
     if (rest.length) fail('Usage: free-sidekick --version');
     console.log(JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version);
