@@ -2164,6 +2164,20 @@ SELECT carrier, active, min_months, max_months,
 FROM bounds ORDER BY carrier;
 ```
 
+A parent assigning the follow-up can narrow the queue to **503 missing arrival outcomes across six months**. Under the same rule, the fewest additional records that could establish an annual pass are 16 qualifying AA flights in July or one qualifying US flight in December. Establishing an annual failure requires evidence in all three open months for that carrier. For AA it takes at least 152 confirmed late flights distributed as 42 in June, 98 in July and 12 in December. For US it takes at least 108 distributed as 29 in April, 13 in June and 66 in December. These counts are attainable minima given the indicated outcomes. The number of records a reviewer must inspect depends on which outcomes they find.
+
+Keep the two CTEs in the replay above and replace the final SELECT with this query to produce one assignment per month. Each qualifying count is the remaining distance to the monthly threshold. Each late count is the number required to put that threshold out of reach.
+
+```sql
+SELECT m.carrier, m.month, m.missing,
+       (3*m.flights+3)/4 - m.on_time AS qualifying_needed,
+       m.on_time + m.missing - (3*m.flights+3)/4 + 1 AS late_needed
+FROM months AS m JOIN bounds AS b USING (carrier)
+WHERE 4*b.min_months < 3*b.active AND 4*b.max_months >= 3*b.active
+  AND 4*m.on_time < 3*m.flights AND 4*(m.on_time+m.missing) >= 3*m.flights
+ORDER BY m.carrier, cast(m.month AS INTEGER);
+```
+
 #### Which days need missing flight outcomes checked before a dashboard can report a pass?
 
 Suppose the daily target is at least 75% of all scheduled flights arriving less than 15 minutes late. Treat a blank arrival delay as an unresolved outcome. In the pinned 2013 flights CSV, **219 of 365 dates passed under every assignment of the missing outcomes, 133 failed under every assignment, and 13 could go either way**. Restricting the denominator to flights with recorded delays would mark seven of those 13 dates as passing and six as failing. A reviewer can concentrate follow-up on the 13 dates.
