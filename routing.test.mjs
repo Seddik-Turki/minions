@@ -985,10 +985,16 @@ test('an exact route never substitutes another worker or hands off to a native a
   const first=await worker.delegate(args);
   assert.equal(first.status,'unavailable');
   assert.equal(first.onlyRoute,'groq');
+  const startedAt=first.attempts[0].startedAt;
+  assert.equal(new Date(startedAt).toISOString(),startedAt);
+  const history=(await readFile(process.env.SIDEKICK_MEMORY,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
+  assert.equal(history.find(row=>row.kind==='route_start').startedAt,startedAt);
+  assert.equal(history.find(row=>row.reason==='rate_limited').startedAt,startedAt);
   assert.equal(first.attempts[0].reason,'rate_limited');
   const retry=await worker.delegate(args);
   assert.ok(retry.retryAt);
   assert.equal(retry.attempts[0].error,'cooldown');
+  assert.equal(retry.attempts[0].startedAt,undefined);
   assert.deepEqual(calls,[worker.routes.find(r=>r.id==='groq').model]);
   await assert.rejects(worker.delegate({...args,onlyRoute:'missing'}),/Unknown onlyRoute/);
   await assert.rejects(worker.delegate({...args,prefer:'nemotron'}),/different routes/);

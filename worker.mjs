@@ -2035,10 +2035,11 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
     startedAttempts++;
     const deadline=AbortSignal.timeout(Math.max(5000,Math.min(45000,budgetEnd-start)));
     const routeSignal=signal?AbortSignal.any([signal,deadline]):deadline;
-    onRoute?.({provider:r.platform,model:r.model,startedAt:new Date(start).toISOString()});
+    receipt.startedAt=new Date(start).toISOString();
+    onRoute?.({provider:r.platform,model:r.model,startedAt:receipt.startedAt});
     activeRoutes.set(r.id,(activeRoutes.get(r.id)||0)+1);
     try {
-      await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
+      await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform,startedAt:receipt.startedAt});
       answer=currentRoute.transport==='cli'
         ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
         : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits,evidence);
