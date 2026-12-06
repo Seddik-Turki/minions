@@ -42,6 +42,12 @@ Before dispatch, record the start date of every assigned week, including partial
 
 For consecutive-day gaps, count pairs inside each week locally. Also return the affected destination IDs on Monday and Sunday. After ordering reports by date, add one cross-week pair for each destination shared by a Sunday and the very next Monday. If the caller needs the gap locations, include the end date or day offset and destination of each within-week pair. [Handoff formats and measured token counts](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/how-much-evidence-does-a-worker-need-to-return-for-a-weekly-gap-count)
 
+## Combining scores across worker partitions
+
+Decide what gets one vote in the final score. For a mean error per flight, each worker can return total absolute error and flight count. For a mean error per aircraft, assign each tail to one partition. Have the worker sum its per-tail means and return that sum with its tail count. Add the sums and divide by the total number of tails. If a tail can appear in several partitions, return its identifier, error sum and flight count from each partition, then merge by identifier before dividing. [Daily report comparison](sidekick://benchmarks/topics/does-a-later-test-month-measure-performance-on-unfamiliar-aircraft/can-workers-return-one-daily-average-for-a-monthly-aircraft-score)
+
+To detect a missing worker report or a duplicated retry, keep the original partition ID with each reply. Compare the received IDs with the assignments for this run before pooling scores. In the aircraft replay, 20 duplicate substitutions preserved both the report count and the tail count while changing the score. [Duplicate partition replay](sidekick://benchmarks/topics/does-a-later-test-month-measure-performance-on-unfamiliar-aircraft/can-a-duplicate-partition-report-pass-a-fleet-count-check)
+
 ## Pooling multiple tests across research batches
 
 When a study specifies Benjamini-Hochberg (BH) across one hypothesis family, keep that family intact through the final calculation. Assign disjoint batches and a stable ID to each test. Have a local parser return the number of valid tests in each batch and every ID and exact raw p-value at or below the target false discovery rate. Resolve missing or invalid values according to the study protocol before counting. If a worker must extract values from prose or a table, ask for the source location of each value and verify the extraction against the original.
