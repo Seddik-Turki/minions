@@ -2905,6 +2905,72 @@ print("deepest example", examples[max(depths)])
 print("UTF-8 path-list bytes", full_bytes, label_bytes)
 ```
 
+#### Does a short file citation still identify the same payload after a package upgrade?
+
+Resolve each earlier wheel's shortest unique label against the immediately following pinned wheel, retaining the exact archive-root convention above. Across 26 upgrades, 11,803 earlier file citations had a successor inventory to search.
+
+| Result in the next release | Citations |
+| --- | ---: |
+| Same path and identical bytes | 7,731 |
+| Same path with changed bytes | 3,515 |
+| Different path with identical bytes | 125 |
+| Different path with changed bytes | 103 |
+| Several matching paths | 45 |
+| No matching path | 284 |
+
+Of the 228 citations that uniquely resolved to a different path, three moved between paths under `pip/`, all with changed bytes. For example, `_in_process.py` resolved to `pip/_vendor/pep517/_in_process.py` in 21.0 and `pip/_vendor/pep517/in_process/_in_process.py` in 21.1. A reviewer checking a saved finding can pin the original release for lookup and compare the member digest before carrying a quote forward. The replay compares raw full paths and SHA-256 payload digests. A path change alone does not establish a rename.
+
+```python
+from collections import defaultdict, Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys
+from zipfile import ZipFile
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+outcomes = Counter()
+examples = {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as z:
+        payload = {i.filename: sha256(z.read(i)).digest() for i in z.infolist() if not i.is_dir()}
+    owners = defaultdict(list)
+    for path in payload:
+        parts = path.casefold().split("/")
+        for depth in range(1, len(parts) + 1):
+            owners["/".join(parts[-depth:])].append(path)
+    if previous:
+        old_name, labels, old_payload = previous
+        for old, label in labels.items():
+            if label.startswith("/"):
+                found = [label[1:]] if label[1:] in payload else []
+            else:
+                found = owners.get(label, [])
+            if not found:
+                state = "missing"
+            elif len(found) > 1:
+                state = "ambiguous"
+            elif found[0] == old:
+                state = "same path"
+            else:
+                state = "different path"
+                if old.startswith("pip/") and found[0].startswith("pip/"):
+                    state = "different pip/ path"
+                    examples.setdefault(state, (old_name, name, label, old, found[0]))
+            if len(found) == 1:
+                state += ", unchanged bytes" if old_payload[old] == payload[found[0]] else ", changed bytes"
+            outcomes[state] += 1
+    labels = {}
+    for path in payload:
+        parts = path.casefold().split("/")
+        suffixes = ("/".join(parts[-n:]) for n in range(1, len(parts) + 1))
+        labels[path] = next((key for key in suffixes if len(owners[key]) == 1), "/" + path)
+    previous = name, labels, payload
+print(dict(outcomes), sum(outcomes.values()))
+print(examples)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
