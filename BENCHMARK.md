@@ -2707,7 +2707,7 @@ FROM visits;
 
 In the pinned MBTA archive, none of the 275 station IDs appeared directly in the 2,423,398 stop-time rows. Following the direct parent relationship from stops and platforms recovered 454,892 scheduled records spread across 783 child IDs and 270 stations. Five stations had no scheduled record under either their own ID or a direct child stop or platform.
 
-Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
+Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. A header-only stop-time table with a stop ID column yields zero scheduled records. Missing required columns, duplicate headers or inconsistent row widths make the lookup exit 1 before printing a count. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
 
 ### Review a language-tag migration against the IANA registry
 

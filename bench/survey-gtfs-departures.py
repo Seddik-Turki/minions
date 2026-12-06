@@ -9,9 +9,22 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
-def records(archive, name):
+def records(archive, name, required=()):
     with archive.open(name) as stream, TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
-        yield from csv.DictReader(text)
+        reader = csv.DictReader(text, strict=bool(required))
+        if not required:
+            yield from reader
+            return
+        header = reader.fieldnames or []
+        for field in required:
+            if field not in header:
+                raise ValueError(f"{name} is missing column {field}")
+        if len(set(header)) != len(header):
+            raise ValueError(f"{name} has duplicate column names")
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f"{name}:{reader.line_num}: row width differs from header")
+            yield row
 
 
 def active_services(archive, day):
@@ -41,7 +54,7 @@ def station_visits(path, station_id):
     direct = 0
     name = None
     with ZipFile(path) as archive:
-        for stop in records(archive, "stops.txt"):
+        for stop in records(archive, "stops.txt", ("stop_id", "stop_name")):
             kind = stop.get("location_type") or "0"
             if stop["stop_id"] == station_id and kind == "1":
                 name = stop["stop_name"]
@@ -49,7 +62,7 @@ def station_visits(path, station_id):
                 children[stop["stop_id"]] = 0
         if name is None:
             raise ValueError(f"unknown station ID: {station_id}")
-        for visit in records(archive, "stop_times.txt"):
+        for visit in records(archive, "stop_times.txt", ("stop_id",)):
             key = visit["stop_id"]
             if key == station_id:
                 direct += 1
@@ -62,17 +75,13 @@ def station_visits(path, station_id):
 
 def stop_visits(path, trip_id, stop_id):
     visits = []
-    with ZipFile(path) as archive, archive.open("stop_times.txt") as stream:
-        reader = csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
-        required = {"trip_id", "stop_id", "stop_sequence"}
-        if not required <= set(reader.fieldnames or []):
-            raise ValueError("stop_times.txt needs trip_id, stop_id and stop_sequence")
-        for row in reader:
+    with ZipFile(path) as archive:
+        for row in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence")):
             if row["trip_id"] != trip_id or row["stop_id"] != stop_id:
                 continue
             sequence = row["stop_sequence"] or ""
             if not sequence.isascii() or not sequence.isdecimal():
-                raise ValueError(f"invalid stop_sequence at line {reader.line_num}")
+                raise ValueError(f"invalid stop_sequence {sequence!r} for trip {trip_id} at stop {stop_id}")
             visits.append(dict(stopSequence=int(sequence), arrivalTime=row.get("arrival_time") or None,
                                departureTime=row.get("departure_time") or None,
                                pickupType=row.get("pickup_type") or None))
