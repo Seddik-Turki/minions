@@ -689,7 +689,8 @@ test('quota-history audit keeps the last verified listing when a refresh fails l
   for(const [i,value] of ['15 RPM','30 RPM','30 RPM','failed','failed'].entries()) {
     const failed=value==='failed';
     await writeFile(join(dir,(1700000000000+i)+'-abc'+(failed?'.failed':'')+'.json'),JSON.stringify({observedAt:at(i),
-      rows:[{provider:'groq',models:['fx/listed'],modelLimits:[{model:'fx/listed',rateLimit:failed?'99 RPM':value}]}]}));
+      rows:[{provider:'groq',models:i===0 || failed ? ['fx/listed','fx/returning'] : ['fx/listed'],
+        modelLimits:[{model:'fx/listed',rateLimit:failed?'99 RPM':value}]}]}));
   }
   const listed=check('groq','fx/listed');
   assert.equal(listed.transitionCount,3);
@@ -697,6 +698,18 @@ test('quota-history audit keeps the last verified listing when a refresh fails l
     firstObservedAt:at(3),lastObservedAt:at(4),observations:2});
   assert.deepEqual(listed.lastVerifiedTransition,{status:'listed',rateLimit:'30 RPM',providerRateLimit:null,
     firstObservedAt:at(1),lastObservedAt:at(2),observations:2});
+  const absent=check('groq','fx/returning');
+  assert.deepEqual(absent.lastVerifiedTransition,{status:'not_listed',rateLimit:null,providerRateLimit:null,
+    firstObservedAt:at(1),lastObservedAt:at(2),observations:2});
+  assert.equal(absent.listingHistory.reappearances,0);
+  await writeFile(join(dir,'1700000000005-abc.json'),JSON.stringify({observedAt:at(5),
+    rows:[{provider:'groq',models:['fx/returning']}]}));
+  const returned=check('groq','fx/returning');
+  assert.equal(returned.latestTransition.status,'listed');
+  assert.equal(returned.listingHistory.reappearances,1);
+  assert.deepEqual(returned.listingHistory.latestReappearance,{lastNotListedAt:at(2),
+    nextListedAt:at(5),interveningUnverifiedObservations:2});
+  assert.equal('lastVerifiedTransition' in returned,false);
   // A provider never listed in a usable observation has no verified transition to keep.
   await rm(dir,{recursive:true});
   await mkdir(dir,{recursive:true});
