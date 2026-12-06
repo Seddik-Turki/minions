@@ -3583,6 +3583,30 @@ FROM carriers c CROSS JOIN calendar
 LEFT JOIN daily d ON d.carrier = c.carrier AND d.flight_date = calendar.day;
 ```
 
+### Can a weekday pattern reconstruct a missing service date?
+
+Suppose a dashboard lacks an independent service roster. One retrospective rule expects a carrier every day from its first to its last flight row. In the pinned 2013 flights CSV this fills in 346 carrier-days with no row. Fitting a separate span for each carrier and weekday reduces that count to 122, including 64 for OO. The file does not establish whether service was scheduled on those dates.
+
+Test the weekday rule by hiding one entire recorded carrier-day at a time and fitting the spans again. It recovers 5,208 of the 5,432 hidden dates and misses 224. Only an interior observation can be recovered from an inclusive span learned from the remaining dates. Hiding its first or last observation moves the boundary inward. This exercise uses later as well as earlier rows, so the result measures retrospective gap detection. A forecast needs a chronological holdout.
+
+With the pinned CSV imported as `flights`, this SQLite replay computes the weekday results. Each distinct carrier-day contributes once regardless of how many flights it contains.
+
+```sql
+WITH days AS (
+  SELECT DISTINCT carrier, printf('%04d-%02d-%02d', year, month, day) AS dt
+  FROM flights
+), windows AS (
+  SELECT carrier, strftime('%w', dt) AS weekday, MIN(dt) AS first_day,
+         MAX(dt) AS last_day, COUNT(*) AS recorded
+  FROM days GROUP BY carrier, weekday
+)
+SELECT SUM(1 + CAST((julianday(last_day)-julianday(first_day))/7 AS INTEGER)
+             - recorded) AS inferred_without_row,
+       SUM(MAX(recorded-2, 0)) AS held_out_recovered,
+       SUM(MIN(recorded, 2)) AS held_out_missed
+FROM windows;
+```
+
 ### Can a worker certify a carrier-day with no recorded delay from one shard?
 
 With consecutive 1,000-row shards in the pinned flights CSV, workers would find 124 carrier-day fragments with zero recorded arrival delays. Deduplicating the flagged dates by carrier still flags 123 carrier-days. Another shard holds a recorded delay for 110 of them. Only 13 carrier-days lack a recorded delay across the whole file. At 10,000 rows per shard there are 20 false alarms, and at 50,000 there is still one.
