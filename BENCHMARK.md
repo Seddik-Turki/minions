@@ -11167,6 +11167,50 @@ One matched trial used seven synthetic readings and asked Groq `openai/gpt-oss-1
 
 The decimal run read the table once and used two requests (869 input, 396 output tokens). The integer run read it twice and used three requests (1,549 input, 793 output tokens). On this short task the compact representation preserved the decisions, while the extra tool round increased measured usage. The preceding 2,947-window tokenizer measurement covers input text only. [Exact inputs, answers and reported usage](bench/receipts/sensor-scale-thresholds.json)
 
+#### Can rounded readings preserve the count while changing which sensors qualify?
+
+Apply the preceding trial’s interval [−0.037, 0.105) to each of the 561 columns in each published test window. This is a synthetic selection rule, used to audit serialization. Of 1,653,267 values, 101,961 originally qualified. Rounding to three decimals admitted 379 and excluded 342. The total rose by only 37, but **721 membership decisions changed across 627 windows**. In 21 windows the selected count stayed the same while the selected columns changed.
+
+For example, test row 3, column 250 was −0.037066469. Rounding moved it onto the inclusive lower boundary. Test row 8, column 146 was 0.10476556 and rounded onto the excluded upper boundary. A worker asked to return matching columns needs the original decision on each value, even though the activity classifier tolerated the same rounding.
+
+A targeted fix on this dataset was to keep the original numeric string whenever its rounded value equaled either boundary. This retained extra precision for **1,422 values**, added **12,798 ASCII bytes** to the three-decimal packets, and reproduced every original membership decision. This check assumes the same two thresholds when the packet is consumed. Run with the pinned archive path:
+
+```python
+import io, sys
+from collections import Counter
+from decimal import Decimal
+from zipfile import ZipFile
+
+lo, hi = Decimal("-0.037"), Decimal("0.105")
+counts = Counter()
+examples = {}
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with data.open("UCI HAR Dataset/test/X_test.txt") as matrix:
+        for row, line in enumerate(matrix, 1):
+            entered = left = 0
+            for column, token in enumerate(line.decode("ascii").split(), 1):
+                original = Decimal(token)
+                rounded = Decimal(format(float(token), ".3f"))
+                before = lo <= original < hi
+                after = lo <= rounded < hi
+                if rounded in (lo, hi):
+                    counts["originalTokensRetained"] += 1
+                    counts["extraBytes"] += len(token) - len(str(rounded))
+                guarded = original if rounded in (lo, hi) else rounded
+                assert (lo <= guarded < hi) == before
+                counts["cells"] += 1
+                counts["originalSelected"] += before
+                if before != after:
+                    entered += after
+                    left += before
+                    examples.setdefault("entered" if after else "left", (row, column, token, str(rounded)))
+            counts["entered"] += entered
+            counts["left"] += left
+            counts["changedWindows"] += bool(entered or left)
+            counts["sameCountChangedMembers"] += entered == left and entered > 0
+print(dict(counts), examples)
+```
+
 #### Which activity classifier errors should a reviewer inspect first?
 
 On the published test split, the fixed nearest-centroid model made 456 errors across 2,947 windows. If the review budget covers two actual/predicted activity pairs, sorting by error count selects sitting classified as standing (129) and walking downstairs classified as walking (100). Together they cover **229 of 456 errors (50.2%)**. The reverse of the first confusion, standing classified as sitting, accounts for another 64. Combining both directions would answer a different question.
