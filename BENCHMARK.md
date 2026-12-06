@@ -681,6 +681,43 @@ for start in (0, 1):
           3 * sizes[seed] + sum(map(len, masks)), len(recovered))
 ```
 
+#### Which recurring alert keys carried over when the window moved by a month?
+
+The July–September and August–October BGL windows shared 512 node IDs that raised alerts in every month of both windows. Only eight exact node/tag pairs met the same four-month condition. The table uses the recorded month and counts a key once per month, regardless of how many alerts it produced. An added key qualifies in the newer window for the first time *in this comparison*. It may have been present earlier in the archive.
+
+| Key | July–September | August–October | Added | Removed | Continuing |
+|---|---:|---:|---:|---:|---:|
+| Node | 520 | 1,024 | 512 | 8 | 512 |
+| Node and alert tag | 14 | 2,006 | 1,998 | 6 | 8 |
+
+To reproduce from the repository root, append this block to the same-tag recurrence replay above. Repeating `--key` keeps node and tag together throughout the comparison. The monthly CSV is sufficient for this question because qualification depends only on presence.
+
+```python
+import csv
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "monthly.csv"
+    with path.open("w", newline="", encoding="utf-8") as out:
+        writer = csv.writer(out)
+        writer.writerow(("year", "month", "node", "tag"))
+        for month in period:
+            year, number = month.decode().split(".")
+            for node, group in tags[month].items():
+                for tag in sorted(group):
+                    writer.writerow((year, number, node.decode(), tag.decode()))
+    command = [sys.executable, "bench/compare-csv-windows.py", str(path),
+               "--year", "year", "--month", "month", "--start", "2005-07",
+               "--months", "3", "--min-active-months", "3", "--key", "node"]
+    for extra in ([], ["--key", "tag"]):
+        report = json.loads(subprocess.check_output(command + extra + ["--summary"]))
+        print(*(report[key] for key in ("oldDistinct", "newDistinct", "addedCount",
+                                        "removedCount", "continuingCount")))
+```
+
 #### How many distinct nodes appear in tagged alerts across the archive?
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
