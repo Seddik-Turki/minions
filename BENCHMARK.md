@@ -2425,6 +2425,14 @@ SELECT sample, count(*) AS rows, count(delay) AS observed,
 FROM chosen GROUP BY sample ORDER BY sample;
 ```
 
+#### Can overlapping workers reproduce one audit sample after a retry?
+
+For an audit that needs 600 distinct source records, assign each row a deterministic priority: SHA-256 of the UTF-8 string `minions-flight-sample-v1/` followed by its decimal source row ID. Break any digest tie by numeric row ID. The first worker reads IDs 1 through 101,000 and the second reads 100,001 through 336,776 in the same pinned export. Each returns its 600 smallest priority/ID pairs. Every global winner must appear in a worker's shortlist: a row with 600 smaller distinct IDs in its own range already has at least 600 ahead of it globally.
+
+Taking the smallest 600 *occurrences* from the two replies produced only 596 distinct records. Replaying the first reply reduced that number to 465. Deduplicating the candidates before the final selection reproduced all 600 IDs in exactly the single-pass order in both cases. The digest of the ordered decimal IDs, each followed by LF, was `23ee920a185326507be4f0f19dee269a765f56e9939c9a20a807ec0a4b5b09e3`.
+
+Replay with `python bench/survey-flight-retry-keys.py flights.csv`. Use the same priority rule and source revision across workers, and rank distinct IDs inside each shard if its input can itself contain retries. The test establishes sample membership under overlap and redelivery. Estimating the population rate from those records requires a separate sampling analysis.
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.

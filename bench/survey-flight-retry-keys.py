@@ -2,8 +2,30 @@
 import argparse
 import csv
 import hashlib
+import heapq
 import sqlite3
 from pathlib import Path
+
+
+def report_retry_sample(db):
+    def ranked_ids(first, last):
+        for (row_id,) in db.execute("select cast(rownames as integer) from flights "
+                                    "where cast(rownames as integer) between ? and ?", (first, last)):
+            priority = hashlib.sha256(f"minions-flight-sample-v1/{row_id}".encode()).digest()
+            yield priority, row_id
+
+    size = 600
+    reference = heapq.nsmallest(size, ranked_ids(1, 336776))
+    left = heapq.nsmallest(size, ranked_ids(1, 101000))
+    right = heapq.nsmallest(size, ranked_ids(100001, 336776))
+    for label, candidates in (("overlap", left + right), ("retry", left + right + left)):
+        naive = heapq.nsmallest(size, candidates)
+        merged = heapq.nsmallest(size, set(candidates))
+        assert merged == reference
+        print(f"Sample {label}: {len(set(naive))} distinct IDs before deduplication, "
+              f"{len(merged)} after deduplicating candidates before selection")
+    ordered_ids = "".join(f"{row_id}\n" for _, row_id in reference)
+    print("Ordered sample SHA-256:", hashlib.sha256(ordered_ids.encode()).hexdigest())
 
 
 def report_service_date_join(db):
@@ -89,6 +111,7 @@ def replay(path):
               f"union bounds {first + second - max_shared}..{first + second - min_shared}, "
               f"shared hits {shared}, actual union {total}")
         assert first + second - shared == total
+    report_retry_sample(db)
     report_service_date_join(db)
     db.close()
 
